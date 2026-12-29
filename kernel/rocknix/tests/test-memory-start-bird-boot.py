@@ -46,8 +46,8 @@ def result(unit, times=1, back=None, start=None, ends="start"):
     with tempfile.TemporaryDirectory() as folder:
         space.update(ssh=unit.ssh, jump=unit.jump, wait=unit.wait, boot_id=lambda: unit.boot, gate=lambda: "70 %",
                      time=types.SimpleNamespace(sleep=lambda s: None),
-                     runpy=types.SimpleNamespace(run_path=lambda *a, **k: {"collect_sample": lambda kind: {}}))
-        args = types.SimpleNamespace(way_back=back, times=times, start=start, ends=ends, out=Path(folder))
+                     save_sample=lambda path, boot, probe: path.write_text("{}\n") and boot == unit.boot)
+        args = types.SimpleNamespace(way_back=back, times=times, start=start, ends=ends, out=Path(folder), probe=None)
         try:
             return own_build(args, b"", b"", "v1"), len(list(Path(folder).glob("*.json")))
         except SystemExit as error:

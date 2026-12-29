@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The feeder trial.py leaves on the handheld: a lease nobody renews ends in an orderly restart."""
+import base64
 import gzip
 import hashlib
 import json
@@ -8,6 +9,7 @@ from pathlib import Path
 import re
 import runpy
 import shutil
+import struct
 import subprocess
 import tempfile
 import time
@@ -96,6 +98,40 @@ with tempfile.TemporaryDirectory() as name, patch.dict(os.environ):
     else:
         raise AssertionError("charging above the development limit")
 print("ok - a different chip on the cable, unsuitable power and an armed timer all prevent a trial")
+
+
+# Observe one boot through the guarded connection, including the measuring
+# program in /run. The counter has kept running since before this START.
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / "sample.json"
+    identity = dict(boot_id="here", release_id="v1", kernel_release="linux", manifest_sha256="c"*64)
+    readings = dict(**identity, systemd_state="running", failed_units=[], failed_autostart_steps=[],
+                    launcher_log="direct launcher start boot_ms=13\n"
+                                 "input /dev/input/event0 name=pad map=pad ready_boot_ms=14\n"
+                                 "first_frame_visible boot_ms=20 input_ready=1\nstorage_ready boot_ms=80\n")
+    record = struct.pack("<QQqqQ", 24_000_000, 144_000_000, 1, 0, 144_000_048)
+    clock = dict(**identity, reading=base64.b64encode(record).decode())
+
+    def read_sample(command, data, timeout):
+        assert command == "LC_ALL=C /usr/bin/python3 -B -" and timeout == 30
+        if data.startswith(b"PROBE = 'RUxG'\n"):
+            return json.dumps(clock)
+        assert data.startswith(b"KIND = 'boot'\nEXPECTED_BOOT = 'here'\n")
+        return json.dumps(readings)
+
+    save = TRIAL["save_sample"]
+    with patch.dict(save.__globals__, ssh=read_sample):
+        assert save(path, "here", b"ELF")
+        sample = json.loads(path.read_text())
+        assert sample["metrics"]["counter_to_usable"] == 5020.001
+        assert sample["boot_clock"]["counter_window_ticks"] == 48
+        readings["failed_units"] = ["late"]
+        assert not save(path, "here", b"ELF")
+        path.unlink()
+        clock["boot_id"] = "another"
+        readings["failed_units"] = []
+        assert not save(path, "here", b"ELF") and not path.exists(), "accepted a clock from another start"
+print("ok - a trial pairs the clock and the menu on the same boot")
 
 
 # The late code of a kernel in two parts ends the archive's file, and only its own kernel starts with it.

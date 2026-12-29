@@ -16,7 +16,7 @@
   --linux-dog     Linux finds and takes the watchdog as in an ordinary start, and nobody feeds it from here
   --keep          leave the trial's file on the card, for a caller that takes it away itself. The next trial
                   with the same bytes reads that file and writes nothing
-  --sample        keep bird-bench's boot sample of the trial in OUT/sample.json
+  --sample        keep bird-bench's boot sample and clock pair in OUT/sample.json
 
   trial.py BOOT PAYLOAD OUT --installed [--times N]    bird-boot starts the card's own build
   trial.py BOOT PAYLOAD OUT --way-back UBOOT_BIN       its way back to U-Boot
@@ -503,10 +503,42 @@ def healthy(reply):
     return len(fields) == 2 and fields[0] == "/run/bird/application-contract-ready" and fields[1].isdigit()
 
 
-def hold():
+@cache
+def benchmark():
+    return runpy.run_path(str(ROOT / "bird-bench.py"), run_name="bench")
+
+
+def save_sample(path, boot, probe):
+    """Both observations must come from this chip and the same start. The
+    counter keeps running across the jump, so its origin is not the jump."""
+    def execute(script, timeout=30):
+        return ssh("LC_ALL=C /usr/bin/python3 -B -", script.encode(), timeout=timeout)
+
+    bench = benchmark()
+    try:
+        sample = bench["collect_sample"]("boot", expected_boot=boot, execute=execute)
+        if probe is not None:
+            clock = bench["collect_boot_clock"](execute=execute, probe=probe)
+            if clock["cntfrq_hz"] != 24_000_000:
+                raise ValueError("unexpected counter frequency")
+            bench["pair_boot_clock"](sample, clock)
+        path.write_text(json.dumps(sample, allow_nan=False) + "\n")
+    except (OSError, KeyError, ValueError) as error:
+        print(f"Could not measure this start: {error}", file=sys.stderr)
+        return False
+    return (sample["boot_id"] == boot and sample["valid"] is True and not sample["missing"]
+            and sample["systemd_state"] == "running" and sample["failed_units"] == []
+            and sample["failed_autostart_steps"] == [])
+
+
+def same_boot(previous):
+    return '[ "$(cat /proc/sys/kernel/random/boot_id)" = ' + shlex.quote(str(previous)) + ' ] || exit 1\n'
+
+
+def hold(previous):
     # The feeder sees this in memory and stops its timer. Leave the trial
     # image and the record of the failed start where they are.
-    ssh(": >/run/bird-trial-hold")
+    ssh(same_boot(previous) + ": >/run/bird-trial-hold")
     print("Trial failed. Leave the handheld running and read the failure record before restarting.", file=sys.stderr)
     return 1
 
@@ -514,7 +546,7 @@ def hold():
 def restart(previous, stop_timer):
     # The firmware can hang if it resets with the watchdog running. The
     # command may close its own link. Only a new boot proves it ran.
-    command = '[ "$(cat /proc/sys/kernel/random/boot_id)" = ' + shlex.quote(str(previous)) + ' ] || exit 1\n'
+    command = same_boot(previous) + 'test ! -e /run/bird-trial-hold || exit 1\n'
     if stop_timer:
         command += 'devmem 0x030090b8 32 0 || { : >/run/bird-trial-hold; exit 1; }\n'
     command += """[ "$(devmem 0x030090b8 32)" = 0x00000000 ] || {
@@ -563,13 +595,12 @@ def own_build(args, payload, module, selected):
         if boot_id() != now:
             raise SystemExit(f"{name}: it restarted by itself")
         (args.out / f"{name}.txt").write_text(json.dumps(how) + "\n" + ssh("dmesg; cat /run/bird/log/init", check=False) + "\n")
-        bench = runpy.run_path(str(ROOT / "bird-bench.py"), run_name="bench")
-        (args.out / f"{name}.json").write_text(json.dumps(bench["collect_sample"]("boot")) + "\n")
+        fine = save_sample(args.out / f"{name}.json", now, args.probe) and fine
         # A deliberate handoff to U-Boot does not ask the card for a faster clock.
         ssh(CARD_CHECK if how["loader"] else UBOOT_CHECK)
         print(f"{name}: {'ready' if fine else 'NOT READY'}, before it {state}", flush=True)
         if not fine:
-            return hold()
+            return hold(now)
     restart(now, False)
     # The counter starts again with a real restart. The card's loader may be either.
     how = started()
@@ -624,10 +655,8 @@ def run_trial(args, payload, module, release, selected, kind):
         with contextlib.nullcontext() if args.linux_dog else fed():
             keep(args.out / "trial.txt", "dmesg; cat /run/bird/log/init; ps; cd /proc/device-tree/chosen; "
                  "for f in bird,*; do echo $f $(od -An -v -tx1 $f | tr -d ' \\n'); done")
-            if args.sample:
-                bench = runpy.run_path(str(ROOT / "bird-bench.py"), run_name="bench")
-                (args.out / "sample.json").write_text(json.dumps(bench["collect_sample"]("boot")) + "\n")
-            good = healthy(ssh(READY, check=False)) and took == kind
+            measured = not args.sample or save_sample(args.out / "sample.json", trial, args.probe)
+            good = healthy(ssh(READY, check=False)) and took == kind and measured
             if good and args.check:
                 good = subprocess.run(for_unit(args.check)).returncode == 0
                 # A check that ends in a restart: the working build is up, and must not be restarted once more.
@@ -635,7 +664,7 @@ def run_trial(args, payload, module, release, selected, kind):
                     raise SystemExit("the trial restarted")
             ssh(CARD_CHECK)
             if not good:
-                return hold()
+                return hold(trial)
         # With --linux-dog too, a program that died while it held the watchdog leaves it running.
         restart(trial, True)
         if trialled() or running() != selected:
@@ -673,7 +702,7 @@ def main():
     parser.add_argument("--archive-last", action="store_true", help="put the archive last, as with a named panel")
     parser.add_argument("--linux-dog", action="store_true", help="leave the watchdog to Linux, as in an ordinary start")
     parser.add_argument("--keep", action="store_true", help="leave the trial's file on the card, the caller takes it away")
-    parser.add_argument("--sample", action="store_true", help="keep bird-bench's boot sample")
+    parser.add_argument("--sample", action="store_true", help="keep bird-bench's boot and clock samples together")
     parser.add_argument("--installed", action="store_true", help="an exact bird-boot starts the card's own build")
     parser.add_argument("--times", type=int, default=1, help="how often, with --installed or --start and --way-back")
     parser.add_argument("--way-back", type=Path, metavar="UBOOT_BIN", help="bird-boot has to hand over to this U-Boot")
@@ -718,6 +747,9 @@ def main():
         raise SystemExit("rdinit=/none never answers: it is for --hang")
     if os.environ.get("BIRD_USB_SLOT") not in tuple("0123456789"):
         raise SystemExit("name the unit: BIRD_USB_SLOT is the digit in Bird/dev/usb-slot on its card")
+    # Check the host compiler before touching the card. Run the probe only
+    # after the menu and applications have already recorded their times.
+    args.probe = benchmark()["build_clock_probe"]() if args.sample else None
     selected = ssh("sed -n 's/.*bird_release=\\([^ ]*\\).*/\\1/p' /flash/extlinux/extlinux.conf")
     if own and selected != release:
         raise SystemExit("BOOT is not the build the card selects")

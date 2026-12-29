@@ -795,15 +795,18 @@ def wait_for_boot(previous, timeout):
     raise RuntimeError(f"timed out after {timeout:g} s waiting for a new boot_id")
 
 
-def collect_sample(kind, expected_boot=None, settle=0, label=None):
+def run_collector(script, **options):
+    return require_success(usb("ssh", "LC_ALL=C /usr/bin/python3 -B -", script=script, **options))
+
+
+def collect_sample(kind, expected_boot=None, settle=0, label=None, *, execute=run_collector):
     settings = dict(KIND=kind, EXPECTED_BOOT=expected_boot, SETTLE=settle,
                     MEMINFO_KEYS=MEMINFO_KEYS, LOG_PATH=LOG_PATH, APPLICATION_PATH=APPLICATION_PATH,
                     BOOT_LOG_PATH=BOOT_LOG_PATH, NATIVE_INIT_LOG_PATH=NATIVE_INIT_LOG_PATH,
                     RELEASES_PATH=RELEASES_PATH)
     script = "".join(f"{name} = {value!r}\n" for name, value in settings.items())
     script += DEVICE_COLLECTOR + '\nprint(json.dumps(collect(Path("/proc"))))\n'
-    output = require_success(usb("ssh", "LC_ALL=C /usr/bin/python3 -B -", script=script,
-                                 timeout=settle + 30))
+    output = execute(script, timeout=settle + 30)
     sample = json.loads(output)
     sample.update(schema_version=1, kind=kind, host_utc=datetime.now(timezone.utc).isoformat())
     if kind == "boot":
@@ -840,11 +843,11 @@ def build_clock_probe():
         obj = work / "counter.o"
         binary = work / "counter"
         assembly.write_text(CLOCK_PROBE_ASSEMBLY, encoding="ascii")
+        clang = "/opt/homebrew/opt/llvm/bin/clang" if sys.platform == "darwin" else "clang"
+        lld = "/opt/homebrew/opt/lld/bin/ld.lld" if sys.platform == "darwin" else "ld.lld"
         commands = (
-            ["/opt/homebrew/opt/llvm/bin/clang", "--target=aarch64-linux-gnu",
-             "-c", assembly, "-o", obj],
-            ["/opt/homebrew/opt/lld/bin/ld.lld", "-static", "--build-id=none", "-s",
-             "-e", "_start", "-o", binary, obj],
+            [clang, "--target=aarch64-linux-gnu", "-c", assembly, "-o", obj],
+            [lld, "-static", "--build-id=none", "-s", "-e", "_start", "-o", binary, obj],
         )
         for command in commands:
             result = subprocess.run(command, capture_output=True, text=True, timeout=30)
@@ -876,12 +879,12 @@ def clock_measurement(record):
     )
 
 
-def collect_boot_clock():
-    encoded = base64.b64encode(build_clock_probe()).decode("ascii")
+def collect_boot_clock(*, execute=run_collector, probe=None):
+    encoded = base64.b64encode(build_clock_probe() if probe is None else probe).decode("ascii")
     script = f"PROBE = {encoded!r}\nRELEASES_PATH = {RELEASES_PATH!r}\n"
     script += DEVICE_CLOCK_COLLECTOR
     script += '\nprint(json.dumps(collect_boot_clock(Path("/proc"))))\n'
-    output = require_success(usb("ssh", "LC_ALL=C /usr/bin/python3 -B -", script=script))
+    output = execute(script)
     sample = json.loads(output)
     if not sample["boot_id"] or not sample["release_id"]:
         raise ValueError("boot-clock probe did not identify the running boot and release")

@@ -1562,10 +1562,17 @@ A hang before the USB link is up restarts the unit without anyone touching it.
 
 To try another kernel on the installed build, pass `--kernel FILE`: the card is
 still compared with BOOT, and only the trial's own image carries FILE.
-`--append TEXT` adds kernel arguments, and `--sample` keeps bird-bench's boot
-sample in `OUT/sample.json`. Run the hang test as
-`--hang --append "rdinit=/none panic=0"`: the kernel then stops before anything
-is mounted, so the watchdog's hard restart cannot damage a partition.
+`--append TEXT` adds kernel arguments. Run the hang test with
+`--hang --append "rdinit=/none panic=0"` so the kernel stops before mounting anything.
+
+`--sample` keeps bird-bench's boot sample and clock reading in `OUT/sample.json`.
+The host builds the probe before the trial. The handheld runs it in `/run`
+after startup. Both readings must come from the same chip, boot and release.
+The probe brackets a read of Linux's boot clock with two reads of the 24 MHz
+counter. Subtract `uboot_init_f` from `counter_to_usable` for the time to the
+menu from entry to bird-boot. On a two-part loader this includes the locked
+part's work before START. The counter keeps running across a jump from
+memory. Its absolute reading cannot date a press of the power button.
 
 When the selector or the added words name a panel, the trial checks it against
 the single SPI panel in the device tree and puts the archive last on the trial
@@ -1578,7 +1585,9 @@ The trial checks the kernel log, the card speed that START reported and the
 driver's current mode before restarting. A card or file system error, an
 unreadable log or a fallback to a slower clock stops the trial. A deliberate
 start of the whole kernel or a handoff to U-Boot uses the lower speed by
-design. Both still check the log.
+design. Both still check the log. A failed readiness or trial check also
+stops the run. An ordinary restart requires the same boot and a watchdog
+register that reads zero.
 
 The watchdog feeder makes the same check when its lease expires, even if
 the USB link is down. On failure it leaves a mark in memory at
