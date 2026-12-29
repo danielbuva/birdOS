@@ -4,6 +4,7 @@
  * on standard output. Or one screen as arguments: the answer is printed and
  * the exit status is 0, or 1 for back. */
 #include "bird-kit.h"
+#include "bird-preview-words.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -74,6 +75,28 @@ static int screen(int count)
     count--;
     if (count < 1)
         return 2;
+    if (!strcmp(kind, "preview")) {
+        int which = !strcmp(title, "update") ? 0 : !strcmp(title, "background") ? 1 : -1;
+        if (which < 0 || count != 1)
+            return 2;
+        kit_page(preview_words[which].title);
+        int y = kit_text_wrap(50, 110, 620, 2, KIT_TEXT, preview_words[which].first);
+        kit_text_wrap(50, y + 20, 620, 2, KIT_QUIET, preview_words[which].second);
+        kit_help(preview_help);
+        for (;;) {
+            struct kit_event e = kit_wait_press(-1);
+            if (e.type == KIT_POSTED)
+                return 3;
+            if (e.type == KIT_QUIT || (e.type == KIT_PRESS && (e.code == KIT_B || e.code == KIT_MENU))) {
+                answer("no", NULL);
+                return 1;
+            }
+            if (e.type == KIT_PRESS && e.code == KIT_A) {
+                answer("yes", NULL);
+                return 0;
+            }
+        }
+    }
     if (!strcmp(kind, "confirm")) {
         bool yes = kit_confirm(title, field(count, 1), count > 2 ? rows[2] : "YES", count > 3 ? rows[3] : "NO");
         answer(yes ? "yes" : "no", NULL);
@@ -204,7 +227,7 @@ int main(int argc, char **argv)
         int result = screen(argc - 1 < FIELDS ? argc - 1 : FIELDS);
         kit_close();
         if (result == 2)
-            fputs("bird-ask: list|choose|confirm|message|ask|qr TITLE ... (apps/kit/README.md)\n", stderr);
+            fputs("bird-ask: list|choose|confirm|message|ask|qr|preview TITLE ... (apps/kit/README.md)\n", stderr);
         return result;
     }
     fcntl(0, F_SETFL, fcntl(0, F_GETFL) | O_NONBLOCK);

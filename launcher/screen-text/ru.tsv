@@ -473,7 +473,7 @@ A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK	A СМОТРЕТЬ  L1 R1 СТР.
   OPENING	  ОТКРЫВАЕМ
 A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT	A БЛИЖЕ  СТРЕЛКИ  Y ПОВОРОТ  X СКРЫТЬ  B ЦЕЛИКОМ
 A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK	A БЛИЖЕ  СТРЕЛКИ  Y ПОВОРОТ  X СКРЫТЬ  B НАЗАД
-MENU BACKGROUND	ФОТО ПРИ ПУСКЕ
+MENU BACKGROUND	ФОН МЕНЮ
 SHOW THIS WHEN THE HANDHELD STARTS?	ПОКАЗЫВАТЬ ПРИ ВКЛЮЧЕНИИ?
 NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND	ВЫБЕРИТЕ: НАСТРОЙКИ > ВНЕШНИЙ ВИД > ФОН МЕНЮ
 COULDN'T SAVE IT	НЕ УДАЛОСЬ СОХРАНИТЬ
@@ -1233,3 +1233,9 @@ A SELECT   X EDIT   B BACK	A ВЫБРАТЬ   X ПРАВКА   B НАЗАД
 A SELECT   B BACK	A ВЫБРАТЬ   B НАЗАД
 EDIT	ПРАВКА
 Saves stay on the card. You can restore this profile later.	Сохранения остаются на карте. Профиль можно восстановить позже.
+SOFTWARE UPDATE	ОБНОВЛЕНИЕ СИСТЕМЫ
+CHECK FOR UPDATES OVER WI-FI OR INSTALL AN UPDATE FILE FROM YOUR CARD.	ПРОВЕРЬТЕ ОБНОВЛЕНИЯ ПО WI-FI ИЛИ УСТАНОВИТЕ ФАЙЛ ОБНОВЛЕНИЯ С КАРТЫ.
+TRY THE NEW VERSION BEFORE KEEPING IT. KEEPING IT REMOVES THE OLD VERSION.	ПОПРОБУЙТЕ НОВУЮ ВЕРСИЮ. ЕСЛИ ОСТАВИТЬ ЕЕ, СТАРАЯ ВЕРСИЯ БУДЕТ УДАЛЕНА.
+CHOOSE A BUILT-IN BACKGROUND OR A PHOTO. THIS REPLACES YOUR CURRENT THEME.	ВЫБЕРИТЕ ВСТРОЕННЫЙ ФОН ИЛИ ФОТО. ЭТО ЗАМЕНИТ ТЕКУЩУЮ ТЕМУ.
+FOR YOUR OWN PHOTO, OPEN IT IN PHOTOS AND PRESS SELECT. YOU CAN USE ITS COLORS TOO.	ОТКРОЙТЕ СВОЕ ФОТО В ФОТО И НАЖМИТЕ SELECT. МОЖНО ИСПОЛЬЗОВАТЬ И ЕГО ЦВЕТА.
+A CONTINUE   B BACK	A ДАЛЬШЕ   B НАЗАД
