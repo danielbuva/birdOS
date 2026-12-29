@@ -40,7 +40,7 @@ test "forms, the try isn't written first" { forms("the try isn't written first",
 test "forms, another build begins anew" { forms("another build begins anew", .{ fast: false, updates: 2u8, hopeless: 2u8, keeps_caution: false }, true) }
 test "forms, the old word isn't given back" { forms("the old word isn't given back", .{ updates: 2u8, second_good: false, stays_fast: true, gives_back: false }, true) }
 
-// For forms.py: what START takes, and the word after each kind of end.
+// For forms.py: what START takes, the word after each kind of end, and before the updater's second try.
 test "forms answers" {
     let states = [0u8, 1u8, 16u8, 17u8, 18u8, 19u8, 20u8, 21u8, 22u8, 23u8, 24u8, 25u8, 26u8, 31u8, 32u8, 33u8, 47u8, 48u8, 49u8, 64u8, 80u8, 81u8]
     let flags = [false, true]
@@ -62,6 +62,8 @@ test "forms answers" {
                     }
                 }
             }
+            let again = whole_try(w, 1u8)
+            line = "${line} ${again.state}/${again.whose}"
             let _x = dbg(line)
         }
     }

@@ -50,7 +50,7 @@ pub struct Forms {
     pub updates: u8 = 0u8,
     pub loses: u8 = 0u8,
     pub spare: bool = false,
-    /// A second try with the whole kernel (written for the updater in README.md, in no build), and whether it can go well.
+    /// A second try with the whole kernel, which the updater arms after a failed one, and whether it can go well.
     pub second: bool = true,
     pub second_good: bool = true,
     /// So many starts of a kernel that can't run here are allowed.
@@ -242,15 +242,19 @@ fn one_start(m: Forms, s: Form, kept: bool, ready: bool, cut: bool) -> Form {
     t
 }
 
+/// Word.try_whole() of offline.py: the word before a second try.
+pub fn whole_try(w: Word, new: u8) -> Word {
+    if starts_with(w.state, 0u8) || w.state == 0x50u8 { return Word { state: 0x50u8, whose: new } }
+    if starts_with(w.state, 0x30u8) || w.state == 0x51u8 { return Word { state: 0x51u8, whose: new } }
+    w
+}
+
 /// Another build's one try, which nobody writes the word after. The updater's word for the second one says "whole".
 fn one_try(m: Forms, s: Form, good: bool, second: bool) -> Form {
     let t = s
     t.updates = s.updates + 1u8
     let new = 1u8 - s.build
-    if second && m.gives_back {
-        if starts_with(s.word.state, 0u8) { t.word = Word { state: 0x50u8, whose: new } }
-        if starts_with(s.word.state, 0x30u8) { t.word = Word { state: 0x51u8, whose: new } }
-    }
+    if second && m.gives_back { t.word = whole_try(s.word, new) }
     // Planted: it says "whole" in the usual way.
     if second && !m.gives_back { t.word = Word { state: 0x10u8, whose: new } }
     let (k, _) = takes(t.word, new, true, true, true)

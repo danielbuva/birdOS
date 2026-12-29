@@ -175,7 +175,7 @@ def bps(patch, source, file, pause) -> bool:
     if not 0 < target_size <= LARGEST:
         raise Refused(DAMAGED)
     file.truncate(target_size)
-    with mmap.mmap(file.fileno(), target_size) as out:
+    with mmap.mmap(file.fileno(), target_size) as out, memoryview(source) as view:
         done = read_source = read_target = count = 0
         end = len(patch) - 12
         while at < end:
@@ -184,7 +184,7 @@ def bps(patch, source, file, pause) -> bool:
             if done + length > target_size:
                 raise Refused(DAMAGED)
             if action == 0:
-                piece = source[done:done + length]
+                source_at = done
             elif action == 1:
                 piece = patch[at:at + length]
                 at += length
@@ -195,20 +195,43 @@ def bps(patch, source, file, pause) -> bool:
                     read_source += move
                     if read_source < 0:
                         raise Refused(DAMAGED)
-                    piece = source[read_source:read_source + length]
+                    source_at = read_source
                     read_source += length
                 else:
                     read_target += move
                     if not 0 <= read_target < done:
                         raise Refused(DAMAGED)
                     # May read what it is writing: then the piece repeats.
-                    piece = out[read_target:min(done, read_target + length)]
-                    if len(piece) < length:
-                        piece = (piece * (length // len(piece) + 1))[:length]
+                    if length <= STEP:
+                        piece = out[read_target:min(done, read_target + length)]
+                        if len(piece) < length:
+                            piece = (piece * (length // len(piece) + 1))[:length]
+                        if len(piece) != length:
+                            raise Refused(DAMAGED)
+                        out[done:done + length] = piece
+                        del piece
+                    else:
+                        # Reuse bytes already written. Each copy is disjoint,
+                        # and a repeated span can grow by doubling.
+                        with memoryview(out) as written:
+                            copied = 0
+                            available = done - read_target
+                            while copied < length:
+                                amount = min(available, length - copied)
+                                written[done + copied:done + copied + amount] = written[read_target:read_target + amount]
+                                copied += amount
+                                available += amount
                     read_target += length
-            if len(piece) != length:
-                raise Refused(DAMAGED)
-            out[done:done + length] = piece
+            if action in (0, 2):
+                if source_at + length > len(view):
+                    raise Refused(DAMAGED)
+                # Copy from the buffer directly, without a slice-sized bytes object.
+                out[done:done + length] = view[source_at:source_at + length]
+            elif action == 1:
+                if len(piece) != length:
+                    raise Refused(DAMAGED)
+                out[done:done + length] = piece
+                del piece
             done += length
             count += 1
             if not count % 4096:
@@ -237,13 +260,14 @@ def ups(patch, source, file, pause) -> bool:
         stop = patch.find(b"\0", at, end)
         if stop < 0:
             raise Refused(DAMAGED)
-        change = patch[at:stop]
-        room = max(0, min(len(change), target_size - done))
-        if room:
-            old = out.read(done, room).ljust(room, b"\0")
-            mixed = int.from_bytes(old, "big") ^ int.from_bytes(change[:room], "big")
-            out.write(done, mixed.to_bytes(room, "big"))
-        done += len(change) + 1
+        length = stop - at
+        room = max(0, min(length, target_size - done))
+        for copied in range(0, room, STEP):
+            amount = min(STEP, room - copied)
+            old = out.read(done + copied, amount).ljust(amount, b"\0")
+            mixed = int.from_bytes(old, "big") ^ int.from_bytes(patch[at + copied:at + copied + amount], "big")
+            out.write(done + copied, mixed.to_bytes(amount, "big"))
+        done += length + 1
         at = stop + 1
         count += 1
         if not count % 4096:

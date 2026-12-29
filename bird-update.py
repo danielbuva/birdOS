@@ -2,13 +2,16 @@
 """Update a running handheld over the developer link with a signed one-build bundle.
 
 bird-update.py install BUNDLE PUBLIC_KEY   send, verify and select a build
+bird-update.py install-skipping BUNDLE PUBLIC_KEY   the same from a build older than it follows
 bird-update.py revert PUBLIC_KEY           before accept: select the old build
 bird-update.py accept PUBLIC_KEY           running the new build: delete the old
 
 Set BIRD_USB_SLOT for the unit. Restart after install or revert. All decisions
 and writes are offline.py's (docs/ONE_BUILD_UPDATE.md). This adds only the
 transport and a short writable window on BIRD, which is read-only while birdOS
-runs.
+runs. PUBLIC_KEY may hold the keys of both builds, if they differ. On a loader
+that can, the new build gets one try (docs/LOADER_SAFETY.md): if it doesn't come
+to its menu, the build before starts again.
 """
 import os
 from pathlib import Path
@@ -77,11 +80,13 @@ def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/b
     if action == "accept":
         # The selector may already name a build that never ran.
         u.require(u.selected(flash/u.SELECTOR) == running, "restart into the new build before accepting it")
+    installs = action in ("install", "install-skipping")
     with Writable(flash, Path("/run/bird-update/flash")) as bird:
-        if action == "install":
+        if installs:
             theme = themes.to_renew(bird, data)
-            result = u.install_build(bird, data, incoming, public, loader=loader)
-            if theme:  # Or the new build starts with its own menu.
+            arm = (lambda: u.Word().set(u.TRIAL_ARMED)) if loader in u.FALLBACK_LOADERS else None
+            result = u.install_build(bird, data, incoming, public, loader=loader, arm=arm, skip=action != "install")
+            if theme and not arm:  # Or the new build starts with its own menu. After a try it does this itself.
                 try:
                     why = themes.renew(bird, data, result["release"], Path("/run/bird-update"), theme[0])
                 except (OSError, ValueError) as error:  # The update itself is done.
@@ -93,7 +98,7 @@ def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/b
         kernel = u.paths(bird, data, result["release"])[0]/"KERNEL"
         result["kernel_extents"] = extents(kernel)
     result["running"] = running
-    if action == "install":
+    if installs:
         u.clear(incoming)
     print(u.encode(result).decode())
 
@@ -121,7 +126,7 @@ def host(action, *args):
     ssh(f"cat >{work}/tool/bird-update.py", stdin=Path(__file__).open("rb"))
     ssh(f"cat >{work}/tool/catalog.json", stdin=(ROOT/"site/catalog.json").open("rb"))
     ssh(f"cat >{work}/tool/key.pub", stdin=public.open("rb"))
-    if action == "install":
+    if action.startswith("install"):
         # Never rm: after a power cut a save may have its blocks by now.
         send(args[0], sorted(p.name for p in Path(args[0]).iterdir()), tool("receive"))
     try:
@@ -136,7 +141,7 @@ def main(argv):
             device(argv[1], Path(argv[2]), Path(argv[3]))
         except (OSError, ValueError, KeyError, EOFError) as error:
             sys.exit(f"bird-update: {argv[1]} stopped: {error}")
-    elif len(argv) == {"install": 3, "revert": 2, "accept": 2}.get(argv[0] if argv else ""):
+    elif len(argv) == {"install": 3, "install-skipping": 3, "revert": 2, "accept": 2}.get(argv[0] if argv else ""):
         try:
             host(*argv)
         except subprocess.CalledProcessError as error:

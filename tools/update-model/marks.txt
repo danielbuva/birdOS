@@ -11,9 +11,9 @@ db5e1bc936370263  kernel/rocknix/provision/offline.py:ready
 c7faec786ab8c647  kernel/rocknix/provision/offline.py:publish
 f96771360edfc8d7  kernel/rocknix/provision/offline.py:retire
 42bf1d18ea08563b  kernel/rocknix/provision/offline.py:installed_build
-5fd87c3f757c5630  kernel/rocknix/provision/offline.py:publish_description
+8b1e862813cc6049  kernel/rocknix/provision/offline.py:publish_description
 a1d170e296dd594a  kernel/rocknix/provision/offline.py:select_build
-889fde6fdcc0cebb  kernel/rocknix/provision/offline.py:install_build
+5a68ecbfa56177d5  kernel/rocknix/provision/offline.py:install_build
 a52d9be77b2da769  kernel/rocknix/provision/offline.py:accept_build
 5e34182f62b7d817  kernel/rocknix/provision/offline.py:revert_build
 fca64f23fb395ef5  kernel/rocknix/provision/offline.py:repair_build
@@ -22,8 +22,8 @@ b4d09b9dfd8cf6ab  kernel/rocknix/provision/offline.py:fits_screen
 fb86ce38db3db46d  kernel/rocknix/provision/handheld.py:settle
 d7a36bf5910fb07b  kernel/rocknix/provision/handheld.py:offer
 1a61614a5918c1e8  kernel/rocknix/provision/handheld.py:clear_strays
-6aca0ed0c5316f42  kernel/rocknix/provision/handheld.py:apply
+077a8b4faa8c96b0  kernel/rocknix/provision/handheld.py:apply
 c080e9055a8e3963  kernel/rocknix/provision/handheld.py:run
 1e0cc7a717696697  bird-update.py:receive
-cdc162605581eb3a  bird-update.py:device
+e4315e3cc02ad224  bird-update.py:device
 19c9d6dc7c246261  launcher/bird-rescue.c

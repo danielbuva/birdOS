@@ -24,4 +24,8 @@ b5d39b8b18661947  tools/system/late-archive.patch
 d6eb18e2f1e34d64  firmware/bird-uboot-flash.sh
 e1479df355364089  docs/LOADER_LOCK.md:The agreement
 77cd555fd8cb5262  kernel/rocknix/provision/offline.py:stay_on
-8a86befcc484078b  kernel/rocknix/provision/handheld.py:settle_trial
+08c121457604308e  kernel/rocknix/provision/offline.py:form_name
+246258650c22a25f  kernel/rocknix/provision/offline.py:try_whole
+296e665fbdf8afae  kernel/rocknix/provision/handheld.py:settle_trial
+a4294048d8f93999  kernel/rocknix/provision/handheld.py:failed_tries
+363cbe943192ae8d  kernel/rocknix/provision/handheld.py:arming
