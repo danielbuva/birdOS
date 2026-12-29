@@ -332,6 +332,8 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
   the first Quit > Shutdown or Restart instead. The look's own menu sounds still come with the next time it is chosen.
   Tested on a computer and in the emulator, on no unit.
 
+- `Bird/state/testers` is 512 blank bytes for a tester's card: where its updates are. The page fills nothing in and no
+  build reads it yet.
 - Three words for the menu go into 16 bytes each: `Bird/state/home-style` (link key `home`: `games` or `systems`),
   `button-layout` (`buttons`: `xbox`, `playstation`, `dreamcast`, `gamecube` or `neogeo`) and `button-style` (`letters`: `colour`,
   `purple` or `no-letters`). Spaces and a newline follow the word. Blank means what a card without the file shows: Nintendo's

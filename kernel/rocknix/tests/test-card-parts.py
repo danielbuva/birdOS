@@ -61,7 +61,7 @@ const [dir, out, chosen, text, tiles, apps, lang] = process.argv.slice(2);
   let last = 0, sum = 0;
   const texts = {choices: text, tiles}, ids = apps ? apps.split(',') : [];
   const codes = lang ? lang.split(',') : [];
-  if (tiles.startsWith('quit games')) Object.assign(texts, {home: 'systems', buttons: 'playstation', letters: 'no-letters'});
+  if (tiles.startsWith('quit games')) Object.assign(texts, {home: 'systems', buttons: 'playstation', letters: 'no-letters', testers: 'where key'});
   else Object.assign(texts, {home: '', buttons: '', letters: ''});
   if (plan.languages) texts.language = codes.length === 1 ? codes[0] : '';
   if (plan.apps) texts.list = birdCompose.apps(plan, ids);
@@ -138,6 +138,7 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     (data/TILES).write_bytes(b" "*127 + b"\n")
     for name in WORDS:
         (data/f"Bird/state/{name}").write_bytes(b" "*15 + b"\n")
+    (data/"Bird/state/testers").write_bytes(b" "*511 + b"\n")
     (data/LOOK).write_bytes(b" "*31 + b"\n")
     # Two apps, signed with a throwaway key.
     spec = importlib.util.spec_from_file_location("app", ROOT/"tools/apps/app.py")
@@ -270,6 +271,7 @@ int main(void) {{
         want[LOOK] = hashlib.sha256((b"clock" if "clock" in apps else b"").ljust(31) + b"\n").hexdigest()
         for name, word in WORDS.items():
             want[f"Bird/state/{name}"] = hashlib.sha256((word if "games" in chosen else "").encode().ljust(15) + b"\n").hexdigest()
+        want["Bird/state/testers"] = hashlib.sha256((b"where key" if "games" in chosen else b"").ljust(511) + b"\n").hexdigest()
         want[LANGUAGE] = hashlib.sha256(lang.encode().ljust(15) + b"\n").hexdigest()
         assert files(image) == want, chosen
         assert prefix_digest(image, start) == fixed, "choice changed the raw prefix or the BIRD boot volume"
