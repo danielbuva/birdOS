@@ -80,6 +80,7 @@ The test kernel switches a key three times before its block can arrive, runs the
 **Tables behind writable pointers.** A named writable object stays in front. Its read-only tables can arrive with the first
 function that names the object, including the one that registers a driver. Any reader in front keeps them in front too.
 The audit follows the linked references back through these objects and checks the early parameter pointers.
+It checks tables and cold code on both sides of `bird_middle_end`. Neither part is safe for a reader in front.
 Keep `vmlinux.map` beside `vmlinux` for the audit. The map and the retained relocations stay on the build host.
 
 **One file at a time.** Keep Linux's `vmlinux.a` and the objects it names in LINUX. For its own link, `order.py`
