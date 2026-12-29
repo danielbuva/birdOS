@@ -112,9 +112,6 @@ FAULTS = [
     Fault(33, "early-rgb", "render3d", SCENES,
           '    uint32x4_t x = rgb(a), y = rgb(b), z = rgb(c), w = rgb(d);',
           '    uint32x4_t x = rgb(a), y = $ ? x : rgb(b), z = $ ? x : rgb(c), w = $ ? x : rgb(d);'),
-    Fault(34, "level-spans", "render3d", SPANS,
-          'slope = (1u << 24) / n;',
-          'slope = (1u << 24) / n + ($ && n == 18);'),
 ]
 
 HELPER = """#include <cstdlib>
