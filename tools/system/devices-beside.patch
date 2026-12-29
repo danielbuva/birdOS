@@ -1,0 +1,90 @@
+SPDX-License-Identifier: GPL-2.0-only
+Linux 7.0.11 on the RG34XX-SP, with power-chip-first and records-beside.
+An unbound worker adds the platform devices while PID 1 sets up sysctls
+and finishes setting up memory. Join the worker at the end of that group,
+before the next driver. devices-beside.py checks both linked kernels.
+
+--- a/include/linux/of_platform.h
++++ b/include/linux/of_platform.h
+@@ -57,6 +57,7 @@
+ extern void of_device_unregister(struct platform_device *ofdev);
+ 
+ #ifdef CONFIG_OF
++extern int of_platform_wait(void);
+ extern struct platform_device *of_find_device_by_node(struct device_node *np);
+ #else
+ static inline struct platform_device *of_find_device_by_node(struct device_node *np)
+--- a/drivers/of/platform.c
++++ b/drivers/of/platform.c
+@@ -21,6 +21,7 @@
+ #include <linux/of_platform.h>
+ #include <linux/platform_device.h>
+ #include <linux/sysfb.h>
++#include <linux/workqueue.h>
+ 
+ #include "of_private.h"
+ 
+@@ -515,8 +516,6 @@
+ static int __init of_platform_default_populate_init(void)
+ {
+ 	struct device_node *node;
+-
+-	device_links_supplier_sync_state_pause();
+ 
+ 	if (IS_ENABLED(CONFIG_PPC)) {
+ 		struct device_node *boot_display = NULL;
+@@ -616,7 +615,32 @@
+ 
+ 	return 0;
+ }
+-arch_initcall_sync(of_platform_default_populate_init);
++
++/* birdOS: keep the original order within the tree, including the power
++ * chip. Start at the end of arch, after the drivers it uses. The next
++ * group needs no platform device. The build checks its exact members.
++ */
++static void __init populate_devices(struct work_struct *work)
++{
++	do_one_initcall(of_platform_default_populate_init);
++}
++static __initdata DECLARE_WORK(populate_work, populate_devices);
++
++static int __init of_platform_begin(void)
++{
++	/* The join must never be skipped with initcall_blacklist. */
++	BUILD_BUG_ON(IS_ENABLED(CONFIG_KALLSYMS));
++	device_links_supplier_sync_state_pause();
++	queue_work(system_dfl_wq, &populate_work);
++	return 0;
++}
++arch_initcall_sync(of_platform_begin);
++
++int __init of_platform_wait(void)
++{
++	flush_work(&populate_work);
++	return 0;
++}
+ 
+ static int __init of_platform_sync_state_init(void)
+ {
+--- a/mm/huge_memory.c
++++ b/mm/huge_memory.c
+@@ -6,6 +6,7 @@
+ #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
+ 
+ #include <linux/mm.h>
++#include <linux/of_platform.h>
+ #include <linux/sched.h>
+ #include <linux/sched/mm.h>
+ #include <linux/sched/numa_balancing.h>
+@@ -955,6 +956,10 @@
+ 	return err;
+ }
+ subsys_initcall(hugepage_init);
++/* birdOS: the last memory initcall. Finish adding the platform devices
++ * here, so no later driver can see a partially populated bus.
++ */
++subsys_initcall(of_platform_wait);
+ 
+ static int __init setup_transparent_hugepage(char *str)
+ {

@@ -3,6 +3,7 @@
 order they build on each other, and each patch only touches the files it is about."""
 from pathlib import Path
 import re
+import runpy
 
 ROOT = Path(__file__).resolve().parents[3]
 RECIPE = (ROOT / "tools/system/kernel.sh").read_text()
@@ -34,6 +35,7 @@ BESIDE = {
     "files-ahead": "card-1v8-split", "notices-first": "",
     "tree-later": "files-later", "serial-beside": "", "network-beside": "", "input-numbers": "retry-early",
     "free-range": "", "probe-later": "files-later", "idle-looks": "boot-waits",
+    "devices-beside": "records-beside",
 }
 for name, before in BESIDE.items():
     switch = "inputs_beside" if name == "input-numbers" else name.replace("-", "_")
@@ -42,6 +44,20 @@ for name, before in BESIDE.items():
     assert RECIPE.count(f"{name}.patch") == RECIPE.count(line) == 1, name
     assert RECIPE.index(f"\n{switch}=0\n") < RECIPE.index(line), name
     assert not before or RECIPE.index(f'"$recipe/{before}.patch"') < RECIPE.index(line), name
+# Even one unrecognized initcall, including a future driver, closes the overlap.
+devices = runpy.run_path(str(ROOT / "tools/system/devices-beside.py"))
+rows = ["ffff800080100004 D __initcall4_start"]
+for i, call in enumerate(devices["ORDER"]):
+    obj, fn = call.split(".")
+    rows.append(f"{0xffff800080100000 + i*4:x} d __initcall__kmod_{obj}__10_{i}_{fn}")
+devices["check"](rows)
+for bad in (rows[1:], rows[:-1], rows[:5] + rows[6:], rows + [rows[2]],
+            [row.replace("page_alloc_init_finish4", "other_driver_init4") for row in rows]):
+    try:
+        devices["check"](bad)
+    except ValueError:
+        continue
+    raise AssertionError("the devices' initcall group changed")
 # A device can go before its link to the tree is made, with a class and without one. Else Linux would follow a pointer to nothing.
 patch = (ROOT / "tools/system/tree-later.patch").read_text()
 assert patch.count("+\tif (!of_link_never(dev)") == 2 and "+\t} else {\n+\t\t/* birdOS: no class, but it can wait for its link to the tree. */\n+\t\tof_link_never(dev);\n" in patch
@@ -62,4 +78,4 @@ assert "rtc" not in (ROOT / "tools/system/power-chip-first.patch").read_text()
 check = (ROOT / "tools/cloud/early-records-check.patch").read_text()
 assert re.findall(r"^\+\+\+ b/(.*)$", check, re.M) == ["mm/mm_init.c"]
 assert "page records: %d blocks, %d differ" in check and "reserved records: %d copies, %d differ" in check
-print("ok - four cuts in Linux's start, three on, one switch each, and nine more trials, off")
+print(f"ok - four cuts in Linux's start, three on, one switch each, and {len(BESIDE)} more trials, off")

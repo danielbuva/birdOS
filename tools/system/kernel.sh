@@ -424,6 +424,13 @@ records_beside=1
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
 [ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
 [ "$records_beside" = 0 ] || recipe_patch "$recipe/records-beside.patch" -p1 --fuzz=0
+# Add the platform devices while the first core finishes setting up memory.
+# Up to 2 ms at the menu (estimate). Check who runs in between in every link.
+devices_beside=0
+if [ "$devices_beside" = 1 ]; then
+    [ "$power_chip_first" = 1 ] && [ "$records_beside" = 1 ] || exit 1
+    recipe_patch "$recipe/devices-beside.patch" -p1 --fuzz=0
+fi
 # Avoid asking every core for pages when the contiguous range is already free.
 # Up to 1 ms at the menu (estimate).
 free_range=0
@@ -998,6 +1005,9 @@ if [ "$both_kernels" = 1 ]; then
     cp -p "$checks/plain/vmlinux" "$checks/plain/System.map" .
     cp -p "$checks/plain/Image" arch/arm64/boot/
     cp -p "$checks/plain/initramfs_data.o" "$checks/plain/initramfs_inc_data" usr/
+fi
+if [ "$devices_beside" = 1 ]; then
+    python3 -B "$recipe/devices-beside.py" System.map "$out/names/"System.map*
 fi
 cd "$out"
 # The card's file lies with its own names: build.sh hands that folder on as a whole.
