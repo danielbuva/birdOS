@@ -9,7 +9,6 @@ on:
       - "configurator/**"
       - "firmware/assets/bird-launcher-backdrop.png"
       - "generate-launcher-*.py"
-      - "tools/system/VERSION"
       - "tools/system/credits.txt"
       - "tools/system/alpha-parts.py"
       - "launcher/**"

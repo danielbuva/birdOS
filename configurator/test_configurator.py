@@ -196,7 +196,7 @@ for (const diff of [
     def test_a_release_offers_only_cleared_themes(self):
         tool = runpy.run_path(str(ROOT / "configurator/build-catalog.py"))
         options = json.loads((ROOT / "configurator/options.json").read_text())
-        release = dict(release="v%s-i0000000" % tool["VERSION"].read_text().strip(), sha256="0" * 64)
+        release = dict(release="v0.1.0-alpha.1-i0000000", sha256="0" * 64)
         with tempfile.TemporaryDirectory() as tmp:
             changed = pathlib.Path(tmp) / "options.json"
             tool["offer"].__globals__["OPTIONS"] = changed
@@ -207,6 +207,13 @@ for (const diff of [
                 return tool["offer"](self.model)["looks"]
 
             self.assertEqual(set(offered(None, [])), set(options["offer"]["looks"]))
+            # The page names the build it gives out, and no version before it gives one out.
+            self.assertIsNone(tool["offer"](self.model)["version"])
+            options["offer"].update(download=dict(release="v0.0.9-dev.1-i0000000", sha256="0" * 64), cleared=["original"])
+            changed.write_text(json.dumps(options))
+            self.assertEqual(tool["offer"](self.model)["version"], "0.0.9-dev.1")
+            with self.assertRaises(SystemExit):
+                offered(dict(release="newest", sha256="0" * 64), ["original"])
             self.assertEqual(list(offered(release, ["original", "weaver"])), ["weaver"])
             self.assertEqual(offered(release, ["original"]), {})
             for cleared in ([], ["weaver"], ["original", "no-such-theme"]):

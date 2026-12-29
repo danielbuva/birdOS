@@ -29,7 +29,6 @@ OPTIONS = HERE / "options.json"
 SIZES = HERE / "pack-sizes.tsv"
 DOWNLOADS = HERE / "pack-downloads.tsv"
 OUTPUT = ROOT / "site/catalog.json"
-VERSION = ROOT / "tools/system/VERSION"
 ALPHA_PARTS = ROOT / "tools/system/alpha-parts.py"
 PRUNE_TOOL = ROOT / "kernel/rocknix/system-prune.py"
 PRUNE_POLICY = ROOT / "kernel/rocknix/system-prune.tsv"
@@ -281,11 +280,14 @@ def offer(model: dict) -> dict:
         # build's parts, and choices() below checks what those need.
         if parts["zip"] and o["id"] not in hidden and set(o["requires"]) & set(hidden):
             raise SystemExit(f"offer: {o['id']} is shown but needs a hidden option")
-    version = VERSION.read_text().strip()
-    if download is not None and (
-            set(download) - {"build"} != {"release", "sha256"} or type(download.get("build", 1)) is not int or not re.fullmatch(r"[0-9a-f]{64}", download["sha256"]) or
-            not re.fullmatch("v" + re.escape(version) + r"-i[0-9a-f]{7}", download["release"])):
-        raise SystemExit("offer: the download must be a build of this version")
+    # A published build is named by its own release, never by what main is building by then.
+    version = None
+    if download is not None:
+        published = re.fullmatch(r"v(\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?)-i[0-9a-f]{7}", download.get("release", ""))
+        if (set(download) - {"build"} != {"release", "sha256"} or type(download.get("build", 1)) is not int
+                or not re.fullmatch(r"[0-9a-f]{64}", download["sha256"]) or not published):
+            raise SystemExit("offer: the download must name a build")
+        version = published[1]
     # A release offers only the themes the owner has gone through and cleared, one at a
     # time: their ids, and "original" for the built-in menu. Before a release all are shown.
     cleared, looks = src["cleared"], src["looks"]
