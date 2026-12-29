@@ -46,6 +46,28 @@ Consequences:
 - Closed code (DraStic, many ports) only responds to shared changes and to
   scheduling. A plan that depends on editing each game cannot cover it.
 
+### Box64 and the second start
+
+Box64 can keep ARM code it translated for an x86-64 program. The
+[pinned version](../tools/system/providers.sources) defaults to reading
+an existing translation cache (`BOX64_DYNACACHE=2`). It can create the
+directory even in this mode. With 0 it skips the cache. With 1 it can also
+write a `.box64` file when it unmaps the program or a library, or on exit.
+The default minimum is 350 KiB of allocated code. The file includes space
+reserved for translations and can be much larger than the original program.
+
+With the launcher's `HOME=/storage`, the usual directory is
+`/storage/.cache/box64`. A port can set `XDG_CACHE_HOME` to move the
+parent or `BOX64_DYNACACHE_FOLDER` to pick the directory itself.
+
+Box64 picks a file by program path and translation settings. It checks
+the cache and translator versions, page size and original file length.
+A same-length edit can still load a cache. Box64 marks the translated
+blocks for checking against the x86 code when they run. The
+[opening test](../tools/a53/gaming-trial/ports/box-cache.py) checks the
+answer after each kind of edit and times the first write separately from
+reuse.
+
 ## RetroArch: upstream now, and later
 
 RetroArch stays easy to pull in, and so do future

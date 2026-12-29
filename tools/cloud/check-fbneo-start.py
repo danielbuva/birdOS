@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """FBNeo starts faster and leaves the same game behind: two builds compared here.
 
-    python3 tools/cloud/check-fbneo-start.py TREE OLD.so NEW.so [--games N] [--split] [SET...]
+    python3 tools/cloud/check-fbneo-start.py TREE OLD.so NEW.so [SET...] [--games N] [--split] [--strict]
 
 TREE is FBNeo's source, for its list of sets. OLD and NEW are the core built for this
 computer without and with tools/system/fbneo-start.patch. No game is needed: each set is
@@ -10,6 +10,8 @@ made of random data with four bytes at the end that give the checksum the core e
 Compared: every block of memory of 64 KB or more after the start, the pictures and sound
 of 60 frames, and how the program ends. Blocks that differ between two starts of the old
 core (addresses, the clock) don't count. --split leaves the parent's files in its own set.
+Some drivers refuse random data or hang. Report those separately. At least one set must
+finish on all three runs. With --strict, every set must finish and agree.
 """
 import argparse
 import os
@@ -20,6 +22,7 @@ import sys
 import tempfile
 import zipfile
 import zlib
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -69,9 +72,14 @@ static bool environment(unsigned c, void *d) {
     }
     return false;
 }
-static void video(const void *p, unsigned w, unsigned h, size_t n) { for (unsigned y = 0; p && y < h; y++) seen = sum(seen, (unsigned char *)p + y * n, w * bytes); }
-static size_t sound(const int16_t *p, size_t n) { seen = sum(seen, (unsigned char *)p, n * 4); return n; }
-static void one(int16_t a, int16_t b) {} static void poll(void) {} static int16_t input(unsigned a, unsigned b, unsigned c, unsigned d) { return 0; }
+static unsigned pictures; static size_t samples;
+static void video(const void *p, unsigned w, unsigned h, size_t n) {
+    if (p && w && h) pictures++;
+    for (unsigned y = 0; p && y < h; y++) seen = sum(seen, (unsigned char *)p + y * n, w * bytes);
+}
+static size_t sound(const int16_t *p, size_t n) { samples += n; seen = sum(seen, (unsigned char *)p, n * 4); return n; }
+static void one(int16_t a, int16_t b) { int16_t pair[] = {a, b}; sound(pair, 1); }
+static void poll(void) {} static int16_t input(unsigned a, unsigned b, unsigned c, unsigned d) { return 0; }
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
 int main(int count, char **word) { /* CORE SET FOLDER */
     setvbuf(stdout, 0, _IOLBF, 0); snprintf(folder, sizeof(folder), "%s", word[3]);
@@ -84,7 +92,8 @@ int main(int count, char **word) { /* CORE SET FOLDER */
     printf("start %.1f ms\n", now() - start);
     for (int i = 0; i < BLOCKS; i++) if (block[i].at) printf("block %zu %016lx\n", block[i].size, sum(1, block[i].at, block[i].size));
     for (int i = 0; i < 60; i++) CORE(retro_run)();
-    printf("seen %016lx\n", seen); CORE(retro_unload_game)(); CORE(retro_deinit)(); return 0;
+    if (pictures && samples) printf("seen %016lx %u %zu\n", seen, pictures, samples);
+    CORE(retro_unload_game)(); CORE(retro_deinit)(); return 0;
 }
 """
 
@@ -115,6 +124,24 @@ def read_sets(tree):
             for game in re.finditer(r"<game ([^>]*)>(.*?)</game>", text, re.S)}
 
 
+def compare(first, again, new):
+    """Compare a pair of control starts and a start with the changed core."""
+    def changed(a, b):
+        return set(a - b) | set(b - a)
+
+    moving = {line.split()[1] for line in changed(first[1], again[1])}
+    other = {line for line in changed(first[1], new[1]) if line.split()[1] not in moving}
+    if other:
+        return "DIFFERENT", other
+    if first[0] != again[0] or first[2] != again[2]:
+        return "unstable", other
+    if (first[0], first[2]) != (new[0], new[2]):
+        return "DIFFERENT", other
+    if any(code or not blocks or len(seen) != 1 for code, blocks, seen, _ in (first, again, new)):
+        return "incomplete", other
+    return "same", other
+
+
 def main():
     options = argparse.ArgumentParser()
     options.add_argument("tree", type=Path)
@@ -123,8 +150,12 @@ def main():
     options.add_argument("sets", nargs="*")
     options.add_argument("--games", type=int, default=0, help="more sets of up to 40 MB, chosen at random")
     options.add_argument("--split", action="store_true")
+    options.add_argument("--strict", action="store_true", help="require every set to complete all three runs")
+    options.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 1) // 2))
     options.add_argument("--seed", type=int, default=1)
     word = options.parse_args()
+    if word.jobs < 1:
+        options.error("--jobs must be positive")
     random.seed(word.seed)
     sets = read_sets(word.tree)
     small = [name for name, (head, roms) in sets.items() if roms and "isbios" not in head
@@ -160,8 +191,8 @@ def main():
             except subprocess.TimeoutExpired as late:  # some drivers never come back from random code
                 code, out = "never", late.stdout or b""
             lines = out.decode("utf-8", "replace").splitlines()
-            return (code, {line for line in lines if line.startswith("block")},
-                    [line for line in lines if line.startswith("seen")],
+            return (code, Counter(line for line in lines if line.startswith("block ")),
+                    [line for line in lines if line.startswith("seen ")],
                     next((float(line.split()[1]) for line in lines if line.startswith("start")), 0))
 
         def check(name):
@@ -174,24 +205,27 @@ def main():
                     make(parent, folder)
                 make(name, folder, word.split and bool(parent))
                 first, again, new = run(word.old, name, folder), run(word.old, name, folder), run(word.new, name, folder)
-            moving = {line.split()[1] for line in first[1] ^ again[1]}
-            other = {line for line in first[1] ^ new[1] if line.split()[1] not in moving}
-            steady = first[0] == again[0] and first[2] == again[2]
-            good = not other and (not steady or (first[0], first[2]) == (new[0], new[2]))
-            return name, good, first, new, other
+            result, other = compare(first, again, new)
+            return name, result, first, again, new, other
 
-        wrong = 0
+        counts = Counter()
         spent = [0.0, 0.0]
-        with ThreadPoolExecutor(max(1, (os.cpu_count() or 1) // 2)) as pool_of_threads:
-            for name, good, first, new, other in pool_of_threads.map(check, names):
+        with ThreadPoolExecutor(word.jobs) as pool_of_threads:
+            for name, result, first, again, new, other in pool_of_threads.map(check, names):
+                counts[result] += 1
+                if result != "same":
+                    print(f"{result} {name}: exits {first[0]}, {again[0]}, {new[0]}, "
+                          f"{len(other)} differing blocks", *sorted(other)[:4])
+                    continue
                 spent = [spent[0] + first[3], spent[1] + new[3]]
-                if not good:
-                    wrong += 1
-                    print(f"DIFFERENT {name}: exit {first[0]} and {new[0]}, {len(other)} blocks", *sorted(other)[:4])
-                elif word.sets:
+                if word.sets:
                     print(f"same {name}: {first[3]:.0f} -> {new[3]:.0f} ms")
-        print(f"{len(names)} sets, {wrong} different, {spent[0] / 1e3:.1f} -> {spent[1] / 1e3:.1f} s of starts")
-        return 1 if wrong or not names else 0
+        print(f"{len(names)} sets, {counts['same']} same, {counts['DIFFERENT']} different, "
+              f"{counts['incomplete']} incomplete, {counts['unstable']} unstable, "
+              f"{spent[0] / 1e3:.1f} -> {spent[1] / 1e3:.1f} s for matching starts")
+        if counts["DIFFERENT"] or not counts["same"]:
+            return 1
+        return int(word.strict and counts["same"] != len(names))
 
 
 if __name__ == "__main__":
