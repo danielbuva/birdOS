@@ -769,7 +769,7 @@ class Chooser(unittest.TestCase):
         word = base64.urlsafe_b64encode(theirs).decode().rstrip("=")
         out = gzip.decompress(self.make())[-512:]
         self.assertEqual(out.split(), [b"bird-testers", b"1",
-                         b"https://github.com/danielbuva/birdOS/releases/download/testers-updates", word.encode()])
+                         b"https://github.com/danielbuva/birdOS/releases/download/update-files", word.encode()])
         self.assertEqual((len(out), out[-1:]), (512, b"\n"))
         self.assertNotIn(key.encode(), out)
 
@@ -791,7 +791,7 @@ class Chooser(unittest.TestCase):
         box = self.page.locator("#updates")
         expect(box).to_contain_text("v0.1.0-dev.2-i0000000: Faster start")
         expect(box.get_by_role("link", name="Download the update")).to_have_attribute(
-            "href", "https://github.com/danielbuva/birdOS/releases/download/testers-updates/update-40")
+            "href", "https://github.com/danielbuva/birdOS/releases/download/update-files/update-40")
         chooser = box.get_by_label("The downloaded file").first
         whole = b"".join(sealed)
         for body in (whole[:100] + bytes([whole[100] ^ 1]) + whole[101:], sealed[1] + sealed[0] + sealed[2], whole[:-5]):

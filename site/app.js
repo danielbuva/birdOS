@@ -516,7 +516,7 @@
   }
   // Later builds (publish-update.py). A tester's card holds a second key, made from the link's: it opens
   // updates and nothing else. The handheld reads the channel from its room on the card (wireless.py).
-  const UPDATES = "https://github.com/danielbuva/birdOS/releases/download/testers-updates";
+  const UPDATES = "https://github.com/danielbuva/birdOS/releases/download/update-files";
   let channel = "", derived = null;
   const bytesOf = text => new TextEncoder().encode(text);
   function updates() {

@@ -86,8 +86,8 @@ jobs:
           mkdir site/testers
           gh release download "$TESTERS" --repo "$GITHUB_REPOSITORY" --dir site/testers
           # Later builds (configurator/publish-update.py) stay on their own release; the page only lists them.
-          if gh release view testers-updates --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -qx builds; then
-            gh release download testers-updates --repo "$GITHUB_REPOSITORY" --dir site/testers \
+          if gh release view update-files --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -qx builds; then
+            gh release download update-files --repo "$GITHUB_REPOSITORY" --dir site/testers \
               --pattern builds --pattern 'manifest-*'
           fi
       # Consoles of a release build look here when someone asks them to

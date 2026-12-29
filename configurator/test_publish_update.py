@@ -231,9 +231,9 @@ class Real(unittest.TestCase):
         self.addCleanup(server.shutdown)
         check = runpy.run_path(str(HERE / "check-channel.py"))["transfers"]
         base = f"http://127.0.0.1:{server.server_port}/release"
-        self.assertEqual([passed for _, passed in check(base, data, "=http")[0]], [True, True, True])
+        self.assertEqual([passed for _, passed in check(base, data, "=http")[0]], [True, True, True, True])
         Page.ranges = False
-        self.assertEqual([passed for _, passed in check(base, data, "=http")[0]], [True, False, True])
+        self.assertEqual([passed for _, passed in check(base, data, "=http")[0]], [True, False, True, True])
 
 
 if __name__ == "__main__":

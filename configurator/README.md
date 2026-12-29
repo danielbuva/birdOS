@@ -131,7 +131,7 @@ page never reads GitHub's latest release, so publishing one announces nothing.
 
 [publish-update.py](publish-update.py) puts a newer signed update on the testers' channel
 ([how a handheld gets it](../docs/ONE_BUILD_UPDATE.md#a-testers-channel)). Its files are encrypted release files of
-`testers-updates`; the page copies only the list of builds and of sources. It refuses unless all of this holds:
+`update-files`; the page copies only the list of builds and of sources. It refuses unless all of this holds:
 
 | It needs | As |
 | --- | --- |

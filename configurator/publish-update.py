@@ -35,7 +35,7 @@ sys.path.insert(0, str(HERE.parent / "kernel/rocknix/provision"))
 import handheld  # noqa: E402
 import wireless  # noqa: E402
 
-TAG = "testers-updates"
+TAG = "update-files"
 PLACE = f"https://github.com/danielbuva/birdOS/releases/download/{TAG}"
 KEPT = 5  # Builds in the list testers see.
 TESTS = ("release_sh", "github_run", "starts_and_first_press", "update_from_testers_build")

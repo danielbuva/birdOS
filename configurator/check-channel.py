@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""What only the real release address can show about the testers' channel.
+"""What only the real release address can show about the address for update files.
 
 usage: check-channel.py [--make --owner-said-yes]
 
-Uploads 3 MB of random bytes to the testers-updates release, asks for them the way a
+Uploads 3 MB of random bytes to the update-files release, asks for them the way a
 handheld does (curl, redirects, going on in the middle, a file that isn't there),
 reads the dates of each server's certificate, and deletes the probe. --make creates the
 release first, which needs the owner's own yes: its watchers are told of a new release.
@@ -39,6 +39,8 @@ def transfers(base: str, data: bytes, proto: str = "=https"):
     status, code, body, _ = ask(base + "/probe", len(data) // 3, proto=proto)
     found.append(("a broken-off download goes on in the middle", (status, code, body) == (0, 206, data[len(data) // 3:])))
     found.append(("a file that isn't there says 404", ask(base + "/not-there", proto=proto)[1] == 404))
+    gone = base.rsplit("/", 1)[0] + "/no-such-release/newest"
+    found.append(("a release that isn't there says 404", ask(gone, proto=proto)[1] == 404))
     return found, sorted(hosts)
 
 
@@ -59,8 +61,8 @@ def main():
     if gh("release", "view", tag).returncode:
         if not (args.make and args.owner_said_yes):
             raise SystemExit(f"there is no release {tag}; --make --owner-said-yes creates it")
-        made = gh("release", "create", tag, "--prerelease", "--title", "Testers' updates", "--notes",
-                  "Encrypted files for birdOS testers.")
+        made = gh("release", "create", tag, "--prerelease", "--title", "Files", "--notes",
+                  "Encrypted data.")
         if made.returncode:
             raise SystemExit(made.stderr)
     data = os.urandom(3 << 20)
