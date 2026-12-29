@@ -1030,7 +1030,7 @@ loader change is never part of a build bundle and needs its own recovery plan.
 
 ### An automatic way back
 
-**Replaced:** [the loader's one try for a new build](LOADER_SAFETY.md#a-new-build-that-hangs) does this in bird-boot. It is written and off. What follows is the earlier U-Boot design.
+**Replaced:** [the loader's one try for a new build](LOADER_SAFETY.md#a-new-build-that-hangs) does this in bird-boot. It is on from build 41. What follows is the earlier U-Boot design.
 
 **Design only, nothing built (2026-12-25).** Today's rule is no automatic way back. The owner decides with a later loader file.
 

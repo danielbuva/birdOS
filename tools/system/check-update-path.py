@@ -19,6 +19,10 @@ the build it needs in between.
 The card has an older one of the first look that NEW lists. The new one is not
 there, which may stop nothing.
 
+From build 41 on an update is one try first (docs/LOADER_SAFETY.md): the clock chip's
+page is the file `clock` here, and restart() does what the loader and the new build's
+first menu do with it.
+
 The answers are given here, so no screen is drawn. Exit 0: every OLD took NEW.
 """
 import json
@@ -33,6 +37,7 @@ import zipfile
 
 HERE = Path(__file__).resolve()
 RESTART = 10
+ARMED, TRIED, WORD = 0x42545231, 0x42545232, 0x11c  # kernel/bird-boot/agreement.h, and where it is.
 STORAGE = "Bird/runtime/storage.ext4"
 
 
@@ -63,6 +68,16 @@ def act(updater, card, loader, answers, argv):
     h.check_loader = lambda disk: loader
     h.card_map.look = lambda device: []
     card = Path(card)
+    if hasattr(h.u, "Word"):  # Older builds have none.
+        class Word(h.u.Word):
+            AT = 0
+
+            def __init__(self):
+                super().__init__(str(card/"clock"))
+
+            def stop_watchdog(self):
+                print("the watchdog is stopped", flush=True)
+        h.u.Word, h.u.BOARD = Word, card/"board"
 
     def execv(python, args):
         """The installer that the update brings: argv[2] is its handheld.py."""
@@ -73,7 +88,9 @@ def act(updater, card, loader, answers, argv):
     here = h.Card(flash=card/"flash", data=card/"data", work=card/"run", disk=card/"disk", volume=None,
                   cmdline=card/"cmdline", power=card/"power",
                   writable=lambda flash, at: contextlib.nullcontext(flash), console=Console())
-    here.parts, here.loops = card/"parts", card/"loops"
+    here.parts, here.loops, here.settled = card/"parts", card/"loops", card/"run/settled"
+    if argv[:1] == ["trial"]:
+        return h.settle_trial(here)
     if argv[:1] == ["part"]:
         return h.part(here, *argv[1:])
     return h.run(here, argv)
@@ -101,7 +118,8 @@ def older_look(card, update):
 
 def around(card):
     """What the updater looks at besides the two drives."""
-    for name, body in (("power/capacity", "80\n"), ("power/status", "Discharging\n"), ("disk", "")):
+    for name, body in (("power/capacity", "80\n"), ("power/status", "Discharging\n"), ("disk", ""),
+                       ("board", "anbernic,rg34xx-sp\0allwinner,sun50i-h700\0"), ("clock", "\0"*4096)):
         (card/name).parent.mkdir(parents=True, exist_ok=True)
         (card/name).write_text(body)
     (card/"loops").mkdir()
@@ -134,8 +152,8 @@ def make_card(card, update):
     return release
 
 
-def running(card):
-    line = (card/"flash/extlinux/extlinux.conf").read_text()
+def running(card, selector="extlinux"):
+    line = (card/f"flash/extlinux/{selector}.conf").read_text()
     return next(w for w in line.split() if w.startswith("bird_release=")).split("=", 1)[1]
 
 
@@ -143,15 +161,32 @@ def builds(card):
     return sorted(p.name[:-len(".build.json")] for p in (card/"data/Bird/runtime").glob("*.build.json"))
 
 
-def step(card, loader, answers, *argv):
-    """The running build's updater with these buttons. (status, what the screen said)"""
-    release = running(card)
+def restart(card, loader):
+    """What the loader does with a try, and then the first menu of that build."""
+    with (card/"clock").open("r+b") as clock:
+        clock.seek(WORD)
+        if int.from_bytes(clock.read(4), "little") != ARMED:
+            return ""
+        clock.seek(WORD)
+        clock.write(TRIED.to_bytes(4, "little"))
+    code, said = step(card, loader, "", "trial", release=running(card, "trial"))
+    with (card/"clock").open("rb") as clock:
+        clock.seek(WORD)
+        if code or clock.read(4) != bytes(4) or running(card) != running(card, "trial"):
+            sys.exit(f"FAILED: the new build's one try did not count: exit {code}\n{said}")
+    return said
+
+
+def step(card, loader, answers, *argv, release=None):
+    """The running build's updater with these buttons, and the restart it asks for.
+    (status, what the screen said)"""
+    release = release or running(card)
     (card/"cmdline").write_text(f"quiet bird_release={release}\n")
     updater = card/"flash/bird-releases"/release/"update"
     shutil.rmtree(card/"run", ignore_errors=True)
     done = subprocess.run([sys.executable, "-I", "-B", HERE, "--act", updater, card, loader, answers or "-", *argv],
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    return done.returncode, done.stdout
+    return done.returncode, done.stdout + (restart(card, loader) if done.returncode == RESTART else "")
 
 
 def check(card, new, old, loader, brief=False):
