@@ -15,6 +15,7 @@ of the code, not the code. The loaders' own checks run the built files ([uboot-f
   [write-cuts.py](write-cuts.py) does the same to the [real script](#the-real-script).
 - [cores.blood](cores.blood): two cores that unpack the kernel. It follows `pair.c` and `start.S`, which are off.
   With `MIDDLE` (off) the second core goes on unpacking under Linux: [its own model](../kernel-split/model/README.md#the-middle-part-unpacked-while-linux-starts).
+- [forms.blood](forms.blood): which of a build's [two kernels](#which-of-the-two-kernels) `START` takes, over whole chains of starts. [forms.py](forms.py) asks the real code the same.
 - [bytes.blood](bytes.blood): one core that unpacks what has arrived (`unpack.c`), with a mark in front that counts before the first byte is there.
   The subtraction that went below zero then, and started U-Boot (fixed 2026-12-24), is found in one step.
 
@@ -210,6 +211,22 @@ Only a handheld shows whether the words survive a power-off, whether a card that
 - Linux says that it runs only when it does. A build that starts and is bad later is for a person to send back.
 - The game was saved before the deeper sleep, because a wake that fails loses what was in RAM. BL31's planned sleep is not in it.
 
+## Which of the two kernels
+
+2026-12-29. A build can have a fast kernel beside the whole one, and [the clock chip's word](../../kernel/bird-boot/README.md#the-word) says which `START` takes. `forms.blood` runs whole chains of starts
+on handhelds where some of the kernels can't run, with starts that are cut off, other builds, a new build's two tries and a word that is lost. `forms.py` asks `form_take()` and `clear_unfinished()` for
+every state, name, battery and end of a start: 66 words, none differ.
+
+- **Every start that fails is followed by one that runs,** as long as U-Boot can start the whole kernel. More fail in a row only when they are cut off.
+- **A kernel that can't run on a handheld is given up soon:** two failed starts without 1.8 V, three if the split kernel never runs, four if only U-Boot's start works. Each other build
+  adds one at most.
+- **One start that is cut off never costs the fast kernel.** Two in a row do, at 1.8 V for good, at 3.3 V for ten starts.
+- **A second try that failed gives the old build its own word back,** after one start with the whole kernel.
+- **Found, small:** switched off in order during the one try, before applications are ready, the word stays "under way". The next start takes that for a failed try, and this build keeps the whole kernel for good, though
+  nothing failed. It takes two cut starts before it. With the try open again after such an end (`try_again`) two are no longer enough. Not repaired.
+
+Left out: "under way" not written first, another build that begins anew, and an old word that isn't given back are each found.
+
 ## Writing a loader file
 
 The boot ROM checks the first stage's checksum. **Nothing checks the images behind it** (BL31 and bird-boot), so a good first stage
@@ -255,6 +272,8 @@ images cover sector 512, the first write can still leave a dark unit. A new layo
 **Not solved by a second copy:** images that can't be read. The first stage reads them twice and stops, and the ROM doesn't know. A read
 error in the first stage itself does lead to the second copy. **Assumed:** a card writes a sector whole or not at all. If one tears,
 the ROM may stop before it looks at sector 512, as [BaseOS's author saw](https://github.com/pvaibhav/BaseOS/blob/9ec61bc/experiments/h700-boot-speed/HANDOFF.md).
+
+**Four cores** ([frames.c](../../kernel/bird-boot/frames.c), off) is read, not modeled: each helper has the two cores' rules with a page of its own, and a frame belongs to who raised the counter.
 
 **Two cores** ([pair.c](../../kernel/bird-boot/pair.c), off, in no loader file). Core 1 unpacks what core 0 says
 has arrived. If it has not come when core 0 is done, core 0 takes its half. Every order of their single writes and reads (156 states):
