@@ -1,5 +1,6 @@
 /* Every setting's row on every page of the menu, in every language: it says a value, and
- * each value it can have fits beside its name. Run by test-setting-values.py. */
+ * each value it can have fits beside its name, as the menu draws it: a long pair in narrower
+ * letters. Run by test-setting-values.py. */
 #define FILM_PLAIN 1
 #define main film_main
 #include "../../../tools/look/film.c"
@@ -37,11 +38,13 @@ int main(int argc, char **argv) {
                 /* Around once, as with the right button. */
                 for (u32 at = start, turn = 0U; turn < 40U; turn++) {
                     (void)set_setting_value(node, at);
-                    if (!row_value_of(item_name(ITEM_NODE | node), &value) || !value.length ||
-                        value.room != value.length || value.label != label) {
+                    int left, right;
+                    if (!menu_row_value(item_name(ITEM_NODE | node), &value, &left, &right) ||
+                        !value.length || value.room != value.length || value.label != label) {
                         printf("%s: does not fit: %s\n", code, item_name(ITEM_NODE | node));
                         bad++;
                     }
+                    text_scale_x = MENU_ITEM_SCALE_X;
                     at = next_setting_value(index, at, 1);
                     if (at == start) break;
                 }
