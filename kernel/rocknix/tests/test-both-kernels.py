@@ -41,7 +41,7 @@ def table():
     return rows
 
 
-def start(program, word, runs, before=0, ready=1, release=NAME, fast=True, count=None, trial=0):
+def start(program, word, runs, before=0, ready=1, release=NAME, fast=True, count=None, trial=0, short=False):
     """One start: the word before it, which kernel runs and who started it, unfinished starts before it."""
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
@@ -52,6 +52,8 @@ def start(program, word, runs, before=0, ready=1, release=NAME, fast=True, count
         struct.pack_into('<I', words, 12, word)
         struct.pack_into('<I', words, 24, COUNT | before + 1 if count is None else count)
         struct.pack_into('<I', words, 28, trial)
+        if short:
+            del words[-1]       # the trial word cannot be read in full
         (chip / 'nvmem').write_bytes(words)
         (root / 'proc/cmdline').write_text(f'quiet bird_release={release} panic=5\n')
         if runs != 'uboot':
@@ -61,7 +63,7 @@ def start(program, word, runs, before=0, ready=1, release=NAME, fast=True, count
         assert subprocess.run([program, folder, str(ready)]).returncode == 0
         words = (chip / 'nvmem').read_bytes()
         assert struct.unpack_from('<I', words, 24)[0] == (0 if count is None else count)
-        assert words[:12] == bytes(12) and words[16:24] == bytes(8) and words[28:] == struct.pack('<I', trial)
+        assert words[:12] == bytes(12) and words[16:24] == bytes(8) and words[28:] == struct.pack('<I', trial)[:3 if short else 4]
         return struct.unpack_from('<I', words, 12)[0]
 
 
@@ -126,6 +128,9 @@ def main():
             assert start(program, trying, by, ready=0) == trying
         for kw in [dict(before=3), dict(count=0), dict(trial=TRIED), dict(release=OTHER)]:
             assert start(program, trying, 'fast', ready=0, **kw) == trying
+        # An unreadable trial word gives no permission to change the selected build's word.
+        for ready in 0, 1:
+            assert start(program, trying, 'fast', ready=ready, trial=TRIED, short=True) == trying
     print(f'PASS: {len(rows)} states as the table has them')
 
 

@@ -81,10 +81,14 @@ static unsigned form_begin(unsigned form)
            form == FORM_UBOOT ? FORM_WHOLE_FAILED : FORM_WHOLE;
 }
 
-static unsigned form_word(int fd, int at)
+/* Zero is a real state. A short read must leave the selected build's word alone. */
+static int form_word(int fd, int at, unsigned *value)
 {
     unsigned char word[4];
-    return pread(fd, word, 4, at) != 4 ? 0 : word[0] | word[1] << 8 | word[2] << 16 | (unsigned)word[3] << 24;
+    if (pread(fd, word, 4, at) != 4)
+        return 0;
+    *value = word[0] | word[1] << 8 | word[2] << 16 | (unsigned)word[3] << 24;
+    return 1;
 }
 
 static int follow_form(const char *root, int fd, int late, int ready)
@@ -98,7 +102,8 @@ static int follow_form(const char *root, int fd, int late, int ready)
      * Both leave the selected build's word alone. U-Boot still reports the failure
      * before it even if the new start only ends in order. */
     int stopped = !ready && !late;
-    if (got <= 0 || (by_start && late) || (stopped && !fast) || form_word(fd, TRIAL) == TRIAL_TRIED)
+    unsigned trial, was;
+    if (got <= 0 || (by_start && late) || (stopped && !fast) || !form_word(fd, TRIAL, &trial) || trial == TRIAL_TRIED)
         return 0;
     line[got] = 0;
     if (!(release = strstr(line, "bird_release=")))
@@ -108,7 +113,9 @@ static int follow_form(const char *root, int fd, int late, int ready)
     snprintf(name, sizeof name, "%s/flash/bird-releases/%.*s/FAST", root, bytes, release);
     if (!by_start && access(name, F_OK))
         return 0;       /* a build with one kernel */
-    unsigned was = form_word(fd, FORM), own = form_name(release, bytes), form = was & 255, next;
+    if (!form_word(fd, FORM, &was))
+        return 0;
+    unsigned own = form_name(release, bytes), form = was & 255, next;
     int other = ((was ^ own) & ~255u) != 0;
     if (stopped) {
         /* START marked the one fast try before it began. An orderly stop before
