@@ -16,7 +16,7 @@ f1571975899965ef  tools/system/bird-chime.c:heard
 5ef2914552645030  tools/system/bird-chime.c:on_run_changed
 783e0710329f0b16  tools/system/bird-chime.c:on_child
 4bd5233052833397  tools/system/bird-chime.c:on_context
-398f7888b6a1b54e  tools/system/bird-chime.c:menu_runs
+edd38e247554e9fd  tools/system/bird-chime.c:menu_runs
 ac02f9846c2fe3c3  tools/system/bird-chime.c:chosen
 4e17eeafd5479ef1  tools/system/bird-chime.c:on_second_look
 50cbff21b2228b9a  tools/system/bird-chime.c:take_socket

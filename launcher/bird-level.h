@@ -37,6 +37,7 @@ static __attribute__((noinline, minsize)) void level_open(void) {
 static void toast_compose(void);
 static void toast_settle(void);
 static void toast_clear(void);
+static void page_take(void);
 static u8 toast_look; /* another program's message may lie in the file */
 static u64 toast_look_ms;
 
@@ -165,13 +166,15 @@ static __attribute__((noinline, minsize)) void level_show(u32 kind, u32 percent)
 }
 
 /* "Volume 40" or "Brightness 40". Several that wait are one bar, the newest.
- * "Notice": another program left a message (bird-toast.h). */
+ * "Notice": another program left a message (bird-toast.h). "Page": the page it
+ * fills has changed (bird-page.h). */
 static __attribute__((noinline, minsize)) void level_receive(void) {
     char text[24];
     long got, last = 0;
     char kept[sizeof(text)];
     while ((got = sys_read(level_fd, text, sizeof(text) - 1U)) > 0) {
         if (text[0] == 'N') toast_look = 1U, toast_look_ms = 0U;
+        else if (text[0] == 'P') page_take();
         else for (last = 0; last < got; last++) kept[last] = text[last];
     }
     if (!last) return;

@@ -1,0 +1,160 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Theme recorder</title>
+<style>
+body { margin: 0; background: #111; color: #ddd; font: 15px/1.5 system-ui, sans-serif; text-align: center }
+canvas { width: min(100vw, 1440px, calc((100vh - 130px) * 1.5)); image-rendering: pixelated; margin-top: 8px }
+button { font: inherit; padding: 6px 18px; margin: 6px; cursor: pointer }
+#state { color: #f66; font-weight: 600 }
+p { margin: 4px 12px }
+</style>
+<canvas id="screen" width="1440" height="960"></canvas>
+<p><button id="record">Start a take (R)</button> <button id="again">Start over</button> <span id="state"></span></p>
+<p>Arrows: D-pad · X or Enter: A · Z or Backspace: B · S: X · A: Y · Q W: L1 R1 · 1 2: L2 R2 · Space: Start · Shift: Select · M: Menu</p>
+<p>Change theme as on the handheld: Settings &gt; Appearance &gt; Layout. A game controller works too.</p>
+<script>
+/*LOOK*/
+const DATA = /*DATA*/;
+const bin = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const shown = document.getElementById("screen").getContext("2d", { alpha: false });
+const native = document.createElement("canvas");
+native.width = WIDTH; native.height = HEIGHT;
+const pixels = native.getContext("2d", { alpha: false });
+shown.imageSmoothingEnabled = false;
+
+let files, menu, theme, timer = 0, away = false, asking = null, began, held = new Set();
+
+async function compile(name) {
+  const m = await WebAssembly.compile(bin(DATA.looks[name].wasm));
+  const own = unpack(m);
+  return { name, module: m, own };
+}
+
+function boot(look) {
+  clearTimeout(timer);
+  // A theme's own files come and go with it; the card and the menu's place stay.
+  for (const path of theme?.own.keys() ?? []) files.delete(path);
+  theme = look;
+  for (const [path, bytes] of look.own) files.set(path, bytes);
+  segment(look.name);
+  menu = start(look.module, files, () => performance.now() - began, () => Date.now());
+  away = false;
+  held.clear();
+  turn();
+}
+
+function turn() {
+  clearTimeout(timer);
+  if (away) return;
+  const { wait, action } = menu.turn();
+  menu.paint(pixels);
+  if (action === undefined) {
+    if (wait >= 0) timer = setTimeout(turn, Math.min(wait, 2 ** 31 - 1));
+    return;
+  }
+  left(action);
+}
+
+async function left(action) {
+  away = true;
+  const request = files.get("/run/bird/bird-launch-request");
+  const line = request ? new TextDecoder().decode(request).split("\n")[0] : "";
+  files.delete("/run/bird/bird-launch-request");
+  if (take) take.now.length_ms = Math.round(performance.now() - take.from);
+  if (action === 23 && DATA.looks[line] && line !== theme.name) {
+    const next = await compile(line);
+    const picture = new Image();
+    picture.src = "data:image/png;base64," + DATA.looks[line].question;
+    await picture.decode();
+    setTimeout(() => { pixels.drawImage(picture, 0, 0); asking = next; asked = performance.now(); }, 350);
+    if (take) take.now.asked = line;
+    return;
+  }
+  timer = setTimeout(() => boot(theme), 700); // games and apps are not here
+}
+
+function press(name, down) {
+  if (asking) {
+    if (down && (name === "a" || name === "b")) {
+      const next = name === "a" ? asking : theme;
+      asking = null;
+      if (take) take.now.question_ms = Math.round(performance.now() - asked);
+      boot(next);
+    }
+    return;
+  }
+  if (away) return;
+  if (down) held.add(name); else if (!held.delete(name)) return;
+  if (take && down) take.now.presses.push([Math.round(performance.now() - take.from), name]);
+  if (menu.button(name, down)) turn();
+}
+
+const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", KeyX: "a", Enter: "a",
+  KeyZ: "b", Backspace: "b", KeyS: "x", KeyA: "y", KeyQ: "l1", KeyW: "r1", Digit1: "l2", Digit2: "r2",
+  Space: "start", ShiftLeft: "select", ShiftRight: "select", KeyM: "menu" };
+addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey) return;
+  if (e.code === "KeyR" && !e.repeat) return record();
+  if (!KEYS[e.code]) return;
+  e.preventDefault();
+  if (!e.repeat) press(KEYS[e.code], true);
+});
+addEventListener("keyup", (e) => { if (KEYS[e.code]) press(KEYS[e.code], false); });
+
+const PAD = ["b", "a", "y", "x", "l1", "r1", "l2", "r2", "select", "start", , , "up", "down", "left", "right", "menu"];
+let padWas = [];
+function frame() {
+  const pad = navigator.getGamepads?.().find((p) => p);
+  pad?.buttons.forEach((b, i) => {
+    if (PAD[i] && b.pressed !== !!padWas[i]) press(PAD[i], b.pressed);
+    padWas[i] = b.pressed;
+  });
+  shown.drawImage(native, 0, 0, 1440, 960);
+  requestAnimationFrame(frame);
+}
+
+// A take is what was pressed and when. The video is made from it afterwards, so it has every frame.
+let take = null, asked = 0, clock = 0;
+function segment(name) {
+  if (!take) return;
+  take.from = performance.now();
+  take.segments.push(take.now = { theme: name, presses: [] });
+}
+
+async function record() {
+  const button = document.getElementById("record"), state = document.getElementById("state");
+  if (take) {
+    const { segments } = take;
+    take.now.length_ms = Math.round(performance.now() - take.from);
+    take = null;
+    clearInterval(clock);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify({ themes: DATA.themes, segments })], { type: "application/json" }));
+    link.download = "take.json";
+    link.click();
+    button.textContent = "Start a take (R)";
+    state.textContent = "Saved take.json to your downloads";
+    return;
+  }
+  take = { segments: [] };
+  await over(); // every take starts from the same card, in the first theme
+  const from = Date.now();
+  button.textContent = "Finish and save (R)";
+  clock = setInterval(() => {
+    const s = Math.floor((Date.now() - from) / 1000);
+    state.textContent = `● take ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }, 250);
+}
+
+async function over() {
+  clearTimeout(timer);
+  asking = null;
+  theme = undefined;
+  began = performance.now() - 1000;
+  files = add(new Map(), bin(DATA.card).buffer);
+  boot(await compile(DATA.themes[0]));
+}
+document.getElementById("record").onclick = (e) => { e.target.blur(); record(); };
+document.getElementById("again").onclick = (e) => { e.target.blur(); over(); };
+over().then(() => requestAnimationFrame(frame));
+</script>

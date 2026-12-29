@@ -21,6 +21,8 @@ const usage = `birdOS converter
   bird-converter look CARD            what is on a card
   bird-converter preview [options] CARD IMAGE BACKUP
   bird-converter convert [options] CARD IMAGE BACKUP
+  bird-converter move-off [options] OLD_CARD IMAGE FILE   copy what moves into FILE. The old card is only read
+  bird-converter move-on -erase NEW_CARD FILE             birdOS and those files on another card
   bird-converter preview-carry -to SYSTEM [options] CARD OLD_BACKUP CURRENT_BACKUP
   bird-converter carry -to SYSTEM [options] CARD OLD_BACKUP CURRENT_BACKUP
   bird-converter back [options] CARD BACKUP
@@ -42,7 +44,7 @@ use the longer name that "look" prints for it.
   -no-checksum         stock only, accept the lack of an official checksum
   -keep FILE           back: first save the card as it is now
   -report FILE         back: then compare every file and write what is the same
-  -erase               convert: nothing on the card is needed. No backup and no way back, so leave BACKUP out
+  -erase               convert, move-on: nothing on the card is needed. No backup and no way back, so leave BACKUP out
   -drop                back: what was played on birdOS may go
   -other               back: everything on the card may go, also when it is not from this backup
 `
@@ -109,9 +111,9 @@ func command(args []string) error {
 			job.Answers.Cores[s] = true
 		}
 	}
-	need, known := map[string]int{"cards": 0, "look": 1, "preview": 3, "carry": 3, "preview-carry": 3, "convert": 3, "back": 2, "compare": 2, "verify": 1, "get": 1}[args[0]]
+	need, known := map[string]int{"cards": 0, "look": 1, "preview": 3, "carry": 3, "preview-carry": 3, "convert": 3, "back": 2, "compare": 2, "verify": 1, "get": 1, "move-off": 3, "move-on": 2}[args[0]]
 	if job.Unsaved {
-		known, need = args[0] == "convert", 2
+		known, need = args[0] == "convert" || args[0] == "move-on", 2
 	}
 	if !known || set.NArg() != need {
 		set.Usage()
@@ -266,7 +268,10 @@ func command(args []string) error {
 		fmt.Fprintln(os.Stderr, noStockSum)
 	}
 	job.Card, job.Image = set.Arg(0), set.Arg(1)
-	if job.Unsaved {
+	job.Other = args[0] == "move-off"
+	if args[0] == "move-on" {
+		job.Move, job.Image = filepath.Clean(set.Arg(1)), ""
+	} else if job.Unsaved {
 		job.Answers.Fresh = true
 		job.Backup = filepath.Join(os.TempDir(), "none") // only its folder is used, to unpack
 		fmt.Fprintln(os.Stderr, "You chose to erase the card. No backup will be made and there is no way back.")

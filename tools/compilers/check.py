@@ -28,6 +28,7 @@ SYSTEM = ROOT / "tools/system"
 VARIABLES = {
     '"${scope_flags[@]}"': "", '"${menu_flags[@]}"': "/kit/apps/guide/guide.c",
     '${pieces:+"$pieces"}': "", '$([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME)': "",
+    '"$((early_tables - 1))"': "1",    # with /storage's lists too, the longer program
     '$([[ ${BIRD_ALPHA_PARTS:-} != 1 ]] || echo -DBIRD_PARTS)': "",
     '"$sdk/usr/include/spa-0.2"': "/sdk/spa-0.2", '"$sdk/usr/include/pipewire-0.3"': "/sdk/pipewire-0.3",
     '"$sdk/usr/include/dbus-1.0"': "/sdk/dbus-1.0", '"$sdk/usr/lib/dbus-1.0/include"': "/sdk/dbus-arch",

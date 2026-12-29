@@ -13,8 +13,9 @@ spaces and a newline. A language is cut like a pack, and the browser writes its 
 Paths are inside DATA: Bird/runtime/RELEASE/packs, Bird/choices.txt and
 Bird/state/home-tiles. The browser fills the last two, so they must be there as
 spaces and a newline, 4096 and 128 bytes. Beside home-tiles lie home-style, button-layout and
-button-style, 16 such bytes for one word each. With apps, Bird/state/start-look is 32 such bytes
-for the id of the look to start with. APPS_DIRECTORY is Bird/apps with every app the
+button-style, 16 such bytes for one word each, and testers, 512 for where a tester's card finds its
+updates (nothing reads it yet). With apps, Bird/state/start-look is 32 such bytes
+for the id of the look to start with, and the parts hold that look's first start (first_start.py). APPS_DIRECTORY is Bird/apps with every app the
 page may offer as ID-NUMBER.birdapp and an installed.tsv of 8192 such bytes. An app is cut
 like a pack, and the browser writes the list (docs/APPS.md). Reads regular files only. OUT must not exist.
 """
@@ -33,8 +34,10 @@ SECTOR = 512
 # Uncompressed bytes per part. Stays under the 100 MB file limit of the site.
 CHUNK = 64 << 20
 SUFFIX = ".birdpack"
+FIRST = "first:"  # Where the chosen look's start archive goes.
 # One word each, for what the menu shows. Blank is the same as no file.
 WORDS = (("home", "home-style"), ("buttons", "button-layout"), ("letters", "button-style"))
+TESTERS = ("testers", "testers")
 
 
 def require(ok, why):
@@ -151,6 +154,28 @@ def about(data, clusters, length, file):
                            **({"menu": app["menu"]} if app.get("menu") else {}))
 
 
+def first_look(f, data, release, facts, packs, tiles):
+    """The start of every look among the apps (first_start.py), if BIRD holds a build."""
+    import first_start
+    looks = [name for name, fact in facts.items() if fact.get("menu")]
+    if not looks or not first_start.holds(f, release):
+        return None, {}, []
+    with tempfile.TemporaryDirectory(prefix="bird-first-") as name:
+        work, state = Path(name), Path(tiles).parent
+        (work/state).mkdir(parents=True)
+        rows = data.listing(data.find(state.as_posix())[1])
+        for file, (_, attributes, start, size, flat) in rows.items():
+            if file.startswith(("home-", "welcome")) and not attributes & 0x10 and 0 < size <= 4096:
+                (work/state/file).write_bytes(data.read(data.at(start), size))
+        found = []
+        for look in looks:
+            pack = packs["app:" + look]
+            (work/look).write_bytes(data.read(pack["at"], pack["bytes"]))
+            found.append((work/look, dict(id=look, number=next(line.split("\t")[2] for line in facts[look]["lines"]
+                                                               if line.startswith("app\t")))))
+        return first_start.first_starts(f, release, found, work)
+
+
 def split(image, out, name, pack_directory, choices, tiles, apps=None, languages=None, language=None):
     out.mkdir()
     with open(image, "rb") as f:
@@ -168,7 +193,7 @@ def split(image, out, name, pack_directory, choices, tiles, apps=None, languages
             folders.append((tongues, ".birdlang"))
             folder = folder + tongues
         for key, path in (("choices", choices), ("tiles", tiles),
-                          *((key, f"{Path(tiles).parent.as_posix()}/{file}") for key, file in WORDS), *([("list", f"{apps}/installed.tsv"),
+                          *((key, f"{Path(tiles).parent.as_posix()}/{file}") for key, file in (*WORDS, TESTERS)), *([("list", f"{apps}/installed.tsv"),
                              ("look", f"{Path(apps).parent.as_posix()}/state/start-look")] if apps else ()),
                           *([("language", language)] if languages else ())):
             (_, _, _, size, _), clusters = data.find(path)
@@ -200,8 +225,12 @@ def split(image, out, name, pack_directory, choices, tiles, apps=None, languages
                 bits=[bitmap, start-2, len(clusters)])
         require(any(":" not in p for p in packs), "no packs")
 
+        first, pieces, ranges = first_look(f, data, name, facts, packs, tiles) if apps else (None, {}, [])
+
         # Fixed points: every edited cluster and every pack stands alone.
-        spans = {at: (at+data.cluster, None) for at in edited}
+        spans = {at: (at+data.cluster, None) for at in edited} | {at: (end, None) for at, end in ranges}
+        if first:
+            spans[first["at"]] = (first["at"]+first["span"], FIRST)
         spans |= {p["at"]: (p["at"]+p["span"], pack) for pack, p in packs.items()}
         parts, at = [], 0
 
@@ -226,14 +255,26 @@ def split(image, out, name, pack_directory, choices, tiles, apps=None, languages
             end, pack = spans[begin]
             require(begin >= at, "overlapping files")
             add(at, begin)
-            add(begin, end, pack, pack is None)
+            if pack == FIRST:  # Zeros, or the archive of the chosen look: no file of its own.
+                parts.append(dict(file="", bytes=0, raw=end-begin, first=True))
+            else:
+                add(begin, end, pack, pack is None)
             at = end
         add(at, total)
+        if first:
+            first["files"] = {}
+            for key, raw in pieces.items():
+                body = gzip.compress(raw, 9, mtime=0)
+                (out/f"first-{key}.gz").write_bytes(body)
+                first["files"][key] = dict(file=f"first-{key}.gz", bytes=len(body), raw=len(raw),
+                                           sha256=hashlib.sha256(body).hexdigest())
     places = {k: dict(bytes=p["bytes"], entries=p["entries"], bits=p["bits"]) for k, p in packs.items()}
     plan = dict(schema=1, name=name, raw=total, **rooms, parts=parts,
                 packs={k: p for k, p in places.items() if ":" not in k})
     if apps:
         plan["apps"] = {k: places["app:" + k] | fact for k, fact in facts.items()}
+    if first:
+        plan["first"] = first
     if languages:
         plan["languages"] = {k[5:]: v for k, v in places.items() if k.startswith("lang:")}
     (out/"card.json").write_text(json.dumps(plan, separators=(",", ":"))+"\n")

@@ -21,6 +21,8 @@ pub struct S {
     pub on: bool,
     pub off: bool,
     pub front: u8,
+    /// A page of the menu that was left, PAGE or LINK: its program hasn't stopped its radio yet. MENU: none.
+    pub ends: u8,
     /// The start of what is in front, of a job, and of Wi-Fi that was left on.
     pub mine: u8,
     pub job: u8,
@@ -41,7 +43,7 @@ pub struct S {
 pub enum A {
     OpenPage, OpenApp, OpenLink, Turn, Done, Join, SwitchOff, SwitchOn, Leave, LeaveJoined,
     JobAsks, JobTurn, JobDone, JobEnds, KeptTurn, KeptDone, Sleep, Wake,
-    KeeperDies, OrphanTurn, OrphanDone, GoneLooks, GoneStops,
+    Ended, KeeperDies, OrphanTurn, OrphanDone, GoneLooks, GoneStops,
 }
 
 @derive(Copy)
@@ -64,6 +66,8 @@ pub struct Rules {
     pub watched: bool = true,
     /// That one looks for a new keeper when its turn has come, and stops the radio within the same turn.
     pub gone_turn: bool = true,
+    /// What wants the radio waits until the page before it has stopped its own.
+    pub page_waits: bool = true,
 }
 
 pub fn raise(m: Rules, s: S) -> S {
@@ -83,15 +87,26 @@ pub fn drop_all(s: S) -> S {
 
 pub fn working(s: S) -> bool { s.mine == WORKS || s.job == WORKS || s.kept == WORKS || s.orphan == WORKS }
 
-/// What bird-network.sh stop does for whoever was in front.
+/// What bird-network.sh stop does for whoever had the radio.
 pub fn let_go(m: Rules, s: S) -> S {
     let t = s
-    t.front = MENU
-    t.mine = NONE
     t.held = false
     if s.on || m.job_kept && s.job == UP { return t }
     drop_all(t)
 }
+
+/// Back to the menu. PortMaster has stopped its radio by then, a page of the menu does it after.
+pub fn left(m: Rules, s: S) -> S {
+    let t = s
+    t.front = MENU
+    t.mine = NONE
+    if s.front == APP { return let_go(m, t) }
+    t.ends = s.front
+    t
+}
+
+/// The two handhelds are linked, or the program behind that page still has it.
+pub fn linked(s: S) -> bool { s.front == LINK || s.ends == LINK }
 
 /// bird-network.sh stop job.
 pub fn job_stop(m: Rules, s: S) -> S {
@@ -123,6 +138,7 @@ impl verify.Named<A> for Rules {
             A.KeptDone => "Wi-Fi that was left on is up",
             A.Sleep => "the lid closes",
             A.Wake => "the lid opens",
+            A.Ended => "the page's program stops its radio and ends",
             A.KeeperDies => "the download's keeper is killed",
             A.OrphanTurn => "it is the turn of the start it left",
             A.OrphanDone => "the radio of that start is up",
@@ -133,7 +149,7 @@ impl verify.Named<A> for Rules {
 }
 
 fn first(on: bool, off: bool) -> S {
-    S { on: on, off: off, front: MENU, mine: NONE, job: NONE, kept: if on { WAITS } else { NONE }, orphan: NONE, gone: NONE, held: false,
+    S { on: on, off: off, front: MENU, ends: MENU, mine: NONE, job: NONE, kept: if on { WAITS } else { NONE }, orphan: NONE, gone: NONE, held: false,
         nm: false, radio: false, asleep: false }
 }
 
@@ -147,6 +163,7 @@ impl verify.Model<S, A> for Rules {
     }
 
     fn actions(m: Self, s: S, mut out: Vec<A>) {
+        if s.ends != MENU { out.push(A.Ended) }
         if s.job == WAITS && !working(s) { out.push(A.JobTurn) }
         if s.job == WORKS { out.push(A.JobDone) }
         if s.job == UP { out.push(A.JobEnds) }
@@ -169,9 +186,10 @@ impl verify.Model<S, A> for Rules {
             out.push(A.OpenLink)
             return
         }
-        if s.mine == WAITS && !working(s) { out.push(A.Turn) }
+        if s.mine == WAITS && !working(s) && !(m.page_waits && s.ends != MENU) { out.push(A.Turn) }
         if s.mine == WORKS { out.push(A.Done) }
         if s.mine == WAITS || s.mine == WORKS { return }
+        if s.ends != MENU { return }
         out.push(A.Leave)
         if s.front == PAGE {
             if s.mine == UP {
@@ -229,21 +247,21 @@ impl verify.Model<S, A> for Rules {
                 t.off = false
                 t.mine = WAITS
             },
-            A.Leave => {
-                if s.front == LINK {
-                    t.front = MENU
-                    t.mine = NONE
-                    t = drop_all(t)
-                    if s.on { t.kept = WAITS }
-                } else { t = let_go(m, s) }
-            },
+            A.Leave => { t = left(m, s) },
             A.LeaveJoined => {
                 t.on = true
-                t = let_go(m, t)
+                t = left(m, t)
+            },
+            A.Ended => {
+                t.ends = MENU
+                if s.ends == LINK {
+                    t = drop_all(t)
+                    if s.on { t.kept = WAITS }
+                } else { t = let_go(m, t) }
             },
             A.JobAsks => { t.job = WAITS },
             A.JobTurn => {
-                if s.off || m.link_alone && s.front == LINK { t.job = NONE } else {
+                if s.off || m.link_alone && linked(s) { t.job = NONE } else {
                     t.job = WORKS
                     if !m.job_says { t.held = true }
                 }
@@ -266,7 +284,7 @@ impl verify.Model<S, A> for Rules {
                 if s.job != WAITS && m.watched { t.gone = WAITS }
             },
             A.OrphanTurn => {
-                if s.off || m.link_alone && s.front == LINK { t.orphan = NONE } else {
+                if s.off || m.link_alone && linked(s) { t.orphan = NONE } else {
                     t.orphan = WORKS
                     if m.watched { t.gone = WAITS }
                 }
@@ -286,7 +304,7 @@ impl verify.Model<S, A> for Rules {
                 t.gone = NONE
                 t = job_stop(m, t)
             },
-            A.KeptTurn => { t.kept = if !s.on || m.both_files && s.off || m.link_alone && s.front == LINK { NONE } else { WORKS } },
+            A.KeptTurn => { t.kept = if !s.on || m.both_files && s.off || m.link_alone && linked(s) { NONE } else { WORKS } },
             A.KeptDone => {
                 t.kept = NONE
                 t = raise(m, t)
@@ -307,7 +325,7 @@ impl verify.Model<S, A> for Rules {
     fn check(_m: Self, s: S, mut broken: Vec<verify.FailureId>) {
         // A start that is under way may still change everything below.
         if s.mine == WAITS || s.mine == WORKS || s.job == WAITS || s.job == WORKS || s.kept != NONE { return }
-        if s.orphan != NONE || s.gone != NONE { return }
+        if s.orphan != NONE || s.gone != NONE || s.ends != MENU { return }
         if s.off && s.nm { broken.push(rule("off", move "Wi-Fi was turned off, and it is on")) }
         if s.front == MENU && !s.on && s.job == NONE && s.radio { broken.push(rule("left", move "nobody uses the radio, and it is on")) }
         if s.front == LINK && s.mine == UP && s.nm { broken.push(rule("alone", move "NetworkManager runs into the link of two handhelds")) }

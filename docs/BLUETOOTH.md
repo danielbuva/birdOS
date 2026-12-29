@@ -27,20 +27,30 @@ Names come over the air, so control characters become spaces. `screen` is
 
 ## The screen
 
-Settings > Network > Bluetooth in the menu runs `bird-bluetooth screen` (launcher action 18,
-`run_bluetooth` in the supervisor). Installed since build 12. **No pad
-has been paired from it on a unit.**
+Settings > Network > Bluetooth opens [a page of the menu](MENU.md#pages-with-a-program-behind-them) that `bird-bluetooth page` fills
+(2026-12-28, host-tested, on no unit; [bird-bluetooth-page.h](../tools/system/bird-bluetooth-page.h)). It has the rows below and does the same on A and X. A code to
+type or compare for a keyboard is a line of the page. `bird-bluetooth screen` draws them itself for any other menu (launcher action 18,
+`run_bluetooth` in the supervisor), installed since build 12. Select + Start leaves both. **No pad
+has been paired from either on a unit.**
 
-| Row | A | X |
+Beside "Bluetooth" on Settings > Network the menu says On (an adapter is there) or Off. The page is in the Wi-Fi
+page's order:
+
+| Rows | A | X |
 | --- | --- | --- |
-| Bluetooth on or off | `on` or `off` | |
-| Pair a controller | `pair`: the first controller or keyboard in pairing mode, for up to 60 s. Switches Bluetooth on first if it was off | |
-| Each paired device, in address order, three at a time: connected or paired | Connect, or disconnect | Forget, on a second press |
+| The switch, "< On >" or "< Off >" (left and right change it too) | `on` or `off` | |
+| Connected devices | Disconnect | Forget, on a second press |
+| "Known devices": the other paired ones (no section when there are none) | Connect | Forget, on a second press |
+| "Other devices": controllers, keyboards and headphones heard now | Pair that one | |
 
-B leaves, or cancels the step that is running (search, connecting, switching
-on). Headphones are listed and connect, but pairing them stays `pair audio`.
+Off shows the switch and the known devices, read from the bonds on the card (`/storage/.cache/bluetooth`): X forgets
+one by removing its folder, without starting anything, and A turns Bluetooth on and connects it, "Connecting..."
+beside its name. While the page is open and Bluetooth is on, the program searches, so a device in pairing
+mode appears by itself; it stops the search before it connects or forgets, and BlueZ ends it when the program leaves.
+A device with no name yet, or of a kind birdOS can't use, is not listed. B leaves, or cancels the step that is
+running. Headphones can be paired here too now; neither that nor the search has been tried on a unit.
 
-Why it is the same program as the command, not a menu screen or a tool
+Why it is the same program as the command, not part of the menu or a tool
 beside it:
 
 - **Live state with no polling.** A pad that switches on or off shows at once,
@@ -48,7 +58,7 @@ beside it:
   separate screen would rerun the command and reconnect to the bus for every
   refresh. Idle, the screen sleeps in `poll()` until a press or a signal.
 - **The launcher stays free of networking**, as its contract asks. The menu
-  only hands over the panel, like Battery and Update.
+  only draws the rows it is given and says which was pressed.
 - **Nothing new is resident.** The process lives while the screen is open,
   with an agent only while it pairs, then BlueZ again refuses everyone. With
   Bluetooth off it opens no bus and starts nothing.

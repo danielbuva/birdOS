@@ -224,7 +224,8 @@ def linux(packed):
     rest = turned+sizes[0]-len(parts[0])
     parts = parts[0]+body[turned:rest], parts[1]+body[rest:]
     with tempfile.TemporaryDirectory() as work:
-        unpack = pair["encoder"](ROOT/"kernel/work/composition/boot/brotli.tgz", Path(work))[1]
+        zstd = parts[0][:4] == b"\x28\xb5\x2f\xfd"
+        unpack = (pair["frames"]() if zstd else pair["encoder"](ROOT/"kernel/work/composition/boot/brotli.tgz", Path(work)))[1]
         image = unpack(parts[0], cut)+unpack(parts[1], size-cut)
     need(len(image) == size, "KERNEL's halves are not a kernel")
     return runpy.run_path(str(ROOT/"kernel/bird-boot/branch.py"))["change"](image, -1)

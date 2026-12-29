@@ -92,7 +92,7 @@ typedef struct { void *data; size_t size; unsigned id; } retro_ctx_memory_info_t
 struct ram_type { const char *path; int type; };
 struct retro_system_info { const char *library_name, *library_version; };
 typedef struct {
-   struct { bool save_file_compression, block_sram_overwrite, savestate_auto_index, notification_show_save_state; } bools;
+   struct { bool save_file_compression, savestate_file_compression, block_sram_overwrite, savestate_auto_index, notification_show_save_state; } bools;
    struct { unsigned savestate_max_keep; } uints;
    struct { int state_slot; } ints;
 } settings_t;

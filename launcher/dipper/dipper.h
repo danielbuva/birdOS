@@ -51,7 +51,7 @@ static u32 dp_back[DW * DH] __attribute__((aligned(4096)));
 static struct dp_rect dp_now[DP_SHAPES], dp_from[DP_SHAPES], dp_to[DP_SHAPES], dp_end[DP_SHAPES];
 static u64 dp_started, dp_next_ms;
 static int dp_moving, dp_shown;
-static struct { u32 view, page, place, level; } dp_was;
+static struct { u32 view, page, place, level, tiles; } dp_was;
 
 /* ---- pixels ---- */
 
@@ -338,14 +338,10 @@ static void dp_told(const struct look_lines *told, int cx, int y) {
     if (told->what[0]) dp_centred(&dp_small, cx, y + 20, told->what, DP_DIM, 256U, 204);
 }
 
-/* A node's name is a title, as is a system's: "Game Boy" is words and "SNES"
- * is not. A game's or a file's is its own. */
+/* A node's name is a title, and a system's is written as its maker writes it.
+ * A game's or a file's is its own. */
 static const char *dp_item_title(u32 item, const char *name, char *out, u32 size) {
-    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        const char *at = name;
-        while (*at && *at != ' ') at++;
-        return *at ? dp_title(name, out, size) : name;
-    }
+    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) return look_system_name(name, out, size);
     return item >= ITEM_NODE && item < ITEM_SYSTEM ? dp_title(name, out, size) : name;
 }
 
@@ -507,7 +503,7 @@ static void dp_hints(int x, int y, int end, int level) {
     if (level) x = dp_hint(x, y, "B", 0xf0808eU, menu_word[WORD_BACK]);
     if (selected_can_be_favorite() && x + 100 <= end)
         x = dp_hint(x, y, "Y", 0xe6d870U,
-                    menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+                    menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
     if (random_scope() != RANDOM_NONE && x + 100 <= end)
         (void)dp_hint(x, y, "X", 0x88a4f4U, menu_word[WORD_RANDOM]);
 }
@@ -670,11 +666,12 @@ static void dp_list(u32 root, u32 tile, int level) {
                 tone, 256U);
     }
     note = view == VIEW_CHOICES ? choices_note() : view == VIEW_SEARCH ? 0 : selected_note();
+    char of[32];
     {
         u32 item = view == VIEW_CHOICES || view == VIEW_ADD || chosen >= count ? ITEM_NONE
                                                                                : item_on_row(chosen);
         if (!note && item < ITEM_MEDIA && view != VIEW_GAMES && view != VIEW_SEARCH)
-            note = catalog_system_name(catalog_entry_system(item));
+            note = look_system_name(catalog_system_name(catalog_entry_system(item)), of, sizeof(of));
     }
     if (view != VIEW_SEARCH) {
         if (pending_launch.kind != PENDING_LAUNCH_NONE) dp_waiting(x + 4, 394, width - 80);
@@ -835,9 +832,12 @@ static struct dp_box dp_step(u64 now) {
 static int look_frame(void) {
     struct dp_rect to[DP_SHAPES];
     struct dp_box box, moved;
-    u32 root, level, changed = 0U;
+    u32 root, level, changed = 0U, muted, tiles = 1U;
+    u8 row[MENU_ROWS_MAX];
     u64 now = boot_ms();
     if (!look_screen()) return 0;
+    /* A tile that came or went moves the words on the others. */
+    for (u32 i = dp_tiles(row, &muted); i--;) tiles = tiles * 31U + row[i];
     (void)dp_where(&root, &level);
     u32 place = view == VIEW_GAMES ? active_system
                 : view == VIEW_MEDIA_ENTRIES ? active_media_category : 0U;
@@ -892,7 +892,7 @@ static int look_frame(void) {
         } else {
             box = panel[edge];
         }
-    } else if (changed && dp_shown && !level && !dp_was.level) {
+    } else if (changed && dp_shown && !level && !dp_was.level && tiles == dp_was.tiles) {
         /* One tile to another: the swellings that change, and the middle. */
         box = moved;
         static const struct dp_rect middle = {190, 90, 530, 350};
@@ -912,7 +912,7 @@ static int look_frame(void) {
             if (moved.y1 > box.y1) box.y1 = moved.y1;
         }
     }
-    dp_was.view = view, dp_was.page = menu_page, dp_was.place = place, dp_was.level = level;
+    dp_was.tiles = tiles, dp_was.view = view, dp_was.page = menu_page, dp_was.place = place, dp_was.level = level;
     dp_compose(box);
     dp_shown = 1;
     dp_next_ms = boot_ms() + DP_FRAME_MS;

@@ -10,7 +10,8 @@
  * a b x y m (Menu) s (Start) t (Select) L R, Z C (L2 R2), D holds Down until ^, "." only waits, "p NAME" waits and notes the frame,
  * G: the game that was left has closed (bird-closing.h), "N notice 3000 box-art-finished": another
  * program has something to say (bird-notice.h), W: the lid opens after a sleep (bird-standby),
- * "V 40" and "S 40" are the volume and brightness keys' word to the menu.
+ * "V 40" and "S 40" are the volume and brightness keys' word to the menu,
+ * "P FILE": the program behind the open page wrote ROOT/pages/FILE (bird-page.h).
  *
  * With -DBIRD_KIT it is a handheld's timing kit instead (kit.sh): built for
  * the handheld, it draws on the real screen, keeps real time, presses the same
@@ -39,6 +40,9 @@
 #define BIRD_NO_HOME_NOTE 1
 #include "../../launcher/bird-launcher.c"
 
+#ifndef FILM_FPS /* cc -DFILM_FPS=60 for a smoother film */
+#define FILM_FPS 30
+#endif
 #define PAD_FD 900
 #define FB_FD 901
 #define LEVEL_FD 902
@@ -118,8 +122,8 @@ static void film_advance(u64 to) {
     film_ms = to;
     return;
 #endif
-    while (film_frames * 1000 / 30 + 1000 <= to) {
-        if (film_frames * 1000 / 30 + 1000 >= film_ms) film_ms = film_frames * 1000 / 30 + 1000;
+    while (film_frames * 1000 / FILM_FPS + 1000 <= to) {
+        if (film_frames * 1000 / FILM_FPS + 1000 >= film_ms) film_ms = film_frames * 1000 / FILM_FPS + 1000;
         if (fwrite(film_screen, 1, sizeof(film_screen), film_video) != sizeof(film_screen)) exit(1);
         film_frames++;
     }
@@ -134,7 +138,7 @@ static void film_read_script(void) {
         if (sscanf(line, "%lu %15s %63[^\n]", &wait, button, name) < 2) continue;
         if (button[0] != 'N') name[strcspn(name, " \t")] = 0;
         film_due += wait;
-        snprintf(film_note, sizeof(film_note), "%s", button[0] == 'p' || button[0] == 'j' || button[0] == 'V' || button[0] == 'S' || button[0] == 'N' ? name : "");
+        snprintf(film_note, sizeof(film_note), "%s", button[0] == 'p' || button[0] == 'j' || button[0] == 'V' || button[0] == 'S' || button[0] == 'N' || button[0] == 'P' ? name : "");
         film_button = button[0];
         return;
     }
@@ -177,6 +181,22 @@ static void film_press(void) {
         char state[512];
         (void)unlink(film_path(TOAST_ASLEEP, state, sizeof(state)));
         snprintf(film_level, sizeof(film_level), "Notice");
+        film_pad_count = film_pad_at = 0;
+        return;
+    }
+    if (film_button == 'P') {
+        char from[512], to[512], text[PAGE_BYTES];
+        size_t size;
+        FILE *file;
+        snprintf(from, sizeof(from), "%s/pages/%s", film_root, film_note);
+        file = fopen(from, "r");
+        size = file ? fread(text, 1, sizeof(text), file) : 0;
+        if (!size || fclose(file) || !(file = fopen(film_path(PAGE_FILE, to, sizeof(to)), "w")) ||
+            fwrite(text, 1, size, file) != size || fclose(file)) {
+            fprintf(stderr, "no page %s\n", film_note);
+            exit(1);
+        }
+        snprintf(film_level, sizeof(film_level), "Page");
         film_pad_count = film_pad_at = 0;
         return;
     }
@@ -362,6 +382,8 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
         u64 ms = film_ms;
         /* The evening of 2026-12-24, as the clock of the handheld would have it. */
         if (a0 == 0) ms += 1798143300ULL * 1000ULL;
+        /* A film of several menus in turn: the hour goes on. */
+        if (a0 == 0 && getenv("FILM_SINCE_MS")) ms += strtoull(getenv("FILM_SINCE_MS"), 0, 10);
         t->sec = ms / 1000, t->nsec = ms % 1000 * 1000000;
         return 0;
     }

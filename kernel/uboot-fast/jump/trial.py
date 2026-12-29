@@ -6,6 +6,7 @@
   --kernel FILE   start FILE instead of BOOT's KERNEL, on the installed build too
   --initrd FILE   start with FILE as the early archive, on the installed build too
   --late FILE     and with this late code of --kernel behind the early archive (tools/kernel-split/split.py)
+  --middle FILE   and with this middle part of it in front of the archive
   --append TEXT   add kernel arguments, after the ones in the selector
   --start FILE    put a START beside the kernel, for a bird-boot in two parts
   --spare FILE    and a second build in a folder of its own, named by a spare.conf: the same kernel, archive and tree with this START
@@ -109,7 +110,7 @@ def stays_on(archive):
         record("bird-early.sh", ours, 0o100755) + record("TRAILER!!!"), mtime=0)
 
 
-def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spare=None, fed=False, late=None):
+def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spare=None, fed=False, late=None, middle=b""):
     """A one-piece FAT volume with what the loader reads. Nothing else uses it.
     fed: Linux finds the watchdog and feeds it, as in every ordinary start.
     Returns the release, its bytes and the sector in it where the U-Boot lies."""
@@ -141,7 +142,7 @@ def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spar
     def row(name, first, size, kind=0x20):
         return struct.pack("<11sB8xH4xHI", name, kind, first >> 16, first & 0xffff, size)
 
-    kernel = (kernel or boot / "KERNEL").read_bytes()
+    kernel_given, kernel = kernel is not None, (kernel or boot / "KERNEL").read_bytes()
     early, own = offline.apart((initrd or boot / "bird-initramfs.cpio.gz").read_bytes())
     late = late or own
     # Linux finds its late part from the end of the file, so whatever is added comes before it.
@@ -149,8 +150,16 @@ def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spar
         raise SystemExit("this late code belongs to another kernel")
     if not late and not offline.belong(kernel[:64], "", None):
         raise SystemExit("this kernel needs its late code: --late")
+    # Another kernel's middle part goes, and what this one's head says it needs has to be there.
+    own = runpy.run_path(str(ROOT / "tools/kernel-split/middle.py"))["unwrap"](early)
+    if own and kernel_given:
+        early = early[own[2]:]
+    elif own:
+        middle, early = early[:own[2]], early[own[2]:]
+    if len(middle) != (struct.unpack_from("<I", kernel, 60)[0] if kernel[8:16] == b"arm64-2\0" else 0):
+        raise SystemExit("this kernel needs its own middle part: --middle")
     build = [(b"KERNEL     ", kernel),
-             (b"INITRD     ", offline.together(early if initrd or fed else stays_on(early), late)),
+             (b"INITRD     ", offline.together(middle + (early if initrd or fed else stays_on(early)), late)),
              (b"BOARD   DTB", (boot / "dtb.img").read_bytes() if fed else device_tree((boot / "dtb.img").read_bytes()))]
     rows, at = b"", 0
     if spare:
@@ -387,6 +396,7 @@ def main():
     parser.add_argument("--kernel", type=Path, help="start this kernel instead of BOOT's")
     parser.add_argument("--initrd", type=Path, help="start with this early archive instead of BOOT's")
     parser.add_argument("--late", type=Path, help="late code of --kernel, to put behind the early archive")
+    parser.add_argument("--middle", type=Path, help="middle part of --kernel, to put in front of the early archive")
     parser.add_argument("--start", type=Path, help="the START of a bird-boot in two parts")
     parser.add_argument("--spare", type=Path, help="the START of a second build, which a damaged --start has to lead to")
     parser.add_argument("--ends", choices=("start", "uboot", "spare", "restart"), default="start",
@@ -410,7 +420,7 @@ def main():
     elif payload.count(LBA) != 1 or b"bird-harness-watchdog-kept" not in payload:
         raise SystemExit("not a trial payload")
     own = args.installed or args.way_back is not None
-    if own and (args.installed and args.way_back or args.hang or args.kernel or args.initrd or args.late or args.append and not args.start):
+    if own and (args.installed and args.way_back or args.hang or args.kernel or args.initrd or args.late or args.middle or args.append and not args.start):
         raise SystemExit("--installed and --way-back start the card's own build as it is")
     if (args.ends != "start" or args.spare) and not (args.way_back and args.start) or (args.ends == "spare") != bool(args.spare):
         raise SystemExit("--ends goes with --way-back and --start, and spare with --spare")
@@ -422,12 +432,12 @@ def main():
                                     args.way_back.read_bytes() if args.way_back else None,
                                     args.start.read_bytes() if args.start else None,
                                     args.spare.read_bytes() if args.spare else None, own or args.linux_dog,
-                                    args.late.read_bytes() if args.late else None)
+                                    args.late.read_bytes() if args.late else None, args.middle.read_bytes() if args.middle else b"")
     stops = "rdinit=/none" in args.append.split()
     if stops and not args.hang:
         raise SystemExit("rdinit=/none never answers: it is for --hang")
-    if os.environ.get("BIRD_USB_SLOT") not in ("0", "1", "2"):
-        raise SystemExit("name the unit: BIRD_USB_SLOT is 1 for A, 2 for B, 0 for C")
+    if os.environ.get("BIRD_USB_SLOT") not in tuple("0123456789"):
+        raise SystemExit("name the unit: BIRD_USB_SLOT is the digit in Bird/dev/usb-slot on its card")
     selected = ssh("sed -n 's/.*bird_release=\\([^ ]*\\).*/\\1/p' /flash/extlinux/extlinux.conf")
     if own and selected != release:
         raise SystemExit("BOOT is not the build the card selects")

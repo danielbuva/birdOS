@@ -2,6 +2,8 @@
 
 How to build all of birdOS from pinned source: the kernel, the system and everything in it.
 
+To build on your own computer and install on your own handheld, start with [BUILDING](../../docs/BUILDING.md).
+
 Every `system*` stage builds [bird-init](../../docs/SUPERVISOR.md) and
 `bird-dev` into SYSTEM as PID 1 and its device helper. There is no systemd
 variant.
@@ -14,7 +16,10 @@ Name a build with `tools/system/version.py`, for example
 ([rules](../../docs/ALPHA.md#version-and-build-name)). The `v6.23-*` names left in
 the guest rehearsals are lab fixtures that stand for older builds.
 
-Private build and comparison path on an arm64 Docker host. No card, release,
+Private build and comparison path on an arm64 Docker host. An x86-64 host
+needs working arm64 containers and, for the multilib stages, armhf
+containers. See [cloud prerequisites](../cloud/README.md) before fetching
+large source caches. No card, release,
 signing keys, installed filesystem, extracted SDK or prebuilt target compiler.
 The reference provider and deployment tools retain their independent checks.
 
@@ -27,7 +32,10 @@ tools/system/build.sh base
 Fetch uses curl, shasum and Docker to cache the archives under
 `kernel/work/composition` and the Buildroot downloads on a case-sensitive
 Docker volume. Override with absolute BIRD_SOURCE_DIR and a fresh named
-BIRD_SOURCE_VOLUME. Check verifies the top-level inputs. Base runs without
+BIRD_SOURCE_VOLUME. Check verifies the top-level inputs already in that directory
+and does not create the directory, fetch archives or require Docker. Run it
+after fetch or when the pinned archives have been placed there. On a clean
+checkout without the cache it stops before checking any archive. Base runs without
 network access, checks the host package inventory, the requested Kconfig
 settings and the aggregate SHA-256 of the sorted package download manifest,
 then builds. Use a fresh volume after input changes and for repeatability
@@ -1292,7 +1300,11 @@ See [audio ownership](../../ACTIVE_PATH.md) for the gain and mute rules.
 The independent SYSTEM builds [bird-gain](bird-gain.c) against its Pulse
 client. One call reads every channel, mute and the selected output. One
 key action uses a single connection for the write, readback and conditional
-unmute. A restore also checks the observed index, name, port and lease.
+unmute. Beside a game that opens, `bird-gain restore TOKEN` only looks, at the saved level,
+the output and the codec's jack and speaker switches. Nearly always nothing has to
+change, and one program replaces the script's shell and five (on C 13.6 instead of
+56.5 ms, 44 ms less processor time). Otherwise it becomes `bird-volume.sh restore` under `timeout`. A restore also checks the observed
+index, name, port and lease.
 It reads the lease again after the gain reply, with the same owner, armed
 and start-time rules as `bird-volume.sh`, before releasing mute.
 Boot preserves mute. Close acts immediately on an audible sink. When
@@ -1914,14 +1926,28 @@ reference image. Never retry a failed reader by launching another one.
 Test existing port data, migration, accessory input, sleep, visible layout
 and physical page turns before changing the default image or picker.
 
+### PortMaster's programs from source
+
+PortMaster's zip brings GPL programs without their source. `portmaster-tools.sh`
+builds gptokeyb, gptokeyb2, libinterpose (from the pins in `providers.sources`)
+and our own `sdl_resolution`, aarch64 in `providers` and armhf in `apps-armhf`,
+and they take the zip's places. `oga_controls` and `retrodeck/` are left out:
+preparing ports copies our `oga_controls`, and the other is for RetroDECK.
+`portmaster-provider.manifest.tsv` names the sums of our builds. After a change
+to a pin, the two files or the SDK's compiler, `providers` stops, writes the new
+manifest to `providers/portmaster/` in the volume and says what to do. Source
+for 7-Zip 24.09, whose `7zzs` stays PortMaster's build, is a locked input too.
+
 ### Hard-float compatibility
 
-After the full provider build, with the same BIRD_SOURCE_VOLUME, run
+With the same BIRD_SOURCE_VOLUME, run (the providers build takes PortMaster's
+32-bit helpers from apps-armhf, so it comes after it)
 
 ```sh
 tools/system/build.sh fetch-armhf
 tools/system/build.sh armhf
 tools/system/build.sh apps-armhf
+tools/system/build.sh providers
 tools/system/build.sh system-multilib
 tools/system/build.sh system-multilib-test
 ```

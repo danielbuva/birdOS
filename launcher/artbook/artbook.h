@@ -531,7 +531,7 @@ static void abn_help_bar(void) {
         if (!home) prompt[count++] = (struct abn_prompt){"i/b", menu_word[WORD_BACK]};
         if (selected_can_be_favorite())
             prompt[count++] = (struct abn_prompt){
-                "i/y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]};
+                "i/y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]};
         if (random_scope() != RANDOM_NONE)
             prompt[count++] = (struct abn_prompt){"i/x", menu_word[WORD_RANDOM]};
     }

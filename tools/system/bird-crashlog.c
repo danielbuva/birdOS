@@ -341,7 +341,7 @@ static void started(void)
 {
     char path[512];
     at(path, sizeof path, "/sys/class/rtc/rtc0");
-    if (clear_unfinished(root) && (errno != ENOENT || !access(path, F_OK)))
+    if (clear_unfinished(root, 1) && (errno != ENOENT || !access(path, F_OK)))
         perror("bird-crashlog: the loader's count in the RTC");
 }
 

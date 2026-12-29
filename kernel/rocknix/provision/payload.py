@@ -101,7 +101,8 @@ def stage_source_loader(source, expected_sha, target, bird_start):
     if not re.fullmatch(r"[0-9a-f]{64}", expected_sha):
         raise ValueError("expected a full lowercase loader SHA-256")
     if source.is_symlink() or not source.is_file():
-        raise ValueError("source loader is not a regular file")
+        raise ValueError(f"no loader file at {source}. The repository has none, so it can't make a "
+                         "complete card by itself: see docs/BUILDING.md")
     if not 0 < source.stat().st_size <= (bird_start - 16)*512:
         raise ValueError("loader does not fit before BIRD")
     if digest(source) != expected_sha:
@@ -251,7 +252,7 @@ def come_along(folder, card, rows):
 
 
 def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b"", rescue_key=None, apps_key=None,
-                    release_build=False, pack=False, along=None, late=None, second=None):
+                    release_build=False, pack=False, along=None, late=None, second=None, middle=None):
     """Specialize both launchers and the verified hooks. Never touch a loader.
 
     rescue_key is a PEM file of the public keys (release and offline spare) a
@@ -259,6 +260,7 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     changes what a setting is until someone chooses (Auto sleep), and lets
     Updates look online. pack makes bird/ one file as the last step. late is the
     file with the kernel's late part, where the build has one (offline.apart).
+    middle is the file with what goes in front of all archives for such a kernel (tools/kernel-split/middle.py).
     second is the base where that late part brings it, so it isn't written here
     (docs/KERNEL_SPLIT.md#the-archive-in-two)."""
     overlay = work/"overlay"
@@ -311,7 +313,7 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
                  "bird-choices.h", "emulators.generated.h",
                  "bird-person.h", "bird-menu-extras.h", "bird-ahead.h",
                  "bird-straight.h", "bird-straight-word.h",
-                 "bird-collections.h", "bird-home.h", "bird-move.h", "bird-closing.h", "bird-toast.h", "bird-home-style.h", "bird-return-row.h", "bird-covers.h", "bird-look.h", "bird-look-theme.h", "bird-quick.h", "bird-quick-style.h", "bird-marks.h", "bird-mark-icons.generated.h", "bird-details.h", "bird-played.h",
+                 "bird-collections.h", "bird-home.h", "bird-move.h", "bird-closing.h", "bird-toast.h", "bird-home-style.h", "bird-return-row.h", "bird-page.h", "bird-shelf.h", "bird-covers.h", "bird-look.h", "bird-look-theme.h", "bird-quick.h", "bird-quick-style.h", "bird-marks.h", "bird-link-rows.h", "bird-mark-icons.generated.h", "bird-details.h", "bird-played.h",
                  "bird-goodbye.h", "goodbye-quail.generated.h",
                  "bird-label.h", "bird-words.h", "bird-level.h", "bird-level-draw.h"):
         shutil.copyfile(ROOT/"launcher"/name, private/name)
@@ -350,9 +352,14 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
         raise ValueError("overlay grew past original")
     import offline
     late = late and late.read_bytes()
-    if not offline.belong((card/"KERNEL").read_bytes()[:64], digest(card/"KERNEL"), late):
+    # Of two kernels the one beside KERNEL is the split one (kernel/bird-boot/README.md, "Both kernels in one build").
+    split = card/"FAST" if (card/"FAST").exists() else card/"KERNEL"
+    if not offline.belong(split.read_bytes()[:64], digest(split), late):
         raise ValueError("KERNEL has another late part, or is missing its own")
-    gz.write_bytes(offline.together(gz.read_bytes(), late))
+    middle = middle.read_bytes() if middle else b""
+    if len(middle) != offline.middle(split.read_bytes()[:64]):
+        raise ValueError("KERNEL has another middle part, or is missing its own")
+    gz.write_bytes(offline.together(middle + gz.read_bytes(), late))
     for row in rows:
         if row[0] == "file":
             path = card/row[1]

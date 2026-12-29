@@ -11,6 +11,7 @@ test "something starts during a link" { explore("something starts during a link"
 test "a start ends during sleep" { explore("a start ends during sleep", .{ rests: false }, true) }
 test "nobody sees that a keeper was killed" { explore("nobody sees that a keeper was killed", .{ watched: false }, true) }
 test "the watcher looks before its turn" { explore("the watcher looks before its turn", .{ gone_turn: false }, true) }
+test "nothing waits for the page before it" { explore("nothing waits for the page before it", .{ page_waits: false }, true) }
 
 pub fn explore(name: str, m: Rules, broken: bool) needs { std.test.Asserts } {
     let sp = verify.spec<Rules, S, A>(m)

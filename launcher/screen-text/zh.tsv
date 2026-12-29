@@ -767,16 +767,6 @@ BATTERY SETTINGS READY	电池设置就绪
 OPEN	开放
 THIS KIND OF SIGN-IN ISN'T SUPPORTED YET	此网络需要网页登录，暂不支持
 OPEN NETWORK, NO PASSWORD	开放网络，无密码
-STILL SEARCHING...	仍在查找...
-A JOIN  X MORE  Y SCAN AGAIN  B BACK	A 加入  X 更多  Y 重新扫描  B 返回
-JOIN A HIDDEN NETWORK	加入隐藏网络
-A FORGET   B BACK	A 忘记   B 返回
-A JOIN   B BACK	A 加入   B 返回
-LOOKING FOR NETWORKS	正在查找网络
-X MORE   B BACK	X 更多   B 返回
-NO NETWORKS FOUND	没有找到网络
-MOVE CLOSER TO THE ROUTER	请靠近路由器
-X MORE   Y SCAN AGAIN   B BACK	X 更多   Y 重新扫描   B 返回
 THE NAME OF THE HIDDEN NETWORK	隐藏网络的名称
 PASSWORD FOR	密码：
 NEXT	下一步
@@ -790,14 +780,10 @@ WI-FI DIDN'T START	WI-FI 未能启动
 COULDN'T LOOK FOR NETWORKS	无法查找网络
 SEE BIRD/LOG/NETWORK-LATEST.LOG FOR DETAILS	详情见 BIRD/LOG/NETWORK-LATEST.LOG
 Y TRY AGAIN   B BACK	Y 重试   B 返回
-CONNECTING TO	正在连接到
-THIS CAN TAKE UP TO 30 SECONDS	最长可能需要30秒
 CONNECTED TO	已连接到
 A DONE	A 完成
 CLOSE THIS SCREEN AND OPEN IT AGAIN	请退出此屏幕再打开
-CAN'T FIND	看不到
 MOVE CLOSER TO THE ROUTER, THEN TRY AGAIN	靠近路由器后再试
-COULDN'T CONNECT TO	无法连接到
 CHECK THE NAME AND THE PASSWORD	请检查名称和密码
 THE NETWORK REJECTED THE CONNECTION	网络拒绝了本机
 CHECK THE PASSWORD, OR MOVE CLOSER TO THE ROUTER	请检查密码或靠近路由器
@@ -815,18 +801,15 @@ SEARCH FAILED	搜索失败
 NO CONTROLLER FOUND IN PAIRING MODE	没有处于配对模式的手柄
 A TURN BLUETOOTH OFF	A 关闭蓝牙
 A TURN BLUETOOTH ON	A 开启蓝牙
-PUT CONTROLLER IN PAIRING MODE, THEN PRESS A	让手柄进入配对模式，再按A
 PRESS X AGAIN TO FORGET IT	再按X忘记它
 A DISCONNECT   X FORGET	A 断开   X 忘记
 A CONNECT   X FORGET	A 连接   X 忘记
 BLUETOOTH	蓝牙
-PAIR A CONTROLLER	配对手柄
 PAIRED	已配对
 TURNING ON	正在开启
 BLUETOOTH DIDN'T RESPOND	蓝牙适配器没有回应
 TURNING OFF	正在关闭
 COULDN'T TURN IT OFF	关闭失败
-SEARCHING. B CANCELS	搜索中。B 取消
 PAIRING CANCELED	已取消配对
 PAIRED. IT WILL RECONNECT AUTOMATICALLY	已配对。以后自动重连
 DEVICE FORGOTTEN	已忘记
@@ -1012,8 +995,8 @@ UP DOWN DIGIT   A JOIN   B BACK	上下改数字   A 加入   B 返回
 Connected. Getting ready...	已连接。正在准备...
 Looking for the other handheld...	正在寻找另一台掌机...
 HOST	当主机
-On the other handheld, open Play > Together, choose the same game and Join on shared Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	在另一台掌机上：游戏 > 联机，同一游戏，经共享WI-FI加入，输入此代码。然后在这里按A。请用可信的WI-FI。
-On the other handheld, open Play > Together, choose the same game and Join, and enter this code. Then press A here.	在另一台掌机上：游戏 > 联机，同一游戏，加入，输入此代码。然后在这里按A。
+On the other handheld, open Play > Multiplayer, choose the same game and Join on your Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	在另一台掌机上：游戏 > 多人游戏，同一游戏，经共享WI-FI加入，输入此代码。然后在这里按A。请用可信的WI-FI。
+On the other handheld, open Play > Multiplayer, choose the same game and Join, and enter this code. Then press A here.	在另一台掌机上：游戏 > 多人游戏，同一游戏，加入，输入此代码。然后在这里按A。
 In the game, open the ad hoc multiplayer menu.	在游戏中打开 AD HOC 联机。
 A START THE GAME   B CANCEL	A 开始游戏   B 取消
 The other handheld is connected.	另一台掌机已连上。
@@ -1022,7 +1005,7 @@ No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	没有WI-FI。请先在
 Turning Bluetooth on...	正在开启蓝牙...
 Bluetooth did not start.	蓝牙未能启动。
 Connecting...	正在建立连接...
-Couldn't connect. Try Host on shared Wi-Fi.	连接失败。请用共享WI-FI当主机。
+Couldn't connect. Try Host on your Wi-Fi.	连接失败。请用共享WI-FI当主机。
 Getting the game ready...	正在准备游戏...
 Couldn't get the game ready. Open it once from Play.	游戏无法准备。请先从“游戏”打开一次。
 Too many wrong codes. The connection was closed.	错误代码太多。连接已关闭。
@@ -1038,9 +1021,9 @@ LINK CABLE	通信线
 AD HOC	AD HOC
 Host on Bluetooth	蓝牙当主机
 Join on Bluetooth	蓝牙加入
-Host on shared Wi-Fi	共享WI-FI当主机
-Join on shared Wi-Fi	共享WI-FI加入
-PLAY TOGETHER	联机游玩
+Host on your Wi-Fi	共享WI-FI当主机
+Join on your Wi-Fi	共享WI-FI加入
+MULTIPLAYER	多人游戏
 Getting ready...	正在准备...
 Open the game once from Play, then come back. It works with Game Boy, Game Boy Color, NES, SNES, Mega Drive, Master System, PC Engine, Atari 2600, arcade and PSP games.	请先从“游戏”打开一次该游戏再回来。支持 GAME BOY、GAME BOY COLOR、NES、SNES、MEGA DRIVE、MASTER SYSTEM、PC ENGINE、ATARI 2600、街机和PSP。
 SAVE LAST 30 SECONDS	保存最近30秒
@@ -1068,6 +1051,12 @@ THIS SLOT IS EMPTY	此位置为空
 NOTHING SAVED HERE	这里没有存档
 UNDO LOAD	撤销读档
 BACK TO WHERE YOU WERE BEFORE LOADING	回到读档前
+LAST POSITION	上次的位置
+WHERE YOU LEFT THIS GAME	上次停下的地方
+WHERE YOU WERE	所在位置
+BACK TO WHERE YOU WERE	回到读取前
+This in-game save couldn't be loaded.	无法读取此游戏内存档。
+IN-GAME SAVES	游戏内存档
 UNDO SAVE	撤销存档
 RESTORES THE PREVIOUS SAVE STATE	恢复被替换的即时存档
 KEEP THIS SONG	保留这首曲子
@@ -1102,15 +1091,11 @@ NEXT SONG	下一首
 MUSIC VOLUME	音乐音量
 IN GAMES	游戏中
 MUSIC WHILE A GAME PLAYS	游戏进行时的音乐
-TURN WI-FI OFF	关闭 WI-FI
-TURN WI-FI ON	打开 WI-FI
 CONNECTING...	正在连接...
-NOT CONNECTED	未连接
 SIGNAL: STRONG	信号: 强
 SIGNAL: FAIR	信号: 中
 SIGNAL: WEAK	信号: 弱
 IF THE PASSWORD CHANGED, ENTER THE NEW ONE	如果密码改了，请输入新密码
-A TYPE PASSWORD   B BACK	A 输入密码   B 返回
 TURNING WI-FI OFF	正在关闭 WI-FI
 WI-FI STAYS ON UNTIL YOU TURN IT OFF	WI-FI 会一直开启，直到你关闭
 START SETTINGS   B BACK	START 设置   B 返回
@@ -1147,7 +1132,6 @@ A SIGN IN   X MOVE   Y ON/OFF   B BACK	A 登录   X 移动   Y 开/关   B 返�
 A MOVE   Y ON/OFF   B BACK	A 移动   Y 开/关   B 返回
 SCRAPER SETTINGS	封面设置
 A CHANGE   B BACK	A 更改   B 返回
-WI-FI: ON	WI-FI：开
 SAVED NETWORKS ARE KEPT	已保存的网络会保留
 A TURN ON   B BACK	A 打开   B 返回
 Wi-Fi is off	Wi-Fi 已关闭
@@ -1182,3 +1166,49 @@ LONGER BATTERY LIFE	更省电
 BALANCED	均衡
 PERFORMANCE	性能
 SAVER	省电
+KNOWN NETWORKS	已知网络
+OTHER NETWORKS	其他网络
+OTHER...	其他...
+SEARCHING...	正在搜索...
+NONE FOUND	未找到
+NOT IN RANGE	不在范围内
+A NETWORK THAT HIDES ITS NAME	隐藏名称的网络
+A DETAILS   X FORGET   B BACK	A 详情   X 忘记   B 返回
+A CONNECT   X FORGET   Y SCAN AGAIN   B BACK	A 连接  X 忘记  Y 重新搜索  B 返回
+A JOIN   Y SCAN AGAIN   B BACK	A 加入  Y 重新搜索  B 返回
+A TURN OFF   Y SCAN AGAIN   B BACK	A 关闭  Y 重新搜索  B 返回
+WI-FI	WI-FI
+KNOWN DEVICES	已知设备
+OTHER DEVICES	其他设备
+PUT A CONTROLLER IN PAIRING MODE	请让手柄进入配对模式
+A PAIR	A 配对
+PAIRING. B CANCELS	正在配对。按B取消
+A CONNECT   X FORGET   B BACK	A 连接   X 忘记   B 返回
+STOPPING...	正在停止...
+A TRY AGAIN   X FORGET   B BACK	A 重试   X 忘记   B 返回
+A TYPE PASSWORD   X FORGET   B BACK	A 输入密码   X 忘记   B 返回
+State saved	状态已保存
+State saved to slot	状态已保存到档位
+State loaded	状态已读取
+State loaded from slot	状态已从档位读取
+Couldn't save the state	无法保存状态
+Couldn't load the state	无法读取状态
+Achievement unlocked	成就已解锁
+Battery low. Plug in.	电量低，请充电。
+The card couldn't be read. The state wasn't saved.	无法读取存储卡，状态未保存。
+The battery save couldn't be read. This session won't be saved.	无法读取游戏存档，本次游戏不会保存。
+CONNECT	连接
+DISCONNECT	断开
+DETAILS	要做什么
+SCAN AGAIN	重新搜索
+TRY AGAIN	重试
+TYPE PASSWORD	输入密码
+CHOOSE	选择
+PLAY	开始玩
+FIRST NUMBER	第1位
+This game can't be played together.	这个游戏不能一起玩。
+WAITING FOR THE OTHER HANDHELD	等待另一台掌机
+ADD	添加
+SECOND NUMBER	第2位
+THIRD NUMBER	第3位
+FOURTH NUMBER	第4位

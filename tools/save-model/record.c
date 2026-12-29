@@ -187,9 +187,14 @@ static void leave_game(bool sync)
 static void interval(void) {}
 static void game_saved(void)
 {
-   battery.next = 0;
-   battery_step();
-   battery_join();
+   /* The ten seconds are over, and a second later the game has not written again. */
+   for (int i = 0; i < 2; i++)
+   {
+      battery.next = 0;
+      battery.pictures = 1;
+      battery_step();
+      battery_join();
+   }
 }
 static void slot_keep(void) { slot_save(0); slot_finish(true); }
 static bool slot_open(bool undo)
@@ -197,9 +202,9 @@ static bool slot_open(bool undo)
    void *data = NULL;
    int64_t size = 0;
    if (undo)
-      return state_load(undo_load.data, undo_load.size, true);
+      return state_load(undo_load.data, undo_load.size, true, true);
    assert(rzipstream_read_file(slot_file, &data, &size));
-   bool ok = state_load(data, size, false);
+   bool ok = state_load(data, size, false, false);
    free(data);
    return ok;
 }
@@ -224,7 +229,7 @@ typedef struct { void *data; size_t size; unsigned id; } retro_ctx_memory_info_t
 struct ram_type { const char *path; int type; };
 struct retro_system_info { const char *library_name, *library_version; };
 typedef struct {
-   struct { bool save_file_compression, block_sram_overwrite, savestate_auto_index, notification_show_save_state; } bools;
+   struct { bool save_file_compression, savestate_file_compression, block_sram_overwrite, savestate_auto_index, notification_show_save_state; } bools;
    struct { unsigned savestate_max_keep; } uints;
    struct { int state_slot; } ints;
 } settings_t;
@@ -445,6 +450,7 @@ static bool slot_open(bool undo)
    int64_t n = sizeof(*undo_load);
    struct state *candidate = serialize();
    struct bird_record *before = bird_slot_begin();
+   bool back = undo && !bird_slot_was_held(NULL, 0);
    if (!before)
    {
       free(candidate);
@@ -462,6 +468,8 @@ static bool slot_open(bool undo)
       free(undo_load);
    undo_load = candidate;
    bird_slot_end(before, true);
+   if (back)
+      bird_slot_restored();
    writer_anew();
    return true;
 }
@@ -485,6 +493,8 @@ static void play(int in, int out)
 #endif
    for (bool ok = true;;)
    {
+      /* One step after another: `sim` belongs to whoever moves. */
+      bird_unload_wait();
       ack[1] = machine[0];
       ack[2] = ram[0];
       ack[3] = (bird_held_count && bird_held[0].size && !memcmp(bird_held[0].data, ram, RAM_SIZE)) | (ok ? 0 : 2);
@@ -730,6 +740,30 @@ static void clear(bool all)
    assert(!system(all ? "rm -rf run/*" : "find run -mindepth 1 -maxdepth 1 -name 'unsaved-*' -empty -delete"));
 }
 
+/* What the battery file held after the last step, when no file has it any more. */
+static int gone_save(void)
+{
+   static int held;
+   int now = battery_now(), gone = held && now != held ? held : 0;
+   DIR *dir = gone ? opendir("card") : NULL;
+   struct dirent *e;
+   while (dir && (e = readdir(dir)))
+      if (!strncmp(e->d_name, "game.srm.", 9))
+      {
+         char name[300];
+         void *data = NULL;
+         int64_t n = 0;
+         snprintf(name, sizeof(name), "card/%s", e->d_name);
+         if (rzipstream_read_file(name, &data, &n) && n == RAM_SIZE && *(uint8_t*)data == gone)
+            gone = 0;
+         free(data);
+      }
+   if (dir)
+      closedir(dir);
+   held = now;
+   return gone;
+}
+
 static void say_slots(int what)
 {
    char text[400];
@@ -737,9 +771,9 @@ static void say_slots(int what)
    int64_t n;
    int ver, bat;
    bool file = look(game, &ver, &bat), slot = rzipstream_read_file(slot_file, &data, &n);
-   sprintf(text, "%d %d %d %d %d %d %d %d %d %d %d %d\n", what - S_START, file, ver, bat, battery_now(), slot,
+   sprintf(text, "%d %d %d %d %d %d %d %d %d %d %d %d %d\n", what - S_START, file, ver, bat, battery_now(), slot,
           slot ? ((struct state*)data)->body[0] : 0, slot && ram_in_state ? ((struct state*)data)->body[1024] : 0,
-          running > 0, running > 0 ? live : 0, running > 0 ? livebat : 0, running > 0 && (liveheld & 1));
+          running > 0, running > 0 ? live : 0, running > 0 ? livebat : 0, running > 0 && (liveheld & 1), gone_save());
    line(S_FREE - S_START, text);
    free(data);
 }

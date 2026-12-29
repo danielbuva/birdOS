@@ -1,0 +1,185 @@
+diff --git a/src/core/gpu/engine2d.cpp b/src/core/gpu/engine2d.cpp
+index ed26fa4..3874785 100644
+--- a/src/core/gpu/engine2d.cpp
++++ b/src/core/gpu/engine2d.cpp
+@@ -1114,6 +1114,9 @@ void Engine2D::setup_tables() {
+ // layer ids as BLDCNT masks, the kind and alpha of the winning pixel. The
+ // per-pixel derivations are kernels; the two palette gathers stay scalar.
+ void Engine2D::select_layers() {
++#ifndef DS_NO_DUAL_SELECT
++  select_in_order(true);
++#else
+   setup_tables();
+   top16_.fill(LV_OPAQUE); top_tid_.fill(T_BACKDROP);
+   second16_.fill(0); second_tid_.fill(T_NONE);   // nothing beneath: never a blend target
+@@ -1135,6 +1138,7 @@ void Engine2D::select_layers() {
+       else kern::active::select16_obj(obj_v_.data(), obj_attr_.data(), win_.data(), prio, top16_.data(), top_tid_.data(), second16_.data(), second_tid_.data());
+     }
+   }
++#endif
+   resolve_full();
+ }
+
+@@ -1259,10 +1263,9 @@ bool Engine2D::line_all_opaque(const Layer& p) {
+   return (acc & 0x8000800080008000ull) == 0x8000800080008000ull;
+ }
+
+-// The select without the second layer: priority order as select_layers, but
+-// only the winner is kept. Shared by the flat path (which resolves straight
+-// to the output) and the fade path (which still needs the layer ids).
+-void Engine2D::select_top_only() {
++// Lowest priority first, BG3..BG0 then OBJ for ties. The flat and fade
++// passes need only the winner. Keep its predecessor for colour effects.
++void Engine2D::select_in_order(bool pair) {
+   setup_tables();
+   const bool objs = (cur_.layer_enable & 0x10) && num_sprites_;
+   kern::SelLayer l[8];
+@@ -1277,16 +1280,23 @@ void Engine2D::select_top_only() {
+     }
+     if (objs && (obj_prio_mask_ & (1 << prio))) l[n++] = {obj_v_.data(), obj_attr_.data(), 0, 0x10, static_cast<u8>(prio)};
+   }
+-  kern::active::select16_layers(l, n, (cur_.dispcnt & 0xE000) ? win_.data() : nullptr, top16_.data(), top_tid_.data());
++  const u8* win = (cur_.dispcnt & 0xE000) ? win_.data() : nullptr;
++#ifndef DS_NO_DUAL_SELECT
++  if (pair) {
++    kern::active::select16_layers_pair(l, n, win, top16_.data(), top_tid_.data(), second16_.data(), second_tid_.data());
++    return;
++  }
++#endif
++  kern::active::select16_layers(l, n, win, top16_.data(), top_tid_.data());
+ }
+
+ void Engine2D::select_layers_flat() {
+-  select_top_only();
++  select_in_order(false);
+   kern::active::resolve16(top16_.data(), top_tid_.data(), tables_, out_.data());
+ }
+
+ void Engine2D::select_layers_top() {
+-  select_top_only();
++  select_in_order(false);
+   const bool is3d = !num_ && (cur_.dispcnt & 8);
+   kern::active::resolve16_top(top16_.data(), top_tid_.data(), tables_, is3d ? line3d_ : nullptr, top_.data(), top_id_.data());
+ }
+diff --git a/src/core/gpu/engine2d.h b/src/core/gpu/engine2d.h
+index b60a48b..bc17e58 100644
+--- a/src/core/gpu/engine2d.h
++++ b/src/core/gpu/engine2d.h
+@@ -226,7 +226,7 @@ private:
+   static bool line_all_opaque(const Layer& p);
+   bool effect_possible() const;
+   bool needs_second() const;
+-  void select_top_only();
++  void select_in_order(bool pair);
+   void select_layers_top();
+   void setup_tables();
+   void resolve_full();
+diff --git a/src/core/gpu/kernels.h b/src/core/gpu/kernels.h
+index c4eed89..19c5a93 100644
+--- a/src/core/gpu/kernels.h
++++ b/src/core/gpu/kernels.h
+@@ -99,6 +99,9 @@ struct SelLayer {
+   /* All of a line's layers over the backdrop in one pass, n of them, lowest first; win null: no windows. What \
+      select16_flat, select16_obj_flat and their nowin forms leave after one call for each layer. */           \
+   void NS##select16_layers(const SelLayer* l, u32 n, const u8* win, u16* top, u8* top_tid);                  \
++  /* As above, retaining both winners for effects. */                                                        \
++  void NS##select16_layers_pair(const SelLayer* l, u32 n, const u8* win, u16* top, u8* top_tid,             \
++                                 u16* second, u8* second_tid);                                                \
+   /* Winning values through their tables to 18-bit records, alpha 0xFF. */                                   \
+   void NS##resolve16(const u16* top, const u8* top_tid, const Pixel* const* tables, Pixel* out);             \
+   /* Single-opaque-layer fast path: one layer through one table. */                                          \
+diff --git a/src/core/gpu/kernels_neon.cpp b/src/core/gpu/kernels_neon.cpp
+index 8055c54..48a81df 100644
+--- a/src/core/gpu/kernels_neon.cpp
++++ b/src/core/gpu/kernels_neon.cpp
+@@ -638,11 +638,14 @@ void select16_obj_flat(const u16* v, const u8* attr, const u8* win, u32 prio, u1
+ }
+
+ // Sixteen pixels at a time through every layer, the winners staying in registers.
+-void select16_layers(const SelLayer* l, u32 n, const u8* win, u16* top, u8* top_tid) {
++template <bool pair>
++static void select_layers_impl(const SelLayer* l, u32 n, const u8* win, u16* top, u8* top_tid, u16* second, u8* second_tid) {
+   const uint8x16_t bit7 = vdupq_n_u8(0x80);
+   for (u32 i = 0; i < 256; i += 16) {
+     uint16x8_t t0 = vdupq_n_u16(LV_OPAQUE), t1 = t0;
+     uint8x16_t tid = vdupq_n_u8(T_BACKDROP);
++    uint16x8_t s0 = vdupq_n_u16(0), s1 = s0;
++    uint8x16_t sid = vdupq_n_u8(T_NONE);
+     const uint8x16_t w = win ? vld1q_u8(win + i) : vdupq_n_u8(0xFF);
+     for (u32 k = 0; k < n; ++k) {
+       const SelLayer& s = l[k];
+@@ -658,12 +661,29 @@ void select16_layers(const SelLayer* l, u32 n, const u8* win, u16* top, u8* top_
+         id = vdupq_n_u8(s.tid);
+       }
+       uint16x8_t m0, m1; split16(m8, m0, m1);
++      if constexpr (pair) {
++        // Only a winning layer pushes the previous top into second place.
++        s0 = vbslq_u16(m0, t0, s0); s1 = vbslq_u16(m1, t1, s1); sid = vbslq_u8(m8, tid, sid);
++      }
+       t0 = vbslq_u16(m0, a, t0); t1 = vbslq_u16(m1, b, t1); tid = vbslq_u8(m8, id, tid);
+     }
+     vst1q_u16(top + i, t0); vst1q_u16(top + i + 8, t1); vst1q_u8(top_tid + i, tid);
++    if constexpr (pair) {
++      vst1q_u16(second + i, s0); vst1q_u16(second + i + 8, s1); vst1q_u8(second_tid + i, sid);
++    }
+   }
+ }
+
++void select16_layers(const SelLayer* l, u32 n, const u8* win, u16* top, u8* top_tid) {
++  select_layers_impl<false>(l, n, win, top, top_tid, nullptr, nullptr);
++}
++
++#ifndef DS_NO_DUAL_SELECT
++void select16_layers_pair(const SelLayer* l, u32 n, const u8* win, u16* top, u8* top_tid, u16* second, u8* second_tid) {
++  select_layers_impl<true>(l, n, win, top, top_tid, second, second_tid);
++}
++#endif
++
+ void resolve16(const u16* top, const u8* top_tid, const Pixel* const* tables, Pixel* out) {
+   // The ids whose table is the direct-colour one, as a byte table for tbl.
+   alignas(16) u8 dir[16] = {};
+diff --git a/src/core/gpu/kernels_ref.cpp b/src/core/gpu/kernels_ref.cpp
+index 3f84695..3a5a477 100644
+--- a/src/core/gpu/kernels_ref.cpp
++++ b/src/core/gpu/kernels_ref.cpp
+@@ -186,6 +186,22 @@ void select16_layers(const SelLayer* l, u32 n, const u8* win, u16* top, u8* top_
+   }
+ }
+
++#ifndef DS_NO_DUAL_SELECT
++void select16_layers_pair(const SelLayer* l, u32 n, const u8* win, u16* top, u8* top_tid, u16* second, u8* second_tid) {
++  for (u32 i = 0; i < 256; ++i) {
++    top[i] = LV_OPAQUE; top_tid[i] = T_BACKDROP;
++    second[i] = 0; second_tid[i] = T_NONE;
++  }
++  for (; n; --n, ++l) {
++    if (l->attr) {
++      if (win) select16_obj(l->v, l->attr, win, l->prio, top, top_tid, second, second_tid);
++      else select16_obj_nowin(l->v, l->attr, l->prio, top, top_tid, second, second_tid);
++    } else if (win) select16(l->v, win, l->wbit, l->tid, top, top_tid, second, second_tid);
++    else select16_nowin(l->v, l->tid, top, top_tid, second, second_tid);
++  }
++}
++#endif
++
+ void resolve16(const u16* top, const u8* top_tid, const Pixel* const* tables, Pixel* out) {
+   for (u32 i = 0; i < 256; ++i) out[i] = resolve_one(tables[top_tid[i]], top[i]);
+ }
+diff --git a/tests/kernels_test.cpp b/tests/kernels_test.cpp
+index 021704a..8c93012 100644
+--- a/tests/kernels_test.cpp
++++ b/tests/kernels_test.cpp
+@@ -84,5 +84,13 @@ static void test_select16_layers() {
+     const u8* const w = (it & 1) ? win : nullptr;
+     kern::ref::select16_layers(l, n, w, ta, tta); N::select16_layers(l, n, w, tb, ttb);
+     CHECK_SAME("layers top", ta, tb, sizeof ta); CHECK_SAME("layers tid", tta, ttb, 256);
++#ifndef DS_NO_DUAL_SELECT
++    alignas(16) u16 sa[256], sb[256];
++    alignas(16) u8 sta[256], stb[256];
++    kern::ref::select16_layers_pair(l, n, w, ta, tta, sa, sta);
++    N::select16_layers_pair(l, n, w, tb, ttb, sb, stb);
++    CHECK_SAME("pair top", ta, tb, sizeof ta); CHECK_SAME("pair tid", tta, ttb, 256);
++    CHECK_SAME("pair second", sa, sb, sizeof sa); CHECK_SAME("pair sid", sta, stb, 256);
++#endif
+   }
+ }

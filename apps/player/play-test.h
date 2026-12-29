@@ -32,16 +32,42 @@ static void test_play(void)
             slot_undo_load();
         else if (!strcmp(word, "unsave"))
             slot_undo_save();
+        else if (!strcmp(word, "last"))         /* LAST POSITION */
+            left_load();
+        else if (!strcmp(word, "games")) {      /* the in-game saves, newest first, or one of them */
+            struct bird_game_save saves[BIRD_GAME_SAVES];
+            const int n = bird_game_saves(saves);
+            if (a > 0 && a <= n)
+                game_save_load(saves[a - 1].place);
+            else
+                printf("games %d\n", n);
+        }
         else if (!strcmp(word, "reset"))
             restart();
         else if (!strcmp(word, "leave"))
             leave();
         else if (!strcmp(word, "over"))         /* as after a pad has come */
             go_on_there("no");
-        else if (!strcmp(word, "battery")) {    /* now, not in ten seconds */
+        else if (!strcmp(word, "tick")) {       /* the ten seconds are over, and the writer is through */
+            battery_join();
             battery.next = 0;
             battery_step();
+        } else if (!strcmp(word, "battery")) {  /* and a second later nothing has changed */
+            for (int i = 0; i < 2; i++) {
+                battery.next = 0;
+                battery.pictures = 1;
+                battery_step();
+                battery_join();
+            }
+        } else if (!strcmp(word, "cut")) {      /* the power, with the writer through */
             battery_join();
+            fflush(stdout);
+            _exit(9);
+        } else if (!strcmp(word, "rename")) {   /* rename FROM TO */
+            char from[120] = "", to[120] = "";
+            sscanf(line, "%*s %119s %119s", from, to);
+            if (rename(from, to))
+                printf("? %s", line);
         } else if (!strcmp(word, "zoom")) {     /* as "BIRD_ZOOM next" and so on */
             char how[16] = "";
             sscanf(line, "%*s %15s", how);

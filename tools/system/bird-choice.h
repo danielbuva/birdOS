@@ -1,7 +1,8 @@
 /* What a person chose for one game or one system: its emulator core, its power
  * mode and how it opens (docs/MENU.md, Emulator and power). The menu writes the
  * file, one line each: address, a tab, the core or "-", a tab, the mode or "-",
- * and where it was chosen a tab and "extras" or "fastest". The address is the game's path or "system:" and its folder. A launch without
+ * and where it was chosen a tab and "extras", "fastest" or "-", and another tab and "title" or "resume",
+ * where the game starts (bird-kept.h reads that itself). The address is the game's path or "system:" and its folder. A launch without
  * the file costs one failed open. Part of bird-run.h. */
 #define PLAY_CHOICES DATA "/Bird/state/play-choices"
 
@@ -33,8 +34,10 @@ static void read_choice(const char *path, const char *folder, char *core, char *
         if (!(m = strchr(c, '\t')))
             continue;
         *m++ = 0;
-        if ((x = strchr(m, '\t')))
+        if ((x = strchr(m, '\t'))) {
             *x++ = 0;
+            x[strcspn(x, "\t")] = 0;
+        }
         bool game = !strcmp(line, path);
         if (!game && strcmp(line, system))
             continue;

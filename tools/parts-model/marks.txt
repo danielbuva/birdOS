@@ -14,7 +14,7 @@ b998d5717aef1bd0  kernel/rocknix/provision/offline.py:note_choices
 ea5f45f9d0555b03  kernel/rocknix/provision/offline.py:add_parts
 163375b8ae589b99  kernel/rocknix/provision/offline.py:erase
 31fd4f1734b7c531  kernel/rocknix/provision/offline.py:publish
-e9026befc021e1ec  kernel/rocknix/provision/offline.py:install_build
+889fde6fdcc0cebb  kernel/rocknix/provision/offline.py:install_build
 367448d18ea15082  kernel/rocknix/provision/offline.py:add_packs
 a52d9be77b2da769  kernel/rocknix/provision/offline.py:accept_build
 5e34182f62b7d817  kernel/rocknix/provision/offline.py:revert_build

@@ -26,7 +26,7 @@ five planted mistakes, among them publishing under a lock a waiter can hold.
 
 ## Version A as built
 
-[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at 0e47f23ad, off) where it differs from the design,
+[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at 9823d5be1, off) where it differs from the design,
 up to the moment when the card's driver begins, in a start whose read brings all of the code. [Code that stays on the card](#the-card-while-code-is-still-on-it) has its own file. Up to 3 cores
 with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step that needs missing code (up to a million states each).
 **It holds, and both gaps above are closed**: the core that finds its own flag restarts, and the thread that checks has the 3 s limit too.
@@ -40,6 +40,7 @@ with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step
   in a restart for nothing, which is found.
 - **A restart can't be canceled.** Linux's own driver for the watchdog may begin in the last half second and set 16 s. The core that gave up looks again
   and sets the half second anew. Without that the unit goes on with a core lost, which is found. The model lets the driver do this once, as it begins.
+- **A failed start stays counted.** In that half second `/init` may tell the loader that all went well. The core that gave up counts the start as failed again, otherwise the next one is not U-Boot's, which is found.
 - **The drivers start when the blocks before them are checked, before they are in place.** The archive's own wait has to be over (it can sleep between two looks), and the
   thread takes the card with the flag, so that nobody is in the middle of a look at the controller. Each is found when left out. Then `coming` is 0 and nobody
   reads the loader's list or stops the card any more. That it also asks whether a restart has begun is one look more than needed: whoever restarts keeps the flag, or is the thread itself.
@@ -80,6 +81,17 @@ card that can't be read. Both faults that the earlier order had are gone. It cou
 | Who writes to the place of that code waits until it is read | The code is gone |
 | Before a reset of the card all of it is read | A core that needs it meanwhile waits for 3 s, with storage mounted |
 
+**With the card at 1.8 V** ([card-1v8-split.patch](../../system/card-1v8-split.patch), off), 2026-12-28: a request can hang there. The driver has a limit for it, and its thread sets the controller up anew.
+Without a fault 16,000 states, with one 77,000, with two 206,000, and with a card that brings nothing right 1,700. **It holds with the three rules below.** The third came into the patch afterward.
+
+| Rule | Without it |
+| --- | --- |
+| A reader ends a request that hangs, and doesn't leave that to the limit | The core that would run the limit is the one that waits for the code, and the restart hits mounted storage |
+| All missing code is read before the controller is set up | The driver's thread needs some meanwhile, with the same end |
+| Nobody reads until the stop command after that is through | Two use the controller. It takes a request that hangs and then five reads in a row that fail, or 2 s of them, so that code is still missing. What the read brings is checked, so no wrong code runs |
+
+In the model the thread gives up after one failed read, and a restart after that counts as one with a reason. Read, not modeled: the slower clock after a failed read, the way back to 50 MHz and the switch in use, which don't begin while code is missing.
+
 Read, not modeled: the driver's registers, the clocks, sleep and switching off (they wait for all of the code first), the longer patience with a slow card, and the rule that all of the driver and what it calls is in front.
 
 ## The early archive in two
@@ -100,6 +112,31 @@ A card that stops, a damaged piece, an `/init` that hangs and one without memory
 
 Read, not modeled: that blocks behind the archive are checked after it is a matter of time, not of safety, since a core that needs one brings it in itself.
 The loop that unpacks and reads ahead gives the same bytes (`tools/system/check-zstd.sh`). The one call that waits for all late code comes once, whichever of the two is ready last.
+
+## The middle part, unpacked while Linux starts
+
+[middle.blood](middle.blood), 2026-12-28: `START`'s second core unpacks [a part of Linux](../../../docs/KERNEL_SPLIT.md#while-linux-starts) that already runs on the first one (off). Two pieces, each damaged, the part of another build, a card that stops
+and a second core that the firmware refuses, in every order (28 to 137 states each). **It holds with the rules below, all of them in the code.** The first two are for the end of a start: no wrong code runs without them either.
+
+| Rule | Without it |
+| --- | --- |
+| All of it is in place before the card's driver begins | A damaged piece that nobody has needed is found by the thread at the end, and the restart hits mounted storage. Rare: a start needs every piece, as far as counted |
+| The page where the second core tells how far it is stays reserved also when that core was refused | Linux may give the page away and then reads something else there: a restart though nothing was wrong |
+| A step counts when the one after it has come | The last words may still be on their way, and a whole piece looks damaged |
+| A piece is told only after its sum was compared | Wrong code runs |
+| Linux compares the head's sum with its own | Code of another build runs |
+| Who waits for a piece has a limit | A card that stops leaves the start hanging |
+| The loader's memory goes back only at the end | The second core still uses it |
+
+Read, not modeled: the caches between the two cores and Linux's first steps with its own off, and the same bytes once more for U-Boot.
+
+## Instructions changed before they are there
+
+[edits.blood](edits.blood), 2026-12-28: Linux changes some instructions of late code before that code has arrived. The change is remembered, and goes in when the block does. One word, three changes and the block, in every order (60 states).
+**It holds:** the word that runs is always the last one written. Left out, each of these is found: both take the same flag, a change looks again with the flag whether the block has come,
+remembered changes go in before the block is sealed, and later ones go Linux's ordinary way.
+
+Read, not modeled: that the list has room for all of them, which `audit-settled.py` counts. The first two blocks are packed against nothing, so no block waits for more than in [version A](#version-a-as-built).
 
 ## How progress is judged
 

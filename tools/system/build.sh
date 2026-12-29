@@ -77,6 +77,7 @@ case "$cmd" in
     check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|saves|kernel|firmware|start|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test) ;;
     *) echo "usage: build.sh release-inputs PLAN|check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|fetch-dsperate|dsperate|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|saves|fetch-boot|kernel|firmware|start|early|update-test|multilib-update-test [--spare PREFIX OUTPUT]|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
 esac
+[[ -d $inputs ]] || { echo "no downloaded sources in $inputs: run 'tools/system/build.sh fetch' first" >&2; exit 1; }
 cd "$inputs"
 archive() {
     local hash=$1 file=$2 url=$3
@@ -87,6 +88,7 @@ archive() {
         echo "$hash  $file.part" | shasum -a 256 -c -
         mv "$file.part" "$file"
     fi
+    [[ -e $file ]] || { echo "$inputs/$file is not downloaded yet: run the fetch stages first (docs/BUILDING.md)" >&2; exit 1; }
     echo "$hash  $file" | shasum -a 256 -c -
 }
 if [[ $cmd = fetch-seed ]]; then
@@ -135,7 +137,10 @@ case $cmd in
 esac
 case $cmd in
     fetch-armhf|apps-armhf)
-        while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/armhf.sources" ;;
+        while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/armhf.sources"
+        # PortMaster's helpers are built for both ABIs from the providers' pins (portmaster-tools.sh).
+        mkdir -p providers
+        while read -r hash file url; do archive "$hash" "providers/$file" "$url"; done < <(grep ' gptokeyb2\?\.tgz ' "$here/providers.sources") ;;
     fetch-native-apps|native-apps|fetch-providers|providers|fetch-reader|reader|fetch-dsperate|dsperate)
         list=${cmd#fetch-}
         if [[ $list == native-apps ]]; then list=providers; fi
@@ -248,7 +253,8 @@ if [[ $cmd = system-packs || $cmd = select-packs ]]; then
         exit
     fi
 fi
-if [[ $cmd = system-multilib* ]]; then
+# The providers stage puts the 32-bit programs of apps-armhf into PortMaster's zip.
+if [[ $cmd = system-multilib* || $cmd = providers ]]; then
     docker volume inspect "$volume-armhf" >/dev/null
     extra+=(-v "$volume-armhf:/armhf:ro")
 fi
@@ -462,6 +468,7 @@ docker run --platform linux/arm64 --rm --pull never --network "$network" --init 
     -v "$repo/apps/kit:/kit/apps/kit:ro" -v "$repo/launcher:/kit/launcher:ro" -v "$repo/tools/pip:/kit/tools/pip:ro" \
     -v "$repo/launcher/bird-label.h:/bird-label.h:ro" -e BIRD_LABEL=/bird-label.h \
     -v "$repo/launcher/bird-level-draw.h:/bird-level-draw.h:ro" -e LEVEL_DRAW=/bird-level-draw.h \
+    -v "$repo/launcher/bird-words.h:/bird-words.h:ro" -e BIRD_WORDS=/bird-words.h \
     -v "$repo/LICENSE:/own/LICENSE:ro" -v "$repo/LICENSING.md:/own/LICENSING.md:ro" \
     -v "$repo/kernel/rocknix:/integration:ro" -v "$repo/kernel/uboot-fast:/loader:ro" \
     -v "$repo/kernel/uboot-fast:/kernel/uboot-fast:ro" -v "$repo/kernel/bird-boot:/kernel/bird-boot:ro" \

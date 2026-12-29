@@ -459,10 +459,17 @@ wifi_start() {
 # NetworkManager joins only what IWD has seen, and IWD just started. A saved
 # network may also be connecting; cancelling that jams the radio (wifi_join).
 # A hidden name is in no list, so for that any network heard will do.
+# B on the Wi-Fi page while it joins: the page runs "wifi-stop-join" beside the
+# join, which sees this file at its next step and ends the way a refused one
+# does. The page takes the file away before a join.
+JOIN_STOP=${FLAG%/*}/wifi-join-stop
+join_stopped() { [ -e "$JOIN_STOP" ]; }
+
 wait_until_joinable() {
 	local hex=$1 state result=timeout round rounds=50 want=(-Fqix "$1")
 	[ -z "${2:-}" ] || { rounds=25; want=(-q .); }
 	for ((round = 1; round <= rounds; round++)); do
+		! join_stopped || { result=stopped; break; }
 		state=$(bounded_command 0.5s "$NMCLI_PROGRAM" -g GENERAL.STATE \
 			device show "$WIFI_DEV" 2>/dev/null) || state=
 		case "${state%% *}" in
@@ -843,6 +850,7 @@ wifi_release_kept() {
 connection_up() {
 	local uuid=$1 try began status state
 	for try in 1 2 3; do
+		! join_stopped || return 1
 		status=0
 		began=$SECONDS
 		bounded_command 31s "$NMCLI_PROGRAM" -w 30 connection up \
@@ -853,6 +861,12 @@ connection_up() {
 		"$USLEEP_PROGRAM" 500000
 	done
 	[ "$status" -eq 0 ] || return "$status"
+	# Stopped as it got there: the disconnect can come before there was
+	# anything to disconnect.
+	if join_stopped; then
+		bounded_command 4s "$NMCLI_PROGRAM" device disconnect "$WIFI_DEV" >/dev/null 2>&1 || :
+		return 1
+	fi
 	# Generous: a slow answer here would throw away a join that worked.
 	state=$(bounded_command 4s "$NMCLI_PROGRAM" -g GENERAL.STATE,GENERAL.CON-UUID \
 		device show "$WIFI_DEV" 2>/dev/null) || state=
@@ -907,13 +921,13 @@ wifi_connect() {
 		return 69
 	fi
 	bounded_command 4s "$NMCLI_PROGRAM" device set "$WIFI_DEV" autoconnect no || :
-	if ! wait_until_joinable "$hex"; then
+	if ! wait_until_joinable "$hex" && ! join_stopped; then
 		printf 'Bird network wifi-connect result=failed reason=not-seen\n'
 		return 70
 	fi
 	bounded_command 4s "$NMCLI_PROGRAM" connection load "$PROFILE_FILE" || :
 	if ! connection_up "$PROFILE_UUID" && ! {
-		wifi_start_over && wait_until_joinable "$hex" && {
+		! join_stopped && wifi_start_over && wait_until_joinable "$hex" && {
 			bounded_command 4s "$NMCLI_PROGRAM" connection load "$PROFILE_FILE" || :
 			connection_up "$PROFILE_UUID"
 		}
@@ -1041,7 +1055,7 @@ wifi_join() {
 			>/dev/null 2>&1 || :
 		rm -f "$file"
 		# Out of range is not a wrong password, and the screen says so.
-		if [ "$seen" = 0 ] && [ -z "$hidden" ]; then
+		if [ "$seen" = 0 ] && [ -z "$hidden" ] && ! join_stopped; then
 			printf 'Bird network wifi-join result=failed reason=not-seen status=%s\n' "$status"
 			return 70
 		fi
@@ -1503,6 +1517,14 @@ case "${1:-}" in
 		wifi_start
 		exit $?
 		;;
+	wifi-stop-join)
+		: >"$JOIN_STOP" || exit 1
+		find_wifi_device
+		[ -z "$WIFI_DEV" ] || bounded_command 4s "$NMCLI_PROGRAM" device disconnect \
+			"$WIFI_DEV" >/dev/null 2>&1 || :
+		printf 'Bird network wifi-stop-join\n'
+		exit 0
+		;;
 	wifi-connect)
 		printf 'Bird network wifi-connect start uptime='
 		cut -d ' ' -f 1 "$UPTIME_PATH"
@@ -1544,7 +1566,7 @@ case "${1:-}" in
 		exit $?
 		;;
 	*)
-		printf 'usage: %s {start|start-interactive|stop [force|page|job]|on|want|off|wifi-connect SSID_HEX|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX|chip}\n' "$0" >&2
+		printf 'usage: %s {start|start-interactive|stop [force|page|job]|on|want|off|wifi-connect SSID_HEX|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-stop-join|wifi-saved|wifi-forget SSID_HEX|chip}\n' "$0" >&2
 		exit 2
 		;;
 esac

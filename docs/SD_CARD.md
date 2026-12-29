@@ -92,14 +92,18 @@ Reads of 1 MiB do not change.
 
 The card runs in High Speed: 50 MHz, four bits, 25 MB/s in theory, 23.8 MB/s
 [measured in the loader](../kernel/uboot-fast/README.md). Faster modes need
-1.8 V signalling. **The chip could give it** (read, never tried): the H616 manual
-says this card controller makes 1.8 V from 3.3 V by itself, and the vendor's
-kernel switches it with bit 0 of `0x0300b350`. The vendor's device tree forbids it
-for this slot, and so do we. A card leaves the 1.8 V mode only when its power
-goes, and its rail, `cldo3`, also feeds most other pins and stays on in every
-restart. After a hang the boot ROM would meet such a card at 3.3 V, and nobody
-knows that it can read it. What is
-left is reading fewer bytes, in longer runs, while something else happens.
+1.8 V signalling. **The chip can give it**: bit 0 of `0x0300b350` moves the
+slot's pins, and Linux could switch the card once the menu is up. That is
+written, tested in an emulator, has run on one handheld, and is off:
+[CARD_1V8](CARD_1V8.md). The vendor's device tree leaves it off for this slot.
+A card leaves the 1.8 V mode only when its power goes, and its rail, `cldo3`,
+also feeds most other pins and stays on in every restart. After a hang the boot
+ROM would meet such a card at 3.3 V, which has to be tried first. Without it,
+what is left is reading fewer bytes, in longer runs, while something else happens.
+
+A build that switches the card keeps two words of the clock chip for good,
+`0x07000120` and `0x07000124`. The trials of [deep sleep](DEEP_SLEEP.md) use the
+same two, so deep sleep needs others first.
 
 ## Folders on the data partition
 

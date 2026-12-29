@@ -98,6 +98,12 @@ For large files the samples cover only part of the file.
 If two folders on the second card have the same game, the first folder
 checked supplies the menu entry. The indexer compares their order as
 well as their contents before reusing that choice.
+For DS and OpenBOR, several folders on the first card can have games
+with the same file name. A match with any of them counts when the
+indexer reports whether the first card already has the game. It needs
+to check every copy only to say that none matches. If one is unreadable
+and no other copy matches, the indexer reports the read error and tries
+again on the next scan.
 
 **What ES-DE kept comes with its games** when `ES-DE/downloaded_media` and `ES-DE/gamelists` (or the two folders
 alone) are copied to the games drive.
@@ -205,9 +211,11 @@ Limits: 65,536 games (u16 path order), 256 systems, 256 media categories,
   independently. A missing file or changed provider cannot inherit a
   pending launch or replacement confirmation. Parent rows follow their
   names within the same section.
-- Return from content: the final-root launcher reads the same header (page
-  cache) before restoring the saved page, so saved indexes always refer to the
-  right catalog. The saved UI carries the catalog tag. The [return
+- Return from content: the final-root launcher loads the catalog the same way
+  (from the page cache) before it restores the saved page and draws it, so
+  saved indexes always refer to the right catalog. It reads the header alone
+  only when the identity matches the compiled catalog. Otherwise, as on a card
+  with its own games, the whole list is read and checked on every return. The saved UI carries the catalog tag. The [return
   record](../launcher/README.md#return-from-content) also checks both full
   identity words and stores only the used bytes of the Favorites bitmap.
 - Binary: about 8 KB larger (loader and view); budgets raised by 10 KB.

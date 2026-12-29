@@ -34,8 +34,11 @@ for packed in "$FROM"/*.card.gz; do
 	# A mounted card in use is left alone, one that is only mounted is let go.
 	first=/dev/${DISK}p1
 	[ -e "$first" ] || first=/dev/$DISK
-	mount -o ro "$first" "$WORK/at"
-	(cd "$WORK/at" && "$APP" look "$DISK" 2>/dev/null) && fail "a card in use was taken"
+	# Linux itself does not take the table of a stock card, with the loader over its list.
+	if [ "$name" != stock ]; then
+		mount -o ro "$first" "$WORK/at"
+		(cd "$WORK/at" && "$APP" look "$DISK" 2>/dev/null) && fail "a card in use was taken"
+	fi
 	CODE=$(code)
 	mountpoint -q "$WORK/at" && fail "still mounted"
 	asked convert "$CODE" "$FROM/birdos.img.gz" "$WORK/b" >/dev/null

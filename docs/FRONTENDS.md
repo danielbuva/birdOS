@@ -43,6 +43,7 @@ The interface exists. It is spread over the launcher, `bird-early.sh` and `super
 | Library | Read `library.catalog` ([format](LIBRARY_INDEX.md)) | yes | yes, or an export of it. No scan of its own |
 | Menu structure | One tree that almost all frontends inherit (2026-12-23): [`menu.tsv`](../launcher/menu.tsv) and the C tables generated from it. Our menu uses it, the slot menu does not yet. What another frontend must keep: [MENU](MENU.md#for-another-frontend) | the generated C tables | the same tables, or the `.tsv` when it isn't C |
 | Open something | Write `bird-launch-request`, then exit with 10. Tools and power are 11 to 21. The early kind also writes `bird-launch-action` | yes | through a small helper |
+| Pages with a program behind them | Optional. Ours draws [Wi-Fi, Bluetooth, Profiles and Multiplayer](MENU.md#pages-with-a-program-behind-them) as rows. Leave with the row's action instead and each is a screen of its own | yes | yes |
 | Come back | Started again, restores its own page from a file of its own in `/run/bird` | yes | the same, or stays in RAM |
 | Always | Give up screen and pad on exit, no periodic wakeups, dim when idle, show the battery | yes | yes |
 

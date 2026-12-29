@@ -10,6 +10,12 @@
 #define HOME_STYLE_GAMES 1U
 #define HOME_STYLE_SYSTEMS 2U
 #define HELD_TILE '?'
+/* The Home this program has when the person has not chosen one. */
+#ifdef LOOK_HOME_DEFAULT
+#define HOME_DEFAULT LOOK_HOME_DEFAULT
+#else
+#define HOME_DEFAULT 0U
+#endif
 /* The row under the games or systems, which must end with Settings and Quit. */
 static const u8 home_dock[] = {MENU_NODE_PLAY,  MENU_NODE_LISTEN, MENU_NODE_READ,
                                MENU_NODE_WATCH, MENU_NODE_TOOLS,  MENU_NODE_MANAGE,
@@ -45,11 +51,34 @@ static __attribute__((noinline, minsize)) u32 home_style_add(char *text, u32 len
 
 /* What the start archive was made with (themes.py home), for the first picture,
  * before the card can say: the word "games" or "systems", or else the person's
- * own tiles as the card keeps them. */
+ * own tiles as the card keeps them. Last a line "-create recent", the roots that
+ * lead nowhere, or only the "-". */
 #define HOME_BUILT "/opt/bird/theme/home"
 static __attribute__((noinline, minsize)) int built_home_note(void) {
     char text[2];
     return read_small_file(HOME_BUILT, text, sizeof(text)) > 0;
+}
+
+/* Takes that last line in and off the note. Returns what is left of its length. */
+static __attribute__((noinline, minsize)) long take_quiet_roots(char *text, long size) {
+    char *at = text;
+    while (*at && *at != '-') {
+        while (*at && *at != '\n') at++;
+        if (*at) at++;
+    }
+    if (!*at) return size;
+    size = at - text;
+    *at++ = 0;
+    home_quiet = 1U;
+    while (*at) {
+        u32 length = 0U;
+        while ((u8)at[length] > ' ') length++;
+        for (u32 root = 1U; root <= MENU_ROOTS; root++)
+            if (line_is(at, length, menu_node[root].key + 5)) home_quiet |= 1U << root;
+        at += length;
+        if (*at) at++;
+    }
+    return size;
 }
 
 #ifdef LOOK_HOME_DEFAULT
@@ -73,6 +102,7 @@ static long menu_home_style(char *text) {
         style = read_setting(SETTING_HOME_STYLE);
     } else {
         long size = read_small_file(HOME_BUILT, text, HOME_TEXT_MAX);
+        if (size > 0) size = take_quiet_roots(text, size);
 #ifdef LOOK_HOME_DEFAULT
         if (size <= 0) {
             style = LOOK_HOME_DEFAULT;
@@ -95,7 +125,7 @@ made:
     for (u32 i = 0U; i < sizeof(home_dock); i++) {
         u32 root = home_dock[i];
         if (root == MENU_NODE_MANAGE || root == MENU_NODE_QUIT ||
-            menu_node_leads_somewhere(root))
+            home_root_leads(root))
             dock[docks++] = (u8)root;
     }
     room = HOME_MAX - docks;
@@ -163,10 +193,13 @@ static __attribute__((noinline, minsize)) int home_has_frames(void) {
            menu_node[home_tile[0]].app[0] == HELD_TILE;
 }
 
-/* A tile whose system or game the card has yet to show. A on it is kept by its
- * place, and done when the card has said what stands there. Any other button
- * lets it go. */
+/* A tile whose system or game the card has yet to show, or a root whose apps it
+ * has yet to name. A on it is kept by its place, and done when the card has said
+ * what stands there. Any other button lets it go. */
 static __attribute__((noinline, minsize)) int tile_waits(u32 row) {
+    if (home_quiet && view == VIEW_MENU && !menu_page && row < menu_row_count &&
+        menu_row[row] <= MENU_ROOTS)
+        return home_root_leads(menu_row[row]) && !menu_node_leads_somewhere(menu_row[row]);
     return tile_is_item(row) &&
            (tile_is_empty(row) || (!storage_ready && item_on_row(row) >= ITEM_NODE &&
                                    item_on_row(row) < ITEM_SYSTEM));
@@ -179,8 +212,13 @@ static __attribute__((noinline, minsize)) int tile_waits(u32 row) {
 static char held_tile[CATALOG_PATH_MAX_BYTES + 1U];
 static u8 held_style;
 
+static const char *tile_address(u32 row) {
+    const struct menu_node *node = &menu_node[menu_row[row]];
+    return node->app ? node->app : node->key;
+}
+
 static __attribute__((noinline, minsize)) void hold_press(u32 row) {
-    const char *address = menu_node[menu_row[row]].app;
+    const char *address = tile_address(row);
     u32 n = 0U;
     for (; address[n] && n < CATALOG_PATH_MAX_BYTES; n++) held_tile[n] = address[n];
     held_tile[n] = 0;
@@ -189,9 +227,9 @@ static __attribute__((noinline, minsize)) void hold_press(u32 row) {
 }
 
 static __attribute__((noinline, minsize)) int held_is_there(u32 row) {
-    if (!tile_is_item(row) || tile_waits(row)) return 0;
+    if (row >= menu_row_count || tile_waits(row)) return 0;
     if (held_tile[0] == HELD_TILE) return home_made && home_made_of == held_style;
-    return string_equal(menu_node[menu_row[row]].app, held_tile);
+    return string_equal(tile_address(row), held_tile);
 }
 
 #endif

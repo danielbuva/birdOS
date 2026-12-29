@@ -134,6 +134,35 @@ the changed ranges. Allow temporary space for the used partition data and two
 copies of the incoming files. A missing tool, an unsupported layout or a full
 partition stops the transfer before it changes the card.
 
+### Keep the old card and use a new one
+
+For birdOS there is a third choice beside keeping the games and starting fresh:
+**Use a new card**. The old card is only read and stays as it is, so no backup
+the size of the card is made. It works with one card reader.
+
+1. With the old card in, the plan shows what moves, the space the copy needs on
+   the computer and the smallest new card that holds it all.
+2. The files that move, and the lists needed to find them, are copied into one
+   `.birdmove` file. It is read back and the same plan is made from it alone.
+3. The old card comes out, the new one goes in. The installer refuses the old card,
+   also when a computer or handheld changed it since: it goes by the numbers its
+   file systems were made with and by the files that moved. A card with the same
+   numbers passes only if it has no files of anyone's where those files were, so
+   the old card is known also after its folders were renamed or deleted. When in
+   doubt it asks for another card. It refuses a card that is too small, and lists
+   what is on the new one. Nothing is written until **Erase everything on this
+   card** is ticked.
+4. birdOS and the files are written and checked. Only then is the copy deleted.
+
+If writing is cut off, choose the new card again. The copy is still there, also
+after the installer was closed: the first page offers it. A `.birdmove` file
+can't put a card back, and the installer refuses it as a backup.
+
+```sh
+bird-converter move-off OLD_CARD IMAGE FILE.birdmove
+bird-converter move-on -erase NEW_CARD FILE.birdmove
+```
+
 ## Where things go
 
 [layouts.tsv](../converter/layouts.tsv) contains the recognition and input rules.
@@ -274,7 +303,7 @@ backup ID. The window checks it again before writing.
 
 | Host | How the installer opens the selected drive |
 | --- | --- |
-| Mac | Unmount without force, use `authopen`, eject before closing so macOS cannot mount and damage BIRD |
+| Mac | Unmount without force, use `authopen`, eject before closing so macOS cannot mount and damage BIRD. The window says that the card is ejected only once macOS has taken the drive away |
 | Linux | Unmount and use `pkexec` to pass back an exclusively open drive |
 | Windows | Ask for administrator permission, lock and dismount volumes, eject at the end |
 
@@ -324,6 +353,13 @@ Earlier checks of the original conversion to birdOS included attached images
 on Mac, Windows and Linux, and a 62 GB PaperPlane card file prepared to look
 like it had started. Those checks covered the earlier path into birdOS.
 
+On 2026-12-28 the first real stock card went through the first half: a 32 GB card
+of an RG28XX with 20.6 GB in use, saved into a 14.4 GB file and checked. The boot
+loader covers the end of its partition list there too, and macOS showed the card with
+no partitions once. The last gigabyte, behind the last partition, holds a factory
+pattern and was read at 3.6 MB a second. It is saved like all space the installer
+does not know, so the page shows the speed and says when a part goes slowly.
+
 ## What is missing
 
 - No first boot, firmware expansion, emulator loading, save compatibility,
@@ -331,15 +367,17 @@ like it had started. Those checks covered the earlier path into birdOS.
   The file tests cover examples of the documented layouts. A new release,
   a different frontend or a custom emulator may use other paths.
 - Unsupported consoles and files remain in the original backup. There is no
-  automatic state conversion, transfer of system settings, two-card workflow
-  or in-place conversion without a second copy. Leave TF2 out of the process.
+  automatic state conversion, transfer of system settings
+  or in-place conversion without a second copy. Using a new card works only for
+  birdOS, and was tried with card files, never with two real cards. Leave TF2 out of the process.
   MinUI layouts can be sources. plorpOS has recognition rows only.
 - No stock archive download, 7z decoder or maker checksum is available in this
   installer. No public birdOS download or signed installer has been published.
 - The [drive workflow](../.github/workflows/converter.yml) and
   `check-mac.sh`, `check-linux.sh` and `check-windows.ps1` in [converter/](../converter)
   exercise attached images and native drive handling. They were left out of this run.
-  Native permission prompts, ejection and device speed still need testing.
+  Ejecting passes there on macOS. The first real cards were written on a Mac on 2026-12-27.
+  Ejecting a real card on Windows still needs testing.
 
 ## Build and references
 

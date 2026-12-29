@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Pack a kernel as two Brotli halves for bird-boot's two cores (README.md, "Two halves on two cores").
+"""Pack a kernel as two halves for bird-boot's two cores (README.md, "Two halves on two cores").
 
     pair.py BROTLI_TGZ IMAGE OUTPUT
+    pair.py zstd IMAGE OUTPUT             for a START built with ZSTD_HALVES
+    pair.py frames IMAGE OUTPUT           for one built with FOUR_CORES too: many small zstd frames (frames.c)
 
 BROTLI_TGZ is the v1.1.0 archive that build.sh takes. Its encoder is built here
 without the word list, which bird-boot doesn't have. The halves get about the
 same packed size, not the same Image size, so that both cores finish together. IMAGE has to be a kernel with held-core.patch. Takes about two minutes.
-Both halves are unpacked again with Brotli's own decoder before OUTPUT is written.
+Both halves are unpacked again with Brotli's own decoder before OUTPUT is written, or with the zstd program that packed them.
 """
 from concurrent.futures import ThreadPoolExecutor
 import ctypes
@@ -25,10 +27,15 @@ HERE = Path(__file__).resolve().parent
 ARCHIVE = 'e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff'
 MARK = struct.pack('<2I8s', 0x184d2a5b, 56, b'arm64-2\0')
 TURN = 1 << 16
-# Packed bytes. The second half's turns come last, so its core would finish 4 ms after the first.
-# With so much less to do both are done about 3 ms after the last byte (README.md).
-LEAD = 48 << 10
+# Packed bytes. The second half's turns come last, and it unpacks to twice as much, so with equal halves its core would finish
+# later. With so much less to do both are done about 2 ms after the last byte of a split kernel's first part (README.md).
+LEAD = 96 << 10
+# zstd halves are for a card that is quicker than the unpacking. Then both cores should have the same work, and the first half,
+# most of it instructions, takes less time for a packed byte than the tables behind them (counted for the Cortex-A53).
+LEAD_ZSTD = 128 << 10
 EVEN = 1 << 13          # how near is near enough
+# Each core takes the next frame, so what counts is how long the last ones take. With 64 KiB of the Image that is about 1 ms.
+FRAMED, FRAME, FRAMES = struct.pack('<2I8s', 0x184d2a5b, 56, b'arm64-f\0'), 1 << 16, 128
 
 
 def encoder(archive, work):
@@ -92,14 +99,22 @@ size_t unpack(const uint8_t* from, size_t bytes, uint8_t* to, size_t room) {
     return pack, unpack
 
 
-def halves(pack, data):
-    """Where to cut so that the first side packs to LEAD more than the second."""
+def frames():
+    """The same two functions with the zstd program. No checksum: the head has one of the packed bytes."""
+    def run(*words, data):
+        return subprocess.run(['zstd', '-q', '-c', '--single-thread', *words], input=data, stdout=subprocess.PIPE, check=True).stdout
+    return (lambda data: run('--no-check', '--ultra', '-22', f'--stream-size={len(data)}', data=data),
+            lambda data, room: run('-d', '--memory=32MB', data=data)[:room + 1])
+
+
+def halves(pack, data, lead=LEAD):
+    """Where to cut so that the first side packs to so much more than the second."""
     low, high, share = 0, len(data), 0.46
     with ThreadPoolExecutor(2) as pool:
         for _ in range(8):
             cut = min(max(int(low + (high - low) * share), low + 4), high - 4) & ~3
             packed = list(pool.map(pack, (data[:cut], data[cut:])))
-            ahead = len(packed[0]) - len(packed[1]) - LEAD
+            ahead = len(packed[0]) - len(packed[1]) - lead
             if abs(ahead) <= EVEN:
                 break
             if ahead > 0:
@@ -114,6 +129,25 @@ def halves(pack, data):
     return cut, packed
 
 
+def in_frames(pack, unpack, data):
+    """DATA as frames of their own, and frames.c's list of them."""
+    parts = [data[at:at + FRAME] for at in range(0, len(data), FRAME)]
+    with ThreadPoolExecutor() as pool:
+        packed = list(pool.map(pack, parts))
+        if list(pool.map(lambda one, part: unpack(one, len(part)), packed, parts)) != parts:
+            sys.exit('the frames are not these bytes again')
+    return b''.join(struct.pack('<Q2I', xxh64(one), len(one), 0) for one in packed), b''.join(packed)
+
+
+def framed(pack, unpack, data):
+    """The file for START on four cores."""
+    rows, packed = in_frames(pack, unpack, data)
+    if len(rows) // 16 > FRAMES:
+        sys.exit(f'{len(rows) // 16} frames, and frames.c takes {FRAMES}')
+    head = FRAMED + struct.pack('<2IQ', len(data), len(rows) // 16, 0)
+    return head + struct.pack('<4Q', xxh64(head + rows), 0, 0, 0) + rows + packed
+
+
 def turns(first, second):
     even = min(len(first), len(second)) // TURN * TURN
     both = [part[at:at + TURN] for at in range(0, even, TURN) for part in (first, second)]
@@ -122,6 +156,16 @@ def turns(first, second):
 
 def known(kernel):
     """Bytes of the Image that a file of main() holds, or 0 if it is not one or not whole."""
+    if kernel[:16] == FRAMED and len(kernel) >= 64:
+        image, count, _, total = struct.unpack_from('<2I2Q', kernel, 16)
+        rows, at = kernel[64:64 + 16 * count], 64 + 16 * count
+        if not 0 < count <= FRAMES or count != -(-image // FRAME) or len(rows) != 16 * count or xxh64(kernel[:32] + rows) != total:
+            return 0
+        for sum_, packed, _ in struct.iter_unpack('<Q2I', rows):
+            if xxh64(kernel[at:at + packed]) != sum_:
+                return 0
+            at += packed
+        return image if at == len(kernel) else 0
     if len(kernel) < 64 or kernel[:16] != MARK:
         return 0
     image, cut, *sizes = struct.unpack_from('<4I', kernel, 16)
@@ -141,9 +185,15 @@ def main(archive, image, output):
         sys.exit(f'{image}: has no held-core.patch, so it could not start its second core')
     change = runpy.run_path(str(HERE / 'branch.py'))['change']
     image, data = data, change(data, 1)
+    if archive == 'frames':
+        result = framed(*frames(), data)
+        assert known(result) == len(data)
+        Path(output).write_bytes(result)
+        print(f'{len(result)} bytes, {-(-len(data) // FRAME)} frames, {len(data)} of the Image')
+        return
     with tempfile.TemporaryDirectory() as work:
-        pack, unpack = encoder(archive, Path(work))
-        cut, packed = halves(pack, data)
+        pack, unpack = frames() if archive == 'zstd' else encoder(archive, Path(work))
+        cut, packed = halves(pack, data, LEAD_ZSTD if archive == 'zstd' else LEAD)
         there = unpack(packed[0], cut) + unpack(packed[1], len(data) - cut)
         if change(there, -1) != image:
             sys.exit('the halves are not this kernel again')

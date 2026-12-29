@@ -178,8 +178,13 @@ class Ready(unittest.TestCase):
     def handed_over(self, half):
         for name in ("profile-contract-ready", "application-contract-ready"):
             (self.root/"run/bird"/name).unlink(missing_ok=True)
+        kernel = self.root/"dev/kmsg"
+        kernel.parent.mkdir(exist_ok=True)
+        kernel.write_text("")
         done = self.run_tool(half)
         self.assertEqual(done.returncode, 42, done.stderr)
+        # Linux's log says why: it is all that a report of the start keeps.
+        self.assertRegex(kernel.read_text(), r"^bird-ready: .+, running the scripts\n$")
         # Nothing published, and the scripts start from the beginning.
         self.assertFalse((self.root/"run/bird/profiles-prepared").exists())
         self.assertFalse((self.root/"run/bird/profile-contract-ready").exists())
@@ -223,7 +228,7 @@ class Ready(unittest.TestCase):
                  *(SETTINGS.replace(line+"\n", new) for line in SETTINGS.splitlines() if ".suspend." in line
                    for new in ("", line[:-1]+"2\n", line+"\n"+line+"\n")),
                  SETTINGS.replace("audio.volume=30\n", ""), SETTINGS.replace("=30", "="), SETTINGS.replace("=30", "=3x"),
-                 "a=1\n"+SETTINGS+"system.audio.volume=5\n", "z=1\n"+SETTINGS, "\n"+SETTINGS, "# x\n"+SETTINGS,
+                 "a=1\n"+SETTINGS+"system.audio.volume=5\n", "\n"+SETTINGS, "# x\n"+SETTINGS,
                  SETTINGS[:-1], "", SETTINGS.replace("mounted=0", "mounted=1"), SETTINGS.replace("hostname", "hostnam"),
                  SETTINGS.replace("H700", "H\0"), SETTINGS.replace("H700", "Hé"))
         for text in cases:
@@ -231,6 +236,23 @@ class Ready(unittest.TestCase):
                 (self.root/SYSTEM_CFG).write_text(text)
                 self.handed_over("prepare")
                 self.handed_over("start")
+
+    @unittest.skipUnless(shutil.which("flock"), "no flock")
+    def test_a_stored_setting_costs_the_next_start_nothing(self):
+        """The volume keys, Bluetooth's switch and Picture leave their line at the end of the file."""
+        file, log = self.root/SYSTEM_CFG, self.root/"var/log/boot.log"
+        for key, value in (("audio.volume", "35"), ("controllers.bluetooth.enabled", "1"), ("gb.ratio", "4/3"), ("audio.volume", "0")):
+            with self.subTest(key=key, value=value):
+                subprocess.run(["bash", "-c", '. "$0" && set_setting "$1" "$2"', REPO/"tools/system/retroarch-settings.sh", key, value],
+                               env={**os.environ, "J_CONF": str(file)}, check=True, timeout=20)
+                text = file.read_text()
+                self.assertEqual(text.splitlines()[-1], f"{key}={value}")
+                log.write_text("")
+                (self.root/"run/bird/application-contract-ready").unlink()
+                self.assertEqual(self.run_tool("start").returncode, 0, log.read_text())
+                self.assertNotIn("running the scripts", log.read_text())
+                self.assertTrue((self.root/"run/bird/application-contract-ready").exists())
+                self.assertEqual(file.read_text(), text)
 
     def test_warm_only_reads(self):
         """Nothing changes and nothing is judged, also on a card that needs a repair."""

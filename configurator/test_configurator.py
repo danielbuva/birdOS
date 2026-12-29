@@ -196,7 +196,7 @@ for (const diff of [
     def test_a_release_offers_only_cleared_themes(self):
         tool = runpy.run_path(str(ROOT / "configurator/build-catalog.py"))
         options = json.loads((ROOT / "configurator/options.json").read_text())
-        release = dict(release="v%s-i0000000" % tool["VERSION"].read_text().strip(), sha256="0" * 64)
+        release = dict(release="v0.1.0-alpha.1-i0000000", sha256="0" * 64)
         with tempfile.TemporaryDirectory() as tmp:
             changed = pathlib.Path(tmp) / "options.json"
             tool["offer"].__globals__["OPTIONS"] = changed
@@ -207,6 +207,13 @@ for (const diff of [
                 return tool["offer"](self.model)["looks"]
 
             self.assertEqual(set(offered(None, [])), set(options["offer"]["looks"]))
+            # The page names the build it gives out, and no version before it gives one out.
+            self.assertIsNone(tool["offer"](self.model)["version"])
+            options["offer"].update(download=dict(release="v0.0.9-dev.1-i0000000", sha256="0" * 64), cleared=["original"])
+            changed.write_text(json.dumps(options))
+            self.assertEqual(tool["offer"](self.model)["version"], "0.0.9-dev.1")
+            with self.assertRaises(SystemExit):
+                offered(dict(release="newest", sha256="0" * 64), ["original"])
             self.assertEqual(list(offered(release, ["original", "weaver"])), ["weaver"])
             self.assertEqual(offered(release, ["original"]), {})
             for cleared in ([], ["weaver"], ["original", "no-such-theme"]):
@@ -289,7 +296,7 @@ class Site(unittest.TestCase):
         # Other tools read this address: converter/fetch.go, and cards made from a link.
         self.assertEqual((out / "catalog.json").read_bytes(), (ROOT / "site/catalog.json").read_bytes())
         wanted = {"index.html", "site.css", "app.js", "build.js", "screen.js", "pad.js", "live.js", "menu.js", "plans.js", "compose.js", "code.js", "codes.json",
-                  "catalog.json", "apps.json", "menu-data.json", "looks-live/looks.json", "launcher.woff", "backdrop.png", "menu.png", "icon.svg", "logo.svg", "social.png",
+                  "catalog.json", "apps.json", "menu-data.json", "looks-live/looks.json", "launcher.woff", "backdrop.png", "menu.png", "icon.svg", "favicon.png", "logo.svg", "social.png",
                   "tangi.svg",
                   # The theme maker (create.html) and what it takes from tools/.
                   "create.html", "create.js", "create.css", "create/model.js", "create/templates.js", "create-lib/Nunito.ttf", "create-lib/Nunito-OFL.txt",

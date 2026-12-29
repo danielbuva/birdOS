@@ -44,6 +44,64 @@ it is incomplete.
 With a real build's legal-info and library lists nothing is expected to be
 missing.
 
+## Optional source difference (experimental)
+
+Host-only review against `main` at `c4ec1b2`. Make the full source directories
+for both builds first, using the ordinary command above. With those complete
+directories (already obtained and trusted), optionally store just the difference:
+
+```sh
+python3 -B tools/system/source-bundle.py DIFF --difference EARLIER CURRENT
+python3 -B tools/system/source-bundle.py FULL --reconstruct EARLIER DIFF
+```
+
+The difference directory is a separate package input, not a full source
+bundle. It contains:
+
+- The current `MANIFEST.tsv` and `README.md`, exactly as made by the full build.
+- Files added or changed by name, byte count and SHA-256. A changed license or
+  origin label alone does not require copying identical bytes again; the new
+  manifest's labels still travel.
+- `BASE.sha256`, the exact earlier manifest and README digests.
+- `REUSED.tsv`, every unchanged payload's digest, byte count and earlier path.
+
+Both commands require a new output directory. They read and check every
+earlier payload, even those that the current bundle no longer names. They
+refuse incomplete inputs, require byte counts and SHA-256 matches, and check
+the copied payload before making the output directory available. They do not
+write into either input. Reconstruction contains only the current manifest's
+files and its README and manifest: obsolete files do not carry over. The
+difference is one hop from a complete earlier bundle, not a chain.
+
+This does not change `release.sh`, source acquisitions or full source
+availability. It avoids shipping unchanged whole files, not repeated source
+builds or partial archive recompression. SHA-256 checks compare supplied
+content; the difference is not a release signature or a new trust mechanism.
+Use only the known complete bundle directories; preserve the existing
+release verification and source offer.
+
+**Host evidence:** 19 source-bundle tests (the SourceDifference, SourceBundle,
+Apps, Notices and RealLocks classes) passed on Python 3.12.16. The new tests
+generate both full bundles using the existing exporter, change a config file,
+add and omit a patch, and reconstruct byte-for-byte through the new CLI.
+A missing or changed earlier fixture file refuses both operations without an
+output directory. Repeated difference bytes match. One observed fixture
+reuses 198,231 payload bytes with 2,899 bytes of difference metadata, a net
+195,332 file bytes not copied to the difference. These are uncompressed
+synthetic file sizes, not real release archive sizes or handheld performance.
+No real build inputs, full release archives, upload or runtime tests ran.
+
+Re-run the source tests without the unrelated native viewer:
+
+```sh
+python3 -B kernel/rocknix/tests/test-source-bundle.py \
+    SourceDifference SourceBundle Apps Notices RealLocks
+```
+
+Before integrating a release flow, measure the difference and full package
+sizes on two verified real source outputs, retain the exact earlier archive,
+check offline reconstruction, and keep the full source offer available.
+
 ## Old port libraries
 
 `providers/compat.tar.gz` holds old libraries that only downloaded PortMaster
@@ -98,7 +156,7 @@ and `bash-x86` show that the new shell and `libgcc_s` load.
 
 ## Apps
 
-`--app ID` adds what an app's `upstream.tsv` pins; for Go programs (Syncthing,
+`--app ID` adds what an app's `upstream.tsv` pins, with the submodules of a program that has them (GitHub's archives leave them out); `release.sh` doesn't know which apps are offered and names none, so a bundle for a build with apps is made by hand; for Go programs (Syncthing,
 Tailscale) every module `go.mod` requires, checked against `go.sum`. The
 browser copies Ubuntu libraries, so also give
 `--ubuntu browser=<built package>/LICENSES/ubuntu-sources.txt`; their sources

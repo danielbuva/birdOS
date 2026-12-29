@@ -1,0 +1,32 @@
+A resume point is unpacked by three threads.
+
+A game that opens waits for its point more than for anything else once its own loading
+starts early (psp-early.patch): 285 ms of one thread on a handheld for 60 MB, a third of
+it the checksum. birdOS writes a point as frames of 8 MB with a list of their sizes in front, which
+zstd skips (bird-psp-frames.h, bird-psp-write.h). So any PPSSPP reads it as it reads
+every state, and this one unpacks the frames side by side. Without the list, or with
+anything wrong in it, the state is read the ordinary way.
+
+diff --git a/Common/Serialize/Serializer.cpp b/Common/Serialize/Serializer.cpp
+index 1289fe25..8ade82a9 100644
+--- a/Common/Serialize/Serializer.cpp
++++ b/Common/Serialize/Serializer.cpp
+@@ -473,6 +473,8 @@ static bool CompressZstd(const u8 *data, size_t size, std::vector<u8> *out) {
+ 	return !ZSTD_isError(remaining);
+ }
+ 
++#include "bird-psp-frames.h"
++
+ CChunkFileReader::Error CChunkFileReader::LoadFileStart(const Path &filename, u8 *out, size_t size) {
+ 	File::IOFile pFile(filename, "rb");
+ 	SChunkHeader header;
+@@ -517,7 +519,8 @@ CChunkFileReader::Error CChunkFileReader::LoadFile(const Path &filename, std::st
+ 		if (!uncomp_buffer) {
+ 			return ERROR_BAD_FILE;
+ 		}
+-		if (!DecompressZstdFromFile(pFile, header.ExpectedSize, uncomp_buffer, header.UncompressedSize)) {
++		if (!BirdUnpack(pFile.GetHandle(), pFile.GetSize() - header.ExpectedSize, header.ExpectedSize, uncomp_buffer, header.UncompressedSize) &&
++			!DecompressZstdFromFile(pFile, header.ExpectedSize, uncomp_buffer, header.UncompressedSize)) {
+ 			ERROR_LOG(Log::SaveState, "ChunkReader: Failed to decompress file");
+ 			free(uncomp_buffer);
+ 			return ERROR_BAD_FILE;

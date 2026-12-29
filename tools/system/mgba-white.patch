@@ -1,0 +1,63 @@
+mgba: a start on plain white or gray is shown as black (bird-white.h, docs/EMULATORS.md#a-start-without-a-white-flash).
+
+--- a/src/platform/libretro/libretro.c
++++ b/src/platform/libretro/libretro.c
+@@ -58,6 +58,9 @@
+ 
+ static retro_environment_t environCallback;
+ static retro_video_refresh_t videoCallback;
++#if defined(COLOR_16_BIT) && defined(COLOR_5_6_5)
++#include "bird-white.h"
++#endif
+ static retro_audio_sample_batch_t audioCallback;
+ static retro_input_poll_t inputPollCallback;
+ static retro_input_state_t inputCallback;
+@@ -1710,10 +1713,14 @@
+ #if defined(COLOR_16_BIT) && defined(COLOR_5_6_5)
+ 		if (videoPostProcess) {
+ 			videoPostProcess(width, height);
+-			videoCallback(ppOutputBuffer, width, height, VIDEO_WIDTH_MAX * sizeof(mColor));
++			videoCallback(bird_white(environCallback, ppOutputBuffer, width, height, VIDEO_WIDTH_MAX * sizeof(mColor), false),
++					width, height, VIDEO_WIDTH_MAX * sizeof(mColor));
+ 		} else
+-#endif
++			videoCallback(bird_white(environCallback, outputBuffer, width, height, VIDEO_WIDTH_MAX * sizeof(mColor), false),
++					width, height, VIDEO_WIDTH_MAX * sizeof(mColor));
++#else
+ 			videoCallback(outputBuffer, width, height, VIDEO_WIDTH_MAX * sizeof(mColor));
++#endif
+ 	} else {
+ 		videoCallback(NULL, width, height, VIDEO_WIDTH_MAX * sizeof(mColor));
+ 	}
+@@ -1945,6 +1952,9 @@
+ }
+ 
+ void retro_reset(void) {
++#if defined(COLOR_16_BIT) && defined(COLOR_5_6_5)
++	bird_white_start();
++#endif
+ 	core->reset(core);
+ 	mRumbleIntegratorReset(&rumble);
+ 	_setupMaps(core);
+@@ -1986,6 +1996,9 @@
+ #endif
+ 
+ bool retro_load_game(const struct retro_game_info* game) {
++#if defined(COLOR_16_BIT) && defined(COLOR_5_6_5)
++	bird_white_start();
++#endif
+ 	struct VFile* rom;
+ 
+ 	if (!game) {
+@@ -2202,6 +2215,11 @@
+ 	struct VFile* vfm = VFileFromConstMemory(data, size);
+ 	bool success = mCoreLoadStateNamed(core, vfm, SAVESTATE_RTC);
+ 	vfm->close(vfm);
++#if defined(COLOR_16_BIT) && defined(COLOR_5_6_5)
++	if (success) {
++		bird_white_loaded(environCallback);
++	}
++#endif
+ 	return success;
+ }
+ 

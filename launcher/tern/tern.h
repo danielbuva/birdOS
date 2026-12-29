@@ -240,11 +240,8 @@ static const char *tern_name(const char *name, char *out, u32 size) {
     return out;
 }
 
-/* "GAME BOY" is words and "SNES" is not. */
 static const char *tern_system(const char *name, char *out, u32 size) {
-    for (const char *at = name; *at; at++)
-        if (*at == ' ') return tern_name(name, out, size);
-    return name;
+    return look_system_name(name, out, size);
 }
 
 /* ---- the time, and the colour of the month ---- */
@@ -873,10 +870,12 @@ static void tern_rows(struct tern_slot *slot, u32 root, u32 lit, int live) {
     }
     {
         const char *note = live ? selected_note() : 0, *system = 0;
+        char of[32];
         if (live && !note && count && view != VIEW_GAMES) {
             u32 item = item_on_row(lit);
             if (item < ITEM_MEDIA)
-                note = system = catalog_system_name(catalog_entry_system(item));
+                note = system = look_system_name(catalog_system_name(catalog_entry_system(item)),
+                                                 of, sizeof(of));
         }
         struct look_lines told;
         char line[120];
@@ -1180,7 +1179,7 @@ static void tern_draw_foot(u32 level) {
             x = tern_hint(x, "B", menu_word[view == VIEW_SEARCH && search_length &&
                                             selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
         if (selected_can_be_favorite())
-            x = tern_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            x = tern_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (random_scope() != RANDOM_NONE) x = tern_hint(x, "X", menu_word[WORD_RANDOM]);
     }
     if (pending_launch.kind != PENDING_LAUNCH_NONE) {

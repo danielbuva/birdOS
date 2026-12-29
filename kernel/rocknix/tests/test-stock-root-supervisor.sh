@@ -469,15 +469,15 @@ rm -f "$PLAY_LOG"
 [ "$(grep -c 'run_players ;;' "$SUPERVISOR")" = 2 ]
 grep -Eq '^		10\|.*\|27\|28\|29\|30\|31\) return 0 ;;' "$SUPERVISOR"
 
-# A link belongs to the game that Play > Together starts. One left by a supervisor
+# A link belongs to the game that Play > Multiplayer starts. One left by a supervisor
 # that died is ended before any other game, whose saves it would switch off.
 (
-	eval "$(sed -n '/^run_together() {$/,/^}$/p;/^tidy_link() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p' "$SUPERVISOR" | sed 's# || \[ ! -x /usr/libexec/iwd \]##')"
+	eval "$(sed -n '/^run_together() {$/,/^}$/p;/^tidy_link() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p;/^radio_free() {$/,/^}$/p' "$SUPERVISOR" | sed 's# || \[ ! -x /usr/libexec/iwd \]##')"
 	mkdir -p "$TMP/link/state"
 	printf '#!/bin/sh\necho "link $*" >>"%s"\n[ "$1" = tidy ] || rm -rf "%s"\n' "$CALLS" "$TMP/link/run" >"$TMP/link/program"
 	printf '#!/bin/sh\nmkdir -p "%s" && : >"%s/args"\nexit 23\n' "$TMP/link/run" "$TMP/link/run" >"$TMP/link/screen"
 	chmod +x "$TMP/link/program" "$TMP/link/screen"
-	LINK=$TMP/link/program TOGETHER=$TMP/link/screen NETPLAY_DIR=$TMP/link/run PLAYER= PLAYER_LOST=
+	PAGE_RADIO=$TMP/link/no-page LINK=$TMP/link/program TOGETHER=$TMP/link/screen NETPLAY_DIR=$TMP/link/run PLAYER= PLAYER_LOST=
 	printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
 	: >"$CALLS"
 	run_together >/dev/null
@@ -501,6 +501,29 @@ grep -Eq '^		10\|.*\|27\|28\|29\|30\|31\) return 0 ;;' "$SUPERVISOR"
 	mkdir -p "$TMP/link/players/2" && : >"$TMP/link/players/2/link-resume"
 	tidy_link; wait
 	[ "$(cat "$CALLS")" = 'link tidy' ]
+)
+
+# The radio's turn among the pages of the menu. The last stop holds it from before the
+# menu is back until it is done, and what it leaves running doesn't.
+(
+	eval "$(sed -n '/^radio_free() {$/,/^}$/p;/^wifi_page_stop() {$/,/^}$/p' "$SUPERVISOR" | sed "s#/flash/bird/bird-network.sh#$TMP/page-stop#;s/-w 20/-w 1/")"
+	PAGE_RADIO=$TMP/page-radio
+	printf '#!/bin/sh\nsleep 5 &\nsleep .5\necho "$*" >>"%s"\n' "$CALLS" >"$TMP/page-stop"
+	chmod +x "$TMP/page-stop"
+	: >"$CALLS"
+	radio_free
+	[ ! -e "$PAGE_RADIO" ]
+	wifi_page_stop
+	! flock -n "$PAGE_RADIO" true || false
+	[ ! -s "$CALLS" ]
+	radio_free
+	[ "$(cat "$CALLS")" = 'stop page' ] && flock -n "$PAGE_RADIO" true
+	# A page's program that hangs holds nobody for ever. One that is killed, no one.
+	flock -o "$PAGE_RADIO" sleep 3 &
+	sleep .2
+	[ "$(radio_free)" = 'bird radio still held by a page' ]
+	kill -9 $!
+	[ -z "$(radio_free)" ]
 )
 
 # A limit runs the gate, a watcher that is stopped again, and the fold. A
@@ -893,10 +916,10 @@ echo "$TMP/outside" >"$TMP/theme-added"
 	eval "$(sed -n '/^home_write_wait() {$/,/^}$/p;/^home_write_start() {$/,/^}$/p' "$SUPERVISOR")"
 	HOME_WRITER= CARD_SILENT=$TMP/no-silent THEMES=$TMP/slow.py
 	printf '%s\n' 'import sys, time; time.sleep(1); open(__file__ + ".ran", "a").write(" ".join(sys.argv[1:]) + "\n")' >"$THEMES"
-	home_write_start again
+	home_write_start
 	[ -n "$HOME_WRITER" ] && [ ! -e "$THEMES.ran" ] || false
 	home_write_wait
-	[ -z "$HOME_WRITER" ] && [ "$(cat "$THEMES.ran")" = 'home again' ] || false
+	[ -z "$HOME_WRITER" ] && [ "$(cat "$THEMES.ran")" = home ] || false
 	home_write_wait
 	# Stuck in a card that died meanwhile: it can't be ended, and isn't waited for.
 	eval "$(sed -n '/^home_write_start() {$/,/^}$/p' "$SUPERVISOR" | sed 's# 120s # 1s #')"
@@ -926,21 +949,57 @@ echo "$TMP/outside" >"$TMP/theme-added"
 	[ "$(cat "$TMP/gate")" = wait ]
 )
 # A later try and a new build's one try both write the start files: the build is
-# settled first, and the try comes once a start.
+# settled first. Then one look a start, behind the first menu that stays up, at
+# whether its first picture had other roots than the card.
 (
 	eval "later() { $(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | sed -n '/^	settle_selectors$/,/^	transition_settle$/p' | sed '$d'); }"
-	HOME_RETRY=$TMP/due-retry HOME_LATER=1
-	: >"$HOME_RETRY"
+	eval "$(sed -n '/^home_is_new() {$/,/^}$/p;/^home_watch() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout --signal=KILL 120s ##')"
+	HOME_RETRY=$TMP/due-retry HOME_SEEN=$TMP/seen-quiet HOME_QUIET=$TMP/card-quiet HOME_TURNS=$TMP/turn
+	HOME_WRITER= HOME_TURN= CARD_SILENT=$TMP/no-silent START_WORDS=$TMP/words THEMES=$TMP/watch.py
+	echo 'quiet bird_release=v2' >"$START_WORDS"
+	printf '%s\n' 'import sys; open(sys.argv[0] + ".ran", "a").write(" ".join(sys.argv[1:]) + "\n")' >"$THEMES"
 	: >"$TMP/due"
 	settle_selectors() { echo settle >>"$TMP/due"; }
-	home_write_start() { echo "home $*" >>"$TMP/due"; }
-	later
-	later
-	[ "$(tr '\n' ';' <"$TMP/due")" = 'settle;home again;settle;' ]
+	# The menu stays: the look has its turn.
+	stays() { wait "$HOME_WRITER"; home_write_wait; }
+	ran() { [ "$(cat "$THEMES.ran" 2>/dev/null)" = "$1" ] || return 1; rm -f "$THEMES.ran"; }
+	again() { HOME_LATER=1 HOME_DELAY=0; later; stays; [ -z "$HOME_WRITER$HOME_LATER$HOME_TURN" ]; }
+	: >"$HOME_RETRY"
+	again; ran 'home again'
+	later # Once a start.
+	[ -z "$HOME_WRITER" ]
+	[ "$(tr '\n' ';' <"$TMP/due")" = 'settle;settle;' ]
+	rm "$HOME_RETRY"
+	again; ran ''
+	echo recent >"$HOME_SEEN"
+	# The word comes after the first frame, and is not missed.
+	rm "$HOME_SEEN"
+	HOME_LATER=1 HOME_DELAY=1; later
+	echo recent >"$HOME_SEEN"
+	stays; ran 'home again'
+	# A trial from memory leaves the card's start as it is.
+	echo 'quiet bird.trial=1 more' >"$START_WORDS"
+	again; ran ''
+	echo quiet >"$START_WORDS"
+	# Left before that: nothing waits, nothing is written, and the next menu looks.
+	HOME_LATER=1 HOME_DELAY=2; later
+	OLD=$HOME_WRITER BEGAN=$SECONDS
+	home_write_wait
+	[ "$((SECONDS - BEGAN))" -lt 2 ] && [ -z "$HOME_WRITER" ] && [ "$HOME_LATER" = 1 ] || false
+	wait "$OLD"
+	ran ''
+	again; ran 'home again'
+	echo recent >"$HOME_QUIET"
+	again; ran ''
+	echo >"$HOME_SEEN"
+	again; ran 'home again'
+	echo >"$HOME_QUIET"
+	again; ran ''
+	case $- in *C*) false ;; esac
 )
-[ "$(grep -c 'home_write_start again' "$SUPERVISOR")" = 1 ]
+[ "$(grep -c '^		home_watch$' "$SUPERVISOR")" = 1 ]
 grep -Fqx 'HOME_LATER=1' "$SUPERVISOR"
-[ "$(grep -c '^	home_write_wait$' "$SUPERVISOR")" = 7 ]
+[ "$(grep -c '^	home_write_wait$' "$SUPERVISOR")" = 8 ]
 # Removed while the handheld runs, with the page it opened.
 echo "$TMP/no-more" >"$TMP/theme-added"
 [ "$(choose 'added\n' '10\n')" = /ours ]
@@ -961,8 +1020,11 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 	consume_handoff_action() { rm -f "$HANDOFF_ACTION"; }
 	dispatch_handoff_action() { [ ! -e "$HANDOFF_ACTION" ] || echo "dispatch $(cat "$HANDOFF_ACTION")" >>"$CALLS"; }
 	early_launcher_adoptable() { :; }
+	jobs_allow() { :; }
 	jobs_start() { :; }
 	settle_logs() { :; }
+	home_watch() { echo watch >>"$CALLS"; }
+	home_write_wait() { echo settled >>"$CALLS"; }
 	archive_early_launcher() { :; }
 	uptime_now() { echo 1.00; }
 	# Waiting for the menu to end is where a person can stay for hours.
@@ -972,7 +1034,7 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 	: >"$CALLS"
 	TRIAL_DUE=1 EARLY_HEALTH_COMMITTED=1
 	adopt_early_launcher 7 >/dev/null
-	said 'settle trial;waiting;'
+	said 'settle trial;watch;waiting;settled;'
 	: >"$FIRST_FRAME"
 	service_handoff_action >/dev/null
 	said '' # Once.
@@ -1104,7 +1166,8 @@ rm -r "$ART_GROUP"
 # The long jobs go the same way, and start again only if the folder has one
 # (docs/BACKGROUND_JOBS.md).
 (
-	eval "$(sed -n '/^jobs_stop() {$/,/^}$/p;/^jobs_start() {$/,/^}$/p' "$SUPERVISOR")"
+	eval "$(sed -n '/^jobs_stop() {$/,/^}$/p;/^jobs_allow() {$/,/^}$/p;/^jobs_start() {$/,/^}$/p' "$SUPERVISOR")"
+	JOBS_REST=$TMP/jobs-rest JOBS_ALLOWED=
 	JOBS_DIR=$TMP/jobs JOBS_GROUP=$TMP/jobs-group JOBS_MAY=$TMP/jobs-may JOBS_DELAY=5 RELEASE_ID=r
 	printf '#!/bin/sh\necho "scope $*" >>"%s"\n' "$CALLS" >"$TMP/scope"
 	chmod +x "$TMP/scope"
@@ -1116,9 +1179,22 @@ rm -r "$ART_GROUP"
 	jobs_start; wait
 	[ "$(cat "$CALLS")" = 'scope jobs run /flash/bird-releases/r 5' ]
 	# A game that comes before the runner has its group: the file says it.
-	[ -s "$JOBS_MAY" ]
+	[ "$(cat "$JOBS_MAY")" = /flash/bird-releases/r ]
 	jobs_stop
-	[ -e "$JOBS_MAY" ] && [ ! -s "$JOBS_MAY" ] || false
+	[ -e "$JOBS_MAY" ] && [ ! -s "$JOBS_MAY" ] && [ ! -e "$JOBS_REST" ] || false
+	# A page of the menu had the runner rest, and a game comes while its program
+	# still ends: what it would put back is gone.
+	echo /flash/bird-releases/r >"$JOBS_REST"
+	jobs_stop
+	[ -e "$JOBS_REST" ] && [ ! -s "$JOBS_REST" ] || false
+	# The word is there before the menu starts. A page that takes it away with the
+	# menu up keeps it away: the runner that starts afterwards looks and ends.
+	: >"$CALLS"
+	jobs_allow
+	[ "$(cat "$JOBS_MAY")" = /flash/bird-releases/r ] && [ ! -s "$CALLS" ] || false
+	: >"$JOBS_MAY"
+	jobs_start; wait
+	[ ! -s "$JOBS_MAY" ] && [ "$(cat "$CALLS")" = 'scope jobs run /flash/bird-releases/r 5' ] || false
 	mkdir "$JOBS_GROUP"
 	art_stop
 	[ "$(cat "$JOBS_GROUP/cgroup.kill")" = 1 ]
@@ -1600,6 +1676,9 @@ awk '
 	/^request_poweroff\(\) \{/,/^}/ {print; next}
 	/^GOODBYE=/ {print; next}
 	/^goodbye_start\(\) \{/,/^}/ {print; next}
+	/^INIT_PID=/ {print; next}
+	/^leaving\(\) \{/ {print; next}
+	/^not_leaving\(\) \{/,/^}/ {print; next}
 ' "$SUPERVISOR" >"$SHUTDOWN_FUNCTIONS"
 FAKE_BIN=$TMP/fake-bin
 EVENTS=$TMP/shutdown-events
@@ -1638,6 +1717,9 @@ run_shutdown_case() (
 	# shellcheck source=/dev/null
 	. "$SHUTDOWN_FUNCTIONS"
 	settle_logs() { :; }
+	# PID 1 hears it by signal. Never the real one of the machine that runs this.
+	kill() { printf '%s\n' "$*" >>"$TMP/init"; }
+	BIRD_CARD_GONE_WAIT=1
 	"$@"
 )
 printf '12.50 1.00\n' >"$TMP/uptime"
@@ -1645,6 +1727,7 @@ reset_shutdown_case() {
 	: >"$EVENTS"
 	printf 'ondemand\n' >"$TMP/governor"
 	printf '0\n' >"$TMP/bl_power"
+	: >"$TMP/init"
 	rm -f "$TMP/ordered-shutdown" "$TMP/panel-early" "$TMP/goodbye" "$TMP/system.cfg" "$TMP/system.cfg.backup"
 	printf 'untouched\n' >"$TMP/blank"
 }
@@ -2121,6 +2204,18 @@ BIRD_TEST_SYSTEMCTL_STATUS=5 run_shutdown_case request_poweroff \
 [ "$status" -eq 5 ]
 [ "$(cat "$TMP/bl_power")" = 0 ]
 grep -Fq 'bird shutdown dispatch failed result=5; resuming launcher' "$TMP/out"
+# PID 1 watches the card from the request on, and hears that it was refused.
+[ "$(cat "$TMP/init")" = "-50 1
+-52 1" ]
+# A card that was pulled: the program can't even start. PID 1 gets time to see it
+# and to switch off before the light comes back.
+reset_shutdown_case
+status=0 began=$SECONDS
+BIRD_TEST_SYSTEMCTL_STATUS=126 run_shutdown_case request_poweroff \
+	>"$TMP/out" || status=$?
+[ "$status" -eq 126 ] && [ $((SECONDS - began)) -ge 1 ] && [ "$(cat "$TMP/bl_power")" = 0 ] || false
+[ "$(cat "$TMP/init")" = "-50 1
+-52 1" ]
 
 reset_shutdown_case
 : >"$TMP/ordered-shutdown"
@@ -2141,6 +2236,8 @@ BIRD_TEST_SYSTEMCTL_STATUS=5 run_shutdown_case request_reboot \
 	>"$TMP/out" || status=$?
 [ "$status" -eq 5 ]
 [ "$(cat "$TMP/bl_power")" = 0 ]
+[ "$(cat "$TMP/init")" = "-51 1
+-52 1" ]
 grep -Fxq 'bird reboot dispatch failed result=5; resuming launcher uptime=12.50' "$TMP/out"
 reset_shutdown_case
 : >"$TMP/ordered-shutdown"

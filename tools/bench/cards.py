@@ -2,14 +2,15 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Which SD card starts fastest: the same cold starts and reads for each, on one handheld over USB.
 
-    cards.py run NAME --request card-request [--cycles 3] [--fresh] [--rest MINUTES] [--out DIR]
+    cards.py run NAME --request card-request [--cycles 3] [--fresh] [--rest MINUTES] [--long-off SECONDS] [--out DIR]
     cards.py table [--out DIR]
 
 The card holds birdOS and is in the handheld, just switched on with the power button. `run` reads
 that start, then switches the handheld off with its clock's alarm set to switch it on again, so
 further starts need no hands. --fresh, for a card just written: its first start sets the card up
 and is not counted. --rest leaves the card idle at the menu that long before the counted starts:
-give every card the same. Each start keeps the chip's counter at the first instruction of our first
+give every card the same. Every counted start follows the same time on (90 s) and off (a 60 s alarm), both kept with it.
+--long-off adds one start after that long off, kept apart. Each start keeps the chip's counter at the first instruction of our first
 stage (entry_ms: how long the boot ROM waited for the card to wake is in it). Last it measures single reads with tools/bench/card-request.c
 (--request is its AArch64 binary). Reads only; the card is not written by these measurements.
 BIRD_USB_SLOT picks the handheld, as for bird-usb.sh.
@@ -28,14 +29,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ALARM_S = 60
+ON_S = 90  # how long it has been up when it is switched off: the same for every card
 ONE_READER = re.compile(r"^1 reader +(\d+) KB (in a row|scattered) *: each (\d+), ([\d.]+) MB/s", re.M)
 
 
-def tool(env, default, *args, script=None, timeout=60):
+def tool(env, default, *args, script=None, timeout=60, may_drop=False):
     result = subprocess.run([os.environ.get(env, default), *args], input=script, capture_output=True,
                             text=True, errors="replace", timeout=timeout,
                             stdin=subprocess.DEVNULL if script is None else None)
-    if result.returncode:
+    if result.returncode and not may_drop:
         raise SystemExit(f"cards: {' '.join(args)[:60]}: {result.stderr.strip() or result.stdout.strip()}")
     return result.stdout
 
@@ -71,15 +73,20 @@ def send(path, name):
     ssh(f"base64 -d > /tmp/{name} && chmod +x /tmp/{name}", script=data)
 
 
-def cycle(timeout):
+def cycle(timeout, off=ALARM_S):
+    """Off and on again by the clock. Returns how long it was on and the alarm's length."""
     before = ssh("cat /proc/sys/kernel/random/boot_id").strip()
-    ssh(f"echo 0 > /sys/class/rtc/rtc0/wakealarm; echo +{ALARM_S} > /sys/class/rtc/rtc0/wakealarm; "
-        "exec /flash/bird/supervisor.sh --request-poweroff")
-    print(f"Switched off. It comes back by itself in about {ALARM_S} s; if not in two minutes, press Power.",
+    up = float(ssh("cat /proc/uptime").split()[0])
+    if up < ON_S:
+        time.sleep(ON_S - up)
+    ssh(f"echo 0 > /sys/class/rtc/rtc0/wakealarm; echo +{off:g} > /sys/class/rtc/rtc0/wakealarm")
+    ssh("exec /flash/bird/supervisor.sh --request-poweroff", may_drop=True)  # the link closes under the command
+    print(f"Switched off. It comes back by itself in about {off:g} s; if not two minutes after that, press Power.",
           flush=True)
     sys.path.insert(0, str(ROOT))
     bench = __import__("importlib").import_module("bird-bench")
-    bench.wait_for_boot(before, timeout)
+    bench.wait_for_boot(before, off + timeout)
+    return {"on_s": round(max(up, ON_S)), "off_s": off}
 
 
 def run(args):
@@ -94,18 +101,23 @@ def run(args):
         print(f"The card rests for {args.rest:g} minutes.", flush=True)
         time.sleep(args.rest * 60)
     starts = []
-    for n in range(args.cycles):
-        if n or args.fresh:
-            args.wait_cycle(args.timeout)
+    def measure(how):
         ssh("sleep 15")  # past the start's own late work
         send(ROOT / "kernel/uboot-fast/check/rom-facts.py", "rom-facts.py")  # /tmp is empty after a start
         start = one_start(args.out / args.name)
-        start["at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        starts.append(start)
+        start.update(how or {}, at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+        return start
+
+    for n in range(args.cycles):
+        starts.append(measure(args.wait_cycle(args.timeout) if n or args.fresh else None))
         print(f"start {n + 1}: {starts[-1]}", flush=True)
+    long_off = None
+    if args.long_off:
+        long_off = measure(args.wait_cycle(args.timeout, args.long_off))
+        print(f"after {args.long_off:g} s off: {long_off}", flush=True)
     send(args.request, "card-request")
     reads = ssh("/tmp/card-request /dev/mmcblk0 8 200", timeout=300)
-    result = {"name": args.name, "rest_min": args.rest, "card": card, "starts": starts,
+    result = {"name": args.name, "rest_min": args.rest, "card": card, "starts": starts, "long_off": long_off,
               "reads": {f"{kb} KB {how}": [int(us), float(rate)]
                         for kb, how, us, rate in ONE_READER.findall(reads)}, "reads_text": reads}
     path.write_text(json.dumps(result, indent=1) + "\n")
@@ -136,6 +148,10 @@ def table(args):
     for c in cards:
         each = " ".join(show(s.get("entry_ms"), 1) for s in c["starts"])
         print(f"{c['name']}: first code, start by start: {each} (rested {c.get('rest_min', 0):g} min)")
+        if c.get("long_off"):
+            late = c["long_off"]
+            print(f"{c['name']}: after {late['off_s']:g} s off: first code {show(late.get('entry_ms'), 1)}, "
+                  f"apps ready {show(late.get('apps_ms'))}")
 
 
 def main(argv=None):
@@ -148,6 +164,7 @@ def main(argv=None):
     one.add_argument("--timeout", type=float, default=300)
     one.add_argument("--fresh", action="store_true")
     one.add_argument("--rest", type=float, default=0)
+    one.add_argument("--long-off", type=float, default=0)
     for command in (one, commands.add_parser("table")):
         command.add_argument("--out", type=Path, default=ROOT / "kernel/work/cards")
     args = parser.parse_args(argv)

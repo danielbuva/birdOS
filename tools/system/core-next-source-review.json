@@ -205,7 +205,8 @@
     ],
     "license": "GPL-2.0-or-later DOSBox Pure; LGPL-2.1-or-later MT32Emu and Nuked OPL3; MIT TinySoundFont; MIT or Unlicense stb_vorbis; verify combined output obligations and preserve notices",
     "patches": [
-      "tools/system/dosbox-saves.patch: the old saves stay whole while new ones are written"
+      "tools/system/dosbox-saves.patch: the old saves stay whole while new ones are written",
+      "tools/system/dosbox-midi.patch: no message about a MIDI output that birdOS does not have"
     ],
     "restriction": "redistribution-limited",
     "sha256": "f1591a71ad8dcfc652a46f6b34aad6f0b5785e4ea59eb4ad5e5b1dbb567d85da"
@@ -409,6 +410,7 @@
       "tools/system/mgba-bank.patch",
       "tools/system/mgba-fast.patch",
       "tools/system/mgba-first.patch",
+      "tools/system/mgba-white.patch",
       "tools/system/mgba-rest.patch",
       "tools/system/mgba-settle.patch",
       "tools/system/mgba-small-save.patch",
@@ -981,7 +983,9 @@
       "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/yabasanshiro-lr/patches/aarch64/01-optimization.patch",
       "tools/system/cores.sh: normalize CRLF in yabause/src/yabause.c",
       "tools/system/saturn-sound.patch",
-      "tools/system/saturn-state.patch"
+      "tools/system/saturn-state.patch",
+      "tools/system/saturn-start.patch",
+      "tools/system/saturn-pal.patch"
     ],
     "restriction": "redistribution-unconfirmed",
     "sha256": "56aa4dc17f1c9e61e60274a66c71b33371786688df001ac0ca56569d94cc8b3b"

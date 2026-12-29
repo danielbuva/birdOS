@@ -29,9 +29,10 @@
 600 b
 600 b
 900 d
-900 d
-800 l
 900 r
+300 d
+800 l
+900 u
 900 p 12-manage
 600 a
 1600 p 13-manage-screen

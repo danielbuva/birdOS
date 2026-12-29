@@ -593,4 +593,24 @@ cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/connect-gone/conn/"
 run connect-gone gone 70 wifi-connect "$(hex Hi)" </dev/null
 [ -f "$TMP/connect-gone/conn/bird-wifi-1.nmconnection" ] || fail 'out of range keeps the network'
 
+# B on the page while it connects: wifi-stop-join runs beside the join and
+# leaves a file that the join sees at its next step. No password is tried, no
+# profile is kept and the network stack is not restarted.
+run stop ready 0 wifi-stop-join </dev/null
+[ -e "$TMP/stop/wifi-join-stop" ] || fail 'the stop file is not there'
+grep -Fxq 'device disconnect wlan0' "$TMP/stop/state/nmcli" || fail 'stopping did not disconnect'
+printf '%s\n' 'rightpass' | run stop ready 1 wifi-join "$(hex Hi)" psk
+[ ! -e "$TMP/stop/state/ups" ] || fail 'a stopped join still connected'
+[ -z "$(ls -A "$TMP/stop/conn")" ] || fail 'a stopped join left a profile'
+rm "$TMP/stop/wifi-join-stop"
+printf '%s\n' 'rightpass' | run stop ready 0 wifi-join "$(hex Hi)" psk
+: >"$TMP/stop/wifi-join-stop"
+: >"$TMP/stop/state/systemctl"
+rm "$TMP/stop/state/ups" "$TMP/stop/state/active"
+run stop ready 1 wifi-connect "$(hex Hi)" </dev/null
+[ ! -e "$TMP/stop/state/ups" ] || fail 'a stopped connect still connected'
+! grep -Fq 'stop NetworkManager.service' "$TMP/stop/state/systemctl" ||
+	fail 'a stopped connect restarted the stack'
+
+
 printf '%s\n' 'bird-network wifi: ok'

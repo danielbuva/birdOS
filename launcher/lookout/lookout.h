@@ -518,15 +518,10 @@ static const char *lk_title(const char *label, char *out, u32 size) {
     return lk_case(label, out, size, 0);
 }
 
-/* "GAME BOY" is words and "SNES" is not. */
 static const char *lk_item_title(u32 item, char *out, u32 size) {
     const char *name = item_name(item);
     if (!name) return "";
-    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        const char *at = name;
-        while (*at && *at != ' ') at++;
-        if (!*at) return name;
-    }
+    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) return look_system_name(name, out, size);
     return lk_title(name, out, size);
 }
 
@@ -883,7 +878,7 @@ static void lk_footer(void) {
     } else {
         if (random_scope() != RANDOM_NONE) x = lk_hint(x, "X", menu_word[WORD_RANDOM]);
         if (selected_can_be_favorite())
-            x = lk_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            x = lk_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (action) x = lk_hint(x, "A", action);
         lk_where(&root, &level);
         if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH || level)

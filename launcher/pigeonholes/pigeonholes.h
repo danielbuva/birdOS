@@ -428,11 +428,8 @@ static const char *pg_name(const char *name, char *out, u32 size) {
     return out;
 }
 
-/* "GAME BOY" is words and "SNES" is not. */
 static const char *pg_system(const char *name, char *out, u32 size) {
-    for (const char *at = name; *at; at++)
-        if (*at == ' ') return pg_name(name, out, size);
-    return name;
+    return look_system_name(name, out, size);
 }
 
 static const char *pg_item_title(u32 item, char *out, u32 size) {
@@ -846,7 +843,7 @@ static void pg_footer_hints(void) {
         return;
     }
     if (selected_can_be_favorite())
-        x = pg_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+        x = pg_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
     if (action) x = pg_hint(x, "A", action);
     x = 24;
     if (pg_open || pg_panel() || view != VIEW_MENU || menu_page)

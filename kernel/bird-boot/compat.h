@@ -41,6 +41,7 @@ unsigned long strtoul(const char *s, char **end, int base);
 #define __always_inline		inline __attribute__((always_inline))
 #define __force
 #define noinline		__attribute__((noinline))
+#define __cold			__attribute__((cold))
 #define __section(name)		__attribute__((section(name)))
 #define likely(x)		__builtin_expect(!!(x), 1)
 #define unlikely(x)		__builtin_expect(!!(x), 0)
@@ -86,6 +87,7 @@ static inline u64 div_u64(u64 a, u32 b) { return a / b; }
 /* bird-panel-hook.c */
 extern bool bird_safe;
 bool bird_panel_start(const void *fdt);
+bool bird_panel_begin(int which);
 void bird_panel_poll(void);
 int bird_panel_result(void *cells);
 #define SUNXI_PIO_BASE		0x0300b000

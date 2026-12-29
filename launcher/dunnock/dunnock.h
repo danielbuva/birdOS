@@ -609,7 +609,7 @@ static void dk_footer(void) {
     if (action) x = dk_hint(x, "A", action);
     if (view != VIEW_MENU || menu_page) x = dk_hint(x, "B", menu_word[WORD_BACK]);
     if (selected_can_be_favorite())
-        x = dk_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+        x = dk_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
     if (random_scope() != RANDOM_NONE) x = dk_hint(x, "X", menu_word[WORD_RANDOM]);
     if (view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING) {
         dk_arrows(x, menu_word[WORD_CHANGE]);

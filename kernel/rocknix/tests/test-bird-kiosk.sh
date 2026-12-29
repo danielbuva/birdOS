@@ -29,6 +29,13 @@ grep -Fq '#define OSD_SOCKET_NAME "bird-kiosk-osd"' "$SOURCE"
 # Nor does bird-ready read them ahead: a name that SYSTEM lacks stops the build.
 ! grep -E '^kiosk .*/lib(xcb|X)' "$ROOT/tools/system/first-game.txt" || false
 grep -Fq 'wlr_presentation_create(kiosk.display, kiosk.backend, 1)' "$SOURCE"
+# A mouse (gptokeyb's, or a plugged one): nothing of it exists before a pointer
+# device does, and the only cursor drawn is the program's, while the mouse moves.
+POINTER=$ROOT/kernel/rocknix/stock-root/bird-kiosk-pointer.h
+grep -Fq '#define POINTER_IDLE_MS 3000' "$POINTER"
+! grep -Fq 'wlr_xcursor' "$POINTER" "$SOURCE" || false
+grep -Fq 'kiosk->pointer = pointer_start(kiosk);' "$POINTER"
+! grep -Eq 'wlr_(cursor|relative_pointer_manager_v1|pointer_constraints_v1)_create' "$SOURCE" || false
 # Clients may connect only after the panel exists.
 python3 - "$SOURCE" <<'PY'
 import sys

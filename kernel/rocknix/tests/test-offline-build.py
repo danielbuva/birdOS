@@ -24,7 +24,8 @@ import layout
 import offline as u
 
 put = importlib.import_module("test-offline").put
-fixture = importlib.import_module("test-offline").fixture
+from_files = importlib.import_module("test-offline")
+fixture = from_files.fixture
 
 # Synthetic stand-in for a configurator export already copied by the owner.
 # Its retained formatting and old release are part of the user's file, not
@@ -724,9 +725,9 @@ class Packs(BuildFixture):
         self.assertRaisesRegex(ValueError, "every pack", u.sign_build, v2, self.key, 2, 1, NEEDS)
 
 
-def start_file(version=1, spoil=0):
+def start_file(version=1, spoil=0, more=b""):
     """A START as kernel/bird-boot/build.sh writes one (agreement.h)."""
-    body = struct.pack("<IIQI36x", version, 200, 0x4a100040, 0) + bytes(200-64)
+    body = struct.pack("<IIQI36x", version, 200, 0x4a100040, 0) + more.ljust(200-64, b"\0")
     data = bytearray(struct.pack("<II", 0x54525453, zlib.crc32(body))+body)
     data[-1] ^= spoil
     return bytes(data)
@@ -755,6 +756,28 @@ class OneBuild(BuildFixture):
                                 ("come together", start_file(), False)):
             with self.subTest(why), self.assertRaisesRegex(ValueError, why):
                 self.start_bundle(data, word=word)
+
+    def test_a_build_with_two_kernels(self):
+        whole = bytes.fromhex("28b52ffd")+b"the whole one"
+        both = start_file(more=u.FAST_KNOWN)
+
+        def build(start=both, kernel=whole, fast=b"split", late_of=None, follows=u.FAST_SINCE):
+            path = self.root/"bundle-both"
+            shutil.rmtree(path, ignore_errors=True)
+            part, archive = from_files.with_late(from_files.archive("v2"), fast or b"none")
+            _, other = from_files.with_late(from_files.archive("v2"), late_of or b"-")
+            fixture(path/"boot", path/"runtime", "v2", ["music"], start=start, kernel=kernel,
+                    start_archive=other if late_of else archive if fast else None,
+                    more={u.FAST: part} if fast else {})
+            u.sign_build(path, self.key, follows+1, follows)
+            return u.validate(path/"boot", path/"runtime", pinned=False)
+
+        self.assertIn(u.FAST, build()["boot"])
+        for why, how in (("number of kernels", dict(fast=None)), ("number of kernels", dict(start=start_file())),
+                         ("U-Boot can't start", dict(kernel=b"in two halves")), ("two parts", dict(late_of=b"another")),
+                         ("has to follow 37", dict(follows=36))):
+            with self.subTest(why, **{k: str(v)[:9] for k, v in how.items()}), self.assertRaisesRegex(ValueError, why):
+                build(**how)
 
     def test_a_start_for_later_updaters(self):
         path = self.start_bundle(start_file())
@@ -881,8 +904,8 @@ class OneBuild(BuildFixture):
             self.assertFalse(marker.exists())
 
     def test_from_the_old_numbering(self):
-        """v6.23 builds move on to 0.1.0-alpha.1. Only the signed number orders builds."""
-        old, new, last = "v6.23-iabd7fa4", "v0.1.0-alpha.1-i1234567", "v0.1.0-alpha.2-i89abcde"
+        """From v6.23 to 0.1.0-dev.1 and on to alpha.1. Only the signed number orders builds: by name dev is after alpha."""
+        old, new, last = "v6.23-iabd7fa4", "v0.1.0-dev.1-i1234567", "v0.1.0-alpha.1-i89abcde"
         u.install_build(self.flash, self.data, self.bundle(old, 2, 1), self.pub)
         u.accept_build(self.flash, self.data, self.pub)
         bundle = self.bundle(new, 3, 2)

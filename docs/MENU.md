@@ -18,20 +18,28 @@ The tile reads SETTINGS; its row id stays `manage`, which cards and looks have w
 Network, Screen & sound, Appearance, Controls, Power & sleep, Games, Applications, Profiles, System. A group is named for
 what a person wants to change. Rows that are agreed but not built yet are `later` rows there.
 
-Our menu lists them from top to bottom in that order, on one screen. Create and Tools are
-there only once they hold an app the person added (2026-12-24), so a new card shows
-seven rows and these two come in between Watch and Recent.
+Our menu lists them from top to bottom in that order, on one screen. Create is there only once it holds an
+app the person added (2026-12-24). Tools holds PortMaster and the Scraper since 2026-12-28, so a card with
+PortMaster always shows it: eight rows, and Create comes in between Watch and Tools.
 
 - **Nothing opens an empty page.** A page or list without rows is not shown. Create and Tools
   are left off Home too. Any other root keeps its place so the rows don't move as the card
   changes: it is drawn quietly and A does nothing. On a cold start the app rows are read behind
-  the first picture, so Create and Tools appear a moment after it; the selection stays on its root.
+  the first picture. Which roots lead nowhere is in the [start's own note](#home-in-the-first-picture), so Create
+  is there from the first picture on. Without that note it appears a moment after it; the selection stays on its root.
+- **Values stand in one column at the right** (2026-12-28): `< ON >`, what a row only tells, such as TIME LEFT, and the values
+  in the [quick panel](#the-quick-panel). A value too long for the room beside its name is cut there, and runs through
+  while its row is lit. Left and right show their chevrons on every row they change, dim until the row is lit.
+- **Settings change where they stand.** Brightness and Volume in Settings > Screen & sound too: Brightness goes in the steps of
+  Menu + volume. Volume asks `bird-fixed-controls`, which owns the level, over the abstract socket `bird-controls-volume`
+  ("+", "-" or "?") when its page opens and at each press; the answer comes back on the level bar's socket.
 - **A list still being read says LOADING.** If it turns out empty, the menu steps back.
 
 ## The file
 
-Tabs between columns: `id label kind target part recent`. Order in the file is order on
-screen. A dot in the id puts a row on the page before it.
+Tabs between columns: `id label kind target part recent page`. Order in the file is order on
+screen. A dot in the id puts a row on the page before it. `page` puts it on another one: a row that moves keeps its id,
+which is what Recent, Favorites and installed apps have written down.
 
 | Kind | A does |
 | --- | --- |
@@ -99,9 +107,8 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 | --- | --- |
 | Search | Opens [Search](#search). B there comes back to where the panel was opened |
 | Random game | A game from the system or the games on the screen, otherwise any game |
-| Brightness | Left and right (or A) change it in the steps of Menu + volume. Settings > Screen & sound > Brightness opens the panel on this row |
-| Volume | Only from Settings > Screen & sound > Volume, where it takes Brightness' place. Left and right (or A) change it in the steps of the volume keys |
-| Wi-Fi | The Wi-Fi screen. Only on a card with Wi-Fi |
+| Brightness | Left and right (or A) change it in the steps of Menu + volume |
+| Wi-Fi | The [Wi-Fi page](#pages-with-a-program-behind-them). Only on a card with Wi-Fi |
 | Settings | The Settings page. Not under a menu lock |
 | Sleep | The same standby as Quit > Sleep |
 | Pause or play music | Only while something [plays on](MUSIC.md). Left and right go to the file before or after, and the name is the title |
@@ -109,10 +116,8 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 - **Locked:** Kiosk leaves out Wi-Fi, as it is under Settings. Kids have Search, Random game and Brightness only. Both
   find what a kid's menu shows ([the lock](#locking-the-menu)), Random game moves to the game's row in Favorites or in
   its favorite system, and B from that Search leads home. Duckling (ages 2 to 4) shows one thing under any lock, a present: A moves to a random favorite.
-- **Volume** has its own keys, so the panel that Menu opens has no row for it: six rows are what every look has room for.
-  The row from Settings asks `bird-fixed-controls`, which owns the level, over the abstract socket
-  `bird-controls-volume` ("+", "-" or "?"); the answer comes back on the level bar's socket. Menu held with a volume key changes the brightness, and opens and closes
-  nothing.
+- **Volume** has its own keys, so the panel has no row for it: six rows are what every look has room for.
+  Menu held with a volume key changes the brightness, and opens and closes nothing.
 - **Before the card is there** the panel opens with the buttons. Wi-Fi waits for the card, like its own row.
 - **Every look has it** without any code of its own: the box is drawn over the look's screen, and while it is open all
   other drawing goes to a copy, which is put back when it closes (the screensaver's way).
@@ -196,6 +201,31 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
   16 ms for 0.15 s. While it stands still nothing runs, and a press costs one copy of the screen from memory more, about
   450,000 instructions. Before it comes the screen is read into that copy, in 12 pieces of about 0.8 ms (the whole
   screen takes 9 ms on C), so that a press waits for one piece at most. The menu grows by 3.4 KB at the start and 6.0 KB afterward, 2.4 and 4.0 KB packed.
+
+## Messages over a game
+
+What RetroArch has to say over a game (a saved state, a slot, fast forward, a controller, an achievement, a core's
+own words) and what we say through it (battery low, a time limit, an alarm, a kept clip) is drawn as ours, not as
+RetroArch's small widget. Written, run on a computer in the real RetroArch with both of its GL drivers,
+**on no unit** ([bird-osd.h](../tools/system/bird-osd.h), `bird-message.patch`).
+
+- **Look:** the [level bar](#the-level-bar)'s box and colors with the in-game menu's letters, three screen pixels to
+  one. It slides up from the bottom edge in 0.15 s, stands 20 pixels above it and slides away. Up to three lines of 34
+  letters; a longer one ends in three dots.
+- **One at a time.** RetroArch's own message queue decides which, and for how long: the most important first, the
+  others wait. A message meant for a second or more stays at least two.
+- **Our words for the common ones**, in the menu's language: a state saved or loaded (with its slot above 0), a state
+  that couldn't be saved or loaded, an achievement (its own name on the second line), a low battery, and a save that
+  couldn't be read ([bird-osd-words.h](../tools/system/bird-osd-words.h), translated in `launcher/screen-text`). No
+  "Saving state" on the way. Every other message keeps RetroArch's words, or the core's.
+- **Letters:** the menu's own, with accents, and its drawings of Russian, Chinese, Japanese and Korean where the
+  chosen language brings them. A message with a letter we can't draw keeps RetroArch's own font.
+- **As before:** the fast-forward and pause signs, achievement trackers and RetroArch's menu. The achievement popup
+  became a message.
+- **Cost:** without a message one comparison a picture. A new text is painted in memory once; then each picture copies
+  it into the screen's buffer once, with no shader and no blending, and draws the round corners at its two ends with
+  scissored clears, so the graphics driver adds one drawing pass rather than four. The language's file is read once,
+  at a game's first message. Not timed on a unit.
 
 ## The top bar
 
@@ -320,14 +350,61 @@ isn't on the card is not shown, and a system with one core says **Only one**.
 - **Order.** The game's own line, then its system's, then the usual core and [the power mode in settings](GAMING_STACK.md),
   field by field. A game whose emulator says **As system** follows the system.
 - **The file** is `Bird/state/play-choices`: address, tab, core or `-`, tab, `balanced`, `performance`, `saver` or `-`,
-  and where it was chosen a tab and `extras` or `fastest`.
+  and where it was chosen a tab and `extras` or `fastest`. Where a game's start was chosen a tab and `title` or `resume` follow, with `-` before
+  them if nothing was said about the extras.
   The address is the game's path or `system:` and its folder. A line that chooses nothing is removed.
 - **Cost.** Nothing at start. The menu reads the file when the page opens, a launch reads it once.
 - A locked menu (Kiosk, Kids) has no such page.
 
-## Together
+### Where a game starts
 
-In build 20 and later, not yet checked on a handheld. **Play > Together** (action 25) runs `bird-together` in place of the menu: [playing together](NETPLAY.md). It is not there in Kids.
+Written 2026-12-28, in no build yet, and hidden: the row and the setting show only while `Bird/dev/title-start` exists. **Starts at** on the same page
+says **Last position**, as ever, or **Title screen**. A game does what its system does until it is told otherwise, and a system what
+**Settings > Games > Start** says for all games (`Bird/state/game-start`, `title` or no file). It is there for every system that RetroArch plays.
+
+RetroArch and the small player read it themselves (`bird_title_wanted()` in [bird-kept.h](../tools/system/bird-kept.h)), and with it a game that
+opens by itself after a power off starts at its title screen as well. The last position isn't gone: it is
+**Last position** in the [in-game menu](GAME_MENU.md#going-back), also after this session has saved a new one.
+
+## Multiplayer
+
+Host-tested, on no unit. **Play > Multiplayer** (id `play.together`, action 25) lists the person's own games that two handhelds can
+play together, by system. A on one opens Host or Join, a [page with a program behind it](#pages-with-a-program-behind-them), and the game starts from there:
+[playing together](NETPLAY.md). It is not there in Kids.
+
+- **The list** is the menu's own Systems page with only those systems on it, then their games. It comes from the list of games the
+  menu has already, so nothing more is read. Which folders count is `TOGETHER_FOLDERS` in [bird-page.h](../launcher/bird-page.h), the same as in
+  `bird-together.c` (`test-menu-pages.py` compares them): no GBA, DS, N64 or PlayStation.
+- **Without such a game** it says NO GAMES FOR THIS and which consoles would do.
+
+## Pages with a program behind them
+
+Host-tested, on no unit. Settings > Network > Wi-Fi and Bluetooth, Settings > Profiles and Multiplayer's Host or Join are pages of the menu, though a program of
+their own knows what is on them ([bird-page.h](../launcher/bird-page.h)). The menu neither leaves nor starts
+again, so each look draws them in its own way, and Up and Down never wait for the program.
+
+1. **Opening the row** shows LOADING and asks `bird-init` to start the program's service (`bird-page-wifi`, `-bluetooth`,
+   `-players`, `-together`). Nothing of this runs, and nothing is read, before that press. Without an answer the menu asks again every 8 s and goes back after the third time.
+2. **The program writes the page** to `/run/bird/page` ([bird-page-out.h](../launcher/bird-page-out.h)) and says "Page" on
+   the level bar's socket. A row has an id, a name, a value, a note, what A and X do on it, and flags: a heading, a quiet row, one that
+   left and right change, small letters, the row to light. The highlight stays with its id when the page changes, once the person moved it.
+3. **A press on a row** goes to the program's abstract socket, `bird-page-` and the page's name, as one letter and the id:
+   A, X, `<` or `>`, B where the page asked for it (a join it can stop), and Q when the page is left. Each program has a
+   name of its own, so one still ending never holds up the next page. A program that hears Q writes nothing more. Q is one
+   datagram and is lost on a program that has not bound yet, so whatever still says "Page" for a page that isn't open is
+   told Q again.
+4. **A step that needs the whole screen**, such as typing a password, a name or a code, is told as a flag: the menu leaves with the
+   row's action and the supervisor runs the program full screen, as before. Any other frontend still gets every one of them that way.
+
+- **Select + Start** goes back from such a page like B, and leaves the full-screen programs: Wi-Fi, Bluetooth, the button test (hold both for a second there, as it shows
+  presses), every app made with the [app kit](../apps/kit/README.md#what-to-know) and the Python screens.
+- **Words** are translated by the program ([LANGUAGES](LANGUAGES.md#adding-a-text)). A name in letters the menu lacks is drawn small, or with `?`.
+- **Leaving** ends the program. Only the program itself is told to stop, so a join or a stop of Wi-Fi it began goes on.
+- **One radio.** Wi-Fi's and Multiplayer's program hold the lock of `/run/bird/page-radio` ([bird-page-radio.h](../launcher/bird-page-radio.h))
+  until they have stopped the radio, which is after the menu has moved on. The next of them says "Getting ready..." until then, and the supervisor
+  waits before a screen that uses Wi-Fi, before Multiplayer's game and before PortMaster. No other game waits. The kernel lets go of the lock when a program is
+  killed, and one that hangs is waited for 20 seconds at most. With nothing stopping it is one look at a file.
+- **Not in a locked menu**, as before. Files and Playtime stay full-screen programs.
 
 ## Time left
 
@@ -475,6 +552,11 @@ An app is for what needs its own screen: typing a Wi-Fi password, pairing, testi
 an update. The battery app is no longer used by this menu. Its two settings moved into the tree
 and still write the same `battery-policy` record.
 
+Two app rows also say how things stand, as on a phone: on their own page, "Wi-Fi" is followed by Off, On or the name of
+the network the handheld is on, and "Bluetooth" by Off or On (`launcher/bird-link-rows.h`). Both are read when the page
+opens, from files alone: no program is asked, and nothing is read on the way to the menu. The name is in capitals, the
+menu's face, and cut at 15 letters.
+
 ## Addresses
 
 Anything that can be opened has one address, a line of text. Recent and Favorites both keep
@@ -527,6 +609,8 @@ it small ([Bunting](../apps/bunting/README.md), Wagtail, Sparrow); any other dra
 - It is made in [bird-home-style.h](../launcher/bird-home-style.h) as the same lines as a tiles file, so every look
   draws it with no code of its own, and a game on Home is that game, with its picture and facts.
 - `Bird/state/home-style` holds `games` or `systems`; without the file it is Everything. The tiles file is not touched.
+- A layout may have a Home of its own (games or systems), taken until a person chooses. One chosen without a restart
+  shows it at once: the place the menu keeps for the next one says which Home its program had.
 - Changing a tile with Y writes what is on screen as the person's tiles and goes back to Everything.
 - At most 18 tiles. What doesn't fit is under Play.
 - **The first picture of a cold start** is already that Home, or the person's own tiles, as
@@ -546,19 +630,28 @@ Home and no moved tiles, and writes `everything` when a person chooses Everythin
 The start archive carries one note, `/opt/bird/theme/home`: the word `games` or `systems`, or else the person's
 tiles file as it was. The start's menu reads it before its first picture, without the card.
 
+Its last line names the roots that lead nowhere, `-create recent`, or is `-` alone. Home is drawn from it, tiles and
+tones, until everything Home shows has been read. Then it changes once, or not at all.
+
 - With Games or Systems it draws the dock and empty frames, then fills them when the card is read. Own tiles show
   their names at once; their pictures come with the card.
 - A on a frame or a tile that has nothing behind it yet is kept and done when the card is read. It is dropped if
-  something else stands there by then (the note can be older than the card), and by any other button.
+  something else stands there by then (the note can be older than the card), and by any other button. The same for A
+  on Create or Tools before their apps are read.
+- When all is read and the roots were not as the note said, the menu leaves the right line in `/run/bird/home-quiet`.
+  The supervisor compares it with `Bird/state/home-quiet`, and if the card doesn't have it either, `themes.py home
+  again` keeps it there and writes the note. The supervisor looks once a start, 10 seconds after a menu is up, the first
+  one included. If that menu is left earlier, nothing waits, and the next menu gets the look. The menu itself writes
+  nothing, a locked one says nothing, and a trial from memory never writes.
 - `themes.py home` writes it, with the same checks and the same order of writes as choosing a theme. The menu asks
   for it once the person leaves the Appearance page or the "Add to" page after a change. Nothing is written at
   switch-off. A theme's archive carries the note too, and an update renews it.
 - The rewrite runs beside the menu, at idle priority, and shows nothing. **Before the supervisor does anything the
   menu asks next, a power off or restart included, it waits for it.** With nothing running that costs one test.
 - If it can't be done (battery low, a card fault, killed or cut off), the start keeps what it had, and `Bird/state/home-retry` has
-  the supervisor try again at the next three starts, beside the menu too. After that only a change of Home asks.
+  the supervisor try again at the next three starts, beside the menu too. After that only a change of Home, or of the
+  roots that lead nowhere, asks. The file is written before each try and erased once the start is written.
 - An update, over USB too, gives the new build's start that Home, also when the old build's start never had it.
-  The file is written before each try and erased once the start is written.
 - If the start's menu stops, `themes.py failed` goes back to the signed start file (or the theme without the
   note) and keeps the release and that note in `Bird/state/home-refused`. A new build tries it again, and so does
   a change of Home.
@@ -573,12 +666,13 @@ tiles file as it was. The start's menu reads it before its first picture, withou
     It believes a fault only if two looks agree, and a fault only means no rewrite.
 - With our own menu the note is one small part after the signed archive, under the name `home-style`. The note is
   at most 4,094 bytes; a longer tiles file is left out. A tiles file that is blank or holds the usual nine in
-  their order is no note, so a new card is not rewritten for it.
+  their order says nothing of its own. A new card gets its note, with the line about the roots, after its first game or tool.
 - Cost (estimates): one open and read before the first picture, and one 512-byte block in the archive for the
   style word. One rewrite of the archive per change; its time is not measured. An action chosen during it waits
   for the rest of it (about a second at most, a guess).
-- Not covered yet: a freshly made card has no note until the menu has asked once.
-- On a handheld: not tried.
+- Not covered yet: a freshly made card has no note until its first game or tool was left, and one with a new app
+  has the old line until then. Until the note is written, each start still moves the tiles once.
+- On a handheld: the order of one's own tiles works on C (build 30). The line about the roots is not tried.
 
 ## Tiles
 
@@ -647,9 +741,9 @@ offset 0, which reaches the first eight). On our Linux its file is under the clo
 | Other firmware | Not checked. A card of theirs in the same handheld could read or change the word |
 | BL31 (upstream, H616 port) | None. CPU entry and power are at 0x07000400 and up, 0x08100000 and 0x09010000 |
 | Our U-Boot | 0x118 counts unfinished starts, 0x11c is the one-use trial. Upstream U-Boot has no other use on H616 |
-| bird-boot | 0x118 |
+| bird-boot | 0x118 and 0x11c. Its `START` also 0x120 and 0x124 with the [card at 1.8 V](CARD_1V8.md), and 0x10c with [both kernels in one build](../kernel/bird-boot/README.md#the-word). Both are off |
 | birdjump, `bird-fel.sh`, sunxi-fel | None. Returning to USB recovery uses 0x070005c0 |
-| Deep sleep stub | 0x10c to 0x114 and 0x120 to 0x13c, and the RAM pad hold at 0x1f4 |
+| Deep sleep stub | 0x10c to 0x114 and 0x120 to 0x13c, and the RAM pad hold at 0x1f4. It needs other words before it comes into a build with either of those |
 | Crash log and restart cause | None. Reserved RAM and the power chip |
 | Linux clock driver | Offers the words as `nvmem0` and uses none itself. The kernel has the reboot-mode driver built in, but no device tree of ours has a node for it |
 
@@ -757,9 +851,11 @@ The slot menu ([slot-launcher.c](../launcher/slot-launcher.c)) does not use the 
 
 | Before | Now |
 | --- | --- |
-| Play > Systems > Ports | Play > Ports > Installed |
+| Play > Systems > Ports | Play > Ports, which opens the list |
 | Play > Favorites | The same, or a tile |
-| Tools > PortMaster | Play > Ports > PortMaster |
+| Play > Ports > PortMaster | Tools > PortMaster again (2026-12-28) |
+| Settings > Games > Scraper | Tools > Scraper (2026-12-28) |
+| Play > Together | Play > Multiplayer (2026-12-28) |
 | Tools > Input tester | Settings > Hardware |
 | Tools > Battery, Power | Settings > Power & sleep |
 | Tools > Menu dimming | Settings > Screen & sound |
@@ -773,6 +869,28 @@ The slot menu ([slot-launcher.c](../launcher/slot-launcher.c)) does not use the 
 | | Quit > Sleep: the same standby as the power button |
 
 Builds up to 15 have the old places.
+
+## The menu's own size
+
+Every byte of the early menu is read and unpacked before the first picture, 100 KB in about 4.2 ms, so it is built for size
+([build-bird-local-binary.sh](../kernel/rocknix/build-bird-local-binary.sh)): `-Os`, no frame pointer, no outlined
+pieces (they cost instructions on the way to the picture) and no automatic vectors. **What draws is written for speed in the source instead:** the
+loops over pixels carry `UNROLLED`, a fill writes 32 pixels a turn and a copy four. A new loop over pixels needs the same,
+or it gets slower than it was at `-O2`. `-Oz` is smaller still, but its first picture took 8% more instructions.
+
+The pages above, the right-hand column, Read and Watch by collection, and Multiplayer, against main eae94e6ff (host counts, clang 18, 2026-12-28; not timed on a unit):
+
+| | Before | After |
+| --- | --- | --- |
+| Early menu, packed | 103,902 | 101,552 |
+| Later menu, packed | 103,914 | 101,957 |
+| Instructions to the first picture | 336,097 | 323,475 |
+| Until it waits for a press | 370,279 | 353,677 |
+| Down | 28,644 | 26,962 |
+| A on Play | 203,751 | 187,598 |
+| Files opened and read before the first picture | 15 and 0 | 15 and 0 |
+
+One more row, Tools, is on that first picture. `bird-page.h` holds 48 rows and two copies of a page of 12 KB in memory, and an "All" as long as the longest library reserves 3 MB. Nothing touches either before it opens.
 
 ## What it costs
 

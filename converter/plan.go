@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -43,6 +44,7 @@ type Move struct {
 	size    int64
 	time    time.Time
 	open    func() io.Reader
+	spans   []Span   // where the file lies on the old card
 	combine bool     // extend this generated list in the initialized volume
 	entries []string // individual entries to report if a generated list cannot be placed
 }
@@ -64,6 +66,7 @@ type Plan struct {
 	Target    string         `json:"target,omitempty"`
 	Next      string         `json:"next,omitempty"`
 	Report    string         `json:"report,omitempty"`
+	Stays     bool           `json:"stays,omitempty"` // the rest is on the old card, not in a backup
 	System    string         `json:"system"`
 	Moves     []Move         `json:"moves"`
 	Kept      []Kept         `json:"kept"`
@@ -294,10 +297,16 @@ func (p *planner) move(kind string, s source, to string) int {
 			p.paths[strings.ToLower(s.f.Path)] = i
 			return i
 		}
+		if sameZip(p.Moves[i], Move{size: s.f.Size, open: func() io.Reader { return s.f.open(p.card) }}) {
+			p.Counts["twice"]++
+			p.Details = append(p.Details, Kept{Path: s.String(), Size: s.f.Size, Why: "Holds the same game as " + p.Moves[i].From + ". Only one copy is needed"})
+			p.paths[strings.ToLower(s.f.Path)] = i
+			return i
+		}
 		p.keep(s, "Another file already goes to "+to)
 		return -1
 	}
-	p.add(Move{Kind: kind, From: s.String(), To: to, size: s.f.Size, time: s.f.Time,
+	p.add(Move{Kind: kind, From: s.String(), To: to, size: s.f.Size, time: s.f.Time, spans: s.f.Spans,
 		open: func() io.Reader { return s.f.open(p.card) }})
 	p.paths[strings.ToLower(s.f.Path)] = p.taken[key]
 	return p.taken[key]
@@ -326,6 +335,33 @@ func same(a, b io.Reader, size bool) bool {
 			return ended(e1) && ended(e2)
 		}
 	}
+}
+
+// sameZip says whether two archives hold the same files, however they were packed.
+// Anbernic's cards have many arcade games twice.
+func sameZip(a, b Move) bool {
+	list := func(m Move) map[string]zip.FileHeader {
+		if !strings.EqualFold(path.Ext(m.To), ".zip") && m.To != "" {
+			return nil
+		}
+		at, ok := m.open().(io.ReaderAt)
+		if !ok {
+			return nil
+		}
+		z, err := zip.NewReader(at, m.size)
+		if err != nil {
+			return nil
+		}
+		out := map[string]zip.FileHeader{}
+		for _, f := range z.File {
+			out[strings.ToLower(f.Name)] = f.FileHeader
+		}
+		return out
+	}
+	x, y := list(a), list(b)
+	return len(x) > 0 && maps.EqualFunc(x, y, func(f, g zip.FileHeader) bool {
+		return f.CRC32 == g.CRC32 && f.UncompressedSize64 == g.UncompressedSize64
+	})
 }
 
 func (p *planner) file(s source) error {

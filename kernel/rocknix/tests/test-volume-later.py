@@ -81,12 +81,12 @@ functions = "".join(re.search(rf"^static [^\n;]*\b{name}\([^;]*?\)\n.*?^}}\n", s
                     for name in ("spawn", "restore_volume", "still_reading", "restore_volume_later", "volume_stop"))
 with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
-    worker, log, state = tmp / "timeout", tmp / "log", tmp / "state"
+    worker, log, state = tmp / "bird-gain", tmp / "log", tmp / "state"
     worker.write_text(f'#!/bin/sh\necho "$*" >>{log}\n')
     worker.chmod(0o755)
-    (tmp / "later.c").write_text(FAKE + functions.replace("/usr/bin/timeout", str(worker)) + MAIN)
+    (tmp / "later.c").write_text(FAKE + functions.replace("/usr/bin/bird-gain", str(worker)) + MAIN)
     subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-o", tmp / "later", tmp / "later.c"], check=True)
-    ran = "--signal=TERM --kill-after=1s 3s /flash/bird/bird-volume.sh restore token\n"
+    ran = "restore token\n"
 
     def game(word, how="plain", then=None, after=0):
         log.unlink(missing_ok=True)

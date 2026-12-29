@@ -8,7 +8,7 @@ system	C64	.d64 .t64 .crt .prg .tap	commodore 64|commodore64
 system	COLECO	.zip .col	colecovision
 system	CPC	.dsk .cdt .sna .zip	amstradcpc|amstrad cpc|amstrad
 system	ARDUBOY	.hex .zip	
-system	ATARI800	.atr .xex .xfd .dcm .atx .car .rom .com .bin .m3u .zip	atari 800|atari 8-bit|eighthundred|xegs
+system	ATARI800	.atr .xex .xfd .dcm .atx .car .rom .com .bin .m3u .zip	atari 800|a800|atari 8-bit|eighthundred|xegs
 system	CPS1	.zip	cps-1|capcom cps1|capcom cps i
 system	CPS2	.zip	cps-2|capcom cps2|capcom cps ii
 system	CPS3	.zip	cps-3|capcom cps3|capcom cps iii
@@ -45,7 +45,7 @@ system	APPLE2	.do .dsk .po .nib .woz .2mg .hdv .zip	apple ii|apple 2|apple-ii
 system	DAPHNE	.zip .bat	daphne|laserdisc|hypseus
 system	CHIP8	.ch8 .sc8 .xo8 .hc8 .zip	chip-8|chip 8|chai|schip
 system	DOOM	.wad .iwad .pwad	prboom
-system	MAME	.zip	mame2003|mame2003plus|mame2003-plus|mame 2003 plus
+system	MAME	.zip	mame2003|mame2003plus|mame2003-plus|mame 2003 plus|varcade
 system	MD	.zip .md .bin .gen	megadrive|mega drive|genesis|sega genesis|smd|megadrivejp
 system	32X	.zip .32x	sega32x|sega 32x|32x|sega32xjp|sega32xna
 system	MS	.zip .sms	sms|mastersystem|master system|sega master system|mark3

@@ -16,15 +16,19 @@ tools/cloud/bootstrap.sh doctor    # what this VM can and cannot run, and why
 With root on Debian or Ubuntu, setup installs clang, lld, the ASan runtime,
 SquashFS, e2fsprogs, dosfstools, cpio, zstd, lz4, QEMU (system and user)
 and Docker, starts `dockerd` and registers qemu-user for arm64 and armhf
-containers. Without root it installs only the pinned Python modules and
-Chromium under the user. Put the other tools in `$HOME` and on `PATH`.
+containers. Without root it skips package-manager and Docker setup, installs the pinned
+Python modules and Chromium under the user, and still attempts to place the
+pinned U-Boot source and ROCKNIX test inputs. These can involve large downloads;
+setup is not an offline or read-only check. For rootless compiler and QEMU
+experiments, see the [verified toolchain](rootless-toolkit/README.md), which is
+not a substitute for the canonical Buildroot builder.
 
 Doctor checks every host in the source locks, plus Buildroot's mirror, the
 builder image's Ubuntu snapshot, Docker Hub and Playwright's browser CDN.
 
 | Missing | What it blocks |
 | --- | --- |
-| Docker daemon and arm64/armhf containers | Every `tools/system/build.sh` stage: the Buildroot SDKs, applications, cores, SYSTEM and STORAGE. So `boot-test`, update guests and `trial.sh compose` too, which read those outputs |
+| Docker daemon and arm64/armhf containers | The canonical Buildroot SDKs, applications, cores, SYSTEM and STORAGE build stages, including their container-based fetch steps. So `boot-test`, update guests and `trial.sh compose` too. The offline `build.sh check` of an already populated source cache and the selection-plan helpers do not require Docker. |
 | Source hosts | Fetching. Later stages run offline |
 | qemu-system-aarch64 | Guest boots of a kernel and early archive |
 | Test inputs, U-Boot source | 12 host tests that used to need the Mac's `kernel/work` |
@@ -37,7 +41,7 @@ slower (not measured).
 These work without Docker, given a cross toolchain such as Debian's
 `gcc-aarch64-linux-gnu` unpacked under `$HOME`:
 
-- `./run-host-tests.sh` in full.
+- `./run-host-tests.sh`, with explicit skips for missing test inputs, tools or facilities. A rootless run alone is not full coverage.
 - Linux 7.0.11 from `tools/system/boot.sources` with the tier-one config,
   for kernel configuration and size experiments.
 - The early archive (musl, BusyBox, `fsck.fat`), TF-A and U-Boot, from the
@@ -379,6 +383,9 @@ to 15 fails: its updater and its rescue tool have the
 [check-hang-guard.py](check-hang-guard.py) hangs a core on purpose in 22 ways and looks whether the handheld restarts when it
 should and only then ([HANG_GUARD](../../docs/HANG_GUARD.md)).
 
+[check-card-pulled.py](check-card-pulled.py) starts a finished build on the same handheld, chooses Quit > Shutdown and takes
+the card away meanwhile: it has to end in off ([why](../../docs/POWER_OFF.md#a-card-pulled-after-the-dark)).
+
 [check-first-press.py](check-first-press.py) starts a finished build on the emulated handheld and opens Recent and presses A
 as soon as the card's files are there, for the early first game (B42 in the handheld checks).
 It goes through the build's own Linux, early archive, release folder, SYSTEM and supervisor to the menu, the game and
@@ -495,9 +502,14 @@ python3 tools/cloud/check-boot-order.py QEMU DTB OLD_IMAGE NEW_IMAGE
 python3 tools/cloud/check-overlay-upper.py QEMU IMAGE DTB   # a kernel with known_upper=1
 python3 tools/cloud/check-random-ready.py QEMU IMAGE DTB    # a kernel with trng=1
 python3 tools/cloud/check-card-refuses.py QEMU IMAGE DTB    # a kernel with write_errors=1
+python3 tools/cloud/check-card-1v8.py QEMU IMAGE DTB        # a kernel with card_1v8=1, and QEMU with the patch below
 python3 tools/cloud/check-exfat-links.py QEMU IMAGE DTB     # a kernel with folder_links=1
 python3 tools/cloud/check-exfat-map.py QEMU IMAGE DTB       # a kernel with map_later=1
 ```
+
+`H700_PMIC_TELLS=49:0b` starts the board with a message in the power chip, as after the Power button: `49` is a status
+register in hex and `0b` its bits. `H700_LEFT=3001030=b8003601` leaves a register as a system before this start did, here the
+graphics chip's clock at 660 MHz. An installed build begins like that and a start from memory doesn't.
 
 It fails when a built-in device gets another number than
 [dev-table.txt](../system/dev-table.txt) records, at any of three bus speeds.
@@ -507,11 +519,18 @@ rank two kernels. They are not device latency.
 For the quicker pieces of Linux's start (`start_code` in kernel.sh) a second script compares
 memory, `/sys` and events. RECORDS_IMAGE is the new kernel's tree built once more with
 [page-records-check.patch](page-records-check.patch), or
-[early-records-check.patch](early-records-check.patch) if it has `early_records=1`, and checks every page record:
+[early-records-check.patch](early-records-check.patch) if it has `early_records=1`, with [less-early-check.patch](less-early-check.patch)
+over it if it has `less_early=1`, and checks every page record:
 
 ```sh
 python3 tools/cloud/check-start-code.py QEMU DTB OLD_IMAGE NEW_IMAGE [RECORDS_IMAGE]
 ```
+
+`python3 tools/cloud/check-tree-walk.py KERNEL_TREE TREE.dtb...` compares the unpacked device trees of `tree_once=1` on this computer, in three seconds.
+
+For the memory card at 1.8 V ([CARD_1V8](../../docs/CARD_1V8.md)) the QEMU source takes
+[h700-card-1v8.patch](h700-card-1v8.patch) after `h700-qemu.patch`. The variable `H700_1V8` turns it on and names the faults to
+plant. The list stands at the top of `hw/sd/h700-1v8.c`. Without the variable the board is as before.
 
 The board also has the panel, an NV3052C on its GPIO bus. For any change to the
 panel driver, or to how a loader hands the panel over, build with

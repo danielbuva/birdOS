@@ -562,7 +562,7 @@ EOF
             -lz -o commit
         mkdir committed
         (cd committed && ../commit)
-        sed -n -e '/^#define BIRD_POINT/p' -e '/^template <class Each> static bool BirdNames(/,/^bool BirdResume(/{/^bool/!p}' \
+        sed -n -e '/^#define BIRD_POINT/p' -e '/^template <class Each> static bool BirdNames(/,/^static int BirdOpen(/{/^static int/!p}' \
             -e '/^void BirdLeave(/,/^}$/p' "$OLDPWD/$dir/bird-psp-resume.h" >psp-point.h
         mkdir -p Common/Crypto   # BirdPending asks nothing of the hash
         printf '%s\n' '#include <cstdint>' 'struct sha256_context {};' \
@@ -709,7 +709,7 @@ done
         PATH="$stub:$PATH" "$dir/build.sh" "$mode" | awk '$2 ~ /^providers\/[^\/]*$/ {print $2}' >"$stub/$mode"
     done
     awk '{print "providers/" $2}' "$dir/providers.sources" | cmp - "$stub/providers"
-    grep -Ev '/(PortMaster.zip|PortMaster-GUI.tgz|drastic.tar.gz|box64.tgz|box86.tgz|compat.tar.gz|koreader.zip|openal-soft.tgz)$' \
+    grep -Ev '/(PortMaster.zip|PortMaster-GUI.tgz|drastic.tar.gz|box64.tgz|box86.tgz|compat.tar.gz|koreader.zip|openal-soft.tgz|gptokeyb.tgz|gptokeyb2.tgz|7zip-24.09.tar.gz|sdl2imgshow.tgz)$' \
         "$stub/providers" | cmp - "$stub/native-apps"
 )
 # A defconfig request silently ignored by Kconfig is not a build.

@@ -1,0 +1,321 @@
+diff --git a/cheevos/cheevos.c b/cheevos/cheevos.c
+index 659795d..949de8f 100644
+--- a/cheevos/cheevos.c
++++ b/cheevos/cheevos.c
+@@ -33,6 +33,7 @@
+ #include <lrc_hash.h>
+ 
+ #ifdef HAVE_CONFIG_H
++#include "../bird-osd-words.h"
+ #include "../config.h"
+ #endif
+ 
+@@ -249,7 +250,7 @@ static void rcheevos_show_completion_placard(const char* title, const char* badg
+       message[sizeof(message) - 1] = '\0';
+ 
+ #if defined (HAVE_GFX_WIDGETS)
+-      if (gfx_widgets_ready())
++      if (false /* birdOS: bird-osd.h */ && gfx_widgets_ready())
+       {
+          char msg[128];
+          char badge[32];
+@@ -290,7 +291,7 @@ static void rcheevos_show_completion_placard(const char* title, const char* badg
+       }
+       else
+ #endif
+-         runloop_msg_queue_push(title, _len, 0, 3 * 60, false, NULL,
++         runloop_msg_queue_push(message, _len, 0, 3 * 60, false, NULL,
+                MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_INFO);
+    }
+ }
+@@ -390,7 +391,7 @@ static void rcheevos_award_achievement(const rc_client_achievement_t* cheevo)
+    if (settings->bools.cheevos_visibility_unlock)
+    {
+ #if defined(HAVE_GFX_WIDGETS)
+-      if (gfx_widgets_ready())
++      if (false /* birdOS: bird-osd.h */ && gfx_widgets_ready())
+       {
+          float rarity = rc_client_get_hardcore_enabled(rcheevos_locals.client) ?
+             cheevo->rarity_hardcore : cheevo->rarity;
+@@ -442,9 +443,9 @@ static void rcheevos_award_achievement(const rc_client_achievement_t* cheevo)
+ #endif
+       {
+          char buffer[256];
+-         size_t _len = strlcpy(buffer, msg_hash_to_str(MSG_ACHIEVEMENT_UNLOCKED),
++         /* birdOS: our words in every language, the name on its own line. */
++         size_t _len = strlcpy(buffer, BIRD_SAID_ACHIEVEMENT "\n",
+                sizeof(buffer));
+-         _len += strlcpy(buffer + _len, ": ", sizeof(buffer) - _len);
+          _len += strlcpy(buffer + _len, cheevo->title, sizeof(buffer) - _len);
+          runloop_msg_queue_push(buffer, _len, 0, 2 * 60, false, NULL,
+             MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_INFO);
+@@ -1423,7 +1424,7 @@ static void rcheevos_show_game_placard(void)
+       && (summary.num_core_achievements || summary.num_unofficial_achievements)))
+    {
+ #if defined (HAVE_GFX_WIDGETS)
+-      if (gfx_widgets_ready())
++      if (false /* birdOS: bird-osd.h */ && gfx_widgets_ready())
+       {
+          char badge_name[32];
+          badge_name[0] = 'i';
+diff --git a/gfx/drivers/gl2.c b/gfx/drivers/gl2.c
+index ce5d62f..36bf62b 100644
+--- a/gfx/drivers/gl2.c
++++ b/gfx/drivers/gl2.c
+@@ -68,6 +68,7 @@ void bird_stats_new_picture(bool fresh);
+ #endif
+ #define BIRD_LEVEL_DRAWS
+ #include "../../bird-level.h"
++#include "../../bird-osd.h"
+ #include "../../verbosity.h"
+ #include "../common/gl2_common.h"
+ 
+@@ -3833,7 +3834,7 @@ static bool gl2_frame(void *data, const void *frame,
+       gfx_widgets_frame(video_info);
+ #endif
+ 
+-   if (msg && *msg)
++   if (msg && *msg && !bird_osd_draws(msg))
+    {
+       if (msg_bgcolor_enable)
+          gl2_render_osd_background(gl, video_scale_integer, msg);
+@@ -3879,6 +3880,9 @@ static bool gl2_frame(void *data, const void *frame,
+    /* birdOS: the volume bar, after screenshots and recording have their picture. */
+    bird_level_gl(gl->video_width, gl->video_height);
+ 
++   /* birdOS: the message of the moment, over the bar's picture too. */
++   bird_osd_gl(msg, gl->video_width, gl->video_height);
++
+    /* birdOS: the frame and effect on their own plane (bird-frame.h). */
+ #ifdef HAVE_KMS
+    bird_stats_new_picture(frame != NULL);
+@@ -4467,6 +4471,7 @@ static void *gl2_init(const video_info_t *video,
+       goto error;
+ 
+    video_context_driver_set((const gfx_ctx_driver_t*)ctx_driver);
++   bird_osd_reset();
+ 
+    gl->ctx_driver                       = ctx_driver;
+    gl->video_info                       = *video;
+diff --git a/gfx/drivers/gl3.c b/gfx/drivers/gl3.c
+index 7093fc5..ee0d69f 100644
+--- a/gfx/drivers/gl3.c
++++ b/gfx/drivers/gl3.c
+@@ -51,6 +51,7 @@ void bird_stats_new_picture(bool fresh);
+ #endif
+ #define BIRD_LEVEL_DRAWS
+ #include "../../bird-level.h"
++#include "../../bird-osd.h"
+ #include "../../verbosity.h"
+ 
+ #ifdef HAVE_THREADS
+@@ -750,6 +751,7 @@ static const struct gl3_buffer_locations *gl3_use_menu_pipeline(
+ /* birdOS: this picture holds more than the game's own (menu, message, widget,
+  * overlay, a shader that may move by itself). video_driver.c clears it. */
+ bool bird_drawn_over;
++bool bird_osd_up; /* bird-osd.h */
+ 
+ static void gfx_display_gl3_draw(gfx_display_ctx_draw_t *draw,
+       void *data, unsigned video_width, unsigned video_height)
+@@ -2858,6 +2860,7 @@ static void *gl3_init(const video_info_t *video,
+       goto error;
+ 
+    video_context_driver_set(ctx_driver);
++   bird_osd_reset();
+ 
+    gl->ctx_driver = ctx_driver;
+    gl->video_info = *video;
+@@ -4362,7 +4365,7 @@ static bool gl3_frame(void *data, const void *frame,
+       gfx_widgets_frame(video_info);
+ #endif
+ 
+-   if (msg && *msg)
++   if (msg && *msg && !bird_osd_draws(msg))
+    {
+ #if 0
+       if (msg_bgcolor_enable)
+@@ -4412,6 +4415,9 @@ static bool gl3_frame(void *data, const void *frame,
+    /* birdOS: the volume bar, after screenshots and recording have their picture. */
+    bird_level_gl(gl->video_width, gl->video_height);
+ 
++   /* birdOS: the message of the moment, over the bar's picture too. */
++   bird_osd_gl(msg, gl->video_width, gl->video_height);
++
+    /* birdOS: the frame and effect on their own plane (bird-frame.h). */
+ #ifdef HAVE_KMS
+    bird_stats_new_picture(frame != NULL);
+diff --git a/gfx/video_driver.c b/gfx/video_driver.c
+index 8e5374d..2289fe2 100644
+--- a/gfx/video_driver.c
++++ b/gfx/video_driver.c
+@@ -4380,6 +4380,7 @@ bool video_driver_init_internal(bool *video_is_threaded, bool verbosity_enabled)
+ #ifdef HAVE_KMS
+ bool bird_pace_skip(void *data);
+ extern bool bird_drawn_over; /* gl3.c */
++extern bool bird_osd_up;     /* gl3.c: our message is on the screen */
+ #include "../bird-level.h"
+ 
+ /* birdOS: a core that draws with the GPU and sends no picture still has the
+@@ -4414,7 +4415,8 @@ static bool bird_repeat(video_driver_state_t *video_st, const video_frame_info_t
+    width  = info->width;
+    height = info->height;
+    /* The volume bar is drawn with a picture, and taken away with one. */
+-   return !data && shown && *plain && !bird_redraw && !bird_level.until && bird_pace_skip(video_st->context_data);
++   return !data && shown && *plain && !bird_redraw && !bird_level.until && !bird_osd_up
++         && bird_pace_skip(video_st->context_data);
+ }
+ #endif
+ 
+@@ -4965,7 +4967,7 @@ void video_driver_frame(const void *data, unsigned width,
+        * extracted and pushed to the widget message
+        * queue instead */
+ #if defined(HAVE_GFX_WIDGETS)
+-      if (widgets_active)
++      if (false /* birdOS: bird-osd.h */ && widgets_active)
+       {
+          msg_queue_entry_t msg_entry;
+          bool msg_found                  = false;
+diff --git a/runloop.c b/runloop.c
+index cea98c3..1570f49 100644
+--- a/runloop.c
++++ b/runloop.c
+@@ -109,6 +109,7 @@
+ #include "config.def.h"
+ 
+ #include "runtime_file.h"
++#include "bird-osd-words.h"
+ #include "runloop.h"
+ #include "camera/camera_driver.h"
+ #include "location_driver.h"
+@@ -1751,7 +1752,7 @@ bool runloop_environment_cb(unsigned cmd, void *data)
+ #if defined(HAVE_GFX_WIDGETS)
+          dispgfx_widget_t *p_dispwidget  = dispwidget_get_ptr();
+ 
+-         if (p_dispwidget->active)
++         if (false /* birdOS: bird-osd.h */ && p_dispwidget->active)
+             gfx_widget_set_libretro_message(
+                   msg->msg,
+                   roundf((float)msg->frames / 60.0f * 1000.0f));
+@@ -1845,7 +1846,7 @@ bool runloop_environment_cb(unsigned cmd, void *data)
+                         video_state_get_ptr();
+                      dispgfx_widget_t *p_dispwidget = dispwidget_get_ptr();
+ 
+-                     if (p_dispwidget->active)
++                     if (false /* birdOS: bird-osd.h */ && p_dispwidget->active)
+                         gfx_widget_set_libretro_message(
+                               msg->msg, msg->duration);
+                      else
+@@ -1862,7 +1863,7 @@ bool runloop_environment_cb(unsigned cmd, void *data)
+                         video_state_get_ptr();
+                      dispgfx_widget_t *p_dispwidget = dispwidget_get_ptr();
+ 
+-                     if (p_dispwidget->active)
++                     if (false /* birdOS: bird-osd.h */ && p_dispwidget->active)
+                         gfx_widget_set_progress_message(
+                               msg->msg, msg->duration,
+                               msg->priority, msg->progress);
+@@ -5515,6 +5516,10 @@ void runloop_msg_queue_push(
+ #endif
+    runloop_state_t *runloop_st    = &runloop_state;
+ 
++   /* birdOS: they show one at a time now, and a second is too short to read. */
++   if (duration >= 60 && duration < 120)
++      duration = 120;
++
+    RUNLOOP_MSG_QUEUE_LOCK(runloop_st);
+ #ifdef HAVE_ACCESSIBILITY
+    if (is_accessibility_enabled(
+@@ -5526,7 +5531,8 @@ void runloop_msg_queue_push(
+             (char*) msg, 0);
+ #endif
+ #if defined(HAVE_GFX_WIDGETS)
+-   if (widgets_active)
++   /* birdOS: messages are drawn as ours (bird-osd.h), not as widgets. */
++   if (false /* birdOS: bird-osd.h */ && widgets_active)
+    {
+       gfx_widgets_msg_queue_push(
+             NULL,
+@@ -7969,6 +7975,20 @@ void runloop_msg_queue_init(void)
+ void runloop_task_msg_queue_push(retro_task_t *task, const char *msg,
+       unsigned prio, unsigned duration, bool flush)
+ {
++   /* birdOS: a state says one thing, when it is done: no "Saving state" or
++    * "Loading state" on the way, and a failure in our words. */
++   if (task && task->title)
++   {
++      bool saving  = !strcmp(task->title, msg_hash_to_str(MSG_SAVING_STATE));
++      bool loading = !strcmp(task->title, msg_hash_to_str(MSG_LOADING_STATE));
++      if (saving || loading)
++      {
++         if (!task->error)
++            return;
++         msg   = saving ? BIRD_SAID_SAVE_FAILED : BIRD_SAID_LOAD_FAILED;
++         flush = true;
++      }
++   }
+ #if defined(HAVE_GFX_WIDGETS)
+ #ifdef HAVE_MENU
+    struct menu_state *menu_st     = menu_state_get_ptr();
+@@ -7983,7 +8003,7 @@ void runloop_task_msg_queue_push(retro_task_t *task, const char *msg,
+    dispgfx_widget_t *p_dispwidget = dispwidget_get_ptr();
+    bool widgets_active            = p_dispwidget->active;
+ 
+-   if (widgets_active && task->title && (!((task->flags & RETRO_TASK_FLG_MUTE) > 0)))
++   if (false /* birdOS: bird-osd.h */ && widgets_active && task->title && (!((task->flags & RETRO_TASK_FLG_MUTE) > 0)))
+    {
+       RUNLOOP_MSG_QUEUE_LOCK(runloop_st);
+       ui_companion_driver_msg_queue_push(msg,
+diff --git a/tasks/task_save.c b/tasks/task_save.c
+index 9b40e7e..7033c8d 100644
+--- a/tasks/task_save.c
++++ b/tasks/task_save.c
+@@ -32,6 +32,7 @@
+ #include <time/rtime.h>
+ 
+ #ifdef HAVE_CONFIG_H
++#include "../bird-osd-words.h"
+ #include "../config.h"
+ #endif
+ 
+@@ -608,14 +609,13 @@ static void task_save_handler(retro_task_t *task)
+ 
+       if (state->flags & SAVE_TASK_FLAG_UNDO_SAVE)
+          msg = strdup(msg_hash_to_str(MSG_RESTORED_OLD_SAVE_STATE));
+-      else if (state->slot.index < 0)
+-         msg = strdup(msg_hash_to_str(MSG_SAVED_STATE_TO_SLOT_AUTO));
++      else if (state->slot.index <= 0) /* birdOS: our words, in every language */
++         msg = strdup(BIRD_SAID_SAVED);
+       else
+       {
+          char new_msg[128];
+-         snprintf(new_msg, sizeof(new_msg),
+-               msg_hash_to_str(MSG_SAVED_STATE_TO_SLOT),
+-               state->slot.index);
++         snprintf(new_msg, sizeof(new_msg), "%s %d",
++               BIRD_SAID_SAVED_SLOT, state->slot.index);
+          msg = strdup(new_msg);
+       }
+ 
+@@ -1041,16 +1041,13 @@ finished:
+    if (!error && !(state->flags & SAVE_TASK_FLAG_MUTE) && (ok || !automatic))
+    {
+       char msg[128];
+-      if (!ok)
+-         strlcpy(msg, msg_hash_to_str(MSG_FAILED_TO_LOAD_STATE), sizeof(msg));
+-      else if (automatic)
+-         snprintf(msg, sizeof(msg), msg_hash_to_str(MSG_AUTOLOADING_SAVESTATE_SUCCEEDED),
+-               path_basename(state->path));
+-      else if (state->slot.index < 0)
+-         strlcpy(msg, msg_hash_to_str(MSG_LOADED_STATE_FROM_SLOT_AUTO), sizeof(msg));
++      if (!ok) /* birdOS: our words, in every language */
++         strlcpy(msg, BIRD_SAID_LOAD_FAILED, sizeof(msg));
++      else if (automatic || state->slot.index <= 0)
++         strlcpy(msg, BIRD_SAID_LOADED, sizeof(msg));
+       else
+-         snprintf(msg, sizeof(msg), msg_hash_to_str(MSG_LOADED_STATE_FROM_SLOT),
+-               state->slot.index);
++         snprintf(msg, sizeof(msg), "%s %d",
++               BIRD_SAID_LOADED_SLOT, state->slot.index);
+       runloop_msg_queue_push(msg, strlen(msg), 1, ok ? 60 : 180, false, NULL,
+             MESSAGE_QUEUE_ICON_DEFAULT, ok ? MESSAGE_QUEUE_CATEGORY_INFO : MESSAGE_QUEUE_CATEGORY_WARNING);
+    }

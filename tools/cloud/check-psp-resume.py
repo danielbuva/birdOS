@@ -89,7 +89,7 @@ GAME = ROMS / "psp/game.iso"
 games = 0
 
 
-def play(seconds=4, writer=True):
+def play(seconds=4, writer=True, meanwhile=None, early=False, before=()):
     """One game until SIGTERM: its claim, and its log."""
     global games
     games += 1
@@ -98,11 +98,14 @@ def play(seconds=4, writer=True):
     if writer:
         env["BIRD_SAVE_WRITER"] = "1"
     with open(TMP / "log", "w") as log:
-        p = subprocess.Popen([EXE, "-d", "--pause-menu-exit", GAME], env=env, stdout=log, stderr=log)
+        p = subprocess.Popen([*before, EXE, "-d", "--pause-menu-exit", GAME], env=env, stdout=log, stderr=log)
+        if meanwhile:
+            meanwhile()
         time.sleep(seconds)
         assert p.poll() is None, (TMP / "log").read_text(errors="replace")[-3000:]
         p.terminate()
-        assert p.wait(30) == 0
+        # Before SDL listens the signal just ends it.
+        assert p.wait(30) in ((0, -signal.SIGTERM) if early else (0,))
     assert not list(RUN.glob("saving-*"))
     return RUN / f"unsaved-{games:032x}", (TMP / "log").read_text(errors="replace")
 
@@ -130,20 +133,40 @@ def check(what, good):
 
 
 def main():
-    claim, _ = play()
+    claim, log = play()
     first = count(claim)
+    # It reads its settings for the handheld's 720x480, before it knows the screen. SDL's screen here is another.
+    check("drawn at the size the screen really has", "NotifyDisplayResized: 1024x768" in log)
     check("saves are where the resume point looks for them", SAVED.is_dir())
     write(claim)
     check("one point on the card", cards() == ["_resume.ppst"])
     point = next(CARD.iterdir())
     state = point.read_bytes()
-    claim, _ = play()
+    ahead = "the resume point was read ahead"
+    claim, log = play()
     second = count(claim)
     check("goes on from the card", second > first + 100)
-    later, _ = play()
-    check("goes on from RAM before the card has it", count(later) > second + 100)
+    check("  read while the game started", ahead in log and not (RUN / "psp-reading-ahead").exists())
+    later, log = play()
+    third = count(later)
+    check("goes on from RAM before the card has it", third > second + 100 and ahead in log)
     write(claim)
-    write(later)
+    # Start by start the writer is a little later: before the program has chosen the copy, between, after.
+    shutil.copytree(later, TMP / "later")
+    chosen = set()
+    for wait in range(0, 200, 25):
+        if not later.exists():
+            shutil.copytree(TMP / "later", later)
+        claim, log = play(3, meanwhile=lambda: (time.sleep(wait / 1000), write(later)))
+        assert count(claim) > third + 60, wait
+        chosen.add(ahead in log)
+        shutil.rmtree(claim)
+    check(f"the writer ends while the game starts: goes on all the same {chosen}", True)
+    (RUN / "psp-reading-ahead").touch()
+    claim, log = play()
+    check("one that took the program down is not read ahead", count(claim) > third + 100 and ahead not in log and
+          not (RUN / "psp-reading-ahead").exists())
+    write(claim)
 
     (SAVED / "DATA.BIN").write_bytes(b"from another handheld")
     claim, _ = play()
@@ -199,6 +222,10 @@ def main():
         p.wait()
         now = point.read_bytes()
         assert now == old or not new or now == new
+        # Killed between making its file and noting the name (once in about 1,000): an empty, hidden file stays.
+        for left in CARD.glob(".*"):
+            if not left.stat().st_size:
+                left.unlink()
         seen.add(now == old)
         write(claim) if claim.exists() else shutil.rmtree(RUN / claim.name.replace("unsaved", "done"), True)
         for left in CARD.glob(".*"):
@@ -206,6 +233,29 @@ def main():
         new = new or point.read_bytes()
         assert point.read_bytes() == new != old
     check(f"writer killed 60 times: old or new, never less {seen}", True)
+
+    for i in range(60):
+        play(random.random() * .3, early=True)
+        shutil.rmtree(RUN / f"unsaved-{games:032x}", True)
+        for name in "psp-reading-ahead", "psp-resume-trying":
+            (RUN / name).unlink(missing_ok=True)
+    check("left 60 times in its first moments: it always ends", True)
+
+    # Left while it still waits for its point: that is no fault of the point. On one core
+    # the point, read at a lower priority, comes well after the game.
+    trying, left = RUN / "psp-resume-trying", 0
+
+    def asked():
+        end = time.monotonic() + 10
+        while not trying.exists() and time.monotonic() < end:
+            time.sleep(.0005)
+
+    for _ in range(20):
+        claim, _ = play(0, meanwhile=asked, before=("taskset", "-c", "0"))
+        left += not claim.exists()
+        assert not trying.exists(), "the next start would begin the game anew"
+        shutil.rmtree(claim, True)
+    check(f"left while the point is loaded, {left} of 20 times before it was: the next start tries it again", left > 0)
 
     subprocess.run(["mount", "-o", "remount,size=60m", "/run/bird"], check=True)
     (RUN / "fill").write_bytes(bytes(30 << 20))

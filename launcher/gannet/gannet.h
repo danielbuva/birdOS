@@ -560,10 +560,7 @@ static const char *gn_name(const char *name, char *out, u32 size) {
 static const char *gn_title(u32 item, const char *name, char *out, u32 size) {
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) return gn_case(name, out, size, 0);
     if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        /* "GAME BOY" is words and "SNES" is not. */
-        for (const char *at = name; *at; at++)
-            if (*at == ' ') return gn_name(name, out, size);
-        return name;
+        return look_system_name(name, out, size);
     }
     return gn_name(name, out, size);
 }
@@ -782,7 +779,7 @@ static void gn_hints(void) {
         if (action) button[count] = "A", word[count++] = action;
         if (selected_can_be_favorite())
             button[count] = "Y",
-            word[count++] = menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO];
+            word[count++] = menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO];
         if (random_scope() != RANDOM_NONE) button[count] = "X", word[count++] = menu_word[WORD_RANDOM];
     }
     int x = 24;

@@ -67,7 +67,7 @@ def parts():
     """What a release carries in update/, beside its trusted keys (host)."""
     here = Path(__file__).resolve().parent
     names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh", "card_map.py",
-             "themes.py", "wireless.py")
+             "themes.py", "wireless.py", "unlock.py")
     return {**{n: here/n for n in names}, "catalog.json": here.parents[2]/"site/catalog.json",
             "parts.tsv": here.parents[2]/"tools/system/parts.tsv",
             # That it is there says the 32-bit libraries are in compat32 (offline.MOVED).
@@ -149,6 +149,7 @@ WIDTH, HEIGHT, SCALE = 720, 480, 3
 BACKGROUND, TEXT = struct.pack("<I", 0x102040), struct.pack("<I", 0xffffff)
 STEP = 8 << 20  # bytes between screen updates during long work
 BTN_B, BTN_A, BTN_X = 304, 305, 308  # by the printed legends on this handheld
+PAIR = {314, 315}  # Select and Start
 
 
 def wrapped(lines, width=WIDTH//(6*SCALE)):
@@ -186,6 +187,7 @@ class Console:
     def __init__(self, fb="/dev/fb0", inputs=Path("/sys/class/input")):
         self.fb = fb
         self.pad = None
+        self.down, self.left = set(), False     # Select + Start leaves every question
         self.lines, self.seen = (), 0
         for name in sorted(inputs.glob("event*/device/name")):
             if name.read_text().strip() == "H700 Gamepad":
@@ -209,16 +211,26 @@ class Console:
 
     def drain(self):
         try:
-            while os.read(self.pad, 24*64):
+            while self.presses():
                 pass
         except BlockingIOError:
             pass
 
     def presses(self):
-        """The buttons that went down since the last look."""
+        """The buttons that went down since the last look. Select and Start together,
+        which leave a game, are B here as well."""
         data = os.read(self.pad, 24*64)
-        events = (struct.unpack_from("<qqHHi", data, at) for at in range(0, len(data) - 23, 24))
-        return [code for _, _, kind, code, value in events if kind == 1 and value == 1]
+        if not data:
+            return []
+        found = []
+        for at in range(0, len(data) - 23, 24):
+            _, _, kind, code, value = struct.unpack_from("<qqHHi", data, at)
+            if kind == 1 and value == 1:
+                self.down.add(code)
+                found.append(BTN_B if code in PAIR and self.down >= PAIR else code)
+            elif kind == 1 and value == 0:
+                self.down.discard(code)
+        return found or [None]
 
     def back(self):
         return BTN_B in self.presses()
@@ -227,6 +239,8 @@ class Console:
         """The first of these buttons that goes down, or None. A button already
         held or pressed before the question never answers it."""
         import select
+        if self.left:
+            return None
         self.show(*lines)
         if self.pad is None:
             return None
@@ -236,6 +250,9 @@ class Console:
             if not select.select([self.pad], [], [], left)[0]:
                 break
             for code in self.presses():
+                if code == BTN_B and self.down >= PAIR:
+                    self.left = True
+                    return None
                 if code in buttons:
                     return code
         return None
@@ -1000,7 +1017,16 @@ def offer(card):
         wireless.tidy(card, number)
         if not wireless.pending(card):
             return 0
-        if not card.console.ask(*why, "", "LOOK FOR A NEW VERSION?", "", "A  LOOK OVER WI-FI", "B  BACK"):
+        question = (*why, "", "LOOK FOR A NEW VERSION?", "", "A  LOOK OVER WI-FI", "B  BACK")
+        if wireless.channel(card):  # Only a tester's card has the way out.
+            button = card.console.choose(*question, "X  LEAVE TESTERS' UPDATES", buttons=(BTN_A, BTN_X, BTN_B))
+            if button == BTN_X and card.console.ask("LEAVE TESTERS' UPDATES?", "", "NEW TEST VERSIONS WILL NOT COME",
+                                                    "", "A  LEAVE", "B  BACK"):
+                wireless.leave(card)
+                card.console.tell("YOU LEFT TESTERS' UPDATES")
+            if button != BTN_A:
+                return 0
+        elif not card.console.ask(*question):
             return 0
         wireless.get(card, url)
         return 0

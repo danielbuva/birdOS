@@ -1,0 +1,1479 @@
+PPSSPP on the Cortex-A53: less work for each picture.
+
+27 changes by the codex/psp-cpu lab (tools/psp-cpu there has each one alone,
+its loads and its counts), joined in the lab's order. Timing, sound, buttons
+and saves are untouched. What changes, by thread:
+
+Translated game code: a link to a nearby block tests the time left itself and
+skips a jump (link, entry), jr and system calls take fewer jumps (indirect,
+miss, timeout, dispatch, context, sysregs), a shorter vfpu dot product (dot).
+
+Drawing commands: vertices are decoded, skinned, tested against the screen
+and lit with fewer instructions and memory accesses (bones, bounds, colors,
+extent, normals, positions, vertexstep), draws are joined with less checking
+(batch, flush), palettes, shader keys and textures are hashed and copied
+faster (clut, neonhash, shaderkeys), and so are large block transfers
+(transfer) and the software depth buffer (depth).
+
+Vertices reach the driver once: they are written straight into a mapped
+buffer instead of being copied two or three times (decode, mapped, project,
+rects). If the map fails, the old copy is used.
+
+License: GPL-2.0-or-later, as PPSSPP. ext/xxhash.*: BSD-2-Clause, as xxHash.
+
+diff --git a/Common/Data/Collections/Hashmaps.h b/Common/Data/Collections/Hashmaps.h
+--- a/Common/Data/Collections/Hashmaps.h
++++ b/Common/Data/Collections/Hashmaps.h
+@@ -52,8 +52,12 @@ public:
+ 	// Returns false and does not write to value if no entry was found.
+ 	// Note that nulls can be stored.
+ 	bool Get(const Key &key, Value *value) const {
++		return GetHashed(key, value, HashKey(key));
++	}
++
++	bool GetHashed(const Key &key, Value *value, uint32_t hash) const {
+ 		uint32_t mask = capacity_ - 1;
+-		uint32_t pos = HashKey(key) & mask;
++		uint32_t pos = hash & mask;
+ 		// No? Let's go into search mode. Linear probing.
+ 		uint32_t p = pos;
+ 		while (true) {
+diff --git a/Common/GPU/OpenGL/GLMemory.cpp b/Common/GPU/OpenGL/GLMemory.cpp
+--- a/Common/GPU/OpenGL/GLMemory.cpp
++++ b/Common/GPU/OpenGL/GLMemory.cpp
+@@ -20,7 +20,11 @@ void *GLRBuffer::Map(GLBufferStrategy strategy) {
+ 	if (allowNativeBuffer) {
+ 		glBindBuffer(target_, buffer_);
+ 
+-		if (gl_extensions.ARB_buffer_storage || gl_extensions.EXT_buffer_storage) {
++		if (strategy == GLBufferStrategy::VERTEX_STREAM) {
++			// Use the mutable allocation from CREATE_BUFFER. Let GL replace
++			// the old store or wait for it. Never overwrite an in-use range.
++			p = glMapBufferRange(target_, 0, size_, access);
++		} else if (gl_extensions.ARB_buffer_storage || gl_extensions.EXT_buffer_storage) {
+ #if !PPSSPP_PLATFORM(IOS)
+ 			if (!hasStorage_) {
+ 				GLbitfield storageFlags = access & ~(GL_MAP_INVALIDATE_BUFFER_BIT | GL_MAP_FLUSH_EXPLICIT_BIT);
+@@ -185,6 +189,9 @@ void GLPushBuffer::NextBuffer(size_t minSize) {
+ 
+ void GLPushBuffer::Defragment() {
+ 	if (buffers_.size() <= 1) {
++		// Keep the aligned local store for a later failed or unaligned map.
++		if (strategy_ == GLBufferStrategy::VERTEX_STREAM)
++			return;
+ 		// Let's take this opportunity to jettison any localMemory we don't need.
+ 		for (auto &info : buffers_) {
+ 			if (info.deviceMemory) {
+@@ -234,6 +241,15 @@ size_t GLPushBuffer::GetTotalSize() const {
+ 
+ void GLPushBuffer::MapDevice(GLBufferStrategy strategy) {
+ 	strategy_ = strategy;
++#if defined(__linux__) && !defined(__ANDROID__)
++	// Only the GLES draw engine's vertex stream on the subdata path.
++	// New buffers use the local store until creation on the GL thread.
++	// Multiple buffers will be replaced at the next Begin().
++	if (strategy == GLBufferStrategy::SUBDATA && target_ == GL_ARRAY_BUFFER && buffers_.size() == 1 &&
++			streamVertices_ && gl_extensions.IsGLES && gl_extensions.VersionGEThan(3, 0, 0)) {
++		strategy_ = GLBufferStrategy::VERTEX_STREAM;
++	}
++#endif
+ 	if (strategy_ == GLBufferStrategy::SUBDATA) {
+ 		return;
+ 	}
+@@ -246,6 +262,10 @@ void GLPushBuffer::MapDevice(GLBufferStrategy strategy) {
+ 		}
+ 
+ 		info.deviceMemory = (uint8_t *)info.buffer->Map(strategy_);
++		if (strategy_ == GLBufferStrategy::VERTEX_STREAM && ((uintptr_t)info.deviceMemory & 15)) {
++			info.buffer->Unmap();
++			info.deviceMemory = nullptr;
++		}
+ 		mapChanged = mapChanged || info.deviceMemory != nullptr;
+ 
+ 		if (!info.deviceMemory && !info.localMemory) {
+@@ -267,8 +287,16 @@ void GLPushBuffer::MapDevice(GLBufferStrategy strategy) {
+ void GLPushBuffer::UnmapDevice() {
+ 	for (auto &info : buffers_) {
+ 		if (info.deviceMemory) {
+-			// TODO: Technically this can return false?
+-			info.buffer->Unmap();
++			if (strategy_ == GLBufferStrategy::VERTEX_STREAM && writePtr_ && &info == &buffers_[buf_]) {
++				// Mid-frame sync. Match the local path's offset reset.
++				// Never keep the old address if the next map fails.
++				writePtr_ = info.localMemory;
++				offset_ = 0;
++			}
++			if (!info.buffer->Unmap() && strategy_ == GLBufferStrategy::VERTEX_STREAM) {
++				ERROR_LOG(Log::G3D, "GL lost the vertex buffer contents on unmap");
++				streamVertices_ = false;
++			}
+ 			info.deviceMemory = nullptr;
+ 		}
+ 	}
+diff --git a/Common/GPU/OpenGL/GLMemory.h b/Common/GPU/OpenGL/GLMemory.h
+--- a/Common/GPU/OpenGL/GLMemory.h
++++ b/Common/GPU/OpenGL/GLMemory.h
+@@ -22,6 +22,8 @@ enum class GLBufferStrategy {
+ 	FLUSH_UNMAP = MASK_FLUSH,
+ 	// Map/unmap, invalidate on map, and explicit flush.
+ 	FLUSH_INVALIDATE_UNMAP = MASK_FLUSH | MASK_INVALIDATE,
++	// A mutable vertex buffer can still accept subdata after a failed map.
++	VERTEX_STREAM = MASK_FLUSH | MASK_INVALIDATE | 2,
+ };
+ 
+ static inline int operator &(const GLBufferStrategy &lhs, const GLBufferStrategy &rhs) {
+@@ -185,6 +187,7 @@ private:
+ 	uint8_t *writePtr_ = nullptr;
+ 	GLuint target_;
+ 	GLBufferStrategy strategy_ = GLBufferStrategy::SUBDATA;
++	bool streamVertices_ = false;
+ 	int slack_;
+ 	const char *tag_;
+ };
+diff --git a/Common/GPU/OpenGL/GLRenderManager.h b/Common/GPU/OpenGL/GLRenderManager.h
+--- a/Common/GPU/OpenGL/GLRenderManager.h
++++ b/Common/GPU/OpenGL/GLRenderManager.h
+@@ -375,8 +375,9 @@ public:
+ 		return step.create_input_layout.inputLayout;
+ 	}
+ 
+-	GLPushBuffer *CreatePushBuffer(int frame, GLuint target, size_t size, int slack, const char *tag) {
++	GLPushBuffer *CreatePushBuffer(int frame, GLuint target, size_t size, int slack, const char *tag, bool streamVertices = false) {
+ 		GLPushBuffer *push = new GLPushBuffer(this, target, size, slack, tag);
++		push->streamVertices_ = streamVertices;
+ 		RegisterPushBuffer(frame, push);
+ 		return push;
+ 	}
+diff --git a/Core/MIPS/ARM64/Arm64IRAsm.cpp b/Core/MIPS/ARM64/Arm64IRAsm.cpp
+--- a/Core/MIPS/ARM64/Arm64IRAsm.cpp
++++ b/Core/MIPS/ARM64/Arm64IRAsm.cpp
+@@ -196,20 +196,12 @@ void Arm64JitBackend::GenerateFixedCode(MIPSState *mipsState) {
+ 
+ 		// Check downcount.
+ 		FixupBranch outOfTime;
+-		if (mediaEngine)
++		if (mediaEngine) {
+ 			outOfTime = TBNZ(DOWNCOUNTREG, 31);
+-		else
++		} else {
+ 			TBNZ(DOWNCOUNTREG, 31, outerLoop_);
+-		FixupBranch skipToRealDispatch = B();
+-
+-		dispatcherPCInSCRATCH1_ = GetCodePtr();
+-		MovToPC(SCRATCH1);
+-
+-		hooks_.dispatcher = GetCodePtr();
+-
+-			FixupBranch bail = TBNZ(DOWNCOUNTREG, 31);
+-			SetJumpTarget(skipToRealDispatch);
+-
++		}
++			// A syscall or JitAt has already passed both checks. Fall through.
+ 			dispatcherNoCheck_ = GetCodePtr();
+ 
+ 			// Debug
+@@ -245,7 +237,12 @@ void Arm64JitBackend::GenerateFixedCode(MIPSState *mipsState) {
+ 			// Dispatch again, through the coreState check: JitAt stops the core on a bad pc.
+ 			B(dispatcherCheckCoreState_);
+ 
+-		SetJumpTarget(bail);
++		// Other exits still store their PC and skip the core state check.
++		// An expired exit must test coreState before it can advance time.
++		dispatcherPCInSCRATCH1_ = GetCodePtr();
++		MovToPC(SCRATCH1);
++		hooks_.dispatcher = GetCodePtr();
++		TBZ(DOWNCOUNTREG, 31, dispatcherNoCheck_);
+ 
+ 		MOVP2R(SCRATCH1_64, &coreState);
+ 		LDR(INDEX_UNSIGNED, SCRATCH1, SCRATCH1_64, 0);
+@@ -305,7 +302,7 @@ void Arm64JitBackend::GenerateFixedCode(MIPSState *mipsState) {
+ 			STP(INDEX_SIGNED, (ARM64Reg)(X0 + r), (ARM64Reg)(X0 + r + 1), SP, 16 + r * 8);
+ 		for (int r = 0; r < 32; r += 2)
+ 			fp_.STP(128, INDEX_SIGNED, (ARM64Reg)(Q0 + r), (ARM64Reg)(Q0 + r + 1), SP, 16 + 16 * 8 + r * 16);
+-		MOVP2R(X0, mipsState);
++		MOV(X0, CTXREG);
+ 		MOV(W1, SCRATCH1);
+ 		if (isStore) {
+ 			MOV(W2, SCRATCH2);
+diff --git a/Core/MIPS/ARM64/Arm64IRCompBranch.cpp b/Core/MIPS/ARM64/Arm64IRCompBranch.cpp
+--- a/Core/MIPS/ARM64/Arm64IRCompBranch.cpp
++++ b/Core/MIPS/ARM64/Arm64IRCompBranch.cpp
+@@ -41,6 +41,7 @@ void Arm64JitBackend::CompIR_Exit(IRInst inst) {
+ 	CONDITIONAL_DISABLE;
+ 
+ 	ARM64Reg exitReg = INVALID_REG;
++	FixupBranch timedOut;
+ 	switch (inst.op) {
+ 	case IROp::ExitToConst:
+ 		FlushAll();
+@@ -50,24 +51,34 @@ void Arm64JitBackend::CompIR_Exit(IRInst inst) {
+ 	case IROp::ExitToReg:
+ 		exitReg = regs_.MapGPR(inst.src1);
+ 		FlushAll();
+-		MOV(SCRATCH1, exitReg);
+ 		// The dispatcher's lookup, here: each of these then has its own indirect branch, which the
+ 		// CPU predicts far better than one shared by every jr. Anything unusual goes the long way.
+-		MovToPC(SCRATCH1);
++		MovToPC(exitReg);
+ 		{
+ 			// Out of the downcount, or no block yet: the dispatcher, with the PC stored.
+-			FixupBranch inTime = TBZ(DOWNCOUNTREG, 31);
+-			B(hooks_.dispatcher);
+-			SetJumpTarget(inTime);
+-			ANDI2R(SCRATCH1, SCRATCH1, Memory::BLOCK_SHADOW_ENTRY_MASK);
++			// Fall through to the lookup. Keep the slow branch in TBNZ range.
++			timedOut = TBNZ(DOWNCOUNTREG, 31);
++			ANDI2R(SCRATCH1, exitReg, Memory::BLOCK_SHADOW_ENTRY_MASK);
+ 			MOVP2R(SCRATCH2_64, mips_->space->blockShadow);
+ 			LDR(SCRATCH1, SCRATCH2_64, SCRATCH1_64);
+-			FixupBranch found = CBNZ(SCRATCH1);
+-			B(dispatcherNoCheck_);
+-			SetJumpTarget(found);
++			// Hits fall through into the per-site BR. A miss goes to the
++			// same dispatcher, via a local stub if it is out of range.
++			ptrdiff_t distance = dispatcherNoCheck_ - GetCodePointer();
++			bool direct = distance >= -0x100000 && distance < 0x100000;
++			FixupBranch miss;
++			if (direct)
++				CBZ(SCRATCH1, dispatcherNoCheck_);
++			else
++				miss = CBZ(SCRATCH1);
+ 			ADD(SCRATCH1_64, JITBASEREG, SCRATCH1_64);
+ 			BR(SCRATCH1_64);
++			if (!direct) {
++				SetJumpTarget(miss);
++				B(dispatcherNoCheck_);
++			}
+ 		}
++		SetJumpTarget(timedOut);
++		B(hooks_.dispatcher);
+ 		break;
+ 
+ 	case IROp::ExitToPC:
+diff --git a/Core/MIPS/ARM64/Arm64IRCompSystem.cpp b/Core/MIPS/ARM64/Arm64IRCompSystem.cpp
+--- a/Core/MIPS/ARM64/Arm64IRCompSystem.cpp
++++ b/Core/MIPS/ARM64/Arm64IRCompSystem.cpp
+@@ -209,8 +209,13 @@ void Arm64JitBackend::CompIR_System(IRInst inst) {
+ 
+ 	switch (inst.op) {
+ 	case IROp::Syscall:
++		// The dispatcher keeps this backend's MIPSState in the callee-saved X27.
+ 		FlushAll();
+-		SaveStaticRegisters();
++		// Inline the fixed helpers at a syscall. Keep their exact store
++		// and reload order, including the downcount and pointer fixups.
++		STR(INDEX_UNSIGNED, DOWNCOUNTREG, CTXREG, offsetof(MIPSState, downcount));
++		if (jo.useStaticAlloc)
++			regs_.EmitSaveStaticRegisters();
+ 
+ 		WriteDebugProfilerStatus(IRProfilerStatus::SYSCALL);
+ 		// Skip the CallSyscall where possible (GetQuickSyscallFunc says when not).
+@@ -220,24 +225,26 @@ void Arm64JitBackend::CompIR_System(IRInst inst) {
+ 			if (func) {
+ 				void *quickFunc = GetQuickSyscallFunc(func, op);
+ 				if (quickFunc) {
+-					MOVP2R(X0, mips_);
++					MOV(X0, CTXREG);
+ 					MOVP2R(X1, func);
+ 					QuickCallFunction(SCRATCH2_64, (const u8 *)quickFunc);
+ 				} else {
+-					MOVP2R(X0, mips_);
++					MOV(X0, CTXREG);
+ 					MOVI2R(W1, inst.constant);
+ 					QuickCallFunction(SCRATCH2_64, &CallSyscall);
+ 				}
+ 			} else {
+ 				// Shouldn't get here.
+-				MOVP2R(X0, mips_);
++				MOV(X0, CTXREG);
+ 				MOVI2R(W1, 0);
+ 				QuickCallFunction(SCRATCH2_64, &CallSyscallUnresolvedAtPC);
+ 			}
+ 		}
+ 
+ 		WriteDebugProfilerStatus(IRProfilerStatus::IN_JIT);
+-		LoadStaticRegisters();
++		if (jo.useStaticAlloc)
++			regs_.EmitLoadStaticRegisters();
++		LDR(INDEX_UNSIGNED, DOWNCOUNTREG, CTXREG, offsetof(MIPSState, downcount));
+ 		// This is always followed by an ExitToPC, where we check coreState.
+ 		break;
+ 
+@@ -245,7 +252,7 @@ void Arm64JitBackend::CompIR_System(IRInst inst) {
+ 		FlushAll();
+ 		SaveStaticRegisters();
+ 		WriteDebugProfilerStatus(IRProfilerStatus::SYSCALL);
+-		MOVP2R(X0, mips_);
++		MOV(X0, CTXREG);
+ 		MOVI2R(W1, inst.constant);
+ 		QuickCallFunction(SCRATCH2_64, &CallSyscallUnresolvedAtPC);
+ 		WriteDebugProfilerStatus(IRProfilerStatus::IN_JIT);
+@@ -256,7 +263,7 @@ void Arm64JitBackend::CompIR_System(IRInst inst) {
+ 		FlushAll();
+ 		SaveStaticRegisters();
+ 		WriteDebugProfilerStatus(IRProfilerStatus::REPLACEMENT);
+-		MOVP2R(X0, mips_);
++		MOV(X0, CTXREG);
+ 		QuickCallFunction(SCRATCH2_64, GetReplacementFunc(inst.constant)->replaceFunc);
+ 		WriteDebugProfilerStatus(IRProfilerStatus::IN_JIT);
+ 		LoadStaticRegisters();
+@@ -444,7 +451,7 @@ void Arm64JitBackend::CompIR_ValidateAddress(IRInst inst) {
+ 	MOV(W0, SCRATCH2);
+ 	MOVI2R(W1, alignment);
+ 	MOVI2R(W2, isWrite ? 1 : 0);
+-	MOVP2R(X3, mips_);
++	MOV(X3, CTXREG);
+ 	QuickCallFunction(SCRATCH2, &ReportBadAddress);
+ 	// Nonzero when the core stopped. Otherwise the access was ignored, and goes ahead as with fast
+ 	// memory: returning to the dispatcher here would only run the block again, into the same access.
+diff --git a/Core/MIPS/ARM64/Arm64IRJit.cpp b/Core/MIPS/ARM64/Arm64IRJit.cpp
+--- a/Core/MIPS/ARM64/Arm64IRJit.cpp
++++ b/Core/MIPS/ARM64/Arm64IRJit.cpp
+@@ -148,6 +148,8 @@ bool Arm64JitBackend::CompileBlock(int block_num, u32 startPC, const IRInst *ins
+ 		case IROp::Vec4VfpuCross:
+ 		// The jump to a register looks up the block itself.
+ 		case IROp::ExitToReg:
++		// A syscall can emit both static register transfers in the block.
++		case IROp::Syscall:
+ 			sizeEstimate += 96;
+ 			break;
+ 		// The range check and the call-out for hardware registers.
+@@ -169,7 +171,16 @@ bool Arm64JitBackend::CompileBlock(int block_num, u32 startPC, const IRInst *ins
+ 	BeginWrite(std::min(GetSpaceLeft(), sizeEstimate));
+ 
+ 	bool wroteCheckedOffset = false;
+-	if (jo.enableBlocklink && !jo.useBackJump) {
++	if (jo.enableBlocklink && !jo.useBackJump && !profiling_ && !hooks_.profilerPC) {
++		// Put the timeout code before the checked entry. A linked block
++		// with time remaining now falls straight into the normal entry.
++		const u8 *timeout = GetCodePointer();
++		MOVI2R(SCRATCH1, startPC);
++		B(outerLoopPCInSCRATCH1_);
++		SetBlockCheckedOffset(block_num, (int)GetOffset(GetCodePointer()));
++		wroteCheckedOffset = true;
++		TBNZ(DOWNCOUNTREG, 31, timeout);
++	} else if (jo.enableBlocklink && !jo.useBackJump) {
+ 		SetBlockCheckedOffset(block_num, (int)GetOffset(GetCodePointer()));
+ 		wroteCheckedOffset = true;
+ 
+@@ -310,13 +321,25 @@ void Arm64JitBackend::FlushPendingIcache() {
+ 	numPendingFlushes_ = 0;
+ }
+ 
++// A nearby checked link normally takes two taken branches (B, then TBZ).
++// Test the same bit here and go straight to the normal entry. The slow
++// branch still goes through the checked entry, as does every profiled link.
++// Invalidation already redirects the normal entry to the dispatcher.
++static void EmitLink(ARM64XEmitter &out, const u8 *base, const IRNativeBlock &target, bool tryNear) {
++	const u8 *entry = base + target.entryOffset;
++	ptrdiff_t distance = entry - out.GetCodePointer();
++	if (tryNear && target.entryOffset && distance >= -0x8000 && distance < 0x8000)
++		out.TBZ(DOWNCOUNTREG, 31, entry);
++	out.B(base + target.checkedOffset);
++}
++
+ void Arm64JitBackend::WriteConstExit(uint32_t pc) {
+ 	int block_num = FindBlockByStart(pc);
+ 	const IRNativeBlock *nativeBlock = GetNativeBlock(block_num);
+ 
+ 	int exitStart = (int)GetOffset(GetCodePointer());
+ 	if (block_num >= 0 && jo.enableBlocklink && nativeBlock && nativeBlock->checkedOffset != 0) {
+-		B(GetBasePtr() + nativeBlock->checkedOffset);
++		EmitLink(*this, GetBasePtr(), *nativeBlock, !hooks_.profilerPC);
+ 	} else {
+ 		MOVI2R(SCRATCH1, pc);
+ 		B(dispatcherPCInSCRATCH1_);
+@@ -345,9 +368,9 @@ void Arm64JitBackend::OverwriteExit(int srcOffset, int len, int block_num) {
+ 		}
+ 
+ 		ARM64XEmitter emitter(GetBasePtr() + srcOffset, writable);
+-		emitter.B(GetBasePtr() + nativeBlock->checkedOffset);
++		EmitLink(emitter, GetBasePtr(), *nativeBlock, !hooks_.profilerPC && len >= 8);
+ 		int bytesWritten = (int)(emitter.GetWritableCodePtr() - writable);
+-		_dbg_assert_(bytesWritten <= MIN_BLOCK_EXIT_LEN);
++		_dbg_assert_(bytesWritten <= len);
+ 		if (bytesWritten < len)
+ 			emitter.ReserveCodeSpace(len - bytesWritten);
+ 		// Only called from FinalizeBlock, which flushes.
+@@ -368,7 +391,7 @@ void Arm64JitBackend::CompIR_Generic(IRInst inst) {
+ 	SaveStaticRegisters();
+ 	WriteDebugProfilerStatus(IRProfilerStatus::IR_INTERPRET);
+ 	MOVI2R(X0, value);
+-	MOVP2R(X1, mips_);
++	MOV(X1, CTXREG);
+ 	QuickCallFunction(SCRATCH2_64, &DoIRInst);
+ 	WriteDebugProfilerStatus(IRProfilerStatus::IN_JIT);
+ 	LoadStaticRegisters();
+@@ -402,7 +425,7 @@ void Arm64JitBackend::CompIR_Interpret(IRInst inst) {
+ 		QuickCallFunction(SCRATCH2_64, &NotifyMIPSInterpret);
+ 	}
+ 	MOVI2R(W0, inst.constant);
+-	MOVP2R(X1, mips_);
++	MOV(X1, CTXREG);
+ 	QuickCallFunction(SCRATCH2_64, &MIPSInterpretTrampoline);
+ 	WriteDebugProfilerStatus(IRProfilerStatus::IN_JIT);
+ 	LoadStaticRegisters();
+diff --git a/Core/MIPS/ARM64/Arm64VfpuDot.h b/Core/MIPS/ARM64/Arm64VfpuDot.h
+--- a/Core/MIPS/ARM64/Arm64VfpuDot.h
++++ b/Core/MIPS/ARM64/Arm64VfpuDot.h
+@@ -134,8 +134,8 @@ inline const u8 *GenerateArm64VfpuDotCall(Arm64Gen::ARM64XEmitter *e, Arm64Gen::
+ 	fp->ADD(32, Q0, Q0, Q3);
+ 	fp->UMAXP(32, Q1, Q0, Q0);
+ 	fp->UMAXP(32, Q1, Q1, Q1);
++	// UMAXP with repeated inputs gives [a,b,a,b], then [m,m,m,m].
+ 	fp->UMOV(32, emax, Q1, 0);
+-	fp->DUP(32, Q1, Q1, 0);
+ 
+ 	// The products' round-to-odd, zeroed for a zero or denormal operand (q2 = p).
+ 	fp->UZP1(32, Q3, Q4, Q2);
+diff --git a/GPU/Common/DepthRaster.cpp b/GPU/Common/DepthRaster.cpp
+--- a/GPU/Common/DepthRaster.cpp
++++ b/GPU/Common/DepthRaster.cpp
+@@ -212,6 +212,16 @@ void DepthRaster4Triangles(int stats[3], uint16_t *depthBuf, int stride, DepthSc
+ 		Vec4S32 oneStepY20 = Vec4S32::Splat(stepY20[t]);
+ 		Vec4S32 oneStepX01 = Vec4S32::Splat(stepX01[t]);
+ 		Vec4S32 oneStepY01 = Vec4S32::Splat(stepY01[t]);
++#if PPSSPP_ARCH(ARM64_NEON)
++		// Eight steps cannot wrap from negative to positive and back for
++		// the 16-bit slopes above. Fall back if a caller exceeds that range.
++		int prefixEnd = minXT - 1;
++		if (maxXT - minXT >= 8 * stepXSize) {
++			auto fits = [](int a) { return (u32)a + 32768 <= 65535; };
++			if (fits(A12[t]) && fits(A20[t]) && fits(A01[t]))
++				prefixEnd = maxXT - 8 * stepXSize;
++		}
++#endif
+ 		// Rasterize. The triangle is convex, so once a row has been entered and left, the rest of it is outside.
+ 		for (int y = minYT; y <= maxYT; y += stepYSize, w0_row += oneStepY12, w1_row += oneStepY20, w2_row += oneStepY01, zrow += zdeltaY) {
+ 			// Barycentric coordinates at start of row
+@@ -222,8 +232,26 @@ void DepthRaster4Triangles(int stats[3], uint16_t *depthBuf, int stride, DepthSc
+ 
+ 			uint16_t *rowPtr = depthBuf + stride * y;
+ 
++			int x = minXT;
++#if PPSSPP_ARCH(ARM64_NEON)
++			// Skip leading groups only. Each lane must be outside the
++			// same linear edge at both ends of its entire interval.
++			for (; x <= prefixEnd; x += 8 * stepXSize) {
++				Vec4S32 e0 = w0 + oneStepX12.Shl<3>();
++				Vec4S32 e1 = w1 + oneStepX20.Shl<3>();
++				Vec4S32 e2 = w2 + oneStepX01.Shl<3>();
++				if (AnyZeroSignBit((w0 & e0) | (w1 & e1) | (w2 & e2)))
++					break;
++				w0 = e0;
++				w1 = e1;
++				w2 = e2;
++				// Preserve rounding after each addition, even on empty pixels.
++				for (int i = 0; i < 8; ++i)
++					zs += zdeltaX;
++			}
++#endif
+ 			bool rowEntered = false;
+-			for (int x = minXT; x <= maxXT; x += stepXSize, w0 += oneStepX12, w1 += oneStepX20, w2 += oneStepX01, zs += zdeltaX) {
++			for (; x <= maxXT; x += stepXSize, w0 += oneStepX12, w1 += oneStepX20, w2 += oneStepX01, zs += zdeltaX) {
+ 				// If p is on or inside all edges for any pixels,
+ 				// render those pixels.
+ 				Vec4S32 signCalc = w0 | w1 | w2;
+diff --git a/GPU/Common/DrawEngineCommon.cpp b/GPU/Common/DrawEngineCommon.cpp
+--- a/GPU/Common/DrawEngineCommon.cpp
++++ b/GPU/Common/DrawEngineCommon.cpp
+@@ -514,6 +514,12 @@ static void ScanBoundingBox(BoundingBoxState &result, const float *cullMatrix, c
+ 	BoundingBoxState s;
+ 	int i = 0;
+ 	for (; i + 4 <= vertexCount; i += 4) {
++#if PPSSPP_ARCH(ARM64_NEON) && defined(__GNUC__) && !defined(__clang__)
++		// GCC 14 hoists the 12 lane broadcasts, spilling matrix values on
++		// every group of four. Keep the three columns live across iterations
++		// so MulLane can use the lane form of FMUL and FMLA directly.
++		asm("" : "+w"(c.col0.v), "+w"(c.col1.v), "+w"(c.col2.v));
++#endif
+ 		BoundingBoxStep<posFmt, depthClip>(s, c,
+ 			BoundingBoxVertex<idxFmt>(srcdata, idata, stride, i), BoundingBoxVertex<idxFmt>(srcdata, idata, stride, i + 1),
+ 			BoundingBoxVertex<idxFmt>(srcdata, idata, stride, i + 2), BoundingBoxVertex<idxFmt>(srcdata, idata, stride, i + 3));
+diff --git a/GPU/Common/SoftwareTransformCommon.cpp b/GPU/Common/SoftwareTransformCommon.cpp
+--- a/GPU/Common/SoftwareTransformCommon.cpp
++++ b/GPU/Common/SoftwareTransformCommon.cpp
+@@ -56,31 +56,6 @@ static SoftwareTransformAction ProjectClipAndExpand(SoftwareTransformParams &par
+ 
+ // We're gonna have to keep software transforming RECTANGLES, unless we use a geom shader which we can't on OpenGL ES 2.0.
+ 
+-// The verts are in the order:  BR BL TL TR
+-// 2   3       3   2        0   3          2   1
+-//        to           to            or
+-// 1   0       0   1        1   2          3   0
+-
+-// Note: 0 is BR and 2 is TL.
+-
+-// The PSP has a funky mechanism where the UV direction of screen-space rectangles is decided by the relative positioning
+-// of the two corners defining the rectangle. This all boils down to a simple swap of the UVs of the two middle vertices,
+-// after a check.
+-static void RotateUV(TransformedVertex v[4]) {
+-	const float x1 = v[2].x;
+-	const float x2 = v[0].x;
+-	const float y1 = v[2].y;
+-	const float y2 = v[0].y;
+-	if ((x1 < x2 && y1 > y2) || (x1 > x2 && y1 < y2)) {
+-		float tempu = v[1].u;
+-		float tempv = v[1].v;
+-		v[1].u = v[3].u;
+-		v[1].v = v[3].v;
+-		v[3].u = tempu;
+-		v[3].v = tempv;
+-	}
+-}
+-
+ static bool ShouldApplySpriteBorderFix(const GEState &gstate) {
+ 	return gstate.isMagnifyFilteringEnabled() && gstate.isAlphaBlendEnabled() && gstate.getBlendFuncA() != GE_SRCBLEND_FIXA && gstate.isTextureAlphaUsed();
+ }
+@@ -163,13 +138,12 @@ SoftwareTransformAction RunSoftwareTransform(SoftwareTransformParams &params, in
+ 	_dbg_assert_(prim != GE_PRIM_KEEP_PREVIOUS && prim != GE_PRIM_TRIANGLE_FAN && prim != GE_PRIM_TRIANGLE_STRIP && prim != GE_PRIM_LINE_STRIP);
+ 
+ 	const bool throughmode = (vertType & GE_VTYPE_THROUGH_MASK) != 0;
+-	const bool lmode = gstate.isUsingSecondaryColor() && gstate.isLightingEnabled();
+ 	// Only ExpandRectangles sets this, for the draw it expands.
+ 	gstate_c.nextDepalLockedByte = 0;
+ 
+ 	TransformedVertex *transformed = params.transformed;
+-	VertexReader reader(params.decoded, decVtxFormat, vertType);
+ 	if (throughmode) {
++		VertexReader reader(params.decoded, decVtxFormat, vertType);
+ 		const u32 materialAmbientRGBA = gstate.getMaterialAmbientRGBA();
+ 		const bool hasColor = reader.hasColor0();
+ 		const bool hasUV = reader.hasUV();
+@@ -245,6 +219,18 @@ SoftwareTransformAction RunSoftwareTransform(SoftwareTransformParams &params, in
+ 		}
+ 	} else {
+ 		Lighter lighter(vertType);
++		const bool lighting = gstate.isLightingEnabled();
++		const bool lmode = lighting && gstate.isUsingSecondaryColor();
++		const auto uvMode = gstate.getUVGenMode();
++		const bool useWorldNormal = lighting || uvMode == GE_TEXMAP_ENVIRONMENT_MAP;
++		const bool projectNormal = uvMode == GE_TEXMAP_TEXTURE_MATRIX &&
++			(gstate.getUVProjMode() == GE_PROJMAP_NORMAL || gstate.getUVProjMode() == GE_PROJMAP_NORMALIZED_NORMAL);
++		// VertexReader uses the fields directly, never the format ID.
++		// Mask unused normals only in this draw. Offsets and stride stay intact.
++		DecVtxFormat readFormat = decVtxFormat;
++		if (!useWorldNormal && !projectNormal)
++			readFormat.nrmfmt = 0;
++		VertexReader reader(params.decoded, readFormat, vertType);
+ 		float fogVal[2];
+ 		UpdateFogCoef(gstate, fogVal);
+ 		const float fog_end = fogVal[0];
+@@ -291,7 +277,6 @@ SoftwareTransformAction RunSoftwareTransform(SoftwareTransformParams &params, in
+ 		for (int index = 0; index < numDecodedVerts; index++) {
+ 			reader.Goto(index);
+ 
+-			float v[3] = {0, 0, 0};
+ 			Vec4f c0 = Vec4f(1, 1, 1, 1);
+ 			Vec4f c1 = Vec4f(0, 0, 0, 0);
+ 			float uv[3] = {0, 0, 1};
+@@ -316,11 +301,10 @@ SoftwareTransformAction RunSoftwareTransform(SoftwareTransformParams &params, in
+ 				reader.ReadColor0(unlitColor.AsArray());
+ 			else
+ 				unlitColor = materialAmbientRGBA;
+-			if (reader.hasNormal())
+-				reader.ReadNrm(normal.AsArray());
+ 
+ 			Vec3ByMatrix43(out, pos, gstate.worldMatrix);
+ 			if (reader.hasNormal()) {
++				reader.ReadNrm(normal.AsArray());
+ 				if (gstate.areNormalsReversed()) {
+ 					normal = -normal;
+ 				}
+@@ -329,7 +313,7 @@ SoftwareTransformAction RunSoftwareTransform(SoftwareTransformParams &params, in
+ 			}
+ 
+ 			// Perform lighting here if enabled.
+-			if (gstate.isLightingEnabled()) {
++			if (lighting) {
+ 				float litColor0[4];
+ 				float litColor1[4];
+ 				lighter.Light(litColor0, litColor1, unlitColor.AsArray(), out, worldnormal);
+@@ -359,7 +343,7 @@ SoftwareTransformAction RunSoftwareTransform(SoftwareTransformParams &params, in
+ 			}
+ 
+ 			// Perform texture coordinate generation after the transform and lighting - one style of UV depends on lights.
+-			switch (gstate.getUVGenMode()) {
++			switch (uvMode) {
+ 			case GE_TEXMAP_TEXTURE_COORDS:	// UV mapping
+ 			case GE_TEXMAP_UNKNOWN: // Seen in Riviera.  Unsure of meaning, but this works.
+ 				// We always prescale in the vertex decoder now.
+@@ -417,11 +401,18 @@ SoftwareTransformAction RunSoftwareTransform(SoftwareTransformParams &params, in
+ 			uv[1] = uv[1] * heightFactor;
+ 
+ 			// Transform the coord by the view matrix.
++#if PPSSPP_ARCH(ARM64_NEON)
++			// Keep view coordinates in NEON. Both helpers read only lanes
++			// 0..2 and apply translation themselves, in the original order.
++			const float32x4_t v = Vec3ByMatrix43Internal(Vec4F32::Load3One(out).v, viewMatrix);
++			fogCoef = (vgetq_lane_f32(v, 2) + fog_end) * fog_slope;
++			vst1q_f32(transformed[index].pos, Vec3ByMatrix44Internal(v, projMatrix));
++#else
++			float v[3];
+ 			Vec3ByMatrix43(v, out, viewMatrix);
+ 			fogCoef = (v[2] + fog_end) * fog_slope;
+-
+-			// Then transform by the projection.
+ 			Vec3ByMatrix44(transformed[index].pos, v, projMatrix);
++#endif
+ 			if (checkGEDepth) {
+ 				TransformedVertex &t = transformed[index];
+ 				const Vec3f modelPos(pos[0], pos[1], pos[2]);
+@@ -434,8 +425,20 @@ SoftwareTransformAction RunSoftwareTransform(SoftwareTransformParams &params, in
+ 
+ 			transformed[index].fog = fogCoef;
+ 			memcpy(&transformed[index].uv, uv, 3 * sizeof(float));
++#if PPSSPP_ARCH(ARM64_NEON)
++			// Same multiply, round-to-nearest and saturating narrows as
++			// Vec4f::ToRGBA. Share the last narrow across both colors.
++			const float32x4_t scale = vdupq_n_f32(255.0f);
++			const int32x4_t primary = vcvtnq_s32_f32(vmulq_f32(c0.vec, scale));
++			const int32x4_t secondary = vcvtnq_s32_f32(vmulq_f32(c1.vec, scale));
++			const uint16x8_t halves = vqmovun_high_s32(vqmovun_s32(primary), secondary);
++			const uint32x2_t rgba = vreinterpret_u32_u8(vqmovn_u16(halves));
++			transformed[index].color0_32 = vget_lane_u32(rgba, 0);
++			transformed[index].color1_32 = vget_lane_u32(rgba, 1);
++#else
+ 			transformed[index].color0_32 = c0.ToRGBA();
+ 			transformed[index].color1_32 = c1.ToRGBA();
++#endif
+ 
+ 			// Projection happens later in ProjectClipAndExpand.
+ 
+@@ -446,6 +449,23 @@ SoftwareTransformAction RunSoftwareTransform(SoftwareTransformParams &params, in
+ 	return ProjectClipAndExpand(params, prim, vertexCount, vertType, inds, indsSize, numDecodedVerts, vertsSize, result);
+ }
+ 
++void ProjectToOutput(const TransformedVertex *RESTRICT src, TransformedVertex *RESTRICT dest, int count) {
++	const Vec4F32 vpOffset = LoadViewportOffsetVec(gstate);
++	const Vec4F32 vpScale = LoadViewportScaleVec(gstate);
++	for (int i = 0; i < count; i++) {
++		// Match ProjectVertices, including the original W.
++		Vec4F32 xyzw = Vec4F32::Load(&src[i].x);
++		Vec4F32 wRecip = Vec4F32::Splat(1.0f / src[i].pos_w);
++		Vec4F32 projected = (xyzw * vpScale) * wRecip + vpOffset;
++		projected.WithLane3From(xyzw).Store(&dest[i].x);
++		// Copy UV, fog and both colors bit for bit.
++		constexpr size_t colors = offsetof(TransformedVertex, color0_32);
++		static_assert(offsetof(TransformedVertex, u) == 16 && colors == 32);
++		Vec4F32::Load(&src[i].u).Store(&dest[i].u);
++		memcpy((u8 *)&dest[i] + colors, (const u8 *)&src[i] + colors, sizeof(TransformedVertex) - colors);
++	}
++}
++
+ // Modifies the vertices in-place. Applies viewport and projection.
+ // TODO: SIMD.
+ static void ProjectVertices(const GEState &gstate, TransformedVertex *transformed, int vertexCount) {
+@@ -962,7 +982,8 @@ static SoftwareTransformAction ProjectClipAndExpand(SoftwareTransformParams &par
+ 			inds = newInds;
+ 
+ 			// Now that we're done culling and generating clipped vertices if needed (not yet implemented), we go ahead and project.
+-			ProjectVertices(gstate, transformed, numDecodedVerts);
++			if (!params.projectToOutput)
++				ProjectVertices(gstate, transformed, numDecodedVerts);
+ 
+ #if 0
+ 			// NOTE! This code is effectively obsolete now that we have implemented depth clamp in the fragment shader,
+@@ -1195,33 +1216,16 @@ static bool ExpandRectangles(int vertexCount, int &numDecodedVerts, int vertsSiz
+ 		// We have to turn the rectangle into two triangles, so 6 points.
+ 		// This is 4 verts + 6 indices.
+ 
+-		// bottom right
+-		trans[0] = transVtxBR;
+-		trans[0].u = (transVtxBR.u - spriteBorderFixR - uNudge) * uScale;
+-		trans[0].v = (transVtxBR.v - spriteBorderFixB) * vScale;
+-		trans[0].z = z;
+-
+-		// top right
+-		trans[1] = transVtxBR;
+-		trans[1].y = transVtxTL.y;
+-		trans[1].u = (transVtxBR.u - spriteBorderFixR - uNudge) * uScale;
+-		trans[1].v = (transVtxTL.v + spriteBorderFixT) * vScale;
+-		trans[1].z = z;
+-
+-		// top left
+-		trans[2] = transVtxBR;
+-		trans[2].x = transVtxTL.x;
+-		trans[2].y = transVtxTL.y;
+-		trans[2].u = (transVtxTL.u + spriteBorderFixL - uNudge) * uScale;
+-		trans[2].v = (transVtxTL.v + spriteBorderFixT) * vScale;
+-		trans[2].z = z;
+-
+-		// bottom left
+-		trans[3] = transVtxBR;
+-		trans[3].x = transVtxTL.x;
+-		trans[3].u = (transVtxTL.u + spriteBorderFixL - uNudge) * uScale;
+-		trans[3].v = (transVtxBR.v - spriteBorderFixB) * vScale;
+-		trans[3].z = z;
++		// A mapped vertex destination can be write-only. Finish all
++		// adjustments to the two corners before writing any vertex.
++		float left = transVtxTL.x;
++		float top = transVtxTL.y;
++		float right = transVtxBR.x;
++		float bottom = transVtxBR.y;
++		float ul = (transVtxTL.u + spriteBorderFixL - uNudge) * uScale;
++		float vt = (transVtxTL.v + spriteBorderFixT) * vScale;
++		float ur = (transVtxBR.u - spriteBorderFixR - uNudge) * uScale;
++		float vb = (transVtxBR.v - spriteBorderFixB) * vScale;
+ 
+ 		if (PSP_CoreParameter().compat.flags().SnapHalfPixelSprites && gstate.isTextureMapEnabled()) {
+ 			// In texels for through mode (scaled below), else normalized.
+@@ -1234,18 +1238,39 @@ static bool ExpandRectangles(int vertexCount, int &numDecodedVerts, int vertsSiz
+ 				const float dv = 0.5f * (transVtxBR.v - transVtxTL.v) / (transVtxBR.y - transVtxTL.y) * (throughmode ? vScale : 1.0f);
+ 				const float nudgeU = (1.0f / 64.0f) / texW * (throughmode ? uScale : 1.0f);
+ 				const float nudgeV = (1.0f / 64.0f) / texH * (throughmode ? vScale : 1.0f);
+-				for (int c = 0; c < 4; c++) {
+-					trans[c].x -= 0.5f;
+-					trans[c].y -= 0.5f;
+-					trans[c].u += nudgeU - du;
+-					trans[c].v += nudgeV - dv;
+-				}
++				left -= 0.5f;
++				right -= 0.5f;
++				top -= 0.5f;
++				bottom -= 0.5f;
++				ul += nudgeU - du;
++				ur += nudgeU - du;
++				vt += nudgeV - dv;
++				vb += nudgeV - dv;
+ 			}
+ 		}
+ 
+-		// That's the four corners. Now process UV rotation.
+-		// TODO: Should we apply the sprite border fix before or after rotation? Likely after, right?
+-		RotateUV(trans);
++		// The PSP swaps UVs at corners 1 and 3 when only one axis
++		// is reversed. Compare the adjusted positions as before.
++		const bool rotate = (left < right && top > bottom) || (left > right && top < bottom);
++		// Preserve the remaining attributes bit for bit, even when
++		// through mode leaves some of them unused.
++		const float w = transVtxBR.pos_w;
++		u8 attrs[sizeof(TransformedVertex) - offsetof(TransformedVertex, uv_w)];
++		memcpy(attrs, (const u8 *)&transVtxBR + offsetof(TransformedVertex, uv_w), sizeof(attrs));
++		auto emit = [&](int corner, float x, float y, float u, float v) {
++			TransformedVertex &out = trans[corner];
++			out.x = x;
++			out.y = y;
++			out.z = z;
++			out.pos_w = w;
++			out.u = u;
++			out.v = v;
++			memcpy((u8 *)&out + offsetof(TransformedVertex, uv_w), attrs, sizeof(attrs));
++		};
++		emit(0, right, bottom, ur, vb);
++		emit(1, right, top, rotate ? ul : ur, rotate ? vb : vt);
++		emit(2, left, top, ul, vt);
++		emit(3, left, bottom, rotate ? ur : ul, rotate ? vt : vb);
+ 
+ 		// Triangle: BR-TR-TL
+ 		indsOut[0] = outVerts + 0;
+diff --git a/GPU/Common/SoftwareTransformCommon.h b/GPU/Common/SoftwareTransformCommon.h
+--- a/GPU/Common/SoftwareTransformCommon.h
++++ b/GPU/Common/SoftwareTransformCommon.h
+@@ -65,8 +65,14 @@ struct SoftwareTransformParams {
+ 	float pointScale = 1.0f;  // Useful to increase these for debug views of bounding box corners.
+ 	// The index generator reversed every triangle (to flip the winding for culling), so they're not in the GE's order.
+ 	bool trianglesReversed = false;
++	// Only for non-through triangles. The caller projects the final
++	// list once it knows the vertex count after clipping.
++	bool projectToOutput = false;
+ };
+ 
++// Source and destination must be disjoint. The destination may be write-only.
++void ProjectToOutput(const TransformedVertex *src, TransformedVertex *dest, int count);
++
+ // Converts an index buffer to make the provoking vertex the last.
+ // In-place. So, better not be doing this on GPU memory!
+ // TODO: We could do this already during index decode.
+diff --git a/GPU/Common/TextureCacheCommon.cpp b/GPU/Common/TextureCacheCommon.cpp
+--- a/GPU/Common/TextureCacheCommon.cpp
++++ b/GPU/Common/TextureCacheCommon.cpp
+@@ -1746,12 +1746,25 @@ void TextureCacheCommon::LoadClut(u32 clutAddr, u32 loadBytes, GPURecord::Record
+ 			const uint32_t *source = (const uint32_t *)Memory::GetPointerUnchecked(clutAddr);
+ 			uint32_t *dest = (uint32_t *)clutBufRaw_;
+ 			int numBlocks = bytes / 32;
++#if PPSSPP_ARCH(ARM64_NEON)
++			// Source is emulated memory and the destination is private.
++			// Start with a single 32-byte block when the count is odd.
++			if (numBlocks & 1) {
++				vst1q_u32_x2(dest, vld1q_u32_x2(source));
++				source += 8;
++				dest += 8;
++			}
++			for (int i = 1; i < numBlocks; i += 2, source += 16, dest += 16) {
++				vst1q_u32_x4(dest, vld1q_u32_x4(source));
++			}
++#else
+ 			for (int i = 0; i < numBlocks; i++, source += 8, dest += 8) {
+ 				uint32x4_t data1 = vld1q_u32(source);
+ 				uint32x4_t data2 = vld1q_u32(source + 4);
+ 				vst1q_u32(dest, data1);
+ 				vst1q_u32(dest + 4, data2);
+ 			}
++#endif
+ 		} else {
+ 			Memory::MemcpyUnchecked(clutBufRaw_, clutAddr, bytes);
+ 			if (bytes < loadBytes) {
+@@ -3049,7 +3062,9 @@ TexCacheEntry *TexCacheMap::Release(TexCache::const_iterator it) {
+ void TexCacheMap::Clear() {
+ 	map_.clear();
+ 	ranges_.clear();
++	pending_.clear();
+ 	bigRanges_.clear();
++	maxSmallSpan_ = 0;
+ }
+ 
+ void TexCacheMap::SetBufw(TexCacheEntry *entry, u16 bufw) {
+@@ -3062,16 +3077,48 @@ void TexCacheMap::SetBufw(TexCacheEntry *entry, u16 bufw) {
+ 
+ void TexCacheMap::AddRange(TexCacheEntry *entry) {
+ 	// Intentional underestimate here.
+-	const Range r{ entry->addr, entry->addr + entry->SizeInRAM() / 2, entry };
+-	if (r.end - r.start > BIG_RANGE) {
++	const u32 span = entry->SizeInRAM() / 2;
++	const Range r{ entry->addr, entry->addr + span, entry };
++	if (span <= BIG_RANGE) {
++		maxSmallSpan_ = std::max(maxSmallSpan_, span);
++	} else {
+ 		bigRanges_.push_back(r);
+ 		return;
+ 	}
+-	auto it = std::upper_bound(ranges_.begin(), ranges_.end(), r.start, [](u32 a, const Range &other) { return a < other.start; });
+-	ranges_.insert(it, r);
++	if (pending_.empty() && (ranges_.empty() || ranges_.back().start <= r.start)) {
++		ranges_.push_back(r);
++		return;
++	}
++	// Uploading a batch of palettes can otherwise move the same suffix
++	// once per entry. Keep the delay bounded, and merge before any use.
++	pending_.push_back(r);
++	if (pending_.size() == 128)
++		MergeRanges();
++}
++
++void TexCacheMap::MergeRanges() {
++	// Preserve the old upper_bound insertion order, even for ties.
++	if (pending_.size() > 1) {
++		std::stable_sort(pending_.begin(), pending_.end(), [](const Range &a, const Range &b) {
++			return a.start < b.start;
++		});
++	}
++	size_t left = ranges_.size();
++	ranges_.resize(left + pending_.size());
++	auto out = ranges_.end();
++	auto last = ranges_.begin() + left;
++	for (auto it = pending_.rbegin(); it != pending_.rend(); ++it) {
++		auto pos = std::upper_bound(ranges_.begin(), last, it->start, [](u32 a, const Range &r) { return a < r.start; });
++		out = std::move_backward(pos, last, out);
++		*--out = *it;
++		last = pos;
++	}
++	pending_.clear();
+ }
+ 
+ void TexCacheMap::RemoveRange(TexCacheEntry *entry) {
++	if (!pending_.empty())
++		MergeRanges();
+ 	// Found by its start, unless the entry's addr changed while it was in here, which it mustn't.
+ 	auto it = std::lower_bound(ranges_.begin(), ranges_.end(), entry->addr, [](const Range &r, u32 a) { return r.start < a; });
+ 	for (; it != ranges_.end() && it->start == entry->addr; ++it) {
+diff --git a/GPU/Common/TextureCacheCommon.h b/GPU/Common/TextureCacheCommon.h
+--- a/GPU/Common/TextureCacheCommon.h
++++ b/GPU/Common/TextureCacheCommon.h
+@@ -261,7 +261,7 @@ public:
+ 	// Calls func(entry) for the entries whose range overlaps [start, end), among those starting at or after
+ 	// searchStart.
+ 	template <class F>
+-	void ForEachOverlapping(u32 searchStart, u32 start, u32 end, F func) const;
++	void ForEachOverlapping(u32 searchStart, u32 start, u32 end, F func);
+ 
+ private:
+ 	struct Range {
+@@ -271,24 +271,30 @@ private:
+ 	};
+ 	// Ranges longer than this go in bigRanges_, so a few large ones don't widen every search.
+ 	static constexpr u32 BIG_RANGE = 0x10000;
++	// Conservative until Clear. Erases can only make this bound looser.
++	u32 maxSmallSpan_ = 0;
+ 
+ 	void AddRange(TexCacheEntry *entry);
+ 	void RemoveRange(TexCacheEntry *entry);
++	void MergeRanges();
+ 
+ 	TexCache map_;
+ 	std::vector<Range> ranges_;
++	std::vector<Range> pending_;
+ 	std::vector<Range> bigRanges_;
+ };
+ 
+ template <class F>
+-void TexCacheMap::ForEachOverlapping(u32 searchStart, u32 start, u32 end, F func) const {
++void TexCacheMap::ForEachOverlapping(u32 searchStart, u32 start, u32 end, F func) {
++	if (!pending_.empty())
++		MergeRanges();
+ 	_dbg_assert_(ranges_.size() + bigRanges_.size() == map_.size());
+ 	auto overlaps = [&](const Range &r) {
+ 		// Quick check for overlap. Yes the check is right.
+ 		return r.start >= searchStart && start < r.end && end > r.start;
+ 	};
+-	// A small texture overlapping start begins at most BIG_RANGE before it.
+-	const u32 smallStart = start - std::min(start, BIG_RANGE);
++	// Skip entries too short to reach start, including across page boundaries.
++	const u32 smallStart = start - std::min(start, maxSmallSpan_);
+ 	auto it = std::lower_bound(ranges_.begin(), ranges_.end(), smallStart, [](const Range &r, u32 a) { return r.start < a; });
+ 	for (; it != ranges_.end() && it->start < end; ++it) {
+ 		if (overlaps(*it)) {
+diff --git a/GPU/Common/VertexDecoderArm64.cpp b/GPU/Common/VertexDecoderArm64.cpp
+--- a/GPU/Common/VertexDecoderArm64.cpp
++++ b/GPU/Common/VertexDecoderArm64.cpp
+@@ -47,6 +47,8 @@ static const ARM64Reg scratchReg = W6;
+ static const ARM64Reg scratchReg64 = X6;
+ static const ARM64Reg scratchReg2 = W7;
+ static const ARM64Reg scratchReg3 = W8;
++// Private to this leaf. W4 is used for color conversion inside the loop.
++static const ARM64Reg extraBonesEnd = X9;
+ static const ARM64Reg alphaNonFullReg = W12;
+ static const ARM64Reg boundsMinUReg = W13;
+ static const ARM64Reg boundsMinVReg = W14;
+@@ -144,6 +146,47 @@ static const JitLookup jitLookup[] = {
+ };
+ 
+ 
++// In these decoders the weight read opens the input vertex, the UV
++// write opens the output, and the position ends both. Fold the two
++// pointer increments into the first and last accesses on each side.
++static bool VertexWriteback(const VertexDecoder &dec) {
++	if (!dec.skinInDecode || !dec.tc || dec.numSteps_ < 3 || dec.weightoff != 0 || dec.decFmt.uvoff != 0)
++		return false;
++	if (dec.VertexSize() <= dec.posoff || dec.VertexSize() > 255 || dec.decFmt.stride <= dec.decFmt.posoff)
++		return false;
++	const auto weights = dec.steps_[0];
++	const auto uv = dec.steps_[1];
++	const auto position = dec.steps_[dec.numSteps_ - 1];
++	// Seven or eight float weights use LDP with a scaled immediate.
++	return (weights == &VertexDecoder::Step_WeightsU8Skin || weights == &VertexDecoder::Step_WeightsU16Skin ||
++				(weights == &VertexDecoder::Step_WeightsFloatSkin && dec.nweights <= 6)) &&
++			(uv == &VertexDecoder::Step_TcU8Prescale || uv == &VertexDecoder::Step_TcU16Prescale ||
++				uv == &VertexDecoder::Step_TcFloatPrescale) &&
++			(position == &VertexDecoder::Step_PosS8Skin || position == &VertexDecoder::Step_PosS16Skin ||
++				position == &VertexDecoder::Step_PosFloatSkin);
++}
++
++static void LoadWeights(ARM64FloatEmitter &fp, const VertexDecoder &dec, u8 bits, ARM64Reg dest) {
++	if (VertexWriteback(dec))
++		fp.LDR(bits, INDEX_PRE, dest, srcReg, dec.VertexSize() - dec.posoff);
++	else
++		fp.LDR(bits, INDEX_UNSIGNED, dest, srcReg, 0);
++}
++
++static void StoreUV(ARM64FloatEmitter &fp, const VertexDecoder &dec) {
++	if (VertexWriteback(dec))
++		fp.STR(64, INDEX_PRE, neonScratchRegD, dstReg, dec.decFmt.stride - dec.decFmt.posoff);
++	else
++		fp.STUR(64, neonScratchRegD, dstReg, dec.decFmt.uvoff);
++}
++
++static void LoadXYZ(ARM64FloatEmitter &fp, const VertexDecoder &dec, u8 bits, ARM64Reg dest, int offset) {
++	if (offset == dec.posoff && VertexWriteback(dec))
++		fp.LDR(bits, INDEX_PRE, dest, srcReg, offset);
++	else
++		fp.LDUR(bits, dest, srcReg, offset);
++}
++
+ JittedVertexDecoder VertexDecoderJitCache::Compile(const VertexDecoder &dec, int32_t *jittedSize) {
+ 	dec_ = &dec;
+ 
+@@ -206,7 +249,7 @@ JittedVertexDecoder VertexDecoderJitCache::Compile(const VertexDecoder &dec, int
+ 		MOVP2R(X3, gstate.boneMatrix);
+ 		// This is only used with more than 4 weights, and points to the first of them.
+ 		if (dec.nweights > 4)
+-			MOVP2R(X4, &bones[16 * 4]);
++			MOVP2R(extraBonesEnd, &bones[16 * 4]);
+ 
+ 		// Construct a mask to zero out the top lane with.
+ 		fp.MVNI(32, Q3, 0);
+@@ -235,7 +278,7 @@ JittedVertexDecoder VertexDecoderJitCache::Compile(const VertexDecoder &dec, int
+ 			fp.AND(matrixRow[3], Q7, Q3);
+ 
+ 			if (i >= 4)
+-				fp.ST1(32, 4, INDEX_POST, matrixRow[0], X4);
++				fp.ST1(32, 4, INDEX_POST, matrixRow[0], extraBonesEnd);
+ 		}
+ 	}
+ 
+@@ -253,6 +296,14 @@ JittedVertexDecoder VertexDecoderJitCache::Compile(const VertexDecoder &dec, int
+ 		LDRH(INDEX_UNSIGNED, boundsMaxVReg, scratchReg64, offsetof(KnownVertexBounds, maxV));
+ 	}
+ 
++	// Start at the previous position. The first pre-index returns to
++	// the vertex base before any data is read or written. The second
++	// lands at this position. The two distances add to one stride.
++	const bool writeback = VertexWriteback(dec);
++	if (writeback) {
++		SUB(srcReg, srcReg, dec.VertexSize() - dec.posoff);
++		SUB(dstReg, dstReg, dec.decFmt.stride - dec.decFmt.posoff);
++	}
+ 	const u8 *loopStart = NopAlignCode16();
+ 	for (int i = 0; i < dec.numSteps_; i++) {
+ 		if (!CompileStep(dec, i)) {
+@@ -266,8 +317,10 @@ JittedVertexDecoder VertexDecoderJitCache::Compile(const VertexDecoder &dec, int
+ 		}
+ 	}
+ 
+-	ADDI2R(srcReg, srcReg, dec.VertexSize(), scratchReg);
+-	ADDI2R(dstReg, dstReg, dec.decFmt.stride, scratchReg);
++	if (!writeback) {
++		ADDI2R(srcReg, srcReg, dec.VertexSize(), scratchReg);
++		ADDI2R(dstReg, dstReg, dec.decFmt.stride, scratchReg);
++	}
+ 	SUBS(counterReg, counterReg, 1);
+ 	B(CC_NEQ, loopStart);
+ 
+@@ -323,7 +376,9 @@ bool VertexDecoderJitCache::CompileStep(const VertexDecoder &dec, int step) {
+ void VertexDecoderJitCache::Jit_ApplyWeights() {
+ 	// We construct a matrix in Q4-Q7
+ 	if (dec_->nweights > 4) {
+-		MOVP2R(scratchReg64, bones + 16 * 4);
++		// ST1 advanced by four vectors per extra matrix. Rewind a copy
++		// to the first matrix without materializing the address again.
++		SUB(scratchReg64, extraBonesEnd, (dec_->nweights - 4) * 16 * sizeof(float));
+ 	}
+ 	for (int i = 0; i < dec_->nweights; i++) {
+ 		switch (i) {
+@@ -366,11 +421,11 @@ void VertexDecoderJitCache::Jit_ApplyWeights() {
+ void VertexDecoderJitCache::Jit_WeightsU8Skin() {
+ 	// Weight is first so srcReg is correct.
+ 	switch (dec_->nweights) {
+-	case 1: fp.LDR(8, INDEX_UNSIGNED, neonScratchRegD, srcReg, 0); break;
+-	case 2: fp.LDR(16, INDEX_UNSIGNED, neonScratchRegD, srcReg, 0); break;
++	case 1: LoadWeights(fp, *dec_, 8, neonScratchRegD); break;
++	case 2: LoadWeights(fp, *dec_, 16, neonScratchRegD); break;
+ 	default:
+ 		// For 3, we over read, for over 4, we read more later.
+-		fp.LDR(32, INDEX_UNSIGNED, neonScratchRegD, srcReg, 0);
++		LoadWeights(fp, *dec_, 32, neonScratchRegD);
+ 		break;
+ 	}
+ 
+@@ -396,11 +451,11 @@ void VertexDecoderJitCache::Jit_WeightsU8Skin() {
+ 
+ void VertexDecoderJitCache::Jit_WeightsU16Skin() {
+ 	switch (dec_->nweights) {
+-	case 1: fp.LDR(16, INDEX_UNSIGNED, neonScratchRegD, srcReg, 0); break;
+-	case 2: fp.LDR(32, INDEX_UNSIGNED, neonScratchRegD, srcReg, 0); break;
++	case 1: LoadWeights(fp, *dec_, 16, neonScratchRegD); break;
++	case 2: LoadWeights(fp, *dec_, 32, neonScratchRegD); break;
+ 	default:
+ 		// For 3, we over read, for over 4, we read more later.
+-		fp.LDR(64, INDEX_UNSIGNED, neonScratchRegD, srcReg, 0);
++		LoadWeights(fp, *dec_, 64, neonScratchRegD);
+ 		break;
+ 	}
+ 	fp.UXTL(16, neonScratchRegQ, neonScratchRegD);
+@@ -424,22 +479,22 @@ void VertexDecoderJitCache::Jit_WeightsU16Skin() {
+ void VertexDecoderJitCache::Jit_WeightsFloatSkin() {
+ 	switch (dec_->nweights) {
+ 	case 1:
+-		fp.LDR(32, INDEX_UNSIGNED, neonWeightRegsQ[0], srcReg, 0);
++		LoadWeights(fp, *dec_, 32, neonWeightRegsQ[0]);
+ 		break;
+ 	case 2:
+-		fp.LDR(64, INDEX_UNSIGNED, neonWeightRegsQ[0], srcReg, 0);
++		LoadWeights(fp, *dec_, 64, neonWeightRegsQ[0]);
+ 		break;
+ 	case 3:
+ 	case 4:
+-		fp.LDR(128, INDEX_UNSIGNED, neonWeightRegsQ[0], srcReg, 0);
++		LoadWeights(fp, *dec_, 128, neonWeightRegsQ[0]);
+ 		break;
+ 
+ 	case 5:
+-		fp.LDR(128, INDEX_UNSIGNED, neonWeightRegsQ[0], srcReg, 0);
++		LoadWeights(fp, *dec_, 128, neonWeightRegsQ[0]);
+ 		fp.LDR(32, INDEX_UNSIGNED, neonWeightRegsQ[1], srcReg, 16);
+ 		break;
+ 	case 6:
+-		fp.LDR(128, INDEX_UNSIGNED, neonWeightRegsQ[0], srcReg, 0);
++		LoadWeights(fp, *dec_, 128, neonWeightRegsQ[0]);
+ 		fp.LDR(64, INDEX_UNSIGNED, neonWeightRegsQ[1], srcReg, 16);
+ 		break;
+ 	case 7:
+@@ -570,7 +625,7 @@ void VertexDecoderJitCache::Jit_TcU8Prescale() {
+ 	fp.UCVTF(32, neonScratchReg2D, neonScratchReg2D, 7);
+ 	fp.MOV(neonScratchRegD, neonUVOffsetReg);
+ 	fp.FMLA(32, neonScratchRegD, neonScratchReg2D, neonUVScaleReg);
+-	fp.STUR(64, neonScratchRegD, dstReg, dec_->decFmt.uvoff);
++	StoreUV(fp, *dec_);
+ }
+ 
+ void VertexDecoderJitCache::Jit_TcU8ToFloat() {
+@@ -587,7 +642,7 @@ void VertexDecoderJitCache::Jit_TcU16Prescale() {
+ 	fp.UCVTF(32, neonScratchReg2D, neonScratchReg2D, 15);
+ 	fp.MOV(neonScratchRegD, neonUVOffsetReg);
+ 	fp.FMLA(32, neonScratchRegD, neonScratchReg2D, neonUVScaleReg);
+-	fp.STUR(64, neonScratchRegD, dstReg, dec_->decFmt.uvoff);
++	StoreUV(fp, *dec_);
+ }
+ 
+ void VertexDecoderJitCache::Jit_TcU16ToFloat() {
+@@ -601,7 +656,7 @@ void VertexDecoderJitCache::Jit_TcFloatPrescale() {
+ 	fp.LDUR(64, neonScratchReg2D, srcReg, dec_->tcoff);
+ 	fp.MOV(neonScratchRegD, neonUVOffsetReg);
+ 	fp.FMLA(32, neonScratchRegD, neonScratchReg2D, neonUVScaleReg);
+-	fp.STUR(64, neonScratchRegD, dstReg, dec_->decFmt.uvoff);
++	StoreUV(fp, *dec_);
+ }
+ 
+ void VertexDecoderJitCache::Jit_PosS8() {
+@@ -734,19 +789,19 @@ void VertexDecoderJitCache::Jit_PosS16Skin() {
+ }
+ 
+ void VertexDecoderJitCache::Jit_PosFloatSkin() {
+-	fp.LDUR(128, srcQ, srcReg, dec_->posoff);
++	LoadXYZ(fp, *dec_, 128, srcQ, dec_->posoff);
+ 	Jit_WriteMatrixMul(dec_->decFmt.posoff, true);
+ }
+ 
+ void VertexDecoderJitCache::Jit_AnyS8ToFloat(int srcoff) {
+-	fp.LDUR(32, src[0], srcReg, srcoff);
++	LoadXYZ(fp, *dec_, 32, src[0], srcoff);
+ 	fp.SXTL(8, srcD, src[0]);
+ 	fp.SXTL(16, srcQ, srcD);
+ 	fp.SCVTF(32, srcQ, srcQ, 7);
+ }
+ 
+ void VertexDecoderJitCache::Jit_AnyS16ToFloat(int srcoff) {
+-	fp.LDUR(64, src[0], srcReg, srcoff);
++	LoadXYZ(fp, *dec_, 64, src[0], srcoff);
+ 	fp.SXTL(16, srcQ, srcD);
+ 	fp.SCVTF(32, srcQ, srcQ, 15);
+ }
+@@ -759,7 +814,10 @@ void VertexDecoderJitCache::Jit_WriteMatrixMul(int outOff, bool pos) {
+ 	if (pos) {
+ 		fp.FADD(32, accNEON, accNEON, Q7);
+ 	}
+-	fp.STUR(128, accNEON, dstReg, outOff);
++	if (pos && VertexWriteback(*dec_))
++		fp.STR(128, INDEX_PRE, accNEON, dstReg, outOff);
++	else
++		fp.STUR(128, accNEON, dstReg, outOff);
+ }
+ 
+ // Morph. Each step sums its attribute over the morph frames exactly the way its step function
+diff --git a/GPU/GLES/DrawEngineGLES.cpp b/GPU/GLES/DrawEngineGLES.cpp
+--- a/GPU/GLES/DrawEngineGLES.cpp
++++ b/GPU/GLES/DrawEngineGLES.cpp
+@@ -80,7 +80,7 @@ void DrawEngineGLES::InitDeviceObjects() {
+ 	_assert_msg_(render_ != nullptr, "Render manager must be set");
+ 
+ 	for (int i = 0; i < GLRenderManager::MAX_INFLIGHT_FRAMES; i++) {
+-		frameData_[i].pushVertex = render_->CreatePushBuffer(i, GL_ARRAY_BUFFER, 2 * 1024 * 1024, 256, "game_vertex");
++		frameData_[i].pushVertex = render_->CreatePushBuffer(i, GL_ARRAY_BUFFER, 2 * 1024 * 1024, 256, "game_vertex", true);
+ 		frameData_[i].pushIndex = render_->CreatePushBuffer(i, GL_ELEMENT_ARRAY_BUFFER, 256 * 1024, 64, "game_index");
+ 	}
+ 
+@@ -302,7 +302,35 @@ void DrawEngineGLES::Flush() {
+ 		int vertexCount;
+ 		int maxIndex;
+ 		bool useElements;
+-		if (cpuClip.active || (lastVType_ & GE_VTYPE_WEIGHT_MASK)) {
++		// Clipping can change the vertex count. A bone update may also
++		// have left a prefix in decoded_ that must not be skinned again.
++		const bool weighted = (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
++		int direct = 0;
++		if (!cpuClip.active && weighted && decodeVertsCounter_ < numDrawVerts_) {
++			direct = numDecodedVerts_;
++			for (int i = decodeVertsCounter_; i < numDrawVerts_; ++i) {
++				const auto &dv = drawVerts_[i];
++				const int count = dv.indexUpperBound + 1 - dv.indexLowerBound;
++				if (dv.predecoded || count <= 0 || direct + count > VERTEX_BUFFER_MAX) {
++					direct = 0;
++					break;
++				}
++				direct += count;
++			}
++		}
++		if (direct) {
++			const uint32_t stride = dec_->GetDecVtxFmt().stride;
++			const uint32_t bytes = direct * stride;
++			// A vector store can cover the fourth lane of the last XYZ.
++			// Reserve it even on a new buffer, then release the padding.
++			auto *push = frameData.pushVertex;
++			u8 *dest = push->Allocate(bytes + 16, 4, &vertexBuffer, &vertexBufferOffset);
++			if (numDecodedVerts_)
++				memcpy(dest, decoded_, numDecodedVerts_ * stride);
++			DecodeVerts(dec_, dest);
++			cpuClip.numVerts = numDecodedVerts_;
++			push->Rewind(vertexBuffer, vertexBufferOffset + bytes);
++		} else if (cpuClip.active || weighted) {
+ 			// If software skinning, or clipping on the CPU, we're predecoding into "decoded". So make sure we're done,
+ 			// then push that content.
+ 			if (cpuClip.active) {
+@@ -434,16 +462,35 @@ void DrawEngineGLES::Flush() {
+ 		u16 *inds = decIndex_;
+ 		SoftwareTransformResult result{};
+ 		SoftwareTransformParams params{};
++		params.projectToOutput = prim == GE_PRIM_TRIANGLES &&
++			!(dec_->VertexType() & GE_VTYPE_THROUGH_MASK) && !gstate.isModeClear();
+ 		params.everUsedEqualDepth = everUsedEqualDepth_;
+ 		params.decoded = decoded_;
+ 		params.transformed = transformed_;
+ 		params.transformedExpanded = transformedExpanded_;
++		// Through rectangles emit four vertices per pair. Clear detection
++		// and projection can change the action or count, so leave those
++		// paths alone. Match the capacity checks in ExpandRectangles.
++		const bool directRects = prim == GE_PRIM_RECTANGLES && (dec_->VertexType() & GE_VTYPE_THROUGH_MASK) &&
++			!gstate.isModeClear() && vertexCount >= 2 && !(vertexCount & 1) &&
++			vertexCount <= VERTEX_BUFFER_MAX / 2 && vertexCount * 4 <= RemainingIndices(inds);
++		if (directRects) {
++			const u32 size = vertexCount * 2 * sizeof(TransformedVertex);
++			params.transformedExpanded = (TransformedVertex *)frameData.pushVertex->Allocate(size, 4, &vertexBuffer, &vertexBufferOffset);
++		}
+ 		params.allowClear = true;  // Clear in OpenGL respects scissor rects, so we'll use it.
+ 		params.allowSeparateAlphaClear = true;
+ 		params.clipInfoFlags = clipInfoFlags_;
+ 		params.trianglesReversed = BatchTrianglesReversed();
+ 
+ 		const SoftwareTransformAction action = RunSoftwareTransform(params, prim, dec_->VertexType(), dec_->GetDecVtxFmt(), numDecodedVerts_, VERTEX_BUFFER_MAX, vertexCount, inds, RemainingIndices(inds), &result);
++		if (action == SW_DRAW_INDEXED && params.projectToOutput && result.drawVertexCount > 0) {
++			// Clip first. It can add vertices and discard indices. Project
++			// before changing any draw state.
++			const uint32_t size = result.drawVertexCount * sizeof(TransformedVertex);
++			auto *output = (TransformedVertex *)frameData.pushVertex->Allocate(size, 4, &vertexBuffer, &vertexBufferOffset);
++			ProjectToOutput(result.drawBuffer, output, result.drawVertexCount);
++		}
+ 		if (textureNeedsApply) {
+ 			textureCache_->ApplySampler(textureResult, clipInfoFlags_ & ClipInfoFlags::FlatZ, result.pixelMapped);
+ 			if (gstate_c.dstSquared) {
+@@ -461,8 +508,12 @@ void DrawEngineGLES::Flush() {
+ 			goto bail;
+ 		}
+ 
++		if (directRects && action == SW_DRAW_INDEXED) {
++			_dbg_assert_(result.drawBuffer == params.transformedExpanded && result.drawVertexCount == vertexCount * 2);
++		}
+ 		if (action == SW_DRAW_INDEXED) {
+-			vertexBufferOffset = (uint32_t)frameData.pushVertex->Push(result.drawBuffer, result.drawVertexCount * sizeof(TransformedVertex), 4, &vertexBuffer);
++			if (!vertexBuffer)
++				vertexBufferOffset = (uint32_t)frameData.pushVertex->Push(result.drawBuffer, result.drawVertexCount * sizeof(TransformedVertex), 4, &vertexBuffer);
+ 			indexBufferOffset = (uint32_t)frameData.pushIndex->Push(inds, sizeof(uint16_t) * result.drawIndexCount, 2, &indexBuffer);
+ 			render_->DrawIndexed(
+ 				softwareInputLayout_, vertexBuffer, vertexBufferOffset, indexBuffer, indexBufferOffset,
+diff --git a/GPU/GLES/ShaderManagerGLES.cpp b/GPU/GLES/ShaderManagerGLES.cpp
+--- a/GPU/GLES/ShaderManagerGLES.cpp
++++ b/GPU/GLES/ShaderManagerGLES.cpp
+@@ -49,8 +49,25 @@
+ #include "GPU/GLES/ShaderManagerGLES.h"
+ #include "GPU/GLES/DrawEngineGLES.h"
+ 
++#if defined(__aarch64__)
++// Include the inlining API after the shared templates. Keep HashKey
++// identical in every translation unit and specialize only these lookups.
++#define XXH_INLINE_ALL
++#include "ext/xxhash.h"
++#endif
++
+ using namespace Lin;
+ 
++template <typename ID>
++static inline bool GetShaderByID(const DenseHashMap<ID, Shader *> &cache, const ID &id, Shader **shader) {
++#if defined(__aarch64__)
++	static_assert(sizeof(ID) == 8);
++	return cache.GetHashed(id, shader, (uint32_t)XXH3_64bits(&id, sizeof(id)));
++#else
++	return cache.Get(id, shader);
++#endif
++}
++
+ Shader::Shader(GLRenderManager *render, const char *code, const std::string &desc, const ShaderDescGLES &params)
+ 	  : render_(render), useHWTransform_(params.useHWTransform), attrMask_(params.attrMask), uniformMask_(params.uniformMask) {
+ 	PROFILE_THIS_SCOPE("shadercomp");
+@@ -579,7 +596,7 @@ Shader *ShaderManagerGLES::ApplyVertexShader(bool useHWTransform, u32 vertexType
+ 	lastVSID_ = *VSID;
+ 
+ 	Shader *vs;
+-	if (vsCache_.Get(*VSID, &vs)) {
++	if (GetShaderByID(vsCache_, *VSID, &vs)) {
+ 		return vs;
+ 	}
+ 
+@@ -633,7 +650,7 @@ LinkedShader *ShaderManagerGLES::ApplyFragmentShader(VShaderID VSID, Shader *vs,
+ 	lastFSID_ = FSID;
+ 
+ 	Shader *fs;
+-	if (!fsCache_.Get(FSID, &fs)) {
++	if (!GetShaderByID(fsCache_, FSID, &fs)) {
+ 		// Fragment shader not in cache. Let's compile it.
+ 		// Can't really tell if we succeeded since the compile is on the GPU thread later.
+ 		// Could fail to generate, in which case we're kinda screwed.
+diff --git a/GPU/GPUCommon.cpp b/GPU/GPUCommon.cpp
+--- a/GPU/GPUCommon.cpp
++++ b/GPU/GPUCommon.cpp
+@@ -39,6 +39,10 @@
+ #include "GPU/Debugger/Record.h"
+ #include "GPU/Debugger/Stepping.h"
+ 
++#if PPSSPP_ARCH(ARM64_NEON) && defined(__GNUC__)
++#include <arm_neon.h>
++#endif
++
+ bool __KernelIsDispatchEnabled();
+ 
+ void GPUCommon::Flush() {
+@@ -2412,6 +2416,47 @@ static void BlockTransferOverlappingRow(u32 srcAddr, u32 dstAddr, u32 bytes) {
+ 		writeOut(slot);
+ }
+ 
++// The caller has checked both extents, excluded overlap and given the
++// framebuffer backend first refusal. Exclude mirrors too. Disjoint GE
++// addresses need not identify disjoint host pages.
++static bool TryLinearTransfer(u8 *dest, const u8 *source, u32 dst, u32 src, u32 bytes) {
++#if PPSSPP_ARCH(ARM64_NEON) && defined(__GNUC__)
++	if (bytes < 4096 || (bytes & 255) || ((dst | src) & 15))
++		return false;
++	auto linear = [bytes](u32 addr) {
++		if (addr >= 0x08000000 && addr < 0x0C000000)
++			return bytes <= 0x0C000000 - addr;
++		return addr >= 0x04000000 && addr < 0x04200000 && bytes <= 0x04200000 - addr;
++	};
++	if (!linear(dst) || !linear(src))
++		return false;
++
++	// Request one source line at a time, 512 bytes ahead. Split the
++	// last eight lines so all hints stay inside the validated range.
++	for (u32 i = 0; i < 512; i += 64)
++		__builtin_prefetch(source + i, 0, 3);
++	for (u32 i = 0; i < bytes - 512; i += 256) {
++		__builtin_prefetch(source + i + 512, 0, 3);
++		__builtin_prefetch(source + i + 576, 0, 3);
++		__builtin_prefetch(source + i + 640, 0, 3);
++		__builtin_prefetch(source + i + 704, 0, 3);
++		const auto a = vld1q_u8_x4(source + i);
++		const auto b = vld1q_u8_x4(source + i + 64);
++		vst1q_u8_x4(dest + i, a);
++		vst1q_u8_x4(dest + i + 64, b);
++		const auto c = vld1q_u8_x4(source + i + 128);
++		const auto d = vld1q_u8_x4(source + i + 192);
++		vst1q_u8_x4(dest + i + 128, c);
++		vst1q_u8_x4(dest + i + 192, d);
++	}
++	for (u32 i = bytes - 512; i < bytes; i += 64)
++		vst1q_u8_x4(dest + i, vld1q_u8_x4(source + i));
++	return true;
++#else
++	return false;
++#endif
++}
++
+ void GPUCommon::DoBlockTransfer(u32 skipDrawReason) {
+ 	u32 srcBasePtr = gstate.getTransferSrcAddress();
+ 	u32 srcStride = gstate.getTransferSrcStride();
+@@ -2471,7 +2516,8 @@ void GPUCommon::DoBlockTransfer(u32 skipDrawReason) {
+ 
+ 			const u8 *srcp = Memory::GetPointerOrException(srcLineStartAddr);
+ 			u8 *dstp = Memory::GetPointerWriteOrException(dstLineStartAddr);
+-			memcpy(dstp, srcp, bytesToCopy);
++			if (!TryLinearTransfer(dstp, srcp, dst, src, bytesToCopy))
++				memcpy(dstp, srcp, bytesToCopy);
+ 
+ 			if (MemBlockInfoDetailed(bytesToCopy)) {
+ 				NotifyMemInfoCopy(dst, src, bytesToCopy, "GPUBlockTransfer/");
+diff --git a/GPU/GPUCommonHW.cpp b/GPU/GPUCommonHW.cpp
+--- a/GPU/GPUCommonHW.cpp
++++ b/GPU/GPUCommonHW.cpp
+@@ -839,7 +839,8 @@ void GPUCommonHW::FastRunLoop(DisplayList &list) {
+ 			}
+ 		} else {
+ 			uint64_t flags = info.flags;
+-			if (flags & FLAG_FLUSHBEFOREONCHANGE) {
++			// Match GPUCommon::Flush, including engines that always flush.
++			if ((flags & FLAG_FLUSHBEFOREONCHANGE) && drawEngineCommon_->HasQueuedDraws()) {
+ 				drawEngineCommon_->Flush();
+ 			}
+ 			gstate.cmdmem[cmd] = op;
+@@ -1312,9 +1313,46 @@ void GPUCommonHW::Execute_Prim(u32 op, u32 diff) {
+ 	}
+ 
+ bail:
+-	drawEngineCommon_->FlushSkin();
+-	gstate.cmdmem[GE_CMD_VERTEXTYPE] = vertexType;
++	// Decode with the current bones before any command that can change
++	// them. On GLES a stall ends in FinishDeferred() -> Flush(). A
++	// changed state command also flushes before it writes the new value.
++	// In either case let that flush choose the final vertex destination.
+ 	const int cmdCount = src - start;
++	const auto flushNext = [&]() {
++		if (!(vertexType & GE_VTYPE_WEIGHT_MASK) || !useFastRunLoop_ || PSP_CoreParameter().gpuCore != GPUCORE_GLES)
++			return false;
++		const u32 nextPC = currentList->pc + (cmdCount + 1) * 4;
++		if (currentList->stall && nextPC == currentList->stall)
++			return true;
++		if (src >= stall)
++			return false;
++		const u32 next = *src;
++		const u32 cmd = next >> 24;
++		if (cmdInfo_[cmd].flags & FLAG_FLUSHBEFOREONCHANGE)
++			return next != gstate.cmdmem[cmd];
++
++		// Match Execute_WorldMtxNum's fast path. Only a changed
++		// component forces a flush. Never inspect data past a stall.
++		if (cmd != GE_CMD_WORLDMATRIXNUMBER || debugRecording_)
++			return false;
++		const int first = next & 15;
++		const int n = 12 - first;
++		if (n <= 0 || stall - src <= n || !Memory::IsValidRange(nextPC + 4, n * 4))
++			return false;
++		for (int i = 0; i < n; ++i) {
++			const u32 word = src[i + 1];
++			if (word >> 24 != GE_CMD_WORLDMATRIXDATA)
++				break;
++			u32 old;
++			memcpy(&old, gstate.worldMatrix + first + i, sizeof(old));
++			if (word << 8 != old)
++				return true;
++		}
++		return false;
++	};
++	if (!flushNext())
++		drawEngineCommon_->FlushSkin();
++	gstate.cmdmem[GE_CMD_VERTEXTYPE] = vertexType;
+ 	// Skip over the commands we just read out manually.
+ 	if (cmdCount > 0) {
+ 		currentList->pc += cmdCount * 4;
+diff --git a/ext/xxhash.c b/ext/xxhash.c
+--- a/ext/xxhash.c
++++ b/ext/xxhash.c
+@@ -39,4 +39,10 @@
+ #define XXH_STATIC_LINKING_ONLY /* access advanced declarations */
+ #define XXH_IMPLEMENTATION      /* access definitions */
+ 
++/* With GCC 14, using eight lanes alone leaves a loop that reloads
++ * the accumulators from the stack for every pair of vectors. */
++#if defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__) && !defined(XXH3_NEON_LANES)
++#define XXH3_NEON_LANES 8
++#define BIRD_UNROLL_NEON
++#endif
+ #include "xxhash.h"
+diff --git a/ext/xxhash.h b/ext/xxhash.h
+--- a/ext/xxhash.h
++++ b/ext/xxhash.h
+@@ -5431,6 +5431,9 @@ XXH3_accumulate_512_neon( void* XXH_RESTRICT acc,
+         }
+         i = 0;
+         /* 4 NEON lanes at a time. */
++#ifdef BIRD_UNROLL_NEON
++#  pragma GCC unroll 2
++#endif
+         for (; i+1 < XXH3_NEON_LANES / 2; i+=2) {
+             /* data_vec = xinput[i]; */
+             uint64x2_t data_vec_1 = XXH_vld1q_u64(xinput  + (i * 16));
+@@ -5540,6 +5543,9 @@ XXH3_scrambleAcc_neon(void* XXH_RESTRICT acc, const void* XXH_RESTRICT secret)
+         for (i = XXH3_NEON_LANES; i < XXH_ACC_NB; i++) {
+             XXH3_scalarScrambleRound(acc, secret, i);
+         }
++#ifdef BIRD_UNROLL_NEON
++#  pragma GCC unroll 4
++#endif
+         for (i=0; i < XXH3_NEON_LANES / 2; i++) {
+             /* xacc[i] ^= (xacc[i] >> 47); */
+             uint64x2_t acc_vec  = xacc[i];

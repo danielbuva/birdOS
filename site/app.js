@@ -119,7 +119,7 @@
     document.addEventListener("selectstart", e => { if (held) e.preventDefault(); });
   }
   function wireConsole() {
-    const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "a", " ": "a", Backspace: "b", Escape: "b", x: "x", y: "y", l: "l1", r: "r1" };
+    const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "a", " ": "a", Backspace: "b", Escape: "b", x: "x", y: "y", l: "l1", r: "r1", L: "l2", R: "r2", m: "menu", s: "start", e: "select" };
     const box = $("screen");
     ["keydown", "keyup"].forEach(ev => box.addEventListener(ev, e => {
       const key = KEYS[e.key], down = ev === "keydown";
@@ -268,9 +268,9 @@
 
   // ---------- What it plays ----------
   const LINES = { "ultra-minimal": "Classic consoles, music and video", standard: "Adds PSP, DS, arcade, ports and books", full: "Adds point-and-click adventure games", custom: "Choose every option" };
-  const DESC = { books: "Read EPUB, PDF and comics", arcade: "Neo Geo, CPS, MAME and more", psp: "Uses the PPSSPP emulator", nds: "Requires a copy of DraStic", "nds-dsperate": "Open-source DS emulator", portmaster: "PC games adapted for handhelds. Needs Wi-Fi", "port-compat": "Needed by some ports, such as Shovel Knight, Super Meat Boy and Iconoclasts", scummvm: "Point-and-click adventure games",
+  const DESC = { books: "Read EPUB, PDF and comics", arcade: "Neo Geo, CPS, MAME and more", psp: "Uses the PPSSPP emulator", nds: "For your own copy of DraStic, which isn\u2019t included", "nds-dsperate": "Open-source DS emulator", portmaster: "PC games adapted for handhelds. Needs Wi-Fi", "port-compat": "Needed by some ports, such as Shovel Knight, Super Meat Boy and Iconoclasts", scummvm: "Point-and-click adventure games",
     "scummvm-cjk": "Fonts for ScummVM games in these languages", "scummvm-ultima": "Data for five of the Ultima games" };
-  const NAMES = { books: "Books", nds: "DS with DraStic", "nds-dsperate": "DS with DSperate", portmaster: "Ports", "scummvm-cjk": "Japanese, Chinese, Korean", "scummvm-ultima": "Ultima" };
+  const NAMES = { books: "Books", nds: "DS with your own DraStic", "nds-dsperate": "DS with DSperate", portmaster: "Ports", "scummvm-cjk": "Japanese, Chinese, Korean", "scummvm-ultima": "Ultima" };
   let counted = 0, countTimer = 0, moreOpen = false;
   // The best known ones stay in sight, under their short names.
   const FRONT = { "core-gambatte": "Game Boy", "core-mgba": "Game Boy Advance", "core-nestopia": "NES", "core-snes9x": "SNES",
@@ -480,10 +480,165 @@
     if (!B.image) return imageProblem || "The files for your card aren\u2019t available right now.";
     return room() < 0 ? "This setup is too big for the SD card size chosen below." : "";
   }
+  // A development build for a few testers (configurator/README.md). Its files in testers/
+  // are encrypted, and the key is in the link they were sent. Without it they are noise,
+  // and offer.download stays null for everyone else.
+  const TESTERS = "birdos-testers", KEY = /(^#|&)testers=([A-Za-z0-9_-]{43})(?=&|$)/;
+  let testKey = "", crypt = null, testFailed = false;
+  function takeKey() {
+    const m = KEY.exec(location.hash);
+    if (m) {
+      birdBuild.stored(TESTERS, m[2]);
+      // Out of the address bar, so that it isn't passed on with a link or a picture of the screen.
+      const rest = location.hash.replace(KEY, m[1] === "#" ? "#" : "").replace(/^#&/, "#");
+      history.replaceState(history.state, "", location.pathname + location.search + (rest === "#" ? "" : rest));
+    }
+    testKey = m ? m[2] : birdBuild.stored(TESTERS) || "";
+  }
+  const length = chunks => chunks.reduce((n, c) => n + c.byteLength, 0);
+  // The bytes of an answer. got() hears how many have arrived while they do, out of how many where the server
+  // says, and can end it by throwing. What arrived stays in kept, so that a new try can ask for the rest.
+  function received(r, got, kept) {
+    if (!got || !r.body) return r.arrayBuffer();
+    const reader = r.body.getReader(), chunks = kept || [];
+    const total = Number((r.headers.get("content-range") || "").split("/")[1] || r.headers.get("content-length")) || 0;
+    let n = length(chunks);
+    const next = step => {
+      if (step.done) return new Blob(chunks).arrayBuffer();
+      chunks.push(step.value);
+      n += step.value.byteLength;
+      try { got(n, total); } catch (e) { reader.cancel(); throw e; }
+      return reader.read().then(next);
+    };
+    return reader.read().then(next);
+  }
+  // One file of testers/: 12 bytes of nonce, then AES-256-GCM, tied to the file's name.
+  function unlock(name, got, kept) {
+    crypt = crypt || Promise.resolve().then(() => crypto.subtle.importKey("raw",
+      Uint8Array.from(atob(testKey.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)), "AES-GCM", false, ["decrypt"]));
+    // Joined from two tries, a file that doesn't open is fetched whole before it counts as damaged.
+    const at = kept ? length(kept) : 0;
+    const gone = e => { if (kept) kept.length = 0; e.final = !at; throw e; };
+    // The browser asks for a range uncompressed, so it counts the same bytes as were kept.
+    return fetch("testers/" + name, at ? { headers: { Range: "bytes=" + at + "-" } } : {}).then(r => {
+      const rest = r.status === 206 && (r.headers.get("content-range") || "").startsWith("bytes " + at + "-");
+      if (at && !rest) kept.length = 0;
+      if (r.ok && (r.status !== 206 || rest)) return received(r, got, kept);
+      const e = new Error("A file couldn\u2019t be downloaded (" + r.status + ").");
+      e.final = !at && r.status < 500 && r.status !== 429;
+      throw e;
+    }).then(buf => crypt.then(key => crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12), additionalData: new TextEncoder().encode(name) }, key, buf.slice(12))).catch(gone));
+  }
+  function testBuild() {
+    takeKey();
+    if (!testKey) return Promise.resolve(null);
+    return unlock("build").then(buf => JSON.parse(new TextDecoder().decode(buf)))
+      .then(build => updates().then(u => { channel = "bird-testers 1 " + UPDATES + " " + u.word; return build; }))
+      .catch(e => { testFailed = !!e.final; return null; });
+  }
+  // Later builds (publish-update.py). A tester's card holds a second key, made from the link's: it opens
+  // updates and nothing else. The handheld reads the channel from its room on the card (wireless.py).
+  const UPDATES = "https://github.com/danielbuva/birdOS/releases/download/update-files";
+  let channel = "", derived = null;
+  const bytesOf = text => new TextEncoder().encode(text);
+  function updates() {
+    const hmac = (raw, text) => crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
+      .then(k => crypto.subtle.sign("HMAC", k, bytesOf(text)));
+    derived = derived || hmac(Uint8Array.from(atob(testKey.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)), "birdOS testers updates")
+      .then(raw => crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]).then(key => ({
+        key: key,
+        word: btoa(String.fromCharCode.apply(null, new Uint8Array(raw))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
+        source: sha => hmac(raw, sha).then(mac => "source-" + Array.from(new Uint8Array(mac), b => b.toString(16).padStart(2, "0")).join("").slice(0, 32))
+      })));
+    return derived;
+  }
+  const openPiece = (key, name, buf) => crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12), additionalData: bytesOf(name) }, key, buf.slice(12));
+  const openSmall = name => fetch("testers/" + name, { cache: "no-store" }).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(buf => updates().then(u => openPiece(u.key, name, buf))).then(buf => new TextDecoder().decode(buf));
+  // A downloaded file, piece by piece: each one knows its number and how many there are.
+  async function openBig(file, what, size, piece) {
+    const count = Math.ceil(size / piece), out = [], u = await updates();
+    if (file.size !== size + 28 * count) throw new Error("size");
+    for (let n = 0; n < count; n++) {
+      const buf = await file.slice(n * (piece + 28), (n + 1) * (piece + 28)).arrayBuffer();
+      out.push(new Blob([await openPiece(u.key, what + " " + n + " " + count, buf)]));
+    }
+    return new Blob(out);
+  }
+  // Takes the file that was downloaded and offers the real one to save.
+  function opener(what, size, piece, name) {
+    const out = h("p", { class: "acts", role: "status" });
+    const input = h("input", { type: "file", "aria-label": "The downloaded file", onchange: () => {
+      const file = input.files[0];
+      if (!file) return;
+      out.textContent = "Opening it\u2026";
+      openBig(file, what, size, piece).then(
+        blob => out.replaceChildren(h("a", { class: "btn", href: URL.createObjectURL(blob), download: name }, "Save " + name)),
+        () => { out.textContent = "That file is damaged, incomplete or another one. Download it again."; });
+    } });
+    return [h("p", null, "Then choose the downloaded file here:"), input, out];
+  }
+  function drawUpdates() {
+    const box = $("updates");
+    box.replaceChildren(h("p", null, "Looking\u2026"));
+    openSmall("builds").then(JSON.parse).then(builds => {
+      const b = builds[0], link = h("a", { class: "btn", href: UPDATES + "/update-" + b.build }, "Download the update");
+      const files = h("div");
+      box.replaceChildren(
+        h("p", null, "Your handheld can get updates itself: Settings > System > Software update. To copy one by hand instead, follow these steps."),
+        h("p", { class: "acts" }, link),
+        ...opener("update " + b.build, b.bytes, b.piece, "birdOS-" + b.release + ".birdupdate"),
+        h("p", null, "Copy the saved file to the top of the BIRD-DATA drive. Put the card back and open Software update."),
+        h("h2", null, "What changed"),
+        h("ul", null, builds.map(x => h("li", null, x.release + ": " + x.line))),
+        h("details", { ontoggle: e => { if (e.target.open && !files.firstChild) drawSources(files, b); } }, h("summary", null, "Source code of this build"), files));
+    }).catch(() => box.replaceChildren(h("p", null, "There\u2019s no newer build yet.")));
+  }
+  function drawSources(box, b) {
+    box.textContent = "Looking\u2026";
+    Promise.all([openSmall("manifest-" + b.build), updates()]).then(([text, u]) => {
+      const rows = text.trim().split("\n").slice(1).map(line => line.split("\t")).filter(r => r[1]);
+      return Promise.all(rows.map(r => u.source(r[1]))).then(names => box.replaceChildren(
+        h("p", { class: "fine" }, "A file that hasn\u2019t changed since your first card isn\u2019t repeated here."),
+        h("ul", null, rows.map((r, i) => h("li", null, h("a", { href: UPDATES + "/" + names[i] }, r[0]), " ",
+          h("details", null, h("summary", null, "Open the download"), ...opener("source " + r[1], Number(r[2]), b.piece, r[0].split("/").pop())))))));
+    }).catch(() => { box.textContent = "The list of sources can\u2019t be downloaded right now."; });
+  }
+  const card = (name, got) => B.testing ? unlock(name, got) : fetch("card/" + name).then(r => {
+    if (r.ok) return received(r, got);
+    const e = new Error("A file couldn\u2019t be downloaded (" + r.status + ").");
+    e.final = r.status < 500 && r.status !== 429;
+    throw e;
+  });
+  const version = () => B.testing || B.offer.version;
+  // The changed bootloader source, which its license gives everyone who gets the card.
+  let sourceName = "", sourceApart = false;  // Apart: not online, whoever sends the link sends the file.
+  function getSource(e) {
+    const from = e.currentTarget, says = from.textContent;
+    from.disabled = true;
+    from.textContent = "Getting it\u2026";
+    const done = text => { from.disabled = false; from.textContent = text; };
+    const mb = n => Math.round(n / 1e6), kept = [];
+    const shown = (n, total) => {
+      from.textContent = "Getting it\u2026 " + (total ? mb(Math.min(n, total)) + " of " + mb(total) : mb(n)) + " MB";
+    };
+    // The same tries as a part of the card, and each one asks only for what is still missing.
+    const get = tries => unlock("source", shown, kept).catch(e => {
+      if (e.final || tries < 1) throw e;
+      return new Promise(ok => setTimeout(ok, 1000 * (3 - tries))).then(() => get(tries - 1));
+    });
+    get(2).then(buf => {
+      const url = URL.createObjectURL(new Blob([buf]));
+      h("a", { href: url, download: sourceName }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      done(says);
+    }).catch(() => done("It didn\u2019t download. Try again"));
+  }
+  const sourceButton = () => h("button", { type: "button", class: "linkish", "data-k": "boot-source", onclick: getSource }, "Download the bootloader source");
   function getImage() {
     imageProblem = "";
     const { offer, catalog } = B, hex = buf => Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, "0")).join("");
-    return fetch("card/card.json").then(r => { if (!r.ok) throw new Error(); return r.arrayBuffer(); }).then(buf => crypto.subtle.digest("SHA-256", buf).then(hash => {
+    return card("card.json").then(buf => crypto.subtle.digest("SHA-256", buf).then(hash => {
       if (hex(hash) !== offer.download.sha256) throw new Error();
       const plan = JSON.parse(new TextDecoder().decode(buf));
       if (plan.name !== offer.download.release || !plan.tiles || !Object.keys(catalog.packs).every(p => plan.packs[p])) throw new Error();
@@ -499,11 +654,12 @@
   // A dropped connection or a busy server gets two more tries.
   function getPart(file, tries) {
     if (job.cancelled) return Promise.reject(new Error("cancelled"));
-    return fetch("card/" + file).then(r => {
-      if (r.ok) return r.arrayBuffer();
-      const e = new Error("A file couldn\u2019t be downloaded (" + r.status + ").");
-      e.final = r.status < 500 && r.status !== 429;
-      throw e;
+    // Parts come one at a time, so this is the one in flight. A new try starts from nothing.
+    job.part = 0;
+    return card(file, n => {
+      if (job.cancelled) throw new Error("cancelled");
+      job.part = n;
+      drawJob();
     }).catch(e => {
       if (e.final || tries < 1 || job.cancelled) throw e;
       return new Promise(ok => setTimeout(ok, 1000 * (3 - tries))).then(() => getPart(file, tries - 1));
@@ -516,14 +672,16 @@
     if (image.apps) texts.list = birdCompose.apps(image, apps);
     Object.entries(B.words()).forEach(([file, word]) => { if (image[file]) texts[file] = word; });
     if (image.look) texts.look = apps.includes(S.look) ? S.look : "";
+    // A tester's card says where later builds are; every other card leaves the room blank.
+    if (image.testers) texts.testers = B.testing ? channel : "";
     const chosen = packs.concat(apps.map(id => "app:" + id), image.languages ? [...S.langs].map(c => "lang:" + c) : []);
-    return birdCompose.compose(image, chosen, texts, file => getPart(file, 2), (done, total) => { job.done = done; job.total = total; drawJob(); });
+    return birdCompose.compose(image, chosen, texts, file => getPart(file, 2), (done, total) => { job.done = done; job.part = 0; job.total = total; drawJob(); });
   }
   const keepOpen = e => { e.preventDefault(); e.returnValue = ""; };
   function makeCard() {
     if (!B.real() || cannot() || job.state === "making") return;
     if (job.url) URL.revokeObjectURL(job.url);
-    Object.assign(job, { state: "making", done: 0, total: B.total().file, of: B.text(), url: "", cancelled: false });
+    Object.assign(job, { state: "making", done: 0, part: 0, total: B.total().file, of: B.text(), url: "", cancelled: false });
     window.addEventListener("beforeunload", keepOpen);
     drawBuild();
     compose().then(blob => {
@@ -538,8 +696,12 @@
   }
   function drawJob() {
     $("progress").hidden = job.state !== "making";
-    $("progress").value = job.total ? job.done / job.total : 0;
-    if (job.state === "making") $("build-fine").textContent = size(job.done) + " of " + size(job.total) + ". Keep this page open.";
+    // What is checked and joined, and what has arrived of the next part.
+    const got = Math.min(job.done + (job.part || 0), job.total);
+    $("progress").value = job.total ? got / job.total : 0;
+    // In whole MB however big the file is: in GB to one place it would stand still for a long time.
+    const text = (got >= 1e6 ? Math.round(got / 1e6) + " MB" : size(got)) + " of " + size(job.total) + ". Keep this page open.";
+    if (job.state === "making" && $("build-fine").textContent !== text) $("build-fine").textContent = text;
   }
 
   const room = () => B.room(Number($("card-size").value));
@@ -566,6 +728,8 @@
       row("Preset", B.kind(), "start"),
       row("Theme", (S.look ? B.pkgs[S.look].name : "Original") + (others.length ? ", and " + words(others) : ""), "look"),
       row("Systems", plural(B.mySystems().length, "system") + ", music and video" + (have.length ? ". Also " + words(have.map(id => NAMES[id] || B.byId[id].name)) : ""), "games"),
+      S.sel.has("nds") && [h("dt", null, "DraStic"), h("dd", null, "Not included. " + (S.sel.has("nds-dsperate") ? "DS games open with DSperate until you add your own copy to the card."
+        : "Add your own copy to the card, or choose DSperate to play DS games.")), h("dd", { class: "edit" }, h("a", { href: "#q-drastic", "aria-label": "How to add DraStic" }, "How"))],
       row("Apps", words(B.myApps().map(id => B.pkgs[id].name)) || "None", "apps"),
       row("Home screen", (S.home ? HOMES[S.home][0] + " first" : B.usual() ? "Default order" : "Custom order") + (n ? ", " + n + " menu items hidden" : "") + ". " + B.tongue(S.start), "prefs"),
       (S.buttons !== B.catalog.menu.controllers[0].id || S.letters !== "plain") && row("Button layout", PADS[S.buttons].name + ", " + STYLES[S.letters].toLowerCase(), "prefs"),
@@ -588,33 +752,50 @@
   function drawReady() {
     const real = B.real(), acts = [], fine = [];
     $("ready-says").textContent = PHONE ? "Open this page on your computer. birdOS Installer will ask for " + (code() ? "your code." : "your link.") : "Download birdOS Installer and enter " + (code() ? "your code." : "your link.");
-    redraw($("ticket"), ticket());
+    if (B.testing) $("ready-says").textContent = PHONE ? "Send this setup to your computer and make the card file there."
+      : "Make the card file and download it. Then write it to a new SD card.";
+    redraw($("ticket"), B.testing ? [] : ticket());
     if (PHONE) acts.push(btn("send", twice("Send to my computer"), e => send(e.currentTarget)));
-    else acts.push(CONVERTER_URL ? h("a", { class: "btn", "data-k": "installer", href: CONVERTER_URL }, "Download the installer")
+    else if (!B.testing) acts.push(CONVERTER_URL ? h("a", { class: "btn", "data-k": "installer", href: CONVERTER_URL }, "Download the installer")
       : btn("installer", "Download the installer", () => { $("build-fine").replaceChildren("Coming soon. We\u2019ll announce it on ", h("a", Object.assign({ href: DISCORD_URL }, ext), "Discord"), "."); }));
     if (real) {
       const no = cannot(), stale = job.state === "done" && job.of !== B.text();
       if (job.state === "making") acts.push(btn("stop", "Cancel", () => { job.cancelled = true; }, true));
       else if (!B.image) { fine.push(no); acts.push(btn("again", "Try again", () => getImage().then(() => { B.refresh(); draw(); }), true)); }
-      else if (job.state === "done" && !stale) acts.push(h("a", { class: "btn quiet", "data-k": "get", href: job.url, download: "birdOS-" + B.offer.version + ".img.gz", onclick: () => window.removeEventListener("beforeunload", keepOpen) }, "Download card file"));
+      else if (job.state === "done" && !stale) acts.push(h("a", { class: "btn" + (B.testing ? "" : " quiet"), "data-k": "get", href: job.url, download: "birdOS-" + version() + ".img.gz", onclick: () => window.removeEventListener("beforeunload", keepOpen) }, "Download card file"));
       else {
         if (job.state === "failed") fine.push(job.why + " Your choices are saved. ");
         if (no) fine.push(no);
         else {
           const out = [...B.S.apps].filter(id => B.pkgs[id] && notYet(id)).map(id => B.pkgs[id].name);
-          acts.push(btn("make", stale ? "Create the card file again" : "Create the card file only", makeCard, true));
+          acts.push(btn("make", stale ? "Create the card file again" : B.testing ? "Create the card file" : "Create the card file only", makeCard, !B.testing));
           fine.push("The card file is " + size(B.total().file) + "." + (out.length ? " Not included in this release yet: " + words(out) + "." : ""));
         }
       }
     }
     redraw($("build-acts"), acts);
+    if (B.testing) fine.push(" ", sourceApart ? "The bootloader\u2019s source is the file " + sourceName + ", sent to you with your link." : sourceButton());
     $("build-fine").replaceChildren(...fine);
+    redraw($("test-how"), B.testing && !PHONE ? testHow() : []);
     drawJob();
   }
+  // Writing the card without the installer, under the button that makes the file (docs/INSTALL.md).
+  const testHow = () => [
+    h("h2", null, "Write it to your SD card"),
+    h("ol", null,
+      h("li", null, "Don\u2019t unzip the card file."),
+      h("li", null, "Open ", h("a", Object.assign({ href: "https://www.raspberrypi.com/software/" }, ext), "Raspberry Pi Imager"), ". For the device, choose No filtering."),
+      h("li", null, "For the operating system, choose Use custom and pick your card file."),
+      h("li", null, "Choose your SD card. Everything on it will be erased."),
+      h("li", null, "If Imager asks to change settings, choose No."),
+      h("li", null, "If your computer offers to repair the card, choose Ignore or Eject.")),
+    h("h2", null, "Known problems"),
+    h("ul", null, h("li", null, "After you hold Power for 10 seconds, the battery percentage can be wrong for a while."))
+  ];
   function drawBuild() { if (step === "ready") drawReady(); else drawReview(); }
   // The phone's own way to send a link, to oneself.
   function send(from) {
-    const link = B.link() + "&to=me";
+    const link = B.link() + "&to=me" + (B.testing ? "&testers=" + testKey : "");
     if (!navigator.share) { copy(from, link); return; }
     navigator.share({ title: buildName(), url: link }).catch(e => { if (e.name !== "AbortError") copy(from, link); });
   }
@@ -725,7 +906,7 @@
   function drawUpdate() {
     // Art Book Next's art may not be passed on, so it has no file.
     const given = id => B.isLook(id) && id !== "artbook" && !B.look(id).off, name = id => B.pkgs[id].name;
-    const mine = (updateThemes || B.myLooks()).filter(given), get = B.offer.download, build = get && get.build;
+    const mine = (updateThemes || B.myLooks()).filter(given), get = B.testing ? null : B.offer.download, build = get && get.build;
     const set = ids => { updateThemes = ids; drawUpdate(); };
     const file = (label, named, asset) => h("li", null, h("span", null, h("b", null, label), h("small", null, named)),
       !get ? h("small", null, "Coming soon") : h("a", { href: REPO + "/releases/" + (build ? "download/" + encodeURIComponent(get.release) + "/" + asset : "tag/" + encodeURIComponent(get.release)) }, "Get"));
@@ -741,6 +922,7 @@
     add.onchange = () => { if (add.value) set(mine.concat(add.value)); };
   }
   const PAGE = {
+    updates: drawUpdates,
     "q-update": drawUpdate,
     themes: drawThemes,
     theme: drawTheme,
@@ -790,20 +972,30 @@
       [4, "games", "Add your games", ["Choose Quit, then Shutdown. Put the card in your computer and copy your games into each system\u2019s folder under ROMS on the BIRD-DATA drive. Don\u2019t change the drive called BIRD.", "Eject the card, put it back and turn your handheld on."], "games"]
     ]
   };
+  // A testers' build is no release, so the installer can't fetch it: docs/INSTALL.md's way.
+  ART.image = () => win('<text x="180" y="92">Writing your card</text><rect x="90" y="110" width="180" height="16" rx="8"/><rect x="90" y="110" width="120" height="16" rx="8" class="lit bar-fill"/>');
+  ways.test = [
+    [2, "download", "Get your card file", ["On your computer, make the card file and download it. Don\u2019t unzip it."], "card"],
+    [2, "reader", "Put a new card in your computer", ["Use a card of at least 8 GB in a card reader. Everything on it will be erased."]],
+    [3, "image", "Write the card", ["Open Raspberry Pi Imager. For the device choose No filtering. For the operating system choose Use custom and pick your card file. Then choose your card, Next and Write.", "If it offers to change settings, say no. If your computer offers to repair the card, choose Ignore or Eject. On a Mac, don\u2019t open or change the drive called BIRD."], "imager"],
+    [4, "back", "Put the card in your handheld", ["Turn the handheld off. Take out its card and keep it safe. Put the new card in slot TF1 and leave the other slot empty."]],
+    [4, "on", "Turn it on", ["The first start takes a little longer. When you see the menu, it\u2019s ready."], "look"],
+    ways.fresh[ways.fresh.length - 1]
+  ];
   const PHASES = [["configure", "Configure"], ["prepare", "Prepare"], ["install", "Install"], ["play", "Play"]];
   const phaseBar = (now, links) => h("ol", { class: "bar four" }, PHASES.map(([k, name], i) => h("li", { class: "p" + (i + 1) + (i + 1 === now ? " now" : i + 1 < now ? " done" : "") }, links[i] ? h("a", { href: links[i] }, name) : name)));
   let way = "", at_ = 0;
   function drawInstall() {
-    const list = ways[way], pick = !list;
+    const list = B.testing ? ways.test : ways[way], pick = !list, name = B.testing ? "fresh" : way;
     $("install-pick").hidden = !pick; $("install-step").hidden = pick;
     const now = pick ? 2 : list[at_][0];
     $("install-bar").replaceChildren(phaseBar(now, ["#make-review", "#install"]));
-    $("install-prev").href = pick ? "#make-ready" : at_ ? "#install-" + way + "-" + at_ : "#install";
+    $("install-prev").href = pick ? "#make-ready" : at_ ? "#install-" + name + "-" + at_ : B.testing ? "#make-ready" : "#install";
     const last = !pick && at_ === list.length - 1;
     $("install-next").hidden = pick;
     if (pick) return;
     const [phase, pic, title, texts, extra] = list[at_];
-    $("install-next").href = last ? "#" : "#install-" + way + "-" + (at_ + 2);
+    $("install-next").href = last ? "#" : "#install-" + name + "-" + (at_ + 2);
     $("install-next").textContent = last ? "Done" : "Continue";
     $("install-n").textContent = "Step " + (at_ + 1) + " of " + list.length;
     $("install-title").textContent = title;
@@ -812,13 +1004,25 @@
     const more = [];
     if (extra === "installer") more.push(h("p", { class: "acts" }, CONVERTER_URL ? h("a", { class: "btn", href: CONVERTER_URL }, "Download the installer") : btn("get", "Download the installer", e => { e.currentTarget.replaceWith(h("span", null, "Coming soon.")); })), ticket());
     if (extra === "code") more.push(ticket());
-    if (extra === "look" && B.S.look && B.pkgs[B.S.look]) more.push(h("p", null, "The first time, you\u2019ll see the original menu. " + B.pkgs[B.S.look].name + " appears after you choose Quit, then Shutdown or Restart. That first restart takes longer, so let it finish."));
+    if (extra === "card") more.push(h("p", { class: "acts" }, h("a", { class: "btn", href: "#make-ready" }, "Go to your setup")));
+    if (extra === "imager") more.push(h("p", { class: "acts" }, h("a", Object.assign({ class: "btn", href: "https://www.raspberrypi.com/software/" }, ext), "Get Raspberry Pi Imager")));
+    // A card with the theme's own first start shows it at once (compose.js).
+    const there = B.image && B.image.first && Object.hasOwn(B.image.first.looks, B.S.look);
+    if (extra === "look" && B.S.look && B.pkgs[B.S.look] && !there) more.push(h("p", null, "The first time, you\u2019ll see the original menu. " + B.pkgs[B.S.look].name + " appears after you choose Quit, then Shutdown or Restart. That first restart takes longer, so let it finish."));
+    if (extra === "games" && B.S.sel.has("nds")) more.push(h("p", null, "DraStic isn\u2019t included. To use your own copy, make a folder named DraStic on BIRD-DATA, next to ROMS, and copy your DraStic files into it."));
     if (extra === "games") more.push(h("p", null, h("a", { href: "#systems" }, "Which folder?"), " ", h("a", { href: "#q-drastic" }, "Nintendo DS"), " ", h("a", { href: "#q-games" }, "Games not showing?")));
     redraw($("install-text"), texts.map((t, i) => h("p", { class: i ? "fine" : "" }, t)), more);
   }
 
   // ---------- Which place ----------
   const STEPS = [["start", "Preset"], ["look", "Theme"], ["games", "Systems"], ["apps", "Apps"], ["prefs", "Settings"], ["review", "Summary"]];
+  // A step with nothing to choose is left out: a card can come without apps or themes.
+  const live = () => STEPS.filter(([id]) => !B.image || (id !== "apps" || B.apps().length) && (id !== "look" || B.looks().length));
+  function passBy() {
+    if (!step || step === "ready" || live().some(s => s[0] === step)) return false;
+    location.replace("#make-" + live().find(s => STEPS.findIndex(t => t[0] === s[0]) > STEPS.findIndex(t => t[0] === step))[0]);
+    return true;
+  }
   // Every name an earlier page had, and where it is now. A question that is gone opens Help.
   const OLD = { home: "", top: "", start: "make-start", plays: "make-games", add: "make-games", parts: "make-games", looks: "make-look", look: "make-look", apps: "make-apps", "home-screen": "make-prefs", language: "make-prefs",
     languages: "make-prefs", "fine-tune": "make-prefs", tiles: "make-prefs", "menu-layout": "make-prefs", build: "make-review", get: "make-review", make: "make-review", summary: "make-review", card: "make-review", share: "make-review", send: "make-ready", source: "make-review",
@@ -827,14 +1031,14 @@
   let step = "", place_ = "home", reading = "", port = 0;
 
   function drawBar() {
-    const i = STEPS.findIndex(s => s[0] === step), ready = step === "ready";
+    const steps = live(), i = steps.findIndex(s => s[0] === step), ready = step === "ready";
     $("progressbar").replaceChildren(...[phaseBar(ready ? 2 : 1, ready ? ["#make-review"] : ["", "#make-ready"]),
-      !ready && h("ol", { class: "steps", "aria-label": "Step " + (i + 1) + " of " + STEPS.length }, STEPS.map(([id, name], n) => h("li", { class: n === i ? "now" : n < i ? "done" : "" }, h("a", { href: "#make-" + id, "aria-current": n === i ? "step" : false }, name))))].filter(Boolean));
-    const prev = ready ? "#make-review" : i ? "#make-" + STEPS[i - 1][0] : "#setup";
+      !ready && h("ol", { class: "steps", "aria-label": "Step " + (i + 1) + " of " + steps.length }, steps.map(([id, name], n) => h("li", { class: n === i ? "now" : n < i ? "done" : "" }, h("a", { href: "#make-" + id, "aria-current": n === i ? "step" : false }, name))))].filter(Boolean));
+    const prev = ready ? "#make-review" : i ? "#make-" + steps[i - 1][0] : "#setup";
     $("prev").href = prev;
     const next = $("next");
     next.textContent = ready ? "Show me how to install" : step === "review" ? "Get birdOS" : "Continue";
-    next.href = ready ? port ? "http://127.0.0.1:" + port + "/" + B.text() : "#install" : step === "review" ? "#make-ready" : "#make-" + STEPS[i + 1][0];
+    next.href = ready ? port ? "http://127.0.0.1:" + port + "/" + B.text() : "#install" : step === "review" ? "#make-ready" : "#make-" + steps[i + 1][0];
     if (ready && port) next.textContent = "Back to the installer";
   }
   function show(view) {
@@ -879,6 +1083,8 @@
       id = /&to=me\b/.test(hash) ? "make-ready" : "make-review";
       keep({ c: B.text() }, "#" + id);
     }
+    // The testers' pages are there only with their link.
+    if (!B.testing && (id === "testers" || id === "updates")) id = "";
     const asked = id;
     if (Object.hasOwn(OLD, id)) id = OLD[id];
     const kind = /^looks-([a-z]+)$/.exec(id), one = /^look-([a-z0-9-]+)$/.exec(id), its = /^license-([a-z0-9-]+)$/.exec(id);
@@ -896,11 +1102,12 @@
       if (step !== "ready") stored("birdos-step", step);
       $("make").dataset.step = step;
       all("[data-step]", $("make")).forEach(s => { if (s !== $("make")) s.hidden = s.dataset.step !== step; });
+      if (passBy()) return;
       show("make"); drawBar(); drawStep(); drawHello();
     } else if (inst) {
       step = "";
       way = inst[1] || "";
-      at_ = way ? Math.max(0, Math.min(ways[way].length - 1, Number(inst[2]) - 1)) : 0;
+      at_ = way ? Math.max(0, Math.min((B.testing ? ways.test : ways[way]).length - 1, Number(inst[2]) - 1)) : 0;
       show("install"); drawInstall();
     } else if (id === "setup") {
       step = "";
@@ -943,13 +1150,22 @@
     $("share-link").addEventListener("focus", () => $("share-link").select());
     $("sys-find").addEventListener("input", drawSystems);
     $("back").addEventListener("click", e => { if (history.state && history.state.inside) { e.preventDefault(); history.back(); } });
-    window.addEventListener("hashchange", () => { go(false); keep({ inside: true }); });
+    window.addEventListener("hashchange", () => { if (KEY.test(location.hash)) { location.reload(); return; } go(false); keep({ inside: true }); });
   }
   function marks() {
     const real = B.real();
-    all("[data-out]").forEach(e => { e.hidden = !real; });
+    all("[data-out]").forEach(e => { e.hidden = !real || !!B.testing; });
+    all("[data-public]").forEach(e => { e.hidden = !!B.testing; });
+    all("[data-testers]").forEach(e => { e.hidden = !B.testing; });
     all("[data-converter]").forEach(a => { a.hidden = !CONVERTER_URL; if (CONVERTER_URL) a.href = CONVERTER_URL; });
     if (real) $("soon").hidden = true;
+    if (B.testing || testFailed) {
+      const leave = h("button", { type: "button", class: "linkish", onclick: () => { birdBuild.stored(TESTERS, null); location.reload(); } }, "Leave test mode");
+      $("soon").replaceChildren(h("p", null, B.testing ? "Development build " + B.testing + " for testers. Expect faults. Please don\u2019t share your link. " : "This test link doesn\u2019t work any more. ", leave,
+        B.testing ? [" \u00B7 ", h("a", { href: "#testers" }, "Testers\u2019 guide"), " \u00B7 ", h("a", { href: "#updates" }, "Updates"), ...(sourceApart ? [] : [" \u00B7 ", sourceButton()])] : []));
+      $("soon").setAttribute("aria-label", "Development build");
+      $("soon").hidden = false;
+    }
   }
   $("soon-close").addEventListener("click", () => { $("soon").hidden = true; stored("birdos-soon", "closed"); keep({ shut: true }); });
   all("[data-discord]").forEach(a => { a.href = DISCORD_URL; });
@@ -957,7 +1173,7 @@
   all("[data-form]").forEach(a => {
     const set = () => {
       const q = new URLSearchParams({ template: a.dataset.form });
-      if (B) { q.set("config", B.link()); if (B.real()) q.set("release", B.offer.version); }
+      if (B) { q.set("config", B.link()); if (B.real()) q.set("release", version()); }
       a.href = REPO + "/issues/new?" + q;
     };
     ["pointerdown", "focus", "click"].forEach(ev => a.addEventListener(ev, set));
@@ -969,9 +1185,15 @@
   // ---------- Start ----------
   let menuData, codes;
   const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); });
-  Promise.all([getJSON("catalog.json"), getJSON("apps.json").catch(() => ({})), getJSON("menu-data.json"), birdMenu.load("backdrop.png"), birdMenu.load("menu.png"), birdLooks.made(), getJSON("codes.json").catch(() => null)]).then(got => {
+  Promise.all([getJSON("catalog.json"), getJSON("apps.json").catch(() => ({})), getJSON("menu-data.json"), birdMenu.load("backdrop.png"), birdMenu.load("menu.png"), birdLooks.made(), getJSON("codes.json").catch(() => null), testBuild()]).then(got => {
     B = birdBuild.make(got[0], got[1]);
     menuData = got[2]; codes = got[6]; art = { backdrop: got[3], shot: got[4] };
+    if (got[7]) {
+      B.offer.download = { release: got[7].release, sha256: got[7].sha256 };
+      B.testing = got[7].label;
+      sourceName = got[7].source;
+      sourceApart = !!got[7].apart;
+    }
     return B.real() ? getImage() : null;
   }).then(() => {
     B.start();
@@ -980,7 +1202,7 @@
     show("home");
     screen = birdScreen.make($("screen"), menu, id => B.look(id), m => { mode = m; drawSays(); },
       name => { said = name ? name + " opens on the handheld, not here." : "That works on the handheld, not here."; drawSays(); $("says-sr").textContent = said; });
-    B.on(() => { draw(); if (step) drawBar(); });
+    B.on(() => { draw(); if (step && !passBy()) drawBar(); });
     marks();
     wire();
     menu.set(B.menuState()); worn = B.S.look; screen.show(worn); repaint();

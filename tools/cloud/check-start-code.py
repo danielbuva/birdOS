@@ -13,8 +13,8 @@ OLD_IMAGE is a kernel without, NEW_IMAGE one with start_code=1 in kernel.sh. Com
   bird-dev and udev do.
 
 RECORDS_IMAGE is NEW_IMAGE's tree built once more with page-records-check.patch, or with
-early-records-check.patch if early_records=1. It also makes
-each page record the old way and reports records that differ. Needs aarch64-linux-gnu-gcc
+early-records-check.patch if early_records=1, and less-early-check.patch over it if
+less_early=1. It also makes each page record the old way and reports records that differ. Needs aarch64-linux-gnu-gcc
 (or CC), dtc and cpio. Takes about two minutes.
 """
 from collections import Counter
@@ -231,12 +231,14 @@ def main():
                 text = boot(qemu, tree, records, archive, work)
                 last = re.findall(r'page records: (\d+) blocks, (\d+) differ', text)
                 copies = re.findall(r'reserved records: (\d+) copies, (\d+) differ', text)
-                failed |= bool(copies) and copies[-1][1] != '0'
+                first = re.findall(r'first records: (\d+) copies, (\d+) differ', text)
+                failed |= bool(copies) and copies[-1][1] != '0' or bool(first) and first[-1][1] != '0'
                 if not last or int(last[-1][0]) < 400 or last[-1][1] != '0':
                     failed = True
                 print(f'  page records, {name}: ' +
                       ('%s blocks of 1,024, %s differ' % last[-1] if last else 'NO ANSWER') +
-                      (', %s copies for reserved memory, %s differ' % copies[-1] if copies else ''))
+                      (', %s copies for reserved memory, %s differ' % copies[-1] if copies else '') +
+                      (', %s of the first records, %s differ' % first[-1] if first else ''))
     print('FAIL' if failed else 'PASS')
     return failed
 

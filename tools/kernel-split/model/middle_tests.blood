@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace ks
+
+// Nothing wrong, each piece damaged, another build's, a card that stops, no second core.
+test "middle, nothing wrong" { middle("middle, nothing wrong", .{ fault: 0u8 }, false) }
+test "middle, piece 0 damaged" { middle("middle, piece 0 damaged", .{ fault: 1u8 }, false) }
+test "middle, piece 1 damaged" { middle("middle, piece 1 damaged", .{ fault: 2u8 }, false) }
+test "middle, of another build" { middle("middle, of another build", .{ fault: 3u8 }, false) }
+test "middle, the card stops" { middle("middle, the card stops", .{ fault: 4u8 }, false) }
+test "middle, no second core" { middle("middle, no second core", .{ fault: 5u8 }, false) }
+// As written on 2026-12-28.
+test "middle, a damaged piece that nobody needs" { middle("middle, a damaged piece that nobody needs", .{ fault: 2u8, before_drivers: false }, true) }
+test "middle, the page of a refused core" { middle("middle, the page of a refused core", .{ fault: 5u8, keeps_page: false }, true) }
+// One rule less each.
+test "middle, the last mark counts" { middle("middle, the last mark counts", .{ next_step: false }, true) }
+test "middle, no sums" { middle("middle, no sums", .{ fault: 1u8, sums: false }, true) }
+test "middle, told before the sum" { middle("middle, told before the sum", .{ fault: 1u8, tells_after: false }, true) }
+test "middle, the head not compared" { middle("middle, the head not compared", .{ fault: 3u8, head: false }, true) }
+test "middle, no limit" { middle("middle, no limit", .{ fault: 4u8, limit: false }, true) }
+test "middle, given back at once" { middle("middle, given back at once", .{ gives_late: false }, true) }

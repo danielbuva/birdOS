@@ -99,7 +99,17 @@ static void append(const char *name, const char *text) {
 
 static int changed(void) { return card->cut_at >= 0 && card->mutations++ == card->cut_at; }
 
+/* How often the picture was another one at two waits in a row. */
+static u32 seen[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT], pictures;
+static int watching;
+static void watch_picture(void) {
+    if (!watching || !memcmp(seen, pixels, sizeof(seen))) return;
+    memcpy(seen, pixels, sizeof(seen));
+    pictures++;
+}
+
 static long wait_for_event(struct pollfd *polls, u64 count, const struct timespec *timeout) {
+    watch_picture();
     u64 end = timeout ? clock_ms + (u64)timeout->sec * 1000 + (u64)timeout->nsec / 1000000 : (u64)-1;
     long ready = 0;
     wakeups++;
@@ -363,17 +373,17 @@ static void at_home(void) { expect(view == VIEW_MENU && !menu_page && selection 
 static void on_recent_tile(void) {
     expect(view == VIEW_MENU && !menu_page && selected_node() == MENU_NODE_RECENT, "not on the Recent tile");
 }
-/* The tips of < and > around the value of the selected row, and nothing on a
- * row that opens something. */
-static int chevrons(u32 row, u32 letters, u32 value_at) {
+/* The tips of < and > around the value of the selected row, which ends where every
+ * value does, and nothing on a row that opens something. */
+static int chevrons(u32 row, u32 value) {
     int y = MENU_CONTENT_Y + (int)row * MENU_ROW_SPACING + 5 + 10;
     u32 back = pixels[(u32)(y - 9) * RG34XX_FB_WIDTH + (u32)MENU_ROW_LEFT + 2U];
-    return (pixels[(u32)y * RG34XX_FB_WIDTH + (u32)MENU_TEXT_X + (value_at - 1U) * 18U + 4U] != back) +
-           (pixels[(u32)y * RG34XX_FB_WIDTH + (u32)MENU_TEXT_X + letters * 18U + 10U] != back);
+    return (pixels[(u32)y * RG34XX_FB_WIDTH + (u32)MENU_VALUE_RIGHT - value * 18U - 17U] != back) +
+           (pixels[(u32)y * RG34XX_FB_WIDTH + (u32)MENU_VALUE_RIGHT + 10U] != back);
 }
 static void value_marked(void) {
-    const char *text = current_selected_text();
-    expect(chevrons(selection, (u32)strlen(text), (u32)strlen(menu_node[selected_node()].label) + 2U) == 2,
+    const char *text = item_name(item_on_row(selection));
+    expect(chevrons(selection, (u32)(strlen(text) - strlen(menu_node[selected_node()].label)) - 2U) == 2,
            "no chevrons around the value");
 }
 static void on_page(void) {
@@ -402,8 +412,8 @@ static void at_recent_row(void) {
 static void at_tester(void) {
     (void)go_to_menu_page(MENU_NODE_MANAGE_CONTROLS, MENU_NODE_MANAGE_CONTROLS_TESTER);
 }
-static void at_wifi(void) {
-    (void)go_to_menu_page(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI);
+static void at_licenses(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_SYSTEM_ABOUT, MENU_NODE_MANAGE_SYSTEM_ABOUT_LICENSES);
 }
 static void at_song(void) {
     view = VIEW_MEDIA_ENTRIES;
@@ -414,10 +424,10 @@ static void at_song(void) {
 static void one_page(void) { expect(recent_shown() == 9U && !view_has_pages(), "not one screen"); }
 static void two_pages(void) { expect(recent_shown() == 18U && view_has_pages(), "not two screens"); }
 static void four_pages(void) { expect(recent_shown() == 36U, "not four screens"); }
-static void label_off(void) { expect(!strcmp(current_selected_text(), "RECENT LIST  OFF"), "wrong label"); }
-static void label_9(void) { expect(!strcmp(current_selected_text(), "RECENT LIST  9"), "wrong label"); }
-static void label_18(void) { expect(!strcmp(current_selected_text(), "RECENT LIST  18"), "wrong label"); }
-static void label_36(void) { expect(!strcmp(current_selected_text(), "RECENT LIST  36"), "wrong label"); }
+static void label_off(void) { expect(!strcmp(item_name(item_on_row(selection)), "RECENT LIST  OFF"), "wrong label"); }
+static void label_9(void) { expect(!strcmp(item_name(item_on_row(selection)), "RECENT LIST  9"), "wrong label"); }
+static void label_18(void) { expect(!strcmp(item_name(item_on_row(selection)), "RECENT LIST  18"), "wrong label"); }
+static void label_36(void) { expect(!strcmp(item_name(item_on_row(selection)), "RECENT LIST  36"), "wrong label"); }
 
 #define RUN(want, ...) run((const struct step[]){ __VA_ARGS__, { (u64)-1, done } }, want)
 
@@ -515,7 +525,7 @@ static void from_play_to_resume(void) {
     wanted[1] = ITEM_MEDIA | 1U;
     RUN(0, {5000, list_open}, {6000, done});
     /* A settings screen is not activity. */
-    RUN(ACTION_WIFI, {6000, at_wifi}, {6001, press_a});
+    RUN(ACTION_LICENSES, {6000, at_licenses}, {6001, press_a});
     restart();
     RUN(0, {6000, toggle_list}, {6001, list_open}, {6002, done});
     restart();
@@ -1020,6 +1030,7 @@ static void welcome_opens_once(void) {
 
 /* After games that followed each other without a menu, the menu gets the last
  * one's file (docs/GAME_SWITCH.md). The supervisor has noted it as opened. */
+#ifndef HANDOFF_ACTION_PATH /* the start's menu follows no game */
 static void on_switched(void) {
     expect(view == VIEW_GAMES && item_on_row(selection) == games[2], "not on the row of the game played last");
 }
@@ -1051,6 +1062,7 @@ static void from_game_to_game(void) {
     switched_path = 0;
     printf("ok - after a switch the menu opens on the game played last\n");
 }
+#endif
 
 static void jump_next(void) { key(H700_BTN_TR2, 1); key(H700_BTN_TR2, 0); }
 static void jump_back(void) { key(H700_BTN_TL2, 1); key(H700_BTN_TL2, 0); }
@@ -1101,39 +1113,41 @@ static void by_letter(void) {
 /* Rows that installed apps bring (docs/MENU.md). */
 #define APPS "installed.tsv"
 static void on_row(u32 page, const char *label) {
-    expect(view == VIEW_MENU && menu_page == page && !strcmp(current_selected_text(), label),
+    expect(view == VIEW_MENU && menu_page == page && !strcmp(item_name(item_on_row(selection)), label),
            label);
 }
 static u32 app(const char *address) {
     return find_item(address, (u32)strlen(address));
 }
 static void open_page(u32 page) { (void)go_to_menu_page(page, 0U); }
-static void at_tools(void) { open_page(MENU_NODE_TOOLS); }
+/* On the first app: PortMaster is above them. */
+static void at_tools(void) { open_page(MENU_NODE_TOOLS); selection = 1U; }
+static void top_of_tools(void) { open_page(MENU_NODE_TOOLS); }
 static void at_music(void) { open_page(MENU_NODE_CREATE_MUSIC); }
 static void at_favorites(void) { view = VIEW_FAVORITES; selection = 0U; }
 static void press_y(void) { key(BTN_NORTH, 1); key(BTN_NORTH, 0); }
 static void press_r1(void) { key(H700_BTN_TR, 1); key(H700_BTN_TR, 0); }
 static void on_clock(void) {
     on_row(MENU_NODE_TOOLS, "CLOCK");
-    expect(!chevrons(selection, 5U, 7U), "chevrons on a row that opens an app");
+    expect(!chevrons(selection, 5U), "chevrons on a row that opens an app");
 }
 static void on_timer(void) { on_row(MENU_NODE_TOOLS, "TIMER"); }
 static void on_kerf(void) { on_row(MENU_NODE_CREATE_MUSIC, "KERF"); }
-static void music_gone(void) { expect(view == VIEW_MENU && !menu_page && !selection && menu_row_count == MENU_TILES - 2U,
+static void music_gone(void) { expect(view == VIEW_MENU && !menu_page && !selection && menu_row_count == MENU_TILES - 1U,
                                       "an emptied Create did not leave Home without it"); }
 static void no_apps(void) {
     expect(menu_node_count == MENU_NODE_COUNT, "a row without an app");
-    expect(!menu_node_leads_somewhere(MENU_NODE_TOOLS) && !menu_node_leads_somewhere(MENU_NODE_CREATE) &&
+    expect(menu_node[MENU_NODE_TOOLS].count == 1U && !menu_node_leads_somewhere(MENU_NODE_CREATE) &&
                !menu_node_leads_somewhere(MENU_NODE_CREATE_MUSIC), "a page without anything on it");
-    expect(view == VIEW_MENU && !menu_page && menu_row_count == MENU_TILES - 2U &&
-               menu_row[4] == MENU_NODE_RECENT, "Home shows Create or Tools without an app");
+    expect(view == VIEW_MENU && !menu_page && menu_row_count == MENU_TILES - 1U &&
+               menu_row[4] == MENU_NODE_TOOLS && menu_row[5] == MENU_NODE_RECENT, "Home shows Create without an app");
 }
 static void rows_in_place(void) {
     u32 clock = app("app:clock"), radio = app("app:radio"), manager = app("app:manager");
     expect(menu_node_count == MENU_NODE_COUNT + 6U, "the wrong number of app rows");
     expect(app("app:clock/timer") != ITEM_NONE && app("app:broken") == ITEM_NONE, "the wrong rows");
     expect(menu_row_count == MENU_TILES && menu_row[4] == MENU_NODE_CREATE && menu_row[5] == MENU_NODE_TOOLS &&
-               !(menu_row_muted >> 4 & 3U), "apps did not bring Create and Tools to Home");
+               !(menu_row_muted >> 4 & 3U), "apps did not bring Create to Home");
     /* A page this build does not have, and one nothing may be put on. */
     expect(menu_node[app("app:kerf") & ITEM_INDEX].parent == MENU_NODE_CREATE_MUSIC &&
                menu_node[app("app:later") & ITEM_INDEX].parent == MENU_NODE_TOOLS &&
@@ -1146,7 +1160,7 @@ static void listen_starts_with_radio(void) {
     media_section = CATALOG_MEDIA_SECTION_LISTEN;
     view = VIEW_MEDIA_CATEGORIES;
     selection = 0U;
-    expect(!strcmp(current_selected_text(), "RADIO") && current_count() == 1U + catalog.listen_count &&
+    expect(!strcmp(item_name(item_on_row(selection)), "RADIO") && current_count() == 1U + catalog.listen_count &&
                item_on_row(1U) == (ITEM_CATEGORY | catalog.listen_first) &&
                item_on_row(current_count()) == ITEM_NONE, "Listen has the wrong rows");
 }
@@ -1285,7 +1299,7 @@ static void installed_apps(void) {
     put(APPS, text);
     RUN(ACTION_OPEN_APP, {6000, at_tools}, {6001, press_r1}, {6002, on_tenth}, {6004, press_a});
     RUN(0, {5000, on_tenth}, {5001, like_a_full_picture}, {6000, press_down}, {6001, like_a_full_picture},
-        {6002, at_tools}, {6003, redraw}, {6004, press_r1}, {6005, like_a_full_picture}, {6006, at_tools},
+        {6002, at_tools}, {6003, redraw}, {6004, press_r1}, {6005, like_a_full_picture}, {6006, top_of_tools},
         {6007, redraw}, {6008, press_up}, {6009, on_last}, {6010, like_a_full_picture}, {6011, done});
     printf("ok - installed apps bring their rows, and leave nothing in the menu when they go\n");
 }
@@ -1341,15 +1355,15 @@ static void one_read_each(void) { expect(card->picture_reads == 2U, "more than t
 static void quiet(void) { wakeups = 0; }
 static void pictures_row(void) {
     (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_APPEARANCE_PICTURES);
-    expect(!strncmp(current_selected_text(), "PICTURES  ", 10), "no row for the pictures");
+    expect(!strncmp(item_name(item_on_row(selection)), "PICTURES  ", 10), "no row for the pictures");
 }
 static void no_pictures_row(void) {
     expect(node_is_hidden(MENU_NODE_MANAGE_APPEARANCE_PICTURES), "a setting without its app");
 }
-static void pictures_are_off(void) { expect(!strcmp(current_selected_text(), "PICTURES  OFF"), "not off"); }
+static void pictures_are_off(void) { expect(!strcmp(item_name(item_on_row(selection)), "PICTURES  OFF"), "not off"); }
 
-static void pictures_behind(void) { expect(!strcmp(current_selected_text(), "PICTURES  BEHIND"), "not behind"); }
-static void pictures_in_rows(void) { expect(!strcmp(current_selected_text(), "PICTURES  IN ROWS"), "not in rows"); }
+static void pictures_behind(void) { expect(!strcmp(item_name(item_on_row(selection)), "PICTURES  BEHIND"), "not behind"); }
+static void pictures_in_rows(void) { expect(!strcmp(item_name(item_on_row(selection)), "PICTURES  IN ROWS"), "not in rows"); }
 static int is_red(int x, int y) { return (at_pixel(x, y) & 0xffffU) == 0U && at_pixel(x, y) >> 16 > 80U; }
 static void large_behind(void) {
     expect(beside == BESIDE_CLOSED && behind && is_red(0, 0) && is_red(719, 479) && is_red(300, 90) &&
@@ -1410,7 +1424,7 @@ static void put_pictures(const char *system, u64 serial, int copy) {
 }
 
 static void game_pictures(void) {
-    static const char scraper[] = "bird-apps 1\nrow\tscraper\tmanage.games\tSCRAPER\nend\t1\n";
+    static const char scraper[] = "bird-apps 1\nrow\tscraper\ttools\tSCRAPER\nend\t1\n";
     char system[32], name[48];
     struct file *f;
     for (shelf = 0U; catalog_entry_system(shelf) != catalog_entry_system(shelf + 5U); shelf++) {}
@@ -1843,7 +1857,7 @@ static void clip_waits(void) { expect(clip_fd < 0 && picture_width == 288U, "a c
 static void clip_stopped(void) { expect(clip_fd < 0, "the clip went on after a press"); }
 
 static void extras(void) {
-    static const char scraper[] = "bird-apps 1\nrow\tscraper\tmanage.games\tSCRAPER\nend\t1\n";
+    static const char scraper[] = "bird-apps 1\nrow\tscraper\ttools\tSCRAPER\nend\t1\n";
     char system[32];
 
     scenario = "a silent menu";
@@ -1942,9 +1956,9 @@ static void speaks(const char *play, const char *back) {
 static void in_english(void) { speaks("PLAY", "BACK"); }
 static void in_spanish(void) { speaks("JUGAR", "VOLVER"); }
 static void in_brazil(void) { speaks("JOGAR", "VOLTAR"); }
-static void english_row(void) { expect(!strcmp(current_selected_text(), "LANGUAGE  ENGLISH"), "wrong label"); }
-static void spanish_row(void) { expect(!strcmp(current_selected_text(), "IDIOMA  ESPA" "lOL"), "wrong label"); }
-static void spanish_off(void) { expect(!strcmp(current_selected_text(), "ATENUAR MENk  NO"), "wrong value"); }
+static void english_row(void) { expect(!strcmp(item_name(item_on_row(selection)), "LANGUAGE  ENGLISH"), "wrong label"); }
+static void spanish_row(void) { expect(!strcmp(item_name(item_on_row(selection)), "IDIOMA  ESPA" "lOL"), "wrong label"); }
+static void spanish_off(void) { expect(!strcmp(item_name(item_on_row(selection)), "ATENUAR MENk  NO"), "wrong value"); }
 static void saved_spanish(void) { expect(holds("language", "es"), "the language was not saved"); }
 static void nothing_saved(void) { expect(!find("language", 0), "English needs no file"); }
 static void no_language_read(void) { expect(!card->language_opens, "a menu after an app asked for its language"); }
@@ -2182,12 +2196,137 @@ static void straight_starts(void) {
 }
 #endif
 
+#ifdef BIRD_FIRST_HOME
+/* The start's own menu, whose card becomes ready while it runs: Home before and
+ * after (docs/MENU.md, Home in the first picture). */
+#define FIRST_APPS "bird-apps 1\nrow\tfiles\ttools\tFILES\nrow\tkerf\tcreate.music\tKERF\nend\t2\n"
+static const char *on_card_apps, *on_card_tiles;
+static u32 first_rows[MENU_ROWS_MAX], first_count;
+static void first_picture(void) {
+    watching = 1;
+    watch_picture();
+    pictures = 0;
+    first_count = menu_row_count;
+    for (u32 i = 0; i < first_count; i++) first_rows[i] = menu_row[i];
+}
+static void home_card_comes(void) {
+    if (on_card_apps) put("installed.tsv", on_card_apps);
+    if (on_card_tiles) put("home-tiles", on_card_tiles);
+    receive_storage_handoff_signal();
+    probe_storage();
+    /* The signal comes through a descriptor, which ends the wait. */
+    pad[pad_count++] = (struct input_event){ .type = 0 };
+}
+static int home_is(const char *names) {
+    char text[256] = "";
+    for (u32 i = 0; i < menu_row_count; i++) {
+        if (i) strcat(text, " ");
+        strcat(text, menu_node[menu_row[i]].key + 5);
+        if (menu_row_muted >> i & 1U) strcat(text, "-");
+    }
+    if (!strcmp(text, names)) return 1;
+    fprintf(stderr, "Home: %s\n", text);
+    return 0;
+}
+static const char *want_first, *want_last;
+static void home_first(void) { expect(home_is(want_first), "not that Home in the first picture"); first_picture(); }
+static void home_last(void) { expect(view == VIEW_MENU && !menu_page && home_is(want_last), "not that Home once the card is read"); }
+static void home_still(void) { home_last(); expect(!pictures, "Home changed under the person's eyes"); }
+static void home_once(void) { home_last(); expect(pictures == 1U, "Home did not change just once"); }
+static void in_create(void) { expect(view == VIEW_MENU && menu_page == MENU_NODE_CREATE && menu_row_count, "the kept press did not open Create"); }
+static void dock_first(void) {
+    u32 roots = 0;
+    for (u32 i = 0; i < menu_row_count; i++)
+        if (menu_row[i] <= MENU_ROOTS) roots |= 1U << menu_row[i];
+    expect(home_made && !(roots >> MENU_NODE_READ & 1U) && (roots >> MENU_NODE_TOOLS & 1U), "not the dock the start was told of");
+}
+static void still_home(void) { expect(view == VIEW_MENU && !menu_page && held_press, "the press was not kept"); }
+static const char *note(const char *name) {
+    static char text[256];
+    struct file *f = find(name, 0);
+    if (!f) return "";
+    memcpy(text, f->data, f->size);
+    text[f->size] = 0;
+    return text;
+}
+static void home_start(const char *built, const char *tiles, const char *apps) {
+    restart();
+    f_remove("home-quiet");
+    f_remove("home");
+    f_remove("home-tiles");
+    f_remove("installed.tsv");
+    if (built) put("home", built);
+    on_card_tiles = tiles;
+    on_card_apps = apps;
+}
+static void first_homes(void) {
+    static const char usual[] = "play listen read watch create tools recent- manage quit";
+    static const char own[] = "create watch play listen read tools recent manage quit\n";
+    char built[512], quiet[128];
+    new_card();
+    scenario = "a start that knows nothing of the apps";
+    home_start(0, 0, FIRST_APPS);
+    want_first = "play listen read watch tools recent manage quit", want_last = usual;
+    RUN(0, {5100, home_first}, {5400, home_card_comes}, {5600, home_last}, {5601, done});
+    snprintf(quiet, sizeof(quiet), "%s", note("home-quiet"));
+    expect(!strcmp(quiet, "recent\n"), "the next start is not told");
+
+    scenario = "the start after it";
+    snprintf(built, sizeof(built), "-%s", quiet);
+    home_start(built, 0, FIRST_APPS);
+    want_first = usual;
+    RUN(0, {5100, home_first}, {5400, home_card_comes}, {5600, home_still}, {5601, done});
+    expect(!find("home-quiet", 0), "told again what is known");
+
+    scenario = "tiles of one's own, Create first";
+    snprintf(built, sizeof(built), "%s-%s", own, quiet);
+    home_start(built, own, FIRST_APPS);
+    want_first = want_last = "create watch play listen read tools recent- manage quit";
+    RUN(0, {5100, home_first}, {5400, home_card_comes}, {5600, home_still}, {5601, done});
+    expect(!find("home-quiet", 0), "told again what is known");
+
+    scenario = "A on Create before its apps are read";
+    home_start(built, own, FIRST_APPS);
+    RUN(0, {5100, home_first}, {5200, press_a}, {5300, still_home}, {5400, home_card_comes}, {5600, in_create}, {5601, done});
+
+    scenario = "the last app under Create is gone";
+    home_start(built, own, "bird-apps 1\nrow\tfiles\ttools\tFILES\nend\t1\n");
+    want_last = "watch play listen read tools recent- manage quit";
+    RUN(0, {5100, home_first}, {5400, home_card_comes}, {5600, home_once}, {5601, done});
+    expect(!strcmp(note("home-quiet"), "create recent\n"), "the next start is not told of an app that went");
+    home_start(built, own, "bird-apps 1\nrow\tfiles\ttools\tFILES\nend\t1\n");
+    RUN(0, {5100, home_first}, {5200, press_a}, {5400, home_card_comes}, {5600, home_last}, {5601, done});
+
+    scenario = "everything there, and a note without tiles or roots";
+    home_start("-\n", 0, FIRST_APPS);
+    want_first = "play listen read watch create tools recent manage quit", want_last = usual;
+    RUN(0, {5100, home_first}, {5400, home_card_comes}, {5600, home_once}, {5601, done});
+
+    scenario = "Games first";
+    home_start("games\n-read\n", 0, FIRST_APPS);
+    RUN(0, {5100, dock_first}, {5101, done});
+
+    scenario = "a card locked meanwhile";
+    home_start(0, 0, FIRST_APPS);
+    want_first = "play listen read watch tools recent manage quit";
+    put("lock", "kiosk");
+    RUN(0, {5100, home_first}, {5400, home_card_comes}, {5601, done});
+    f_remove("lock");
+    expect(!find("home-quiet", 0), "a locked Home was taken for the usual one");
+    printf("ok - the start's first Home is the one that stays, and a press on it is kept\n");
+}
+#endif
+
 int main(void) {
     u32 i;
     card = shared_memory(sizeof(*card));
     if (!card) return 1;
     /* Spread over the library, with paths of different lengths. */
     for (i = 0; i < 8U; i++) games[i] = (i * 397U + 3U) % catalog.entry_count;
+#ifdef BIRD_FIRST_HOME
+    first_homes();
+    return 0;
+#endif
 #ifdef BIRD_STRAIGHT
     straight_starts();
     return 0;
@@ -2210,7 +2349,9 @@ int main(void) {
     go_on_after_power_off();
     welcome_opens_once();
     open_the_last_game();
+#ifndef HANDOFF_ACTION_PATH
     from_game_to_game();
+#endif
     by_letter();
     ahead();
     printf("ok - goes on with the game saved at power off, and jumps by letter\n");

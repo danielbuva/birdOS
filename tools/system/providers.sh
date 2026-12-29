@@ -99,12 +99,17 @@ ninja -C sdl3-ttf/build -j3 install
 (
     cd ppsspp
     git apply /recipe/ppsspp.patch
-    cp /recipe/bird-{save,close,psp,psp-job,psp-write,psp-resume,pick}.h .
+    cp /recipe/bird-{save,close,psp,psp-job,psp-frames,psp-write,psp-resume,pick}.h .
     git apply "$CHEEVOS/emulator/ppsspp.patch"
     cp "$CHEEVOS/emulator/bird-cheevos.h" .
     cp "$CHEEVOS/store.h" bird-cheevos-store.h
     git apply /recipe/psp-boot.patch
     git apply /recipe/psp-menu.patch
+    git apply /recipe/psp-speed.patch
+    git apply /recipe/psp-levels.patch
+    git apply /recipe/psp-ahead.patch
+    git apply /recipe/psp-early.patch
+    git apply /recipe/psp-frames.patch
     # What a start runs, and then what games use, lies in one stretch (docs/SD_CARD.md,
     # "Programs laid out by use"). The rest can stay on the card, and what nothing calls goes.
     echo 'int main(void) { return 0; }' | "$CXX" -xc++ - -Wl,--verbose -o /dev/null |
@@ -186,7 +191,8 @@ if [[ $1 == providers ]]; then
         patch --fuzz=0 -p1 </recipe/drastic-touch.patch
     )
     "$CC" -shared -fPIC -mcpu=cortex-a53 -O2 -I/recipe -o "$dest/lib/libdrastouch.so" \
-        "$board/drastic-sa/sources/libdrastouch.c" /recipe/drastic-save.c /recipe/drastic-slot.c -ldl
+        "$board/drastic-sa/sources/libdrastouch.c" /recipe/drastic-save.c /recipe/drastic-slot.c \
+        /recipe/drastic-start.c -ldl
     "$CC" -O2 -fno-builtin -Wall -Wextra -Werror -DBIRD_SAVE_RUN='"run"' -Wl,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename \
         /recipe/drastic-save.c /recipe/check-drastic-save.c -ldl -lz -o check-drastic-save
     (
@@ -198,5 +204,9 @@ if [[ $1 == providers ]]; then
     cmake -S box64 -B box64/build "${cmake_opts[@]}" "${o3[@]}" -DARM_DYNAREC=ON -DARM64=ON -DCMAKE_C_FLAGS=-mcpu=cortex-a53
     python3 -B /recipe/opt-check.py box64/build 3
     ninja -C box64/build -j3 box64
+fi
+# PortMaster's GPL helpers from source (the 32-bit ones are apps-armhf's).
+if [[ $1 == providers ]]; then
+    bash /recipe/portmaster-tools.sh aarch64 "$PWD/portmaster"
 fi
 bash /recipe/install-providers.sh "$1"

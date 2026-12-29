@@ -375,11 +375,8 @@ static const char *tn_name(const char *name, char *out, u32 size) {
     return out;
 }
 
-/* "GAME BOY" is words and "SNES" is not. */
 static const char *tn_system(const char *name, char *out, u32 size) {
-    for (const char *at = name; *at; at++)
-        if (*at == ' ') return tn_name(name, out, size);
-    return name;
+    return look_system_name(name, out, size);
 }
 
 static const char *tn_title(u32 item, char *out, u32 size) {
@@ -1130,7 +1127,7 @@ static void tn_foot(void) {
         if (random_scope() != RANDOM_NONE)
             left += tn_hint(left, "X", menu_word[WORD_RANDOM], 1) + 18;
         if (selected_can_be_favorite()) {
-            const char *word = menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO];
+            const char *word = menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO];
             right -= tn_hint(0, "Y", word, 0);
             (void)tn_hint(right, "Y", word, 1);
             right -= 18;

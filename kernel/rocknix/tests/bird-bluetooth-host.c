@@ -1,5 +1,6 @@
 /* bird-bluetooth.h on the host. Run by test-bird-bluetooth.py. */
 #define _GNU_SOURCE
+#include <sys/stat.h>
 #include "bird-bluetooth.h"
 #undef NDEBUG
 #include <assert.h>
@@ -88,23 +89,50 @@ int main(void)
     for (unsigned i = 0; i < sizeof(fb) / sizeof(*fb); i++)
         assert(fb[i] != 9);
 
-    /* Paired devices keep their order by address whatever connects. */
-    struct bird_device list[5] = {
+    /* The page: the switch, what is connected, the other paired devices under
+     * their heading, then what a search has heard. Each part by address. */
+    static struct bird_device list[BIRD_DEVICES] = {
         { .path = "/c", .address = "CC:00:00:00:00:03", .paired = true, .connected = true },
-        { .path = "/n", .address = "00:00:00:00:00:01" },                 /* heard, not paired */
+        { .path = "/n", .address = "00:00:00:00:00:01", .name = "New pad", .icon = "input-gaming",
+          .seen = true },
         { .path = "/a", .address = "aa:00:00:00:00:01", .paired = true },
         { .address = "00:00:00:00:00:00", .paired = true },             /* an empty slot */
         { .path = "/b", .address = "BB:00:00:00:00:02", .paired = true },
+        { .path = "/p", .address = "00:00:00:00:00:02", .name = "A phone", .icon = "phone",
+          .seen = true },                                               /* of no use here */
+        { .path = "/u", .address = "00:00:00:00:00:03", .icon = "input-gaming", .seen = true },
     };
-    int order[5];
-    assert(bird_paired_order(list, 5, order, 5) == 3 && order[0] == 2 && order[1] == 4 && order[2] == 0);
-    /* Full, it keeps the first ones listed, still in address order. */
-    assert(bird_paired_order(list, 5, order, 2) == 2 && order[0] == 2 && order[1] == 0);
+    struct bird_row rows[BIRD_ROWS];
+    /* Off: the switch and the paired devices that are not connected. */
+    int n = bird_page_rows(list, false, rows);
+    assert(n == 4 && rows[0].kind == BIRD_ROW_SWITCH && rows[1].kind == BIRD_ROW_KNOWN &&
+           rows[2].device == 2 && rows[3].device == 4);
+    n = bird_page_rows(list, true, rows);
+    assert(n == 7 && rows[1].device == 0 && rows[2].kind == BIRD_ROW_KNOWN && rows[3].device == 2 &&
+           rows[4].device == 4 && rows[5].kind == BIRD_ROW_OTHER && rows[6].device == 1);
+    list[1].seen = false;
+    list[2].connected = list[4].connected = true;
+    n = bird_page_rows(list, true, rows);
+    /* No other known device, no section; nothing heard, a note. */
+    assert(n == 6 && rows[1].device == 2 && rows[2].device == 4 && rows[3].device == 0 &&
+           rows[4].kind == BIRD_ROW_OTHER && rows[5].kind == BIRD_ROW_NOTE);
 
-    /* The selected row stays in the three device rows. */
-    assert(bird_first_shown(0, 0, 0) == 0 && bird_first_shown(0, 1, 5) == 0);
-    assert(bird_first_shown(0, 2 + 3, 5) == 1 && bird_first_shown(1, 2 + 6, 7) == 4);
-    assert(bird_first_shown(4, 2 + 2, 7) == 2 && bird_first_shown(4, 2 + 5, 7) == 4);
-    assert(bird_first_shown(4, 0, 4) == 1 && bird_first_shown(2, 1, 2) == 0);
+    /* A bond on the card, read while the daemon is stopped. */
+    struct bird_device known;
+    assert(!mkdir("00:AA:01:01:00:07", 0700));
+    FILE *f = fopen("00:AA:01:01:00:07/info", "w");
+    assert(f && fputs("[General]\nName=Pad\nServices=00001124-0000-1000-8000-00805f9b34fb;\n"
+                      "[LinkKey]\nKey=00\n", f) >= 0 && !fclose(f));
+    assert(bird_read_bond("./00:AA:01:01:00:07/info", &known) && known.paired &&
+           !strcmp(known.name, "Pad") && !strcmp(known.address, "00:AA:01:01:00:07") &&
+           !strcmp(known.path, "./00:AA:01:01:00:07") && bird_device_kind(&known) == BIRD_OTHER);
+    f = fopen("00:AA:01:01:00:07/info", "w");
+    assert(f && fputs("[General]\nName=Heard once\n", f) >= 0 && !fclose(f));
+    assert(!bird_read_bond("./00:AA:01:01:00:07/info", &known) && !known.path[0]);
+    assert(!bird_read_bond("./cache/info", &known) && !bird_read_bond("info", &known));
+
+    /* The selected row stays on the panel, with its heading. */
+    assert(bird_first_shown(rows, 0, 3, 260) == 0);
+    assert(bird_first_shown(rows, 0, 3, 100) == 2 && bird_first_shown(rows, 3, 1, 40) == 1);
     return 0;
 }

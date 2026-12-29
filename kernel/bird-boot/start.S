@@ -112,7 +112,11 @@ swept:
 	.globl	second
 second:
 	msr	daifset, #0xf
+#ifdef FOUR_CORES
+	mov	x19, x0				/* its page, PEN or one behind it */
+#else
 	ldr	x0, =0x4bff1000			/* PEN */
+#endif
 	ldr	x2, [x0, #144]			/* MAP: the other core's, in two parts the locked part's */
 	adr	x0, vectors
 	msr	vbar_el2, x0
@@ -130,13 +134,88 @@ second:
 	msr	sctlr_el2, x0
 	isb
 	ldr	x0, =second_stack_end
+#ifdef FOUR_CORES
+	mrs	x1, mpidr_el1
+	and	x1, x1, #3
+	cmp	x1, #1
+	b.eq	1f
+	ldr	x0, =other_stacks		/* the second's is as it always was */
+	sub	x2, x1, #1
+	add	x0, x0, x2, lsl #15
+1:	mov	sp, x0
+	mov	x0, x1
+#else
 	mov	sp, x0
+#endif
 	bl	pair_second
+#ifdef MIDDLE
+	cbnz	w0, near
+#endif
+#ifdef FOUR_CORES
+	mov	x1, x19
+#else
 	ldr	x1, =0x4bff1000			/* PEN */
+#endif
 	add	x0, x1, #192 + (pen - arrive)	/* PEN_CODE, the copy of pen */
 	mov	x4, xzr
 	mov	x5, xzr				/* the other core still writes what Linux runs */
 	b	leave
+
+#ifdef MIDDLE
+/* This core's own cache goes back, every line of it, to the L2 that both share. Uses x0 to x8. */
+	.macro	write_near
+	dsb	sy
+	msr	csselr_el1, xzr
+	isb
+	mrs	x1, ccsidr_el1
+	and	x2, x1, #7
+	add	x2, x2, #4			/* log2 of the line */
+	ubfx	x4, x1, #3, #10			/* ways - 1 */
+	clz	w5, w4
+	ubfx	x7, x1, #13, #15		/* sets - 1 */
+1:	mov	x8, x4
+2:	lsl	x6, x8, x5
+	lsl	x3, x7, x2
+	orr	x6, x6, x3
+	dc	cisw, x6
+	subs	x8, x8, #1
+	b.ge	2b
+	subs	x7, x7, #1
+	b.ge	1b
+	dsb	sy
+	.endm
+
+	.globl	near_write
+near_write:
+	write_near
+	ret
+
+/* Linux runs, so the L2 stays as it is. The rest is as in leave(). */
+near:
+	mrs	x0, sctlr_el2
+	bic	x0, x0, #(1 << 0)		/* MMU */
+	bic	x0, x0, #(1 << 2)		/* data cache */
+	msr	sctlr_el2, x0
+	isb
+	write_near
+	tlbi	alle2
+	dsb	sy
+	isb
+	mrs	x0, sctlr_el2
+	bic	x0, x0, #(1 << 12)		/* instruction cache */
+	msr	sctlr_el2, x0
+	isb
+	ic	iallu
+	dsb	sy
+	isb
+#ifdef FOUR_CORES
+	mov	x0, x19
+#else
+	ldr	x0, =0x4bff1000			/* PEN */
+#endif
+	add	x1, x0, #192 + (pen - arrive)
+	br	x1
+#endif
 
 /*
  * Copied to the page the second core waits in, x0 = PEN. BL31 enters at
@@ -161,9 +240,14 @@ pen:
 	str	w1, [x0]			/* PARKED */
 	dsb	sy
 	sev
+#ifdef MIDDLE
+	ldr	x1, [x0, #64]			/* Linux may have asked before this core came here */
+	cbnz	x1, 2f
+#endif
 1:	wfe
 	ldr	x1, [x0, #64]			/* RELEASE */
 	cbz	x1, 1b
+2:
 	mov	x0, xzr
 	br	x1
 	.balign	64

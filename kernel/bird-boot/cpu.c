@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
- * The CPU at 1416 MHz and 1.10 V, the fast point every H700 has whatever its
- * speed grade. The first stage leaves 1008 MHz. Voltage first, then clock,
- * and any doubt leaves the clock as it is. These are the steps the loader's
- * cpu-clock patch has taken on every start since build 9.
+ * The CPU at 1416 MHz and 1.15 V, what the maker gives this chip (grade 5,
+ * revision 2) and Linux's table has (tools/system/cpu-volts.dtso). The first
+ * stage leaves 1008 MHz. Voltage first, then clock, and any doubt leaves the
+ * clock as it is. The loader's cpu-clock patch takes the same steps with 1.10 V
+ * when U-Boot starts instead, until Linux's speed driver sets its own.
  */
 #include "boot.h"
 #include <libfdt.h>
@@ -21,9 +22,10 @@
 
 #define PMIC		0x34
 #define CPU_VOLTAGE	0x83		/* 500 mV and 10 mV steps */
+#define BATTERY		0xa4		/* what is left, in percent */
 #define V0900		40
-#define V1100		60
-#define RAMP		(700 * TICKS_US)
+#define V1150		65
+#define RAMP		(800 * TICKS_US)	/* 25 steps, 31 us each at the slow setting */
 
 #define PLL		0x03001000UL
 #define PLL_1416	(58u << 8)	/* 24 MHz * 59 */
@@ -92,32 +94,47 @@ static int pmic_write(u32 reg, u32 value)
 	return err;
 }
 
+static void twi_on(void)
+{
+	setbits_le32(TWI_GATE, 1u << 0 | 1u << 16);
+	wait_us(2);
+	writel(5 << 3, TWI_CLK);		/* 24 MHz / 60 = 400 kHz */
+	writel(ENABLE, TWI_CTL);
+}
+
 void cpu_voltage(void)
 {
 	u32 now, back = 0;
 
 	ticks[0] = counter();
 	result[0] = 2;
-	setbits_le32(TWI_GATE, 1u << 0 | 1u << 16);
-	wait_us(2);
-	writel(5 << 3, TWI_CLK);		/* 24 MHz / 60 = 400 kHz */
-	writel(ENABLE, TWI_CTL);
+	twi_on();
 	if (pmic_read(CPU_VOLTAGE, &now))
 		return;
 	result[1] = now;
 	result[0] = 3;
-	if ((now & 0x7f) < V0900 || (now & 0x7f) > V1100 + 6)
+	if ((now & 0x7f) < V0900 || (now & 0x7f) > V1150 + 1)
 		return;
 	result[0] = 4;
-	if ((now & 0x7f) < V1100 && pmic_write(CPU_VOLTAGE, (now & 0x80) | V1100))
+	if ((now & 0x7f) < V1150 && pmic_write(CPU_VOLTAGE, (now & 0x80) | V1150))
 		return;
 	result[0] = 5;
-	if (pmic_read(CPU_VOLTAGE, &back) || (back & 0x7f) < V1100)
+	if (pmic_read(CPU_VOLTAGE, &back) || (back & 0x7f) < V1150)
 		return;
 	result[2] = back;
 	result[0] = 6;
 	ticks[1] = counter();
 }
+
+#ifdef BESIDE
+int battery_percent(void)
+{
+	u32 value;
+
+	twi_on();
+	return pmic_read(BATTERY, &value) || (value & 0x7f) > 100 ? -1 : (int)(value & 0x7f);
+}
+#endif
 
 /* Called as soon as the voltage may have arrived, and again if it had not. */
 void cpu_clock(void)

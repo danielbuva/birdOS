@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""RetroArch's autosave as bird-pair.patch leaves it: a battery save is written once the game is
+through with it, one that never stops is written too, and leaving writes what is there.
+The thread's own function runs against a made-up game on a made-up clock. RetroArch itself is
+tried by tools/system/check-pairs.py in the build container."""
+from pathlib import Path
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+CC = os.environ.get("CC", "cc")
+if not shutil.which(CC):
+    print("SKIP: needs a C compiler")
+    sys.exit(77)
+PATCH = Path(__file__).resolve().parents[3] / "tools/system/bird-pair.patch"
+new = "".join(line[1:] + "\n" for line in PATCH.read_text().splitlines() if line[:1] in ("+", " ", ""))
+start = new.index("/* A game can go on for hours while its card takes nothing.")
+function = new[start:new.index("\n}\n", new.index("static void autosave_thread(void *data)", start)) + 3]
+
+PROGRAM = r"""
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef int slock_t, scond_t;
+typedef struct autosave
+{
+   void *buffer; const void *retro_buffer; char *path;
+   slock_t *lock, *cond_lock; scond_t *cond;
+   size_t bufsize; unsigned interval; bool dirty, quit, discard, compress;
+} autosave_t;
+#define RARCH_LOG(...) ((void)0)
+#define RARCH_ERR(...) ((void)0)
+#define MESSAGE_QUEUE_ICON_DEFAULT 0
+#define MESSAGE_QUEUE_CATEGORY_ERROR 1
+#define MESSAGE_QUEUE_CATEGORY_INFO 0
+static char told[256];
+#define runloop_msg_queue_push(msg, ...) ((void)strcat(strcat(told, msg), "/"))
+static void slock_lock(slock_t *l) { assert(!*l); *l = 1; }
+static void slock_unlock(slock_t *l) { assert(*l); *l = 0; }
+
+/* The game: 60 pictures a second. From picture `from` on it writes its card, a sector a picture, as often as
+ * `saves` says. `still`: pictures in which it stands, as behind the menu. `end`: when it is left. What is 0 never comes. */
+enum { SECTORS = 64, SIZE = SECTORS * 128 + 3 };
+static struct { unsigned from, saves, still_from, still_to, end, refused_to; bool discard; } game;
+static unsigned picture, made, writes, tries, at[64];
+static unsigned char card[SIZE], file[SIZE];
+static autosave_t save;
+
+static bool whole(const unsigned char *p)
+{
+   for (unsigned i = 1; i < SIZE; i++)
+      if (p[i] != *p)
+         return false;
+   return true;
+}
+static bool bird_ram_write(const char *path, const void *data, size_t size, bool compress, char *old)
+{
+   assert(size == SIZE && data == save.buffer && !save.cond_lock[0] && !save.lock[0]);
+   tries++;
+   if (picture < game.refused_to)
+      return false;
+   memcpy(file, data, size);
+   at[writes++ % 64] = picture;
+   return true;
+}
+static bool scond_wait_timeout(scond_t *cond, slock_t *lock, int64_t us)
+{
+   assert(*lock && us > 0 && us <= 10000000);
+   for (int64_t n = us * 60 / 1000000; n; n--)
+   {
+      if (++picture == game.end)
+      {
+         save.quit = true;
+         save.discard = game.discard;
+         break;
+      }
+      if (game.still_from && picture >= game.still_from && picture < game.still_to)
+         continue;
+      if (picture >= game.from && made < game.saves * SECTORS)
+      {
+         unsigned sector = made % SECTORS;
+         memset(card + sector * 128, made / SECTORS + 1, sector == SECTORS - 1 ? 131 : 128);
+         made++;
+      }
+      save.dirty = true;
+   }
+   return true;
+}
+""" + function + r"""
+static void run(void)
+{
+   static slock_t locks[2]; static scond_t cond; static unsigned char copy[SIZE];
+   picture = made = writes = tries = 0;
+   *told = 0;
+   memset(card, 0, SIZE); memset(file, 0, SIZE); memset(copy, 0, SIZE);
+   save = (autosave_t){ .buffer = copy, .retro_buffer = card, .lock = locks, .cond_lock = locks + 1, .cond = &cond,
+                        .bufsize = SIZE, .interval = 10 };
+   autosave_thread(&save);
+   assert(!locks[0] && !locks[1]);
+}
+#define GAME(...) (game = (__typeof__(game)){ __VA_ARGS__ }, run())
+
+int main(void)
+{
+   /* Wherever the ten seconds end in a save, and whenever the power goes after that. */
+   for (unsigned from = 500; from <= 700; from++)
+   {
+      GAME(.from = from, .saves = 1, .end = 2000, .discard = true);
+      assert(writes == 1 && whole(file) && *file == 1);
+      assert(at[0] >= from + 63 && at[0] <= from + 63 + 720);
+   }
+   /* It never stops: every ten seconds all the same, and the first time eight later. */
+   GAME(.from = 1, .saves = 1000, .end = 3000, .discard = true);
+   assert(writes == 4 && at[0] == 1080 && at[1] == 1680 && at[2] == 2280 && at[3] == 2880);
+   GAME(.end = 3000);
+   assert(!tries);
+   /* Left in any moment: what the game holds is written, unless the end does it itself. */
+   for (unsigned end = 560; end <= 760; end++)
+   {
+      GAME(.from = 580, .saves = 1, .end = end);
+      assert(!memcmp(file, card, SIZE) && writes == (end > 580));
+      GAME(.from = 580, .saves = 1, .end = end, .discard = true);
+      assert(whole(file));
+   }
+   /* It stands behind the menu in the middle of a save. A short look there is waited out. */
+   GAME(.from = 580, .saves = 1, .still_from = 610, .still_to = 910, .end = 2000, .discard = true);
+   assert(writes == 1 && whole(file) && *file == 1);
+   GAME(.from = 500, .saves = 1, .still_from = 601, .still_to = 9999, .end = 3000, .discard = true);
+   assert(writes == 1 && whole(file) && *file == 1 && at[0] <= 1080);
+   /* Refused: tried every ten seconds and told once, then told that it is there. */
+   GAME(.from = 100, .saves = 1, .end = 6000, .refused_to = 3000, .discard = true);
+   assert(tries == 5 && writes == 1 && whole(file));
+   assert(!strcmp(told, "The card didn't store this game's save. Trying again./This game's save is on the card now./"));
+   puts("ok");
+}
+"""
+
+with tempfile.TemporaryDirectory(prefix="bird-autosave-") as tmp:
+    source, tool = Path(tmp, "autosave.c"), Path(tmp, "autosave")
+    source.write_text(PROGRAM)
+    subprocess.run([CC, "-std=gnu11", "-O1", "-g", "-Wall", "-Werror", "-fsanitize=address,undefined",
+                    "-fno-sanitize-recover=all", source, "-o", tool], check=True)
+    assert subprocess.check_output([tool], text=True) == "ok\n"
+print("ok: whole saves, a game that never stops, leaving, the menu, a card that refuses")

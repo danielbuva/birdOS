@@ -143,14 +143,10 @@ static const char *dp_title(const char *label, char *out, u32 size) {
     return out;
 }
 
-/* A node's name is a title, as is a system's: "Game Boy" is words and "SNES"
- * is not. A game's or a file's is its own. */
+/* A node's name is a title, and a system's is written as its maker writes it.
+ * A game's or a file's is its own. */
 static const char *dp_item_title(u32 item, const char *name, char *out, u32 size) {
-    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        const char *at = name;
-        while (*at && *at != ' ') at++;
-        return *at ? dp_title(name, out, size) : name;
-    }
+    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) return look_system_name(name, out, size);
     return item >= ITEM_NODE && item < ITEM_SYSTEM ? dp_title(name, out, size) : name;
 }
 
@@ -484,7 +480,7 @@ static void pb_hints(u32 level) {
     if (action) x = pb_hint(x, "A", PB_SKY, action);
     if (level) x = pb_hint(x, "B", PB_ROSE, menu_word[WORD_BACK]);
     if (y_add)
-        x = pb_hint(x, "Y", PB_GOLD, menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+        x = pb_hint(x, "Y", PB_GOLD, menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
     if (x_random) (void)pb_hint(x, "X", 0xb9a0ffU, menu_word[WORD_RANDOM]);
 }
 
@@ -684,11 +680,12 @@ static void pb_list(u32 root, u32 level) {
         dp_fill(350, top - 12 + (room - size) * (int)first / (int)(count - shown), 3, size, PB_GOLD, 256U);
     }
     note = !level ? 0 : view == VIEW_CHOICES ? choices_note() : view == VIEW_SEARCH ? 0 : selected_note();
+    char of[32];
     {
         u32 item = !level || view == VIEW_CHOICES || view == VIEW_ADD || chosen >= count ? ITEM_NONE
                                                                                         : item_on_row(chosen);
         if (!note && item < ITEM_MEDIA && view != VIEW_GAMES && view != VIEW_SEARCH)
-            note = catalog_system_name(catalog_entry_system(item));
+            note = look_system_name(catalog_system_name(catalog_entry_system(item)), of, sizeof(of));
     }
     if (view == VIEW_SEARCH) {
         if (search_length && !search_count)

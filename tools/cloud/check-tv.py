@@ -6,7 +6,7 @@
 QEMU is qemu-system-aarch64 8.2.2 with h700-qemu.patch and h700-tv.patch, DTB
 the ordinary panel tree, IMAGE a kernel built with tv_out=1 and MODULE_TREE a
 folder with its modules. The program (tv-guest.c) only knows the panel. It has to
-keep drawing without a lost picture through plugs, unplugs, a TV in standby and
+keep drawing without a lost picture, and the HDMI supply be on only with the picture on the TV, through plugs, unplugs, a TV in standby and
 a mode set, at the TV's pace while it is attached and at the panel's otherwise.
 The model's TV blanks 50 times a second, not 60, so that the two differ.
 With OLD_IMAGE, a kernel without the patch, both must also tell the display the
@@ -130,6 +130,8 @@ def judge(text, want):
         for key, value in (('picture', on), ('sound', sound)):
             if value is not None and s[key] != ('connected' if value else 'disconnected'):
                 faults.append(f'{key} {s[key]}')
+        if on is not None and s['supply'] != ('1' if on else '0'):
+            faults.append(f"the PHY's supply is {s['supply']}")
         if (int(s['light']) == 0) != bool(on):
             faults.append(f"panel light {s['light']}")
         bad += [f'{name}: {fault}' for fault in faults]

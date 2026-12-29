@@ -22,7 +22,7 @@ ROOT = HERE.parent
 BACKDROP = ROOT / "firmware/assets/bird-launcher-backdrop.png"
 APP_PICTURES = ROOT / "configurator/held/apps"
 PAGE = ("index.html", "site.css", "app.js", "build.js", "screen.js", "live.js", "menu.js", "plans.js", "compose.js", "code.js", "codes.json", "catalog.json",
-        "launcher.woff", "menu.png", "icon.svg", "logo.svg", "social.png",
+        "launcher.woff", "menu.png", "icon.svg", "favicon.png", "logo.svg", "social.png",
         "tangi.svg", "pad.js", "create.html", "create.js", "create.css")
 # The theme maker (create.html): its parts, and what it takes from tools/ to make a theme's files in the page.
 MAKER = {"create/model.js": "site/create/model.js", "create/templates.js": "site/create/templates.js",
@@ -66,11 +66,11 @@ def menu():
         elif len(cells) == 2:
             words[cells[0]] = cells[1]
         else:
-            name, label, kind, target, part, *_ = cells + [""] * 3
+            name, label, kind, target, part, _, page, *_ = cells + [""] * 5
             if name in OPENED:
                 kind, target = "open", OPENED[name]
             if kind != "later":
-                nodes.append([name, label, kind, target, part])
+                nodes.append([name, label, kind, target, part, page])
     source = (ROOT / "launcher/bird-launcher.c").read_text(encoding="utf-8")
     table = source[source.index("static const struct glyph font["):]
     table = table[:table.index("\n};")]
@@ -181,6 +181,9 @@ def main(out, built=None):
         shutil.copyfile(BACKDROP, out / "default-background.png")
         for name in ("themes.json", "menu-colors.js"):
             shutil.copyfile(HERE / name, out / name)
+    # A testers' build, encrypted (configurator/testers.py). Nothing here can be read without their link.
+    if (HERE / "testers").is_dir():
+        shutil.copytree(HERE / "testers", out / "testers")
     if offer["download"]:
         shutil.copyfile(ROOT / "tools/system/credits.txt", out / "credits.txt")
         # pages.yml fetches and checks these first. A release without them is not a site to put online.

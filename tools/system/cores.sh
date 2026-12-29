@@ -143,7 +143,10 @@ cores_prepare_source() {
             light mgba-thumb-hold
             light mgba-thumb-ram
             light mgba-arm-hold
-            light mgba-arm-ram ;;
+            light mgba-arm-ram
+            # A start on plain white or gray is shown as black, here and in the Game Boy emulator.
+            cp "$recipe/bird-white.h" src/platform/libretro/
+            recipe_patch "$recipe/mgba-white.patch" -p1 --fuzz=0 ;;
         # One memory card, no message over the game, and both helper threads. Then the picture after a
         # load, and BIOS files of other regions left alone.
         pcsx_rearmed)
@@ -181,7 +184,9 @@ cores_prepare_source() {
             # The game's clock when the handheld's went back.
             recipe_patch "$recipe/gambatte-clock.patch" -p1 --fuzz=0
             # The link cable over Wi-Fi: docs/NETPLAY.md.
-            recipe_patch "$recipe/gambatte-link.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/gambatte-link.patch" -p1 --fuzz=0
+            cp "$recipe/bird-white.h" libgambatte/libretro/
+            recipe_patch "$recipe/gambatte-white.patch" -p1 --fuzz=0 ;;
         puae2021)
             recipe_patch "$recipe/puae-refuse.patch" -p1 --fuzz=0
             recipe_patch "$recipe/puae-load.patch" -p1 --fuzz=0 ;;
@@ -247,6 +252,8 @@ cores_prepare_source() {
         # new name of the option keeps old saved settings from turning that off.
         # The console's language follows the menu's, under a new name for the same reason.
         # The sound channels and the display lists give the same results in fewer cycles.
+        # A state never gets longer than its place, and one that did loads or is refused.
+        # The machine stands still behind the menu while it loads too, and always closes.
         flycast2021)
             recipe_patch "$recipe/flycast-lock.patch" -p1 --fuzz=0
             recipe_patch "$recipe/flycast-range.patch" -p1 --fuzz=0
@@ -255,7 +262,9 @@ cores_prepare_source() {
             sed -i 's/"_language"/"_console_language"/' core/libretro/libretro.cpp core/libretro/libretro_core_options{,_intl}.h
             recipe_patch "$recipe/flycast-language.patch" -p1 --fuzz=0
             recipe_patch "$recipe/flycast-voices.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/flycast-lists.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/flycast-lists.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/flycast-state-size.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/flycast-pause.patch" -p1 --fuzz=0 ;;
         # ParaLLEl N64. It keeps the name of the core before it, which every card's
         # catalogue and saves use. Without Angrylion, which has no license file, and
         # without paraLLEl, which needs Vulkan. GLideN64 wants two files of its folder.
@@ -323,7 +332,9 @@ cores_prepare_source() {
             recipe_patch "$recipe/easyrpg-beside.patch" -p1 --fuzz=0 ;;
         dosbox_pure)
             cp "$recipe/dos-save.h" "$recipe/bird-save.h" src/dos/
-            recipe_patch "$recipe/dosbox-saves.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/dosbox-saves.patch" -p1 --fuzz=0
+            # No line about a MIDI output nobody can set up over every game.
+            recipe_patch "$recipe/dosbox-midi.patch" -p1 --fuzz=0 ;;
         # The engine data is in the system, not on the card. Upstream's Makefile would
         # also clone its two dependencies, which the lock file already unpacked.
         scummvm)
@@ -350,6 +361,8 @@ cores_prepare_source() {
             sed -i 's/\r$//' yabause/src/yabause.c
             recipe_patch "$recipe/saturn-sound.patch" -p1 --fuzz=0
             recipe_patch "$recipe/saturn-state.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/saturn-start.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/saturn-pal.patch" -p1 --fuzz=0
             if (( saturn_fast )); then
                 sed -i 's/\r$//' yabause/src/vidogl.c yabause/src/scu.c
                 for patch in $saturn_changes; do recipe_patch "$recipe/saturn-$patch.patch" -p1 --batch --fuzz=0; done

@@ -64,13 +64,13 @@ assert set(psp) == {key for key in expected if key.startswith("providers/ppsspp-
 ppsspp = psp["providers/ppsspp-2.0.2.tar.xz"]
 assert ppsspp["restriction"] == "unknown"  # the terms of aemu_postoffice's client code
 additional = json.loads((RECIPE/"alpha-additional-source-review.json").read_text())
-assert len(additional) == 29
+assert len(additional) == 33
 assert additional["providers/box64.tgz"]["restriction"] == "unknown"
 assert additional["providers/box86.tgz"]["restriction"] == "unknown"
 assert additional["providers/PortMaster.zip"]["restriction"] == "unknown"
 assert additional["providers/crengine.tgz"]["restriction"] == "unknown"
 assert len(additional["boot/musl-1.2.6.tar.gz"]["patches"]) == 7
-assert len(ppsspp["patches"]) == 4
+assert len(ppsspp["patches"]) == 10
 rows = {r["file"]: r for r in audit(merged)["locked_inputs"]}
 final_assets = json.loads((RECIPE/"final-asset-source-review.json").read_text())
 assert set(final_assets) == {"providers/reader-mupdf.tar", "providers/koreader.zip"}

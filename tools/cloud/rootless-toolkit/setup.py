@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Verify (default), explicitly fetch, or extract the locked Debian rootless tools.
+
+Run from a Debian amd64 host with curl, sqv, the existing Debian archive keyring,
+dpkg-deb and Python 3. No package manager or system changes. A refused download
+stops the command; there is no retry, mirror fallback or signature override.
+"""
+import argparse
+import hashlib
+import lzma
+from pathlib import Path
+import subprocess
+import tempfile
+
+BASE = "https://deb.debian.org/debian/"
+RELEASE_SHA = "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870"
+INDEX_SHA = "be3d7d96a040eda0505c1808cccc67f183bbc05dff0842c50f88e6c396557412"
+INDEX_SIZE = 9679304
+KEYRING = Path("/usr/share/keyrings/debian-archive-keyring.gpg")
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def verified(path, expected, size=None):
+    if not path.is_file() or digest(path) != expected or (
+            size is not None and path.stat().st_size != size):
+        raise SystemExit(f"missing or incorrect locked file: {path}")
+
+
+def obtain(path, relative, expected, fetch, size=None):
+    if not path.exists() and fetch:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".download-", delete=True) as tmp:
+            subprocess.run(["curl", "--proto", "=https", "--proto-redir", "=https",
+                            "-fLSs", "--max-time", "180", BASE + relative,
+                            "-o", tmp.name], check=True)
+            verified(Path(tmp.name), expected, size)
+            # Copy only after verification. The temporary file remains private.
+            with open(tmp.name, "rb") as src, path.open("xb") as dst:
+                import shutil
+                shutil.copyfileobj(src, dst)
+    verified(path, expected, size)
+
+
+def metadata(index):
+    for record in lzma.open(index, "rt").read().split("\n\n"):
+        yield dict(line.split(": ", 1) for line in record.splitlines()
+                   if ": " in line and not line[0].isspace())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("workspace", type=Path)
+    parser.add_argument("--lock", type=Path, default=Path(__file__).with_name("packages.tsv"))
+    parser.add_argument("--fetch", action="store_true", help="explicitly fetch missing locked files once")
+    parser.add_argument("--extract", action="store_true", help="extract into a new workspace/root (must not exist)")
+    args = parser.parse_args()
+    work = args.workspace.resolve()
+    if args.fetch:
+        work.mkdir(parents=True, exist_ok=True)
+    if args.extract and (work / "root").exists():
+        raise SystemExit("root already exists; use a fresh workspace")
+    release, index = work / "InRelease", work / "Packages.xz"
+    obtain(release, "dists/trixie/InRelease", RELEASE_SHA, args.fetch)
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
+        authenticated = Path(tmp) / "Release"
+        subprocess.run(["sqv", "--keyring", str(KEYRING), "--output", str(authenticated),
+                        "--cleartext", str(release)], check=True)
+        text = authenticated.read_text()
+        expected = f"{INDEX_SHA} {INDEX_SIZE} main/binary-amd64/Packages.xz"
+        section = text.split("SHA256:\n", 1)[1]
+        if expected not in [" ".join(line.split()) for line in section.splitlines()
+                            if line.startswith(" ")]:
+            raise SystemExit("signed release does not name the locked index")
+    obtain(index, "dists/trixie/main/binary-amd64/Packages.xz",
+           INDEX_SHA, args.fetch, INDEX_SIZE)
+    fields = ("Package", "Version", "Architecture", "Size", "SHA256", "Filename")
+    rows = {tuple(row.get(key, "") for key in fields) for row in metadata(index)}
+    packages = []
+    for line in args.lock.read_text().splitlines():
+        row = tuple(line.split("\t"))
+        if len(row) != 6 or row not in rows:
+            raise SystemExit("package lock does not match signed index")
+        name, version, arch, size, sha, rel = row
+        if arch not in ("amd64", "all") or not rel.startswith("pool/") or ".." in rel.split("/"):
+            raise SystemExit("unexpected architecture or package path")
+        package = work / "debs" / Path(rel).name
+        obtain(package, rel, sha, args.fetch, int(size))
+        info = subprocess.check_output(["dpkg-deb", "-f", str(package), "Package",
+                                        "Version", "Architecture"], text=True)
+        if info.splitlines() != [f"Package: {name}", f"Version: {version}", f"Architecture: {arch}"]:
+            raise SystemExit(f"package identity differs: {name}")
+        packages.append(package)
+    if args.extract:
+        root = work / "root"
+        root.mkdir()
+        for package in packages:
+            subprocess.run(["dpkg-deb", "-x", str(package), str(root)], check=True)
+    print(f"{len(packages)} signed-index packages verified")
+
+
+if __name__ == "__main__":
+    main()

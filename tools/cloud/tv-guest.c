@@ -118,6 +118,20 @@ static void *draw(void *o)
     return NULL;
 }
 
+/* Is the HDMI PHY's supply, the power chip's ALDO1, switched on? */
+static int supply(void)
+{
+    char path[64];
+    for (int i = 0; i < 64; i++) {
+        snprintf(path, sizeof path, "/sys/class/regulator/regulator.%d/name", i);
+        if (!strcmp(text(path), "aldo1")) {
+            snprintf(path, sizeof path, "/sys/class/regulator/regulator.%d/state", i);
+            return !strcmp(text(path), "enabled");
+        }
+    }
+    return -1;
+}
+
 /* One line that check-tv.py reads. The pace is what a game would feel. */
 static void state(const char *when)
 {
@@ -125,11 +139,13 @@ static void state(const char *when)
     double start = now();
     usleep(1000000);
     double rate = (flips - first) * 1000 / (now() - start);
-    printf("STATE %s: flips %.0f lost %d longest %.0f ports %02x tv %d picture %s sound %s connector %s light %d sounds %s%s pll %08x lcd %08x\n",
+    /* Before printf: it reuses the buffers its other arguments point into. */
+    int powered = supply();
+    printf("STATE %s: flips %.0f lost %d longest %.0f ports %02x tv %d picture %s sound %s connector %s light %d sounds %s%s supply %d pll %08x lcd %08x\n",
            when, rate, lost, longest, peek(PORTS), peek(TV_CTL) >> 31,
            text("/sys/module/bird_tv/parameters/picture"), text("/sys/module/bird_tv/parameters/sound"),
            text("/sys/class/drm/card2-HDMI-A-1/status"), peek(LIGHT) & 0xffff,
-           access("/sys/class/sound/card0", F_OK) ? "" : "0", access("/sys/class/sound/card1", F_OK) ? "" : "1",
+           access("/sys/class/sound/card0", F_OK) ? "" : "0", access("/sys/class/sound/card1", F_OK) ? "" : "1", powered,
            peek(PLL_VIDEO0), peek(CLK_LCD));
     fflush(stdout);
     longest = 0;

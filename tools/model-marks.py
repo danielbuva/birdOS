@@ -24,7 +24,8 @@ CONTROLS = "kernel/rocknix/stock-root/bird-fixed-controls.c"
 MODELS = {
     "tools/save-model": {
         SYSTEM + "bird-pair.h": ("f", """bird_ram_read bird_ram_write bird_record_capture bird_record_publish bird_state_slot
-            bird_keep_slot bird_record_commit bird_pair_check bird_pair_loaded bird_slot_begin bird_slot_end bird_held_take"""),
+            bird_keep_slot bird_record_commit bird_pair_check bird_pair_loaded bird_slot_begin bird_slot_end bird_held_take
+            bird_keep_save bird_keep_replaced bird_replaces bird_keeper_copy bird_slot_restored bird_slot_was_held"""),
         SYSTEM + "bird-close.h": ("f", "bird_save_start bird_claim_supersede bird_save_finish bird_rescue"),
         SYSTEM + "bird-handover.h": ("f", """bird_claim_find bird_state_settle bird_state_open bird_record_handover bird_state_refused
             bird_job_run bird_write_save"""),
@@ -72,6 +73,7 @@ MODELS = {
         "converter/flash.go": ("g", "snapshot clearHeaders writeImage"),
         "converter/carry.go": ("g", "carryOn checkTransfer restoreData"),
         "converter/recovery.go": ("g", "recordBackup recorded suggestions otherRecords"),
+        "converter/move.go": ("g", "moveOff moveChecked moveOn from moveTo sameCard sameNumbers"),
     },
     "tools/update-model": {
         PROVISION + "offline.py": ("p", """half_deleted sync_volume erase drop put_over exchange tidy tidy_themes ready clear
@@ -112,13 +114,15 @@ MODELS = {
     "tools/loader-model": {
         "kernel/uboot-fast/jump/patches/card-session.patch": ("a", ""),
         "kernel/uboot-fast/jump/patches/safe.patch": ("a", ""),
-        "kernel/bird-boot/boot.c": ("f", "load start_linux"),
+        "kernel/bird-boot/boot.c": ("f", "load start_linux form_take archive_only kernel_part card_ahead rest_read"),
         "kernel/bird-boot/lock.c": ("a", ""),
         "kernel/bird-boot/choice.c": ("a", ""),
         "kernel/bird-boot/agreement.h": ("a", ""),
         "kernel/bird-boot/step.c": ("a", ""),
         "kernel/bird-boot/card.c": ("f", "card_leave card_read_slowly"),
         "kernel/bird-boot/pair.c": ("a", ""),
+        "kernel/bird-boot/frames.c": ("a", ""),
+        "tools/system/bird-unfinished.h": ("a", ""),
         "kernel/bird-boot/unpack.c": ("f", "unpack_begin unpack"),
         "kernel/bird-boot/halves.h": ("a", ""),
         "kernel/bird-boot/start.S": ("a", ""),
@@ -162,16 +166,22 @@ MODELS = {
         SYSTEM + "bird-standby.c": ("f", "play_on standby restore"),
     },
     "tools/jobs-model": {
-        SYSTEM + "bird-jobs.h": ("f", "job_read job_write job_drop jobs_scan job_run jobs_work jobs_command"),
-        "kernel/rocknix/stock-root/supervisor.sh": ("s", "jobs_stop jobs_start"),
+        SYSTEM + "bird-jobs.h": ("f", "job_read job_write job_drop jobs_scan job_run jobs_work jobs_rest jobs_menu jobs_again jobs_command"),
+        "kernel/rocknix/stock-root/supervisor.sh": ("s", "jobs_stop jobs_allow jobs_start"),
+        "launcher/bird-wifi-screen.h": ("f", "wifi_page_jobs"),
+        SYSTEM + "bird-together.c": ("f", "jobs"),
         PROVISION + "wireless.py": ("p", "__init__ read_note take keep again download leave_job fetch_update"),
     },
     "tools/wifi-model": {
         "kernel/rocknix/stock-root/bird-network.sh": ("s", """wifi_start mark_held job_runs wifi_kept link_alone rest_radio network_turn network_turn_over wifi_want
             wifi_unwant wifi_release_kept wifi_start_over wifi_connect wifi_join"""),
+        "kernel/rocknix/stock-root/supervisor.sh": ("s", "radio_free wifi_page_stop run_wifi"),
         SYSTEM + "bird-link.sh": ("s", "radio_up lan stop"),
         SYSTEM + "bird-wifi-rest.h": ("f", "wifi_radio_wanted"),
         "tools/phone/bird-phone.c": ("f", "network network_stop keep start_keeper online"),
+        "launcher/bird-wifi-screen.h": ("f", "wifi_page_stop wifi_application"),
+        "launcher/bird-wifi-page.h": ("f", "wifi_page_turn"),
+        SYSTEM + "bird-together.c": ("f", "page radio_turn"),
     },
     "tools/home-model": {
         "launcher/bird-home.h": ("f", "home_place_of item_can_be_home write_home add_rows add_item_on_row add_row_is_member add_home_rows change_home"),
@@ -202,6 +212,10 @@ MODELS = {
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),
         "tools/system/kernel-split.patch": ("a", ""),
+        "tools/system/card-1v8-split.patch": ("a", ""),
+        "tools/system/middle-part.patch": ("a", ""),
+        "kernel/bird-boot/middle.h": ("a", ""),
+        "kernel/bird-boot/boot.c": ("f", "tell_linux"),
     },
 }
 

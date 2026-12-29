@@ -128,6 +128,14 @@ void card_resume(u64 at)
 	opened = at;
 }
 
+static void (*meanwhile)(void);
+
+/* What this core does while a read that tells nobody of its pieces is on its way. */
+void card_meanwhile(void (*work)(void))
+{
+	meanwhile = work;
+}
+
 static bool slow;
 
 void card_slowly(bool slowly)
@@ -247,6 +255,8 @@ int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
 		if (closed == pieces && (rint & end) && (rint & RINT_COMMAND))
 			break;
 		bird_panel_poll();
+		if (meanwhile && !arrived)
+			meanwhile();
 		/*
 		 * A closed piece whose mark is gone is in RAM. The last one waits
 		 * for the end of the read, so that no error comes after it.

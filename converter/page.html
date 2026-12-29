@@ -99,6 +99,7 @@
   <img class="bird" src="art/hello-turned.svg" alt="">
   <h1 tabindex="-1">What goes on your card?</h1>
   <p>Choose a system for your RG34XX SP or put a saved card back.</p>
+  <div id="waiting" class="ask" hidden></div>
   <fieldset class="two" id="destinations" aria-label="System to install"></fieldset>
   <div id="memory" class="ask" hidden>
     <label for="ram">Which memory does your handheld have?</label>
@@ -120,8 +121,9 @@
 </section>
 <section id="start" hidden>
   <div class="mine" id="mine"><div></div><button class="link" id="change">Change</button></div>
-  <h1 tabindex="-1">Put your memory card in this computer</h1>
-  <ol><li>Turn your RG34XX-SP off.</li><li>Take the card out of slot TF1. Leave a card in TF2 where it is.</li><li>Put it in this computer, with a card reader if it has no slot.</li></ol>
+  <h1 tabindex="-1" id="starttitle">Put your memory card in this computer</h1>
+  <div id="oldout" hidden></div>
+  <ol id="startsteps"><li>Turn your RG34XX-SP off.</li><li>Take the card out of slot TF1. Leave a card in TF2 where it is.</li><li>Put it in this computer, with a card reader if it has no slot.</li></ol>
   <p id="cardhint" class="muted small">A new card works too. Leave room for the system and your games.</p>
   <h2 id="cardhead">Put your handheld's memory card in this computer</h2>
   <div id="cards" aria-live="polite"></div>
@@ -152,7 +154,8 @@
   <h1 tabindex="-1" id="title"></h1><p class="muted" id="sizes"></p>
   <div id="direction" class="mine"><div></div><button class="link" id="switch">Change</button></div>
   <fieldset class="two" id="how"><label><input type="radio" name="how" value="keep" checked><span><strong>Keep my games and saves</strong><small id="keepnote">Bring compatible files.</small></span></label>
-    <label><input type="radio" name="how" value="fresh"><span><strong>Start fresh</strong><small>Install just the system.</small></span></label></fieldset>
+    <label><input type="radio" name="how" value="fresh"><span><strong>Start fresh</strong><small>Install just the system.</small></span></label>
+    <label id="howother" style="grid-column:1/-1"><input type="radio" name="how" value="other"><span><strong>Use a new card</strong><small>This card stays as it is. birdOS, your games and saves go on another one.</small></span></label></fieldset>
   <div id="asks"></div>
   <h2 id="comes">Comes along</h2>
   <div class="panel"><dl id="counts"></dl><p id="nothing" class="muted" hidden></p></div>
@@ -166,9 +169,19 @@
   <div class="panel" id="backuppanel"><div class="line"><div id="where"></div><button id="pickwhere">Change</button></div></div>
   <label class="check" id="skip" hidden><input type="checkbox" id="unsaved"><span>Nothing on this card is needed<br><small class="muted">It isn’t saved first. That is faster, and there is no way back.</small></span></label>
   <div class="row"><button class="main" id="convert">Back up and install</button><button class="link again">Choose another card</button></div>
+  <p id="needed" role="status" style="margin-top:.7rem" hidden></p>
   <p class="ask" id="copynote" hidden>This is a file, not a card. The file itself becomes the birdOS card.</p>
   <p class="muted small" id="plan" style="margin-top:.8rem">First your card is saved into one file and that file is checked. Only then is the card changed.</p>
   <button class="link small" id="restore">Put a saved card back on this one instead</button>
+</section>
+<section id="place" hidden>
+  <img class="bird" src="art/happy-turned.svg" alt="">
+  <h1 tabindex="-1">Your new card</h1><p class="muted" id="placesize"></p>
+  <h2>Goes on it</h2>
+  <div class="panel"><strong>birdOS</strong><dl id="placecounts" style="margin-top:.4rem"></dl></div>
+  <details id="placelost"><summary></summary><div></div></details>
+  <label class="check ask"><input type="checkbox" id="placeok"><span>Erase everything on this card<br><small class="muted">It isn’t saved first, and there is no way back.</small></span></label>
+  <div class="row"><button class="main" id="placego" disabled>Erase and install birdOS</button><button class="link again">Choose another card</button></div>
 </section>
 <section id="return" hidden>
   <img class="bird" src="art/happy-turned.svg" alt="">
@@ -183,13 +196,14 @@
 <section id="work" hidden>
   <h1 tabindex="-1" id="worktitle"></h1><p id="safe"></p>
   <ol class="steps" id="steps"></ol>
-  <progress id="bar" max="1" value="0" aria-label="Progress"></progress><p class="muted" id="amount"></p>
+  <progress id="bar" max="1" value="0" aria-label="Progress"></progress><p class="muted" id="amount" style="margin-bottom:.4rem"></p><p id="slow" role="status"></p>
   <p class="muted small">You can use your computer meanwhile, and even close this page. Leave the card in and the lid open.</p>
   <div class="row"><button id="stop">Stop</button></div>
 </section>
 <section id="done" hidden>
   <img class="bird" src="art/excited-front.svg" alt="">
   <h1 tabindex="-1" id="donetitle"></h1>
+  <div id="ejected" role="status" hidden></div>
   <ol id="next"></ol>
   <div class="panel small" id="donetext"></div>
   <div class="row"><button class="main" id="close">Close</button><button class="link again">Another card</button></div>
@@ -203,6 +217,8 @@
   <h2 id="choosing"></h2><div id="places"></div>
   <p class="small muted" id="at" style="overflow-wrap:anywhere;margin-bottom:.4rem"></p>
   <div id="entries"></div>
+  <form class="code" id="pathform" style="margin-top:.7rem"><input type="text" id="path" aria-label="Path of the file or folder" placeholder="Or paste its path" autocomplete="off" autocapitalize="off" spellcheck="false"><button>Open</button></form>
+  <p class="small" id="pathbad" role="alert"></p>
   <div class="row"><button class="main" id="here" hidden>Save it here</button><button id="cancel">Cancel</button></div>
 </dialog>
 </main>
@@ -214,19 +230,24 @@ let secret = from.includes('=') ? '' : from;
 try { if (secret) sessionStorage.setItem('secret', secret); else secret = sessionStorage.getItem('secret') || ''; } catch { /* no storage */ }
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const size = n => n >= 1e10 ? Math.round(n / 1e9) + ' GB' : n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.ceil(n / 1e3) + ' kB';
+// While something runs, the number has to be seen moving.
+const exact = n => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : size(n);
 const named = {stock: "Anbernic's own system", minui: 'MinUI or NextUI', paperplane: 'PaperPlane', plorpos: 'plorpOS'};
 const systemOf = s => named[s] || begin.names[s] || 'your old system';
 const untried = ['plorpos'];
 const kinds = {lists: 'Game lists', checksums: 'Save checksums', states: 'Save states', games: 'Games', extras: 'Pictures and files beside the games', art: 'Box art', saves: 'Saves', favorites: 'List of favorites', collections: 'Collections',
   listen: 'Songs and audiobooks', read: 'Books', watch: 'Films', photos: 'Photos', screenshots: 'Screenshots', bios: 'BIOS files', ports: 'Port files', birdos: 'birdOS saves, lists and media'};
 const stages = {
-  carry: [['source', 'Check the original backup'], ['backup', 'Save the initialized card'], ['verify', 'Check that file'], ['recover', 'Undo the interrupted transfer'], ['write', 'Add the files'], ['check', 'Check the files']],
-  convert: [['get', 'Download the image'], ['image', 'Check the image'], ['backup', 'Save your old card into a file'], ['verify', 'Check that file'], ['write', 'Write the card'], ['check', 'Check the card']],
-  back: [['verify', 'Check the backup'], ['backup', 'Save the card as it is now'], ['write', 'Write the saved card'], ['check', 'Check the card']]};
+  off: [['get', 'Downloading the image'], ['copy', 'Copying your games and saves to this computer'], ['verify', 'Checking the copy']],
+  on: [['verify', 'Checking the copy on this computer'], ['write', 'Writing the new card'], ['check', 'Checking the new card']],
+  carry: [['source', 'Checking the original backup'], ['backup', 'Saving the initialized card'], ['verify', 'Checking that file'], ['recover', 'Undoing the interrupted transfer'], ['write', 'Adding the files'], ['check', 'Checking the files']],
+  convert: [['get', 'Downloading the image'], ['image', 'Checking the image'], ['backup', 'Saving your old card into a file'], ['verify', 'Checking that file'], ['write', 'Writing the card'], ['check', 'Checking the card']],
+  back: [['verify', 'Checking the backup'], ['backup', 'Saving the card as it is now'], ['write', 'Writing the saved card'], ['check', 'Checking the card']]};
 let begin = {names: {}, systems: []}, seen = null, plan = null, answers = {}, image = '', backup = '', offer = null, old = '', turn = 0, section = 'choose', mine = null, adds = {};
-let checking = 0; // the turn of a chosen file, while it is looked through
+let held = null, checking = 0; // the turn of a chosen file, while it is looked through
 
 let target = 'birdos', restoreOnly = false, localBird = false, bringing = false, sourcePath = '';
+let other = false, moving = null; // the old card is only read, and what waits for the new one
 const release = () => target === 'nextui' ? begin.nextui : begin.releases.find(r => r.target === target);
 const canCarry = () => bringing || ['birdos', 'paperplane'].includes(target);
 const destination = () => target === 'birdos' ? 'birdOS' : systemOf(target);
@@ -247,7 +268,7 @@ const show = id => {
   $('way').children[2].textContent = reuse ? (section === 'return' || restoreOnly ? 'Restore' : 'Transfer') : 'Install';
   $('way').children[3].textContent = reuse ? 'Check' : 'First start';
   for (const s of document.querySelectorAll('section')) s.hidden = s.id !== section;
-  const step = {choose: 0, yours: 0, start: 1, opening: 1, files: 2, found: 2, return: 2, work: 2, done: 3}[section];
+  const step = {choose: 0, yours: 0, start: 1, opening: 1, files: 2, found: 2, place: 2, return: 2, work: 2, done: 3}[section];
   $('way').hidden = step === undefined;
   [...$('way').children].forEach((li, i) => { li.className = i < step ? 'past' : i === step ? 'now' : ''; if (i === step) li.ariaCurrent = 'step'; else li.removeAttribute('aria-current'); });
   // An error stands where the person looks: over the cards, or beside the button.
@@ -258,9 +279,33 @@ const show = id => {
     $('mine').firstElementChild.replaceChildren(el('strong', bringing ? 'Bring files after first start' : restoreOnly ? 'Put a saved card back' : mine ? mine.name : destination()),
       ...(mine && mine.more ? [el('div', mine.more, 'small')] : []));
   }
+  if (id === 'start') {
+    $('starttitle').textContent = moving ? 'Now put the new card in' : 'Put your memory card in this computer';
+    $('startsteps').hidden = !!moving; $('oldout').hidden = !(moving && moving.out);
+    if (moving) {
+      $('mine').firstElementChild.replaceChildren(el('strong', 'birdOS with your files from ' + systemOf(moving.was)), el('div', moving.files.toLocaleString() + ' files wait on this computer. The new card needs ' + size(moving.need) + ' or more.', 'small'));
+      $('cardhint').textContent = 'Everything on the new card will be erased. You see what is on it first.';
+      if (moving.out) $('oldout').replaceChildren(el('strong', moving.out === 'gone' ? 'Your old card is ejected. Take it out now.' : 'Take your old card out now.'),
+        el('div', (moving.out === 'gone' ? '' : (ejecting[begin.os] || 'Eject it in your file manager') + ' first, if it is shown there. ') + 'Nothing on it was changed. Keep it until you have checked your games on the new one.', 'small'));
+      $('oldout').className = moving.out === 'gone' ? 'panel' : 'ask';
+    }
+  }
+  if (id === 'choose') drawWaiting();
   if (id === 'start') { shownCards = ''; lastCards = null; $('cardhead').textContent = 'Looking for cards…'; $('cards').replaceChildren(); wake(); }
   scrollTo(0, 0); $(section).querySelector('h1').focus({preventScroll: true});
 };
+// A copy of an old card's files that has not reached a new card.
+async function drawWaiting() {
+  const box = $('waiting'), all = await ask('moving').catch(() => []);
+  box.hidden = !all.length;
+  box.replaceChildren(...all.flatMap(w => {
+    const go = el('button', 'Put them on a new card'), drop = el('button', 'Delete the copy', 'link'), row = el('div', null, 'row');
+    go.onclick = () => { moving = w; bringing = restoreOnly = other = false; target = 'birdos'; mine = null; show('start'); };
+    drop.onclick = guard(async () => { await ask('drop', {move: w.path}); await drawWaiting(); });
+    row.style.margin = '.6rem 0'; row.append(go, drop);
+    return [el('strong', 'Files from ' + systemOf(w.was) + ' are waiting for a new card'), el('div', w.files.toLocaleString() + ' files, copied ' + w.made + '. The copy takes ' + size(w.size) + ' on this computer. Your old card still holds them.', 'small'), row];
+  }));
+}
 const fail = e => { const t = e.message; if (t) { $('error').textContent = t[0].toUpperCase() + t.slice(1) + (/[.?!]$/.test(t) ? '' : '.'); $('error').scrollIntoView({block: 'nearest'}); } };
 const guard = f => async e => { const b = e.currentTarget; b.disabled = true; $('error').textContent = ''; try { await f(); } catch (x) { fail(x); } b.disabled = false; if (document.activeElement === document.body && b.offsetParent) b.focus(); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -285,7 +330,7 @@ async function cards() {
 const titled = c => c.volumes.filter(v => !/^(boot|efi|no name)$/i.test(v)).join(', ');
 function drawCards(all) {
   const fits = all.filter(c => !c.why), others = all.filter(c => c.why);
-  $('cardhead').textContent = fits.length ? 'Which card?' : "Put your handheld's memory card in this computer";
+  $('cardhead').textContent = fits.length ? 'Which card?' : moving ? 'Waiting for the new card' : "Put your handheld's memory card in this computer";
   $('cards').replaceChildren(...fits.map(c => {
     const b = el('button', 'Card, ' + size(c.size), 'pick');
     b.append(el('span', [titled(c) && 'Named ' + titled(c), c.media && 'in ' + c.media].filter(Boolean).join(', ') || c.name));
@@ -308,10 +353,14 @@ async function open(card) {
     await ask('open', {card});
     seen = await finished();
     if (section !== 'opening') return void await ask('leave');
-    answers = {folders: {}, cores: {}, builds: {}, fresh: !canCarry() || seen.blank || seen.cut}; adds = {}; $('unsaved').checked = false; $('keep').checked = true; $('how').querySelector('input').checked = true; image = ''; plan = null; backup = seen.suggest; picked = null; old = '';
+    answers = {folders: {}, cores: {}, builds: {}, fresh: !canCarry() || seen.blank || seen.cut}; adds = {}; $('unsaved').checked = false; $('keep').checked = true; $('how').querySelector('input').checked = true; image = ''; plan = null; backup = seen.suggest; picked = null; old = ''; held = null;
     $('nochecksum').checked = false;
     offer = null;
-    sourcePath = '';
+    sourcePath = ''; other = false;
+    if (moving) {
+      if (seen.half) throw new Error('This card is only half done. Finish it first, or take another one.');
+      return await place();
+    }
     if (seen.half) {
       bringing = !!seen.source;
       if (seen.target && target !== seen.target) { target = seen.target; mine = null; }
@@ -367,14 +416,14 @@ function selectSystem() {
 }
 $('continue').onclick = () => {
   const key = document.querySelector('[name=dest]:checked').value;
-  bringing = false; restoreOnly = key === 'back'; mine = null; localBird = false;
+  bringing = false; moving = null; restoreOnly = key === 'back'; mine = null; localBird = false;
   target = restoreOnly ? 'birdos' : key === 'rocknix' ? $('ram').value : key;
   show(key === 'birdos' ? 'yours' : 'start');
 };
-$('bring').onclick = () => { bringing = true; restoreOnly = localBird = false; mine = null; show('start'); };
-$('frontend').onclick = () => { bringing = restoreOnly = localBird = false; mine = null; target = 'nextui'; show('start'); };
+$('bring').onclick = () => { bringing = true; moving = null; restoreOnly = localBird = false; mine = null; show('start'); };
+$('frontend').onclick = () => { bringing = restoreOnly = localBird = false; moving = mine = null; target = 'nextui'; show('start'); };
 $('localbird').onclick = () => { localBird = true; mine = null; show('start'); };
-$('systems').onclick = $('change').onclick = () => show('choose');
+$('systems').onclick = $('change').onclick = () => { moving = null; show('choose'); };
 const restart = () => { turn++; leave(); show('choose'); };
 $('switch').onclick = () => bringing ? files() : restart();
 
@@ -398,7 +447,7 @@ $('codeform').onsubmit = async e => {
 $('usual').onclick = guard(() => use('p=standard'));
 $('website').onclick = guard(async () => { await ask('away'); location.href = begin.page + '#installer=' + location.port; });
 $('unsaved').onchange = () => draw();
-$('how').onchange = e => { $('unsaved').checked = false; answers.fresh = e.target.value === 'fresh'; again().catch(fail); };
+$('how').onchange = e => { $('unsaved').checked = false; answers.fresh = e.target.value === 'fresh'; other = e.target.value === 'other'; again().catch(fail); };
 
 // ---- after the first start on the handheld ----
 function moreBackups(id, select) {
@@ -470,12 +519,17 @@ async function findBird() {
   if (!image && !offer) $('birdnote').replaceChildren(el('p', b.problem ? 'The birdOS page could not be reached. If you have the birdOS file, choose it.' : 'The download is coming soon. If you already have a birdOS file, choose it.', 'small muted'));
 }
 async function preview(use) {
-  const mine = ++turn, p = await ask('preview', {target, source: bringing ? sourcePath : '', image: use, backup, answers, noChecksum: $('nochecksum').checked});
-  if (mine === turn) plan = p;
+  const mine = ++turn, p = await ask('preview', {target, source: bringing ? sourcePath : '', image: use, backup, answers, other, noChecksum: $('nochecksum').checked});
+  if (mine !== turn) return;
+  plan = p;
+  // What is on the card, known also after "Start fresh", which moves nothing.
+  if (!answers.fresh && !bringing) held = {games: Object.keys(kinds).some(k => p.counts[k]), files: !!(p.kept || []).length};
 }
-const any0 = p => Object.keys(kinds).some(k => p.counts[k]) || answers.fresh && !seen.blank;
+const empty = () => held && !held.games && !held.files;
 const console_ = q => begin.systems[q] || q;
 const again = async () => { $('convert').disabled = true; await preview(image); draw(); };
+// tell says beside the gray button what is still missing.
+function tell(text) { $('needed').hidden = !text; $('needed').textContent = text; }
 function draw() {
   if (checking && checking === turn) return; // a tick or a found offer must not take the place of the file being checked
   $('how').disabled = $('asks').inert = false;
@@ -485,12 +539,14 @@ function draw() {
   if (r && (!canCarry() || answers.fresh)) $('direction').firstElementChild.append(el('div', target === 'baseos' ?
     'Keep the original backup. Add NextUI after starting BaseOS, then bring your files after starting NextUI.' :
     'This step writes the system image. Keep your backup and choose “Bring files after first start” when the new system is set up.', 'small'));
-  $('switch').hidden = half;
+  if (other) $('direction').firstElementChild.append(el('div', 'This card is only read. Everything goes on another card, which you put in next.', 'small'));
+  $('switch').hidden = half; $('howother').hidden = target !== 'birdos' || !(held && held.games);
   $('installname').hidden = $('bird').closest('.panel').hidden = bringing;
   $('backuphead').textContent = bringing || frontend ? 'Backup of the initialized card' : 'Backup of your old card';
+  if (other) $('backuphead').textContent = 'Until the new card is in';
   $('installname').textContent = name;
   $('stockwarning').hidden = bringing || !r || !!r.sha256;
-  $('title').textContent = half ? 'Finish installing ' + name : seen.cut ? 'This card is only half done' : seen.system === 'birdos' && !r ? 'Install birdOS on this card again' : p.system === 'unknown' ? r ? 'Your current card' : seen.blank ? 'A card nothing can be read from' : any0(p) ? 'A card with games' : 'An empty card' : 'This card has ' + systemOf(p.system);
+  $('title').textContent = half ? 'Finish installing ' + name : seen.cut ? 'This card is only half done' : seen.system === 'birdos' && !r ? 'Install birdOS on this card again' : p.system === 'unknown' ? empty() ? 'An empty card' : r ? 'Your current card' : seen.blank ? 'A card nothing can be read from' : held && held.games ? 'A card with games' : 'Your current card' : 'This card has ' + systemOf(p.system);
   if (frontend) {
     $('title').textContent = half ? 'Finish adding NextUI' : 'Add NextUI to BaseOS';
     $('direction').firstElementChild.replaceChildren(el('strong', 'Install the NextUI base package'), el('div', 'The installer adds the files to BASEOS and leaves MinUI.zip zipped.', 'small'));
@@ -500,7 +556,7 @@ function draw() {
     $('direction').firstElementChild.replaceChildren(el('strong', file(sourcePath)), el('div', 'From ' + systemOf(p.system) + '. Existing games and saves stay in place.', 'small'));
   }
   if (!bringing && untried.includes(p.system)) $('title').append(' ', el('span', 'experimental', 'pill'));
-  $('sizes').textContent = size(seen.size) + ' card, ' + size(p.used) + ' in use.';
+  $('sizes').textContent = size(seen.size) + ' card' + (empty() || other ? '.' : ', ' + size(p.used) + ' in use.');
   const rows = Object.keys(kinds).filter(k => p.counts[k]);
   $('counts').replaceChildren(...rows.flatMap(k => [el('dt', kinds[k]), el('dd', p.counts[k].toLocaleString())]));
   $('nothing').hidden = rows.length > 0;
@@ -519,7 +575,11 @@ function draw() {
   $('kept').firstElementChild.textContent = skip ? 'What will be erased' : 'Everything that stays only in the backup';
   $('kept').querySelector('p').textContent = skip ? 'You chose to erase these files without a backup.' : 'These files stay in your backup. The installer writes a list beside it.';
   if (skip) $('left').hidden = true;
-  $('pickbird').className = image ? 'link' : ''; $('pickbird').textContent = image ? 'Use another file' : 'Choose a file';
+  if (other) {
+    $('kept').firstElementChild.textContent = 'Everything that stays only on the old card';
+    $('kept').querySelector('p').textContent = 'The installer writes a list beside the copy on this computer.';
+  }
+  $('pickbird').className = image ? 'link' : r && r.sha256 || offer ? '' : 'main'; $('pickbird').textContent = image ? 'Use another file' : 'Choose a file';
   if (bringing) {
     $('kept').querySelector('p').textContent = 'These files stay in the original backup. A full list is saved beside the new backup.';
   } else if (r) {
@@ -547,7 +607,7 @@ function draw() {
   }
   $('bird').replaceChildren(...(image ? [el('strong', file(image)), el('div', 'in ' + folder(image), 'small muted')] :
     offer && mine ? [el('strong', mine.name), el('div', (mine.more ? mine.more + '. ' : '') + 'birdOS ' + offer.version + ', downloaded when you start.', 'small muted')] :
-    offer ? [el('strong', 'birdOS ' + offer.version), el('div', 'Downloaded when you start, with the emulators your games need.', 'small muted')] : ['No birdOS file yet']));
+    offer ? [el('strong', 'birdOS ' + offer.version), el('div', 'Downloaded when you start, with the emulators your games need.', 'small muted')] : [el('strong', 'Choose your birdOS file'), el('div', 'The card image from the birdOS page. Its name ends in .img, .img.gz, .img.xz or .img.zip.', 'small muted')]));
   if (image && offer) {
     if (file(image).includes(offer.version)) note.push(el('p', 'This is the newest birdOS.', 'small muted'));
     else { const b = el('button', 'Use birdOS ' + offer.version + ' from the page'); b.onclick = () => { image = ''; again().catch(fail); }; note.push(b); }
@@ -559,14 +619,19 @@ function draw() {
   }
   $('birdnote').replaceChildren(...note);
   }
-  const room = !skip && p.free >= 0 && !half && p.free < p.used * 1.01 + 64 * 1048576, fits = bringing || Math.max(p.needCard, r ? r.minimum : 0) <= p.cardSize;
+  const room = !skip && p.free >= 0 && !half && p.free < p.used * 1.01 + 64 * 1048576, fits = bringing || other || Math.max(p.needCard, r ? r.minimum : 0) <= p.cardSize;
   $('where').replaceChildren(el('strong', file(half ? old : backup)), el('div', 'in ' + folder(half ? old : backup), 'small muted'),
     ...(half ? [] : [el('div', 'Needs up to ' + size(p.used) + (p.free >= 0 ? ', and ' + size(p.free) + ' is free here.' : '.'), 'small muted'), ...(seen.rate && p.used / seen.rate > 90 ? [el('div', 'At the speed of this card, saving takes about ' + Math.round(p.used / seen.rate / 60) + ' minutes and checking the file a little more. Writing the new card comes after that.', 'small muted')] : [])]));
+  if (other) $('where').replaceChildren(el('strong', 'Your games and saves wait on this computer'), el('div', 'in ' + folder(backup), 'small muted'),
+    el('div', 'Needs up to ' + size(p.used) + (p.free >= 0 ? ', and ' + size(p.free) + ' is free here.' : '.') + ' The copy is deleted when the new card is done.', 'small muted'));
   $('pickwhere').hidden = half;
   $('restore').hidden = half;
   $('convert').textContent = (half ? 'Finish installing ' : skip ? 'Erase and install ' : 'Back up and install ') + name;
   $('copynote').textContent = 'This changes the card image file itself. It will contain ' + name + '.';
-  $('plan').hidden = half || skip; $('copynote').hidden = !seen.copy;
+  $('plan').hidden = half || skip; $('copynote').hidden = !seen.copy || other;
+  $('plan').textContent = other ? 'First your games and saves are copied to this computer and checked. Then you take this card out and put the new one in.' + (p.needCard ? ' The new card needs ' + size(p.needCard) + ' or more.' : '') :
+    'First your card is saved into one file and that file is checked. Only then is the card changed.';
+  if (other) $('convert').textContent = 'Copy my games and saves';
   if (frontend) {
     $('convert').textContent = half ? 'Finish adding NextUI' : 'Back up and add NextUI';
     $('copynote').textContent = 'This adds the package to the card image itself.';
@@ -575,12 +640,14 @@ function draw() {
     $('convert').textContent = half ? 'Finish bringing files' : 'Back up and bring files';
     $('copynote').textContent = 'This adds files to the card image itself.';
   }
-  $('convert').disabled = room || !fits || (bringing ? !p.moves?.length : r ? !r.sha256 && (!image || !$('nochecksum').checked) : !image && !offer);
-  if (room) fail(new Error('There is not enough room for the backup. Choose another drive for it with “Change”.'));
+  $('convert').disabled = room || !fits || (bringing || other) && !p.moves?.length || (bringing ? false : r ? !r.sha256 && (!image || !$('nochecksum').checked) : !image && !offer);
+  tell(room || !fits || !$('convert').disabled ? '' : (bringing || other) && !p.moves?.length ? other ? 'There is nothing to move with these choices.' : 'There is nothing to bring with these choices.' : r && !$('nochecksum').checked ? 'Tick the box about Anbernic first, then choose the file.' : 'Choose the ' + name + ' file first.');
+  if (room) fail(new Error('There is not enough room for the ' + (other ? 'copy' : 'backup') + '. Choose another drive for it with “Change”.'));
   else if (!fits) fail(new Error(name + ' needs ' + size(Math.max(p.needCard, r ? r.minimum : 0)) + ', and this card holds ' + size(p.cardSize) + '.'));
   else $('error').textContent = '';
 }
 $('nochecksum').onchange = () => { if (!$('nochecksum').checked) image = ''; draw(); };
+const stays = () => other ? ' on the old card' : ' in the backup';
 function drawAsks(p) {
   $('asks').replaceChildren(...[...(p.questions || []), ...(p.states || [])].map(q => {
     const box = el('div', null, 'ask');
@@ -593,30 +660,32 @@ function drawAsks(p) {
     } else if (q.kind === 'folder') {
       const l = el('label', 'Which console is the folder “' + q.key + '” for?'), s = el('select');
       s.id = 'q-' + q.key; l.htmlFor = s.id;
-      s.append(new Option('I don’t know. Leave ' + (q.count === 1 ? 'the file' : 'its ' + q.count + ' files') + ' in the backup', ''), ...Object.entries(begin.systems).sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => new Option(name, id)));
+      s.append(new Option('I don’t know. Leave ' + (q.count === 1 ? 'the file' : 'its ' + q.count + ' files') + stays(), ''), ...Object.entries(begin.systems).sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => new Option(name, id)));
       s.value = q.given && q.given !== '-' ? q.given : '';
       s.onchange = () => { answers.folders[q.key] = s.value || '-'; again().then(() => { const n = $(s.id); n && n.focus(); }).catch(fail); };
       box.append(l, s);
     } else {
       const l = el('label', null, 'check'), c = el('input'), t = el('span', 'Bring ' + q.count + ' ' + console_(q.key) + (q.count === 1 ? ' save' : ' saves') + ' too'); c.type = 'checkbox'; c.checked = !!q.given; c.id = 'q-' + q.key;
-      t.append(el('br'), el('small', 'Only tick this if each ' + console_(q.key) + ' game used the same emulator on both systems' + (q.core ? ' (' + q.core + ')' : '') + '. Saves from another emulator may not load. Your backup keeps every save.', 'muted'));
+      t.append(el('br'), el('small', 'Only tick this if each ' + console_(q.key) + ' game used the same emulator on both systems' + (q.core ? ' (' + q.core + ')' : '') + '. Saves from another emulator may not load. Your ' + (other ? 'old card' : 'backup') + ' keeps every save.', 'muted'));
       c.onchange = () => { answers.cores[q.key] = c.checked; again().then(() => $(c.id).focus()).catch(fail); };
       l.append(c, t); box.append(l);
     }
     return box;
   }));
 }
+// The list beside the backup names the other file. Here one heading does for all of them.
+const whyOf = w => w.replace(/^Another file already goes to .*/, 'Another file of that name already goes to the same folder').replace(/^(Identical to|Holds the same game as) .*/, 'The same file or game moves already. Only one copy is needed');
 function drawKept(p) {
   const kept = [...(p.kept || []).filter(k => !k.n), ...(p.details || [])], by = {};
-  for (const k of kept) (by[k.why] ||= []).push(k);
+  for (const k of kept) (by[whyOf(k.why)] ||= []).push(k);
   $('kept').hidden = !kept.length;
   $('kept').firstElementChild.textContent = 'Everything that stays only in the backup';
   const count = k => k.reduce((n, x) => n + (x.n || 1), 0), first = k => k.some(x => x.kind === 'save') ? 0 : k.some(x => x.kind === 'state') ? 1 : 2;
   const saves = kept.filter(k => k.kind === 'save'), states = kept.filter(k => k.kind === 'state'), titles = l => [...new Set(l.map(k => file(k.path).replace(/\.[^.]*$/, '')))];
   const few = l => titles(l).slice(0, 6).join(', ') + (titles(l).length > 6 ? ' and ' + (titles(l).length - 6) + ' more' : '');
   $('left').hidden = !saves.length && !states.length;
-  $('left').replaceChildren(...(saves.length ? [el('strong', saves.length.toLocaleString() + (saves.length === 1 ? ' save stays' : ' saves stay') + ' in the backup'), el('p', few(saves) + '. ' + (new Set(saves.map(k => k.why)).size === 1 ? saves[0].why + '.' : 'The reasons are below.'), 'small muted')] : []),
-    ...(states.length ? [el('strong', states.length.toLocaleString() + (states.length === 1 ? ' save state stays' : ' save states stay') + ' in the backup'), el('p', 'Save states only work in the exact emulator that made them. Saves made inside a game are not affected.', 'small muted')] : []));
+  $('left').replaceChildren(...(saves.length ? [el('strong', saves.length.toLocaleString() + (saves.length === 1 ? ' save stays' : ' saves stay') + stays()), el('p', few(saves) + '. ' + (new Set(saves.map(k => k.why)).size === 1 ? saves[0].why + '.' : 'The reasons are below.'), 'small muted')] : []),
+    ...(states.length ? [el('strong', states.length.toLocaleString() + (states.length === 1 ? ' save state stays' : ' save states stay') + stays()), el('p', 'Save states only work in the exact emulator that made them. Saves made inside a game are not affected.', 'small muted')] : []));
   $('kept').lastElementChild.replaceChildren(...Object.entries(by).sort((a, b) => first(a[1]) - first(b[1]) || a[1].length - b[1].length).flatMap(([why, list]) => {
     const ul = el('ul', null, 'small'); ul.append(...list.slice(0, 30).map(k => el('li', k.path.replace(/^\d+:\s*/, ''))));
     if (list.length > 30) {
@@ -676,6 +745,7 @@ $('pickbird').onclick = guard(async () => {
   checking = n + 1;
   $('convert').disabled = $('how').disabled = $('asks').inert = true;
   $('bird').textContent = 'Checking ' + file(f) + '…';
+  tell('The file is being checked. That can take two minutes.');
   $('birdnote').replaceChildren();
   try {
     await preview(f);
@@ -685,52 +755,92 @@ $('pickbird').onclick = guard(async () => {
 $('pickwhere').onclick = guard(async () => { const f = await choose('folder', 'Where should the backup go?', folder(backup)); if (f) { backup = f.replace(/[\\/]$/, '') + (/\\/.test(f) ? '\\' : '/') + file(backup); await again(); } });
 $('convert').onclick = guard(async () => {
   if (bringing && (!sourcePath || !plan.original)) throw new Error('Choose the original backup first.');
-  await ask('convert', {target, source: bringing ? sourcePath : '', noChecksum: $('nochecksum').checked, image, backup, answers, unsaved: target !== 'nextui' && answers.fresh && !seen.half && $('unsaved').checked, build: mine ? mine.text : 'p=standard', needs: (plan.needs || []).filter(n => !mine || adds[n.part] !== false)});
-  await follow(bringing ? 'carry' : 'convert', !image);
+  await ask('convert', {target, source: bringing ? sourcePath : '', noChecksum: $('nochecksum').checked, image, backup, answers, other, unsaved: target !== 'nextui' && answers.fresh && !seen.half && $('unsaved').checked, build: mine ? mine.text : 'p=standard', needs: (plan.needs || []).filter(n => !mine || adds[n.part] !== false)});
+  await follow(bringing ? 'carry' : other ? 'off' : 'convert', !image);
 });
+
+// ---- the new card of two ----
+async function place() {
+  const p = await ask('preview', {target: 'birdos', move: moving.path});
+  show('place');
+  $('placesize').textContent = size(seen.size) + ' card' + (seen.copy ? ', a file' : '') + '.';
+  $('placecounts').replaceChildren(...Object.keys(kinds).filter(k => p.counts[k]).flatMap(k => [el('dt', kinds[k]), el('dd', p.counts[k].toLocaleString())]));
+  const lost = seen.blank ? [] : p.kept || [], ul = el('ul', null, 'small');
+  ul.append(...lost.slice(0, 200).map(k => el('li', k.path.replace(/^\d+:\s*/, ''))));
+  if (lost.length > 200) ul.append(el('li', 'and ' + (lost.length - 200).toLocaleString() + ' more'));
+  $('placelost').firstElementChild.textContent = lost.length ? 'What is on it now and will be erased (' + lost.length.toLocaleString() + ')' : '';
+  $('placelost').hidden = !lost.length;
+  if (!lost.length) $('placesize').textContent += seen.cut ? ' The last installation on it was cut off.' : seen.blank ? ' Nothing on it can be read, so it may be empty.' : ' No files were found on it.';
+  $('placelost').lastElementChild.replaceChildren(ul); $('placelost').open = lost.length > 0 && lost.length < 12;
+  $('placeok').checked = false; $('placego').disabled = true;
+}
+$('placeok').onchange = () => { $('placego').disabled = !$('placeok').checked; };
+$('placego').onclick = guard(async () => { await ask('convert', {target: 'birdos', move: moving.path, unsaved: $('placeok').checked}); await follow('on'); });
 
 // follow shows a job until it ends, also after the page was closed or loaded again.
 async function follow(mode, got) {
   bringing = mode === 'carry'; restoreOnly = mode === 'back';
   show('work');
-  const workTitle = () => mode === 'back' ? 'Going back' : (bringing ? 'Bringing files to ' : 'Installing ') + destination();
+  const workTitle = () => mode === 'off' ? 'Copying your games and saves' : mode === 'back' ? 'Going back' : (bringing ? 'Bringing files to ' : 'Installing ') + destination();
   $('worktitle').textContent = workTitle();
   $('stop').disabled = false; $('stop').textContent = 'Stop';
   $('safe').textContent = $('amount').textContent = ''; $('bar').value = 0; $('steps').replaceChildren();
-  let at = 0, stage = '', since = 0, from = 0;
+  let at = 0, stage = '', since = 0, from = 0, past = [], last = -1, moved = 0;
   for (;;) {
     const s = await ask('state');
     if (s.target) { target = s.target; $('worktitle').textContent = workTitle(); }
+    if (mode === 'on' && !moving) moving = begin.moving.find(m => m.path === s.moving) || null;
     got ||= s.stage === 'get';
-    const list = stages[mode].map(([id, text]) => [id, target === 'nextui' ? ({get: 'Download the NextUI package', image: 'Check the package', write: 'Add NextUI to BASEOS'})[id] || text : text]).filter(x => (x[0] !== 'recover' || !s.saves) && (x[0] !== 'image' || !!release()) && (x[0] !== 'get' || got) && (x[0] !== 'backup' || s.saves) && (x[0] !== 'verify' || !s.unsaved));
+    const list = stages[mode].map(([id, text]) => [id, target === 'nextui' ? ({get: 'Downloading the NextUI package', image: 'Checking the package', write: 'Adding NextUI to BASEOS'})[id] || text : text]).filter(x => (x[0] !== 'recover' || !s.saves) && (x[0] !== 'image' || !!release()) && (x[0] !== 'get' || got) && (x[0] !== 'backup' || s.saves) && (x[0] !== 'verify' || !s.unsaved));
     if (!s.busy) {
       if (s.failed) {
-        if (s.open && seen && mode === 'convert') { show('found'); draw(); } // only the download failed
+        if (s.open && seen && (mode === 'convert' || mode === 'off')) { show('found'); draw(); } // only the download failed
         else { leave(); show('start'); }
+        const retry = s.ejected ? 'Take it out, put it in again and choose it' : 'Choose it again';
         const left = !s.touched && s.result && s.result.backup;
         throw new Error((s.failed === 'stopped' ? 'Stopped.' : s.failed.replace(/([^.?!])$/, '$1.')) +
-          (s.touched && s.unsaved ? ' The card is half done. Choose it again to start again.' : s.touched ? ' The card is half done, and your backups are safe. Choose the card again to finish or to go back.' : /not changed|Nothing was/.test(s.failed) ? '' : ' Your card was not changed.') +
+          (s.touched && s.unsaved ? ' The card is half done. ' + retry + ' to start again.' : s.touched ? ' The card is half done, and your backups are safe. ' + retry + ' to finish or to go back.' : /not changed|Nothing was/.test(s.failed) ? '' : ' Your card was not changed.') +
           (left ? ' Keep this file for the next try. ' + left : ''));
       }
-      return done(mode, s.result);
+      if (mode === 'off') {
+        moving = (await ask('moving')).find(m => m.path === s.result.move);
+        if (!moving) throw new Error('The copy is not at ' + s.result.move + ' any more.');
+        moving.out = s.ejected ? 'gone' : 'in';
+        await ask('leave'); // the page has it now
+        return show('start');
+      }
+      if (mode === 'on') moving = null;
+      return done(mode, s.result, s.ejected);
     }
     const n = list.findIndex(x => x[0] === s.stage);
     if (n > at) at = n;
-    if (s.stage !== stage) { stage = s.stage; since = Date.now(); from = s.done; }
+    if (s.stage !== stage) { stage = s.stage; since = Date.now(); from = s.done; past = []; }
     $('steps').replaceChildren(...list.map(([, text], i) => el('li', text, i === at ? 'now' : i < at ? 'past' : '')));
     $('bar').value = s.all ? s.done / s.all : 0;
-    const t = (Date.now() - since) / 1000, left = t > 8 && s.done > from ? (s.all - s.done) / (s.done - from) * t : 0;
-    $('amount').textContent = s.all ? size(s.done) + ' of ' + size(s.all) + (left ? ', about ' + (left < 90 ? Math.ceil(left / 10) * 10 + ' seconds' : Math.round(left / 60) + ' minutes') + ' left for this step' : '') : '';
-    $('safe').textContent = s.touched && s.unsaved ? 'If this is cut off, start the installer again and begin anew.' : s.touched ? 'Your backup is safe. If this is cut off, start the installer again: it finishes or goes back.' : 'Your card has not been changed yet.';
+    const t = (Date.now() - since) / 1000, now = Date.now();
+    // The last quarter of a minute tells how fast it goes here. Some parts of a card are read ten times slower than others.
+    past.push([now, s.done]); while (past.length > 2 && now - past[1][0] > 15000) past.shift();
+    const span = (now - past[0][0]) / 1000, speed = span > 5 ? (s.done - past[0][1]) / span : 0, mean = t > 8 ? (s.done - from) / t : 0;
+    if (s.done !== last) { last = s.done; moved = now; }
+    const still = Math.round((now - moved) / 1000), left = t > 8 && speed > 0 ? (s.all - s.done) / speed : 0;
+    $('slow').textContent = s.all && s.done < s.all && still >= 15 ? 'Nothing has come for ' + (still < 60 ? still + ' seconds' : still < 120 ? 'a minute' : Math.floor(still / 60) + ' minutes') + '. Leave the card in and wait a few minutes.' :
+      speed > 0 && t > 30 && speed < mean / 3 ? 'This part goes slowly, but it goes on.' : '';
+    $('amount').textContent = s.all ? exact(s.done) + ' of ' + exact(s.all) + (speed > 0 && t > 8 ? ', ' + (speed / 1e6).toFixed(speed < 1e7 ? 1 : 0) + ' MB a second' : '') + (left ? ', about ' + (left < 90 ? Math.ceil(left / 10) * 10 + ' seconds' : Math.round(left / 60) + ' minutes') + ' left for this step' : '') : '';
+    $('safe').textContent = mode === 'off' ? 'This card is only read.' : mode === 'on' && s.touched ? 'If this is cut off, start the installer again. Your games are still on the old card and on this computer.' : s.touched && s.unsaved ? 'If this is cut off, start the installer again and begin anew.' : s.touched ? 'Your backup is safe. If this is cut off, start the installer again: it finishes or goes back.' : 'Your card has not been changed yet.';
     await sleep(400);
   }
 }
-function done(mode, r) {
+const ejecting = {darwin: 'Click the eject button beside it in Finder', windows: 'Right-click it in File Explorer and choose Eject'};
+function done(mode, r, ejected) {
   show('done');
-  const forth = mode === 'convert', moved = mode === 'carry';
+  const forth = mode === 'convert' || mode === 'on', moved = mode === 'carry';
   if (r.target) target = r.target;
   const steps = [];
-  $('donetitle').textContent = moved ? r.added ? 'Files added and checked' : 'No files added' : forth && target === 'nextui' ? 'NextUI files added and checked' : forth ? destination() + ' image written and checked' : 'Your saved card is back';
+  $('donetitle').textContent = moved ? r.added ? 'Files added and checked' : 'No files added' : forth && target === 'nextui' ? 'NextUI files added and checked' : mode === 'on' ? 'birdOS and your files are on the new card' : forth ? destination() + ' image written and checked' : 'Your saved card is back';
+  $('ejected').hidden = !!r.copy;
+  $('ejected').className = ejected ? 'mine' : 'ask';
+  $('ejected').replaceChildren(el('strong', ejected ? 'Your card is ejected. You can take it out now.' : 'Your card isn’t ejected yet.'),
+    ...(ejected ? [] : [el('div', 'Everything on it is written and checked. ' + (ejecting[begin.os] || 'Eject it in your file manager') + ', then take it out. If it isn’t shown there, you can take it out.', 'small')]));
   if (r.copy) steps.push('The installer changed the file ' + r.copy + '.', 'Write that file to a memory card before using it.');
   if ((forth || moved) && r.next) steps.push(r.next);
   else steps.push('Put the card in slot TF1 of your RG34XX SP and turn it on.' + (forth ? ' The first start takes a little longer.' : ''));
@@ -747,7 +857,8 @@ function done(mode, r) {
   } else if (r.keep) box.append(el('strong', 'The card as it was before is saved'), el('div', r.keep));
   if (r.report) box.append(el('p', 'File list', 'why'), el('div', r.report));
   if (r.warning) box.append(el('p', r.warning));
-  if (forth && !r.backup) box.append(el('p', 'You chose to start fresh. No backup was made.'));
+  if (mode === 'on') box.append(el('p', 'Your old card was only read and still holds everything. Keep it until you have checked your games. The copy on this computer is deleted.', 'small'));
+  else if (forth && !r.backup) box.append(el('p', 'You chose to start fresh. No backup was made.'));
   if (forth && target === 'baseos') box.append(asLink('NextUI base package', begin.nextui.page));
   box.hidden = !box.childNodes.length;
 }
@@ -763,8 +874,10 @@ function choose(kind, title, start = '') {
     const d = $('chooser');
     let here = '';
     const end = v => { d.onclose = null; d.close(); ok(v); };
-    const go = async to => {
-      const b = await ask('browse', {folder: to, kind});
+    const go = async (to, typed) => {
+      const b = await ask('browse', {folder: to, kind, typed});
+      if (b.chosen) return end(b.chosen);
+      $('pathbad').textContent = '';
       here = b.folder; $('at').textContent = b.folder + (kind === 'folder' && b.free >= 0 ? ' (' + size(b.free) + ' free)' : '');
       $('places').replaceChildren(...b.places.map(p => { const x = el('button', p.name); x.onclick = () => go(p.path).catch(fail); return x; }));
       const row = (name, right, cls, f) => { const x = el('button', null, cls); x.append(el('span', name), el('span', right, 'muted')); x.onclick = f; return x; };
@@ -774,6 +887,10 @@ function choose(kind, title, start = '') {
       $('entries').replaceChildren(...list); $('entries').scrollTop = 0;
       const f = $('entries').querySelector('button'); if (f && d.open) f.focus();
     };
+    $('path').value = $('pathbad').textContent = '';
+    $('pathform').onsubmit = e => { e.preventDefault(); if ($('path').value.trim()) go($('path').value, true).catch(x => { $('pathbad').textContent = x.message[0].toUpperCase() + x.message.slice(1) + '.'; }); };
+    // As in Finder's own windows.
+    d.onkeydown = e => { if (e.metaKey && e.shiftKey && e.key.toLowerCase() === 'g') { e.preventDefault(); $('path').focus(); } };
     $('choosing').textContent = title; $('here').hidden = kind !== 'folder';
     $('here').onclick = () => end(here); $('cancel').onclick = () => end(''); d.onclose = () => ok('');
     go(start).catch(() => go('')).then(() => d.showModal()).catch(no);

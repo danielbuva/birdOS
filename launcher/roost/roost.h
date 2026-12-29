@@ -242,11 +242,8 @@ static const char *roost_sentence(const char *label, char *out, u32 size) {
     return out;
 }
 
-/* "GAME BOY" is words and "SNES" is not. */
 static const char *roost_system(const char *name, char *out, u32 size) {
-    for (const char *at = name; *at; at++)
-        if (*at == ' ') return roost_case(name, out, size);
-    return name;
+    return look_system_name(name, out, size);
 }
 
 static const char *roost_label(u32 item, const char *name, char *out, u32 size) {
@@ -479,7 +476,7 @@ static void roost_footer(void) {
     } else {
         if (random_scope() != RANDOM_NONE) x = roost_hint(x, "X", menu_word[WORD_RANDOM]);
         if (selected_can_be_favorite())
-            x = roost_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            x = roost_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (action) x = roost_hint(x, "A", action);
         if (view != VIEW_MENU || menu_page)
             x = roost_hint(x, "B", menu_word[view == VIEW_SEARCH && search_length &&

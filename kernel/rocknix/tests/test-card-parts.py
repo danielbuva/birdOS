@@ -35,6 +35,11 @@ for tool in ("node", "mksquashfs", "openssl", "clang", "mformat", "fsck.fat", "f
         skip(f"{tool} missing")
 
 import card_parts  # noqa: E402
+import offline  # noqa: E402
+import themes  # noqa: E402
+sys.path.insert(0, str(ROOT/"kernel/rocknix/tests"))
+updates = importlib.import_module("test-offline")
+fixture, start_archive, with_late = updates.fixture, updates.archive, updates.with_late
 from image import assemble_files, empty_data, put_apps  # noqa: E402
 from layout import geometry  # noqa: E402
 
@@ -56,11 +61,11 @@ const [dir, out, chosen, text, tiles, apps, lang] = process.argv.slice(2);
   let last = 0, sum = 0;
   const texts = {choices: text, tiles}, ids = apps ? apps.split(',') : [];
   const codes = lang ? lang.split(',') : [];
-  if (tiles.startsWith('quit games')) Object.assign(texts, {home: 'systems', buttons: 'playstation', letters: 'no-letters'});
+  if (tiles.startsWith('quit games')) Object.assign(texts, {home: 'systems', buttons: 'playstation', letters: 'no-letters', testers: 'where key'});
   else Object.assign(texts, {home: '', buttons: '', letters: ''});
   if (plan.languages) texts.language = codes.length === 1 ? codes[0] : '';
   if (plan.apps) texts.list = birdCompose.apps(plan, ids);
-  if (plan.look) texts.look = ids.includes('clock') ? 'clock' : '';
+  if (plan.look) texts.look = ids.includes('clock') ? 'clock' : ids.includes('xmbird') ? 'xmbird' : '';
   const blob = await birdCompose.compose(plan, (chosen ? chosen.split(',') : []).concat(ids.map(i => 'app:' + i), codes.map(c => 'lang:' + c)), texts, read, (n, all) => { last = n; sum = all; });
   if (last !== sum) throw new Error('progress');
   await writeFile(out, Buffer.from(await blob.arrayBuffer()));
@@ -118,6 +123,10 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     (work/"boot/bird").mkdir()
     (work/"boot/bird/run-content.sh").write_text("#!/bin/sh\nexit 0\n")
     (work/"boot/bird/core-routes.tsv").write_text("fixture routes must not follow choices\n")
+    # A build on BIRD, whose start archive a theme's first start is made from.
+    kernel, archive = with_late(start_archive(RELEASE), b"KERNEL")
+    fixture(work/"boot/bird-releases"/RELEASE, work/"runtime", RELEASE, ["music"], kernel=kernel, start_archive=archive)
+    shutil.copytree(work/"boot/bird-releases"/RELEASE/"extlinux", work/"boot/extlinux")
     (work/"uboot.bin").write_bytes(b"not a loader\n"*100)
     data = empty_data(work, "A")
     (data/PACKS).mkdir(parents=True)
@@ -129,6 +138,7 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     (data/TILES).write_bytes(b" "*127 + b"\n")
     for name in WORDS:
         (data/f"Bird/state/{name}").write_bytes(b" "*15 + b"\n")
+    (data/"Bird/state/testers").write_bytes(b" "*511 + b"\n")
     (data/LOOK).write_bytes(b" "*31 + b"\n")
     # Two apps, signed with a throwaway key.
     spec = importlib.util.spec_from_file_location("app", ROOT/"tools/apps/app.py")
@@ -170,6 +180,9 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
         raise AssertionError("a theme of another build key went in")
     except ValueError:
         pass
+    update = work/"boot/bird-releases"/RELEASE/"update"
+    update.mkdir(exist_ok=True)
+    shutil.copyfile(work/"build.pub", update/"trust.pubs")
     shutil.rmtree(data/APPS)
     put_apps(work/"packages", public, work/"build.pub", data)
     (data/LANGUAGES).mkdir(parents=True)
@@ -180,7 +193,7 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     assemble_files(work, parts, work/"full.img", host_fs=True, grow=True)
 
     card_parts.CHUNK = 2 << 20  # make several parts of one pack
-    plan = card_parts.split(work/"full.img", work/"parts", "birdOS-fixture", PACKS, CHOICES, TILES, APPS, LANGUAGES, LANGUAGE)
+    plan = card_parts.split(work/"full.img", work/"parts", RELEASE, PACKS, CHOICES, TILES, APPS, LANGUAGES, LANGUAGE)
     assert set(plan["languages"]) == {"es", "pt"}
     assert set(plan["packs"]) == set(bodies) and set(plan["apps"]) == {"clock", "radio", "xmbird"}
     assert plan["apps"]["xmbird"]["menu"] == "1" and "menu" not in plan["apps"]["clock"]
@@ -258,6 +271,7 @@ int main(void) {{
         want[LOOK] = hashlib.sha256((b"clock" if "clock" in apps else b"").ljust(31) + b"\n").hexdigest()
         for name, word in WORDS.items():
             want[f"Bird/state/{name}"] = hashlib.sha256((word if "games" in chosen else "").encode().ljust(15) + b"\n").hexdigest()
+        want["Bird/state/testers"] = hashlib.sha256((b"where key" if "games" in chosen else b"").ljust(511) + b"\n").hexdigest()
         want[LANGUAGE] = hashlib.sha256(lang.encode().ljust(15) + b"\n").hexdigest()
         assert files(image) == want, chosen
         assert prefix_digest(image, start) == fixed, "choice changed the raw prefix or the BIRD boot volume"
@@ -269,6 +283,46 @@ int main(void) {{
         check = subprocess.run(["fsck.exfat", "-n", work/"data.check"], capture_output=True, text=True)
         assert check.returncode == 0 and "clean" in check.stdout, check.stdout + check.stderr
     print("ok - chosen packs give a clean card with the same whole BIRD, routes and SYSTEM")
+
+    # The look to start with is in the first start already, with the very files
+    # that themes.py would write on the handheld.
+    bird = parts["BIRD"]
+    def boot_drive(image, name):
+        with open(image, "rb") as f, open(work/name, "wb") as out:
+            f.seek(bird.start*512)
+            out.write(f.read(bird.length*512))
+        subprocess.run(["fsck.fat", "-n", work/name], check=True, stdout=subprocess.DEVNULL)
+        shutil.rmtree(work/"seen", ignore_errors=True)
+        (work/"seen").mkdir()
+        subprocess.run(["mcopy", "-i", work/name, "-s", "::*", work/"seen"], check=True)
+        return {p.relative_to(work/"seen").as_posix(): p.read_bytes() for p in (work/"seen").rglob("*") if p.is_file()}
+    before = boot_drive(work/"full.img", "bird.before")
+    seen = boot_drive(compose([], apps=["xmbird"]), "bird.after")
+    assert themes.chosen(work/"seen") == ("xmbird", "1") and offline.selected(work/"seen"/offline.SELECTOR) == RELEASE
+    made = f"{offline.THEMES}/{RELEASE}/xmbird-1.cpio.gz"
+    subprocess.run(["unsquashfs", "-quiet", "-no-progress", "-d", work/"look", work/"packages/xmbird-1.birdapp"],
+                   check=True, stdout=subprocess.DEVNULL)
+    head, late = offline.apart(archive)
+    assert late and seen.pop(made) == offline.together(
+        themes.with_theme(head, themes.early(work/"look", "xmbird", "1", work/"build.pub")), late)
+    selector = seen.pop(offline.SELECTOR)
+    assert selector.replace(made.encode(), f"bird-releases/{RELEASE}/{themes.ARCHIVE}".encode()) == before.pop(offline.SELECTOR)
+    assert seen == before, "something else on the boot drive changed"
+    assert "" not in plan["first"]["looks"], "our own menu needs no archive without a note"
+    # A note of Home goes into every start, and our own menu gets an archive for it.
+    note = b"games\n"
+    (work/"state/Bird/state").mkdir(parents=True)
+    (work/"state"/themes.HOME_SETTING).write_bytes(note)
+    import first_start  # noqa: E402
+    with open(work/"full.img", "rb") as f:
+        noted, pieces, _ = first_start.first_starts(
+            f, RELEASE, [(work/"packages/xmbird-1.birdapp", dict(id="xmbird", number="1"))], work/"state")
+    whole = {look: b"".join(pieces[key] if key else bytes(size) for key, size in row["pieces"])
+             for look, row in noted["looks"].items()}
+    assert whole[""] == offline.together(themes.with_home(head, note), late)
+    files_ = themes.early(work/"look", "xmbird", "1", work/"build.pub") | {themes.HOME_FILE: note}
+    assert whole["xmbird"] == offline.together(themes.with_theme(head, files_), late)
+    print("ok - the chosen look is in the very first start, as the handheld would write it")
 
     assert "isn't in this version" in compose(["nothing"], ok=False)
     assert "Too many" in compose([], "x"*5000, ok=False)
@@ -306,11 +360,8 @@ def extract(image, out):
 # The same path with a signed build: sign it with parts, make the image the way
 # a release would, choose in the page's code, and hand the card that comes out to
 # the updater.
-sys.path.insert(0, str(ROOT/"kernel/rocknix/tests"))
-import offline  # noqa: E402
 import image as imager  # noqa: E402
 from layout import STORAGE  # noqa: E402
-fixture = importlib.import_module("test-offline").fixture
 
 planner = runpy.run_path(str(ROOT/"tools/system/alpha-parts.py"))
 catalog = runpy.run_path(str(ROOT/"configurator/build-catalog.py"))

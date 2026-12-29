@@ -129,7 +129,9 @@ class Start(unittest.TestCase):
         Path("/tmp/content-tuples.h").write_text('{ "x", "x", "x", "retroarch", "x", "x" },\n'
                                                    '{ "Ports", "ports", "portmaster", "bash", "Ports", "Ports" },\n')
         subprocess.run([os.environ.get("CC", "clang"), "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror",
-                        "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-I/tmp",
+                        "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+                        "-ftrivial-auto-var-init=pattern",      # no buffer is empty by luck
+                        "-I/tmp",
                         f"-I{ROOT}/tools/system", '-DJOBS_BATTERY="/tmp/battery"', "-DJOBS_STALL=3",
                         '-DPART_SCREEN="/tmp/screen"', '-DAPP_PHONE="/tmp/phone"', '-DSAVE_VOLUMES="/tmp"',
                         "-DBIRD_NO_SYSTEMD", "-o", SCOPE, f"{ROOT}/tools/system/bird-scope.c"], check=True)
@@ -720,6 +722,46 @@ class Start(unittest.TestCase):
         may.write_text("1\n")
         self.done(self.jobs())
         self.assertFalse((JOBS/"update").exists())
+
+    def test_a_page_of_the_menu_has_it_rest(self):
+        """The Wi-Fi and Multiplayer pages: "rest" as they open, "again" as they are left."""
+        may, rest = RUN/"jobs-may", RUN/"jobs-rest"
+        for path in (may, rest):
+            self.addCleanup(path.unlink, missing_ok=True)
+        ask = lambda what: subprocess.run([SCOPE, "jobs", what], timeout=30).returncode
+        menu = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.addCleanup(menu.close)
+        menu.bind("\0bird-menu-level")
+        # Nothing to rest, and nothing to go on with.
+        self.assertEqual((ask("rest"), ask("again"), may.exists(), rest.exists()), (0, 0, False, False))
+        Path("/tmp/slow").touch()
+        self.job("update", "v2")
+        may.write_text("/tmp/release\n")
+        runner = self.jobs()
+        self.assertTrue(until(lambda: "fetch" in self.heard()))
+        self.assertEqual((ask("rest"), may.read_text(), rest.read_text()), (0, "", "/tmp/release\n"))
+        self.done(runner)
+        self.assertTrue((JOBS/"update").exists())
+        Path("/tmp/slow").unlink()
+        self.assertEqual((ask("again"), may.read_text(), rest.exists()), (0, "/tmp/release\n", False))
+        self.assertFalse((JOBS/"update").exists())
+        # The supervisor's jobs_stop before a game empties both: nothing goes on.
+        self.job("update", "v2")
+        may.write_text("/tmp/release\n")
+        self.assertEqual(ask("rest"), 0)
+        rest.write_text("")
+        self.assertEqual((ask("again"), may.read_text(), (JOBS/"update").exists()), (0, "", True))
+        # Its jobs_stop came between the two files of "rest", and the release is still there.
+        # The menu has gone by then, so nothing goes on either.
+        menu.close()
+        may.write_text("")
+        rest.write_text("/tmp/release\n")
+        self.assertEqual((ask("again"), may.read_text(), (JOBS/"update").exists()), (0, "", True))
+        # A game that came in between keeps it from going on by a second page.
+        may.write_text("")
+        rest.write_text("/tmp/release\n")
+        self.job("update", "v2")
+        self.assertEqual((ask("rest"), ask("again"), may.read_text(), (JOBS/"update").exists()), (0, 0, "", True))
 
     def test_second_runner_leaves_the_first(self):
         Path("/tmp/slow").touch()

@@ -193,7 +193,8 @@ Two handhelds, or a handheld and a PC or phone, with no server between them. The
 that moment.
 
 - **Add a device:** the handheld shows its code as a QR code, the other device adds it, and the handheld asks whether that
-  one is yours. Devices on the same Wi-Fi are listed. Then accept the folder "birdOS saves" there. A second birdOS takes it by itself.
+  one is yours. Devices on the same Wi-Fi are listed. Then it asks what the device is, unless it is a birdOS. One that only keeps a copy accepts the
+  folder "birdOS saves". A second birdOS takes that by itself. One that games are played on shares its own folder of saves: [other systems](#other-systems).
 - **Syncthing never touches birdOS's saves.** On its own it would replace them by date, also beside a game. It keeps a copy
   in step, `GBA/Game.srm`, in the app's private folder, and [the rules](#the-rules) stand between that copy and the real saves.
 - When two devices changed one save, Syncthing picks one by date and puts the other aside as `sync-conflict`. The app shows that
@@ -205,6 +206,52 @@ that moment.
   nothing to do took about 1.6 s, nearly all of it waiting for news, because Syncthing has no word for "that was all".
 - Tried between two and against a plain Syncthing on one machine. Its public servers and relays were not, because this build machine
   can't reach them.
+
+### Two birdOS handhelds
+
+The names of the folders with games don't matter. A save goes by the console and the game's file name, so `gba/Game.gba` on one and `Game Boy Advance/Game.gba` on the
+other are one game, and so is one of two folders of a console (`snesna`, `sfc`). What has to be the same is **the game's file name**. Not covered: the same *zipped* Game Boy Color
+game in the Game Boy folder on one and in the Color folder on the other. Each keeps its own save, and neither replaces the other. A loose `.gbc` file is always a Color game.
+
+### Other systems
+
+A device with another system reads its saves where its own emulators look, so it shares **that** folder, and birdOS finds its way in it
+([sync_layouts.py](../tools/apps/sync/sync_layouts.py)). birdOS's own names stay as they are. Each such folder has its own copy here, its own record of what was last agreed and its own
+questions. What comes from one device goes on to the others in the same run.
+
+| Layout | A save there | Who, and where that is written down |
+| --- | --- | --- |
+| By emulator | `mGBA/Game.srm` | muOS `MUOS/save/file` ([its RetroArch settings](https://github.com/MustardOS/internal)), Onion `Saves/CurrentProfile/saves` ([settings](https://github.com/OnionUI/Onion)), [RetroArch's default](https://github.com/libretro/RetroArch/blob/master/config.def.h) on Android and PC |
+| By console | `gba/Game.srm` | Knulli and Batocera `/userdata/saves` ([Knulli](https://knulli.org/configure/syncthing/), [Batocera](https://wiki.batocera.org/syncthing)) |
+| Beside the game | `gba/Game.srm` next to `Game.gba` | ROCKNIX (`savefiles_in_content_dir` in its settings), [ArkOS](https://github.com/christianhaitian/arkos/wiki). Share the folder with the games |
+| By console and emulator | `gba/mGBA/Game.srm` | RetroArch with both of its sort settings on |
+| MinUI | `GBA/Game.gba.sav` | [MinUI](https://github.com/shauninman/MinUI) `Saves` |
+| One folder | `Game.srm` | RetroArch with both off |
+
+Read in these sources on 2026-12-27. A folder one level too high (`MUOS/save`) works too.
+
+- **Only save files come here**, whatever else is in that folder: a list of what to leave out is in place before Syncthing first looks. So a shared folder of games costs nothing. The
+  device may show the files left out as missing on this handheld.
+- **The layout shows in the saves**, or in the folders and games when there is no save yet. If they show nothing, or two ways at once, the handheld asks once. "Devices" shows the answer and
+  changes it, which starts the comparison over, so nothing is replaced without a question.
+- **A new save goes where that device looks**: beside its other saves of the console, in the folder names it already has. Beside the game only if the game is there. If two games
+  could be meant, it stays here.
+- **A save travels only if the emulator on the other side can read it.** From the same emulator it always can. Between two emulators only a whole memory of the console's usual size counts, and only for the
+  consoles where all of them write the same: Game Boy, Color, Advance, Super Nintendo, NES, PlayStation, Nintendo 64, PC Engine, Neo Geo Pocket, WonderSwan, Virtual Boy, Pokémon Mini, 32X.
+  **A Mega Drive, Master System or Game Gear save needs the same emulator on both sides and a folder that names it**, so none goes to Knulli, ROCKNIX, ArkOS or MinUI.
+  A save that doesn't fit is listed under "Not in step" with the reason, and is copied neither way. DS saves travel between DraStic and DraStic. PSP, Dreamcast, Sega CD and save states don't go to other systems.
+- **A clock** goes only to the same emulator, as everywhere in birdOS.
+- **Another emulator there:** if a game gets a second save from another emulator, the handheld asks and names it. The answer's place is the one used from then on. The first file is never deleted. If two
+  differ from the start, one is offered, our own emulator's first, and the other stays as it is until it changes.
+- **mGBA there, Gambatte here:** the save goes to the emulator that plays the game here. Once this card has a save of mGBA's for the game, it goes to that one.
+- MinUI names a save after the game's whole file name. If the game is `Game.zip` here and `Game.gb` there, the first save sent from here isn't found there. After it was played there once, the handheld asks and uses the right place.
+- Not covered: NextUI, whose names we couldn't settle from its source, and emulators outside RetroArch except DraStic.
+
+Tried on one machine with the real Syncthing 2.2.0 on both sides, a folder like muOS's and one like ROCKNIX's: added, both ways, both changed, after a game, two folders at once, removed. No handheld with
+another system was part of it, and no real save.
+
+**The same gap elsewhere:** *Own cloud* reads and writes only its own folder `birdOS/saves` on the server, by our names. Another system that puts its saves on the same server isn't seen, and nothing of it is touched.
+The *second card* is a backup that only birdOS reads, so nothing is missing there. Saves of an old system on a second card come in [another way](SECOND_CARD.md). *RomM* goes by the server's games, not by folders.
 
 ## For another way to connect
 
@@ -226,6 +273,15 @@ Wi-Fi off ends it.
 
 For Syncthing: a sync with a phone on the same Wi-Fi and with one elsewhere, the seconds and memory of it, and that no `syncthing`
 process is left after the app, after a game and after Wi-Fi off.
+
+For Syncthing with [another system](#other-systems), best a real handheld with muOS, else a computer with a folder laid out like it (`file/mGBA/`, `file/Gambatte/`), with copies of saves:
+
+1. Add it, pick "Games are played on it", share `MUOS/save` there, say yes here. No question about the layout, and "Devices" says "By emulator".
+2. A Game Boy Advance game with a save on both sides asks once. Play it here, sync, load it there. Play it there, sync, load it here.
+3. Nothing but save files is in the app's folder `with/`, and the first sync takes no longer because states lie beside the saves.
+4. A Mega Drive game whose save lies in `file/PicoDrive/` comes as PicoDrive's here. One that doesn't fit is under "Not in step" with a reason, unchanged on both sides.
+5. Play a game after which only the other device differs: its save arrives within the after-game run, Wi-Fi is off afterward, no `syncthing` process is left.
+6. Stop syncing with it. Both sides keep their saves.
 
 1. Time from A on the row to the first screen, and the memory of Python with it. Both are unmeasured.
 2. First sync, sync with nothing to do, and one after a game: seconds, and that Wi-Fi is off afterward.

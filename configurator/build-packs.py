@@ -7,7 +7,7 @@ for decompression speed: packs are mounted on first use, never at boot.
 
 Usage (on the Mac, after a release build):
   configurator/build-packs.py --system-root DIR --release ID --out DIR \
-      [--portmaster-archive PortMaster.zip] [--koreader-archive KOReader.zip] [--hdmi-dtb dtb.img]
+      [--portmaster-archive PortMaster.zip --portmaster-tools DIR64 DIR32] [--koreader-archive KOReader.zip] [--hdmi-dtb dtb.img]
 
 --system-root is an unpacked SYSTEM tree (unsquashfs -d DIR SYSTEM).
 The resulting directory is uploaded as release assets next to the base image;
@@ -42,7 +42,8 @@ PROVIDER_MANIFEST = HERE.parent / "kernel/rocknix/stock-root/portmaster-provider
 BOOTSTRAP = "usr/config/PortMaster/release/PortMaster.zip"
 
 
-def portmaster_bootstrap(source: pathlib.Path, target: pathlib.Path, manifest: pathlib.Path = PROVIDER_MANIFEST) -> int:
+def portmaster_bootstrap(source: pathlib.Path, target: pathlib.Path, manifest: pathlib.Path = PROVIDER_MANIFEST,
+                         built: list[pathlib.Path] | None = None) -> int:
     """Build the exact one-unzip layout expected by prepare-ports.sh on an empty card."""
     rows = [line.split("\t") for line in manifest.read_text().splitlines()]
     revision = rows[1][1]
@@ -52,6 +53,9 @@ def portmaster_bootstrap(source: pathlib.Path, target: pathlib.Path, manifest: p
             rows[3][:3] != ["archive", str(len(archive)), provider.sha256(archive)]):
         raise ValueError(f"PortMaster.zip does not match the pinned {revision} archive")
 
+    # birdOS's own builds of provider.BUILT, from the folders of one or two ABIs. Without
+    # them the archive's stay and the manifest, which names ours, refuses the result.
+    ours = provider.built_files(built) if built else {}
     expected = {row[1]: (int(row[2]), row[3]) for row in rows if row[0] == "file"}
     managed = {}
     seen = set()
@@ -60,8 +64,11 @@ def portmaster_bootstrap(source: pathlib.Path, target: pathlib.Path, manifest: p
         for name, data, mode in provider.provider_files(archive, revision):
             # Both font locations and the nested Python tree are already populated.
             # Leaving do_init would repeat the font copy on first use.
-            if name in ("pylibs.zip", "resources/do_init") or provider.other_cpu(name):
+            # oga_controls is GPL without source, and preparing ports copies birdOS's over it.
+            if (name in ("pylibs.zip", "resources/do_init", "oga_controls") or provider.other_cpu(name)
+                    or name.startswith(provider.DROPPED_PREFIXES)):
                 continue
+            data = ours.get(name, data)
             if not provider.excluded(name):
                 provider.add_file(managed, name, data)
             if name in seen:
@@ -116,7 +123,8 @@ def pack_files(root: pathlib.Path, packs: dict[str, list[str]]) -> dict[str, lis
 
 def build_pack(pid: str, files: list[str], root: pathlib.Path, extra: dict[str, pathlib.Path],
                release: str, out: pathlib.Path, mksquashfs: str, portmaster_archive: pathlib.Path | None = None,
-               *, trees: tuple[str, ...] = (), compression: str = "lz4") -> dict:
+               *, trees: tuple[str, ...] = (), compression: str = "lz4",
+               portmaster_tools: list[pathlib.Path] | None = None) -> dict:
     options = {"lz4": ["-Xhc"], "zstd": ["-Xcompression-level", "19"]}
     if compression not in options:
         raise ValueError(f"unsupported pack compression: {compression}")
@@ -160,7 +168,7 @@ def build_pack(pid: str, files: list[str], root: pathlib.Path, extra: dict[str, 
             elif pid == "portmaster-runtime" and rel == BOOTSTRAP:
                 if not portmaster_archive:
                     raise ValueError("missing pinned PortMaster archive")
-                expanded = portmaster_bootstrap(portmaster_archive, dst)
+                expanded = portmaster_bootstrap(portmaster_archive, dst, built=portmaster_tools)
                 dst.chmod(0o644)
             elif src.is_symlink():
                 os.symlink(os.readlink(src), dst)
@@ -205,6 +213,8 @@ def main() -> int:
     ap.add_argument("--out", type=pathlib.Path, required=True, help="new or empty pack directory")
     ap.add_argument("--koreader-archive", type=pathlib.Path)
     ap.add_argument("--portmaster-archive", type=pathlib.Path, help="official PortMaster.zip pinned by birdOS")
+    ap.add_argument("--portmaster-tools", type=pathlib.Path, nargs="+",
+                    help="folders with birdOS's builds of PortMaster's helpers (tools/system/portmaster-tools.sh)")
     ap.add_argument("--hdmi-dtb", type=pathlib.Path, help="HDMI-on DTB for the dtb-hdmi-on add-on pack")
     ap.add_argument("--base-image", type=pathlib.Path, help="base card image to record in the manifest")
     ap.add_argument("--mksquashfs", default=shutil.which("mksquashfs") or "mksquashfs")
@@ -263,7 +273,8 @@ def main() -> int:
             if pid == "dtb-hdmi-on":
                 extra["boot/dtb-hdmi-on.dtb"] = args.hdmi_dtb
             record = build_pack(pid, files, args.system_root, extra, args.release,
-                                stage, args.mksquashfs, args.portmaster_archive)
+                                stage, args.mksquashfs, args.portmaster_archive,
+                                portmaster_tools=args.portmaster_tools)
             manifest["packs"][pid] = record
             print(f"{pid}: {record['bytes']} bytes, {record['files']} files")
         (stage / "packs-manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")

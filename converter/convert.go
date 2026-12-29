@@ -638,7 +638,9 @@ type Job struct {
 	SHA256     string  `json:"sha256"`
 	Backup     string  `json:"backup"`
 	Answers    Answers `json:"answers"`
-	Unsaved    bool    `json:"unsaved"` // start fresh without a backup: the person said that nothing is needed
+	Other      bool    `json:"other,omitempty"` // birdOS goes on another card, this one is only read
+	Move       string  `json:"move,omitempty"`  // the files from the old card, for the new one
+	Unsaved    bool    `json:"unsaved"`         // start fresh without a backup: the person said that nothing is needed
 }
 
 // Preview says what would happen. It changes nothing.
@@ -667,7 +669,8 @@ func (j Job) preview() (*Preview, error) {
 // studied is what looking at a card once tells.
 type studied struct {
 	c    *Contents
-	id   string // the backup it belongs to
+	read *recorder // what looking took
+	id   string    // the backup it belongs to
 	half bool
 	cut  bool // interrupted after explicitly skipping the backup
 }
@@ -684,11 +687,12 @@ func inspect(card io.ReaderAt, size int64) (*studied, error) {
 	if mark != "" && mark != unsaved {
 		return &studied{id: mark, half: true}, nil
 	}
-	c, err := look(card, size)
+	read := &recorder{ReaderAt: card}
+	c, err := look(read, size)
 	if err != nil {
 		return nil, err
 	}
-	s := &studied{c: c, cut: mark == unsaved}
+	s := &studied{c: c, read: read, cut: mark == unsaved}
 	if s.cut {
 		return s, nil
 	}
@@ -709,6 +713,9 @@ func inspect(card io.ReaderAt, size int64) (*studied, error) {
 // previewOn works without a birdOS image too: then nothing is known about room
 // on the new card and about parts that are missing.
 func (j Job) previewOn(card Card, s *studied) (*Preview, error) {
+	if j.Move != "" {
+		return j.previewMove(card, s)
+	}
 	if j.Source != "" || j.Target == "nextui" {
 		return j.previewCarry(card, s)
 	}
@@ -738,9 +745,24 @@ func (j Job) previewOn(card Card, s *studied) (*Preview, error) {
 		from = b
 	}
 	p.Used = total(c.Used)
+	var also *recorder
+	if j.Other {
+		if s.half || s.cut || j.foreign() || j.Answers.Fresh {
+			return nil, errors.New("only files for birdOS can move to another card")
+		}
+		also = &recorder{ReaderAt: card, spans: append([]Span(nil), s.read.spans...)}
+		from = also
+	}
 	var err error
-	if p.Plan, err = j.plan(c, from, base); err != nil || j.Image == "" {
+	if p.Plan, err = j.plan(c, from, base); err != nil {
 		return p, err
+	}
+	if also != nil {
+		p.Used = total(also.wanted(p.Plan))
+		p.stay()
+	}
+	if j.Image == "" {
+		return p, nil
 	}
 	if j.foreign() {
 		p.NeedCard = max(base.size, base.release.Minimum)
@@ -767,11 +789,18 @@ func (j Job) run(say func(string) Progress) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer card.Close()
+	defer closeCard(card)
 	return j.runOn(card, say)
 }
 
 func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
+	if j.Move != "" {
+		return j.moveOn(card, say)
+	}
+	if j.Other {
+		plan, _, err := j.moveOff(card, say)
+		return plan, err
+	}
 	if j.Source != "" || j.Target == "nextui" {
 		return j.carryOn(card, say)
 	}
@@ -928,7 +957,11 @@ func fits(base *baseImage, plan *Plan, size int64) error {
 // writeReport lists where everything went and, first, what did not move.
 func writeReport(name string, b *Backup, p *Plan) error {
 	var s strings.Builder
-	if p.Original != "" {
+	rest := "Only in the backup"
+	if p.Stays {
+		rest = "Only on the old card"
+		fmt.Fprintf(&s, "Files moved from the card from %s to another card. The old card was only read and still holds everything.\r\n\r\n", p.System)
+	} else if p.Original != "" {
 		fmt.Fprintf(&s, "Plan for files from %s. Original backup %s holds the source files. Backup %s holds the initialized card before this transfer.\r\n\r\n", p.System, p.Original, b.ID)
 	} else {
 		fmt.Fprintf(&s, "Plan for the card from %s. Backup %s holds everything that was on the card.\r\n\r\n", p.System, b.ID)
@@ -936,7 +969,7 @@ func writeReport(name string, b *Backup, p *Plan) error {
 	if p.Warning != "" {
 		fmt.Fprintln(&s, p.Warning)
 	}
-	fmt.Fprintf(&s, "Only in the backup (%d entries):\r\n", len(p.Kept)+len(p.Details))
+	fmt.Fprintf(&s, "%s (%d entries):\r\n", rest, len(p.Kept)+len(p.Details))
 	for _, k := range append(p.Kept[:len(p.Kept):len(p.Kept)], p.Details...) {
 		fmt.Fprintf(&s, "  %s\t%s\r\n", k.Path, k.Why)
 	}
@@ -992,7 +1025,7 @@ func goBack(cardPath, backup, keep, report string, lose loss, say func(string) P
 	if err != nil {
 		return err
 	}
-	defer card.Close()
+	defer closeCard(card)
 	if err := goBackOn(card, backup, keep, lose, say); err != nil || report == "" {
 		return err
 	}

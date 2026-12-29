@@ -587,9 +587,7 @@ static const char *nj_title(u32 item, char *out, u32 size) {
     if (!name) return "";
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) return nj_case(name, out, size, 0);
     if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        for (const char *at = name; *at; at++) /* "GAME BOY" is words, "SNES" is not */
-            if (*at == ' ') return nj_name(name, out, size);
-        return name;
+        return look_system_name(name, out, size);
     }
     return nj_name(name, out, size);
 }
@@ -738,7 +736,7 @@ static void nj_footer(void) {
     } else {
         if (random_scope() != RANDOM_NONE) x = nj_hint(x, "X", menu_word[WORD_RANDOM]);
         if (selected_can_be_favorite())
-            x = nj_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            x = nj_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (action) x = nj_hint(x, "A", action);
         if (view != VIEW_MENU || menu_page)
             (void)nj_hint(x, "B", menu_word[view == VIEW_SEARCH && search_length &&

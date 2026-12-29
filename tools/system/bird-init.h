@@ -38,8 +38,9 @@ static const struct { const char *path; mode_t mode; unsigned uid, gid; } direct
     { "/run/systemd", 0755 },
     { "/run/systemd/resolve", 0755, 103, 107 }, /* systemd-resolve, RuntimeDirectory= of the network stack */
     { "/run/systemd/timesync", 0755, 104, 108 }, /* systemd-timesync */
-    { "/var/run/0-runtime-dir", 0700 },
-    { "/var/run/0-runtime-dir/pulse", 0755 },
+    /* PipeWire makes its socket there and ends without it. Not by /var/run, a link that comes after these. */
+    { "/run/0-runtime-dir", 0700 },
+    { "/run/0-runtime-dir/pulse", 0755 },
     { "/var/log", 0755 },
     { "/var/cache", 0755 },
     { "/var/lib", 0755 },
@@ -325,6 +326,18 @@ static const struct service services[] = {
     { .name = "bird-wifi", .kind = ONESHOT, .after = "bird-coldplug bird-last-game", .nice = 19,
       .ignore_failure = true, .if_exists = "/storage/bird-data/Bird/state/wifi-on",
       .argv = ARGV("/bin/bash", "/flash/bird/bird-network.sh", "wifi-start", "kept") },
+    /* The pages of the menu that a program fills (launcher/bird-page.h). The menu asks
+     * for one when its row is opened, and says when it is left. Asked again before the
+     * last one has put the radio away, the new one waits for that. Two of them leave
+     * something running: a last try to join, and the link the game then plays over. */
+    { .name = "bird-page-wifi", .kind = SIMPLE, .on_demand = true, .ignore_failure = true, .leaves = true,
+      .argv = ARGV("/flash/bird/bird-input-tester", "--wifi-page"), .stop_ms = 15000 },
+    { .name = "bird-page-bluetooth", .kind = SIMPLE, .on_demand = true, .ignore_failure = true,
+      .argv = ARGV("/usr/bin/bird-bluetooth", "page"), .stop_ms = 15000 },
+    { .name = "bird-page-players", .kind = SIMPLE, .on_demand = true, .ignore_failure = true,
+      .argv = ARGV("/usr/bin/bird-players", "page"), .stop_ms = 2000 },
+    { .name = "bird-page-together", .kind = SIMPLE, .on_demand = true, .ignore_failure = true, .leaves = true,
+      .argv = ARGV("/usr/bin/bird-together", "page"), .stop_ms = 15000 },
     /* The network stack, from bird-network.sh. As with systemd's Type=dbus
      * and notify units, a start returns once the daemon is on the bus. */
     { .name = "systemd-rfkill", .kind = SIMPLE, .on_demand = true,

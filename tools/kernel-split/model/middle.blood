@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// The middle part (docs/KERNEL_SPLIT.md, "While Linux starts"): START's second core unpacks it while Linux starts on the first one, says how
+/// much is there, and Linux puts a piece in place when somebody needs it. From middle_unpack() in kernel/bird-boot/pair.c and bring_middle(),
+/// bird_late_serve() and bird_middle_rest() in tools/system/middle-part.patch. Two pieces of one step each, and one more step behind them.
+namespace ks
+
+/// What goes wrong: nothing, piece 0 or 1 arrives damaged, the part is another build's, the card stops, the firmware refuses the second core.
+pub const W_NONE: u8 = 0u8
+pub const W_OTHER: u8 = 3u8
+pub const W_STOPS: u8 = 4u8
+pub const W_REFUSED: u8 = 5u8
+/// `told`: a piece's sum was wrong.
+pub const T_FAILED: u8 = 9u8
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Mid {
+    pub fault: u8,
+    /// Steps whose mark is gone, and whether the card has stopped.
+    pub came: u8,
+    pub stopped: bool,
+    /// Pieces that are unpacked, and what was told of them.
+    pub made: u8,
+    pub told: u8,
+    /// A mask: the bytes were wrong, because the step wasn't in memory yet or the card damaged it.
+    pub junk: u8,
+    /// The second core: 0 unpacks, 1 is through but still in the loader's memory, 2 waits in its page, 3 is Linux's, 4 was refused.
+    pub one: u8,
+    /// Linux: 0 not yet, 1 on one core, 2 on all, 3 the card's driver and storage, 4 has given the memory back.
+    pub at: u8,
+    pub want: u8,
+    pub done: u8,
+    /// The page with `told` was given to somebody else.
+    pub lost: bool,
+    pub over: bool,
+    /// 1 wrong code runs, 2 a restart with storage mounted, 3 a restart though nothing failed, 4 the loader's memory is given back in use.
+    pub wrong: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Go { Step, Stops, Unpack, Tell, Leaves, Jumps, Needs { p: u8 }, Puts, Waited, Reuses, Cores, OneCore, Drivers, RestPuts, Gives, Rest }
+
+@derive(Copy)
+pub struct Middle {
+    pub fault: u8 = 0u8,
+    /// A step counts when the one after it has come too.
+    pub next_step: bool = true,
+    pub sums: bool = true,
+    /// It is told after the piece is compared, not when it is unpacked.
+    pub tells_after: bool = true,
+    /// Linux compares the head's sum with its own.
+    pub head: bool = true,
+    /// Whoever waits for a piece has a limit of 3 s.
+    pub limit: bool = true,
+    /// All of it is in place before the card's driver begins. False: as until 2026-12-28.
+    pub before_drivers: bool = true,
+    /// The page with `told` is kept from others also when the second core was refused. False: as until 2026-12-28.
+    pub keeps_page: bool = true,
+    /// The loader's memory goes back only when all is in place and the second core is Linux's.
+    pub gives_late: bool = true,
+}
+
+fn mid_restart(s: Mid) -> Mid {
+    let t = s
+    t.over = true
+    if s.at == 3u8 { t.wrong = 2u8 }
+    if s.fault == W_NONE || s.fault == W_REFUSED { t.wrong = 3u8 }
+    t
+}
+
+/// bring_middle()
+fn mid_put(m: Middle, s: Mid, p: u8) -> Mid {
+    let t = s
+    let other = s.told != 0u8 && s.fault == W_OTHER
+    if s.told == T_FAILED || (other && m.head) || s.lost { return mid_restart(s) }
+    if s.told <= p { return t }
+    if has(s.junk, p) || other { t.wrong = 1u8 }
+    t.done = s.done | bit(p)
+    if s.want == p + 1u8 { t.want = 0u8 }
+    t
+}
+
+/// Is there something to do for piece p, or does one only wait?
+fn mid_can(s: Mid, p: u8) -> bool { s.lost || s.told > p || (s.told != 0u8 && s.fault == W_OTHER) }
+
+fn mid_next(s: Mid) -> u8 { if has(s.done, 0u8) { 1u8 } else { 0u8 } }
+
+impl verify.Named<Go> for Middle {
+    fn action_name(_m: Self, a: Go) -> str {
+        match (a) {
+            Go.Step => "the card sends a step", Go.Stops => "the card stops", Go.Unpack => "a piece is unpacked", Go.Tell => "it is compared and told",
+            Go.Leaves => "the second core goes to its page", Go.Jumps => "Linux begins", Go.Needs { p } => "a core needs piece ${p}",
+            Go.Puts => "it is put in place", Go.Waited => "it waited 3 s", Go.Reuses => "Linux uses the page for something else",
+            Go.Cores => "Linux has the second core", Go.OneCore => "Linux goes on without it", Go.Drivers => "the card's driver begins, storage is mounted",
+            Go.RestPuts => "the thread puts a piece in place", Go.Gives => "Linux gives the loader's memory back", Go.Rest => "the end",
+        }
+    }
+}
+
+impl verify.Model<Mid, Go> for Middle {
+    fn init(m: Self, mut out: Vec<Mid>) {
+        out.push(Mid { fault: m.fault, came: 0u8, stopped: false, made: 0u8, told: 0u8, junk: 0u8, one: if m.fault == W_REFUSED { 4u8 } else { 0u8 }, at: 0u8, want: 0u8,
+            done: 0u8, lost: false, over: false, wrong: 0u8 })
+    }
+
+    fn actions(m: Self, s: Mid, mut out: Vec<Go>) {
+        if s.over || s.wrong != 0u8 || s.at == 4u8 {
+            out.push(Go.Rest)
+            return
+        }
+        if s.came < 3u8 && !s.stopped {
+            out.push(Go.Step)
+            if s.fault == W_STOPS { out.push(Go.Stops) }
+        }
+        // Without a second core the first one does all of this before Linux.
+        let works = s.one == 0u8 || (s.one == 4u8 && s.at == 0u8)
+        let there = if m.next_step && s.came != 0u8 { s.came - 1u8 } else { s.came }
+        if works && s.told != T_FAILED {
+            if s.made < 2u8 && s.made < there && (s.made == s.told || !m.tells_after) { out.push(Go.Unpack) }
+            if s.told < s.made { out.push(Go.Tell) }
+        }
+        let through = s.told == T_FAILED || s.told == 2u8
+        if s.one == 0u8 && through { out.push(Go.Leaves) }
+        if s.at == 0u8 {
+            if s.one != 4u8 || through { out.push(Go.Jumps) }
+            return
+        }
+        if s.one == 4u8 && !m.keeps_page && !s.lost { out.push(Go.Reuses) }
+        if s.want != 0u8 {
+            if mid_can(s, s.want - 1u8) { out.push(Go.Puts) }
+            if m.limit && s.stopped { out.push(Go.Waited) }
+            return
+        }
+        for p: u8 in 0..2u8 { if !has(s.done, p) { out.push(Go.Needs { p }) } }
+        if s.at == 1u8 {
+            if s.one == 2u8 { out.push(Go.Cores) }
+            if s.one == 4u8 || s.stopped { out.push(Go.OneCore) }
+        }
+        if s.at == 2u8 {
+            // Behind the middle part comes all that the drivers wait for, and that has a limit of its own.
+            if s.stopped { out.push(Go.Waited) }
+            if m.before_drivers && s.done != 3u8 && mid_can(s, mid_next(s)) { out.push(Go.RestPuts) }
+            if s.came == 3u8 && (s.done == 3u8 || !m.before_drivers) { out.push(Go.Drivers) }
+        }
+        if s.at == 3u8 {
+            if s.done != 3u8 { if mid_can(s, mid_next(s)) { out.push(Go.RestPuts) } } else { out.push(Go.Gives) }
+        }
+        if !m.gives_late && s.told != 0u8 { out.push(Go.Gives) }
+    }
+
+    fn step(m: Self, s: Mid, a: Go) -> Option<Mid> {
+        let t = s
+        match (a) {
+            Go.Step => { t.came += 1u8 },
+            Go.Stops => { t.stopped = true },
+            Go.Unpack => {
+                // Its own mark is gone, but the words before it may still be on their way.
+                if s.came == s.made + 1u8 || s.fault == s.made + 1u8 { t.junk = s.junk | bit(s.made) }
+                t.made += 1u8
+                if !m.tells_after { t.told = t.made } },
+            Go.Tell => { t.told = if m.sums && has(s.junk, s.told) { T_FAILED } else { s.told + 1u8 } },
+            Go.Leaves => { t.one = 2u8 },
+            Go.Jumps => { t.at = 1u8 },
+            Go.Needs { p } => { t.want = p + 1u8 },
+            Go.Puts => { t = mid_put(m, s, s.want - 1u8) },
+            Go.Waited => { t = mid_restart(s) },
+            Go.Reuses => { t.lost = true },
+            Go.Cores => {
+                t.one = 3u8
+                t.at = 2u8 },
+            Go.OneCore => { t.at = 2u8 },
+            Go.Drivers => { t.at = 3u8 },
+            Go.RestPuts => { t = mid_put(m, s, mid_next(s)) },
+            Go.Gives => {
+                if s.one < 2u8 { t.wrong = 4u8 }
+                t.at = 4u8 },
+            Go.Rest => {},
+        }
+        .Some(t)
+    }
+
+    fn check(_m: Self, s: Mid, mut broken: Vec<verify.FailureId>) {
+        if s.wrong == 1u8 { broken.push(verify.FailureId.invariant("middle-junk", verify.FailureKind.Custom("code runs that isn't what was packed"))) }
+        if s.wrong == 2u8 { broken.push(verify.FailureId.invariant("middle-mounted", verify.FailureKind.Custom("a restart with storage mounted"))) }
+        if s.wrong == 3u8 { broken.push(verify.FailureId.invariant("middle-needless", verify.FailureKind.Custom("a restart though no byte was wrong"))) }
+        if s.wrong == 4u8 { broken.push(verify.FailureId.invariant("middle-memory", verify.FailureKind.Custom("memory is given back that the second core still uses"))) }
+    }
+}
+
+pub fn middle(name: str, m: Middle, broken: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Middle, Mid, Go>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: true, max_states: .Some(1000000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } { let _x = dbg("${name}: PROVED states=${states} edges=${edges}") }
+            assert !broken
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            assert broken
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}

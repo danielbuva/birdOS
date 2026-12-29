@@ -247,13 +247,8 @@ static const char *rb_title_case(const char *name, char *out, u32 size) {
     return out;
 }
 
-/* A system's short name, as "SNES", stays as it is. */
 static const char *rb_name(u32 item, const char *name, char *out, u32 size) {
-    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        const char *at = name;
-        while (*at && *at != ' ') at++;
-        if (!*at) return name;
-    }
+    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) return look_system_name(name, out, size);
     return rb_title_case(name, out, size);
 }
 
@@ -509,7 +504,9 @@ static void rb_header(void) {
         rb_to = was;
     }
     const char *title = rb_title();
-    if (view == VIEW_MENU ? menu_page != 0 : view != VIEW_SEARCH)
+    if (view == VIEW_GAMES)
+        title = look_system_name(title, shown, sizeof(shown));
+    else if (view == VIEW_MENU ? menu_page != 0 : view != VIEW_SEARCH)
         title = rb_title_case(title, shown, sizeof(shown));
     (void)rb_say(&rb_mid, RB_LEFT, 44, title, rb_colors[rb_season].accent, end - RB_LEFT);
     rb_to = rb_frame;
@@ -608,7 +605,7 @@ static void rb_footer(void) {
                                          selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
         if (action) x = rb_key(x, "A", action);
         if (selected_can_be_favorite())
-            x = rb_key(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            x = rb_key(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (random_scope() != RANDOM_NONE) x = rb_key(x, "X", menu_word[WORD_RANDOM]);
         if (view == VIEW_MENU && !menu_page && rb_card_may_open())
             (void)rb_key(x, "START", "Seasons");

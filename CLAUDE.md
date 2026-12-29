@@ -127,6 +127,7 @@ only what the task needs:
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
 | Independent system recipes | [tools/system](tools/system/README.md) |
+| Building on another computer, signing with your own key, installing that build | [BUILDING](docs/BUILDING.md) |
 | Loader, memory map, handoff to Linux | [boot contract](docs/BOOT_CONTRACT.md), [uboot-fast](kernel/uboot-fast/README.md), [bird-boot](kernel/bird-boot/README.md) (experiment), [LPDDR3 units](docs/LPDDR3.md) |
 | The candidate loader path by path: what runs, what never does, where each failure ends | [LOADER_PATHS](docs/LOADER_PATHS.md) |
 | The last loader before it is locked: every idea, in or out, and what deep sleep costs a start | [LOADER_LOCK](docs/LOADER_LOCK.md) |
@@ -138,7 +139,7 @@ only what the task needs:
 | Who calls what in Loader 2, BL31 and bird-boot, with counts: ask the map instead of reading the code | [LOADER_WEB](docs/LOADER_WEB.md) |
 | The loader to be locked: every idea, the split, the fallback for a hanging build, sleep, what stays unsafe | [LOADER_LOCK](docs/LOADER_LOCK.md), [LOADER_SAFETY](docs/LOADER_SAFETY.md) |
 | What in the loader can overlap, move or be rethought, with a timeline and the lowest time in reach (study) | [LOADER_STUDY](docs/LOADER_STUDY.md) |
-| How much of Linux has to arrive before the menu, and the rest after the jump (experiment, off) | [KERNEL_SPLIT](docs/KERNEL_SPLIT.md) |
+| How much of Linux has to arrive before the menu, and the rest after the jump (on for build 38, beside a whole kernel) | [KERNEL_SPLIT](docs/KERNEL_SPLIT.md) |
 | Each piece of Linux's work between the jump and the menu, ranked cuts, and whether a game within one second is possible (study) | [LINUX_BEFORE_MENU](docs/LINUX_BEFORE_MENU.md) |
 | Could the loader show a working menu, or only its background, before Linux? No, and why (study) | [MENU_BEFORE_LINUX](docs/MENU_BEFORE_LINUX.md) |
 | Who waits for whom between the usable menu and applications, when a person could first need each step, and ranked changes (study) | [APPS_READY_PATH](docs/APPS_READY_PATH.md) |
@@ -161,6 +162,7 @@ only what the task needs:
 | Power off step by step: what it waits for, what was cut, marks | [POWER_OFF](docs/POWER_OFF.md) |
 | SD card reads, read-ahead, SYSTEM compression | [SD_CARD](docs/SD_CARD.md) |
 | The emulated board's card with the waits and faults of real ones, and how far off it is | [EMULATED_CARD](docs/EMULATED_CARD.md) |
+| The memory card at 1.8 V, two to three times the bus speed: the switch, the way back, what only a handheld can show (on for build 38) | [CARD_1V8](docs/CARD_1V8.md) |
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
 | A core that hangs in a game restarts the handheld (off): when it doesn't, what it costs, the trial | [HANG_GUARD](docs/HANG_GUARD.md) |
 | Sound: the one audio process, routes and volume | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |

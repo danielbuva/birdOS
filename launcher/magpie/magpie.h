@@ -702,7 +702,7 @@ static void mp_footer(void) {
                                           selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
         if (action) x = mp_hint(x, "A", action);
         if (selected_can_be_favorite())
-            x = mp_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            x = mp_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (random_scope() != RANDOM_NONE) x = mp_hint(x, "X", menu_word[WORD_RANDOM]);
     }
     if (said) {

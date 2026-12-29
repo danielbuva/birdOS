@@ -31,8 +31,10 @@ struct wl_event_source { int fd; };
 struct wlr_output { void *backend; };
 struct wlr_surface { void *resource; };
 struct wlr_seat { struct { struct wlr_surface *focused_surface; } keyboard_state; };
+struct pointer { int hidden; };
 struct kiosk {
 	struct wlr_seat *seat;
+	struct pointer *pointer;
 	struct wlr_output *panel;
 	void *loop;
 	int width, height;
@@ -73,6 +75,8 @@ static bool bird_menu_plane_show(int x, int y, int w, int h) {
 	return plane_open;
 }
 static void bird_menu_plane_close(void) { plane_open = false; }
+
+static void pointer_hide(struct pointer *p) { p->hidden++; }
 
 #include "kiosk-menu.h"
 
@@ -123,7 +127,8 @@ int main(void) {
 	struct wlr_surface window = { NULL };
 	struct wlr_seat seat = { { &window } };
 	struct wlr_output panel = { NULL };
-	struct kiosk k = { .seat = &seat, .panel = &panel, .width = 720, .height = 480,
+	struct pointer pointer = { 0 };
+	struct kiosk k = { .seat = &seat, .pointer = &pointer, .panel = &panel, .width = 720, .height = 480,
 		.game = "/storage/roms/psp/A Game.iso", .game_kind = "psp", .menu_slot = -1 };
 	char text[8192], id[28];
 	unsigned seen = 0;
@@ -154,6 +159,7 @@ int main(void) {
 	assert(k.menu_pid == game && timer == 100);
 	becomes(game, true);
 	game_menu_open(&k, false);      /* a second tap changes nothing */
+	assert(pointer.hidden == 1);         /* only by the tap that opened it */
 	heard(text, sizeof(text), "go\n");
 	assert(strstr(text, "game\t/storage/roms/psp/A Game.iso\nguide\n"));
 	assert(strstr(text, "paused\t"));

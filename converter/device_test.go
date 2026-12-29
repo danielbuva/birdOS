@@ -30,7 +30,7 @@ func (s strict) WriteAt(p []byte, off int64) (int, error) {
 
 func asDevice(c imageCard) *deviceCard {
 	return &deviceCard{disk: Disk{Name: "disk6", Media: "Reader", Size: c.size, Block: sector}, dev: strict{c},
-		cache: map[int64][]byte{}, flush: c.Sync, close: func(bool) error { return nil }}
+		cache: map[int64][]byte{}, flush: c.Sync, close: func(wrote bool) (bool, error) { return wrote, nil }}
 }
 
 func TestDevice(t *testing.T) {

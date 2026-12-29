@@ -42,8 +42,11 @@ kit_close();
   (Settings > Screen & sound). Any button lights it and does its job. A QR code gets five minutes.
   Call `kit_light()` when something happens that should be seen: an alarm, the next picture of a show.
   An app that asks nothing gets this for free. Not inside a window of its own (below).
-- **`KIT_QUIT`** means the handheld wants the app gone. Save and leave. A finished screen answers it
-  with "no" and the next wait says it again.
+- **`KIT_QUIT`** means the handheld wants the app gone, or the person pressed Select + Start, which leaves every app from any screen.
+  Save and leave. A finished screen answers it
+  with "no" and the next wait says it again. An app that uses the two buttons itself calls `kit_keep_pair()` once; `kit_left_by_pair()` says which of the two it was.
+- **A page of the menu instead of a screen:** `kit_open_page(NAME)` in place of `kit_open` writes lists, questions and progress as rows of
+  the menu ([how](../../docs/MENU.md#pages-with-a-program-behind-them)). Built with `-DKIT_PAGE`; Profiles and Multiplayer use it.
 - Names are UTF-8. Letters the menu's font lacks show without their accent, or as `?`.
 - Volume, brightness, the power button and the lid are not the app's. They work as always.
 - **Colors are not constants.** `KIT_BACK` and the others follow the [frontend in use](../../docs/GAME_MENU.md#a-frontends-own-look), so draw with them and not with numbers.

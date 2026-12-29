@@ -270,6 +270,29 @@ hands the name over and goes on. Three waits are left: the console, the last one
 in five layouts are the same as without them. Of 4,896 pairs that `driver_bits` turned away none would have matched. With `files_later`, taking drivers off
 their devices and putting them back while the folders waited left the same `/sys` and no warning. Complete starts to applications ready give the same names, numbers and voltages, and 60 starts with random delays end with the same devices. **Owed:** A.
 
+## Before Linux's clock
+
+Written on 2026-12-28, on for build 34. B has started with them in a build with the split kernel, their own share not timed. From its first instruction to its clock Linux ran 7.23 million instructions, now 4.24, counted in the
+emulator with the split kernel. 2.1 ms by the model of the core (E). Three switches in kernel.sh:
+
+| Switch | Before | Now |
+| --- | --- | --- |
+| `tree_once` | libfdt looked for each tag of the device tree from an offset, three or four times for a property, in two passes | one walk from tag to tag, with the same checks once: 1.6 million fewer |
+| `less_early` | 855 places that static keys change were sorted at each start | sorted when Linux is linked, 0.5 million fewer |
+| `less_early` | the records of the first 64 MB of memory were made one by one | the first of each 2 MB is copied: 0.8 million fewer |
+| `less_early` | the bounce buffer's 2 MB were cleared | not cleared, because a mapping fills all that its device may see |
+| `log_tables` | the log's empty tables, 459 KB, were unpacked with Linux | made by Linux itself (KERNEL is no smaller) |
+
+**Same results.** [check-tree-walk.py](../tools/cloud/check-tree-walk.py) unpacks our trees with the old and the new code, as they are, with parts
+taken out, and damaged: the same nodes to the last pointer, and what was refused is refused. [check-start-code.py](../tools/cloud/check-start-code.py)
+finds the same memory in five layouts, the same 9,081 names in `/sys` and 502 events, and every copied record as the old code makes it.
+
+**What a node lacks.** `absent_names`, on too, needs `tree_once`. Drivers ask the tree 14,300 questions before `/init`, half of them for a property
+that isn't there. A node keeps 32 bits, one set for each name by its first three letters, so seven of eight such questions end at once. About 1 ms (E).
+A node that gets or loses a property later is searched as before.
+
+With a [split kernel](KERNEL_SPLIT.md), `dt_walk_next` has to stand in `before-mount.txt`: Linux needs it long before the late code arrives.
+
 ## The rows
 
 **1. The display clock.** From the panel's message to the first display part
@@ -412,6 +435,21 @@ asks.
   same value. Drivers that start beside each other (`drivers_beside`, on since build 20) write in an order of their own at every start, with this switch or
   without: today's kernel gave five orders in six starts. Within each driver the order never changes.
 - **Owed on A:** one look that a long read gives what single reads give (`i2ctransfer`, reading only), then starts as for the others.
+
+### Acknowledged once
+
+[`power_chip_acks`](../tools/system/power-chip-acks.patch), written on 2026-12-28, on for build 38, and in 33 on all three units. After the longer reads a start still sent 84 messages. 45 of them
+repeated an acknowledgment: whenever a driver asks for one of the chip's interrupts, Linux clears the states (0x48 to 0x4c) of all masked ones in all
+five registers again, and drivers ask nine times. Now Linux writes such a register when an interrupt in it has been masked since the last time, and all
+five once at the beginning, as before.
+
+- **39 messages instead of 84**, 3.9 ms of bus instead of 7.2 (counted in the emulator). About ten of them come before the first voltage is set. How much
+  sooner the menu comes is not measured, 1 to 3 ms (E).
+- **It leaves writes out and adds none.** The 18 others have the same values, within each driver in the same order. With old states in the chip
+  at the start, the same five writes clear them.
+- **The five states are read at once** in the beginning, after all five registers are masked. Before, each was masked, read and cleared in turn.
+- **A masked interrupt can't pull the chip's line,** so nothing waits for its state to be cleared. If a driver asks for it later, it hears of an event that
+  came in between. That one was lost before.
 
 ## Two serial ports, one name
 

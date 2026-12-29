@@ -84,7 +84,9 @@ stop_boot() {
 		fi
 	fi
 	if [ "$BIRD_DATA_MOUNTED" -eq 1 ]; then
-		if umount "$BIRD_DATA_MOUNT" 2>/dev/null; then
+		# bird-tables may still be reading there, for some hundredths of a second.
+		if umount "$BIRD_DATA_MOUNT" 2>/dev/null ||
+			{ usleep 200000 2>/dev/null && umount "$BIRD_DATA_MOUNT" 2>/dev/null; }; then
 			BIRD_DATA_MOUNTED=0
 		else
 			BIRD_FAILURE_CLEAN=0
@@ -359,7 +361,7 @@ mount_data_images() {
 	[ -f "$SYSTEM_SOURCE" ] || return 2
 	# Ask for the part of SYSTEM's folder lists that a start reads. A hint: it waits
 	# for nothing, keeps nothing open, and no start needs it (early_tables in early.sh).
-	[ ! -x /usr/sbin/bird-tables ] || /usr/sbin/bird-tables "$SYSTEM_SOURCE" || :
+	[ ! -x /usr/sbin/bird-tables ] || /usr/sbin/bird-tables "$SYSTEM_SOURCE" "$STORAGE_SOURCE" || :
 	[ -f "$STORAGE_SOURCE" ] || return 3
 }
 

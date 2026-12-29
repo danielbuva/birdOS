@@ -1,0 +1,84 @@
+# What a start can use and no recorded start did: a kernel from memory begins with the power chip and the clocks as the running
+# system left them. Each group stands behind the function in its after line, which is in handheld-ran.txt.
+
+# After the Power button, a cable or a low battery the power chip has something to tell as soon as its interrupt is on. The core that
+# asks waited 35 ms here (build 31 on C, from switched off).
+after sunxi_sc_nmi_set_type
+sunxi_sc_nmi_handle_irq irq_gc_mask_clr_bit irq_gc_mask_set_bit irq_gc_ack_set_bit
+regmap_irq_thread _regmap_bulk_read handle_nested_irq wake_threads_waitq
+
+after axp20x_pek_probe
+axp20x_pek_irq input_event input_handle_event add_input_randomness input_get_disposition input_event_dispose input_pass_values
+
+# What the chip's supplies do then, also with a cable that is in or goes, with a battery that charges, and with one that is nearly empty
+after axp20x_usb_power_probe
+axp20x_usb_power_irq axp717_soc_irq axp717_charge_faults axp717_supplies_ready
+power_supply_changed pm_stay_awake __pm_stay_awake power_supply_changed_work power_supply_for_each_psy psy_desc_has_property __pm_relax
+sun4i_usb_phy0_vbus_notify sun4i_usb_phy0_id_vbus_det_scan sun4i_usb_phy0_get_id_det sun4i_usb_phy0_poll sun4i_usb_phy0_drive_off
+find_cable_index_by_id
+power_supply_update_leds led_trigger_event led_trigger_blink led_blink_set_nosleep led_mc_trigger_event
+
+# Whoever asks for a supply's state asks for all of it, and with a cable for its type too
+after power_supply_uevent
+axp20x_get_usb_type power_supply_show_enum_with_available power_supply_charge_behaviour_show power_supply_charge_types_show
+power_supply_ext_has_property
+
+# A supply can stand at another voltage than its wanted one, or be on where it should be off.
+after set_machine_constraints
+regulator_map_voltage_linear regulator_set_voltage_time regulator_set_voltage_time_sel _regulator_set_voltage_time regulator_notifier_call_chain _regulator_do_disable regulator_disable_regmap
+
+# The clock chip's alarm started the handheld, or rings now.
+after sun6i_rtc_probe
+sun6i_rtc_alarmirq rtc_update_irq pm_stay_awake __pm_stay_awake schedule_work@drivers/rtc/interface.o rtc_timer_do_work
+
+# The cable's own lines, for a unit that has them
+after sun4i_usb_phy_probe
+sun4i_usb_phy0_id_vbus_det_irq
+
+# Somebody holds a button or closes the lid while it starts.
+after gpio_keys_probe
+sunxi_pinctrl_irq_mask gpio_keys_debounce_timer gpio_keys_gpio_work_func gpio_keys_debounce_event gpio_keys_irq_isr gpio_keys_irq_timer
+evdev_events evdev_pass_values
+
+# The loader left the screen asleep, or the graphics chip has something to tell.
+after panfrost_gpu_init
+panfrost_gpu_irq_handler
+after panel_mipi_prepare
+panel_mipi_wake panel_mipi_wake_work
+
+# With card_1v8 in Linux and a card that stays at 3.3 V, the card's driver asks the pin driver for 3.3 V as it begins. The loader has
+# stopped reading by then, so it would wait for all the rest of the late code.
+after sunxi_mmc_probe
+sunxi_pinctrl_pf_1v8
+
+# After an ordinary restart the clocks of the processor and of the graphics chip aren't what Linux wants: 6 and 10 ms (31 on C)
+after panfrost_devfreq_init
+clk_change_rate __clk_notify srcu_notifier_call_chain ccu_pll_notifier_cb ccu_gate_helper_disable ccu_gate_helper_enable
+ccu_mux_notifier_cb ccu_mux_helper_set_parent ccu_mux_set_parent ccu_nkmp_determine_rate ccu_nkmp_find_best ccu_nkmp_set_rate
+ccu_helper_wait_for_lock ccu_frac_helper_disable ccu_div_set_rate divider_get_val clk_calc_new_rates clk_calc_subtree
+clk_propagate_rate_change clk_core_is_enabled clk_core_prepare_enable
+
+# Later, and only on some starts: something writes a supply's settings, the card gets writes that belong together, a cable goes
+after exfat_fill_super
+elv_former_request exfat_get_cluster elv_rb_former_request elv_rb_latter_request elv_latter_request dd_merged_requests dd_request_merged
+power_supply_store_property power_supply_match_string __sysfs_match_string axp717_battery_set_prop axp717_charge
+musb_g_suspend musb_g_resume musb_g_disconnect
+
+# What only an installed build shows: the first write marks the data partition as in use and waits for that, the codec's switches
+# don't stand as Linux wants them, a script asks about a file, the network comes up (build 33 on B, three starts from switched off
+# and two restarts, 3.5 ms each at 1.8 V)
+after exfat_fill_super
+__sync_dirty_buffer dapm_path_invalidate ext4_ioctl __ext4_ioctl ip_ignore_linkdown
+# The same on A with another card, ten starts: a filter on a socket (twice in each start, up to three cores at once), and sound that ends
+__preempt_count_add@net/core/filter.o snd_pcm_drain snd_pcm_playback_silence fpsimd_bind_state_to_cpu srcu_barrier_cb memcpy_fromio
+# And in 7 of 20 later starts there, 3.5 to 4.5 ms each: the network's first address, a battery's faults, sound that begins
+fib_sync_up netif_state_change charge_faults_show snd_pcm_pre_drain_init fill_silence
+
+# A card that the loader has set to 1.8 V: Linux takes it over at that speed. No start in handheld-ran.txt had one. The first line is
+# what that takes, the second what it takes to set such a card up anew (33 on C)
+after mmc_sd_init_card
+mmc_sd_init_uhs_card mmc_execute_tuning sunxi_mmc_execute_tuning mmc_retune_enable
+mmc_set_uhs_voltage mmc_host_set_uhs_voltage sunxi_mmc_card_busy sunxi_mmc_tune_point mmc_send_tuning
+# After a start from switched off the PLL of the processor asks this once more
+after panfrost_devfreq_init
+clk_hw_is_enabled

@@ -1,0 +1,56 @@
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+index b9f1366..d11f67b 100644
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -1194,17 +1194,42 @@ void Renderer3D::setup_shade(Shade& sh, const Polygon& p) {
+   sh.toon = rs_->toon.data();
+   const bool cached = texture_fields(sh, p);
+   // Decided once here so span_attrs can skip the comparison every scanline.
+-  sh.attrs_constant = true;
+-  sh.rgb_constant = true;
+-  const Vertex& v0 = gx_->vertex(p.vtx[0]);
+-  for (u32 i = 1; i < p.nverts; ++i) {
+-    const Vertex& v = gx_->vertex(p.vtx[i]);
+-    for (int c = 0; c < 3; ++c) {
+-      if (v.fcol[c] != v0.fcol[c]) sh.rgb_constant = false;
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SHADE_VERTICES)
++  if (p.nverts == 3 || p.nverts == 4) {
++    // Read all four colours independently before folding differences. The
++    // low lane is Y, so it has no say in equality. Duplicate vertex zero
++    // for triangles. Texture coordinates form one exact 32-bit pair.
++    auto rgb = [](const Vertex& v) {
++      uint32x4_t x;
++      static_assert(offsetof(Vertex, fcol) == offsetof(Vertex, sy) + 4);
++      std::memcpy(&x, reinterpret_cast<const u8*>(&v) + offsetof(Vertex, sy), sizeof(x));
++      return x;
++    };
++    auto st = [](const Vertex& v) { u32 x; std::memcpy(&x, v.tex, sizeof(x)); return x; };
++    const Vertex& a = gx_->vertex(p.vtx[0]);
++    const Vertex& b = gx_->vertex(p.vtx[1]);
++    const Vertex& c = gx_->vertex(p.vtx[2]);
++    const Vertex& d = p.nverts == 4 ? gx_->vertex(p.vtx[3]) : a;
++    const uint32x4_t x = rgb(a), y = rgb(b), z = rgb(c), w = rgb(d);
++    const uint32x4_t delta = vorrq_u32(veorq_u32(x, y), vorrq_u32(veorq_u32(x, z), veorq_u32(y, w)));
++    const u32 uv = (st(a) ^ st(b)) | (st(a) ^ st(c)) | (st(b) ^ st(d));
++    sh.rgb_constant = vmaxvq_u32(vsetq_lane_u32(0u, delta, 0)) == 0;
++    sh.attrs_constant = sh.rgb_constant && uv == 0;
++  } else
++#endif
++  {
++    sh.attrs_constant = true;
++    sh.rgb_constant = true;
++    const Vertex& v0 = gx_->vertex(p.vtx[0]);
++    for (u32 i = 1; i < p.nverts; ++i) {
++      const Vertex& v = gx_->vertex(p.vtx[i]);
++      for (int c = 0; c < 3; ++c) {
++        if (v.fcol[c] != v0.fcol[c]) sh.rgb_constant = false;
++      }
++      if (v.tex[0] != v0.tex[0] || v.tex[1] != v0.tex[1]) sh.attrs_constant = false;
+     }
+-    if (v.tex[0] != v0.tex[0] || v.tex[1] != v0.tex[1]) sh.attrs_constant = false;
++    sh.attrs_constant = sh.rgb_constant && sh.attrs_constant;
+   }
+-  sh.attrs_constant = sh.rgb_constant && sh.attrs_constant;
+   // Cache resolved on the emulation thread (render()); band workers only read the pointer.
+   if (cached && texels_in_) sh.texels = setup_poly_ < texels_in_->size() ? (*texels_in_)[setup_poly_] : nullptr;
+ #if DSPERATE_NEON

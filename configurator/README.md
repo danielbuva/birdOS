@@ -41,7 +41,7 @@ With the optional `build` number beside `download.release`, each one is a link.
 | `launcher.woff` | The handheld's letters as a font, made by `make-font.py` |
 
     python3 -B tools/look-web/build.py LOOKS        # the looks that run on the page: clang, wasm-ld, Pillow, a minute
-    python3 -B site/publish.py OUT --looks LOOKS    # the whole site as plain files in OUT
+    python3 -B site/publish.py OUT --looks LOOKS    # OUT must be new or empty
     python3 -m http.server -d OUT                   # look at it
 
 Without `--looks`, or for a look that isn't in it, the page plays its clip. The page links the checked out commit as the
@@ -59,8 +59,8 @@ have changed with them. A look that can't be built stops it, and the page that i
 - **Addresses other tools read** keep their place and form: `catalog.json`, `codes.json` and `card/` (the
   [converter](../docs/CONVERTER.md)), `update/newest` and `update/languages` (the handheld).
 
-`test_configurator.py` checks the published files and `test_chooser.py` uses them in a browser; it needs
-`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` where Playwright's own browser is missing.
+`test_configurator.py` checks the published files and `test_chooser.py` uses them in the chosen browser. See
+[the test commands below](#files) for choosing the browser and an executable.
 
 ## What the public page shows
 
@@ -79,8 +79,8 @@ stays complete, so switching something on is one line there.
 | `later` | Rows (`apps`, `themes`, `tongues`, `menu-layout`) the handheld can really change after the card is written. The page doesn't use it now |
 
 The page offers only what a card can really leave out. Small emulators are on every card (`emulators` in the catalog):
-under Custom they are quiet ticked names with nothing to press, eight of the best known in sight and the rest behind
-one "+44", and a screen reader hears "included". No sentence says it. Every other working system is in every build and listed under Systems. Presets that come out the same show
+under Custom they are quiet ticked names with nothing to press, up to eight of the best known in sight and the
+rest behind "Show N more" (the count follows the catalog), and a screen reader hears "included". No sentence says it. Every other working system is in every build and listed under Systems. Presets that come out the same show
 once. Old links still work: a system inside a part selects that part.
 
 **Make my card** fetches `card/card.json`, checks it against `download.sha256`, then
@@ -90,6 +90,30 @@ version online, cut the finished image with
 release named after the build, and set `download`. The workflow copies them to the
 site and `check-card.py` refuses a missing, changed or oversized file.
 
+### A build for testers
+
+A few people can get a development build while `download` stays `null`. Its card
+files are encrypted and lie on the public page. The key is in the link each tester
+is sent (`#testers=KEY`), after the `#`, which a browser never sends to a server.
+With it the page says "Development build", offers only what that card holds
+(themes that aren't cleared included) and shows how to write the card with
+Raspberry Pi Imager. Without it the page is as it was.
+
+1. Cut the image with [card_parts.py](../kernel/rocknix/provision/card_parts.py).
+2. `python3 configurator/testers.py PARTS OUT --key KEYFILE --source ARCHIVE` checks the parts like a
+   release's, encrypts them into `OUT` and prints the link. Keep `KEYFILE` out of
+   the repository. The same key keeps the same link for a later build.
+3. Attach everything in `OUT` to a pre-release, set `testers` to its tag and push.
+
+Everyone can download the encrypted files and see that they are there. Anyone who
+has the link can read them, also when it was passed on. A new key and a new upload
+stop an old link, but a card file already downloaded stays with whoever has it.
+`ARCHIVE` is the changed bootloader source, which its license gives everyone who
+gets the card. It is encrypted like the rest, and the page offers it at the top and
+beside the card file. With `--source-apart` it is left out of `OUT`: whoever sends a
+tester the link sends the file with it, and the page names it beside the card file.
+The other source is in this repository.
+
 The installation guide follows birdOS Installer ([CONVERTER](../docs/CONVERTER.md)). Change both together. On a phone
 the last wizard step sends the build to the computer. Making the card shows its progress, asks before the page is
 closed, and tries a part again after a dropped connection or a server error.
@@ -97,12 +121,31 @@ closed, and tries a part again after a dropped connection or a server error.
 Apps come from `apps/*/app.tsv` ([APPS](../docs/APPS.md)), and from the card's own list once there is one. A
 package with a `menu` line is a look and shows under Looks. One the card hasn't got yet is said and left out of the file.
 
-Each app on [the store's first list](../tools/apps/list.tsv) has a picture of its real screen, 720x480, in
-`configurator/held/apps/ID.png`. `publish.py` puts it online as `apps/ID.png`.
+App pictures, where available, show the real screen at 720x480 and live in
+`configurator/held/apps/ID.png`. `publish.py` puts these files online as `apps/ID.png`; the app tile uses its name
+when no picture is available. See [the store's first list](../tools/apps/list.tsv).
 
 Unhide an option only when it changes what ends up on the card. The
 publisher leaves out the files of parts that are off. The
 page never reads GitHub's latest release, so publishing one announces nothing.
+
+### Later builds
+
+[publish-update.py](publish-update.py) puts a newer signed update on the testers' channel
+([how a handheld gets it](../docs/ONE_BUILD_UPDATE.md#a-testers-channel)). Its files are encrypted release files of
+`update-files`; the page copies only the list of builds and of sources. It refuses unless all of this holds:
+
+| It needs | As |
+| --- | --- |
+| A test record of exactly that update file | `{"record": "tests", "sha256", "commit", "what_changed", "release_sh", "github_run", "starts_and_first_press", "update_from_testers_build", "changed": {"updater_filesystem_or_start", "kernel_fast_start_or_late_code"}}`. A true under `changed` also needs `power_cut_cases` or `failure_cases` |
+| A handheld record of the same file | `{"record": "handheld", "sha256", "unit", "from_build", "five_starts", "power_off", "game_save", "sound", "wifi", "lid", "changed": {"kernel_or_card_speed"}}`. A true under `changed` also needs `restarts_50` and `compare_1gb`. `from_build` is the build testers have |
+| The complete sources of that commit | [source-bundle.py](../tools/system/source-bundle.py)'s folder, without `MISSING.txt`. Only files testers don't have yet go up |
+| The themes and languages the update lists | `--looks`, the folder they were built in |
+
+The first build testers get, and one that names other bootloaders, need the owner's own yes (`--owner-said-yes`).
+A release build never goes this way. `--upload` sends the files and builds the page again; it never makes the
+release itself. [check-channel.py](check-channel.py) asks the real release address what a handheld will ask it,
+with a probe file that it removes again.
 
 ## Home tiles and menu rows
 
@@ -142,7 +185,7 @@ must leave user data intact. Label unverified support accurately.
 | `../site/plans.js` | What of the catalog is offered, and the rules for old card settings and source recipes |
 | `selection-vectors.json` | Shared `plans.js` and source-checker acceptance cases |
 | `test_configurator.py` | Catalog, route parity, parser, published files and pack build checks |
-| `test_chooser.py` | The published site in an offline Chromium: every place, old links, a look that runs, and the bytes of a card made from choices |
+| `test_chooser.py` | The published site in an offline browser (Chromium by default): every place, old links, a look that runs, and the bytes of a card made from choices |
 | `test_selection.py` | Source plans through the real checker, pack builder and assembly |
 
 Regenerate after changing options, the dispatcher or the language recipe:
@@ -152,10 +195,13 @@ Regenerate after changing options, the dispatcher or the language recipe:
     python3 configurator/test_chooser.py
     python3 configurator/test_selection.py
 
-`test_chooser.py` uses Python Playwright with Chromium. It intercepts all requests,
-serves the published files and a made-up release, and needs no server. It builds one running look and skips
-that part without clang and `wasm-ld`. The SquashFS
-round trip needs `mksquashfs` and `unsquashfs`. Missing browser coverage is a skip, not a pass.
+`test_chooser.py` uses Python Playwright. Chromium is the default; set `PLAYWRIGHT_BROWSER=firefox` or
+`PLAYWRIGHT_BROWSER=webkit` for the other supported test engines. To use an existing executable, set
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, `PLAYWRIGHT_FIREFOX_EXECUTABLE_PATH` or
+`PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH` for the chosen engine; Chromium also looks for `chromium-headless-shell`.
+It intercepts all requests, serves the published files and a made-up release, and needs no server. Firefox skips
+the mobile touch-only checks. It builds one running look and skips that part without clang and `wasm-ld`. The
+SquashFS round trip needs `mksquashfs` and `unsquashfs`. Missing browser coverage is a skip, not a pass.
 
 ## Source plans
 

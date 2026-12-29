@@ -240,8 +240,12 @@ static void tc_flush(void) {
                 cell = 0U;
             if (cell == tc_seen[row][column]) continue;
             tc_seen[row][column] = cell;
-            if (cell & TC_PICTURE) picture = 1;
-            else tc_draw_cell((int)column, (int)row, cell);
+            if (cell & TC_PICTURE) {
+                /* The picture is not made of whole cells: what stood here
+                 * would show around it. */
+                picture = 1;
+                tc_draw_cell((int)column, (int)row, 0U);
+            } else tc_draw_cell((int)column, (int)row, cell);
         }
     if (picture && picture_width) {
         u32 x = RG34XX_FB_WIDTH - 2U * TC_W - picture_width;
@@ -667,7 +671,7 @@ static void tc_footer(void) {
                                       selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
         if (action) column = tc_key(column, "A", action);
         if (selected_can_be_favorite())
-            column = tc_key(column, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            column = tc_key(column, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (random_scope() != RANDOM_NONE)
             (void)tc_key(column, "X", menu_word[WORD_RANDOM]);
     }

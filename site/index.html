@@ -6,7 +6,7 @@
 <title>birdOS</title>
 <meta name="description" content="Coming soon: a free, open-source operating system for the Anbernic RG34XX-SP. Choose your emulators, apps and theme.">
 <meta name="color-scheme" content="light dark">
-<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="icon" type="image/png" href="favicon.png">
 <link rel="preload" href="launcher.woff" as="font" type="font/woff" crossorigin>
 <meta property="og:title" content="birdOS">
 <meta property="og:description" content="A free, open-source operating system for the Anbernic RG34XX-SP. Choose your emulators, apps and theme.">
@@ -49,7 +49,7 @@
   <div class="console" id="console">
     <div class="lid" id="lid"><div class="bezel"><div class="screen" id="screen" tabindex="0" role="application" aria-label="The handheld's screen. Arrow keys move, Enter is A, Backspace is B."></div></div></div>
     <div class="base" id="base" role="group" aria-label="Buttons of the handheld">
-      <div class="more-keys"><button type="button" data-key="l1">L</button><button type="button" data-key="select">Select</button><button type="button" data-key="start">Start</button><button type="button" data-key="r1">R</button></div>
+      <div class="more-keys"><button type="button" data-key="l1">L</button><button type="button" data-key="l2">L2</button><button type="button" data-key="menu">Menu</button><button type="button" data-key="r2">R2</button><button type="button" data-key="r1">R</button><button type="button" data-key="select">Select</button><button type="button" data-key="start">Start</button></div>
       <div class="dpad">
         <button type="button" data-key="up" aria-label="Up"></button><button type="button" data-key="left" aria-label="Left"></button><button type="button" data-key="right" aria-label="Right"></button><button type="button" data-key="down" aria-label="Down"></button><i aria-hidden="true"></i>
       </div>
@@ -79,7 +79,7 @@
     </div>
   </section>
 
-  <section class="scene" id="move">
+  <section class="scene" id="move" data-public>
     <h2>Switch without losing your games</h2>
     <p>The installer transfers your games, saves, favorites, box art and music to birdOS.</p>
     <div class="cards" id="cards" aria-hidden="true">
@@ -91,7 +91,7 @@
 
   <section class="scene" id="steps">
     <h2>How to install birdOS</h2>
-    <div class="map" aria-hidden="true">
+    <div class="map" aria-hidden="true" data-public>
       <div class="phase p1"><h3>1 &middot; Choose your setup</h3>
         <div class="two"><b class="box">Choose a preset</b><b class="box">Custom setup</b></div><i class="join"></i>
         <b class="box lit">Your setup<small>Theme, systems and apps</small></b><i class="arrow"></i>
@@ -104,11 +104,17 @@
       <div class="phase p4"><h3>4 &middot; Play</h3>
         <div class="row"><figure><svg class="art small"><use href="#i-card"/></svg><figcaption>Eject the card</figcaption></figure><i class="go"></i><figure><svg class="art"><use href="#i-hand"/></svg><figcaption>Put the card back in</figcaption></figure><i class="go"></i><figure><svg class="art"><use href="#i-hand"/></svg><figcaption>Turn on your handheld</figcaption></figure></div></div>
     </div>
-    <ol class="words">
+    <ol class="words" data-public>
       <li class="p1"><small>1 &middot; Configure</small><h3>Choose your setup.</h3><p>Start with a preset, or choose the theme, systems, apps and home screen. You’ll get a short code for the installer.</p></li>
       <li class="p2"><small>2 &middot; Prepare</small><h3>Connect your SD card.</h3><p>Turn off your handheld, remove the SD card and connect it to your computer with a card reader.</p></li>
       <li class="p3"><small>3 &middot; Install</small><h3>Run the installer.</h3><p>Open birdOS Installer and enter your code. Check the list of games and saves it will transfer, then click Install.</p></li>
       <li class="p4"><small>4 &middot; Play</small><h3>Start playing.</h3><p>Put the card back in your handheld and turn it on.</p></li>
+    </ol>
+    <ol class="words" data-testers hidden>
+      <li class="p1"><small>1 &middot; Configure</small><h3>Choose your setup.</h3><p>Start with a preset, or choose the theme, systems and home screen.</p></li>
+      <li class="p2"><small>2 &middot; Prepare</small><h3>Make your card file.</h3><p>Make the card file on a computer and download it.</p></li>
+      <li class="p3"><small>3 &middot; Install</small><h3>Write it to a new card.</h3><p>Use Raspberry Pi Imager. Everything on the card will be erased.</p></li>
+      <li class="p4"><small>4 &middot; Play</small><h3>Start playing.</h3><p>Put the new card in your handheld and turn it on.</p></li>
     </ol>
     <p class="acts"><a class="btn big" href="#setup">Get birdOS &rarr;</a></p>
   </section>
@@ -138,11 +144,11 @@
     <h2>What you need</h2>
     <ul class="needs">
       <li><svg class="art"><use href="#i-hand"/></svg><span><b>Anbernic RG34XX&#8209;SP</b><small>Other models aren’t supported yet. <a href="#q-memory">Check your handheld</a></small></span></li>
-      <li><svg class="art"><use href="#i-card"/></svg><span><b>A microSD card</b><small>8 GB or larger. You can use a card with an OS already on it.</small></span></li>
+      <li><svg class="art"><use href="#i-card"/></svg><span><b>A microSD card</b><small data-public>8 GB or larger. You can use a card with an OS already on it.</small><small data-testers hidden>8 GB or larger. Everything on it will be erased, so don’t use a card with games or saves you want to keep.</small></span></li>
       <li><svg class="art"><use href="#i-pc"/></svg><span><b>A computer with a card reader</b><small>Windows, Mac or Linux. You can choose your setup on your phone and install it later on a computer.</small></span></li>
     </ul>
     <p class="acts"><a class="btn big" href="#make-start" id="begin">Get started</a></p>
-    <p class="acts"><a class="linkish" href="#install">I already have a setup code</a></p>
+    <p class="acts" data-public><a class="linkish" href="#install">I already have a setup code</a></p>
   </div>
 </main>
 
@@ -181,14 +187,14 @@
         <h2>Optional systems</h2>
         <div id="extras"></div>
         <h2>Always included</h2>
-        <p class="fine">These are built in so games open faster.</p>
+        <p class="fine">These are built in so games open faster for everyone.</p>
         <div id="always"></div>
         <p class="fine"><a href="#systems">See all systems and where to put your games</a></p>
       </section>
 
       <section data-step="apps">
         <h1 tabindex="-1">Choose your apps</h1>
-        <p class="fine">You can add or remove apps later on your handheld.</p>
+        <p class="fine" data-public>You can add or remove apps later on your handheld.</p>
         <p class="warn" id="app-warn" role="status"></p>
         <div id="app-groups"></div>
       </section>
@@ -235,6 +241,7 @@
         <p class="acts" id="build-acts"></p>
         <progress id="progress" max="1" value="0" aria-label="Making your card" hidden></progress>
         <p class="fine" id="build-fine"></p>
+        <div id="test-how"></div>
       </section>
 
       <p class="turn" id="turn"><a class="btn quiet" id="prev">Back</a><a class="btn" id="next">Continue</a></p>
@@ -355,6 +362,56 @@
   <li><strong>Longer battery life.</strong></li></ul>
   <p>We won’t add features that slow down the menu.</p>
   <p class="acts"><a class="btn" data-discord>Suggest a feature</a><a class="btn quiet" data-form="feature.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=feature.yml">Suggest it on GitHub</a></p>
+</article>
+
+<article data-page="testers" hidden>
+  <h1>Testers’ guide</h1>
+  <h2>First start</h2>
+  <p>Turn the handheld off, take out its card and keep it safe. Put the new card in slot TF1, leave the other slot empty and turn it on. The first start takes a little longer. When you see the menu, it’s ready.</p>
+  <p>Some handhelds use the slower, safe way of starting for their first ten starts. That’s normal.</p>
+  <p>To add games, choose <strong>Quit</strong>, then <strong>Shutdown</strong>. Put the card in your computer and copy your games into each system’s folder under ROMS on the BIRD-DATA drive. If your computer offers to format or repair a drive on this card, say no. Don’t change the drive called BIRD.</p>
+  <h2>Turning it off and taking out the card</h2>
+  <p>Choose <strong>Quit</strong>, then <strong>Shutdown</strong>. After the screen goes dark, wait about 10 seconds before you take out the card.</p>
+  <p>If a start took unusually long, turn the handheld off and on again. If the screen stays dark for 30 seconds, hold Power for 10 seconds and then turn it on. If it is still dark after three tries, take out the card, copy your saves to your computer and write the card again. Writing it erases it.</p>
+  <h2>Updates over Wi-Fi</h2>
+  <ol>
+    <li>Join your network under <strong>Settings</strong> &gt; <strong>Network</strong> &gt; <strong>Wi-Fi</strong>.</li>
+    <li>Open <strong>Settings</strong> &gt; <strong>System</strong> &gt; <strong>Software update</strong> and press A to look. Press A again to download.</li>
+    <li>You can keep playing. The download waits while a game runs.</li>
+    <li>Open <strong>Software update</strong> again and press A to install. The battery has to be at 30% or more, or 20% while it charges. The handheld restarts by itself.</li>
+    <li>Try your games, then open <strong>Software update</strong> once more. Press A to keep the new version. To go back to the old one, press B and then A.</li>
+  </ol>
+  <p>If it says the handheld’s clock is wrong, stay on Wi-Fi for a minute and try again. The clock sets itself from the internet. If it still says so, try another Wi-Fi network.</p>
+  <p>If Wi-Fi doesn’t work, you can <a href="#updates">download an update on your computer</a> and copy it to the card.</p>
+  <h2>If it doesn’t start after an update</h2>
+  <p>Don’t wait for it to go back to the old version by itself. Do this:</p>
+  <ol>
+    <li>Hold Power for 10 seconds to turn it off.</li>
+    <li>Hold <strong>L2</strong> and <strong>R2</strong>, turn it on, and keep holding them until text appears on the screen.</li>
+    <li>When it asks <strong>Go back to the previous build?</strong>, press A. Your games and saves stay.</li>
+  </ol>
+  <p>If it first asks <strong>Start with the built-in menu?</strong>, press B to get to that question. If it shows something else, take a photo and send it. This works until you keep the new version.</p>
+  <h2>Report a fault</h2>
+  <ol>
+    <li>On the handheld, open <strong>Settings</strong> &gt; <strong>System</strong> &gt; <strong>Report a problem</strong>. It saves a file in <code>Bird/reports</code> on the BIRD-DATA drive.</li>
+    <li>Write down what you did, what you expected and what happened, and the version shown under <strong>Settings</strong> &gt; <strong>System</strong> &gt; <strong>About</strong>.</li>
+    <li>Send both to the person who gave you your link. A photo or video helps.</li>
+  </ol>
+  <h2>Known problems</h2>
+  <ul>
+    <li>Only handhelds with 2 GB of memory and the original screen have been tried.</li>
+    <li>After you hold Power for 10 seconds, the battery percentage can be wrong for a while.</li>
+    <li>Now and then a DS game opens with both screens black. Leave it and open it again.</li>
+  </ul>
+  <div>
+    <h2>Building it yourself</h2>
+    <p><a href="https://github.com/danielbuva/birdOS/blob/main/docs/BUILDING.md">How to build birdOS from its source</a></p>
+  </div>
+</article>
+
+<article data-page="updates" hidden>
+  <h1>Updates</h1>
+  <div id="updates"></div>
 </article>
 
 <article data-page="about" hidden>

@@ -1,0 +1,138 @@
+diff --git a/src/core/gpu/engine2d.cpp b/src/core/gpu/engine2d.cpp
+index 433c45e..ed26fa4 100644
+--- a/src/core/gpu/engine2d.cpp
++++ b/src/core/gpu/engine2d.cpp
+@@ -191,6 +191,22 @@ void Engine2D::render_line(u32 line) {
+   // BG0 is the 3D layer on engine A when DISPCNT bit 3 is set (modes 0-5, 7; mode 6 has no text BG0).
+   // Split: BG0 stays out of the composite and is merged afterwards.
+   split_bg0_ = is3d && split_mode_ != Split3D::Off && (line3d_ || split_mode_ == Split3D::Gpu);
++#ifndef DS_NO_3D_BACKDROP
++  // With only the 3D layer and backdrop we know the two inputs at every
++  // pixel. Skip the index, priority and alpha planes. Keep paths consuming
++  // capture references, split records or sprite mosaic on the full pass.
++  if (!prof::heavy && is3d && !split_bg0_ && line3d_ && !cap_track_ && !cur_.obj_mosaic_w &&
++      !(cur_.dispcnt & 0xE000) && !(cur_.bldcnt & 0xC0) &&
++      !bg_[1].any && !bg_[2].any && !bg_[3].any &&
++      !((cur_.layer_enable & L_OBJ) && num_sprites_)) {
++    prof::add(prof::C_2D_BG_3D, 1);
++    // Preserve the full path's test even for restored words whose
++    // alpha byte has bits set outside the five-bit opacity field.
++    const bool blend = (cur_.bldcnt & (L_BACKDROP << 8)) && kern::active::line_has_translucent_3d(line3d_);
++    kern::active::backdrop_3d(line3d_, std_pal18()[0], blend, out_.data());
++    return;
++  }
++#endif
+   if (is3d && !split_bg0_) draw_bg_3d();
+   if (split_bg0_) bg_[0].any = false;   // whatever the text pass drew there
+   }
+diff --git a/src/core/gpu/kernels.h b/src/core/gpu/kernels.h
+index be71e57..c4eed89 100644
+--- a/src/core/gpu/kernels.h
++++ b/src/core/gpu/kernels.h
+@@ -124,6 +124,8 @@ struct SelLayer {
+      idx!=0 opaque, value 0x8000|pal_base|idx, alpha 0. Bitmap: bit 15 opaque, value col. May touch 15 entries past n. */ \
+   void NS##obj_row_idx16(const u8* idx, u32 n, u16 pal_base, u8 attr, u16* v, u8* oattr, u8* oalpha);        \
+   void NS##obj_row_bmp16(const u16* col, u32 n, u8 attr, u8 alpha, u16* v, u8* oattr, u8* oalpha);           \
++  /* 3D layer alone over the backdrop with no windows or selected effect. Blend when backdrop is target 2. */ \
++  void NS##backdrop_3d(const Pixel* line3d, Pixel back, bool blend, Pixel* out);                               \
+   /* 3D layer as a layer line: 0x8000|x where alpha is non-zero, 0 elsewhere. */                             \
+   bool NS##layer16_3d(const u32* line3d, u16* v);                                                           \
+   /* Text BG row, 16-colour tiles: ctl[t] = palette (bits 0-3) | 0x10 hflip. Writes 8*n values               \
+diff --git a/src/core/gpu/kernels_neon.cpp b/src/core/gpu/kernels_neon.cpp
+index 7666c21..8055c54 100644
+--- a/src/core/gpu/kernels_neon.cpp
++++ b/src/core/gpu/kernels_neon.cpp
+@@ -354,6 +354,35 @@ void obj_row_bmp16(const u16* col, u32 n, u8 attr, u8 alpha, u16* v, u8* oattr,
+   }
+ }
+
++#ifndef DS_NO_3D_BACKDROP
++void backdrop_3d(const Pixel* line3d, Pixel back, bool blend, Pixel* out) {
++  if (!blend) {
++    const uint32x4_t bg = vdupq_n_u32(back), alpha = vdupq_n_u32(0xFF000000);
++    for (u32 i = 0; i < 256; i += 4) {
++      const uint32x4_t p = vld1q_u32(line3d + i);
++      vst1q_u32(out + i, vorrq_u32(alpha, vbslq_u32(vtstq_u32(p, alpha), p, bg)));
++    }
++    return;
++  }
++  // Alpha zero is transparent. Weights 0/32 return the backdrop exactly.
++  // For alpha 1..31 use the ordinary 3D rule, (alpha+1)/32.
++  const uint8x16_t zero = vdupq_n_u8(0), one = vdupq_n_u8(1), full = vdupq_n_u8(32);
++  for (u32 i = 0; i < 256; i += 16) {
++    uint8x16x4_t p = vld4q_u8(reinterpret_cast<const u8*>(line3d + i));
++    const uint8x16_t opacity = vandq_u8(p.val[3], vdupq_n_u8(31));
++    const uint8x16_t a = vbicq_u8(vaddq_u8(opacity, one), vceqq_u8(p.val[3], zero));
++    const uint8x16_t b = vsubq_u8(full, a), keep = vceqq_u8(a, full);
++    for (u32 k = 0; k < 3; ++k) {
++      const uint8x16_t fg = vandq_u8(p.val[k], vdupq_n_u8(63));
++      const uint8x16_t bg = vdupq_n_u8((back >> (8 * k)) & 63);
++      p.val[k] = vbslq_u8(keep, p.val[k], blend16<5>(fg, bg, a, b));
++    }
++    p.val[3] = vdupq_n_u8(0xFF);
++    vst4q_u8(reinterpret_cast<u8*>(out + i), p);
++  }
++}
++#endif
++
+ bool layer16_3d(const u32* line3d, u16* v) {
+   const uint16x8_t lane = {0, 1, 2, 3, 4, 5, 6, 7}, opq = vdupq_n_u16(LV_OPAQUE);
+   uint16x8_t any = vdupq_n_u16(0);
+diff --git a/src/core/gpu/kernels_ref.cpp b/src/core/gpu/kernels_ref.cpp
+index 29ad7ce..3f84695 100644
+--- a/src/core/gpu/kernels_ref.cpp
++++ b/src/core/gpu/kernels_ref.cpp
+@@ -244,6 +244,15 @@ void obj_row_bmp16(const u16* col, u32 n, u8 attr, u8 alpha, u16* v, u8* oattr,
+   for (u32 i = 0; i < n; ++i) obj_plot(i, col[i], col[i] & 0x8000, attr, alpha, v, oattr, oalpha);
+ }
+
++#ifndef DS_NO_3D_BACKDROP
++void backdrop_3d(const Pixel* line3d, Pixel back, bool blend, Pixel* out) {
++  for (u32 i = 0; i < 256; ++i) {
++    const Pixel p = line3d[i];
++    out[i] = (!(p >> 24) ? back : blend ? blend_3d(p, back) : p) | 0xFF000000;
++  }
++}
++#endif
++
+ bool layer16_3d(const u32* line3d, u16* v) {
+   u32 any = 0;
+   for (u32 i = 0; i < 256; ++i) { const u32 a = line3d[i] >> 24; any |= a; v[i] = a ? static_cast<u16>(LV_OPAQUE | i) : 0; }
+diff --git a/tests/gpu_test.cpp b/tests/gpu_test.cpp
+index c4183e0..736bc96 100644
+--- a/tests/gpu_test.cpp
++++ b/tests/gpu_test.cpp
+@@ -568,7 +568,33 @@ static void test_split3d() {
+   nds.gpu.engine[0].set_split3d(gpu::Split3D::Off);
+ }
+
++// All 32 alphas, including non-black transparent pixels. Capture tracking
++// forces the existing select/gather/composite path as an independent check.
++static void test_3d_backdrop() {
++  NDS nds;
++  nds.io.powcnt1 = 0x820F; nds.gpu.set_powcnt(0x820F);
++  auto& en = nds.gpu.engine[0];
++  en.set_split3d(gpu::Split3D::Off);
++  write9(nds, 0x04000000, 32, 0x00010108);
++  alignas(16) gpu::Pixel line[256], expected[256];
++  en.set_3d_line(line);
++  for (u32 style = 0; style < 10; ++style) {
++    w16(nds, 0x04000050, (style & 1) ? 0x2000 : 0);
++    w16(nds, 0x05000000, static_cast<u16>(0x8F0E * (style + 1)));
++    for (u32 x = 0; x < 256; ++x) {
++      const u32 alpha = style < 2 ? x % 32 : style < 4 ? 31 :
++                        style < 6 ? 0 : style < 8 ? 32 : x ? 32 : 1;
++      line[x] = (alpha << 24) | (((x + 1) * 0x3791BD) & 0x3F3F3F);
++    }
++    en.set_cap_track(true);
++    std::memcpy(expected, render_a(nds, 0), sizeof expected);
++    en.set_cap_track(false);
++    CHECK_EQ(std::memcmp(expected, render_a(nds, 0), sizeof expected), 0);
++  }
++}
++
+ int main() {
++  test_3d_backdrop();
+   test_split3d();
+   test_vram_views();
+   test_text_bg_and_backdrop();

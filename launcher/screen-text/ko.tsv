@@ -767,16 +767,6 @@ BATTERY SETTINGS READY	배터리 설정 준비됨
 OPEN	개방
 THIS KIND OF SIGN-IN ISN'T SUPPORTED YET	로그인이 필요한 망은 아직 안 됨
 OPEN NETWORK, NO PASSWORD	개방 네트워크, 비밀번호 없음
-STILL SEARCHING...	계속 찾는 중...
-A JOIN  X MORE  Y SCAN AGAIN  B BACK	A 연결  X 더보기  Y 다시 검색  B 뒤로
-JOIN A HIDDEN NETWORK	숨겨진 네트워크 연결
-A FORGET   B BACK	A 잊기   B 뒤로
-A JOIN   B BACK	A 연결   B 뒤로
-LOOKING FOR NETWORKS	네트워크 찾는 중
-X MORE   B BACK	X 더보기   B 뒤로
-NO NETWORKS FOUND	네트워크를 찾지 못함
-MOVE CLOSER TO THE ROUTER	공유기에 가까이 가세요
-X MORE   Y SCAN AGAIN   B BACK	X 더보기   Y 다시 검색   B 뒤로
 THE NAME OF THE HIDDEN NETWORK	숨겨진 네트워크 이름
 PASSWORD FOR	비밀번호:
 NEXT	다음
@@ -790,14 +780,10 @@ WI-FI DIDN'T START	WI-FI 시작 실패
 COULDN'T LOOK FOR NETWORKS	네트워크 검색 실패
 SEE BIRD/LOG/NETWORK-LATEST.LOG FOR DETAILS	자세한 내용: BIRD/LOG/NETWORK-LATEST.LOG
 Y TRY AGAIN   B BACK	Y 다시   B 뒤로
-CONNECTING TO	연결 중:
-THIS CAN TAKE UP TO 30 SECONDS	최대 30초 걸립니다
 CONNECTED TO	연결됨:
 A DONE	A 완료
 CLOSE THIS SCREEN AND OPEN IT AGAIN	이 화면을 닫고 다시 여세요
-CAN'T FIND	보이지 않음:
 MOVE CLOSER TO THE ROUTER, THEN TRY AGAIN	공유기에 가까이 가서 다시
-COULDN'T CONNECT TO	연결할 수 없음:
 CHECK THE NAME AND THE PASSWORD	이름과 비밀번호를 확인하세요
 THE NETWORK REJECTED THE CONNECTION	네트워크가 이 기기를 거부함
 CHECK THE PASSWORD, OR MOVE CLOSER TO THE ROUTER	비밀번호 확인 또는 공유기 가까이
@@ -815,18 +801,15 @@ SEARCH FAILED	검색 실패
 NO CONTROLLER FOUND IN PAIRING MODE	페어링 모드 컨트롤러 없음
 A TURN BLUETOOTH OFF	A로 BLUETOOTH 끄기
 A TURN BLUETOOTH ON	A로 BLUETOOTH 켜기
-PUT CONTROLLER IN PAIRING MODE, THEN PRESS A	패드를 페어링 모드로 하고 A
 PRESS X AGAIN TO FORGET IT	X를 다시 누르면 잊음
 A DISCONNECT   X FORGET	A 연결 해제   X 잊기
 A CONNECT   X FORGET	A 연결   X 잊기
 BLUETOOTH	BLUETOOTH
-PAIR A CONTROLLER	컨트롤러 페어링
 PAIRED	페어링됨
 TURNING ON	켜는 중
 BLUETOOTH DIDN'T RESPOND	BLUETOOTH 어댑터 응답 없음
 TURNING OFF	끄는 중
 COULDN'T TURN IT OFF	끄기 실패
-SEARCHING. B CANCELS	검색 중. B 취소
 PAIRING CANCELED	페어링 취소됨
 PAIRED. IT WILL RECONNECT AUTOMATICALLY	페어링됨. 다음부터 자동 연결
 DEVICE FORGOTTEN	잊었습니다
@@ -1012,8 +995,8 @@ UP DOWN DIGIT   A JOIN   B BACK	위아래 숫자   A 참가   B 뒤로
 Connected. Getting ready...	연결됨. 준비 중...
 Looking for the other handheld...	상대 기기 찾는 중...
 HOST	방 만들기
-On the other handheld, open Play > Together, choose the same game and Join on shared Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	상대 기기에서: 게임 > 함께하기, 같은 게임, 공유 WI-FI로 참가, 이 코드. 그다음 여기서 A. 믿을 수 있는 WI-FI를 쓰세요.
-On the other handheld, open Play > Together, choose the same game and Join, and enter this code. Then press A here.	상대 기기에서: 게임 > 함께하기, 같은 게임, 참가, 이 코드. 그다음 여기서 A.
+On the other handheld, open Play > Multiplayer, choose the same game and Join on your Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	상대 기기에서: 게임 > 멀티플레이, 같은 게임, 공유 WI-FI로 참가, 이 코드. 그다음 여기서 A. 믿을 수 있는 WI-FI를 쓰세요.
+On the other handheld, open Play > Multiplayer, choose the same game and Join, and enter this code. Then press A here.	상대 기기에서: 게임 > 멀티플레이, 같은 게임, 참가, 이 코드. 그다음 여기서 A.
 In the game, open the ad hoc multiplayer menu.	게임에서 AD HOC 멀티플레이를 여세요.
 A START THE GAME   B CANCEL	A 게임 시작   B 취소
 The other handheld is connected.	상대 기기와 연결되었습니다.
@@ -1022,7 +1005,7 @@ No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	WI-FI 없음. 설정 > 
 Turning Bluetooth on...	BLUETOOTH 켜는 중...
 Bluetooth did not start.	BLUETOOTH가 시작되지 않았습니다.
 Connecting...	연결 여는 중...
-Couldn't connect. Try Host on shared Wi-Fi.	연결 실패. 공유 WI-FI로 방을 만드세요.
+Couldn't connect. Try Host on your Wi-Fi.	연결 실패. 공유 WI-FI로 방을 만드세요.
 Getting the game ready...	게임 준비 중...
 Couldn't get the game ready. Open it once from Play.	준비할 수 없습니다. 게임에서 한 번 여세요.
 Too many wrong codes. The connection was closed.	틀린 코드가 너무 많아 닫았습니다.
@@ -1038,9 +1021,9 @@ LINK CABLE	통신 케이블
 AD HOC	AD HOC
 Host on Bluetooth	BLUETOOTH로 방 만들기
 Join on Bluetooth	BLUETOOTH로 참가
-Host on shared Wi-Fi	공유 WI-FI로 방 만들기
-Join on shared Wi-Fi	공유 WI-FI로 참가
-PLAY TOGETHER	함께 플레이
+Host on your Wi-Fi	공유 WI-FI로 방 만들기
+Join on your Wi-Fi	공유 WI-FI로 참가
+MULTIPLAYER	멀티플레이
 Getting ready...	준비 중...
 Open the game once from Play, then come back. It works with Game Boy, Game Boy Color, NES, SNES, Mega Drive, Master System, PC Engine, Atari 2600, arcade and PSP games.	게임에서 한 번 열고 돌아오세요. GAME BOY, GAME BOY COLOR, NES, SNES, MEGA DRIVE, MASTER SYSTEM, PC ENGINE, ATARI 2600, 아케이드, PSP 게임에서 됩니다.
 SAVE LAST 30 SECONDS	지난 30초 저장
@@ -1068,6 +1051,12 @@ THIS SLOT IS EMPTY	빈 자리
 NOTHING SAVED HERE	저장된 것 없음
 UNDO LOAD	불러오기 취소
 BACK TO WHERE YOU WERE BEFORE LOADING	불러오기 전으로
+LAST POSITION	마지막 위치
+WHERE YOU LEFT THIS GAME	게임의 마지막 위치
+WHERE YOU WERE	마지막 위치
+BACK TO WHERE YOU WERE	불러오기 전으로
+This in-game save couldn't be loaded.	이 게임 내 저장을 불러올 수 없습니다.
+IN-GAME SAVES	게임 내 저장
 UNDO SAVE	저장 취소
 RESTORES THE PREVIOUS SAVE STATE	바뀐 상태 저장을 되살림
 KEEP THIS SONG	이 곡 보관
@@ -1102,15 +1091,11 @@ NEXT SONG	다음 곡
 MUSIC VOLUME	음악 음량
 IN GAMES	게임 중
 MUSIC WHILE A GAME PLAYS	게임 중의 음악
-TURN WI-FI OFF	WI-FI 끄기
-TURN WI-FI ON	WI-FI 켜기
 CONNECTING...	연결 중...
-NOT CONNECTED	연결 안 됨
 SIGNAL: STRONG	신호: 강함
 SIGNAL: FAIR	신호: 보통
 SIGNAL: WEAK	신호: 약함
 IF THE PASSWORD CHANGED, ENTER THE NEW ONE	비밀번호가 바뀌었으면 새로 입력하세요
-A TYPE PASSWORD   B BACK	A 비밀번호 입력   B 뒤로
 TURNING WI-FI OFF	WI-FI 끄는 중
 WI-FI STAYS ON UNTIL YOU TURN IT OFF	끌 때까지 WI-FI가 켜져 있습니다
 START SETTINGS   B BACK	START 설정   B 뒤로
@@ -1147,7 +1132,6 @@ A SIGN IN   X MOVE   Y ON/OFF   B BACK	A 로그인   X 이동   Y 켬/끔   B �
 A MOVE   Y ON/OFF   B BACK	A 이동   Y 켬/끔   B 뒤로
 SCRAPER SETTINGS	스크레이퍼 설정
 A CHANGE   B BACK	A 바꾸기   B 뒤로
-WI-FI: ON	WI-FI: 켜짐
 SAVED NETWORKS ARE KEPT	저장한 네트워크는 남아 있습니다
 A TURN ON   B BACK	A 켜기   B 뒤로
 Wi-Fi is off	Wi-Fi가 꺼져 있습니다
@@ -1182,3 +1166,49 @@ LONGER BATTERY LIFE	배터리를 더 오래
 BALANCED	균형
 PERFORMANCE	성능
 SAVER	절전
+KNOWN NETWORKS	알고 있는 네트워크
+OTHER NETWORKS	다른 네트워크
+OTHER...	기타...
+SEARCHING...	검색 중...
+NONE FOUND	없음
+NOT IN RANGE	범위 밖
+A NETWORK THAT HIDES ITS NAME	이름을 숨긴 네트워크
+A DETAILS   X FORGET   B BACK	A 정보   X 삭제   B 뒤로
+A CONNECT   X FORGET   Y SCAN AGAIN   B BACK	A 연결  X 삭제  Y 다시 검색  B 뒤로
+A JOIN   Y SCAN AGAIN   B BACK	A 연결  Y 다시 검색  B 뒤로
+A TURN OFF   Y SCAN AGAIN   B BACK	A 끄기  Y 다시 검색  B 뒤로
+WI-FI	WI-FI
+KNOWN DEVICES	알고 있는 기기
+OTHER DEVICES	다른 기기
+PUT A CONTROLLER IN PAIRING MODE	컨트롤러를 페어링 모드로
+A PAIR	A 페어링
+PAIRING. B CANCELS	페어링 중. B로 취소
+A CONNECT   X FORGET   B BACK	A 연결   X 삭제   B 뒤로
+STOPPING...	중지 중...
+A TRY AGAIN   X FORGET   B BACK	A 다시 시도   X 삭제   B 뒤로
+A TYPE PASSWORD   X FORGET   B BACK	A 비밀번호   X 삭제   B 뒤로
+State saved	상태를 저장했습니다
+State saved to slot	상태 저장: 슬롯
+State loaded	상태를 불러왔습니다
+State loaded from slot	상태 불러옴: 슬롯
+Couldn't save the state	상태를 저장할 수 없습니다
+Couldn't load the state	상태를 불러올 수 없습니다
+Achievement unlocked	도전 과제 달성
+Battery low. Plug in.	배터리가 부족합니다. 충전하세요.
+The card couldn't be read. The state wasn't saved.	카드를 읽을 수 없어 상태가 저장되지 않았습니다.
+The battery save couldn't be read. This session won't be saved.	게임 저장을 읽을 수 없어 이번 플레이는 저장되지 않습니다.
+CONNECT	연결
+DISCONNECT	연결 해제
+DETAILS	할 일
+SCAN AGAIN	다시 검색
+TRY AGAIN	다시
+TYPE PASSWORD	비밀번호
+CHOOSE	선택
+PLAY	플레이
+FIRST NUMBER	숫자 1
+This game can't be played together.	이 게임은 같이 할 수 없습니다.
+WAITING FOR THE OTHER HANDHELD	상대 기기를 기다리는 중
+ADD	추가
+SECOND NUMBER	숫자 2
+THIRD NUMBER	숫자 3
+FOURTH NUMBER	숫자 4

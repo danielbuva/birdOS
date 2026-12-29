@@ -241,11 +241,8 @@ static const char *blade_name(const char *name, char *out, u32 size) {
     return out;
 }
 
-/* "GAME BOY" is words and "SNES" is not. */
 static const char *blade_system(const char *name, char *out, u32 size) {
-    for (const char *at = name; *at; at++)
-        if (*at == ' ') return blade_name(name, out, size);
-    return name;
+    return look_system_name(name, out, size);
 }
 
 /* ---- the time, and the colour of the month ---- */
@@ -1017,7 +1014,7 @@ static void blade_footer(int left, int right, u32 ink) {
             x = blade_hint(x, "B", menu_word[view == VIEW_SEARCH && search_length &&
                                              selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK], ink);
         if (selected_can_be_favorite())
-            x = blade_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO], ink);
+            x = blade_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO], ink);
         if (random_scope() != RANDOM_NONE) (void)blade_hint(x, "X", menu_word[WORD_RANDOM], ink);
     }
     if (pending_launch.kind != PENDING_LAUNCH_NONE) {

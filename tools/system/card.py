@@ -42,6 +42,9 @@ PANEL2 = 0
 # docs/LOADER_LOCK.md), and says so in the selector. Needs "build.sh start" first. Older
 # loaders pass over the file and the word, but can't read a KERNEL in two halves.
 START = 1
+# 0 leaves out the word that asks for the card at 1.8 V. START and Linux can still do it (card_1v8 in kernel.sh), but nobody asks:
+# every start is one at 3.3 V, with the same files as a build that asks (docs/CARD_1V8.md).
+CARD_FAST = 1
 
 
 def source_input_header():
@@ -128,14 +131,24 @@ def start_part(work, card, selector):
     body = (work / "start/START").read_bytes()
     if body[:4] != b"STRT" or int.from_bytes(body[4:8], "little") != zlib.crc32(body[8:]):
         raise ValueError("damaged START")
-    # One of version 2 brings the second core, and then knows no other kernel (start.sh).
-    if (int.from_bytes(body[8:12], "little") > 1) != two_halves((card / "KERNEL").read_bytes()[:16]):
+    # With two kernels (both_kernels in kernel.sh) START has to know so, or it would leave FAST alone and nobody would notice.
+    fast = card / "FAST"
+    if fast.exists() != (b"bird,boot-form\0" in body):
+        raise ValueError("START and the number of kernels don't belong together")
+    # One of version 2 brings the second core. The kernel it is made for is of its own kind of halves (start.sh).
+    kernel = (fast if fast.exists() else card / "KERNEL").read_bytes()[:68]
+    halves, zstd = two_halves(kernel), bytes.fromhex("28b52ffd")
+    if (int.from_bytes(body[8:12], "little") > 1) != halves or halves and not fast.exists() and (zstd in body) != (kernel[64:] == zstd):
         raise ValueError("START and KERNEL don't belong together")
+    if int.from_bytes(kernel[60:64], "little") and halves and b"bird,middle\0" not in body:
+        raise ValueError("this START leaves out KERNEL's middle part")
     install(work / "start/START", card / "START")
     text = selector.read_text()
     if text.count(" bird.unfinished=1 ") != 1:
         raise ValueError("a build with a START has to say when it runs")
-    selector.write_text(text.replace(" bird.unfinished=1 ", " bird.unfinished=1 bird.start=1 "))
+    # Only one that start.sh made with CARD18 knows this word (docs/CARD_1V8.md).
+    speed = " bird.card18=150" if CARD_FAST and b"bird.card18=150\0" in body else ""
+    selector.write_text(text.replace(" bird.unfinished=1 ", f" bird.unfinished=1 bird.start=1{speed} "))
 
 def compose(work, release, hdmi, profile="console-full"):
     if profile not in ("console-full", "console-native", "console-multilib"):
@@ -161,6 +174,8 @@ def compose(work, release, hdmi, profile="console-full"):
     for name, source in handheld.parts().items():
         install(source, card / "update" / name)
     install(work / "linux/names/KERNEL", card / "KERNEL", True)
+    if (work / "linux/names/FAST").exists():
+        install(work / "linux/names/FAST", card / "FAST", True)
     install(STOCK / "extlinux.conf", card / "extlinux/extlinux.conf")
     selector = card / "extlinux/extlinux.conf"
     selector.write_text(selector.read_text().replace("v0.0.0-unbuilt", release))

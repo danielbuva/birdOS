@@ -130,7 +130,7 @@ instead of 752.
 
 ### A start without a white flash
 
-In no build yet. A Game Boy Advance is white while its display is off, and a game that has
+Two patches. The first, in build 33: a Game Boy Advance is white while its display is off, and a game that has
 just started hasn't switched it on yet. On the console its maker's logo is there before that. mGBA leaves the logo out,
 so the white came right after the menu. C with build 24, its screen read at every refresh: 33 ms in one game, 450 ms in another,
 and 33 ms for a game that goes on from its position. [mgba-first.patch](../tools/system/mgba-first.patch) draws black until the game
@@ -145,6 +145,20 @@ On a handheld with build 24 (2026-12-27), the panel watched in 19 starts of two 
 a position; none in ten starts of the new core. The game's own first picture comes when it did: 585 to 617 ms after the press instead of 586 to 605, from a
 position 173 to 190 instead of 200 to 202. In the second game it is 816 to 853 instead of 814.
 
+The second is in no build yet. Many games light the display and show plain white themselves, to go on from the white
+of the console's logo: Metroid: Zero Mission for 2 pictures and a fade of 3, Mario Kart Super Circuit for 28, Kirby's
+Dream Land for 27 and Rayman (Game Boy Color) for 20. After birdOS's black that is a flash. Now a start on plain white
+or gray is shown as black, in mGBA and in Gambatte, by one rule ([bird-white.h](../tools/system/bird-white.h)): it
+ends for good at the first picture that is neither black nor one plain white or gray, at a loaded position, or after
+150 pictures (2.5 s), so a game that stays white is not left black. Running ahead, which loads a position at every
+picture, does not end it. A Game Boy emulator's first picture is the logo the console's start left, on white, for one
+picture: it is black too. A colored palette's light color is not white and is shown.
+
+On a computer (2026-12-28), 12 games, the emulators of build 33 against the new ones, 600 pictures each, also with a
+restart and with running ahead: only plain white or gray pictures and Kirby's logo differ, each now black, sound is the
+same byte for byte, and a position loaded on a white picture shows white as before. The new emulators were built with
+other compiler settings than a release, and no handheld has run them.
+
 ### DS games start on black
 
 In no build yet. DraStic shows a screen that the game has not switched on as white: 784 ms of it
@@ -154,6 +168,37 @@ one on it no longer looks at them.
 
 On a handheld with build 24 (2026-12-27): black until 0.80 to 0.85 s after the press instead of 0.50 to 0.54, and the game's first picture at the same
 moment as before, 1.26 to 1.32 s. In between that game is white for 0.46 s by itself, on both screens, before its logo fades in.
+
+### DS games that stayed black
+
+In no build yet. Now and then a DS game opens with its sound started and both screens black for good.
+Select + Start leaves it, and the next opening is fine. The library beside DraStic now changes the order of its start, to avoid it
+([drastic-start.c](../tools/system/drastic-start.c)). One game on two handhelds with builds 33 and 35, up to 2026-12-29:
+
+| Black openings | As installed | With the change |
+| --- | --- | --- |
+| As a person opens a game | 3 of 622 | 0 of 100 |
+| A display program already waits, a trial that is in no build and brings the fault out | 11 of 291 | 0 of 200 |
+
+100 ordinary openings are too few to show it by themselves, the second row does. The first picture comes as before: 802 ms after the press
+with the change and 803 without, the slowest 853 and 842. Sound, the way back to the menu, a save slot and an in-game save
+are as before too. Not tried: headphones.
+
+## Positions across core updates
+
+Between December 25 and 28, 2026, four cores moved to a newer upstream version. For each, save states made by the old
+and by the new version were found to open in both:
+
+| Core | Versions | Where it was checked |
+| --- | --- | --- |
+| Genesis Plus GX | e48a3717 to 5d0164bc | Computer and handheld (bf5d21ced) |
+| PicoDrive | c4332d60 to dbdec263 | Handheld (ed011bc78) |
+| Beetle VB | 8f837eb to 3d8052c | Handheld (1bac3a386) |
+| PCSX-ReARMed | 228c14e to e18c574 | [Its own section](#pcsx-rearmed-version) |
+
+The results are for those builds, not for every later patch. Several cores that kept their upstream version gained
+patches of ours in the same days. Unless a patch's own section says so, states from before and after were not
+compared. A format number in `state-formats.tsv` that didn't change is no proof either.
 
 ## Arcade games: names, files and graphics
 
@@ -407,6 +452,39 @@ A, build 15, 1416 MHz, two runs or more each, same day. The build measured is th
   (57.6 against 57.5 pictures) and cost sound. No build uses it.
 - 48 ms of sound would break up more here ([left out](AUDIO_SESSION.md#review-of-the-smaller-buffers)).
 
+### A Dreamcast position that stood still
+
+**Cause.** RetroArch asks a core how large a position will be, makes room and saves it. Flycast has its own thread,
+which plays on in between. When the game had no list of polygons open at the question and one at the save, the position came
+out 8 bytes longer than its place, or more. Our own block follows it in the file and was written over those 8 bytes: the time
+at which a disc read ends. The game then waited 87 minutes for its disc. Plain RetroArch writes a small number there, a
+time long past, so the fault stays hidden. It is rare: none in 20 closings on A, but a position saved in ordinary play has it.
+
+**Fix.** [flycast-state-size.patch](../tools/system/flycast-state-size.patch). The size holds the list of now and 512 KB more
+(it grew by 54 KB at most between the two calls). If that isn't enough, the position is saved with an empty list, which costs a part of one
+picture. The core never writes past its place. The list itself is saved whole: before, it was as old as the last change of lists.
+
+**Older positions.** One that lacks up to 8 bytes loads, and the disc read ends at once. So does one saved by a game that was already waiting. One
+that lacks more is refused: it moves to a state slot, and the game starts fresh. That is told before the machine is touched, unless other
+controllers, rumble or memory cards are plugged in than when it was saved (they change the size too), or on an arcade board: then right
+after loading. Both cores load each other's positions, so the state format keeps its number.
+
+A, build 27 with this core: the damaged file plays on and is whole after the next save, 10 of 10 closings 3 s after opening
+went on, and leaving takes 119 to 124 ms as before. [check-flycast-state-size.py](../tools/cloud/check-flycast-state-size.py) makes the worst moment
+with a disc of its own: 8 bytes too many before, none now.
+
+### A Dreamcast game behind the menu
+
+Flycast's machine runs in a thread of its own. When the in-game menu opens, RetroArch no longer calls the core, and the machine
+stopped only with its next picture. In play that is at once: 289 of 290 moments. While a game loads there is no picture, and it ran on,
+often over 2 s of its own time in 0.4 s. [flycast-pause.patch](../tools/system/flycast-pause.patch) makes it wait at a vertical blank
+once seven have passed without a call, about 0.1 s. It counts the machine's own time, so a slow picture or a slow game never stops it. 400 pauses
+on a computer, with a save, a load, a reset or nothing in between, all went on.
+On A, build 27, Soul Calibur loading and the menu open for 10 s, twice each: before, the machine worked all the time and the game was far
+ahead afterward; now it worked for none and went on from the same picture. The sound after the menu has no repeat and no more gaps than before.
+
+The same patch ends a lost stop: closing right after a save hung 23 of 25 times on a computer, never seen on a handheld. Now 80 of 80 close, and 20 of 20 on A.
+
 ## WipEout on PSP
 
 **PPSSPP 2.0.2 replaced 1.20.2** in build 20. A at 1416 MHz, the same race with
@@ -454,6 +532,13 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
 - **Tried and taken out: keeping just as much sound ready as the game needs.** PPSSPP 2 has two mixers and birdOS uses the newer one (`GranularMixer`), so our first version, in
   the older one, did nothing in builds up to 23. Moved to the newer one it was 8 to 29 ms sooner in a model. On A it was not (December 26, 2026, two runs of 50 s each): one action game held 66 to 72 ms instead of
   46 to 51, Burnout 62 in place of 48 and 63 with peaks of 175 ms. The mixer runs dry 0 or 1 time in 40 s with or without it.
+- **Less work for each picture:** [psp-speed.patch](../tools/system/psp-speed.patch) joins 27 changes that the `codex/psp-cpu` branch made and
+  compared byte for byte on a computer. Translated game code jumps less, and vertices are written straight into the graphics driver's buffer instead of
+  being copied two or three times. Limiter, sound, buttons and saves are untouched. Timed on C as a trial program (2026-12-28, not installed), processor
+  time for each picture drawn, emulation and drawing thread: a race 8.8 and 13.5% less, a fight 6.1 and 16.4%, a car race 2.9 and 8.0%. With birdOS's
+  own settings one race went from 35 to 41 pictures a second, and gaps over 50 ms from about 240 to 80. Positions open both ways.
+  On a computer in emulation, with today's build and the patched one side by side: of PPSSPP's 584 PSP test programs the same 421 pass on both, the rest print the same,
+  and the pictures of 164 tests and about 100 demos are identical, apart from three demos that show the time or random lines and differ between two runs of one build too.
 - **Settings:** automatic skip, at most three, and the newer sound mixer (`AudioSyncMode = 0`), which doesn't change the sound's speed.
   `DepthRasterMode` 1 gained nothing. birdOS writes both at every start; what a person sets for one game stays.
 - Saving, closing, resuming and achievements: `tools/cloud/check-psp-resume.py`.

@@ -43,6 +43,17 @@ OUTER_EXCLUDED_FILES = {
     "resources/do_init",
     "tasksetter",
 }
+# Programs birdOS builds from source and puts in place of the archive's
+# (tools/system/portmaster-tools.sh): GPL programs that come without their source,
+# and sdl_resolution, which has none.
+BUILT = tuple(
+    f"{name}{suffix}" for name in ("gptokeyb", "gptokeyb2") for suffix in ("", ".armhf")
+) + tuple(
+    f"{name}.{arch}{ext}" for name, ext in (("libinterpose", ".so"), ("sdl_resolution", ""))
+    for arch in ("aarch64", "armhf")
+)
+# For RetroDECK only, which birdOS is not: unsquashfs and liblzo2, GPL without source.
+DROPPED_PREFIXES = ("retrodeck/",)
 EXCLUDED_PREFIXES = (
     ".Backup/",
     "autoinstall/",
@@ -50,7 +61,7 @@ EXCLUDED_PREFIXES = (
     "controller_layout/",
     "libs/",
     "runtimes/",
-)
+) + DROPPED_PREFIXES
 
 
 def sha256(data: bytes) -> str:
@@ -183,12 +194,24 @@ def provider_files(archive: bytes, revision: str) -> Iterator[tuple[str, bytes, 
     yield "pylibs.zip.md5", nested_md5, 0o644
 
 
+def built_files(folders: list[Path]) -> dict[str, bytes]:
+    """The BUILT programs, from the folders that hold them. All must be there."""
+    found: dict[str, bytes] = {}
+    for name in BUILT:
+        paths = [folder / name for folder in folders if (folder / name).is_file()]
+        if len(paths) != 1:
+            raise ValueError(f"need exactly one built {name}, found {len(paths)}")
+        found[name] = paths[0].read_bytes()
+    return found
+
+
 def build_manifest(
-    archive: bytes, revision: str
+    archive: bytes, revision: str, built: dict[str, bytes] | None = None
 ) -> tuple[dict[str, tuple[int, str]], dict[str, tuple[int, str]]]:
     files: dict[str, tuple[int, str]] = {}
     optional_files: dict[str, tuple[int, str]] = {}
     for path, data, _ in provider_files(archive, revision):
+        data = (built or {}).get(path, data)
         if not excluded(path):
             add_file(optional_files if path == "pylibs.zip" else files, path, data)
     return files, optional_files
@@ -202,6 +225,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--source-url", required=True)
     parser.add_argument("--archive-sha256", required=True)
     parser.add_argument("--archive-md5", required=True)
+    parser.add_argument("--built", type=Path, action="append", default=[],
+                        help="folder with programs of BUILT; repeat for each ABI")
     return parser.parse_args()
 
 
@@ -226,7 +251,8 @@ def main() -> None:
         raise SystemExit("PortMaster archive SHA-256 differs from the pinned value")
     if hashlib.md5(archive).hexdigest() != args.archive_md5:  # provenance only
         raise SystemExit("PortMaster archive MD5 differs from upstream metadata")
-    files, optional_files = build_manifest(archive, args.revision)
+    built = built_files(args.built) if args.built else None
+    files, optional_files = build_manifest(archive, args.revision, built)
     lines = [
         f"schema\t{SCHEMA}",
         f"revision\t{args.revision}",

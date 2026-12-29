@@ -43,7 +43,7 @@ compiled with `KCFLAGS=-ffunction-sections`. Needs pyelftools, zstd and the comp
 ```sh
 S=tools/kernel-split
 python3 -B $S/order.py LINUX LINKED none timed         # links, and weighs both
-python3 -B $S/audit-settled.py --help                  # nothing Linux patches may be late
+python3 -B $S/audit-settled.py LINKED/timed/vmlinux    # check the patch sites and the code that brings in a block
 python3 -B $S/split.py LINKED/timed ARCHIVE OUT        # Image, KERNEL and the archive with the late code behind it
 python3 -B $S/split.py --join OTHER_ARCHIVE OUT/late-code FILE    # the same late code behind another archive
 python3 -B $S/split.py --second BASE LINKED/timed FIRST OUT      # BASE among the late code (docs/KERNEL_SPLIT.md#the-archive-in-two)
@@ -51,6 +51,30 @@ python3 -B $S/second.py FIRST BASE                     # may BASE be laid over F
 ```
 
 The selector needs `bird.unfinished=1 bird.archive=late` like any late archive. The kernel's log says how many blocks came, who had to wait and for which address.
+
+**Instructions that Linux changes.** In `timed`, a function with a static key, an alternative or a runtime constant can arrive late.
+Linux keeps a change to a missing word until it puts that block in place. A change after that uses the normal text patcher.
+The [audit](audit-settled.py) checks the linked calls from the writers and from `bring()`, the supported alternatives, and room
+for every late word to change at once. It still rejects any change in `bird_fixed`, the dictionary in front.
+The test kernel switches a key three times before its block can arrive, runs the changed function, switches it back and runs it again.
+
+**Tables behind writable pointers.** A named writable object stays in front. Its read-only tables can arrive with the first
+function that names the object, including the one that registers a driver. Any reader in front keeps them in front too.
+The audit follows the linked references back through these objects and checks the early parameter pointers.
+Keep `vmlinux.map` beside `vmlinux` for the audit. The map and the retained relocations stay on the build host.
+
+**One file at a time.** Keep Linux's `vmlinux.a` and the objects it names in LINUX. For its own link, `order.py`
+runs GNU ld with `-r --unique=.rodata --unique=.rodata.str1.*` in that archive's order. It checks the sections against
+the file list in the link map. A late section gets a unique place even if another file has a section of the same name.
+A string used in several files may now have more than one copy.
+
+**Cold code.** A section named `.text.unlikely.NAME` can hold a whole function. Move it only when a late caller
+can reach it and all references come from other late sections. Keep the card, decompression, error reporting,
+crash log and arm64 entry paths in front. The audit checks the linked references to each moved cold section.
+The shared assembly section `.text` stays intact.
+
+**The middle part.** With `--middle`, `order.py` leaves out what a start runs between Linux's own maps and its other cores too, and `split.py` writes it to `middle`
+for the front of the archive's file ([docs/KERNEL_SPLIT.md](../../docs/KERNEL_SPLIT.md#while-linux-starts)). `middle.py FILE` says what such a file holds.
 
 **The list of a new kernel.** Start it once in the emulator with a whole card and the plugin, and add what is printed until nothing is:
 
@@ -62,7 +86,23 @@ python3 -B $S/needed.py LINKED/timed/vmlinux "$D/first" >> $S/before-mount.txt
 
 With `--all` it prints the functions in front too. That is how a list for a new kernel begins.
 
+Keep `vmlinux.files` from that link beside `vmlinux`. The partial link keeps each file's function sections separate.
+This table gives their final address ranges and object paths. Both `needed.py` and `used.py --names` can then tell
+`access_ok@fs/exec.o` from `access_ok@fs/namespace.o`. Without the table they print bare names.
+A bare name covers every copy **at that point in the list**. Seeing a name later in a start does not put all its
+copies in front. The table stays on the build host.
+
 `before-mount.txt` stands in the order of first use, so a new name belongs where its turn is and not at the end. The line `# From here on the late code is there in time.` divides it: what is above stays in front.
+Between it and the next line, `# From here on handheld-ran.txt has the order.`, stands what every start runs first of the late code, in this order.
+A file's start code (`__init`) isn't named anywhere: `order.py` puts it in front of what runs next.
+An entry after the second line that has no match in the handheld list takes the turn of the next known
+calls in that list. This also covers a driver that releases resources to retry its probe later.
+
+The first part of `verbose-ran.txt` keeps the console and fault paths in front. Its last part records a whole start
+up to the first mount. A name there stays in front unless the ordered list puts it later. The code that serves
+a miss always stays in front. An instruction that Linux patches in a later function is no evidence that the
+function calls anything early. Keep following time-sensitive calls from early functions and callbacks.
+
 A handheld says where the line belongs. A kernel compiled with `-DBIRD_LATE_RECORD` (`bird-late.o`, `sunxi-mmc.o` and `entry-common.o`) logs when each block was there and when each late function was used first,
 and `used.py LINKED/timed LOG` puts names to it. The scheduler, timers and what else depends on the
 moment need no names, `order.py` finds them (`MOMENT`).
@@ -70,13 +110,18 @@ moment need no names, `order.py` finds them (`MOMENT`).
 `handheld-ran.txt` lists every late function that a handheld used in its first ten seconds, in the order of first use, from the same
 records. It decides which late code comes first. Two lines divide it: what is above the first was used before the card was, and
 what is above the second before the applications were ready. The card's driver begins when that much is there, and Linux reads the rest itself.
-A new list from the logs of clean starts, with both moments in ms of Linux's clock:
+A new list from the logs of clean starts, with both moments in ms of Linux's clock. The first has to be behind the moment when the small `/init` reads the second archive.
+What the older list has sooner stays that soon:
 
 ```sh
-python3 -B $S/used.py --names=80,255 LINKED/timed LOG...
+python3 -B $S/used.py --names=95,300 --and=$S/handheld-ran.txt LINKED/timed LOG...
 ```
 
 The header is written by hand. A function that a handheld needs before the first mount belongs into `before-mount.txt` too, beside the ones it ran with.
+
+`handheld-cases.txt` adds what no recording shows, because it is a start from memory: the power chip rings after the Power button, clocks and supplies stand elsewhere after a restart.
+Each group stands behind the function in its `after` line. After the first starts of an installed build, one from switched off and one after a restart, read its `bird-late: missed` lines
+and put what is missing there, with what it calls. A function that Linux only reaches through a table or an interrupt shows in no recording until it happens.
 
 **Its tests** need the same tree compiled with `-DBIRD_LATE_TEST` too: `SPLIT=LINKED/timed python3 -B tools/cloud/check-bird-boot.py ...`.
 With `IN_TWO=1` as well the early archive is in two.

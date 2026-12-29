@@ -237,6 +237,9 @@ behavior before considering retention. Keep electrical timing uncached.
 | vdd-gpu-sys (dcdc2) | 0.94 V | 0.94 V | 0.90–0.96 V | 0.90 V |
 | vdd-cpu (dcdc1) | not set | 0.90–1.16 V | 0.90–1.16 V | follows CPU speed |
 
+`START` of a build sets vdd-cpu to 1.15 V before it raises the clock to 1416 MHz ([cpu.c](../kernel/bird-boot/cpu.c)). U-Boot, when it starts instead, sets
+at least 1.10 V, and Linux's speed driver gives 1.15 V then.
+
 RAM is initialized with vdd-gpu-sys at 0.94 V and Linux then runs it at
 0.90 V. That happens with every loader. The GPU's 648 MHz step would ask
 for 0.96 V, but the OS caps the GPU at 600 MHz on B.

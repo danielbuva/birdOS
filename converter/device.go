@@ -100,12 +100,14 @@ type deviceCard struct {
 		io.WriterAt
 	}
 	flush func() error
-	close func(wrote bool) error
+	close func(wrote bool) (gone bool, err error) // gone: the system ejected it, so it can be taken out
 
 	mu    sync.Mutex
 	cache map[int64][]byte
 	order []int64
 	wrote bool
+	out   bool // it was only read, and is to be taken out next
+	gone  bool
 }
 
 const share = 64 << 10
@@ -116,7 +118,27 @@ func (c *deviceCard) Sync() error { return c.flush() }
 func (c *deviceCard) Close() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.close(c.wrote)
+	gone, err := c.close(c.wrote || c.out)
+	c.gone = gone
+	return err
+}
+
+// ejected says whether a closed card can be taken out as it is.
+func ejected(card Card) bool {
+	d, ok := card.(*deviceCard)
+	return ok && d.gone
+}
+
+// closeCard closes the card for a command and says what to do with it.
+func closeCard(card Card) {
+	card.Close()
+	if d, ok := card.(*deviceCard); ok && d.wrote {
+		if d.gone {
+			fmt.Fprintln(os.Stderr, "The card is ejected. You can take it out now.")
+		} else {
+			fmt.Fprintln(os.Stderr, "The card is not ejected. Eject it before you take it out.")
+		}
+	}
 }
 
 func (c *deviceCard) ReadAt(p []byte, off int64) (int, error) {

@@ -37,8 +37,10 @@
 # BIRD_SIDE_BY_SIDE=1 runs boot, cores and apps at the same time.
 # BIRD_CHECKS_AFTER=1 signs beside the guest checks of SYSTEM; a failed one marks the file .failed.
 # BIRD_KEEP=1 keeps boot, apps, providers and dsperate where nothing they read has changed.
+# BIRD_OWN=1, as own-build.sh sets it, builds a commit that is not on origin/main, and key.pub may
+# hold up to three keys without the file release, which it may not have (docs/BUILDING.md).
 set -euo pipefail
-[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,39s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,41s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
@@ -47,7 +49,11 @@ for name in "$from" "$last"; do
     case $name in prepare|fetch|base|boot|cores|apps|providers|dsperate|system|sign) ;; *) exit 2 ;; esac
 done
 [[ $number =~ ^[0-9]+$ && $follows =~ ^[0-9]+$ && -f $keys/key.pem && -f $keys/key.pub ]] || exit 2
-if [[ $(grep -c '^-----BEGIN' "$keys/key.pub") -gt 1 && ! -f $keys/release ]]; then
+if [[ -n ${BIRD_OWN:-} && -f $keys/release ]]; then
+    echo 'BIRD_OWN makes no release build'; exit 2
+fi
+[[ -z ${BIRD_OWN:-} ]] || export BIRD_OWN_NUMBER=$number  # version.py
+if [[ $(grep -c '^-----BEGIN' "$keys/key.pub") -gt 1 && ! -f $keys/release && -z ${BIRD_OWN:-} ]]; then
     echo "release keys without the file $keys/release"; exit 2
 fi
 if [[ -f $keys/release && ! -d $keys/public ]]; then
@@ -68,8 +74,10 @@ export BIRD_SOURCE_VOLUME=${BIRD_SOURCE_VOLUME:?name the volume pair to build in
 image=bird-source:2025.02.21
 cd "$repo"
 [[ -z $(git status --porcelain --untracked-files=no) ]] || { echo 'commit or drop the local changes first'; exit 1; }
-git fetch -q origin main
-git merge-base --is-ancestor HEAD origin/main || { echo 'this commit is not on origin/main'; exit 1; }
+if [[ -z ${BIRD_OWN:-} ]]; then
+    git fetch -q origin main
+    git merge-base --is-ancestor HEAD origin/main || { echo 'this commit is not on origin/main'; exit 1; }
+fi
 commit=$(git rev-parse HEAD)
 # The builds that prebuild.sh makes while the Mac is quiet end as soon as a release is
 # built here. What they finished is kept.
@@ -303,7 +311,7 @@ emulators() {
 }
 if step cores; then aside emulators; fi
 if step apps && ! kept apps; then
-    clear apps apps clients box86 compat
+    clear apps apps clients box86 compat portmaster
     aside both apps-armhf apps
     # What follows starts the emulators, so it waits for them.
     join

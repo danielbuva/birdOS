@@ -324,9 +324,16 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
   source. The page writes the list for the chosen ones. Switch: `offer.parts.apps`, off.
 - A [menu look](FRONTENDS.md#choosing-one-and-keeping-it) is such an app, so only the picked ones are on the card. The
   person may name one of them to start with. The page writes its id into `Bird/state/start-look` (32 bytes), and
-  blank means the birdOS menu. The handheld puts it in place at the first Quit > Shutdown or Restart, so no start
-  waits for it. Holding Power in a game and the switch-off after a closed lid skip the step. Host-tested, on no unit.
+  blank means the birdOS menu. The look is there from the very first start: `card_parts.py` keeps, for each look, the
+  start archive that `themes.py` would write on the handheld, and the page puts the chosen one on the boot drive and
+  names it in the selector ([first_start.py](../kernel/rocknix/provision/first_start.py)). The parts all looks share are
+  kept once, so 84 looks add 17 MB to the site and one adds 0.2 MB to a card. `first` in `card.json` lists the pieces of
+  the archive and the few bytes of the drive's lists that change. A card whose `card.json` has no `first` gets its look at
+  the first Quit > Shutdown or Restart instead. The look's own menu sounds still come with the next time it is chosen.
+  Tested on a computer and in the emulator, on no unit.
 
+- `Bird/state/testers` is 512 blank bytes for a tester's card: where its updates are. The page fills nothing in and no
+  build reads it yet.
 - Three words for the menu go into 16 bytes each: `Bird/state/home-style` (link key `home`: `games` or `systems`),
   `button-layout` (`buttons`: `xbox`, `playstation`, `dreamcast`, `gamecube` or `neogeo`) and `button-style` (`letters`: `colour`,
   `purple` or `no-letters`). Spaces and a newline follow the word. Blank means what a card without the file shows: Nintendo's
@@ -443,8 +450,8 @@ a part that can be left out becomes a choice.
 | 2 | Change the updater and rescue tool to accept any signed set | Update thread | Done in the emulated console, not on a unit |
 | 3 | Build SYSTEM without the packs, the packs from the same build, and launch routes that are the same for every choice | Dot writes and checks the recipe, the Mac builds | - |
 | 4 | Launch path: mount without hashing, a message for a missing pack | Written and host-tested, then Mac on C | Step 3 |
-| 5 | Measure on C: first and second launch of PSP, books and arcade against today's build, plus memory | Mac | Step 4 |
-| 6 | Full image with every pack, cut into parts, written to card A with a few sets | Mac | Steps 2 to 4. The chain works on a host with made-up builds |
+| 5 | Measure what a part costs at a launch | Done on a handheld ([result](#from-a-signed-build-to-a-card-made-from-choices)) | Step 4 |
+| 6 | Full image with every pack, cut into parts, written to card A with a few sets | Mac | Steps 2 to 4. The chain works on the Mac with build 34. A real card is open |
 | 7 | Connect the page to the parts | Alpha thread | Done with a made-up build, in Chromium. Turned on with one entry in `options.json` once step 6 exists |
 | 8 | Join Wi-Fi: a name and password typed on the page go into the card and are read once at first start. They never leave the browser. Unlocks PortMaster | Alpha thread, then Mac | - |
 | 9 | TV output as a second display tree in the same build | Dot, then Mac with a TV | - |
@@ -463,58 +470,29 @@ home tiles. A host test takes a made-up signed build through the whole chain: im
 cut, the page's join, the updater's check, and an update that keeps the chosen parts
 ([test-card-parts.py](../kernel/rocknix/tests/test-card-parts.py)).
 
-### What is left for the Mac and C
+### From a signed build to a card made from choices
 
-`release.sh` signs without parts on purpose, until step 5. The commands below are
-written from the code and have **not been run**.
+`release.sh` signs every build in parts, and all handhelds have run such builds since build 24. It first builds and
+checks the whole SYSTEM, then the same one with its parts beside it, and starts the signed files in a guest.
 
-1. **Mac.** Run `release.sh` as usual, so the full build is built and tested. Then, at
-   the same commit and with the same volume pair, build the parts SYSTEM and put its
-   files into a new guest folder `$G`:
+1. Make the image at the build's own commit, since a look fits one menu only: `image.py A 4489216 BUILD
+   BUILD/boot/SYSTEM STORAGE OUT --signed KEY.pub --fresh-loader FILE --loader-sha256 SUM --boot-mib 128
+   --growable BIRD_GROW --apps ALONG/apps`. `ALONG` is the folder `along` that `release.sh` leaves.
+2. `check-card-image-privacy.py --stock-hostname birdOS IMAGE` has to say PASS. It looks inside parts and looks too.
+3. Cut it: `card_parts.py IMAGE OUT RELEASE Bird/runtime/RELEASE/packs Bird/choices.txt Bird/state/home-tiles
+   Bird/apps Bird/languages Bird/state/language`.
+4. Try it: enlarge a copy of an image to 8 GB with `truncate`, so that its first start also fills the card, and start
+   it with `check-loader-build.py --card CARD --release RELEASE`.
 
-   ```sh
-   BIRD_ALPHA_PARTS=1 tools/system/build.sh system-multilib
-   BIRD_PROFILE=console-multilib BIRD_GUEST_DIR=$G tools/system/build.sh boot-test
-   docker run --rm --network none -v "$BIRD_SOURCE_VOLUME:/work:ro" bird-source:2025.02.21 \
-       tar cf - -C /work console-multilib-alpha-parts/{SYSTEM,packs} | tar xf - -C "$G"
-   ```
+Done with build 34 on 2026-12-28: 166 files, 493 MB. The page joined Minimal, Standard and Full with a theme from
+them. Their file systems are clean. The whole image, Minimal and Full passed every start in the emulator.
 
-2. **Mac.** Sign it with its parts. `$OUT` is a new, empty folder, `$KEYS` the keys
-   folder, `$N` and `$F` the build number and the lowest one it may replace:
+**What a part costs,** measured on a handheld with build 34: 12 to 27 ms for the first launch after switching on that needs it
+(PSP 21, arcade 12, books 27), 6 to 10 ms if it is mounted again. About 4 ms of each are the test's own process.
+That is small enough for parts to stay. There is no undivided build to compare a whole launch with.
 
-   ```sh
-   PYTHONPATH=tools/system python3 -B - "$G" "$OUT" "$KEYS" <<'PY'
-   import shutil, sys, updates, version
-   from pathlib import Path
-   g, out, keys = map(Path, sys.argv[1:])
-   updates.specialize(g, out/"scratch", version.build_name(), out/"b/boot", out/"b/runtime",
-                      image="console-multilib-alpha-parts", rescue_key=keys/"key.pub",
-                      apps_key=apps if (apps := keys/"apps.pub").is_file() else None,
-                      release_build=(keys/"release").is_file(), pack=bool(updates.payload.PACK_BIRD))
-   (out/"b/runtime/packs").mkdir()
-   for pack in (g/"console-multilib-alpha-parts/packs").glob("*.birdpack"):
-       shutil.copy2(pack, out/"b/runtime/packs")
-   PY
-   python3 -B kernel/rocknix/provision/offline.py build-sign --build $N --follows $F \
-       --packs "$G/console-multilib-alpha-parts/packs/alpha-layout.json" "$OUT/b" "$KEYS/key.pem"
-   python3 -B kernel/rocknix/provision/handheld.py pack "$OUT/b" "$OUT/parts-build$N.birdupdate"
-   ```
-
-   The guest test boots the full SYSTEM, not the parts one. Nothing has started the
-   parts SYSTEM yet, so C is its first start.
-3. **C, step 5.** Install that update on C. Time the first and second launch of a PSP
-   game, a book and an arcade game, and the memory held, against the full build.
-4. **Mac, step 6.** For the menu looks, first build and sign the themes, with the private apps key of the
-   build's `apps.pub` and the build's key:
-   `python3 -B tools/apps/card-themes.py "$OUT/themes" APPS_KEY "$KEYS/key.pem"`. Make the image from the same
-   bundle with `image.py --signed` `--apps "$OUT/themes"`, cut it with
-   [card_parts.py](../kernel/rocknix/provision/card_parts.py) (its APPS_DIRECTORY is `Bird/apps`), join it on the page
-   with a few sets and write those to card A.
-5. **The owner.** Turn the download on: `download` in
-   [options.json](../configurator/options.json).
-
-Step 5 decides whether a part may be a pack: if its launch gets slower in a way that
-can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.
+**Open:** a card with parts left out has not run on a handheld. The owner turns the download on: `download` in
+[options.json](../configurator/options.json).
 
 ### The launch path
 
@@ -532,7 +510,7 @@ before a restart mounts `retroarch` first.
 | Films and music | `mpv` |
 | PSP, DS | `ppsspp`, `ds` |
 | FBNeo, MAME 2003-Plus | `arcade` |
-| A port, or Play > Ports > PortMaster | `portmaster-runtime`, then `compat32` if the card has it. A 32-bit port that ends at once without it says so |
+| A port, or Tools > PortMaster | `portmaster-runtime`, then `compat32` if the card has it. A 32-bit port that ends at once without it says so |
 | Settings > Games > Saves | `save-import` |
 
 A part gets the same guarantee as SYSTEM: install, repair and Keep verify it,

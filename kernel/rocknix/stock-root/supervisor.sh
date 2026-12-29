@@ -717,19 +717,35 @@ JOBS_GROUP=${BIRD_JOBS_GROUP:-/sys/fs/cgroup/system.slice/bird-hook-jobs.scope}
 JOBS_DELAY=${BIRD_JOBS_DELAY:-5}
 # Empty: no. The runner starts beside us, so a game chosen before the menu was
 # up can come before its group is there to kill. It looks here once it is in it.
+# What stands there is the release, for a page of the menu that had the runner rest.
 JOBS_MAY=${BIRD_JOBS_MAY:-/run/bird/jobs-may}
+# While a page rests the runner, its release stands here and jobs_again would put it
+# back: a stop empties this too, and first. The other way round a jobs_again between
+# the two would leave its release in JOBS_MAY.
+JOBS_REST=${BIRD_JOBS_REST:-/run/bird/jobs-rest}
 jobs_stop() {
+	[ ! -s "${JOBS_REST-}" ] || { : >"$JOBS_REST"; } 2>/dev/null || :
 	[ ! -s "${JOBS_MAY-}" ] || { : >"$JOBS_MAY"; } 2>/dev/null || :
 	[ ! -e "${JOBS_GROUP-}" ] || { echo 1 >"$JOBS_GROUP/cgroup.kill"; } 2>/dev/null || :
 }
-jobs_start() {
+# The word that they may run is written before the menu starts: a page that comes
+# back with it asks for a rest at once, and there has to be something to rest.
+JOBS_ALLOWED=
+jobs_allow() {
 	local job
+	JOBS_ALLOWED=
 	for job in "$JOBS_DIR"/*; do
 		[ -e "$job" ] || return 0
 		break
 	done
 	[ -x "$CONTENT_CLIENT" ] || return 0
-	{ echo 1 >"$JOBS_MAY"; } 2>/dev/null || :
+	{ echo "/flash/bird-releases/$RELEASE_ID" >"$JOBS_MAY"; } 2>/dev/null || :
+	JOBS_ALLOWED=1
+}
+jobs_start() {
+	[ -n "${JOBS_ALLOWED-}" ] || jobs_allow
+	[ -n "${JOBS_ALLOWED-}" ] || return 0
+	JOBS_ALLOWED=
 	"$CONTENT_CLIENT" jobs run "/flash/bird-releases/$RELEASE_ID" "$JOBS_DELAY" </dev/null >/dev/null 2>&1 &
 }
 # Between a screen that had Wi-Fi and the menu, once: by itself or not?
@@ -908,6 +924,8 @@ close_game() {
 THEMES=${BIRD_THEMES:-/flash/bird-releases/$RELEASE_ID/update/themes.py}
 START_LOOK=${BIRD_START_LOOK:-/storage/bird-data/Bird/state/start-look}
 HOME_RETRY=${BIRD_HOME_RETRY:-/storage/bird-data/Bird/state/home-retry}
+HOME_QUIET=${BIRD_HOME_QUIET:-/storage/bird-data/Bird/state/home-quiet}
+HOME_SEEN=${BIRD_HOME_SEEN:-/run/bird/home-quiet}
 # The start is given a changed Home beside the menu (docs/MENU.md). Nothing
 # else locks the start files, so whatever comes next waits for it, except a
 # game: that writes none of them, and the writing goes on beside it. A card that
@@ -915,11 +933,23 @@ HOME_RETRY=${BIRD_HOME_RETRY:-/storage/bird-data/Bird/state/home-retry}
 # nothing up for longer than the limit (KILL first, as in card_work).
 HOME_WRITER=
 HOME_LATER=1
+HOME_TURN=
+HOME_TURNS=${BIRD_HOME_TURNS:-/run/bird/home-turn}
+HOME_DELAY=${BIRD_HOME_DELAY:-10}
+START_WORDS=${BIRD_START_WORDS:-/proc/cmdline}
 # THEME_WRITING names the theme being written. 3: a game ran beside it and the
 # card could not be judged, so it is written again (themes.py write).
 home_write_wait() {
 	[ -n "$HOME_WRITER" ] || return 0
 	local result=0
+	if [ -n "${HOME_TURN:-}" ]; then
+		# home_watch has not begun: its turn is taken from it, and nothing waits.
+		set -C
+		if { : >"$HOME_TURN"; } 2>/dev/null; then HOME_WRITER=; else HOME_LATER=; fi
+		set +C
+		HOME_TURN=
+		[ -n "$HOME_WRITER" ] || return 0
+	fi
 	[ -e "$CARD_SILENT" ] || wait "$HOME_WRITER" 2>/dev/null || result=$?
 	if [ -n "${THEME_WRITING:-}" ]; then
 		case "$result" in
@@ -937,10 +967,38 @@ theme_write_again() {
 	theme_write_start
 	home_write_wait
 }
-# home_write_start [again]
+# The start's menu left word that its first picture had other roots than the card,
+# and the card has not been told yet. Without that this is one failed test.
+home_is_new() {
+	local seen had=-
+	[ -e "$HOME_SEEN" ] || return 1
+	{ read -r seen <"$HOME_SEEN"; } 2>/dev/null || return 1
+	{ read -r had <"$HOME_QUIET"; } 2>/dev/null || :
+	[ "$seen" != "$had" ]
+}
 home_write_start() {
 	home_write_wait
-	nice -n 19 /usr/bin/timeout --signal=KILL 120s python3 -B "$THEMES" home "$@" </dev/null &
+	nice -n 19 /usr/bin/timeout --signal=KILL 120s python3 -B "$THEMES" home </dev/null &
+	HOME_WRITER=$!
+}
+# Once a start, behind the first menu that stays up this long: by then it has read
+# the card and said whether its first picture was right. Most first menus stay
+# until the power goes, so waiting for the next one would never write anything.
+# Whoever makes the turn's file first has it: this, or the menu's next action,
+# which then waits for nothing. A trial from memory writes no start files.
+home_watch() {
+	[ -n "$HOME_LATER" ] && [ -z "$HOME_WRITER" ] || return 0
+	HOME_TURN=$HOME_TURNS.$$.$SECONDS.$RANDOM
+	(
+		trap - TERM HUP INT
+		sleep "$HOME_DELAY"
+		set -C
+		{ : >"$HOME_TURN"; } 2>/dev/null || { rm -f "$HOME_TURN"; exit 0; }
+		{ read -r words <"$START_WORDS"; } 2>/dev/null || words=
+		case " $words " in *' bird.trial=1 '*) exit 0 ;; esac
+		[ -e "$HOME_RETRY" ] || home_is_new || exit 0
+		exec nice -n 19 /usr/bin/timeout --signal=KILL 120s python3 -B "$THEMES" home again
+	) </dev/null &
 	HOME_WRITER=$!
 }
 use_start_look() {
@@ -951,11 +1009,28 @@ use_start_look() {
 	card_work 120 python3 -B "$THEMES" start || :
 }
 
+# Tells PID 1 that a power off (50) or a restart (51) begins, or that it was refused
+# (52). It watches the card meanwhile: pulled while the last things are written, there
+# is no program left to ask with, and the menu came back from memory (bird-init.c). A
+# signal needs no program and nobody waits for it.
+INIT_PID=${BIRD_INIT_PID:-1}
+leaving() { kill "-$1" "$INIT_PID" 2>/dev/null || :; }
+
+# After an ask that failed. 126 and more: the program itself could not run, as from a
+# card that was pulled. Linux may see that only a moment later, and PID 1 then switches
+# off. The light stays out until then, so the menu doesn't show once more.
+not_leaving() {
+	leaving 52
+	[ "$1" -lt 126 ] || read -rt "${BIRD_CARD_GONE_WAIT:-3}" _ <> <(:) || :
+	panel_wake
+}
+
 request_reboot() {
 	local result
 	CARD_GIVEN_UP=
 	close_game || return $?
 	select_shutdown_mode writing || return $?
+	leaving 51
 	uptime_now "bird reboot requested mode=$SHUTDOWN_MODE uptime="
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		backlight_power 4
@@ -965,7 +1040,7 @@ request_reboot() {
 	settle_logs
 	read_apps
 	play_note q
-	finish_saves || return $?
+	finish_saves || { result=$?; leaving 52; return "$result"; }
 	after_game_keep
 	home_write_wait
 	theme_write_again
@@ -980,7 +1055,7 @@ request_reboot() {
 		uptime_now 'bird reboot dispatch ready uptime='
 		exit 0
 	fi
-	panel_wake
+	not_leaving "$result"
 	uptime_now "bird reboot dispatch failed result=$result; resuming launcher uptime="
 	return "$result"
 }
@@ -1004,6 +1079,7 @@ request_poweroff() {
 	CARD_GIVEN_UP=
 	close_game || return $?
 	select_shutdown_mode writing || return $?
+	leaving 50
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
 	[ "$SHUTDOWN_MODE" = ordered ] || { [ "${1:-}" = menu ] && goodbye_start; } ||
 		{ backlight_power 4; panel_sleep; }
@@ -1013,7 +1089,7 @@ request_poweroff() {
 	[ "$SHUTDOWN_MODE" = ordered ] || transition_boost
 	read_apps
 	play_note q
-	finish_saves || return $?
+	finish_saves || { result=$?; leaving 52; return "$result"; }
 	after_game_keep
 	home_write_wait
 	theme_write_again
@@ -1029,7 +1105,7 @@ request_poweroff() {
 			>>"$SHUTDOWN_LOG"
 		exit 0
 	fi
-	panel_wake
+	not_leaving "$result"
 	uptime_now "Bird shutdown dispatch failed boot_id=$BOOT_ID exit=$result uptime=" \
 		>>"$SHUTDOWN_LOG"
 	uptime_now "bird shutdown dispatch failed result=$result; resuming launcher uptime="
@@ -1561,7 +1637,26 @@ run_licenses() {
 # Tools > Wi-Fi (docs/WIFI.md). The screen starts the network itself; the
 # radio goes off again behind the menu. A card without Wi-Fi has no
 # NetworkManager, and the menu comes straight back.
-WIFI_STOP_PID=
+#
+# The pages of the menu that use the radio hold this file's lock until they have
+# stopped it (launcher/bird-page-radio.h), behind a menu that has moved on. So does our
+# own stop, as a page can open before it is done. Whoever wants the radio next waits,
+# but not for ever: a lock goes with its program, and one that hangs gets 20 s.
+PAGE_RADIO=${BIRD_PAGE_RADIO:-/run/bird/page-radio}
+radio_free() {
+	[ ! -e "$PAGE_RADIO" ] || flock -w 20 "$PAGE_RADIO" true ||
+		printf 'bird radio still held by a page\n'
+}
+wifi_page_stop() {
+	local turn
+	exec {turn}>"$PAGE_RADIO" || exec {turn}>/dev/null
+	# The menu is next and never waits for a page that hangs.
+	flock -n "$turn" || :
+	# What the stop itself leaves running must not keep the lock.
+	{ /flash/bird/bird-network.sh stop page {turn}>&- ||
+		printf 'bird wifi network stop unresolved status=%s\n' "$?"; } &
+	exec {turn}>&-
+}
 run_wifi() {
 	jobs_stop
 	if [ ! -x /usr/sbin/NetworkManager ]; then
@@ -1569,11 +1664,9 @@ run_wifi() {
 		return 0
 	fi
 	# The last stop must not switch off the radio this screen switches on.
-	[ -z "$WIFI_STOP_PID" ] || wait "$WIFI_STOP_PID"
+	radio_free
 	"$INPUT_TESTER" --wifi || printf 'bird wifi screen failed; returning to launcher\n'
-	{ /flash/bird/bird-network.sh stop page ||
-		printf 'bird wifi network stop unresolved status=%s\n' "$?"; } &
-	WIFI_STOP_PID=$!
+	wifi_page_stop
 	return 0
 }
 
@@ -1584,7 +1677,7 @@ run_collection_name() {
 	return 0
 }
 
-# Play > Together (docs/NETPLAY.md). The screen opens the link and leaves with
+# Play > Multiplayer (docs/NETPLAY.md). The screen opens the link and leaves with
 # 23 to have its game started; the link and the radio go after the game.
 TOGETHER=${BIRD_TOGETHER:-/usr/bin/bird-together}
 LINK=${BIRD_LINK:-/usr/bin/bird-link}
@@ -1596,6 +1689,7 @@ run_together() {
 		printf 'bird together not on this card\n'
 		return 0
 	fi
+	radio_free
 	"$TOGETHER" || result=$?
 	printf 'bird together screen result=%s uptime=' "$result"
 	uptime_now
@@ -1604,7 +1698,7 @@ run_together() {
 	return 0
 }
 
-# What Play > Together had changed when the power went: a resume point put
+# What Play > Multiplayer had changed when the power went: a resume point put
 # aside, Bluetooth switched on, PPSSPP's network lines.
 tidy_link() {
 	local state=${PLAYER_CHOICE%/*} own
@@ -1657,7 +1751,7 @@ run_welcome() {
 		has=wifi
 		# As run_wifi does it: the welcome may open the Wi-Fi screen.
 		jobs_stop
-		[ -z "$WIFI_STOP_PID" ] || wait "$WIFI_STOP_PID"
+		radio_free
 		rm -f "$WELCOME_WIFI"
 		ask+=(--wifi-screen ": >'$WELCOME_WIFI'; '$INPUT_TESTER' --wifi >&2; nmcli -t -f STATE general | grep -q '^connected'")
 		# Box art by itself is the scraper's own setting, in its home.
@@ -1673,9 +1767,7 @@ run_welcome() {
 	[ "$result" -ne 1 ] || [ "$1" = welcome-again ] || printf '1\n' >"$WELCOME_STATE/welcome"
 	if [ -e "$WELCOME_WIFI" ]; then
 		rm -f "$WELCOME_WIFI"
-		{ /flash/bird/bird-network.sh stop page ||
-			printf 'bird wifi network stop unresolved status=%s\n' "$?"; } &
-		WIFI_STOP_PID=$!
+		wifi_page_stop
 	fi
 	printf 'bird welcome result=%s uptime=' "$result"
 	uptime_now
@@ -2140,6 +2232,7 @@ adopt_early_launcher() {
 	settle_logs
 	jobs_start
 	settle_selectors
+	home_watch
 	# pidfd_open + ppoll sleeps inside the kernel. The supervisor does no
 	# periodic kill(2), /proc scan or timer wakeup while Bird owns the menu.
 	if ! "$PIDWAIT" "$pid"; then
@@ -2149,6 +2242,7 @@ adopt_early_launcher() {
 	fi
 	printf 'bird persistent initramfs launcher exited pid=%s uptime=' "$pid"
 	uptime_now
+	home_write_wait
 	archive_early_launcher
 	return 0
 }
@@ -2354,6 +2448,7 @@ renew_library() {
 run_portmaster() {
 	local before after result=0
 	before=$(ls -A "$PORTS_FOLDER" 2>/dev/null)
+	radio_free
 	run_content --portmaster || result=$?
 	after=$(ls -A "$PORTS_FOLDER" 2>/dev/null)
 	[ "$before" = "$after" ] || renew_library portmaster
@@ -2469,6 +2564,7 @@ IF THIS COMES BACK HOLD L2 AND R2
 WHILE YOU TURN IT ON TO REPAIR IT.'
 
 while :; do
+	jobs_allow
 	# A launcher that left for a game has removed its own marker. A crash, the
 	# early launcher and the slot launcher leave one behind.
 	[ ! -e "$FIRST_FRAME" ] || rm -f "$FIRST_FRAME"
@@ -2495,16 +2591,15 @@ while :; do
 	settle_selectors
 	# A menu chosen on the handheld has drawn: now the start may show it too.
 	# Then the start could not be given a changed Home last time (docs/MENU.md).
-	# Tried once a start. Both wait for a new build's one try, settled above:
+	# Looked at once a start. Both wait for a new build's one try, settled above:
 	# all of them write the start files. A write that ended during a game is
 	# looked at here, so that one it put off starts again behind this menu.
 	[ ! -e "${THEME_PLAYED:-}" ] || [ -z "$HOME_WRITER" ] ||
 		kill -0 "$HOME_WRITER" 2>/dev/null || home_write_wait
 	if [ -n "${THEME_WRITE:-}" ]; then
 		theme_write_start
-	elif [ -n "$HOME_LATER" ]; then
-		HOME_LATER=
-		[ ! -e "$HOME_RETRY" ] || home_write_start again
+	else
+		home_watch
 	fi
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"

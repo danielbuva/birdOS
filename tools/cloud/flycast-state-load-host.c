@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 static struct retro_hw_render_callback hw;
 static uint64_t batches, samples, audio_hash, nonzero;
 static retro_time_t audio_started, first_audio, last_audio, longest_gap;
@@ -29,6 +30,7 @@ static retro_time_t now(void) {
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec * 1000000LL + t.tv_nsec / 1000;
 }
+static void nap(void) { nanosleep(&(struct timespec){.tv_nsec = 500000000}, NULL); }
 static retro_perf_tick_t tick(void) { return now(); }
 static uint64_t features(void) { return 0; }
 static uintptr_t framebuffer(void) { return 0; }
@@ -36,8 +38,18 @@ static retro_proc_address_t proc(const char *name) {
     void *p = (void *)eglGetProcAddress(name);
     return (retro_proc_address_t)(p ? p : dlsym(RTLD_DEFAULT, name));
 }
+static const char *threads = "disabled", *rumble; /* the options, once they are set */
+static bool changed;
+static bool waits(unsigned clear, void *unused) {
+    (void)clear;
+    (void)unused;
+    return true;
+}
 static bool env(unsigned cmd, void *p) {
     switch (cmd) {
+    case 3 | 0x800000: /* RETRO_ENVIRONMENT_GET_CLEAR_ALL_THREAD_WAITS_CB, called while the machine's thread ends */
+        *(bool (**)(unsigned, void *))p = waits;
+        return true;
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
         ((struct retro_log_callback *)p)->log = logger;
         return true;
@@ -67,15 +79,18 @@ static bool env(unsigned cmd, void *p) {
         struct retro_variable *v = p;
         v->value = NULL;
         if (!strcmp(v->key, "flycast2021_threaded_rendering"))
-            v->value = "disabled";
+            v->value = threads;
         else if (!strcmp(v->key, "flycast2021_hle_bios"))
             v->value = "enabled";
         else if (!strcmp(v->key, "flycast2021_enable_dsp"))
             v->value = "disabled";
+        else if (!strcmp(v->key, "flycast2021_enable_purupuru"))
+            v->value = rumble;
         return v->value != NULL;
     }
     case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
-        *(bool *)p = false;
+        *(bool *)p = changed;
+        changed = false;
         return true;
     case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
         *(unsigned *)p = RETRO_HW_CONTEXT_OPENGLES2;
@@ -140,8 +155,34 @@ static int16_t input(unsigned p, unsigned d, unsigned i, unsigned id) {
     (void)id;
     return 0;
 }
+#ifdef STATE_SIZE
+enum { KNOWN = 64 };
+/* The least size that is taken is a state with an empty list. 0: it wrote past one of the sizes. */
+static size_t least_size(__typeof__(&retro_serialize) serialize, unsigned char *b, size_t most) {
+    size_t least = 0;
+    while (most - least > 1) {
+        size_t half = least + (most - least) / 2;
+        memset(b + half, 0xa5, KNOWN);
+        bool ok = serialize(b, half);
+        for (size_t i = 0; i < KNOWN; i++)
+            if (b[half + i] != 0xa5) {
+                printf("WRONG - wrote past %zu\n", half);
+                return 0;
+            }
+        if (ok)
+            most = half;
+        else
+            least = half;
+    }
+    return most;
+}
+#endif
 int main(int argc, char **argv) {
-    assert(argc == 3);
+    assert(argc == 3 || argc == 4);
+    if (argc == 4) {
+        threads = "enabled";
+        alarm(60); /* a stop that is lost would wait for ever */
+    }
     EGLDisplay display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     EGLint m, n, k;
     if (display == EGL_NO_DISPLAY || !eglInitialize(display, &m, &n)) {
@@ -216,6 +257,116 @@ int main(int argc, char **argv) {
     get_system_av_info(&av);
     uint32_t *ram = get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
     assert(ram && get_memory_size(RETRO_MEMORY_SYSTEM_RAM) > 0x20004);
+#ifdef STATE_SIZE
+    /* check-flycast-state-size.py */
+    int bad = 0;
+#define CHECK(ok, ...) (printf((ok) ? "ok - " : "WRONG - "), printf(__VA_ARGS__), puts(""), bad += !(ok))
+#define ASK(what) do { ram[0x20004 / 4] = (what); for (int i = 0; i < 8; i++) run(); assert(!ram[0x20004 / 4]); } while (0)
+#define PAST(b, n) ({ size_t past = 0; for (size_t i = 0; i < KNOWN; i++) if ((b)[(n) + i] != 0xa5) past = i + 1; past; })
+    if (argc == 4) {
+        /* The machine in a thread of its own, and a program that draws nothing. The menu is open while run isn't called. */
+        volatile uint32_t *clock = &ram[0x20000 / 4];
+#define STANDS() ({ nap(); uint32_t was = *clock; nap(); *clock == was; })
+        run();
+        if (*argv[3] == 's') {
+            while (!*clock)
+                run();
+            CHECK(STANDS(), "nobody calls run: the machine stands");
+            size_t size = serialize_size();
+            void *kept = malloc(size);
+            CHECK(serialize(kept, size) && STANDS(), "a save from there");
+            CHECK(unserialize(kept, size) && STANDS(), "a load from there");
+            uint32_t was = *clock;
+            run();
+            CHECK(*clock != was, "and it goes on");
+            assert(serialize(kept, size));
+            free(kept);
+        }
+        unload_game();
+        CHECK(true, "closed right after %s", *argv[3] == 's' ? "a save" : "the first run");
+        return bad != 0;
+    }
+    for (int i = 0; i < 30; i++)
+        run();
+    assert(ram[0x20000 / 4]);
+    const size_t none = serialize_size(), room = none + (4 << 20);
+    unsigned char *a = malloc(room), *b = malloc(room);
+    ASK(1);
+    memset(a, 0xa5, room);
+    bool ok = serialize(a, none);
+    CHECK(ok && !PAST(a, none), "size asked without a list, saved with one: %zu bytes past %zu", PAST(a, none), none);
+    CHECK(unserialize(a, none), "that state loads");
+    ASK(1000);
+    const size_t len = serialize_size();
+    memset(a, 0xa5, room);
+    CHECK(serialize(a, len) && !PAST(a, len), "a list of 32000 bytes: %zu bytes past %zu", PAST(a, len), len);
+    CHECK(unserialize(a, len) && serialize_size() == len, "the list is there again");
+    memset(b, 0xa5, room);
+    size_t found = 0, differ = 0;
+    assert(serialize(b, len));
+    for (size_t i = 0, held = 0; i + 32 <= len && !found; held && b[i + 3] == 0x80 ? (i += 32) : (i++, held = 0)) {
+        static const unsigned char block[32] = {0, 0, 0, 0x80};
+        held = memcmp(b + i, block, 32) ? 0 : held + 1;
+        found = held == 1000;
+    }
+    for (size_t i = 0; i < len; i++)
+        differ += a[i] != b[i];
+    /* The scheduler works out its next stop anew after a load. */
+    CHECK(found && differ < 32, "saved again it holds the whole list, and %zu other bytes", differ);
+    size_t most = least_size(serialize, b, len);
+    if (!most)
+        return 1;
+    memset(b, 0xa5, room);
+    CHECK(serialize(b, most) && most < len && !PAST(b, most), "short form: %zu of %zu", most, len);
+    CHECK(unserialize(b, most), "the short form loads");
+    ASK(1000);
+    uint32_t count = ram[0x20000 / 4];
+    for (int i = 0; i < 30; i++)
+        run();
+    CHECK(ram[0x20000 / 4] != count, "and goes on");
+    CHECK(unserialize(b, most - 8), "without its last 8 bytes it loads");
+    for (int i = 0; i < 30; i++)
+        run();
+    count = ram[0x20000 / 4];
+    CHECK(!unserialize(b, most - 9) && !unserialize(b, most - 100), "without 9 or 100 it doesn't");
+    CHECK(ram[0x20000 / 4] == count, "and the machine is as it was");
+    /* A state of other devices than those plugged in now: rumble for a memory card, and a controller in port 2. */
+    SYM(set_controller_port_device);
+    /* Both ways, for a loaded state brings its devices and the core only acts on a change. */
+#define PLUG(shake, second)                                                                        \
+    for (int way = 1; way >= 0; way--) {                                                           \
+        rumble = (shake) != way ? "enabled" : "disabled";                                          \
+        changed = true;                                                                            \
+        set_controller_port_device(1, (second) != way ? RETRO_DEVICE_JOYPAD : RETRO_DEVICE_NONE);  \
+        for (int k = 0; k < 60; k++)                                                               \
+            run();                                                                                 \
+    }
+    for (int i = 0; i < 4; i++) {
+        bool port = i > 1, was = i & 1;
+        PLUG(!port && was, port && was);
+        ASK(1);
+        size_t shortest = least_size(serialize, b, serialize_size());
+        assert(shortest && serialize(b, shortest));
+        PLUG(!port && !was, port && !was);
+        count = ram[0x20000 / 4];
+        ok = least_size(serialize, a, serialize_size()) != shortest && unserialize(b, shortest);
+        uint32_t back = ram[0x20000 / 4];
+        for (int k = 0; k < 30; k++)
+            run();
+        CHECK(ok && back < count && ram[0x20000 / 4] != back, "%s %s when saved, not so now: loads and goes on",
+              port ? "controller 2" : "rumble", was ? "on" : "off");
+        PLUG(!port && !was, port && !was);
+        CHECK(unserialize(b, shortest - 8), "without its last 8 bytes too");
+        PLUG(!port && !was, port && !was);
+        CHECK(!unserialize(b, shortest - 9) && !unserialize(b, shortest - 100), "without 9 or 100 it doesn't");
+        CHECK(unserialize(b, shortest), "and a whole one loads after that");
+    }
+    free(a);
+    free(b);
+    unload_game();
+    deinit();
+    return bad != 0;
+#else
     audio_window();
     for (int i = 0; i < 8; i++)
         run();
@@ -258,4 +409,5 @@ int main(int argc, char **argv) {
     unload_game();
     deinit();
     return 0;
+#endif
 }

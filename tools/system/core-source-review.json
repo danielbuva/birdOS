@@ -68,7 +68,8 @@
       "tools/system/gambatte-clock.patch",
       "tools/system/gambatte-link.patch",
       "tools/system/gambatte-refuse.patch",
-      "tools/system/gambatte-state.patch"
+      "tools/system/gambatte-state.patch",
+      "tools/system/gambatte-white.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "fd6cbfe794c2b59565f62afa96c58501f4abc63ec07f888f4758a92fa61d178c"

@@ -325,6 +325,14 @@ func gpt(r io.ReaderAt, size int64, put func(int, byte, int64, int64) error, out
 	if err != nil {
 		return nil, err
 	}
+	// The H700 starts from sector 16, so on a card that Anbernic made its first
+	// stage lies over the end of the list. Only what is before it are entries.
+	const stage = 16 * sector
+	if from := int64(le.Uint64(h[72:])) * sector; from < stage && from+count*each > stage {
+		if b, err := readAt(r, stage, sector); err == nil && string(b[4:12]) == "eGON.BT0" {
+			count = (stage - from) / each
+		}
+	}
 	for i := range count {
 		e := list[i*each:]
 		if le.Uint64(e) == 0 && le.Uint64(e[8:]) == 0 {

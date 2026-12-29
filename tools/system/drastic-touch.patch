@@ -1,16 +1,17 @@
 --- a/libdrastouch.c
 +++ b/libdrastouch.c
-@@ -5,6 +5,9 @@
+@@ -5,6 +5,10 @@
  #include <stdlib.h>
  #include <string.h>
  #include <math.h>
 +#include <time.h>
 +#include <unistd.h>
 +#include "bird-pick.h"
++#include "drastic-start.h"
  
  // --- Minimal GLES2 types and constants (no libGLESv2 header dependency) ---
  typedef unsigned int  GLenum;
-@@ -121,6 +124,9 @@
+@@ -121,6 +125,9 @@
  static int (*real_SDL_GetNumAudioDevices)(int) = NULL;
  static const char* (*real_SDL_GetAudioDeviceName)(int, int) = NULL;
  static void (*real_SDL_RenderPresent)(SDL_Renderer*) = NULL;
@@ -20,7 +21,15 @@
  
  // ---------------------------------------------------------------------------
  // GLES2 runtime loader
-@@ -594,8 +600,45 @@
+@@ -510,6 +517,7 @@
+ // ---------------------------------------------------------------------------
+ 
+ SDL_Window* SDL_CreateWindow(const char *title, int x, int y, int w, int h, Uint32 flags) {
++    drastic_open();
+     int num_displays = SDL_GetNumVideoDisplays();
+     int total_width = 0;
+     int total_height = 0;
+@@ -594,8 +602,45 @@
      return result;
  }
  
@@ -66,7 +75,7 @@
      real_SDL_RenderPresent(r);
  }
  
-@@ -620,6 +663,9 @@
+@@ -620,6 +665,9 @@
      return texture;
  }
  
@@ -76,7 +85,7 @@
  int SDL_RenderCopy(SDL_Renderer *renderer, SDL_Texture *texture, const SDL_Rect *srcrect, const SDL_Rect *dstrect) {
      if ((screens[0] && texture == screens[0] && ds_screen_width == 512) ||
          (screens[3] && texture == screens[3] && ds_screen_width == 256)) {
-@@ -644,6 +690,9 @@
+@@ -644,6 +692,9 @@
          touch_rect = &touch_rect_storage;
      }
  
@@ -86,7 +95,7 @@
      // Make stylus fully transparent for actual touchscreens
      if (actual_touch && (texture == stylus_tex[0] || texture == stylus_tex[1]))
          SDL_SetTextureAlphaMod(texture, 0);
-@@ -712,11 +761,209 @@
+@@ -712,11 +763,209 @@
      }
  }
  
@@ -297,7 +306,7 @@
  
          switch (event->type) {
              case SDL_FINGERDOWN: {
-@@ -812,6 +1059,9 @@
+@@ -812,6 +1061,9 @@
      real_SDL_RenderSetLogicalSize = dlsym(RTLD_NEXT, "SDL_RenderSetLogicalSize");
      real_SDL_CreateTexture = dlsym(RTLD_NEXT, "SDL_CreateTexture");
      real_SDL_RenderCopy = dlsym(RTLD_NEXT, "SDL_RenderCopy");
@@ -307,7 +316,7 @@
      real_SDL_PollEvent = dlsym(RTLD_NEXT, "SDL_PollEvent");
      real_SDL_PushEvent = dlsym(RTLD_NEXT, "SDL_PushEvent");
      real_SDL_WasInit = dlsym(RTLD_NEXT, "SDL_WasInit");
-@@ -823,6 +1073,8 @@
+@@ -823,6 +1075,8 @@
      real_SDL_GetAudioDeviceName = dlsym(RTLD_NEXT, "SDL_GetAudioDeviceName");
      real_SDL_RenderPresent = dlsym(RTLD_NEXT, "SDL_RenderPresent");
  

@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Read-only privacy sweep of a finished layout-A image, for the alpha gate.
 
-Needs FATtools, mtools, unsquashfs and debugfs. Reports categories, never matched
+Needs FATtools, mtools, unsquashfs, debugfs and zstd. Reports categories, never matched
 filenames, account names, network names or contents.
 """
 import argparse
 from collections import Counter
 import gzip
+import io
 import os
 from pathlib import Path, PurePosixPath
 import re
 import runpy
+import shutil
 import stat
 import struct
 import subprocess
@@ -22,6 +24,7 @@ from FATtools import Volume, disk
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/"kernel/rocknix/provision"))
 from layout import STORAGE, geometry
+from offline import apart
 
 PRIVATE_KEY = re.compile(rb"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|PuTTY-User-Key-File-")
 GAMES = {".gb", ".gbc", ".gba", ".nes", ".sfc", ".smc", ".n64", ".z64", ".nds",
@@ -29,6 +32,9 @@ GAMES = {".gb", ".gbc", ".gba", ".nes", ".sfc", ".smc", ".n64", ".z64", ".nds",
 SAVES = {".sav", ".srm", ".dsv", ".mcd", ".vmem", ".vmu", ".state", ".flash", ".eep",
          ".rtc", ".nv", ".nvmem"}
 BITES = 128 * 1024
+ZSTD = bytes.fromhex("28b52ffd")
+# Filesystems of their own, looked into like SYSTEM.
+PACKED = {".birdpack", ".birdapp"}
 DRASTIC = runpy.run_path(str(ROOT/"tools/system/check-no-drastic.py"))["found"]
 
 
@@ -171,13 +177,54 @@ def unpack(tool, input_, output):
         raise AuditError(f"{tool} could not fully read the candidate filesystem")
 
 
+def scan_tree(area, root, workspace, stock_hostnames, hits):
+    """Everything below root, and everything inside a packed filesystem in it: emulator parts, looks, apps."""
+    for path, head in list(walk_extracted(root)):
+        suffix = path.suffix.lower()
+        if suffix == ".gz" and path.name.lower().endswith(".cpio.gz") and area == "BIRD":
+            for member, early in early_files(root/path):
+                hits.update(("BIRD early", c) for c in categories(member, early, stock_hostnames))
+            continue
+        if head(4) == b"hsqs":
+            inside = Path(tempfile.mkdtemp(dir=workspace))
+            unpack("unsquashfs", root/path, inside/"files")
+            scan_tree(area + " packed", inside/"files", workspace, stock_hostnames, hits)
+            shutil.rmtree(inside)
+        elif suffix in PACKED:
+            raise AuditError("uninspected embedded " + suffix[1:])
+        hits.update((area, c) for c in categories(path, head, stock_hostnames))
+
+
+def second_archive(late):
+    """The start archive's other half, a zstd frame of its own among the kernel's late code (docs/KERNEL_SPLIT.md).
+
+    The code's frames build on each other, so most don't unpack alone. This one has to."""
+    found, at = [], late.find(ZSTD)
+    while at >= 0:
+        # What follows the frame is no frame, so the exit code says nothing. newc() below wants a whole archive.
+        plain = subprocess.run(["zstd", "-q", "-d", "-c"], input=late[at:], capture_output=True).stdout
+        if plain[:6] in (b"070701", b"070702"):
+            found.append(plain)
+        at = late.find(ZSTD, at + 1)
+    if len(found) != 1:
+        raise AuditError("the start archive's other half can't be read")
+    return found[0]
+
+
 def early_files(archive):
+    front, late = apart(archive.read_bytes())
+    yield from newc(gzip.open(io.BytesIO(front), "rb"))
+    if late is not None:
+        yield from newc(io.BytesIO(second_archive(late)))
+
+
+def newc(archive):
     """Read newc members without creating files or following archive links.
 
     The release joins a base and an overlay archive, padded with zeros. A later
     one may replace a path, so names are unique within one archive only."""
     seen = set()
-    with gzip.open(archive, "rb") as stream:
+    with archive as stream:
         def exact(n):
             data = stream.read(n)
             if len(data) != n:
@@ -237,14 +284,7 @@ def scan_bird(image, offset, workspace, stock_hostnames, hits):
     paths = list(walk_extracted(root))
     if sorted(expected) != sorted(str(p) for p, _ in paths):
         raise AuditError("BIRD readback file inventory differs")
-    for p, read in paths:
-        if p.name.lower().endswith(".cpio.gz"):
-            for member, head in early_files(root/p):
-                hits.update(("BIRD early", c) for c in categories(member, head, stock_hostnames))
-        else:
-            if p.suffix.lower() == ".birdpack":
-                raise AuditError("uninspected embedded birdpack")
-            hits.update(("BIRD", c) for c in categories(p, read, stock_hostnames))
+    scan_tree("BIRD", root, workspace, stock_hostnames, hits)
 
 
 def audit(image, workspace, stock_hostnames):
@@ -274,14 +314,17 @@ def audit(image, workspace, stock_hostnames):
                         and relative.name == "ROCKNIX-SYSTEM" and len(relative.parts) == 4):
                     candidates["SYSTEM"].append(row)
                     continue
-                if relative.suffix.lower() == ".birdpack":
-                    raise AuditError("uninspected embedded birdpack")
                 def head(n):
                     handle = open_fat(vol, member)
                     try:
                         return bytes(handle.read(n))
                     finally:
                         handle.close()
+                if relative.suffix.lower() in PACKED or head(4) == b"hsqs":
+                    folder = Path(tempfile.mkdtemp(dir=workspace))
+                    extract_fat(row, folder/("file" + relative.suffix.lower()))
+                    scan_tree(name, folder, workspace, stock_hostnames, hits)
+                    shutil.rmtree(folder)
                 hits.update((name, category) for category in categories(relative, head, stock_hostnames))
         for name, rows in candidates.items():
             if len(rows) != 1:
@@ -290,8 +333,7 @@ def audit(image, workspace, stock_hostnames):
             extract_fat(rows[0], capsule)
             output = workspace/name
             unpack("unsquashfs" if name == "SYSTEM" else "debugfs", capsule, output)
-            for relative, head in walk_extracted(output):
-                hits.update((name, category) for category in categories(relative, head, stock_hostnames))
+            scan_tree(name, output, workspace, stock_hostnames, hits)
     finally:
         drive.close()
     after = image.stat()
@@ -319,7 +361,7 @@ def main():
         print(f"FOUND {area}: {category} ({count})")
     if hits:
         return 1
-    print("PASS: no configured privacy indicators in BIRD, DATA, SYSTEM or STORAGE")
+    print("PASS: no configured privacy indicators in BIRD, DATA, SYSTEM, STORAGE or anything packed in them")
     return 0
 
 

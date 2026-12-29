@@ -17,7 +17,25 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "apps/kit"))
 sys.dont_write_bytecode = True
-from try_app import App  # noqa: E402
+import try_app  # noqa: E402
+
+
+class App(try_app.App):
+    """Waits for the picture, as a person does: a busy computer draws later than an idle one."""
+    def __init__(self, *command, **more):
+        super().__init__(*command, **more)
+        self.wait(lambda: any(self.pixels()), 5)
+
+    def wait(self, what, seconds):
+        end = time.time() + seconds
+        while self.process.poll() is None and not what() and time.time() < end:
+            time.sleep(0.02)
+
+    def press(self, name, held=0.0, settle=0.05):
+        before = self.pixels()
+        super().press(name, held, 0)
+        self.wait(lambda: self.pixels() != before, 0.5)     # some presses change nothing
+        time.sleep(settle)
 
 CLOCK = ROOT / "apps/clock"
 BOOT = pathlib.Path("/proc/sys/kernel/random/boot_id")
@@ -373,11 +391,13 @@ class Clock(unittest.TestCase):
             self.soon(3600)
             app = App([str(self.build / "bin/clock"), "timer"], env=self.env)
             try:
+                self.until(lambda: any(app.pixels()))
                 time.sleep(0.3)
                 before = app.pixels()
                 app.press("a", settle=0.2)
+                self.until(lambda: app.pixels() != before)  # a busy computer takes longer
+                time.sleep(0.2)
                 error = app.pixels()
-                self.assertNotEqual(before, error)
                 app.press("a")  # dismiss NOT SAVED
             finally:
                 app.press("b")
