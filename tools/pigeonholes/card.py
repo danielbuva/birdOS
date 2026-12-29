@@ -46,8 +46,9 @@ def piece(game, kind):
     return whole
 
 
+header = ["--header", os.environ["BIRD_LOOK_HEADER"]] if "BIRD_LOOK_HEADER" in os.environ else []
 subprocess.run([sys.executable, "-B", pathlib.Path(__file__).parent / "generate-assets.py", "--card",
-                storage / "bird-data/Bird/app-files/pigeonholes/art.bird"], check=True)
+                storage / "bird-data/Bird/app-files/pigeonholes/art.bird", *header], check=True)
 
 if library.wanted():
     try:
