@@ -22,6 +22,7 @@
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof(*(a))))
 #define DIGITS_Y 150
+#define CENTER_DIGITS_Y(scale) ((KIT_H - 7 * (scale)) / 2)
 
 enum page { CLOCK, ALARM, TIMER, STOPWATCH, PAGES };
 static const char *const names[] = { "CLOCK", "ALARM", "TIMER", "STOPWATCH" };
@@ -123,12 +124,12 @@ static void digits_draw(struct digits *d, const char *text, uint32_t color)
     bool all = strlen(d->shown) != (size_t)length;
     /* A page starts blank. Only a change of width needs to erase the whole line. */
     if (all && *d->shown)
-        kit_fill(0, d->y, KIT_W, 9 * d->scale, KIT_BACK);
+        kit_fill(0, d->y, KIT_W, 7 * d->scale, KIT_BACK);
     for (int i = 0; i < length; i++)
         if (all || d->shown[i] != text[i]) {
             char one[2] = { text[i], 0 };
             if (!all)
-                kit_fill(x + i * step, d->y, step, 9 * d->scale, KIT_BACK);
+                kit_fill(x + i * step, d->y, step, 7 * d->scale, KIT_BACK);
             kit_text(x + i * step, d->y, d->scale, color, one);
         }
     snprintf(d->shown, sizeof(d->shown), "%s", text);
@@ -146,7 +147,7 @@ static void fields_draw(const struct field *f, int count, int at, int y, int sca
     int step = 6 * scale, all = 0, x;
     for (int i = 0; i < count; i++)
         all += (f[i].width + (int)strlen(f[i].after)) * step;
-    x = (KIT_W - all) / 2;
+    x = (KIT_W - all + scale) / 2;
     kit_fill(0, y - 34, KIT_W, 9 * scale + 68, KIT_BACK);
     for (int i = 0; i < count; i++) {
         char text[16];
@@ -434,7 +435,7 @@ static void clock_status(void)
 
 static void clock_page(enum page *page)
 {
-    struct digits time_digits = { .y = DIGITS_Y - 20, .scale = data.twelve ? 9 : 13 };
+    struct digits time_digits = { .y = CENTER_DIGITS_Y(data.twelve ? 9 : 13), .scale = data.twelve ? 9 : 13 };
     int day = -1;
     bool hidden = false;        /* only the time, until any button */
     head(CLOCK);
@@ -456,12 +457,12 @@ static void clock_page(enum page *page)
             static const char *const days[] = { "SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY",
                 "SATURDAY" };
             if (day != -1)
-                kit_fill(0, 268, KIT_W, 80, KIT_BACK);
+                kit_fill(0, 300, KIT_W, 80, KIT_BACK);
             day = tm.tm_mday;
             snprintf(text, sizeof(text), "%s, %s %d", days[tm.tm_wday], month_names[tm.tm_mon], tm.tm_mday);
-            kit_text_center(270, 3, KIT_TEXT, text);
+            kit_text_center(306, 3, KIT_TEXT, text);
             snprintf(text, sizeof(text), kit_word("%s TIME"), zone_city());
-            kit_text_center(312, 2, KIT_QUIET, text);
+            kit_text_center(348, 2, KIT_QUIET, text);
         }
         struct kit_event e;
         clock_gettime(CLOCK_REALTIME, &now);
@@ -477,7 +478,6 @@ static void clock_page(enum page *page)
         if (e.type == KIT_PRESS && e.code == KIT_X) {
             hidden = true;
             kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
-            time_digits.y = (KIT_H - 7 * time_digits.scale) / 2;
             time_digits.shown[0] = 0;
         }
         if (e.type == KIT_PRESS && e.code == KIT_A) {
@@ -622,7 +622,7 @@ static void timer_page(enum page *page)
         kit_status("HOURS, MINUTES, SECONDS");
         kit_help("A START   ARROWS CHANGE   B BACK");
         while (!quit) {
-            fields_draw(f, 3, at, DIGITS_Y, 12);
+            fields_draw(f, 3, at, CENTER_DIGITS_Y(12), 12);
             struct kit_event e;
             if (page_wait(-1, &e) || turn(e, page))
                 return;
@@ -637,7 +637,7 @@ static void timer_page(enum page *page)
         }
         return;
     }
-    struct digits left_digits = { .y = DIGITS_Y, .scale = 12 };
+    struct digits left_digits = { .y = CENTER_DIGITS_Y(12), .scale = 12 };
     bool runs = data.timer == TIMER_RUNS;
     kit_help(runs ? "A PAUSE   X 1 MORE MINUTE   Y END   B BACK" : "A RESUME   X 1 MORE MINUTE   Y END   B BACK");
     char text[48], at[24];
@@ -647,7 +647,7 @@ static void timer_page(enum page *page)
         kit_status("ALSO RINGS DURING GAMES");
     } else
         snprintf(text, sizeof(text), "%s", kit_word("PAUSED"));
-    kit_text_center(DIGITS_Y + 140, 3, KIT_QUIET, text);
+    kit_text_center(CENTER_DIGITS_Y(12) + 140, 3, KIT_QUIET, text);
     while (!quit) {
         int64_t ms = clock_timer_left(&data), s = ms > 0 ? (ms + 999) / 1000 : 0;
         snprintf(text, sizeof(text), "%02d:%02d:%02d", (int)(s / 3600), (int)(s / 60 % 60), (int)(s % 60));
@@ -754,8 +754,8 @@ static void stopwatch_page(enum page *page)
         watch_load();
         loaded = true;
     }
-    struct digits time_digits = { .y = 90, .scale = 12 };
-    struct kit_list list = { .count = watch.laps, .label = lap_label, .value = lap_value, .y = 220, .rows = 4 };
+    struct digits time_digits = { .y = CENTER_DIGITS_Y(12), .scale = 12 };
+    struct kit_list list = { .count = watch.laps, .label = lap_label, .value = lap_value, .y = 294, .rows = 3 };
     bool runs = watch.start;
     head(STOPWATCH);
     kit_help(runs ? "A STOP   X LAP   B BACK (KEEPS RUNNING)" : watch_ms() ? "A RESUME   Y RESET   B BACK"
