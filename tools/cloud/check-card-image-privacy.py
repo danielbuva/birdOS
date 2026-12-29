@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Read-only privacy sweep of a finished layout-A image, for the alpha gate.
 
-Needs FATtools, mtools, unsquashfs and debugfs. Reports categories, never matched
+Needs FATtools, mtools, unsquashfs, debugfs and zstd. Reports categories, never matched
 filenames, account names, network names or contents.
 """
 import argparse
 from collections import Counter
 import gzip
+import io
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -23,6 +24,7 @@ from FATtools import Volume, disk
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/"kernel/rocknix/provision"))
 from layout import STORAGE, geometry
+from offline import apart
 
 PRIVATE_KEY = re.compile(rb"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|PuTTY-User-Key-File-")
 GAMES = {".gb", ".gbc", ".gba", ".nes", ".sfc", ".smc", ".n64", ".z64", ".nds",
@@ -30,6 +32,7 @@ GAMES = {".gb", ".gbc", ".gba", ".nes", ".sfc", ".smc", ".n64", ".z64", ".nds",
 SAVES = {".sav", ".srm", ".dsv", ".mcd", ".vmem", ".vmu", ".state", ".flash", ".eep",
          ".rtc", ".nv", ".nvmem"}
 BITES = 128 * 1024
+ZSTD = bytes.fromhex("28b52ffd")
 # Filesystems of their own, looked into like SYSTEM.
 PACKED = {".birdpack", ".birdapp"}
 DRASTIC = runpy.run_path(str(ROOT/"tools/system/check-no-drastic.py"))["found"]
@@ -192,13 +195,36 @@ def scan_tree(area, root, workspace, stock_hostnames, hits):
         hits.update((area, c) for c in categories(path, head, stock_hostnames))
 
 
+def second_archive(late):
+    """The start archive's other half, a zstd frame of its own among the kernel's late code (docs/KERNEL_SPLIT.md).
+
+    The code's frames build on each other, so most don't unpack alone. This one has to."""
+    found, at = [], late.find(ZSTD)
+    while at >= 0:
+        # What follows the frame is no frame, so the exit code says nothing. newc() below wants a whole archive.
+        plain = subprocess.run(["zstd", "-q", "-d", "-c"], input=late[at:], capture_output=True).stdout
+        if plain[:6] in (b"070701", b"070702"):
+            found.append(plain)
+        at = late.find(ZSTD, at + 1)
+    if len(found) != 1:
+        raise AuditError("the start archive's other half can't be read")
+    return found[0]
+
+
 def early_files(archive):
+    front, late = apart(archive.read_bytes())
+    yield from newc(gzip.open(io.BytesIO(front), "rb"))
+    if late is not None:
+        yield from newc(io.BytesIO(second_archive(late)))
+
+
+def newc(archive):
     """Read newc members without creating files or following archive links.
 
     The release joins a base and an overlay archive, padded with zeros. A later
     one may replace a path, so names are unique within one archive only."""
     seen = set()
-    with gzip.open(archive, "rb") as stream:
+    with archive as stream:
         def exact(n):
             data = stream.read(n)
             if len(data) != n:
