@@ -618,6 +618,30 @@ static void ns_platter(u32 *tex) {
         }
 }
 
+/* Ink over foil on the disc. Leave room for the hub and the silver rim.
+ * Both pieces use the same picture, read only once. */
+static void ns_print_disc(u32 *disc, const u32 *jacket) {
+    for (int y = 0; y < NS_TEX; y++)
+        for (int x = 0; x < NS_TEX; x++) {
+            int dx = x * 2 - 63, dy = y * 2 - 63;
+            int r = dx * dx + dy * dy;
+            int i = y * NS_TEX + x;
+            u32 ink = jacket[i];
+            if (r < 68) ink = 0x232536U;
+            else if (r < 94) ink = 0xc2c5ceU;
+            else if (r < 157) ink = 0x646b79U;
+            else if (r < 202) ink = 0xf0f4fcU;
+            else if (r < 228 || (r > 3340 && r < 3450)) ink = 0x596072U;
+            else if (r >= 3450) ink = r < 3590 || r > 3930 ? 0xfaffffU : disc[i];
+            else {
+                int band = dx + 2 * dy;
+                u32 glint = (u32)(band < 0 ? -band : band);
+                ink = nj_mix(ink, disc[i], glint < 16U ? 106U - glint * 5U : 26U);
+            }
+            disc[i] = ink;
+        }
+}
+
 /* Rows of keys. */
 static void ns_keys(u32 *tex, int columns, int rows, u32 ground, u32 key) {
     ns_paint(tex, 0, 0, NS_TEX, NS_TEX, ground);

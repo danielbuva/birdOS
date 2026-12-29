@@ -406,7 +406,7 @@ static struct ns_vertex ns_mesh_vertex[NS_MESH_MOST];
 static u32 ns_word(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8; }
 static float ns_fixed(const u8 *p) { return (float)(short)ns_word(p) * (1.0f / 64.0f); }
 
-static void ns_mesh(const u8 *m, u32 t, const u32 *cover) {
+static void ns_mesh(const u8 *m, u32 t, const u32 *cover, const u32 *disc) {
     u32 verts = ns_word(m), tris = ns_word(m + 2), poses = m[4], loop = ns_word(m + 6);
     if (verts > NS_MESH_MOST || !poses || !loop) return;
     u32 moving = ns_word(m + 8);
@@ -434,7 +434,7 @@ static void ns_mesh(const u8 *m, u32 t, const u32 *cover) {
         ns_light(at[0], at[1], at[2], n[0], n[1], n[2], 0x20000000U, out);
         const u8 *st = uv + i * 4U;
         out->u = (float)st[0] + 0.5f, out->v = (float)st[1] + 0.5f;
-        if (st[2] == 2U) { /* printed label, shaded without bleaching the picture */
+        if (st[2] == 2U || st[2] == 3U) { /* printed label, shaded without bleaching the picture */
             out->r = 184 + out->r * .28f;
             out->g = 184 + out->g * .28f;
             out->b = 184 + out->b * .28f;
@@ -452,7 +452,7 @@ static void ns_mesh(const u8 *m, u32 t, const u32 *cover) {
         u32 a = ns_word(tri + i * 6U), b = ns_word(tri + i * 6U + 2U), c = ns_word(tri + i * 6U + 4U);
         if (a < verts && b < verts && c < verts)
             ns_triangle(&ns_mesh_vertex[a], &ns_mesh_vertex[b], &ns_mesh_vertex[c],
-                        uv[a * 4U + 2U] == 2U ? cover : 0, 0U, 0);
+                        uv[a * 4U + 2U] == 2U ? cover : uv[a * 4U + 2U] == 3U ? disc : 0, 0U, 0);
     }
     ns_index = 0;
 }
@@ -475,7 +475,7 @@ static void ns_render(const struct ns_thing *thing, u32 *sprite, int side, int s
     ns_view.yaw = yaw & 1023U, ns_view.pitch = pitch & 1023U;
     if (thing->mesh) {
         ns_view.scale *= 1.2f;
-        ns_mesh(thing->mesh, t, thing->tex[0]);
+        ns_mesh(thing->mesh, t, thing->tex[0], thing->tex[1]);
         goto average;
     }
     float breath = ns_still ? 0.0f : ns_sin(t / 2U + thing->phase);

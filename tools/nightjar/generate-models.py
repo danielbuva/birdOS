@@ -11,7 +11,7 @@ bytes, u32 where its model starts and u32 its length (two folders may share
 one). A model:
 u16 vertices, u16 triangles, u8 poses, u8 texture rows, u16 loop in ms; u16 moving vertices, u8 Home size, u8 reserved; 256 u32 colors;
 128 bytes per texture row (at most 192 rows); per pose two bytes, where a screen's picture is moved
-to; per vertex u8 u, v, surface (0 paint, 1 screen, 2 cover), 0; per triangle three u16; one full pose and then
+to; per vertex u8 u, v, surface (0 paint, 1 screen, 2 cover, 3 printed disc), 0; per triangle three u16; one full pose and then
 only the moving vertices (first in each array) for each remaining pose.
 Each vertex is i16 x, y, z (1/64) and i8 nx, ny, nz, 0. y is down, z is toward the viewer."""
 import itertools
@@ -361,7 +361,7 @@ class Model:
         weld, shared_at = [], {}               # vertices that share one normal
         for part in self.parts:
             for ring, chart, *mapped in part.faces:
-                paper = chart == "@cover"
+                paper = chart in ("@cover", "@disc")
                 if not paper:
                     c = self.charts[chart]
                     x, y = at[chart]
@@ -374,7 +374,7 @@ class Model:
                     else:
                         height = c.h // 4 if part.screen else c.h
                         uvs.append((round(x + u * (c.w - 1)), round(y + v * (height - 1))))
-                    flags.append(2 if paper else int(part.screen))
+                    flags.append(3 if chart == "@disc" else 2 if paper else int(part.screen))
                     owner.append(part.name)
                     if part.smooth:
                         key = (id(part), chart, tuple(np.round(point, 2)))
@@ -2187,33 +2187,26 @@ def jewel():
             for y in (-34, 34):
                 dot(x, y, 2, (108, 112, 128))
 
-    def record(d, w, h, rng):
-        for start, color in ((4, (122, 174, 196)), (30, (246, 220, 168)), (47, (239, 240, 255)),
-                             (80, (174, 155, 190)), (135, (179, 211, 218))):
-            for a in (start, start+180):
-                d.pieslice((0, 0, w, h), a, a+19, fill=color)
-        for r, c in ((.47, (242, 244, 254)), (.21, (128, 136, 155)), (.15, (245, 246, 255))):
-            d.ellipse((w*(.5-r), h*(.5-r), w*(.5+r), h*(.5+r)), outline=c, width=6)
-        d.ellipse((w*.39, h*.39, w*.61, h*.61), fill=(38, 42, 54))
-
     def spine(d, w, h, rng):
         for x in range(0, w, 9):
             d.line((x, 0, x, h), fill=(100, 105, 118), width=3)
 
     def inlay(d, w, h, rng):
-        d.rectangle((w*.1, h*.12, w*.88, h*.31), fill=(119, 135, 162))
-        for i in range(5):
-            y = h*(.4+.09*i)
-            d.rectangle((w*.1, y, w*(.67 if i%2 else .84), y+h*.025), fill=(174, 184, 202))
+        d.rectangle((w*.04, h*.04, w*.96, h*.96), fill=(200, 204, 214))
+        d.rectangle((w*.085, h*.1, w*.91, h*.61), fill=(42, 50, 72))
+        for i in range(4):
+            y = h*(.67+.063*i)
+            d.rectangle((w*.1, y, w*(.67 if i%3 else .84), y+h*.024), fill=(94, 105, 124))
 
     shell = (157, 171, 188)
     charts = {"edge": Chart(shell, 8, 8), "tray": board(46, 41, tray, (40, 44, 56), .65),
-              "disc": Chart((189, 198, 210), 68, 68, record), "rim": Chart((236, 239, 248)),
-              "spine": Chart((22, 25, 34), 12, 68, spine), "inlay": Chart((59, 66, 82), 18, 32, inlay)}
+              "rim": Chart((236, 239, 248)),
+              "spine": Chart((22, 25, 34), 12, 68, spine), "inlay": Chart((86, 94, 110), 46, 46, inlay)}
     parts = [Part("tray", box(46, 41, 3, 1, dict(every("edge"), front="tray"))),
-             Part("disc", cylinder(36, .6, 24, "rim", "disc", axis="z"), at=(3, 0, 4)),
+             Part("disc", cylinder(36, .6, 24, "rim", "rim", axis="z", under="@disc"), at=(3, 0, 4)),
              Part("hinge", box(4, 41, 2.5, .65, dict(every("edge"), front="spine")), at=(-42, 0, 5.5)),
              Part("cover", box(42, 41, 1, .7, dict(every("edge"), back="inlay")), at=(4, 0, 7)),
+             Part("cover", quad(33, 19, "@cover"), at=(4, -12, 5.8), turn=(("y", .5),)),
              label(39.5, 38.5, 4, 0, 8.2, "cover")]
 
     def pose(part, t):
@@ -2222,8 +2215,6 @@ def jewel():
             return np.eye(3), (10 * opened, -4 * opened, -38 * opened)
         if part == "cover":
             return about((-38, 0, 7), rot("y", -.294 * opened))
-        if part == "disc":
-            return about((3, 0, 4), rot("z", t))
         return still()
 
     return Model("jewel", 4200, charts, parts, pose)

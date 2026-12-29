@@ -14,7 +14,13 @@ static void check_model(const char *name, u32 kind) {
     s->game = name[0] == '@';
     s->kind = name[0] == '#' ? NS_K_APP : kind;
     s->thing.tex[0] = s->tex[0];
+    s->thing.tex[1] = s->tex[1];
     for (u32 i = 0; i < NS_TEX * NS_TEX; i++) s->tex[0][i] = 0xff00ffU;
+    if (kind == NS_K_CASE) {
+        ns_platter(s->tex[1]);
+        ns_print_disc(s->tex[1], s->tex[0]);
+        assert(s->tex[1][32 * NS_TEX + 32] == 0x232536U);
+    }
     for (u32 t = 0; t < 5200U; t += 97U) {
         assert(s->thing.mesh[10] && nj_home_size(s) <= 152.0f);
         ni_turn(s, NI_CHOSEN, nj_home_size(s), t);
@@ -48,8 +54,8 @@ static void check_model(const char *name, u32 kind) {
             ink += (u32)printed;
         }
         assert(pixels > 400U);
-        /* An opening case turns its printed face away. */
-        if (s->game && (!t || kind != NS_K_CASE)) assert(ink > 100U);
+        /* The cover, or the printed disc when the case opens. */
+        if (s->game) assert(ink > 100U);
     }
 }
 

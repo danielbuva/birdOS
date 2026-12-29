@@ -196,7 +196,6 @@ static void ni_make(struct ni_slot *s, u32 item) {
         s->game = 1U;
         s->model = ni_medium(sys);
         ns_label(s->tex[0], s->seed, nj_tint(s->seed));
-        if (s->kind == NS_K_CASE) ns_platter(s->tex[1]);
         s->art_due = pictures_installed && pictures_mode < PICTURES_OFF;
     } else if (item < ITEM_NODE) {
         u32 section = catalog_media_category_section(catalog_media_entry_category(index));
@@ -293,6 +292,10 @@ static void ni_draw(struct ni_slot *s) {
     if (s->model_due && ni_models_tried) {
         s->thing.mesh = ni_model(s->model);
         s->model_due = 0U;
+    }
+    if (s->kind == NS_K_CASE) {
+        ns_platter(s->tex[1]);
+        if (s->thing.mesh) ns_print_disc(s->tex[1], s->tex[0]);
     }
     ni_screen(s, 0U);
     ns_still = 1;
