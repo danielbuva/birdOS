@@ -87,8 +87,17 @@ enum { NJ_SOFT, NJ_GRID_LIGHT, NJ_FOCUS };
 
 static void nj_light_rows(int cx, int cy, int radius, u32 tone, u32 power, int grid) {
     int square = radius * radius;
-    if (radius <= 0) return;
+    if (radius <= 0 || !power) return;
     if (power > 256U) power = 256U;
+    /* Stop at the last distance that can still change a pixel. A soft
+     * light has strength at most power * (1 - distance² / radius²)².
+     * Round the square root of power up and retain the boundary. */
+    int limit2 = square;
+    if (!grid) {
+        int root = power <= 4U ? 2 : power <= 9U ? 3 : power <= 16U ? 4 :
+                   power <= 36U ? 6 : power <= 64U ? 8 : 16;
+        limit2 -= (square - 1) / root;
+    }
     u32 step = 65536U * 256U / (u32)square;
     /* Round off the outer halo as it approaches the header or footer.
      * Shorten only the half that would run into the letters. */
@@ -104,11 +113,11 @@ static void nj_light_rows(int cx, int cy, int radius, u32 tone, u32 power, int g
             if (y <= NJ_GRID_TOP || y >= NJ_GRID_END - 1 || limit <= 0) continue;
             if (limit < radius) dy2 = dy2 * square / (limit * limit);
         }
-        if (dy2 >= square) continue;
+        if (dy2 >= limit2) continue;
         /* The strict circle is one exact row span; the edge moves
          * monotonically on either side of its middle. */
-        while (extent * extent + dy2 >= square) extent--;
-        while ((extent + 1) * (extent + 1) + dy2 < square) extent++;
+        while (extent * extent + dy2 >= limit2) extent--;
+        while ((extent + 1) * (extent + 1) + dy2 < limit2) extent++;
         int x = cx - extent, end = cx + extent + 1;
         if (x < 0) x = 0;
         if (end > NW) end = NW;

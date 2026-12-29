@@ -307,6 +307,25 @@ static void check_slot(void) {
             assert(p->tex <= 2U);
 }
 
+/* Check where each soft edge cuts off against the full circle. */
+static void check_light(void) {
+    static const u32 power[] = {0U, 1U, 2U, 4U, 5U, 9U, 10U, 16U, 17U, 36U, 37U, 64U, 65U, 256U};
+    for (int radius = 3; radius <= 64; radius += 3) {
+        int square = radius * radius;
+        u32 step = 65536U * 256U / (u32)square;
+        for (u32 k = 0; k < sizeof(power) / sizeof(power[0]); k++) {
+            nj_qfill(0, 0, 129, 129, 0x130c21U);
+            nj_light(64, 64, radius, 0xc5ecffU, power[k]);
+            for (int y = -radius; y <= radius; y++) for (int x = -radius; x <= radius; x++) {
+                int left = square - x * x - y * y;
+                u32 f = left > 0 ? (u32)left * step >> 16 : 0U;
+                u32 strength = (f * f >> 8) * power[k] >> 8;
+                assert(nj_back[(64 + y) * NW + 64 + x] == nj_mix(0x130c21U, 0xc5ecffU, strength));
+            }
+        }
+    }
+}
+
 static void check_orbit(void) {
     u32 shape[32 * 32] = {0};
     assert(nj_clearance(0, 0, 0, 0) == 256U);
@@ -426,6 +445,7 @@ int main(int argc, char **argv) {
     check_dial();
     check_detail();
     check_names();
+    check_light();
     check_orbit();
     return 0;
 }
