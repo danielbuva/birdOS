@@ -783,6 +783,10 @@ class Chooser(unittest.TestCase):
         self.files["testers/builds"] = step["seal"](theirs, "builds", json.dumps([build]).encode())
         self.open("#testers=" + key)
         expect(self.page.locator("#soon")).to_contain_text("Development build")
+        self.page.locator("#soon").get_by_role("link", name="Testers\u2019 guide").click()
+        guide = self.page.locator('article[data-page="testers"]')
+        for said in ("wait about 10 seconds", "hold L2 and R2", "Report a problem", "Software update"):
+            expect(guide).to_contain_text(said)
         self.page.locator("#soon").get_by_role("link", name="Updates").click()
         box = self.page.locator("#updates")
         expect(box).to_contain_text("v0.1.0-dev.2-i0000000: Faster start")

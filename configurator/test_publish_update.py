@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The step that puts an update behind the testers' link (publish-update.py)."""
 import hashlib
+import http.server
 import io
 import json
 from pathlib import Path
@@ -9,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 import zipfile
 
@@ -195,6 +197,43 @@ class Publish(unittest.TestCase):
         self.refused("signature verification failed", self.build(41, loaders=both))
         with self.assertRaisesRegex(Refused, "another key"):
             step["opened"](self.place, update_key(b"x" * 32), "builds")
+
+
+class Real(unittest.TestCase):
+    """check-channel.py against a pretend release: a redirect, then a server that can go on in the middle."""
+
+    @unittest.skipUnless(shutil.which("curl"), "needs curl")
+    def test_what_the_real_address_is_asked(self):
+        data = bytes(range(256)) * 100
+
+        class Page(http.server.BaseHTTPRequestHandler):
+            log_message = lambda *args: None
+            ranges = True
+
+            def do_GET(self):
+                if self.path == "/release/probe":
+                    self.send_response(302)
+                    self.send_header("Location", "/files/probe")
+                    return self.end_headers()
+                if self.path != "/files/probe":
+                    return self.send_error(404)
+                first = int(self.headers["Range"][6:-1]) if self.headers["Range"] and self.ranges else 0
+                self.send_response(206 if first else 200)
+                if first:
+                    self.send_header("Content-Range", f"bytes {first}-{len(data) - 1}/{len(data)}")
+                self.send_header("Content-Length", str(len(data) - first))
+                self.end_headers()
+                self.wfile.write(data[first:])
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        check = runpy.run_path(str(HERE / "check-channel.py"))["transfers"]
+        base = f"http://127.0.0.1:{server.server_port}/release"
+        self.assertEqual([passed for _, passed in check(base, data, "=http")[0]], [True, True, True])
+        Page.ranges = False
+        self.assertEqual([passed for _, passed in check(base, data, "=http")[0]], [True, False, True])
 
 
 if __name__ == "__main__":

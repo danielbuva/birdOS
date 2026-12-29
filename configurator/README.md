@@ -142,7 +142,8 @@ page never reads GitHub's latest release, so publishing one announces nothing.
 
 The first build testers get, and one that names other bootloaders, need the owner's own yes (`--owner-said-yes`).
 A release build never goes this way. `--upload` sends the files and builds the page again; it never makes the
-release itself.
+release itself. [check-channel.py](check-channel.py) asks the real release address what a handheld will ask it,
+with a probe file that it removes again.
 
 ## Home tiles and menu rows
 
