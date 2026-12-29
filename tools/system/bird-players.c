@@ -44,7 +44,7 @@
 
 enum { PLAYER, KID, IS_GUEST, REMOVED };
 static const char *const kinds[] = { "player", "kid", "guest", "removed" };
-static struct person { char id[PLAYER_ID + 1], name[NAME * 4 + 1]; int kind; } people[PEOPLE];
+static struct person { char id[PLAYER_ID + 1], name[NAME * 4 + 1]; int kind; bool was_kid; } people[PEOPLE];
 static int people_count;
 
 /* A player's own folder, and where it is seen. The first person's place is
@@ -328,7 +328,8 @@ static void load_names(void)
     people_count = 0;
     while (f && people_count < PEOPLE && fgets(line, sizeof(line), f)) {
         struct person p = { .kind = PLAYER };
-        char *at = line, *id = strsep(&at, "\t\n"), *name = strsep(&at, "\t\n"), *kind = strsep(&at, "\t\n");
+        char *at = line, *id = strsep(&at, "\t\n"), *name = strsep(&at, "\t\n"), *kind = strsep(&at, "\t\n"),
+             *was = strsep(&at, "\t\n");
         if (!name || !*name || !player_id_valid(id))
             continue;
         strcpy(p.id, id);
@@ -336,6 +337,7 @@ static void load_names(void)
         for (int i = 0; kind && i <= REMOVED; i++)
             if (!strcmp(kind, kinds[i]))
                 p.kind = i;
+        p.was_kid = p.kind == REMOVED && was && !strcmp(was, "kid");
         people[people_count++] = p;
     }
     if (f)
@@ -367,7 +369,10 @@ static bool save_names(void)
     size_t n = 0;
     *text = 0;
     for (int i = 0; i < people_count; i++)
-        n += snprintf(text + n, sizeof(text) - n, "%s\t%s\t%s\n", people[i].id, people[i].name, kinds[people[i].kind]);
+        /* A removed child keeps that in a fourth column: a build that doesn't
+         * know it still reads "removed". */
+        n += snprintf(text + n, sizeof(text) - n, "%s\t%s\t%s%s\n", people[i].id, people[i].name,
+                      kinds[people[i].kind], people[i].kind == REMOVED && people[i].was_kid ? "\tkid" : "");
     return folder(PLAYERS) && store(NAMES, text);
 }
 
@@ -719,7 +724,7 @@ static int restore(struct person *p)
 {
     if (!p || !room_for_person())
         return -1;
-    p->kind = PLAYER;       /* the existing restored-profile policy */
+    p->kind = p->was_kid ? KID : PLAYER;
     return keep_person(p);
 }
 
@@ -776,6 +781,7 @@ static void more(struct person *p)
         }
         if (!confirm_remove())
             return;
+        p->was_kid = p->kind == KID;
         p->kind = REMOVED;
     } else
         return;
