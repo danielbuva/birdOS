@@ -15,12 +15,10 @@ import struct
 import subprocess
 from host_wait import process_wait
 import sys
-import tarfile
 import tempfile
 import threading
 import time
 import urllib.parse
-import urllib.request
 import zipfile
 import zlib
 from concurrent.futures import ThreadPoolExecutor
@@ -28,6 +26,9 @@ from email.utils import formatdate
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tools/apps"))
+import app as birdapp  # noqa: E402
+
 APP = ROOT / "apps" / "achievements"
 DAY = 86400
 
@@ -50,26 +51,24 @@ def sources():
     """The pinned rcheevos and libchdr. BIRD_ACHIEVEMENTS_SOURCES may hold them unpacked."""
     ready = os.environ.get("BIRD_ACHIEVEMENTS_SOURCES")
     out = {}
-    for line in (APP / "upstream.tsv").read_text().splitlines():
-        kind, name, *rest = line.split("\t")
-        if kind != "file":
-            continue
+    stamp = hashlib.sha256((APP / "upstream.tsv").read_bytes())
+    for source in birdapp.upstream("achievements"):
+        name = source["name"]
+        folder = work / name
         if ready:
-            out[name] = Path(ready) / name
-            continue
-        url, _, sha = rest
-        try:
-            data = urllib.request.urlopen(url, timeout=60).read()
-        except OSError as e:
-            skip(f"can't fetch {name} ({e})")
-        assert hashlib.sha256(data).hexdigest() == sha, name + " changed"
-        (work / "a.tgz").write_bytes(data)
-        with tarfile.open(work / "a.tgz") as tar:
-            top = tar.getnames()[0].split("/")[0]
-            tar.extractall(work / "src", filter="data")
-        (work / "a.tgz").unlink()
-        out[name] = work / "src" / top
-    return out
+            clean = Path(ready) / name
+            folder = shutil.copytree(clean, folder) if source["patches"] else clean
+        else:
+            try:
+                birdapp.fetch(source, folder)
+            except OSError as e:
+                skip(f"can't fetch {name} ({e})")
+        for patch, _ in source["patches"]:
+            stamp.update((APP / patch).read_bytes())
+        failed = birdapp.apply("achievements", source, folder)
+        assert not failed, failed
+        out[name] = folder
+    return out, stamp.hexdigest()[:16]
 
 
 # ---- The site ----
@@ -182,9 +181,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
 # ---- Building ----
 
 def build(url):
-    src = sources()
+    src, stamp = sources()
     r, c = src["rcheevos"], src["chdr"]
-    flags = ["-std=gnu11", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined",
+    flags = ["-std=gnu11", "-O0", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined",
              "-ffunction-sections", "-DRC_DISABLE_LUA", "-DRC_CLIENT_SUPPORTS_HASH", f"-I{r}/include",
              f"-I{r}/src", f"-I{r}/src/rapi", f"-I{c}", f"-I{c}/include", f"-I{c}/deps/lzma-26.02/include",
              f"-I{c}/deps/miniz-3.1.2", f"-I{c}/deps/zstd-1.6.0"]
@@ -202,7 +201,7 @@ def build(url):
         file, extra = item
         # Given sources are used again and again: keep what they compile to.
         keep = os.environ.get("BIRD_ACHIEVEMENTS_SOURCES") if extra == ["-w"] else None
-        out = Path(keep or work) / (("their-" if extra == ["-w"] else "our-") + file.stem + ".o")
+        out = Path(keep or work) / ((f"their-{stamp}-" if extra == ["-w"] else "our-") + file.stem + ".o")
         if keep and out.exists():
             return str(out)
         done = subprocess.run(["cc", *flags, *extra, "-c", str(file), "-o", str(out)],
@@ -721,7 +720,7 @@ def test_screens():
     card.play("earn", 703)
     kept = card.queue()
     app = App([str(work / "achievements")], env=card.env)
-    time.sleep(0.5)
+    app.settle(0.5)
     shot("waiting")
     app.press("a")
     shot("no-wifi")

@@ -106,7 +106,7 @@ char *__wrap_strdup(const char *s)
             time.sleep(0.05)
         raise AssertionError(f"not on the screen: {what}")
 
-    # Damaged or unreadable history gives a message. Even while it is up,
+    # The history of a later birdOS, or one that can't be read, gives a message. Even while it is up,
     # another reader can take the lock and the journal is untouched.
     totals = state / "playtime-totals"
     good = totals.read_bytes()
@@ -116,7 +116,7 @@ char *__wrap_strdup(const char *s)
             totals.unlink()
             os.mkfifo(totals)
         else:
-            totals.write_bytes(b"unknown format\n")
+            totals.write_bytes(b"bird-playtime 9\n")
         app = try_app.App(command, env=env)
         atexit.register(app.process.kill)
         shown(0xFFD24A, "the history error")
@@ -127,7 +127,7 @@ char *__wrap_strdup(const char *s)
         assert app.end() == 0
         assert (state / "play-log").read_bytes() == original
         if not pipe:
-            assert totals.read_bytes() == b"unknown format\n"
+            assert totals.read_bytes() == b"bird-playtime 9\n"
     totals.unlink()
     totals.write_bytes(good)
 

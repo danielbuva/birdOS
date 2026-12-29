@@ -476,14 +476,15 @@ static bool ask_for(const struct ask *a, bool wanted)
     char line[2 * PATH + 4], want[2 * PATH + 4], temporary[PATH], folder[PATH];
     size_t n = 0;
     FILE *file = bird_read(QUEUE);
+    struct bird_lines in = { file, 1 << 20, false };
     if (!file && errno != ENOENT)
         return false;
-    snprintf(want, sizeof(want), "%s\t%s\n", a->patch, a->game);
-    while (file && fgets(line, sizeof(line), file)) {
+    snprintf(want, sizeof(want), "%s\t%s", a->patch, a->game);
+    while (file && bird_line(&in, line, sizeof(line))) {
         if (!strcmp(line, want))
             continue;
-        if (n + strlen(line) < sizeof(kept))
-            n += (size_t)snprintf(kept + n, sizeof(kept) - n, "%s", line);
+        if (n + strlen(line) + 1 < sizeof(kept))
+            n += (size_t)snprintf(kept + n, sizeof(kept) - n, "%s\n", line);
         else {
             fclose(file);
             return false;
@@ -491,13 +492,13 @@ static bool ask_for(const struct ask *a, bool wanted)
     }
     if (file) {
         bool bad = ferror(file);
-        if (fclose(file) || bad)
+        if (fclose(file) || bad || (in.damaged && !bird_keep_damaged(QUEUE)))
             return false;
     }
     if (wanted) {
-        if (n + strlen(want) >= sizeof(kept))
+        if (n + strlen(want) + 1 >= sizeof(kept))
             return false;
-        n += (size_t)snprintf(kept + n, sizeof(kept) - n, "%s", want);
+        n += (size_t)snprintf(kept + n, sizeof(kept) - n, "%s\n", want);
     }
     if (!n)
         return !unlink(QUEUE) || errno == ENOENT;
@@ -548,7 +549,8 @@ static void stop_making(const struct ask *a)
     char *dot = strrchr(stem, '.');
     if (dot)
         *dot = 0;
-    if (!slash || !*stem)
+    /* A name that is only dots is a folder of the games, not of the job. */
+    if (!slash || !stem[strspn(stem, ".")])
         return;
     snprintf(work, sizeof(work), "%.*s/.patching/%s", (int)(slash - a->game), a->game, stem);
     remove_work(work, 1);
@@ -575,6 +577,8 @@ static long long unpacked_size(const char *game)
         logical = logical << 8 | head[32 + i];
     for (int i = 0; i < 4; i++)
         unit = unit << 8 | head[60 + i];
+    if (logical >> 40)          /* damaged: no disc has a terabyte */
+        return 0;
     return (long long)(unit == 2448 ? logical / 2448 * 2352 : logical);
 }
 
@@ -638,8 +642,10 @@ static void one_record(char *const field[5])
     }
     if (!refused) {             /* a game that was deleted since is not told of */
         char path[PATH];
+        if (strlen(field[0]) < 6)
+            return;
         snprintf(path, sizeof(path), "%s/%s/%s", ROMS, field[0] + 5, field[3]);
-        if (strlen(field[0]) < 6 || access(path, F_OK))
+        if (access(path, F_OK))
             return;
     }
     short_name(refused ? field[1] : field[3], label, sizeof(label));

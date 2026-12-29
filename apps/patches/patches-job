@@ -41,15 +41,39 @@ class Stopped(Exception):
     """The owner took the request back."""
 
 
+def whole_lines(data):
+    lines = data.decode("utf-8", "surrogateescape").replace("\r\n", "\n").split("\n")
+    whole = []
+    for line in lines:
+        if line.count("\t") != 1 or "\0" in line or "\r" in line:
+            continue
+        patch, game = line.split("\t")
+        if any(path.rsplit("/", 1)[-1] in ("", ".", "..") for path in (patch, game)):
+            continue
+        if pathlib.PurePath(patch).suffix.lower() in bird.SUFFIXES:
+            whole.append(line)
+    return whole
+
+
 def queue():
     try:
-        text = QUEUE.read_text(encoding="utf-8", errors="surrogateescape")
-    except OSError:
+        return whole_lines(QUEUE.read_bytes())
+    except FileNotFoundError:
         return []
-    return [line for line in text.splitlines() if line.count("\t") == 1]
 
 
-def keep_queue(lines):
+def drop(done=None):
+    """The queue without this line, and without what is damaged in it. The first
+    damaged one stays beside it, as in the app."""
+    try:
+        data = QUEUE.read_bytes()
+    except FileNotFoundError:
+        return
+    lines = whole_lines(data)
+    copy = QUEUE.with_name(QUEUE.name + ".damaged")
+    if sum(1 for n in data.split(b"\n") if n.strip()) != len(lines) and not copy.exists():
+        bird.whole(copy, data)
+    lines = [n for n in lines if n != done]
     if lines:
         bird.whole(QUEUE, "".join(n + "\n" for n in lines).encode("utf-8", "surrogateescape"))
     else:
@@ -73,7 +97,8 @@ class Job:
         patch, game = line.split("\t")
         self.patch, self.game = pathlib.Path(patch), pathlib.Path(game)
         self.folder = self.game.parent
-        self.work = self.folder / WORK / self.patch.stem
+        # A name of only dots before the ending would be a folder above this one.
+        self.work = self.folder / WORK / (self.patch.stem if self.patch.stem.strip(".") else self.patch.name)
         self.asked = 0.0
 
     def gate(self):
@@ -211,6 +236,8 @@ class Job:
         return made
 
     def clear(self):
+        if self.work.parent != self.folder / WORK or self.work.name in ("", ".", ".."):
+            return
         shutil.rmtree(self.work, ignore_errors=True)
         with contextlib.suppress(OSError):
             self.work.parent.rmdir()
@@ -254,8 +281,11 @@ def record(patch, state, game, sentence):
         lines = RECORDS.read_text(encoding="utf-8", errors="surrogateescape").splitlines()
     except StopIteration:
         return
-    except OSError:
+    except FileNotFoundError:
         lines = []
+    except OSError as error:        # the other rows are in it: this one is not written
+        print(f"patches: {RECORDS}: {error}", flush=True)
+        return
     lines = [n for n in lines if n.split("\t")[:2] != [key, patch.name]]
     lines.append("\t".join((key, patch.name, state, re.sub(r"[\t\r\n]", " ", game), sentence)))
     RECORDS.parent.mkdir(parents=True, exist_ok=True)
@@ -269,7 +299,7 @@ def main():
         fcntl.flock(stay, fcntl.LOCK_SH)
     except OSError:
         pass
-    while lines := queue():
+    while lines := queue() or drop() or queue():    # a damaged line asks for nothing, a new one may have come
         job = Job(lines[0])
         try:
             job.gate()
@@ -283,8 +313,10 @@ def main():
             record(job.patch, state, job.game.name, said)
         except OSError as error:
             record(job.patch, "refused", job.game.name, f"It could not be written: {error.strerror}.")
+        except bird.BROKEN:         # or the queue would stay, and every try end here
+            record(job.patch, "refused", job.game.name, bird.DAMAGED)
         job.clear()
-        keep_queue([n for n in queue() if n != job.line])
+        drop(job.line)
     PROGRESS.unlink(missing_ok=True)
     return 0
 

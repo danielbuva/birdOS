@@ -14,6 +14,7 @@
 
 #include "../xmbird/zones.generated.h" /* for the clock */
 #include "assets.generated.h"
+#include "../kit/kept.h"
 
 #define SW_W 720
 #define SW_H 480
@@ -84,7 +85,7 @@ static struct {
     struct sw_stick stick[SW_STICKS];
     u32 count, deck, next;
     int x, y; /* the one being placed, its middle */
-    u8 loaded, changed, tried_run;
+    u8 loaded, changed, tried_run, kept; /* kept: the card's file (kept.h) */
     u64 check_ms, give_up_ms;
 } sw_wall;
 
@@ -635,25 +636,29 @@ static u32 sw_number(const char **at) {
     return value;
 }
 
-/* "t DECK" and a line "s ID X Y" for each sticker. Anything else is passed by. */
-static void sw_read_wall(const char *path) {
-    char text[512];
-    const char *at = text;
-    if (read_small_file(path, text, sizeof(text)) <= 0) return;
+static int sw_line_ends(const char *at) { return *at == '\n' || *at == '\r'; }
+
+/* "t DECK" and a line "s ID X Y" for each sticker, each with its end. Anything
+ * else is passed by. Returns what read_small_file did. */
+static long sw_read_wall(const char *path, char text[512]) {
+    long count = read_small_file(path, text, 512U);
+    const char *at = text, *end = text + count;
+    if (count <= 0) return count;
     sw_wall.count = 0U;
-    while (*at) {
+    while (at < end) {
         char kind = *at++;
         if (kind == 't') {
             u32 deck = sw_number(&at);
-            if (deck < SW_DECKS) sw_wall.deck = deck;
+            if (deck < SW_DECKS && sw_line_ends(at)) sw_wall.deck = deck;
         } else if (kind == 's' && sw_wall.count < SW_STICKS) {
             u32 id = sw_number(&at), x = sw_number(&at), y = sw_number(&at);
-            if (id < SW_DECALS && x < SW_W && y < SW_H)
+            if (id < SW_DECALS && x < SW_W && y < SW_H && sw_line_ends(at))
                 sw_wall.stick[sw_wall.count++] = (struct sw_stick){(short)x, (short)y, (u8)id};
         }
-        while (*at && *at != '\n') at++;
-        if (*at) at++;
+        while (at < end && *at != '\n') at++;
+        at++;
     }
+    return count;
 }
 
 static u32 sw_write_down(char text[512]) {
@@ -689,7 +694,7 @@ static void sw_save_wall(void) {
     u32 length = sw_write_down(text);
     sw_keep_wall(text, length);
     /* A write that failed is tried again when the wall is next left. */
-    if (!store_setting_bytes(person_path(SW_WALL_TEMP), person_path(SW_WALL_PATH), text, length))
+    if (!kept_store(person_path(SW_WALL_TEMP), person_path(SW_WALL_PATH), text, length, &sw_wall.kept))
         sw_wall.changed = 0;
 }
 
@@ -707,9 +712,12 @@ static int sw_load(u64 now) {
     sw_read_clock();
     sw_wall.count = 0U;
     sw_wall.deck = 0U;
-    sw_read_wall(person_path(SW_WALL_PATH));
-    char text[512];
-    sw_keep_wall(text, sw_write_down(text));
+    char was[512], text[512];
+    long count = sw_read_wall(person_path(SW_WALL_PATH), was);
+    u32 length = sw_write_down(text), same = 0U;
+    while (same < length && was[same] == text[same]) same++;
+    sw_wall.kept = kept_after(count, count == (long)length && same == length);
+    sw_keep_wall(text, length);
     return 1;
 }
 
@@ -1321,7 +1329,8 @@ static int look_frame(void) {
     if (!look_screen()) return 0;
     if (!sw_wall.tried_run) {
         sw_wall.tried_run = 1;
-        sw_read_wall(SW_WALL_RUN);
+        char text[512];
+        (void)sw_read_wall(SW_WALL_RUN, text);
     }
     (void)sw_load(boot_ms());
     place = sw_place();
@@ -1463,7 +1472,7 @@ static u64 look_poll_timeout(u64 timeout_ms) {
         wait = sw_wall.check_ms > now ? sw_wall.check_ms - now : 0U;
         if (wait < timeout_ms) timeout_ms = wait;
     }
-    if (!sw_anim.step) return timeout_ms;
+    if (!sw_anim.step || saver) return timeout_ms; /* a game's page waits for a press */
     wait = sw_anim.next_ms > now ? sw_anim.next_ms - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
 }

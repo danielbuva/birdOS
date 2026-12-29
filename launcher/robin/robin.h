@@ -14,6 +14,7 @@
 
 #include "../xmbird/assets.generated.h"
 #include "scene.h"
+#include "../kit/kept.h"
 
 #ifndef ROBIN_REST_MS
 #define ROBIN_REST_MS 60000U  /* after the last press. 0: nothing ever moves */
@@ -25,6 +26,7 @@
 #define RB_LEFT 30
 #define RB_END (RB_PANEL_X + RB_PANEL_W - 16)
 #define RB_STATE "/storage/bird-data/Bird/state/robin.txt"
+#define RB_STATE_TEMP "/storage/bird-data/Bird/state/robin.tmp"
 #define RB_CACHE "/run/bird/robin"
 
 #define RB_TEXT 0xf6f1eaU
@@ -43,6 +45,7 @@ static struct {
 static int rb_painted = -1;       /* season | lights << 2 in rb_bg */
 static int rb_season, rb_holiday;
 static int rb_known, rb_drawn, rb_shown; /* rb_shown: the screen holds our frame */
+static u8 rb_kept, rb_unsaved;    /* the card's file (kept.h); 1: it is to be written */
 static int rb_card_row;
 static u64 rb_input_ms, rb_next_ms;
 static u32 rb_tick;
@@ -76,19 +79,16 @@ static __attribute__((noinline, minsize)) void rb_date(void) {
     if (rb_season != season) rb_holiday = 0;
 }
 
-static void rb_parse(const char *path) {
+/* What it read is fine, damaged or could not be read (kept.h). */
+static u8 rb_parse(const char *path) {
     char text[8];
-    if (read_small_file(path, text, sizeof(text) - 1U) < 3) return;
+    long count = read_small_file(path, text, sizeof(text));
+    if (count < 3) return kept_after(count, 0);
     if (text[0] >= '0' && text[0] <= '4') rb_set.choice = (u8)(text[0] - '0');
     if (text[1] == '0' || text[1] == '1') rb_set.south = (u8)(text[1] - '0');
     if (text[2] >= '0' && text[2] <= '3') rb_set.last = (u8)(text[2] - '0');
-}
-
-static void rb_write(const char *path, const char *text) {
-    long fd = fixed_create(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (fd < 0) return;
-    (void)sys_write((int)fd, text, 3U);
-    sys_close((int)fd);
+    return kept_after(count, count == 3 && text[0] == '0' + rb_set.choice &&
+                             text[1] == '0' + rb_set.south && text[2] == '0' + rb_set.last);
 }
 
 /* card: also to the card. The copy in memory is what the menu after a game
@@ -96,18 +96,25 @@ static void rb_write(const char *path, const char *text) {
 static __attribute__((noinline, minsize)) void rb_store(int card) {
     char text[3] = {(char)('0' + rb_set.choice), (char)('0' + rb_set.south),
                     (char)('0' + rb_set.last)};
-    rb_write(RB_CACHE, text);
-    if (card) rb_write(RB_STATE, text);
+    long fd = fixed_create(RB_CACHE, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd >= 0) {
+        (void)sys_write((int)fd, text, sizeof(text));
+        sys_close((int)fd);
+    }
+    if (card && kept_store(RB_STATE_TEMP, RB_STATE, text, sizeof(text), &rb_kept))
+        log_text("robin_save result=failed\n");
 }
 
 /* Once, when the card is there. */
 static __attribute__((noinline, minsize)) void rb_read_card(void) {
     u8 last;
     rb_known = 1;
-    rb_parse(RB_STATE);
+    rb_kept = rb_parse(RB_STATE);
     last = rb_set.last;
     rb_date();
-    rb_store(rb_set.last != last);
+    rb_store(0);
+    /* Written once it has been drawn. A damaged file waits for a press. */
+    rb_unsaved = rb_set.last != last && rb_kept == KEPT_FINE;
 }
 
 /* ---- letters ---- */
@@ -714,7 +721,7 @@ static int look_frame(void) {
         rb_drawn = 1;
         rb_input_ms = boot_ms();
         rb_next_ms = rb_input_ms + RB_FRAME_MS;
-        if (!rb_known) rb_parse(RB_CACHE);
+        if (!rb_known) (void)rb_parse(RB_CACHE);
     }
     rb_show();
     pending_render_invalid = 0U;
@@ -728,7 +735,7 @@ static int look_frame(void) {
 static int look_startup(void) {
     if (!look_screen()) return 0;
     if (input_fd >= 0) return 1;
-    rb_parse(RB_CACHE);
+    (void)rb_parse(RB_CACHE);
     rb_date();
     rb_repaint();
     rb_copy(rb_bg, 0, 0, RW, RH);
@@ -741,7 +748,7 @@ static void rb_card_change(int by) {
     if (rb_card_row) rb_set.south ^= 1U;
     else rb_set.choice = (u8)((rb_set.choice + 5 + by) % 5);
     rb_date();
-    rb_store(1);
+    rb_unsaved = 1;
     chime(CHIME_VALUE);
 }
 
@@ -793,6 +800,10 @@ static u64 look_poll_timeout(u64 timeout_ms) {
 
 static void look_service(void) {
     u64 now = boot_ms();
+    if (rb_unsaved && storage_ready) { /* what was chosen is on the screen already */
+        rb_unsaved = 0;
+        rb_store(1);
+    }
     if (look_hold_over(now)) rb_input_ms = now;
     if (!rb_moving(now) || now < rb_next_ms) return;
     rb_next_ms = now + RB_FRAME_MS;

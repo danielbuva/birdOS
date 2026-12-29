@@ -6,6 +6,7 @@
  * No file: no display. */
 #ifndef BIRD_STATS_CHOICE_H
 #define BIRD_STATS_CHOICE_H
+#include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -92,30 +93,52 @@ static inline int bird_stats_level(const char *content)
 }
 
 /* For this game, or for every game (which also drops this game's own line).
- * The file is replaced whole. */
+ * The file is replaced whole, and a line that says nothing here stays in it as
+ * it is. One that is there but can't be read is left alone. */
 static inline bool bird_stats_set(const char *content, int level, bool this_game)
 {
    char title[600], line[640], copy[640];
    char temporary[640];
    const char *scope;
    FILE *from, *to;
-   bool ok;
+   bool ok, whole = true;
+   int c = 0;
    if (level < 0 || level >= BIRD_STATS_LEVELS || !bird_stats_title(content, title, sizeof(title)))
       return false;
    snprintf(temporary, sizeof(temporary), "%s.new", BIRD_STATS_CHOICES);
-   if (!(to = fopen(temporary, "we")))
+   if (!(from = fopen(BIRD_STATS_CHOICES, "re")) && errno != ENOENT)
       return false;
-   if ((from = fopen(BIRD_STATS_CHOICES, "re")))
+   if (!(to = fopen(temporary, "we")))
    {
-      while (fgets(line, sizeof(line), from))
-      {
-         memcpy(copy, line, strlen(line) + 1);
-         if (bird_stats_line(copy, &scope) < 0 || !strcmp(scope, title) ||
-             (!this_game && !strcmp(scope, "*")))
-            continue;
-         fprintf(to, "%s\n", copy);
-      }
-      fclose(from);
+      if (from)
+         fclose(from);
+      return false;
+   }
+   while (from && c != EOF)
+   {
+      size_t n = 0;
+      bool starts = whole;
+      while (n < sizeof(line) - 1 && (c = getc(from)) != EOF)
+         if ((line[n++] = (char)c) == '\n')
+            break;
+      line[n] = 0;
+      whole = c == '\n';
+      memcpy(copy, line, n + 1);
+      if (starts && (whole || c == EOF) && strlen(line) == n && bird_stats_line(copy, &scope) >= 0 &&
+          (!strcmp(scope, title) || (!this_game && !strcmp(scope, "*"))))
+         continue;
+      fwrite(line, 1, n, to);
+      if (c == EOF && (n || !starts))
+         putc('\n', to);
+   }
+   ok = !from || !ferror(from);
+   if (from)
+      ok = !fclose(from) && ok;
+   if (!ok)
+   {
+      fclose(to);
+      unlink(temporary);
+      return false;
    }
    fprintf(to, "%s %s\n", bird_stats_names[level], this_game ? title : "*");
    ok = !fflush(to) && !fsync(fileno(to)) && !ferror(to);

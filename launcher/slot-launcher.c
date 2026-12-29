@@ -2492,11 +2492,15 @@ static void load_favorite_line(const char *line, u32 stored_length,
     if (!overflow && path_length && line[path_length - 1U] == '\r')
         path_length--;
 
+    /* What this menu can't show stays in the file (preserve_unresolved_favorites):
+     * the systems and apps that the other menu marks, and damaged lines. */
     if (overflow || path_bytes > CATALOG_PATH_MAX_BYTES) {
+        favorites_unresolved = 1;
         log_favorite_line_issue(line_number, "over-limit", path_bytes);
         return;
     }
     if (!favorite_line_well_formed(line, path_length)) {
+        if (path_length) favorites_unresolved = 1;
         log_favorite_line_issue(line_number,
                                 path_length ? "malformed" : "empty",
                                 path_bytes);
@@ -3183,11 +3187,11 @@ static void clear_frame_resume(void) {
     fixed_unlink(FRAME_RESUME_PATH);
 }
 
-/* The bitmap cannot represent a removed card or an unindexed title.
- * Only reread when a valid path was absent. Keep the original authoritative
+/* The bitmap cannot represent a removed card, an unindexed title or a line that
+ * is no game's path. Only reread when there was one. Keep the original authoritative
  * until all missing paths and current selections have reached the temp file. */
 static int preserve_unresolved_favorites(int target) {
-    char chunk[512], line[CATALOG_PATH_MAX_BYTES + 1U];
+    char chunk[512], line[CATALOG_PATH_MAX_BYTES + 2U];
     u32 length = 0;
     int overflow = 0;
     long source = fixed_open(person_path(FAVORITES_PATH), O_RDONLY);
@@ -3199,14 +3203,19 @@ static int preserve_unresolved_favorites(int target) {
         for (i = 0; i < (n ? n : 1); i++) {
             char c = n ? chunk[i] : '\n';
             if (c != '\n') {
-                if (length < sizeof(line)) line[length++] = c;
-                else overflow = 1;
+                /* Longer than any path: it passes through in pieces. */
+                if (length > CATALOG_PATH_MAX_BYTES) {
+                    if (write_exact(target, line, length) < 0) goto fail;
+                    length = 0;
+                    overflow = 1;
+                }
+                line[length++] = c;
                 continue;
             }
             if (length && line[length - 1U] == '\r') length--;
-            if (!overflow && length <= CATALOG_PATH_MAX_BYTES &&
-                favorite_line_well_formed(line, length) &&
-                catalog_find_entry_by_path(line, length) == catalog.entry_count) {
+            if (overflow || length > CATALOG_PATH_MAX_BYTES ||
+                (length && (!favorite_line_well_formed(line, length) ||
+                            catalog_find_entry_by_path(line, length) == catalog.entry_count))) {
                 line[length] = '\n';
                 if (write_exact(target, line, length + 1U) < 0) goto fail;
             }
@@ -4504,10 +4513,14 @@ static int cart_cell_valid(const struct cart_cell *c) {
         (u32)(c->x + c->w) > CART_SCREEN_W || (u32)(c->y + c->h) > CART_SCREEN_H)
         return 0;
     if (!cart_image_valid(c->pixels, (u32)c->w, (u32)c->h)) return 0;
+    /* What shows of the label is a part of the cart and of the label. */
     if (c->clip_w && c->clip_h &&
         (c->clip_x < c->x || c->clip_y < c->y ||
          c->clip_x + c->clip_w > c->x + c->w ||
-         c->clip_y + c->clip_h > c->y + c->h))
+         c->clip_y + c->clip_h > c->y + c->h ||
+         c->clip_x < c->full_x || c->clip_y < c->full_y ||
+         c->clip_x + c->clip_w > c->full_x + c->full_w ||
+         c->clip_y + c->clip_h > c->full_y + c->full_h))
         return 0;
     return c->full_w > 0 && c->full_h > 0;
 }

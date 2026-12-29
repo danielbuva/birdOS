@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -164,6 +165,67 @@ class Page(unittest.TestCase):
         self.assertEqual(said["near"], ["two", ""])
         self.assertEqual(said["field"].split("\n"), ["go", "40", "Search games", "old"])
         self.assertEqual(said["again"], ["y", ""])
+
+
+class Settings(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not shutil.which("cc") or not shutil.which("pkg-config"):
+            raise unittest.SkipTest("needs cc and pkg-config")
+        flags = subprocess.run(["pkg-config", "--cflags", "--libs", "glib-2.0 >= 2.68"],
+                               text=True, capture_output=True)
+        if flags.returncode:
+            raise unittest.SkipTest("needs GLib headers")
+        program = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(program.cleanup)
+        cls.app = Path(program.name) / "settings-check"
+        subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", HERE,
+                        Path(__file__).with_name("check-browser-settings.c"), "-o", cls.app,
+                        *shlex.split(flags.stdout)], check=True)
+
+    def test_only_a_clear_choice_can_remove_kept_data(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            for line, choice in ((b"keep 0\n", b"off"), (b"keep 1\n", b"on"),
+                                 (b"keep 0", b""), (b"keep 0\0", b""), (b"keep 0x\n", b""),
+                                 (b"keep\x20\n0\n", b""), (b"keep 2\n", b""), (b"keep -0\n", b""),
+                                 (b"keep 1\nkeep 0\n", b""), (b"keep 0\nkeep 1\n", b""),
+                                 (b"otherkeep 0\n", b""), (b"", b"")):
+                with self.subTest(line=line):
+                    note = home / "settings"
+                    note.write_bytes(b"size 125\nblock 1\n" + line + b"scripts 1\n")
+                    result = subprocess.check_output([self.app, home])
+                    self.assertEqual(result.strip(), choice)
+                    saved = note.read_bytes()
+                    self.assertTrue(saved.startswith(b"size 150\n"))
+                    self.assertEqual([row for row in saved.splitlines() if row.startswith(b"keep ")],
+                                     line.splitlines() if choice else [])
+
+    def test_keep_damaged_bookmarks_before_replacing_them(self):
+        old = b"https://one.example/\tOne\ncut\0off\nhttps://two.example/\tTwo\n"
+        for kind in ("folder", "link", "empty", "missing", "previous"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as folder:
+                pages = Path(folder) / "pages"
+                copy = Path(folder) / "pages.damaged"
+                pages.write_bytes(old)
+                if kind == "folder":
+                    copy.mkdir()
+                if kind == "link":
+                    copy.symlink_to("missing")
+                if kind == "empty":
+                    copy.touch()
+                if kind == "previous":
+                    copy.write_bytes(b"first")
+                subprocess.check_output([self.app, folder])
+                if kind in ("folder", "link", "empty"):
+                    self.assertEqual(pages.read_bytes(), old)
+                    if kind == "empty":
+                        self.assertEqual(copy.read_bytes(), b"")
+                    else:
+                        self.assertTrue(copy.is_dir() if kind == "folder" else copy.is_symlink())
+                else:
+                    self.assertEqual(copy.read_bytes(), b"first" if kind == "previous" else old)
+                    self.assertEqual(pages.read_bytes(), old.replace(b"cut\0off\n", b""))
 
 
 class NetworkWords(unittest.TestCase):

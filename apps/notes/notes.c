@@ -113,6 +113,8 @@ static bool read_notes(int fd)
             block[0] = '\n';    /* a last line with no newline */
         for (ssize_t i = 0; i < (n ? n : 1); i++) {
             unsigned char c = (unsigned char)block[i];
+            if (!c)
+                continue;       /* a block that never reached the card: the text goes on after it */
             if (c == '\n') {
                 if (kept) {
                     line[kept] = 0;
@@ -130,7 +132,7 @@ static bool read_notes(int fd)
                 if (notes.count == NOTES)
                     return true;
             }
-            if (kept < ROOM && (kept || !c || c > ' '))
+            if (kept < ROOM && (kept || c > ' '))
                 line[kept++] = (char)c;
         }
         if (!n)
@@ -293,7 +295,7 @@ static int from_phone(bool *game)
             size = 0;
             if (answers && !strncmp(line, "note\t", 5)) {
                 answers = false;
-                if (notes.count < NOTES) {
+                if (notes.count < NOTES && notes.whole) {   /* not after a card that refused both */
                     int made = add(line + 5);       /* kept at once: more may follow */
                     if (made >= 0) {
                         row = made;
@@ -436,7 +438,7 @@ int notes_open(const char *game)
         kit_message("NOTES", "Notes aren't available for this game.");
         return NOTES_TO_MENU;
     }
-    notes.locked = !access(setting("BIRD_LOCK", "/storage/bird-data/Bird/state/lock"), F_OK);
+    notes.locked = !access(setting("BIRD_LOCK", "/storage/bird-data/Bird/state/lock"), F_OK) || errno != ENOENT;
     list_page(&list);
     for (;;) {
         struct kit_event e = kit_wait(-1);

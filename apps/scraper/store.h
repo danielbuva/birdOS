@@ -40,17 +40,20 @@ static int store_picture_order(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
+/* NULL with errno when the file can't be read, NULL and 0 when nothing of use is in it. */
 static void *store_read(const char *name, size_t *size)
 {
     struct stat s;
     void *data = NULL;
-    int fd = open(name, O_RDONLY | O_CLOEXEC);
+    int fd = open(name, O_RDONLY | O_CLOEXEC), error = 0;
     *size = 0;
     if (fd < 0)
         return NULL;
     if (!fstat(fd, &s) && s.st_size > 0 && s.st_size < 64 << 20 && (data = malloc((size_t)s.st_size + 1))) {
         while (*size < (size_t)s.st_size) {
             ssize_t n = read(fd, (char *)data + *size, (size_t)s.st_size - *size);
+            if (n < 0)
+                error = errno;
             if (n <= 0)
                 break;
             *size += (size_t)n;
@@ -58,6 +61,11 @@ static void *store_read(const char *name, size_t *size)
         ((char *)data)[*size] = 0;
     }
     close(fd);
+    if (error) {
+        free(data);
+        data = NULL;
+    }
+    errno = error;
     return data;
 }
 
@@ -113,6 +121,12 @@ static bool store_open(struct store *s, const char *folder, const char *system)
         size_t size;
         snprintf(name, sizeof(name), "%s/%s.%c", folder, system, 'a' + i);
         void *table = store_read(name, &size);
+        /* It may be the newest one: the next table must not go over it, nor
+         * the next picture over what it names. */
+        if (!table && errno && errno != ENOENT) {
+            free(best);
+            return false;
+        }
         art_u64 serial = table ? art_check(table, size) : 0;
         if (serial && store_named_end(table) > named)
             named = store_named_end(table);

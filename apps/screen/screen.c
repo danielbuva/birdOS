@@ -6,7 +6,7 @@
 static struct screen screen;
 static struct kit_list list;
 static volatile uint32_t *regs;
-static bool refused;
+static bool refused, unread;
 
 static const char *label(void *data, int row)
 {
@@ -37,6 +37,8 @@ static void show(void)
 static bool save(void)
 {
     char path[512], temp[520];
+    if (unread)
+        return false;
     screen_path(path, sizeof(path), "screen");
     snprintf(temp, sizeof(temp), "%s.new", path);
     FILE *f = fopen(temp, "w");
@@ -71,7 +73,7 @@ int main(void)
 {
     if (!kit_open(0))
         return 1;
-    screen_load(&screen);
+    unread = !screen_load(&screen);
     regs = screen_open();
     show();
     list = (struct kit_list){.count = SETTINGS, .label = label, .value = value};

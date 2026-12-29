@@ -73,6 +73,8 @@ static int collection_write(int fd, const char *bytes, long length) {
     return 1;
 }
 
+#define COLLECTION_MOST (8U << 20) /* as LIST_MOST in bird-launcher.c */
+
 /* Puts the address in the collection of this name, making it if it is new.
  * The old lines are copied into a new file that replaces it. */
 static int collection_add(const char *name, const char *address) {
@@ -83,6 +85,7 @@ static int collection_add(const char *name, const char *address) {
     long out;
     int held = 0;
     int at = 0;      /* how much of the address the line matches, or -1 */
+    u32 all = 0U;
     char last = '\n';
     int failed = 0;
     int length = string_length(address);
@@ -98,6 +101,10 @@ static int collection_add(const char *name, const char *address) {
         if (n == -EINTR) continue;
         if (n <= 0) {
             failed = n < 0;
+            break;
+        }
+        if ((all += (u32)n) > COLLECTION_MOST) {
+            failed = 1;
             break;
         }
         for (long i = 0; i < n; i++) {
@@ -146,17 +153,31 @@ static int collection_rename(const char *old, const char *name) {
     char temp[COLLECTION_PATH_MAX];
     collection_file_path(old, ".txt", from);
     collection_file_path(name, ".txt", to);
-    collection_file_path(name, ".tmp", temp);
     if (!collection_same_name(old, name)) {
         int taken = collection_take_name(from, to);
         if (taken != 1) return taken;
-    } else if (!collection_rename_file(from, temp)) {
+    } else {
         /* The card takes "rpg" and "RPG" for one file, so a change of capitals
-         * goes by way of a third name. */
-        return 0;
-    } else if (!collection_rename_file(temp, to)) {
-        (void)collection_rename_file(temp, from);
-        return 0;
+         * goes by way of a third name. Keep it short enough to show in the
+         * menu if the power goes between the moves. */
+        char held[COLLECTION_NAME_LIMIT + 1];
+        int i = 0;
+        while (name[i] && i < COLLECTION_NAME_LIMIT - 1) {
+            held[i] = name[i];
+            i++;
+        }
+        while (i && (name[i] & 0xc0) == 0x80) i--;
+        held[i] = name[i] == '~' ? '_' : '~';
+        held[i + 1] = 0;
+        collection_file_path(held, ".txt", temp);
+        if (collection_take_name(from, temp) != 1) return 0;
+        int taken = collection_take_name(temp, to);
+        if (taken != 1) {
+            /* Someone may have used either name in the meantime. */
+            (void)collection_take_name(temp, from);
+            collection_sync_directory();
+            return taken;
+        }
     }
     collection_sync_directory();
     return 1;

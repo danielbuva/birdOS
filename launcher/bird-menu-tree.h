@@ -62,6 +62,7 @@ static u32 home_count = MENU_TILES;
  * read, and bit 0 for having said so. Home is drawn from it until all is read
  * again, so that no tile moves meanwhile. */
 static u32 home_quiet;
+static u8 home_unread; /* there is a file of tiles, but the card failed: what shows is not it */
 
 static __attribute__((noinline, minsize)) int line_starts(const char *line, u32 length, const char *prefix) {
     while (*prefix) {
@@ -292,13 +293,67 @@ static void remember_home_tiles(void);
 /* Fills a buffer of HOME_TEXT_MAX with a Home made from the card, or 0. */
 static long menu_home_style(char *text);
 #endif
+/* The tiles this text says, or 0 if anything is wrong in it. Only with take do
+ * they become Home's: their names and addresses point into the text then. */
+static __attribute__((noinline, minsize)) u32 read_home_text(char *at, u8 *tile, int take) {
+    static char name[HOME_MAX][MENU_TEXT_MAX + 1U];
+    const char *address[HOME_MAX];
+    u32 count = 0U;
+    while (*at) {
+        char *end = at, *tab = 0;
+        while (*end && *end != '\n') {
+            if (*end == '\t' && !tab) tab = end;
+            end++;
+        }
+        char *next = *end ? end + 1 : end;
+        if (tab) {
+            u32 n = 0U, node = HOME_TILE_FIRST + count;
+            if (count == HOME_MAX || tab == at) return 0U;
+            *tab = 0;
+            *end = 0;
+            for (const char *from = tab + 1; *from && n < MENU_TEXT_MAX; from++, n++)
+                if (take)
+                    /* The font's small letters are the letters with marks. */
+                    name[count][n] = (u8)*from < ' ' ? ' '
+                        : *from >= 'a' && *from <= 'z' ? (char)(*from - 32) : *from;
+            if (!n) return 0U;
+            for (u32 i = 0U; i < count; i++)
+                if (tile[i] >= HOME_TILE_FIRST && line_is(at, (u32)(tab - at), address[i])) return 0U;
+            if (take) {
+                name[count][n] = 0;
+                menu_node[node].label = name[count];
+                menu_node[node].key = menu_node[node].app = at;
+                menu_node[node].kind = MENU_KIND_OPEN;
+                menu_node[node].recent = 0U;
+            }
+            address[count] = at;
+            tile[count++] = (u8)node;
+        } else {
+            while (at < end) {
+                u32 length = 0U, root = 1U;
+                while (at < end && *at == ' ') at++;
+                while (at + length < end && (u8)at[length] > ' ') length++;
+                if (!length) {
+                    if (!take && at < end && *at != '\r') return 0U; /* garbage, passed over */
+                    break;
+                }
+                while (root <= MENU_ROOTS && !line_is(at, length, menu_node[root].key + 5)) root++;
+                if (root > MENU_ROOTS || count == HOME_MAX) return 0U;
+                tile[count++] = (u8)root;
+                at += length;
+            }
+        }
+        at = next;
+    }
+    return tiles_are_valid(tile, count) ? count : 0U;
+}
+
 static __attribute__((noinline, minsize)) void read_home_tiles(void) {
     static char text[HOME_TEXT_MAX];
-    static char name[HOME_MAX][MENU_TEXT_MAX + 1U];
     u8 tile[HOME_MAX];
-    u32 count = 0U, bad = 0U;
-    char *at = text;
+    u32 count;
     long size = read_small_file(HOME_TILES_PATH, text, sizeof(text));
+    home_unread = size < 0 && size != -ENOENT;
 #ifdef MENU_HOME_STYLE
     /* A made Home takes the tiles' place. Before the card, when their file
      * can't be there, it is what the start archive says. */
@@ -312,51 +367,9 @@ static __attribute__((noinline, minsize)) void read_home_tiles(void) {
 #endif
     /* A list that fills the buffer is cut off: not used. */
     if (size <= 0 || size >= (long)sizeof(text) - 1) text[0] = 0;
-    while (*at && !bad) {
-        char *end = at, *tab = 0;
-        while (*end && *end != '\n') {
-            if (*end == '\t' && !tab) tab = end;
-            end++;
-        }
-        char *next = *end ? end + 1 : end;
-        if (tab) {
-            u32 n = 0U, node = HOME_TILE_FIRST + count;
-            if (count == HOME_MAX) {
-                bad = 1U;
-                break;
-            }
-            *tab = 0;
-            *end = 0;
-            for (const char *from = tab + 1; *from && n < MENU_TEXT_MAX; from++)
-                /* The font's small letters are the letters with marks. */
-                name[count][n++] = (u8)*from < ' ' ? ' '
-                    : *from >= 'a' && *from <= 'z' ? (char)(*from - 32) : *from;
-            name[count][n] = 0;
-            if (!n || tab == at) bad = 1U;
-            for (u32 i = 0U; i < count; i++)
-                if (tile[i] >= HOME_TILE_FIRST &&
-                    line_is(at, (u32)(tab - at), menu_node[tile[i]].app)) bad = 1U;
-            menu_node[node].label = name[count];
-            menu_node[node].key = menu_node[node].app = at;
-            menu_node[node].kind = MENU_KIND_OPEN;
-            menu_node[node].recent = 0U;
-            tile[count++] = (u8)node;
-        } else {
-            while (at < end && !bad) {
-                u32 length = 0U, root = 1U;
-                while (at < end && *at == ' ') at++;
-                while (at + length < end && (u8)at[length] > ' ') length++;
-                if (!length) break;
-                while (root <= MENU_ROOTS && !line_is(at, length, menu_node[root].key + 5)) root++;
-                if (root > MENU_ROOTS || count == HOME_MAX) bad = 1U;
-                else tile[count++] = (u8)root;
-                at += length;
-            }
-        }
-        at = next;
-    }
-    if (bad || !tiles_are_valid(tile, count))
-        for (count = 0U; count < MENU_TILES; count++) tile[count] = (u8)(count + 1U);
+    count = read_home_text(text, tile, 1);
+    if (!count)
+        for (; count < MENU_TILES; count++) tile[count] = (u8)(count + 1U);
     for (u32 i = 0U; i < count; i++) home_tile[i] = tile[i];
     home_count = count;
 #ifdef BIRD_TILE_WORD
@@ -508,15 +521,26 @@ static __attribute__((noinline, minsize)) void menu_text_slots(const char ***slo
     for (u32 i = 0U; i < WORD_COUNT; i++) slot[n++] = &menu_word[i];
 }
 
+/* The most letters that menu.tsv and the languages allow a text of this number
+ * (generate-launcher-menu.py): the screens have room for no more. */
+static __attribute__((noinline, minsize)) u32 menu_text_room(u32 number, const char *english) {
+    if (number < MENU_NODE_COUNT) return MENU_TEXT_MAX;
+    if (number < MENU_TEXT_COUNT - WORD_COUNT)
+        return (number - MENU_NODE_COUNT) & 1U ? MENU_NOTE_MAX : MENU_TEXT_MAX;
+    while (*english && *english != ' ') english++;
+    return *english ? MENU_NOTE_MAX : MENU_WORD_MAX;
+}
+
 /* Puts every text of the menu in one language (docs/LANGUAGES.md), or back in
- * English for path 0. A text the file doesn't have stays English, and a file
- * that is missing or damaged leaves all as it was. The texts in use stay whole
+ * English for path 0. A text the file doesn't have, or has too long for its
+ * place, stays English, and a file that is missing or damaged leaves all as it
+ * was. The texts in use stay whole
  * while the next ones are read. Rows of installed apps keep the name they
  * brought. */
 static __attribute__((noinline, minsize, unused)) int read_menu_language(const char *path) {
     static char texts[2][MENU_TEXT_BYTES + 1U];
     static const char *english[MENU_TEXT_COUNT];
-    static const char *found[2U * MENU_TEXT_COUNT];
+    static const char *found[2U * MENU_TEXT_COUNT + 1U]; /* and where the last one ends */
     static const char **slot[MENU_TEXT_COUNT];
     static u32 side, ready;
     char *file = texts[side];
@@ -537,6 +561,7 @@ static __attribute__((noinline, minsize, unused)) int read_menu_language(const c
             while (at < end && *at) at++;
             if (at++ == end) return 0;
         }
+        found[count] = at;
         glyph_bytes = (u32)(end - at);
         narrow = glyph_bytes ? (u8)*at : 0U;
         if (narrow > 31U || (glyph_bytes && (glyph_bytes < 1U + narrow * 8U ||
@@ -554,7 +579,8 @@ static __attribute__((noinline, minsize, unused)) int read_menu_language(const c
         while (key && low < high) {
             u32 middle = (low + high) / 2U, other = menu_u32(keys + 4U * middle);
             if (other == key) {
-                text = found[middle];
+                if ((u32)(found[middle + 1U] - found[middle]) <= menu_text_room(i, text) + 1U)
+                    text = found[middle];
                 break;
             }
             if (other < key) low = middle + 1U;
@@ -574,7 +600,7 @@ static __attribute__((noinline, minsize, unused)) int read_menu_language(const c
 #define CARD_LOCK_TEMP CARD_LOCK_PATH ".new"
 static __attribute__((noinline, minsize)) u32 read_menu_lock(void) {
     char text[8];
-    if (read_small_file(CARD_LOCK_PATH, text, sizeof(text)) <= 0) return 0U;
+    if (read_small_file(CARD_LOCK_PATH, text, sizeof(text)) == -ENOENT) return 0U;
     return string_starts_with(text, "kids") ? MENU_LOCK_KIDS : MENU_LOCK_KIOSK;
 }
 
@@ -610,6 +636,8 @@ static __attribute__((noinline, minsize)) void read_menu_from_card(void) {
         if (read_small_file(path, text, sizeof(text)) == -ENOENT)
             menu_hidden |= HIDDEN_BIT(node);
     }
+    /* Ask again, here and in the menu after a game: the card may answer then. */
+    if (home_unread) menu_hidden &= ~(menu_mask)1U;
 }
 
 #endif

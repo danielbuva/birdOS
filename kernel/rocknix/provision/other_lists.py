@@ -5,8 +5,8 @@
 The library index calls this just before it publishes a list with the card's games. The
 card is only read. A game is added to a list once: taken out here, it stays out.
 """
+import fnmatch
 import hashlib
-import html
 import json
 import os
 from pathlib import Path
@@ -47,9 +47,26 @@ def files(top, name, pattern):
     folder = top/name
     if not folder.is_dir() or folder.is_symlink():
         return
-    for path in sorted(folder.rglob(pattern)):
+    # os.walk passes over a folder that can't be read, where rglob ends.
+    for path in sorted(Path(at, file) for at, _, names in os.walk(folder) for file in fnmatch.filter(names, pattern)):
         if path.is_file() and not path.is_symlink() and not any(p.startswith(".") for p in path.relative_to(folder).parts):
             yield path
+
+
+ROW = re.compile(r'\["[^"\\]*(?:\\.[^"\\]*)*", ?"[^"\\]*(?:\\.[^"\\]*)*"\]')
+TOLD = 100                                  # lines about one list
+
+
+def pairs(value):
+    return isinstance(value, list) and all(isinstance(pair, list) and len(pair) == 2
+                                           and all(isinstance(part, str) for part in pair) for pair in value)
+
+
+def whole(row):
+    try:
+        return [json.loads(row)]
+    except ValueError:
+        return []
 
 
 class Lists:
@@ -77,12 +94,12 @@ class Lists:
             if root == "ROMS" and only is None and path.is_file() and not path.is_symlink():
                 self.found.append(("es", path, Path(place)))
         self.sets = [entry for top in self.tops for entry in self.folders(top/CATALOGUE)]
-        try:
-            self.ledger = json.loads((data/LEDGER).read_text(encoding="utf-8"))
-            self.added = {(name, address) for name, address in self.ledger["added"]}
-            dict.items(self.ledger["cards"])
-        except (FileNotFoundError, ValueError, KeyError, TypeError):
-            self.ledger, self.added = {"cards": {}}, set()
+        self.ledger, damaged = index.read_record(data/LEDGER, lambda note: isinstance(note, dict)
+                                                 and isinstance(note.get("cards"), dict) and pairs(note.get("added")))
+        self.ledger = self.ledger or {"cards": {}, "added": []}
+        if damaged:                         # what is whole of it: a game taken out here must not come back
+            self.ledger["added"] = [pair for row in ROW.findall(damaged) for pair in whole(row)]
+        self.added = {(name, address) for name, address in self.ledger["added"]}
         self.said, self.count, self.whole, self.doubt = [], 0, True, False
 
     @staticmethod
@@ -90,7 +107,10 @@ class Lists:
         """The box art muOS keeps apart, a folder for each system by a name of its own."""
         if not top.is_dir() or top.is_symlink():
             return []
-        return [path/"box" for path in sorted(top.iterdir()) if (path/"box").is_dir() and not (path/"box").is_symlink()]
+        try:
+            return [path/"box" for path in sorted(top.iterdir()) if (path/"box").is_dir() and not (path/"box").is_symlink()]
+        except OSError:                     # the lists don't need the art
+            return []
 
     def look(self, names):
         """Is there anything new since this card was last seen? names: its games' folders."""
@@ -134,8 +154,10 @@ class Lists:
             if isinstance(place, Path):
                 return self.games.get(place/name) or self.games.get(self.key(self.on_card(place/name)))
             return self.games.get(fold(f"{place}/{name}"))
-        cut = re.search(r".*/roms2?/", name, re.I)
-        return self.games.get(fold(name[cut.end():])) if cut else None
+        cut = None
+        for cut in re.finditer(r"/roms2?(?=/)", name, re.I):
+            pass                            # the last one
+        return self.games.get(fold(name[cut.end() + 1:])) if cut else None
 
     def on_card(self, path):
         return next((path.relative_to(t).as_posix() for t in self.tops if path.is_relative_to(t)), str(path))
@@ -155,23 +177,26 @@ class Lists:
                 self.doubt = True
                 self.said.append(f"left      {shown}  (can't be read)")
                 continue
-            lines = [line.strip() for line in text.split("\n") if line.strip()]
+            lines = dict.fromkeys(line.strip() for line in text.split("\n") if line.strip())
             place, name = None, where
             if what == "es":
                 place, name = where, ""
-                lines = [html.unescape(at[1]) for block in self.index.ES_GAME.finditer(text)
-                         if self.index.ES_FAVORITE.search(block[0]) and (at := self.index.ES_PATH.search(block[0]))]
+                lines = self.index.es_favorites(text)
             elif what == "minui":           # from the top of the card
                 lines = ["/roms/" + self.key(line.lstrip("/")) for line in lines]
             elif what == "one":             # a small file for one game, its path a line of its own
                 lines = [line for line in lines if re.search(r"/roms2?/", line, re.I)][:1]
-            name = "" if fold(name) in FAVORITES else collection_name(name)
+            name, left = "" if fold(name) in FAVORITES else collection_name(name), 0
             for line in lines:
                 address = self.game(line, place)
                 if address is None:
-                    self.said.append(f"left      {shown} > {line}  (no such game in the list)")
-                elif "\n" not in address and address not in lists.setdefault(name, []):
-                    lists[name].append(address)
+                    left += 1
+                    if left <= TOLD:
+                        self.said.append(f"left      {shown} > {line[:1000]}  (no such game in the list)")
+                elif "\n" not in address:
+                    lists.setdefault(name, {})[address] = None
+            if left > TOLD:
+                self.said.append(f"left      {shown} > {left - TOLD} more  (no such game in the list)")
         self.there()
         return lists
 
@@ -201,8 +226,13 @@ class Lists:
                     self.said.append(f"left      {name}  (there are {MOST} collections already)")
                     continue
                 there[key] = path
-            path.parent.mkdir(parents=True, exist_ok=True)
-            count = self.index.add_lines(path, new)
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                count = self.index.add_lines(path, new)
+            except OSError as error:        # only this list: the others go on, and the next look tries again
+                self.said.append(f"left      {name or 'Favorites'}  ({error.strerror})")
+                self.whole = False
+                continue
             if count is None:               # nothing is noted, so the next look tries again
                 self.said.append(f"left      {name or 'Favorites'}  (it was being changed)")
                 self.whole = False
@@ -218,7 +248,12 @@ class Lists:
             return
         rows = []
         for folder in self.sets:
-            pictures = {fold(e.name[:-4]) for e in os.scandir(folder) if e.name.lower().endswith(".png")}
+            try:
+                pictures = {fold(e.name[:-4]) for e in os.scandir(folder) if e.name.lower().endswith(".png")}
+            except OSError:
+                self.doubt = True
+                self.said.append(f"left      {self.on_card(folder)}  (can't be read)")
+                continue
             fits = sorted(((len(pictures & stems), directory) for directory, stems in self.stems.items()), reverse=True)
             if fits and fits[0][0] and (len(fits) == 1 or fits[1][0] < fits[0][0]):
                 rows.append(f"{fits[0][1]}\t{folder}\n")

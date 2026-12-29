@@ -39,16 +39,16 @@ class Shortcuts(unittest.TestCase):
         self.state = pathlib.Path(state.name)
         self.file = self.state / "shortcuts"
 
-    def use(self, *buttons, shot=None):
+    def use(self, *buttons, shot=None, damaged=False):
         app = App([str(self.app)], {"BIRD_STATE": str(self.state)})
-        time.sleep(0.3)
+        app.settle(0.3)
         for name in buttons:
             app.press(name)
         if shot and SHOTS:
             app.shot(f"{SHOTS}/{shot}.png")
         app.press("b")
         self.assertEqual(app.end(), 0)
-        self.assertEqual([p.name for p in self.state.iterdir() if p.name != "shortcuts"], [])
+        self.assertEqual([p.name for p in self.state.iterdir() if p.name != "shortcuts"], ["shortcuts.damaged"] * damaged)
         return self.file.read_text().split("\n")[:-1] if self.file.exists() else None
 
     def test_nothing_changed_writes_nothing(self):
@@ -66,7 +66,7 @@ class Shortcuts(unittest.TestCase):
         reader = os.open(self.state / "shortcuts.tmp", os.O_RDONLY | os.O_NONBLOCK)
         self.addCleanup(os.close, reader)
         app = App([str(self.app)], {"BIRD_STATE": str(self.state)})
-        time.sleep(0.3)
+        app.settle(0.3)
         app.press("down")
         before = app.pixels()
         app.press("a")
@@ -96,7 +96,7 @@ class Shortcuts(unittest.TestCase):
 
     def test_moving_clears_the_message_once(self):
         app = App([str(self.app)], {"BIRD_STATE": str(self.state)})
-        time.sleep(0.3)
+        app.settle(0.3)
         first = app.pixels()
         app.press("x")  # HOLD cannot be cleared
         self.assertNotEqual(app.pixels(), first)
@@ -125,14 +125,15 @@ class Shortcuts(unittest.TestCase):
     def test_a_damaged_file_counts_as_none(self):
         for text in ("save r1\n", "hold select\nsave r1\nload r1\n", "hold select\njump a\n", "\0\0"):
             self.file.write_text(text)
-            self.assertIn("rewind y", self.use(*["down"] * 7, "a", "y"))
+            self.assertIn("rewind y", self.use(*["down"] * 7, "a", "y", damaged=True))
             self.assertIn("load l1", self.file.read_text().split("\n"))
+        self.assertEqual((self.state / "shortcuts.damaged").read_text(), "save r1\n")      # the first one stays
 
     def test_a_full_card_keeps_the_old_choice(self):
         if os.geteuid() == 0:
             (self.state / "shortcuts.tmp").mkdir()
             app = App([str(self.app)], {"BIRD_STATE": str(self.state)})
-            time.sleep(0.3)
+            app.settle(0.3)
             for name in ("down", "a", "a", "b"):
                 app.press(name)
             self.assertEqual(app.end(), 0)

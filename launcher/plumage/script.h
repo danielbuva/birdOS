@@ -428,7 +428,7 @@ static void ms_total_line(const char *line) {
  * 0: not yet. */
 static int ms_fetch_played(void) {
     static char buffer[4096];
-    u32 have = 0U;
+    u32 have = 0U, passing = 0U; /* passing: over the rest of a line too long */
     long fd, got;
     if (ms_played_read) return 1;
     if (!storage_ready) return 0;
@@ -436,7 +436,7 @@ static int ms_fetch_played(void) {
     if (fd < 0) return 0;
     sys_close((int)fd);
     ms_played_read = 1;
-    fd = fixed_open(LIVE_STORAGE_ROOT "/.config/bird-apps/playtime/playtime-totals", O_RDONLY);
+    fd = fixed_open(LIVE_STORAGE_ROOT "/.config/bird-apps/playtime/playtime-totals", O_RDONLY | O_NONBLOCK);
     if (fd < 0) return 1;
     for (u32 reads = 0U; reads < 256U && (got = sys_read((int)fd, buffer + have, sizeof(buffer) - 1U - have)) > 0; reads++) {
         u32 start = 0U;
@@ -444,10 +444,11 @@ static int ms_fetch_played(void) {
         for (u32 i = 0U; i < have; i++) {
             if (buffer[i] != '\n') continue;
             buffer[i] = 0;
-            ms_total_line(buffer + start);
+            if (!passing) ms_total_line(buffer + start);
+            passing = 0U;
             start = i + 1U;
         }
-        if (!start && have >= sizeof(buffer) - 1U) start = have; /* a line too long */
+        if (!start && have >= sizeof(buffer) - 1U) start = have, passing = 1U; /* a line too long */
         for (u32 i = start; i < have; i++) buffer[i - start] = buffer[i];
         have -= start;
     }

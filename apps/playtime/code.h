@@ -25,10 +25,19 @@ static bool read_code(const char *title, char *code)
     }
 }
 
+/* One that four buttons make. A damaged one would keep everybody out. */
+static bool is_code(const char *code)
+{
+    int n = 0;
+    while (code[n] >= 'A' + KIT_UP && code[n] <= 'A' + KIT_R1)
+        n++;
+    return n == CODE_LENGTH && !code[n];
+}
+
 static bool right_code(const char *title, const char *code)
 {
     char typed[CODE_LENGTH + 1];
-    if (!*code)
+    if (!is_code(code))
         return true;
     if (!read_code(title, typed))
         return false;
