@@ -74,8 +74,8 @@ cffcff060efac9a9  tools/apps/sync/sync_engine.py:earlier
 18402eb8c143f3d5  tools/apps/sync/sync_engine.py:settle
 a26a0c8d729af324  tools/apps/sync/sync_engine.py:finish
 cbd3ca88dd032295  tools/apps/sync/sync_engine.py:unfinished
-d2ebc58d9cb28232  tools/apps/sync/sync_engine.py:begun
-d2b6335a2dee154f  tools/apps/sync/sync_engine.py:set_aside
+d035b95f9da9ea5e  tools/apps/sync/sync_engine.py:begun
+81cc7b9ea684fc5c  tools/apps/sync/sync_engine.py:set_aside
 cc3e3a5df56cbf88  tools/apps/sync/sync_engine.py:alike
 ea094c96e836c500  tools/apps/sync/sync_engine.py:note_newer
 be34fdbff613ab75  tools/apps/sync/sync_engine.py:cd_memory

@@ -5,17 +5,37 @@
 #include "host.inc"
 
 enum { CARD_READ = 61, CARD_WRITE = 62, STYLE_READ = 63, ASIDE_READ = 64 };
-static char card[HOME_TEXT_MAX], half[HOME_TEXT_MAX], aside[HOME_TEXT_MAX];
-static u32 card_size, half_size, aside_size, card_at;
+static char card[HOME_TEXT_MAX], half[HOME_TEXT_MAX];
+static char aside[HOME_TEXT_MAX]; /* home-tiles.damaged */
+static u32 card_size, half_size, card_at, aside_size;
 static int refuses;
+static int refuses_move;  /* a damaged file can't go aside: nothing may be written over it */
 static const char *style; /* a Home made from the card's games or systems, or none */
 
 /* The tile file is a real one here: written beside, then renamed. */
 long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4, long a5) {
+    if (number == 56 && strstr((const char *)a1, "home-tiles.damaged")) {
+        card_at = 0U;
+        return aside_size ? ASIDE_READ : -ENOENT;
+    }
+    if (number == 63 && a0 == ASIDE_READ) {
+        u32 n = aside_size - card_at < (u32)a2 ? aside_size - card_at : (u32)a2;
+        memcpy((void *)a1, aside + card_at, n);
+        card_at += n;
+        return n;
+    }
+    if (number == 276 && strstr((const char *)a3, "home-tiles")) { /* one of the two names is free, or it is refused */
+        int away = strstr((const char *)a3, ".damaged") != 0;
+        if (refuses_move) return -EIO_LINUX;
+        if (away ? aside_size : card_size) return -17;
+        memcpy(away ? aside : card, away ? card : aside, HOME_TEXT_MAX);
+        *(away ? &aside_size : &card_size) = away ? card_size : aside_size;
+        *(away ? &card_size : &aside_size) = 0U;
+        return 0;
+    }
     if (number == 56 && strstr((const char *)a1, "home-tiles")) {
         if ((int)a2 & O_CREAT) { half_size = 0U; return CARD_WRITE; }
         card_at = 0U;
-        if (strstr((const char *)a1, "home-tiles.damaged")) return aside_size ? ASIDE_READ : -ENOENT;
         return card_size ? CARD_READ : -ENOENT;
     }
     if (number == 56 && strstr((const char *)a1, "home-style")) {
@@ -32,23 +52,11 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
         style = 0;
         return 0;
     }
-    if (number == 63 && (a0 == CARD_READ || a0 == ASIDE_READ)) {
-        u32 left = (a0 == CARD_READ ? card_size : aside_size) - card_at;
-        u32 n = left < (u32)a2 ? left : (u32)a2;
-        memcpy((void *)a1, (a0 == CARD_READ ? card : aside) + card_at, n);
+    if (number == 63 && a0 == CARD_READ) {
+        u32 n = card_size - card_at < (u32)a2 ? card_size - card_at : (u32)a2;
+        memcpy((void *)a1, card + card_at, n);
         card_at += n;
         return n;
-    }
-    /* A broken file moves aside before publication and back on a refusal. */
-    if (number == 276 && strstr((const char *)a1, "home-tiles") && strstr((const char *)a3, "home-tiles")) {
-        int back = strstr((const char *)a1, "home-tiles.damaged") != NULL;
-        u32 *from = back ? &aside_size : &card_size, *to = back ? &card_size : &aside_size;
-        if (!*from) return -ENOENT;
-        if (*to) return -17; /* EEXIST */
-        memcpy(back ? card : aside, back ? aside : card, *from);
-        *to = *from;
-        *from = 0;
-        return 0;
     }
     if (number == 64 && a0 == CARD_WRITE) {
         memcpy(half + half_size, (const void *)a1, (size_t)a2);
@@ -144,7 +152,13 @@ static void one_step(void) {
     char act[80];
     int kind = one_of(8);
     if (kind == 7 && !move_mode && view != VIEW_ADD && node_is_hidden(MENU_NODE_MANAGE_APPEARANCE_TILES)) kind = 0;
+    static char before[HOME_TEXT_MAX];
+    u8 was[HOME_MAX];
+    memcpy(before, card, sizeof(before));
+    before[card_size] = 0;
+    int broken = card_size && !read_home_text(before, was, 0);
     refuses = !one_of(5);
+    refuses_move = !one_of(5);
     storage_ready = favorites_loaded = 1;
     if (view == VIEW_ADD) {
         if (kind < 4) { strcpy(act, ".ChooseHome"); (void)choose(HOME_ROW_ON); }
@@ -206,7 +220,7 @@ static void one_step(void) {
         }
     }
     printf("    s = step(State { can_save: %s, storage: %s, favorites_loaded: %s, locked: %s, ..s }, %s)\n",
-           refuses ? "false" : "true", storage_ready ? "true" : "false", favorites_loaded ? "true" : "false",
+           refuses || (refuses_move && broken) ? "false" : "true", storage_ready ? "true" : "false", favorites_loaded ? "true" : "false",
            menu_lock ? "true" : "false", act);
     menu_lock = 0U;
     if (move_mode) move_mark(0); /* only the held tile's name */
@@ -238,7 +252,7 @@ static void make_card(void) {
     char line[20][CATALOG_PATH_MAX_BYTES + 40U];
     u32 lines = 0U, chance = (u32)one_of(4) * 2U + 2U;
     int broken = !one_of(8);
-    card_size = aside_size = 0U;
+    card_size = 0U;
     if (!one_of(4)) return;
     for (u32 i = 0U; i < 11U; i++)
         if (i == 7U || i == 8U ? !(broken && !one_of(2)) : (u32)one_of(9) < chance) strcpy(line[lines++], ids[i]);
@@ -293,6 +307,14 @@ int main(int argc, char **argv) {
         menu_hidden = one_of(2) ? 0U : ~(menu_mask)0U;
         printf("test \"run %d\" {\n", run);
         make_card();
+        aside_size = one_of(3) ? 0U : (u32)strlen(strcpy(aside, "an older one\n"));
+        char first[HOME_TEXT_MAX], text[HOME_TEXT_MAX];
+        u8 was[HOME_MAX];
+        u32 first_size = card_size;
+        memcpy(first, card, sizeof(first));
+        memcpy(text, card, sizeof(text));
+        text[card_size] = 0;
+        int broken = card_size && !read_home_text(text, was, 0), older = aside_size != 0U;
         style = one_of(3) ? 0 : one_of(2) ? "games" : "systems";
         if (!style) say_card();
         move_mode = MOVE_NONE;
@@ -315,6 +337,10 @@ int main(int argc, char **argv) {
             fake_open_path_count = 0U;
             one_step();
         }
+        /* A damaged file is where it was or beside the new one, unless there is an older one. */
+        if (broken && !older && !(card_size == first_size && !memcmp(card, first, first_size)) &&
+            !(aside_size == first_size && !memcmp(aside, first, first_size))) return 4;
+        if (!broken && !older && aside_size) return 5;
         puts("}");
     }
     return 0;

@@ -23,6 +23,9 @@ now and then refuses a write, tiles whose game has gone, and a third of the time
 card's games or systems. After each press it
 asks the model for the same order, the same file, the same page and the same
 lit row. 900 of 900 runs of 14 presses agree. With the made Home left in place after a change, a fifth are refused.
+Since 2026-12-29 a tile file with something wrong in it has to go beside the
+new one before a change is saved. The replay's card can refuse that too, and
+no run lost such a file.
 
 It found one fault, now repaired: Y did nothing on a tile whose game or
 system had gone, so nobody could take it off. The page behind Y knew such a

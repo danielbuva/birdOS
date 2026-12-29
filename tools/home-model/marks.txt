@@ -2,7 +2,7 @@
 39d9471960e8d00e  launcher/bird-home.h:item_can_be_home
 3a55546277889c35  launcher/bird-home.h:write_home
 14092320750dd286  launcher/bird-home.h:add_rows
-d29155eb9fb6971d  launcher/bird-home.h:add_item_on_row
+8f711e997f26b12e  launcher/bird-home.h:add_item_on_row
 00a7d50920b1e92d  launcher/bird-home.h:add_row_is_member
 7b8ef08538262c79  launcher/bird-home.h:add_home_rows
 390cbccbc001fd83  launcher/bird-home.h:change_home

@@ -1621,6 +1621,19 @@ static void on_tiles_row(void) {
     draw_screen();
 }
 
+static void on_reset_row(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_APPEARANCE_RESET);
+    draw_screen();
+}
+static void reset_asks(void) {
+    expect(reset_armed && home_tile[0] == MENU_NODE_LISTEN, "Reset theme did not ask first");
+}
+static void reset_done(void) {
+    u32 row = 0U;
+    while (row < MENU_TILES && home_tile[row] == row + 1U) row++;
+    expect(!reset_armed && home_count == MENU_TILES && row == MENU_TILES, "Reset theme did nothing");
+}
+
 static void moving(void) {
     char text[1024];
     const char *a, *b;
@@ -1641,7 +1654,13 @@ static void moving(void) {
     RUN(0, {6000, on_tiles_row}, {6001, press_a}, {6002, arranging}, {6003, press_a}, {6004, press_down},
         {6005, holding_tile}, {6006, press_a}, {6007, tile_down}, {6008, press_b}, {6009, left_arranging},
         {6010, done});
-    printf("ok - moving: a tile and a row of a collection, put down and put back\n");
+
+    put("home-tiles", "listen play read watch create tools recent manage quit\n");
+    restart();
+    RUN(0, {6000, on_reset_row}, {6001, press_a}, {6002, reset_asks}, {6003, press_a}, {6004, reset_done},
+        {6005, done});
+    expect(!holds("home-tiles", "listen play read watch create tools recent manage quit\n"), "Reset theme left the old tiles on the card");
+    printf("ok - moving: a tile and a row of a collection, put down and put back; Reset theme\n");
 }
 
 /* The collection or Favorites stays open under the panel's Search.
