@@ -116,7 +116,10 @@ def specialize(source, scratch, release, boot, runtime, *, image=None, selection
     shutil.copytree(source / "overlay/build/early-initramfs/payload", overlay, symlinks=True)
     payload.change(overlay / "bird-release-loader.sh", "BIRD_LOADER_RELEASE=source-test\n",
                    f"BIRD_LOADER_RELEASE={release}\n")
-    payload.change(boot / offline.SELECTOR, "source-test", release, 4)
+    # Every start file names the release, also the one for the faster card.
+    for start in (offline.SELECTOR, *offline.FASTER.values()):
+        if start == offline.SELECTOR or (boot / start).exists():
+            payload.change(boot / start, "source-test", release, 4)
     payload.change(boot / "bird/supervisor.sh", "RELEASE_ID=source-test\n", f"RELEASE_ID={release}\n")
     rows = [s.split("\t") for s in (boot / "deploy-manifest.tsv").read_text().splitlines()]
     rows[1] = ["release", release]
