@@ -340,6 +340,40 @@ os.execvp(sys.argv[1], sys.argv[1:])' "$@"
         time.sleep(0.15)
         assert "reboot" not in log.read_text() and not (tmp / "run/bird-data/Bird/lab/trial-ended").exists()
         held.unlink()
+
+    # A stale boot or a timer that still reads nonzero must never reach
+    # reboot.target. Exercise the actual commands against files.
+    restart = TRIAL["restart"]
+    boot_id = tmp / "proc/sys/kernel/random/boot_id"
+    boot_id.parent.mkdir()
+    boot_id.write_text("here\n")
+    messages.write_text(clean)
+    for stop, previous, timer, ok in ((True, "other", "0xB1", False), (False, "here", "0xB0", False),
+                                      (False, "here", "0x00000000", True), (True, "here", "0xB1", True)):
+        sent = []
+        with patch.dict(restart.__globals__, ssh=lambda cmd, closing: sent.append(cmd), wait=lambda *_: None):
+            restart(previous, stop)
+        log.write_text("")
+        (tmp / "timer").write_text(timer + "\n")
+        result = on_host(tmp, sent[0])
+        assert (result.returncode == 0) == ok and ("reboot" in log.read_text()) == ok, result
+        held.unlink(missing_ok=True)
+
+    # A lost link cannot turn an unsuccessful disarm into permission to reboot.
+    program(tmp, "devmem", f'[ $# = 2 ] && {{ cat {tmp}/timer; exit; }}\n'
+            f'[ "$3" != 0 ] || echo 0x000000B0 >{tmp}/timer\n')
+    log.write_text("")
+    (tmp / "run/bird-trial-feeds").unlink()
+    (tmp / "timer").write_text("0xB1\n")
+    try:
+        assert feeder(tmp, 100).returncode == 0
+        time.sleep(0.15)
+        (tmp / "proc/uptime").write_text("146.00 0.00\n")
+        assert until(held.is_file)
+    finally:
+        (tmp / "timer").write_text("0x00000000\n")
+    time.sleep(0.15)
+    assert "reboot" not in log.read_text()
 print("ok - a lease that ends restarts in order, a hanging shutdown leaves the card read-only")
 print("ok - a card error blocks both the normal restart and the restart after a lost link")
 
@@ -404,7 +438,11 @@ with tempfile.TemporaryDirectory() as folder:
     for kind, took, good in ((None, "", True), ("fast", "fast", True), ("whole", "whole", True), ("whole", "fast", False)):
         unit.update(runs="own", took=took, said=[])
         assert run_trial(args, b"", b"", "v1", "v0", kind) == (not good), (kind, took)
-        assert unit["runs"] == "own" and "trial.img" in unit["said"][-1], "a trial that fails has to end in order too"
+        if good:
+            assert unit["runs"] == "own" and "trial.img" in unit["said"][-1]
+        else:
+            assert unit["runs"] == "trial" and "bird-trial-hold" in unit["said"][-1]
+            assert not any("reboot.target" in cmd or "rm -f" in cmd for cmd in unit["said"])
         assert (Path(folder) / "trial.txt").is_file()
     unit.update(runs="own", took="fast", said=[], fault=True)
     args.check = "exit 1"
@@ -416,4 +454,11 @@ with tempfile.TemporaryDirectory() as folder:
     else:
         raise AssertionError("a card error allowed a restart")
     assert unit["runs"] == "trial" and not any("rm -f" in c for c in unit["said"])
+    unit.update(runs="own", took="fast", said=[], fault=False)
+    assert run_trial(args, b"", b"", "v1", "v0", "fast") == 1
+    assert unit["runs"] == "trial" and "bird-trial-hold" in unit["said"][-1]
+    assert not any("rm -f" in c for c in unit["said"])
+for bad in ("boot-failed", "/run/bird/application-contract-ready\n71\nboot-failed", "other\n123",
+            "/run/bird/application-contract-ready\n71\n72"):
+    assert not TRIAL["healthy"](bad)
 print("ok - a trial of one kernel or of either of two ends in the card's own build")

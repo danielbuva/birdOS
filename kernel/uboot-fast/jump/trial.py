@@ -25,7 +25,7 @@
 and starts the build in BOOT, which the card must select, N times from memory. Linux
 takes the watchdog itself, so a hang after that needs R. Every start's sample stays in
 OUT. --way-back takes the lab form, says that the last start did not finish, and wants
-U-Boot to start the card's own build. Both end with an ordinary restart.
+U-Boot to start the card's own build. Both end with an ordinary restart on success.
 With --way-back and --start a bird-boot in two parts starts the card's own build, with that U-Boot
 behind it and the words of --append, and Linux takes the watchdog itself. --ends says who has
 to come up: START, U-Boot because START is bad, the START of --spare, or the card's own loader
@@ -49,8 +49,9 @@ the working build. Nobody has to press a button.
 The timer's restart is hard, so it is only for a system that no longer runs.
 When this program stops answering, or takes too long, the handheld first
 restarts itself the normal way, with everything unmounted. A reported card
-error stops both the normal restart and the restart at lease expiry. A kernel
-that hangs after the card is mounted still ends in a hard restart.
+error or a failed check stops both the normal restart and the restart at
+lease expiry. Read the failure record before any restart. A kernel that
+hangs after the card is mounted still ends in a hard restart.
 
 Set BIRDJUMP_KO to the built module, BIRD_USB_SLOT to the card's USB slot
 and CHIP_JSON to the intended unit's identity file (as for beside.py).
@@ -93,11 +94,11 @@ def for_unit(command):
     return [ROOT / "bird-usb.sh", "ssh", guard + command]
 
 
-def ssh(command, data=None, check=True, timeout=600):
+def ssh(command, data=None, check=True, timeout=600, closing=False):
     done = subprocess.run(for_unit(command), input=data, capture_output=True, timeout=timeout)
     if done.returncode == 78:
         raise SystemExit("wrong or unreadable chip")
-    if check and done.returncode:
+    if check and done.returncode and not (closing and done.returncode == 255):
         raise SystemExit(f"on the unit: {command[:60]}: {done.stderr.decode(errors='replace').strip()[-400:]}")
     return done.stdout.decode(errors="replace").strip()
 
@@ -363,19 +364,18 @@ while
     case $new in ''|*[!0-9]*) ;; *) lease=$new ;; esac
     [ ! -e /run/bird-trial-hold ] && { [ -z "$now" ] || [ "$now" -lt "$lease" ]; }
 do feed; done
-# Keep the evidence in memory. Stop our timer before leaving and keep
-# feeding it if we cannot confirm that it stopped. Nothing goes to the card.
-if ! card_ok; then
+# Stop the timer before leaving and keep feeding it if we cannot
+# confirm that it stopped. On a fault keep the evidence in memory.
+hold=0
+mode=$(devmem 0x030090b8 32) && [ -n "$mode" ] && card_ok || hold=1
+devmem 0x030090b8 32 0
+if [ "$hold" = 1 ] || [ "$(devmem 0x030090b8 32)" != 0x00000000 ]; then
     : >/run/bird-trial-hold
-    devmem 0x030090b8 32 0
     until [ "$(devmem 0x030090b8 32)" = 0x00000000 ]; do feed; done
     exit 1
 fi
-# Nobody renewed it. Restart in order; the shutdown ends this loop. The timer is stopped
-# for that, as main() does: with it running, C hung at the firmware's reset on 2026-12-26.
-echo "bird-trial: not renewed, uptime $now, lease $lease, restarting" | tee /dev/kmsg >>/run/bird-data/Bird/lab/trial-ended
-mode=$(devmem 0x030090b8 32)
-devmem 0x030090b8 32 0
+# Nobody renewed the lease. Restart in order, with the timer stopped.
+echo "bird-trial: not renewed, uptime $now, lease $lease, restarting" | tee /dev/kmsg >>/run/bird-data/Bird/lab/trial-ended || exit 1
 systemctl --no-block start reboot.target
 sleep 20
 # The shutdown hangs. Leave the card written and read-only before the timer ends it.
@@ -494,10 +494,43 @@ def jump(payload, module, before=""):
     return working, ran
 
 
+READY = """if [ -e /run/bird/boot-failed ]; then echo boot-failed
+else ls /run/bird/application-contract-ready && pgrep bird-launcher; fi"""
+
+
+def healthy(reply):
+    fields = reply.split()
+    return len(fields) == 2 and fields[0] == "/run/bird/application-contract-ready" and fields[1].isdigit()
+
+
+def hold():
+    # The feeder sees this in memory and stops its timer. Leave the trial
+    # image and the record of the failed start where they are.
+    ssh(": >/run/bird-trial-hold")
+    print("Trial failed. Leave the handheld running and read the failure record before restarting.", file=sys.stderr)
+    return 1
+
+
+def restart(previous, stop_timer):
+    # The firmware can hang if it resets with the watchdog running. The
+    # command may close its own link. Only a new boot proves it ran.
+    command = '[ "$(cat /proc/sys/kernel/random/boot_id)" = ' + shlex.quote(str(previous)) + ' ] || exit 1\n'
+    if stop_timer:
+        command += 'devmem 0x030090b8 32 0 || { : >/run/bird-trial-hold; exit 1; }\n'
+    command += """[ "$(devmem 0x030090b8 32)" = 0x00000000 ] || {
+    : >/run/bird-trial-hold
+    echo "Watchdog did not stop" >&2
+    exit 1
+}
+systemctl --no-block start reboot.target"""
+    ssh(command, closing=True)
+    wait(previous, 90)
+
+
 def own_build(args, payload, module, selected):
     """The card's own build, by an exact bird-boot, or by the U-Boot behind it."""
     back = args.way_back is not None and not args.start
-    rounds, good = 1 if back else args.times, True
+    rounds = 1 if back else args.times
     for number in range(1, rounds + 1):
         state = gate()
         # The count bird-boot finds after a start that never said it runs.
@@ -521,11 +554,11 @@ def own_build(args, payload, module, selected):
         if args.start and ("bird.spare=1" in words, "bird.trial=1" in words) != (args.ends == "spare", args.ends in ("start", "spare")):
             raise SystemExit(f"{name}: another selector was taken: {words}")
         for _ in range(60):
-            ready = ssh("ls /run/bird/application-contract-ready; pgrep bird-launcher; ! ls /run/bird/boot-failed", check=False)
+            ready = ssh(READY, check=False)
             if "application-contract-ready" in ready or "boot-failed" in ready:
                 break
             time.sleep(.5)
-        fine = "application-contract-ready" in ready and len(ready.split()) == 2
+        fine = healthy(ready)
         time.sleep(5)    # what comes after ready is part of the start
         if boot_id() != now:
             raise SystemExit(f"{name}: it restarted by itself")
@@ -535,16 +568,15 @@ def own_build(args, payload, module, selected):
         # A deliberate handoff to U-Boot does not ask the card for a faster clock.
         ssh(CARD_CHECK if how["loader"] else UBOOT_CHECK)
         print(f"{name}: {'ready' if fine else 'NOT READY'}, before it {state}", flush=True)
-        good = good and fine
-    last = boot_id()
-    ssh("systemctl --no-block start reboot.target", check=False)
-    wait(last, 90)
+        if not fine:
+            return hold()
+    restart(now, False)
     # The counter starts again with a real restart. The card's loader may be either.
     how = started()
     if how["entered"] > 5 or how["unfinished"]:
         raise SystemExit(f"the ordinary restart was not clean: {how}")
-    print("trial passed" if good else "trial FAILED", "and restarted as usual")
-    return 0 if good else 1
+    print("trial passed and restarted as usual")
+    return 0
 
 
 def run_trial(args, payload, module, release, selected, kind):
@@ -583,7 +615,7 @@ def run_trial(args, payload, module, release, selected, kind):
     else:
         feed = (lambda: None) if args.linux_dog else lambda: ssh(FEEDER)
         feed()
-        good, end = False, time.time() + args.minutes * 60
+        end = time.time() + args.minutes * 60
         while time.time() < end:
             if boot_id() != trial:
                 raise SystemExit("the trial restarted")
@@ -595,35 +627,27 @@ def run_trial(args, payload, module, release, selected, kind):
             if args.sample:
                 bench = runpy.run_path(str(ROOT / "bird-bench.py"), run_name="bench")
                 (args.out / "sample.json").write_text(json.dumps(bench["collect_sample"]("boot")) + "\n")
-            ready = ssh("ls /run/bird/application-contract-ready; pgrep bird-launcher; ! ls /run/bird/boot-failed", check=False)
-            good = "application-contract-ready" in ready and len(ready.split()) >= 2
-            good = good and took == kind
+            good = healthy(ssh(READY, check=False)) and took == kind
             if good and args.check:
                 good = subprocess.run(for_unit(args.check)).returncode == 0
                 # A check that ends in a restart: the working build is up, and must not be restarted once more.
                 if not good and wait("", 120) != trial:
                     raise SystemExit("the trial restarted")
-            # Even a failed --check normally restarts. Leave this boot and
-            # its trial file alone if the card was at fault.
             ssh(CARD_CHECK)
-        # The normal way out, so the data partition is unmounted.
-        # The link can close before ssh reports; wait() below proves the restart.
-        # The firmware's reset shortens the watchdog without reloading it, so with
-        # the timer still running it can miss and hang there: stop it first.
-        # Seen once on A, 2026-12-23. This order has not run on a unit.
-        # With --linux-dog too: a program that died while it held the watchdog leaves it running.
-        ssh("devmem 0x030090b8 32 0 && [ $(($(devmem 0x030090b8 32) & 1)) = 0 ] && systemctl --no-block start reboot.target", check=False)
-        wait(trial, 90)
+            if not good:
+                return hold()
+        # With --linux-dog too, a program that died while it held the watchdog leaves it running.
+        restart(trial, True)
         if trialled() or running() != selected:
             raise SystemExit("restarted into another build")
-        print("trial passed" if good else "trial FAILED", f"and back in {selected}")
+        print(f"trial passed and back in {selected}")
     ssh(CARD_CHECK)
     left = ssh(f"cat {os.path.dirname(IMAGE)}/trial-ended 2>/dev/null; rm -f {os.path.dirname(IMAGE)}/trial-ended", check=False)
     if left:
         print(left)
     if not args.keep:
         ssh(f"rm -f {IMAGE}; rmdir {os.path.dirname(IMAGE)} 2>/dev/null; sync", check=False)
-    return 0 if args.hang or good else 1
+    return 0
 
 
 def main():
@@ -654,6 +678,8 @@ def main():
     parser.add_argument("--times", type=int, default=1, help="how often, with --installed or --start and --way-back")
     parser.add_argument("--way-back", type=Path, metavar="UBOOT_BIN", help="bird-boot has to hand over to this U-Boot")
     args = parser.parse_args()
+    if args.times < 1:
+        parser.error("--times must be positive")
     module = Path(os.environ.get("BIRDJUMP_KO", HERE / "birdjump.ko")).read_bytes()
     payload = args.payload.read_bytes()
     if args.installed:
@@ -714,6 +740,8 @@ def main():
     if args.way_back:
         payload = payload.replace(UBOOT, b"bird_uboot_at=%08x" % (lba + uboot_at))
         status = own_build(args, payload, module, selected)
+        if status:
+            return status
         ssh(CARD_CHECK)
         ssh(f"rm -f {IMAGE}; rmdir {os.path.dirname(IMAGE)} 2>/dev/null; sync", check=False)
         return status
