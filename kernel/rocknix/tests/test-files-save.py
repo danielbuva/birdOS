@@ -76,6 +76,33 @@ class Files(unittest.TestCase):
         self.assertEqual((self.card/"ROMS/GBA/B.srm").read_bytes(), b"old")
         self.assertEqual((kept.exists(), list((self.card/"Bird/incoming").iterdir())), (False, []))
 
+    def test_an_unfinished_move_survives_running_out_of_memory(self):
+        first = self.put("Downloads/A.txt", b"one")
+        second = self.put("Downloads/B.txt", b"two")
+        self.act("batch", "memory")
+        note = self.card/"Bird/incoming/journal"
+        self.assertEqual(note.read_bytes(), b"Downloads/A.txt\tDownloads/A.txt.bird-1\n")
+        self.assertFalse(first.exists())
+        self.assertEqual(second.read_bytes(), b"two")
+        self.act("open")
+        self.assertEqual(first.read_bytes(), b"one")
+        self.assertFalse(note.exists())
+
+    def test_a_damaged_journal_with_an_unfinished_move_stays_live(self):
+        kept = self.put("ROMS/GBA/B.srm.bird-1", b"old")
+        text = b"cut\nROMS/GBA/B.srm\tROMS/GBA/B.srm.bird-1\n"
+        note = self.put("Bird/incoming/journal", text)
+        for fault in ("stream", "lookup"):
+            with self.subTest(fault=fault):
+                self.act("open", fault, 1)
+                self.assertEqual(note.read_bytes(), text)
+                self.assertEqual(kept.read_bytes(), b"old")
+                self.assertFalse(note.with_name("journal.damaged").exists())
+        self.act("open")
+        self.assertEqual((self.card/"ROMS/GBA/B.srm").read_bytes(), b"old")
+        self.assertEqual(note.with_name("journal.damaged").read_bytes(), text)
+        self.assertFalse(note.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

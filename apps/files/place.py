@@ -320,10 +320,15 @@ class Sorter:
     @staticmethod
     def parts(file):
         ext, words = suffix(file.path), file.source.first(65536).decode("utf-8", "replace")
+        # Line by line: a search over all of a damaged one, mostly empty lines, takes minutes.
+        lines = [line.split(None, 1) for line in words.split("\n")]
         if ext == ".cue":
-            return re.findall(r'^\s*FILE\s+"?(.+?)"?\s+\w+\s*$', words, re.M | re.I)
+            named = [line[1].rsplit(None, 1) for line in lines if len(line) == 2 and line[0].upper() == "FILE"]
+            return [at[0].removeprefix('"').removesuffix('"') for at in named if len(at) == 2 and re.fullmatch(r"\w+", at[1])]
         if ext == ".gdi":
-            return [a or b for a, b in re.findall(r'^\s*\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))', words, re.M)]
+            tracks = (re.match(r'\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))', line[1]) for line in lines
+                      if len(line) == 2 and line[0].isdecimal())
+            return [track[1] or track[2] for track in tracks if track]
         if ext == ".m3u":
             return [line.strip() for line in words.splitlines() if line.strip() and not line.strip().startswith("#")]
         return [stem(file.path) + e for e in (".img", ".sub")] if ext == ".ccd" else []
