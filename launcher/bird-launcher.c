@@ -430,8 +430,7 @@ static int frame_x = FRAME_HOME_X;
 #define MENU_FOOTER_X FRAME_HOME_X
 #define MENU_FOOTER_Y 404
 #define MENU_FOOTER_H 76
-/* The note under the list. A long one takes two lines, a short one stands on the
- * second, next to the help line. */
+/* The note under the list. Two lines fill the gap; one line is centred in it. */
 #define MENU_STATUS_Y 407
 #define MENU_NOTE2_Y 429
 #define MENU_STATUS_H (11 * MENU_LABEL_SCALE) /* spacing between the note lines */
@@ -441,10 +440,12 @@ static int frame_x = FRAME_HOME_X;
 #define BREADCRUMB_TEXT_LIMIT 23U
 #define MENU_HELP_Y 453
 #define MENU_HELP_TOP (MENU_HELP_Y - 1) /* wide letters start one pixel above the baseline */
+#define MENU_NOTE_CENTER_TOP ((MENU_CONTENT_Y + MENU_CONTENT_H + MENU_SHADOW_H + MENU_HELP_TOP - MENU_STATUS_INK_H + 1) / 2)
+#define MENU_NOTE_CENTER_Y (MENU_NOTE_CENTER_TOP + (MENU_STATUS_INK_H - 7 * MENU_LABEL_SCALE) / 2)
 /* The note's two bands, each redrawn like the help line. The first is touched
  * only while a long note stands there. */
 #define MENU_NOTE2_TOP (MENU_FOOTER_Y + MENU_STATUS_H)
-static unsigned char note_above;
+static unsigned char note_above; /* 1: two bands, 2: centred band */
 #define HELP_WIDTH_MAX (MENU_TOP_BAR_WIDTH - 2 * MENU_HELP_X_OFFSET)
 #define MENU_CONTROL_TEXT_GAP 6
 #define MENU_BATTERY_ICON_MIN_X (MENU_FRAME_X + 329)
@@ -4943,6 +4944,7 @@ static __attribute__((noinline, minsize, cold)) void draw_language_glyph(
         top = scale_y > 2 ? y + (7 * scale_y - 12 * dot) / 2 :
               look_drew ? y - 5 : /* a look places its own lines */
               y >= MENU_HELP_Y ? y - 1 :
+              (y == MENU_NOTE_CENTER_Y || y == MENU_NOTE_CENTER_Y + 2) ? MENU_NOTE_CENTER_TOP :
               y >= MENU_NOTE2_Y ? MENU_NOTE2_TOP :
               y >= MENU_FOOTER_Y ? MENU_FOOTER_Y : y - 5;
     }
@@ -5960,6 +5962,35 @@ static u32 button_layout; /* a row of bird_layouts (docs/BUTTONS.md) */
 
 static void key_dot(int x, int y, int w, int h, u32 tone) { rectangle(x, y, w, h, tone); }
 
+/* Original bold 8x10 letters, within the same 14-pixel face cap.
+ * Identical adjacent rows are one rectangle, not one draw per dot. */
+static void draw_cap_letter(int x, int y, char mark, u32 ink) {
+    static const u8 letter[][10] = {
+        {60,126,195,195,195,255,255,195,195,195}, /* A */
+        {252,254,195,195,254,254,195,195,254,252}, /* B */
+        {60,126,195,192,192,192,192,195,126,60}, /* C */
+        {252,254,195,195,195,195,195,195,254,252}, /* D */
+        {195,195,102,60,24,24,60,102,195,195}, /* X */
+        {195,195,102,60,24,24,24,24,24,24}, /* Y */
+    };
+    int at = mark >= 'A' && mark <= 'D' ? mark - 'A' : mark == 'X' ? 4 : mark == 'Y' ? 5 : -1;
+    if (at < 0) {
+        draw_character(x + 5, y + 3, mark, 1, ink);
+        return;
+    }
+    for (int row = 0; row < 10;) {
+        int end = row + 1;
+        while (end < 10 && letter[at][end] == letter[at][row]) end++;
+        u32 bits = (u32)letter[at][row] << 24;
+        while (bits) {
+            int column;
+            int length = take_glyph_run(&bits, &column);
+            rectangle(x + 3 + column, y + 2 + row, length, end - row, ink);
+        }
+        row = end;
+    }
+}
+
 /* The button that does the job of this letter, as the person's layout has it. */
 static void draw_face_button(int x, int y, char button,
                              const struct launcher_palette *palette) {
@@ -5976,7 +6007,7 @@ static void draw_face_button(int x, int y, char button,
     rectangle(x, y + 4, 14, 6, fill);
     rectangle(x + 2, y + 10, 10, 2, fill);
     rectangle(x + 4, y + 12, 6, 2, fill);
-    if (mark) draw_character(x + 5, y + 3, mark, 1, ink);
+    if (mark) draw_cap_letter(x, y, mark, ink);
     else bird_key_shape(name, x + 7, y + 7, 14, ink, key_dot);
 }
 
@@ -6219,8 +6250,11 @@ static __attribute__((noinline, minsize)) void draw_pending_status(const struct 
                                   MENU_LABEL_SCALE, palette->muted, cut);
                 note += cut + (note[cut] == ' ' ? 1U : 0U);
                 note_above = 1U;
+            } else {
+                note_above = 2U;
             }
-            draw_text(MENU_FOOTER_X + 20, MENU_NOTE2_Y + (low ? 2 : 0), note,
+            int y = note_above == 2U ? MENU_NOTE_CENTER_Y : MENU_NOTE2_Y;
+            draw_text(MENU_FOOTER_X + 20, y + (low ? 2 : 0), note,
                       MENU_LABEL_SCALE, palette->muted);
         }
         return;
@@ -6235,12 +6269,13 @@ static __attribute__((noinline, minsize)) void draw_pending_status(const struct 
     name = pending_launch_name(&pending_launch);
     x = MENU_FOOTER_X + 20;
     prefix_length = (u32)string_length(prefix) + 4U;
-    draw_text(x, MENU_NOTE2_Y, prefix, MENU_LABEL_SCALE, value);
+    note_above = 2U;
+    draw_text(x, MENU_NOTE_CENTER_Y, prefix, MENU_LABEL_SCALE, value);
     draw_text(x + (int)(prefix_length - 4U) * 6 * MENU_LABEL_SCALE,
-              MENU_NOTE2_Y, " // ", MENU_LABEL_SCALE, value);
+              MENU_NOTE_CENTER_Y, " // ", MENU_LABEL_SCALE, value);
     draw_text_limited(
         x + (int)prefix_length * 6 * MENU_LABEL_SCALE,
-        MENU_NOTE2_Y, name, MENU_LABEL_SCALE, value,
+        MENU_NOTE_CENTER_Y, name, MENU_LABEL_SCALE, value,
         MENU_STATUS_TEXT_LIMIT - prefix_length);
 }
 
@@ -6311,6 +6346,11 @@ static void draw_help(const struct launcher_palette *palette) {
 }
 
 static void clear_note(void) {
+    if (note_above == 2U) {
+        restore_footer_background(MENU_NOTE_CENTER_TOP, MENU_STATUS_INK_H);
+        note_above = 0U;
+        return;
+    }
     if (note_above) {
         restore_footer_background(MENU_FOOTER_Y, MENU_STATUS_H);
         note_above = 0U;
