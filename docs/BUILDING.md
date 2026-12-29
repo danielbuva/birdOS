@@ -4,6 +4,9 @@ How to build birdOS from this repository, sign it with your own key and install 
 RG34XX-SP. You don't need to touch the bootloader: a build does not contain one, and installing
 never writes one.
 
+**You can't make a complete card from this repository alone,** because the bootloader on our cards
+is not in it. Start with a card made with the configurator, then build here and install over USB.
+
 **State:** nobody has yet gone through this page from start to finish on another computer. The
 build itself is the one we run. [own-build.sh](../tools/system/own-build.sh) has been tried with
 stand-ins only, and installing a build signed with a second key has been tried on test folders,
