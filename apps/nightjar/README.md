@@ -1,92 +1,94 @@
-# nightjar
+# Nightjar
 
-A theme for the menu in the manner of the PS2's system menu and browser: lights circling each other in the dark, pages
-beside twelve rods of glass, a grid of small turning things for games, saves and music, and towers of light at the start.
-It is our own work and takes nothing from Sony: no icons, shapes, sounds, font, code, pictures or names of theirs. The
-name is a suggestion (the owner has not picked it); a nightjar is a bird of the dark.
+Nightjar is a menu theme inspired by the PS2 browser. On Home, a point of light follows the selected row.
+On the next page, one of twelve glass rods lights up. In the browser, the selected console or game turns
+toward you. The menu uses original artwork, sounds and code.
 
-State: in the source, **on no unit**. Host runs and the emulated handheld only.
+This version has run on a computer. It has not been installed or timed on a handheld.
 
-## Buttons
+## Buttons and pictures
 
-| Screen | |
+| Screen | Controls |
 | --- | --- |
-| Home and pages | Up and Down move, A opens, B goes back, Left and Right change a setting |
-| Grids (systems, games, media, Recent, Favorites, collections) | The D-pad moves in both directions, L1 and R1 nine at a time |
+| Home and pages | Up and Down move. A opens a row and B goes back. Left and Right change a setting. |
+| Grids | Left and Right move one place. Up and Down move five. L1 and R1 turn pages. |
+| Games | A plays the game. Y opens Add to, with a larger view of the game. |
 
-Everything else does what it does in the plain menu.
+The [menu](../../docs/MENU.md) supplies the rows, actions, favorites and collections.
+A small light marks a favorite. The top of each grid shows the name and position of the selection.
+Game details appear below the grid when available.
 
-## What it shows
+There are 33 machine models for 62 system folders. Arcade systems share a cabinet, and computers and
+game engines share two designs. Twelve more models represent games. The menu crops the small picture
+from the [scraper](../../docs/SCRAPER.md) to fit the label on a cartridge, case, disc, floppy or cabinet.
+With pictures off or a cover missing, the game gets a painted label based on its name. The theme includes
+no game covers.
 
-One light for each row of Home, the chosen one bright. Each system is a memory card and each game a cartridge in a
-color of its own; songs, books, films, folders and collections have their own shapes. A game's picture stands at the
-right of the grid. The hour and the battery, top right.
+## Drawing and loading
 
-**Not there yet:** towers that grow with what has been played (birdOS has
-a [play history](../../docs/PLAYTIME.md) that could drive them), game clips, the colors of the in-game menu, accented
-letters in Spanish and Portuguese (those words use the plain menu's letters).
+The [model generator](../../tools/nightjar/generate-models.py) builds the silhouettes and paints the
+controls, ports and screens on a 128 by 192 texture per model. The NJM3 file stores a complete first pose.
+For a moving part, it stores only the changing vertices in the other eleven poses. The software renderer
+interpolates between them. A disc lid opens, a controller swings or a handheld screen changes while the
+selected object turns. The light behind it leaves the printed face visible.
 
-## Moving, and when
+The early menu contains no model file. Once applications are ready, the theme reads the clock settings.
+The first grid then opens the model index. The menu reads models as their rows come into view and reuses
+one copy for folders with the same model. It draws the selected item first. A press can use the previous
+picture while the service loop reads a cover or draws one object. If the application marker is late, the
+animation hold can expire, but file reads still wait for the marker.
 
-Nothing moves before the card is open. After that the lights and shapes move for a minute after the last press, then the
-screen is still and nothing wakes up. The towers rise for 1.8 s once the card is open, on a start only, and any press
-ends them. Buttons work the whole time. Nothing is decided about holding any of it back; [`trial.py`](../../tools/look/trial.py)
-measures the variants on a handheld: as built, `-DLOOK_ANIMATE_AFTER_APPS`, no towers, and still
-([`trial-variants`](../../tools/nightjar/trial-variants)). `look_may_animate()` covers the towers too.
+The grid keeps a picture of the other rows. After the page settles, only the selection and its glow
+need a redraw. The opening towers last up to 1.8 seconds. Any press ends them. Motion stops after a
+minute without input and sets no further animation timer.
+
+## Build and check
+
+The build needs clang, lld, Python, Pillow and NumPy. The film and the host test use Linux and FFmpeg.
+
+```sh
+sh apps/nightjar/build.sh OUT
+python3 -B tools/apps/app.py check OUT
+sh kernel/rocknix/tests/test-nightjar.sh
+python3 -B tools/look/demo.py nightjar /tmp/nightjar-film
+```
+
+The package contains both menu programs, the [menu sounds](../../tools/look/sounds.py), licenses and
+`card/Bird/app-files/nightjar/models.nj`. For a cold start, copy the contents of `OUT/card/` over
+BIRD-DATA as well. The app installer does not copy this overlay. After a game or app, the regular menu
+looks in the mounted package at `/run/bird/apps/nightjar-<number>/card/` first. It can also use the
+card copy. Without either file, the menu draws simpler shapes. The film and showcase tools put the file
+on their own cards.
+
+The [test](../../kernel/rocknix/tests/test-nightjar.sh) checks both file locations, a short file,
+a late readiness marker and every model at several angles. It also runs a tour through the real menu
+on the host. See [Frontends](../../docs/FRONTENDS.md) for the menu contract.
 
 ## Cost
 
-Nothing here is measured on a handheld.
+These are host measurements and buffer sizes. They give no handheld times for the first picture,
+loading a model or drawing a frame.
 
-| | |
+| Item | Size or work |
 | --- | --- |
-| Early program, gzip -9 | 272 KB, 55 KB more than ours. A theme start leaves out our 388 KB wallpaper, so about 333 KB less to load: about 14 ms sooner (estimate) |
-| One whole frame | 6.3 million A64 instructions (grid), 8.0 (Home), 9.1 (page), counted with qemu on a computer. About 4 to 7 ms on an A53 at full clock, plus the copy (estimate) |
-| While moving | 30 frames a second, each a whole frame: about a fifth of one core (estimate). The towers ask for 60 a second at 14.8 million a frame: more than half a core for 1.8 s (estimate). **Battery cost not measured** |
-| Memory | About 1.5 MB more than the plain menu (one screen's buffer and the letters) |
+| Early menu, AArch64 build | About 400 KB, about 202 KB with gzip at level 9 |
+| Model file | 1.83 MB, about 548 KB with gzip at level 9 |
+| Models loaded for the 13 systems on the showcase card | 583 KB of a 2 MiB buffer |
+| Kept grid | 1.38 MB for 720 by 480 pixels |
+| Twenty cached objects | 2.10 MB for sprites and textures |
+| Color and depth buffers | 1.61 MB at the largest drawing size |
+| Settled grid with Dreamcast selected | About 3.02 million AArch64 instructions per frame |
 
-The wave-only redraw of [xmbird](../xmbird/README.md) has no like here: the whole ground moves. If the trial shows the
-cost matters, the first thing to try is redrawing only the lights and the chosen shape over a kept ground.
+The frame count comes from two runs of the AArch64 film program under QEMU on fresh copies of the
+same 13-system card. The second run drew 15 more frames of the same selection. The difference in
+instruction counts divided by 15 gives the average above.
 
-### Drawn live, not from pictures
+## Credits and limits
 
-| | Live | Pre-made |
-| --- | --- | --- |
-| Size | Part of the 55 KB | 318 KB gzip for the icons alone (10 shapes, 32 turns, 84 px, coverage and shade), about 13 ms of every start (estimate) |
-| 15 icons in a frame | 2.1 million instructions (qemu) | About 0.9 million to copy them (estimate) |
+The letters use Jura under the [SIL Open Font License](../../tools/nightjar/Jura-OFL.txt).
+The [theme](../../launcher/nightjar) shares the time zone table with xmbird. Menu sounds follow the
+system setting. They have not been checked on a handheld.
 
-So pictures would save about a millisecond a frame and cost six times the program's growth. It draws live.
-
-## Legal
-
-A clone of a look is the owner's decision to carry, and this is not legal advice. What remains:
-
-* **Look and layout.** The towers, the circling lights and the browser's grid are recognizably Sony's menu. Trade dress
-  and copyright in the arrangement have not been assessed.
-* **Patents.** None has been searched for this menu.
-* **Name.** "nightjar" has not been checked against trademarks. Nothing calls itself PlayStation or PS2, and the public
-  page should not either.
-* **Letters.** Jura, SIL Open Font License ([`Jura-OFL.txt`](../../tools/nightjar/Jura-OFL.txt)).
-
-## Files
-
-| | |
-| --- | --- |
-| [`launcher/nightjar/`](../../launcher/nightjar) | The look ([how a look plugs in](../../docs/FRONTENDS.md#adding-a-look)). It reads xmbird's table of time zones |
-| [`tools/nightjar/`](../../tools/nightjar) | Letters (generator), the film's tour, trial variants |
-
-```sh
-python3 -B tools/look/demo.py nightjar /tmp/out     # film the real menu on a computer, invented titles
-sh tools/look/build.sh nightjar /tmp/nj             # both programs
-sh apps/nightjar/build.sh FOLDER                    # then, where the keys are:
-python3 tools/apps/app.py pack FOLDER APPS_KEY nightjar-1.birdapp BUILD_KEY
-# the frontend check, in an emulated handheld:
-sh tools/look/build.sh nightjar /tmp/njg -DLOOK_GUEST -DNJ_ALIVE_MS=1000U -DNJ_OPENING_MS=1000U
-tools/frontend/check.py KERNEL MODULES /tmp/njg/bird-launcher-early /tmp/njg/bird-launcher OUT adaaa=10 ddddddaa=22
-```
-
-That check passed on 2026-12-24 (Ubuntu 24.04's 6.8 kernel).
-
-## Sounds
-
-Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.
+The layout, circling lights and opening towers are recognizable references to Sony's menu.
+The trade dress, copyright in the arrangement, patents and the name Nightjar have not been reviewed.
+The theme uses no Sony code, fonts, sounds, logos or save icons.
