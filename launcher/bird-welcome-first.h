@@ -68,9 +68,12 @@ static void kit_changed(int x, int y, int w, int h) {
 }
 
 /* His screen is one plain colour, with the menu drawn aside into memory; no button does
- * anything. The menu reaches the panel only if the card is not ready after a few seconds. */
+ * anything. The menu reaches the panel only if the card is not ready after WELCOME_HOLD_MS. */
 #define WELCOME_BACK 0xff0a0e14U /* BIRD_LOOK_OURS.back (apps/kit/bird-look.h) */
-#define WELCOME_HOLD_MS 3000U
+/* A new card grows its data partition in this very start, before it is ready, and nobody has
+ * timed that. The menu could open nothing meanwhile, so the limit is only for a card that
+ * never comes. */
+#define WELCOME_HOLD_MS 20000U
 
 static __attribute__((noinline, minsize)) void welcome_hold(void) {
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) return;

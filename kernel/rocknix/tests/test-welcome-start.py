@@ -80,8 +80,8 @@ with tempfile.TemporaryDirectory() as tmp:
     # No theme on the card: our menu is the next one.
     frames, left, mark = first("plain", False, "", "300 H\n900 .\n")
     assert left["bird-launch-action"] == b"13\n" and left["bird-first-frame-ready"] == b"", left
-    # A card that never gets ready ends in a menu after a few seconds, and keeps its mark.
-    frames, left, mark = first("slow", True, "xmbird", "3600 .\n100 .\n")
+    # A card that never gets ready ends in a menu after 20 seconds, and keeps its mark.
+    frames, left, mark = first("slow", True, "xmbird", "19000 .\n1600 .\n100 .\n")
     assert frames[-1][0] != 0xff0a0e14 or len(set(frames[-1])) > 1, "no menu came"
     assert mark and "bird-launch-action" not in left, left
 print("ok - a new card sees him fly in, then the welcome; the ordinary menu program has none of it")

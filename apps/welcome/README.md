@@ -33,7 +33,7 @@ it starts it with a theme (`first_start.py`). It is the menu with its picture he
 (`launcher/bird-welcome-first.h`, one compile switch): it takes the card over as the menu
 does, and meanwhile draws him flying in with `quail3d.h`. The screen is one plain color in
 the welcome's, buttons do nothing, and the menu reaches the panel only if the card is not
-ready after 3 seconds. None of this is part of the ordinary menu program. A build without
+ready after 20 seconds. None of this is part of the ordinary menu program. A build without
 the package on the card shows its menu, then the welcome.
 
 - **With the mark:** once he has landed it opens the welcome, which starts with him sitting
