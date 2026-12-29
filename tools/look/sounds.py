@@ -5,6 +5,8 @@ from the numbers here: nothing is recorded, sampled or copied from anyone.
 
     sounds.py LOOK OUT     write OUT/move.wav, open.wav, ... for one look
 
+A look with a tune (tunes.py) gets it as OUT/music.tune too.
+
 extra1, where a look has it, is what it plays moving sideways: its turn, sweep or page.
 The same numbers give the same bytes, so a package builds the same twice."""
 import importlib.util
@@ -193,6 +195,36 @@ def chirp(ms, a, b, wobble=0, rate=0, seed=0):
         phase += f / RATE
         out[i] = math.sin(2 * math.pi * phase) + 0.18 * math.sin(4 * math.pi * phase)
     return shape(out, 8, None) if n < RATE // 10 else shape(out, 12, ms * 0.6)
+
+
+def egret():
+    """A poster on e-ink: one exact tone, placed once. Nothing slides."""
+    def dot(ms, f):
+        return tone(ms, f, attack=3, decay=ms * 0.3, partials=((1, 1.0), (2, 0.1)))
+    paper = noise(12, 1500, 4000, seed=251, attack=1, decay=2.5)
+    return dict(
+        move=(mix((0, paper), (0, dot(28, 1047))), 2600),
+        open=(mix((0, dot(70, 784)), (90, dot(130, 1175))), 3400),
+        back=(mix((0, dot(70, 1175)), (90, dot(130, 784))), 3200),
+        value=(dot(45, 1568), 2400),
+        error=(mix((0, dot(90, 262)), (140, dot(90, 262))), 4200))
+
+
+def pipit():
+    """A game store: a step on the carpet, a case taken off the shelf, the
+    shop's own two-note door bell."""
+    bell = ((1, 1.0), (2.0, 0.3), (3.0, 0.1))
+    def step(seed, ms=55):
+        return mix((0, noise(ms, 120, 900, seed=seed, decay=14)), (0, tone(ms, 130, 80, decay=16)))
+    def case(seed):
+        return mix((0, noise(10, 1200, 6000, seed=seed, attack=1, decay=2)), (0, tone(20, 620, decay=5, partials=WOOD)))
+    return dict(
+        move=(step(261), 3400),
+        open=(mix((0, case(262)), (45, case(263)), (110, tone(280, 988, decay=110, partials=bell))), 4400),
+        back=(mix((0, case(264)), (60, tone(150, 784, decay=60, partials=bell)),
+                  (140, tone(220, 622, decay=90, partials=bell))), 3800),
+        value=(case(265), 3200),
+        error=(mix((0, tone(90, 196, wave="triangle", decay=45)), (115, tone(130, 185, wave="triangle", decay=60))), 4600))
 
 
 def of(path):
@@ -1003,7 +1035,7 @@ LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonho
                                  nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
                                  lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing,
                                  shearwater, bellbird, lovebird, dunnock, roadrunner, albatross, goshawk, waxbill, courser,
-                                 peacock, weaver, nuthatch, jay, tumbler)}
+                                 peacock, weaver, nuthatch, jay, tumbler, egret, pipit)}
 
 
 def sounds(look):
@@ -1022,6 +1054,9 @@ def write(look, out):
     out.mkdir(parents=True, exist_ok=True)
     for name, values in sounds(look).items():
         (out / f"{name}.wav").write_bytes(wav(values))
+    tunes = of("look/tunes.py").TUNES
+    if look in tunes:
+        (out / "music.tune").write_bytes(tunes[look]())
 
 
 if __name__ == "__main__":

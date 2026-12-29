@@ -221,6 +221,20 @@ def with_home(archive, note):
 SOUNDS = ("move", "open", "back", "value", "error", "extra1", "extra2", "extra3", "extra4")
 SOUND_FILE = "menu-sounds"
 SOUND_SAMPLES, SOUND_PEAK, RATE = 65536, 8192, 48000
+TUNE_FILE = "music.tune"
+# struct look_tune (tools/system/bird-look-tune.h): 12 bytes, three parts and the taps.
+TUNE_STEPS, TUNE_VOICES, TUNE_BYTES = 128, 11, 12 + 4*128
+
+
+def tune_data(data):
+    """A look's tune, as the player takes it, or a refusal."""
+    u.require(len(data) == TUNE_BYTES and data[:4] == b"TUN1", "not a tune")
+    beats, steps, voices = data[4], data[5], data[6:9]
+    u.require(40 <= beats <= 220 and 8 <= steps <= TUNE_STEPS, "a tune too fast, slow, short or long")
+    u.require(all(v < TUNE_VOICES for v in voices) and not any(data[9:12]), "an instrument we do not have")
+    u.require(all(n < 2 or 24 <= n <= 108 for n in data[12:12 + 3*TUNE_STEPS]), "a note out of range")
+    u.require(all(t < 4 for t in data[12 + 3*TUNE_STEPS:]), "an odd tap")
+    return data
 
 
 def samples(wav, longest):
@@ -252,7 +266,8 @@ def sound_bank(folder, theme):
     held = folder/"sounds"
     if not held.is_dir():
         return None
-    u.require(all(p.suffix == ".wav" and p.stem in SOUNDS for p in held.iterdir()), "odd file in sounds/")
+    u.require(all(p.name == TUNE_FILE or p.suffix == ".wav" and p.stem in SOUNDS for p in held.iterdir()),
+              "odd file in sounds/")
     counts, out = [], []
     for name in SOUNDS:
         path = held/f"{name}.wav"
@@ -268,9 +283,14 @@ def sound_bank(folder, theme):
         out.append(body)
     u.require(sum(counts) <= SOUND_SAMPLES, "the sounds are over 128 KB together")
     u.require(len(theme.encode()) < 24, "the theme's name is too long")
-    if not sum(counts):
+    tune = held/TUNE_FILE
+    music = b""
+    if tune.exists():
+        u.require(u.regular(tune).stat().st_size == TUNE_BYTES, f"sounds/{TUNE_FILE}: not a tune")
+        music = tune_data(tune.read_bytes())
+    if not sum(counts) and not music:
         return None
-    return struct.pack("<8s24s9I", b"BSOUNDS1", theme.encode(), *counts) + b"".join(out)
+    return struct.pack("<8s24s9I", b"BSOUNDS1", theme.encode(), *counts) + b"".join(out) + music
 
 
 def keep_sounds(data, work, folder=None, theme=None):

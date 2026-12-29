@@ -300,6 +300,43 @@ built from source (the handheld has 1.51.4 and 3.0), this script as it is. Guest
 - Not shown: PortMaster's own reconnect (`bird-network.sh start`). The emulated CPU is too slow for its time limits,
   and with the limits raised it still did not connect, for a reason not found. It worked on C once (2026-12-23).
 
+## Twenty first logins
+
+[`on_demand`](KERNEL_SPECIALIZATION.md#bytes-before-the-menu) makes IPv6 and other parts of Linux modules that load
+later. It may go on only when 20 first logins work with it as they do without it. The Mac does that alone, over the cable:
+
+```sh
+tools/system/unit-logins.py wifi       # on a build with on_demand=0, then on one with 1: about 15 minutes each
+tools/system/unit-logins.py report     # both side by side, and whether it passes
+```
+
+- Before: join the network once on the Wi-Fi page. With several saved ones, be connected to the one to use.
+  Leave the cable in and the lid open.
+- Each login comes after a restart, half of them as early as the cable allows, half once all is quiet. The handheld says
+  itself which of the two builds it runs.
+- [first-login.sh](../tools/system/first-login.sh) lays an empty folder in RAM over the saved networks, so NetworkManager
+  sees a network it never met, and joins as the Wi-Fi page does, with the password from the saved profile. The password
+  goes through a pipe. It is in no argument, log or answer, and neither is a network's name.
+- An answer says whether it worked, how long it took and, if not, why: the network script's reason, NetworkManager's,
+  the radio's, and each driver that Linux asked for in vain. A router that wasn't there says nothing about a driver, so
+  that login is made again.
+- While it runs, Wi-Fi doesn't join by itself at a start. The last step puts that back, and so does
+  `unit-logins.py undo` after a run that was cut off. The saved networks need no repair: nothing writes to them.
+
+[Pairing](BLUETOOTH.md#twenty-first-pairings) has the same.
+
+**In the emulator** (2026-12-28, QEMU, Linux from the recipe with radios of its own, our PID 1 and scripts, NetworkManager
+1.52, IWD and a router from Ubuntu 25.04): 20 of 20 first logins with each kernel, all at the first try, with IPv4 and
+IPv6. 14 were WPA2, 4 WPA3 and 2 open. The saved network stayed as it was, and no password was in the log. Median 23.3 s
+without `on_demand` and 23.2 s with it. That CPU is far slower than ours, so this says only that neither waits longer.
+
+- With `ipv6.ko` or the radio's driver taken away, the test says so.
+- Nothing that `on_demand` moves is asked for in a login except IPv6, and that comes with the radio's driver.
+- With either kernel IWD asks for 14 ciphers and sums that Linux doesn't have, among them DES, each time it starts
+  after a restart. Each is one run of `modprobe`.
+- Wi-Fi switched on before its driver was there, from a card slowed to 3 MB/s: the script gave IPv6 half a second, so
+  the resolver started 3 s before it. Now it waits up to 4 s, and says in the log how it went.
+
 ## Needs C (or B)
 
 1. Settings > Network > Wi-Fi in the first build with the fix: the first names appear within
