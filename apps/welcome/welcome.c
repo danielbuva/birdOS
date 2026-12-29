@@ -627,7 +627,7 @@ static int talk(void)
     shown = INT_MAX;
     if (landed && !flat) {
         const struct spot *at = &spots[stands[HELLO]];
-        quail_do(QUAIL_IDLE, at->x, at->y, kit_now());
+        quail_landed(at->x, at->y, kit_now());
     }
     for (;;) {
         struct said now = words_of_turn(st.turn);

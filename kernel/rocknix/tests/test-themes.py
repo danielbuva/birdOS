@@ -300,7 +300,6 @@ class Themes(console.Handheld):
         for nth in range(1, 200):
             if look:
                 asked.write_bytes(look)
-                (self.data/t.WELCOME_TRIES).unlink(missing_ok=True)
             shutil.rmtree(self.flash)
             shutil.copytree(saved, self.flash)
             sys.stdout.flush()
@@ -408,11 +407,11 @@ class Themes(console.Handheld):
             for tried in (1, 2, 3):
                 with self.assertRaisesRegex(ValueError, "no room"):
                     finish()
-                self.assertEqual((self.data/t.WELCOME_TRIES).read_bytes(), f"{tried}\n".encode())
+                self.assertEqual(t.asked_look(self.data), ("plain", tried))
                 self.assertTrue(t.welcoming(self.flash) and (self.data/t.CHOSEN_LOOK).exists())
             finish()  # Our menu, and nothing left to try.
         self.assertIsNone(self.started())
-        self.assertFalse((self.data/t.CHOSEN_LOOK).exists() or (self.data/t.WELCOME_TRIES).exists())
+        self.assertFalse((self.data/t.CHOSEN_LOOK).exists())
         t.use(self.flash, self.data, "v1", "plain", self.root/"run")  # The theme can still be chosen.
 
         # Our menu cannot be written either: the start is left as it is, and says so.

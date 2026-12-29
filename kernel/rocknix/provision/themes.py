@@ -84,9 +84,6 @@ CHOSEN_LOOK = f"{STATE}/start-look"
 # welcome's quail in (launcher/bird-welcome-first.h). It is nobody's choice: the
 # menu it hands over to is CHOSEN_LOOK's, and that is written in its place.
 WELCOME_START = "welcome"
-# The tries at putting something in its place, so far. After HOME_TRIES with the
-# theme our menu is tried once, and after that the start is left as it is.
-WELCOME_TRIES = f"{STATE}/welcome-tries"
 STAGED = f"{STATE}/{PICTURE}-new.rgb"  # What the Photos app leaves: the screen as RGB.
 WALL = "opt/bird/launcher-base.xrgb"
 # The note of the person's Home in the start archive. With our own menu it is
@@ -689,6 +686,33 @@ def welcoming(flash):
     return bool(theme) and theme.rsplit("-", 1)[0] == WELCOME_START
 
 
+def asked_look(data):
+    """(id, tries) of CHOSEN_LOOK. The last of its 32 bytes counts the tries at
+    replacing the welcome's program. It is written in place: a count in a file of
+    its own would be allocated and freed, which a power cut must not find half done."""
+    path = data/CHOSEN_LOOK
+    if not os.path.lexists(path):
+        return "", 0
+    text = u.regular(path).read_bytes()[:64].ljust(32)
+    words = text[:31].replace(b"\0", b" ").split()
+    look = words[0].decode("ascii", "replace") if words else ""
+    return look, int(text[31:32]) if text[31:32].isdigit() else 0
+
+
+def count_try(data, tried):
+    """Before the try: one that is cut or killed counts."""
+    path = data/CHOSEN_LOOK
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o644)
+    try:
+        size = os.fstat(fd).st_size
+        if size < 31:
+            os.pwrite(fd, b" "*(31-size), size)
+        os.pwrite(fd, str(tried).encode(), 31)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def finish_welcome(flash, data, release, work, **mounting):
     """Put the card's theme, or our menu, where the first program is. What
     CHOSEN_LOOK says stays until the start holds it: until then that program
@@ -699,27 +723,16 @@ def finish_welcome(flash, data, release, work, **mounting):
     if not welcoming(flash):
         u.tidy(flash)  # A cut may have left the first program's file behind.
         return
-    look = ""
-    if os.path.lexists(data/CHOSEN_LOOK):
-        look = u.regular(data/CHOSEN_LOOK).read_bytes()[:64].decode("ascii", "replace").strip()
-    tries = data/WELCOME_TRIES
-    tried = 0
-    if tries.is_file():
-        text = tries.read_bytes().strip()
-        tried = int(text) if text.isdigit() else HOME_TRIES  # Damaged: the last.
+    look, tried = asked_look(data)
     if tried > HOME_TRIES:
         print("bird theme: the welcome's program stays in the start: nothing could replace it", flush=True)
         return
-    with tries.open("wb") as f:  # Before: a try that is cut or killed counts.
-        f.write(f"{tried+1}\n".encode())
-        f.flush()
-        os.fsync(f.fileno())
+    count_try(data, tried+1)
     if look and tried < HOME_TRIES and installed(data, look):
         use(flash, data, release, look, work, **mounting)
     else:
         leave(flash, data, release, work)
-    # The count first: a cut between leaves the word, which start_look() erases.
-    u.erase([p for p in (tries, data/CHOSEN_LOOK) if os.path.lexists(p)])
+    u.erase([data/CHOSEN_LOOK])
 
 
 def to_renew(flash, data):
@@ -1150,7 +1163,7 @@ def start_look(card):
         return
     if not os.path.lexists(pending):
         return
-    theme = u.regular(pending).read_bytes()[:64].decode("ascii", "replace").strip()
+    theme = asked_look(card.data)[0]
     # A theme or picture chosen on the handheld wins over the card's.
     if theme and not chosen_theme(card.flash) and installed(card.data, theme):
         if not card.charged() or u.selected(card.flash/u.SELECTOR) != card.running:
@@ -1160,8 +1173,8 @@ def start_look(card):
         check_loader(card.disk)
         card.change(use, card.running, theme, card.work)
         print(f"bird theme: {theme} from the next start on", flush=True)
-    else:  # Also what a cut left of finish_welcome().
-        u.erase([p for p in (card.data/WELCOME_TRIES, pending) if os.path.lexists(p)])
+    elif os.path.lexists(pending):
+        u.erase([pending])
 
 
 def run(card, argv):

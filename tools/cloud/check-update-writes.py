@@ -180,9 +180,12 @@ import themes
 from handheld import Card
 step, _, theme = sys.argv[1].partition("-")
 card = Card()
-why = card.change({"use": themes.use, "renew": themes.renew, "leave": themes.leave,
-                   "welcome": themes.finish_welcome}[step], card.running,
-                  *[theme] * (step == "use"), card.work)
+if step == "welcome":  # A power off on a new card: themes.py start.
+    themes.start_look(card)
+    why = None
+else:
+    why = card.change({"use": themes.use, "renew": themes.renew, "leave": themes.leave}[step], card.running,
+                      *[theme] * (step == "use"), card.work)
 if why:
     sys.exit(why)
 """
@@ -455,6 +458,21 @@ def give_page(guest, work, new, testers=False):
     guest.archive()
 
 
+def new_card(work, tree):
+    """The welcome's program where the start's menu is, as the page writes it. Nobody can
+    choose it on a handheld, so themes.use() does not."""
+    release = u.selected(tree/"boot"/u.SELECTOR)
+    head, late = u.apart((tree/"boot/bird-releases"/release/themes.ARCHIVE).read_bytes())
+    early = work/"themes"/f"{themes.WELCOME_START}-1/early"
+    content = u.together(themes.with_theme(head, {p.name: p.read_bytes() for p in early.iterdir()}), late)
+    name = f"{u.THEMES}/{release}/{themes.WELCOME_START}-1.cpio.gz"
+    rescue_guest.put(tree/"boot", name, content)
+    selector = tree/"boot"/u.SELECTOR
+    selector.write_bytes(selector.read_bytes().replace(f"/bird-releases/{release}/{themes.ARCHIVE}".encode(),
+                                                       f"/{name}".encode()))
+    assert themes.welcoming(tree/"boot")
+
+
 def finish(work, tree):
     """What the next power off does on a new card that still has its welcome."""
     themes.finish_welcome(tree/"boot", tree/"data", u.selected(tree/"boot"/u.SELECTOR), work/f"run-{os.getpid()}",
@@ -465,8 +483,10 @@ def finish_again(work, tree):
     """As themes.py start after a power cut: the rest of it, or its word erased."""
     if themes.welcoming(tree/"boot"):
         finish(work, tree)
-    else:
-        u.erase([p for p in (tree/"data"/themes.WELCOME_TRIES, tree/"data"/themes.CHOSEN_LOOK) if os.path.lexists(p)])
+        return
+    u.tidy(tree/"boot")  # As after any choice that was cut: the next one, or an update, drops what was left.
+    if os.path.lexists(tree/"data"/themes.CHOSEN_LOOK):
+        u.erase([tree/"data"/themes.CHOSEN_LOOK])
 
 
 def choose(work, tree, theme):
@@ -1108,7 +1128,7 @@ def recover(card, fat, root, work, builds, name, want, large, theme):
                 return f"the menu shows {sorted(listed[0] - held)}, which isn't there"
         if theme and not name.startswith("repair"):
             u.installed_build(flash, data, public)
-        if theme and len(builds) == 1 and not name.startswith("repair"):
+        if (theme or name.startswith("theme-welcome")) and len(builds) == 1 and not name.startswith("repair"):
             pass
         elif name in PARTS and PARTS[name] != "install":
             if name == "part-add":
@@ -1620,18 +1640,22 @@ def main():
             # A new card starts with the welcome's program (apps/welcome/start), and the power off after it
             # puts the card's theme there, or our menu where none was chosen.
             welcome = themes.WELCOME_START
-            for name, look, label in (("theme-welcome", "plain", "+plain-1"), ("theme-welcome-ours", "", "")):
-                copy, _ = themed(name+"-new", tree, welcome, (f"{welcome}-1", "plain-1", "other-7"))
+            for name, wanted, label in (("theme-welcome", "plain", "+plain-1"), ("theme-welcome-ours", "", "")):
+                copy = work/f"tree-{name}"
+                shutil.copytree(tree, copy, ignore=shutil.ignore_patterns("storage.ext4"))
+                rescue_guest.put(copy/"data", u.STORAGE, update_guest.STORAGE_SEED)
                 write_apps(copy/"data", "plain-1", "other-7")
-                rescue_guest.put(copy/"data", themes.CHOSEN_LOOK, look.encode().ljust(32, b"\0"))
-                rescue_guest.put(copy/"data", themes.WELCOME, b"1\n")
+                new_card(work, copy)
+                rescue_guest.put(copy/"data", themes.CHOSEN_LOOK, wanted.encode().ljust(32, b"\0"))
+                rescue_guest.put(copy/"data", "Bird/state/welcome", b"1\n")
                 done = work/f"done-{name}"
                 shutil.copytree(copy, done)
                 finish(work, done)
                 want = update_guest.expected(done)
                 case(name, guest.card(name+"-card", copy), link("theme-welcome"), (old,), one(f"+{welcome}-1", label),
-                     want, look or None)
-                again_with[name] = ["theme-welcome"], want
+                     want, wanted or None)
+                # As with any theme, what a cut left on BIRD goes with the next choice.
+                again_with[name] = ["theme-welcome", "theme-use-plain" if wanted else "theme-leave"], want
             _, final = themed("final", kept_tree, "plain")
             two = case("theme-install", chosen, link("install"), both, ("v1+plain-1", "v2", "v2+plain-1"), final, "plain")
             again_with["theme-install"] = ["install", "theme-use-plain"], {**installed, **start_files(final)}
