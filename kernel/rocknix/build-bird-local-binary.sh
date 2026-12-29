@@ -382,7 +382,8 @@ compile_worker() {
 		# +4 KB: the Wi-Fi page in a phone's order, a join that shows on its line.
 		# +8 KB: Wi-Fi as a page of the menu itself.
 		# +1 KB: that page waits for its turn at the radio.
-		[ "$(file_bytes "$OUTPUT_PATH")" -le 70656 ] || \
+		# +1 KB: button type, marks and color chosen one by one.
+		[ "$(file_bytes "$OUTPUT_PATH")" -le 71680 ] || \
 			fail 'input tester exceeded its binary budget'
 	fi
 }
