@@ -48,8 +48,9 @@ SECOND = "extlinux/trial.conf"
 # it all is as before.
 SPARE_SELECTOR = "extlinux/spare.conf"
 TRIAL_ARMED, TRIAL_TRIED, TRIAL_FAILED = 0x42545231, 0x42545232, 0x42545230
-# Loaders in LOADERS that give a new build that try. None yet: the locked one comes here.
-FALLBACK_LOADERS = frozenset()
+# Loaders in LOADERS that give a new build that try: 87feeab5 and bceb0b64, on every card with a split kernel.
+FALLBACK_LOADERS = frozenset(("87feeab57be5239ff8b52d28d271304896911486a1c283db880b9dbb8c3bff28",
+                              "bceb0b64704ca33e9a5e345b991b37854a6352bf4e1be4549ed24169b06dee41"))
 SYSTEM = "ROCKNIX-SYSTEM"
 SCRATCH = ".bird-write"
 GAP = SCRATCH+"-gap"  # Holds the holes before a file's place, for a moment.
@@ -1660,14 +1661,26 @@ def publish_description(bundle, data, desc):
             publish(source, target, expected, target.parent/SCRATCH)
 
 
+# Which kernel a build starts, the clock chip's fourth word: what a second try writes over each state.
+WHOLE_TRY = {0x00: 0x50, 0x01: 0x50, 0x50: 0x50, 0x30: 0x51, 0x31: 0x51, 0x51: 0x51}
+
+
+def form_name(release):
+    """The build's name in that word: FNV-1a without its lowest byte."""
+    name = 0x811c9dc5
+    for byte in release.encode():
+        name = (name ^ byte) * 0x01000193 & 0xffffffff
+    return name & ~0xff
+
+
 class Word:
     """The RTC word. Read and written whole, as the loader and Linux do."""
-    AT, OFFSET = 0x07000000, 0x11c
+    AT, OFFSET, FORM = 0x07000000, 0x11c, 0x10c
 
     def __init__(self, path="/dev/mem"):
         self.path = path
 
-    def access(self, value=None):
+    def access(self, value=None, offset=OFFSET):
         import ctypes
         import mmap
         fd = os.open(self.path, os.O_RDWR | os.O_SYNC)
@@ -1675,7 +1688,7 @@ class Word:
             page = mmap.mmap(fd, 4096, offset=self.AT)
         finally:
             os.close(fd)
-        word = ctypes.c_uint32.from_buffer(page, self.OFFSET)
+        word = ctypes.c_uint32.from_buffer(page, offset)
         if value is not None:
             word.value = value
         value = word.value
@@ -1688,6 +1701,13 @@ class Word:
 
     def set(self, value):
         require(self.access(value) == value, "the clock chip did not keep the word")
+
+    def try_whole(self, release):
+        """Before a second try of a build: its first start takes the whole kernel, not the fast
+        one. A handheld that is on the whole one already needs no word (kernel/bird-boot/README.md)."""
+        if (state := WHOLE_TRY.get(self.access(offset=self.FORM) & 0xff)) is not None:
+            word = form_name(release) | state
+            require(self.access(word, self.FORM) == word, "the clock chip did not keep the word")
 
     def stop_watchdog(self, path="/dev/watchdog"):
         """The kernel kept the loader's watchdog running for this try."""

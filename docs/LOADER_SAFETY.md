@@ -1,9 +1,9 @@
 # The locked loader: what keeps a handheld starting
 
 The safety around the [loader that is to be locked](LOADER_LOCK.md). Decided 2026-12-25: a loader change may need a reflash.
-**State:** the loader's part of the fallback is written and passes on the emulated board. The updater's and Linux's parts are
-written and host-tested, and both are off: `FALLBACK_LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py) is empty and
-`trial_watchdog=0` in [kernel.sh](../tools/system/kernel.sh). Nothing here is in a loader file or has run on a unit.
+**State:** on in the source for build 41, not installed yet. The loader's part is in both loader files that builds from 26 on accept
+(`FALLBACK_LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py)), and `trial_watchdog=1` in [kernel.sh](../tools/system/kernel.sh)
+is Linux's part. All of it passes on the emulated board with stand-in builds. No unit has run a try yet.
 The loader's part is in the [split](LOADER_LOCK.md#bird-boot-in-two-parts).
 
 ## Can a spare copy make loader updates safe?
@@ -76,6 +76,10 @@ After the split, a `START` of the new build that is missing, damaged or refused 
 The handheld repairs itself, and says so once: **"The other version did not start. This one runs instead."**
 
 - **After a new build's failed try** the old build is selected already. The note is all that is left.
+- **A second try of the same build** takes its whole kernel, not the fast one (the clock chip's fourth word,
+  [bird-boot](../kernel/bird-boot/README.md)). The updater writes `50` or `51` there before it arms, and nothing before a first try.
+  So a fault of the fast kernel alone costs one failed try, and the update still arrives. `Bird/state/update-failed-tries` holds the build
+  and how often it failed. After two the note only tells and offers no **A**. A person can still install the file again.
 - **After the loader started its spare** (three unfinished starts, or a `START` that is bad) Linux sees `bird.spare=1` on its
   command line. Once the menu has drawn, the updater selects the build that runs: `extlinux.conf` and `trial.conf` name it, and
   `spare.conf` goes last. So the next switch-on brings it too, and Updates works. No build is deleted. The loader writes nothing.
@@ -92,8 +96,8 @@ in the note brings the newer one back.
 
 ### Turning it on
 
-1. The locked loader file exists and is on the card: add its digest to `FALLBACK_LOADERS`.
-2. Its builds set `trial_watchdog=1`. The watchdog then waits 90 s for the build to say that it runs.
+1. Done for 41: `FALLBACK_LOADERS` names the loader files on our cards.
+2. Done for 41: `trial_watchdog=1`. The watchdog then waits 90 s for the build to say that it runs.
 3. The supervisor reads both, and a unit shows a try that starts and one that hangs.
 4. The power cuts and the try run so far use small stand-in builds. Still owed before it is on: two real builds, and a unit.
 

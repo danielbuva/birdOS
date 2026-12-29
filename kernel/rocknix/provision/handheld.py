@@ -273,6 +273,25 @@ def label(release):
 
 # ---- the loader's one try for a new build (docs/LOADER_SAFETY.md) ----
 NOT_STARTED = "Bird/state/update-not-started"
+FAILED_TRIES = "Bird/state/update-failed-tries"  # The build whose try failed, and how often.
+
+
+def failed_tries(card, release):
+    try:
+        name, count = (card.data/FAILED_TRIES).read_text().split()
+        return int(count) if name == release else 0
+    except (OSError, ValueError):
+        return 0
+
+
+def arming(card, release):
+    """The last step of choosing a build with one try. After a failed one it gets the
+    whole kernel, so a fault of the fast one alone doesn't keep the update away."""
+    def arm():
+        if failed_tries(card, release):
+            card.word.try_whole(release)
+        card.word.set(u.TRIAL_ARMED)
+    return arm
 
 
 def renew_theme(card, theme):
@@ -309,16 +328,22 @@ def settle_trial(card):
         theme = themes.to_renew(card.flash, card.data) if first else None
         card.change(lambda flash, data: u.promote(flash, data, card.running))
         card.word.set(0)
+        if (tries := card.data/FAILED_TRIES).is_file():
+            u.erase([tries])
         renew_theme(card, theme)
 
-    def not_started(name):  # For tell_note(), on disk before the card says anything else.
-        note = card.data/NOT_STARTED
+    def write_note(path, text):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.is_file():
+            u.erase([path])  # Not written over: that frees its blocks first.
+        path.write_text(text)
+
+    def not_started(name, tries=0):  # For tell_note(), on disk before the card says anything else.
         try:
-            note.parent.mkdir(parents=True, exist_ok=True)
-            if note.is_file():
-                u.erase([note])  # Not written over: that frees its blocks first.
-            note.write_text(f"{name}\n")
-            u.sync_volume(note.parent)
+            if tries:
+                write_note(card.data/FAILED_TRIES, f"{name} {tries}\n")
+            write_note(card.data/NOT_STARTED, f"{name}\n")
+            u.sync_volume(card.data/"Bird/state")
         except OSError as error:  # A full card. The repair goes on without it.
             print(f"bird update: no note: {error}", flush=True)
 
@@ -352,7 +377,7 @@ def settle_trial(card):
                 return  # Not restarted yet.
             # Only a newer build that had its try. An older updater leaves the second selector behind.
             if word in (u.TRIAL_TRIED, u.TRIAL_FAILED) and newer(other):
-                not_started(other)
+                not_started(other, failed_tries(card, other)+1)
             if word:
                 card.word.set(0)
             card.change(lambda flash, data: u.mirror(flash))
@@ -375,7 +400,8 @@ def tell_note(card):
         u.erase([note])
         return None
     said = ("THE OTHER VERSION DID NOT START", "THIS ONE RUNS INSTEAD")
-    if other not in u.stored_builds(card.data) or u.selected(card.flash/u.SELECTOR) != card.running:
+    if other not in u.stored_builds(card.data) or u.selected(card.flash/u.SELECTOR) != card.running or \
+            failed_tries(card, other) > 1:  # Its whole kernel had a try too. Not offered for ever.
         card.console.tell(*said)
         u.erase([note])
         return None
@@ -395,7 +421,7 @@ def tell_note(card):
         def choose(flash, data):
             desc = u.installed_build(flash, data, keys, other)
             if arm:
-                u.try_build(flash, data, desc, lambda: card.word.set(u.TRIAL_ARMED))
+                u.try_build(flash, data, desc, arming(card, other))
             else:
                 u.keep_spare(flash, card.running)
                 u.select_build(flash, data, desc, keys)
@@ -1133,7 +1159,7 @@ def apply(card, path, trust):
         (card.incoming/name).write_bytes(archive.read(name))
     console.show("INSTALLING", *label(desc["release"]), "DO NOT TURN OFF")
     theme = themes.to_renew(card.flash, card.data)
-    arm = (lambda: card.word.set(u.TRIAL_ARMED)) if loader in u.FALLBACK_LOADERS else None
+    arm = arming(card, desc["release"]) if loader in u.FALLBACK_LOADERS else None
     # The install writes "-name" for all it leaves out. Cut before the answer is
     # in place, these are still asked about again.
     note_unasked(card, sorted({*new, *not_asked}))

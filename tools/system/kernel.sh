@@ -589,8 +589,8 @@ wdt=drivers/watchdog/sunxi_wdt.c
 sed -i 's/^module_platform_driver(sunxi_wdt_driver);$/static int __init sunxi_wdt_init(void)\n{\n\treturn platform_driver_register(\&sunxi_wdt_driver);\n}\nlate_initcall_sync(sunxi_wdt_init);/' "$wdt"
 grep -qx 'late_initcall_sync(sunxi_wdt_init);' "$wdt"
 # A new build's one try keeps that watchdog until the build says it is up
-# (docs/LOADER_SAFETY.md). Off: no loader on a card arms a try yet.
-trial_watchdog=0
+# (docs/LOADER_SAFETY.md). The updater arms that try.
+trial_watchdog=1
 [ "$trial_watchdog" = 0 ] || recipe_patch "$recipe/trial-watchdog.patch" -p1 --fuzz=0
 # A core that hangs while a game runs restarts the handheld (docs/HANG_GUARD.md). Off: no
 # handheld has tried it. hang_guard_test=1, for that trial only, adds a file that hangs a core.
