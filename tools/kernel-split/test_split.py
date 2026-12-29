@@ -351,6 +351,22 @@ class Split(unittest.TestCase):
         self.assertEqual(uses(log), ([(0x7502, 420, 0, 0), (0, 404, 3, 5), (10, 436, 1, 8), (11, 436, 2, 0)], 30011))
         with self.assertRaisesRegex(SystemExit, 'no list'):
             uses('[ 1.0] bird-late: all 54 blocks in place')
+        # A missing line changes all later times, which are stored as differences.
+        for bad in (log+log, log.partition(' a.20.18')[0], log.replace('a.20.18', 'a.20.48'),
+                    log.replace('b.0.20', 'a.0.20'), log.replace('7502', f'{30011:x}'), log.replace('1a4', '1'),
+                    log.replace('b.0.20', 'b.0.2'), log.replace('4 of', '0 of')):
+            with self.subTest(log=bad), self.assertRaises(SystemExit):
+                uses(bad)
+
+    def test_recorded_blocks_start_after_the_middle(self):
+        block = runpy.run_path(str(HERE / 'used.py'))['block_of']
+        at = dict(bird_late=0x200000, bird_middle_end=0x262000, bird_driver_end=0x2a1000)
+        for address, name in ((0x200000, 'middle'), (0x261ffc, 'middle'), (0x262000, '0'),
+                              (0x27fffc, '0'), (0x280000, '1'), (0x2bfffc, '2'), (0x2c0000, '3+')):
+            self.assertEqual(block(at, address-at['bird_late']), name)
+        del at['bird_middle_end']
+        self.assertEqual(block(at, 0), '0')
+        self.assertEqual(block(at, 0x62000), '3')
 
     def test_two_lists_of_a_handheld(self):
         self.split()
