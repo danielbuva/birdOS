@@ -108,7 +108,7 @@ static void check_rows(void) {
     memcpy(nj_still, nj_back, sizeof(nj_still));
     for (int i = 0; i < NI_CHOSEN * NI_CHOSEN; i++) ni_front[i] = 0xff36b4ceU;
     for (int row = 0; row < 3; row++) {
-        int x = nj_grid_x((u32)(row * 2)), y = 147 + row * NJ_GRID_STEP;
+        int x = nj_grid_x((u32)(row * 2), 15U), y = nj_grid_y((u32)row, 15U);
         nj_light_rows(x, y + 4, 82, 0x65caffU, 232U, NJ_FOCUS);
         ni_shade(ni_front, NI_CHOSEN, x + 3 - NI_CHOSEN / 2, y - NI_CHOSEN / 2 + 8, 126U);
         ni_grid_sprite(ni_front, NI_CHOSEN, x, y - 3, 256U);

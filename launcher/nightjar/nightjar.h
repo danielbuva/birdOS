@@ -90,18 +90,20 @@ static void nj_light_rows(int cx, int cy, int radius, u32 tone, u32 power, int g
     if (radius <= 0) return;
     if (power > 256U) power = 256U;
     u32 step = 65536U * 256U / (u32)square;
+    /* Round off the outer halo as it approaches the header or footer.
+     * Shorten only the half that would run into the letters. */
+    int above = cy - NJ_GRID_TOP, below = NJ_GRID_END - 1 - cy;
     int extent = 0;
     for (int y = cy - radius; y <= cy + radius; y++) {
         if ((u32)y >= NH) continue;
         /* A wider white core shows around the edge of a game case, even
          * when the brightest point is hidden by the object. */
-        u32 strength = power;
-        if (grid) {
-            int distance = y < (NJ_GRID_TOP + NJ_GRID_END) / 2 ? y - NJ_GRID_TOP : NJ_GRID_END - 1 - y;
-            if (distance <= 0) continue;
-            if (distance < 20) strength = power * (u32)distance / 20U;
-        }
         int dy = y - cy, dy2 = dy * dy;
+        if (grid) {
+            int limit = dy < 0 ? above : below;
+            if (y <= NJ_GRID_TOP || y >= NJ_GRID_END - 1 || limit <= 0) continue;
+            if (limit < radius) dy2 = dy2 * square / (limit * limit);
+        }
         if (dy2 >= square) continue;
         /* The strict circle is one exact row span; the edge moves
          * monotonically on either side of its middle. */
@@ -117,7 +119,7 @@ static void nj_light_rows(int cx, int cy, int radius, u32 tone, u32 power, int g
             nj_four fall = (((u32)square - (dx * dx + (u32)dy2)) * step) >> 16;
             fall = (fall * fall) >> 8;
             if (grid == NJ_FOCUS) fall = (fall * (512U - fall)) >> 8;
-            nj_four share = fall * strength >> 8, keep = 256U - share;
+            nj_four share = fall * power >> 8, keep = 256U - share;
             nj_four under = *(const nj_four *)(out + x);
             nj_four rb = ((under & 0xff00ffU) * keep + (tone & 0xff00ffU) * share) >> 8 & 0xff00ffU;
             nj_four g = ((under & 0x00ff00U) * keep + (tone & 0x00ff00U) * share) >> 8 & 0x00ff00U;
@@ -128,7 +130,7 @@ static void nj_light_rows(int cx, int cy, int radius, u32 tone, u32 power, int g
             u32 fall = (u32)(square - d) * step >> 16;
             fall = fall * fall >> 8;
             if (grid == NJ_FOCUS) fall = (fall * (512U - fall)) >> 8;
-            out[x] = nj_mix(out[x], tone, fall * strength >> 8);
+            out[x] = nj_mix(out[x], tone, fall * power >> 8);
         }
     }
 }
@@ -816,7 +818,7 @@ static void nj_page(u64 now) {
 #define NJ_COLUMNS 5U
 
 static u32 ni_turn_t, ni_turn_item = ~0U; /* when the chosen one began to turn */
-static u32 ni_left_item = ~0U, ni_left_at; /* the one just left */
+static u32 ni_left_item = ~0U; /* the one just left */
 #define NJ_FAN_MS 280U               /* a new grid spreads out from its middle */
 #define NJ_BACK_MS 240U
 
@@ -825,7 +827,19 @@ static int nj_grid_view(void) {
 }
 
 static u32 nj_columns(void) { return NJ_COLUMNS; }
-static int nj_grid_x(u32 column) { return (int)(column + 1U) * (NW / (int)(NJ_COLUMNS + 1U)); }
+/* Keep the same columns and pad movement. A single short shelf has
+ * room on both sides and a full line for the title below it. */
+static int nj_grid_x(u32 column, u32 count) {
+    if (count > NJ_COLUMNS) return (int)(column + 1U) * (NW / (int)(NJ_COLUMNS + 1U));
+    int step = count < 4U ? 164 : count == 4U ? 148 : 126;
+    return NW / 2 + ((int)column * 2 + 1 - (int)count) * step / 2;
+}
+
+static int nj_grid_y(u32 row, u32 count) {
+    if (count <= NJ_COLUMNS) return 211;
+    if (count <= 2U * NJ_COLUMNS) return 177 + (int)row * 128;
+    return 147 + (int)row * NJ_GRID_STEP;
+}
 
 /* The wall behind: four corners' colours run into each other, with a grain of
  * one step so that the slow change shows no bands. */
@@ -920,6 +934,7 @@ static void ni_grid(u32 t, u64 now, int what) {
         (void)nj_text(&nj_mid, 40, 240, menu_word[WORD_LOADING], NJ_WHITE, 200U, 400);
         return;
     }
+    int shelf = count <= NJ_COLUMNS;
     ni_stamp++;
     for (u32 pass = what == NI_ONE; pass < (what == NI_OTHERS ? 1U : 2U); pass++) /* the chosen one last */
         for (u32 row = nj_at.first; row < nj_at.first + NJ_ROWS; row++)
@@ -930,38 +945,44 @@ static void ni_grid(u32 t, u64 now, int what) {
                 if ((u32)chosen != pass) continue;
                 u32 item = item_on_row(i);
                 struct ni_slot *s = ni_for(item);
-                int cx = nj_grid_x(column), cy = 147 + (int)(row - nj_at.first) * NJ_GRID_STEP;
+                int cx = nj_grid_x(column, count), cy = nj_grid_y(row - nj_at.first, count);
                 cx = 360 + ((cx - 360) * (int)(128U + fan / 2U) >> 8);
                 cy = 249 + ((cy - 249) * (int)(128U + fan / 2U) >> 8);
                 u32 share = (row_is_muted(i) ? 110U : 256U) * (64U + fan * 3U / 4U) >> 8;
                 int fresh = 0;
                 if (chosen && ni_turn_item != item) {
-                    ni_left_item = ni_turn_item, ni_left_at = t;
+                    ni_left_item = ni_turn_item;
                     ni_turn_item = item, ni_turn_t = t;
                     fresh = 1; /* the press shows at once, with the kept picture */
                 }
                 if (chosen) {
                     u32 age = t - ni_turn_t;
                     int bob = nj_sin(age * 2U / 3U) * 3 >> 14;
+                    int side = shelf ? nj_home_side(s) : NI_CHOSEN;
                     if (!s->fine) fresh = 1;
                     if (!fresh) {
                         ni_screen(s, t * 2U);
-                        ni_turn(s, NI_CHOSEN, 93.0f + (float)(grown * 14U >> 8) +
+                        u32 peak = shelf ? (u32)nj_home_size(s) : 107U;
+                        if (peak > 137U) peak = 137U;
+                        if (peak < 94U) peak = 94U;
+                        ni_turn(s, side, 93.0f + (float)(grown * (peak - 93U) >> 8) +
                                 (float)(nj_sin(grown * 2U) * 3 >> 14), age);
                     }
                     /* Keep the glow behind the shell, including on the brightest frames. */
                     u32 strength = (u32)(216 + (nj_sin(t / 2U) * 30 >> 14));
                     u32 focus = 160U + (grown * 3U >> 3);
-                    nj_light_rows(cx, cy + 4, 82, 0x65caffU, strength * focus >> 8, NJ_FOCUS);
-                    nj_light_rows(cx, cy + 4, 74, 0xffffffU, focus, NJ_FOCUS);
-                    if (!fresh) ni_shade(ni_front, NI_CHOSEN, cx - NI_CHOSEN / 2 + 3,
-                                         cy - NI_CHOSEN / 2 + bob + 3, 106U * share >> 8);
-                    if (!fresh) ni_grid_sprite(ni_front, NI_CHOSEN, cx, cy + bob, share);
+                    nj_light_rows(cx, cy + 4, shelf ? 100 : 82, 0x65caffU, strength * focus >> 8, NJ_FOCUS);
+                    nj_light_rows(cx, cy + 4, shelf ? 92 : 74, 0xffffffU, focus, NJ_FOCUS);
+                    if (!fresh) ni_shade(ni_front, side, cx - side / 2 + 3,
+                                         cy - side / 2 + bob + 3, 106U * share >> 8);
+                    if (!fresh) ni_grid_sprite(ni_front, side, cx, cy + bob, share);
                     else if (s->drawn) ni_grid_sprite(s->sprite, NI_CELL, cx, cy, share);
                 } else {
-                    if (item == ni_left_item && t - ni_left_at < NJ_BACK_MS) /* its light goes out */
+                    /* Use the same clock as the decision to keep these pixels.
+                     * The animation clock can lag a frame after a press. */
+                    if (item == ni_left_item && since < NJ_BACK_MS)
                         nj_light_rows(cx, cy + 4, 70, 0xfff8e8U,
-                                      190U * (NJ_BACK_MS - (t - ni_left_at)) / NJ_BACK_MS, NJ_GRID_LIGHT);
+                                      190U * (NJ_BACK_MS - since) / NJ_BACK_MS, NJ_GRID_LIGHT);
                     if (s->drawn) ni_grid_sprite(s->sprite, NI_CELL, cx, cy, share);
                 }
                 if (view != VIEW_FAVORITES && is_item_favorite(item)) {
@@ -970,6 +991,11 @@ static void ni_grid(u32 t, u64 now, int what) {
                 }
             }
     if (what == NI_ONE) return;
+    if (shelf) {
+        char title[128];
+        nj_title_center(360, 356, nj_title(item_on_row(selection), title, sizeof(title)), 610,
+                        NJ_YELLOW, 256U);
+    }
     if (nj_at.first) ni_arrow(47, 114, 1);
     if (nj_at.first + NJ_ROWS < rows) ni_arrow(47, 384, 0);
 }
@@ -998,7 +1024,7 @@ static void nj_browser(u32 t, u64 now) {
     ni_text(&nj_small, 74, 56, place, 0xf4f5f6U, 200);
 
     u32 item = item_on_row(selection);
-    ni_name(689, 57, nj_title(item, title, sizeof(title)), 0xe9ef7bU);
+    if (count > NJ_COLUMNS) ni_name(689, 57, nj_title(item, title, sizeof(title)), 0xe9ef7bU);
 
     const char *under = selected_note();
     struct look_lines told;
@@ -1401,10 +1427,12 @@ static void nj_compose_chosen(void) {
         nj_saved = NJ_GRID;
         return;
     }
-    int cx = nj_grid_x(selection % NJ_COLUMNS);
-    int cy = 147 + (int)(selection / NJ_COLUMNS - nj_at.first) * NJ_GRID_STEP;
-    int x0 = (cx - NJ_REACH) & ~7, x1 = (cx + NJ_REACH + 8) & ~7;
-    int y0 = cy + 4 - NJ_REACH, y1 = cy + 4 + NJ_REACH;
+    u32 count = current_count();
+    int cx = nj_grid_x(selection % NJ_COLUMNS, count);
+    int cy = nj_grid_y(selection / NJ_COLUMNS - nj_at.first, count);
+    int reach = count <= NJ_COLUMNS ? 101 : NJ_REACH;
+    int x0 = (cx - reach) & ~7, x1 = (cx + reach + 8) & ~7;
+    int y0 = cy + 4 - reach, y1 = cy + 4 + reach;
     if (y0 < NJ_GRID_TOP) y0 = NJ_GRID_TOP;
     if (y1 > NJ_GRID_END) y1 = NJ_GRID_END;
     nj_restore(x0, y0, x1, y1);
