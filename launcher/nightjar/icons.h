@@ -10,10 +10,11 @@
 #define NI_PITCH 964U                /* how far it leans to show its top */
 
 struct ni_slot {
-    u32 item, stamp, art_w, art_h;
+    u32 item, stamp;
+    const char *model;
     struct ns_thing thing;
     u32 seed, own;
-    u8 used, kind, medium, fine;     /* fine: its kept picture is up to date */
+    u8 used, kind, fine;     /* fine: its kept picture is up to date */
     u8 art_due, game, model_due;
     u32 tex[3][NS_TEX * NS_TEX];
     u32 sprite[NI_CELL * NI_CELL];
@@ -127,12 +128,16 @@ static const struct ns_system *ni_system(u32 index) {
     return ni_system_of(catalog_system_name(index));
 }
 
-/* The shape of the picture on each thing a game comes on. */
-static void ni_label_shape(u32 kind, u32 *w, u32 *h) {
-    static const u8 shape[][2] = {{37, 36}, {45, 27}, {30, 36}, {36, 30}, {33, 36}, {39, 45},
-                                  {1, 1}, {36, 29}, {32, 34}};
-    u32 at = kind >= NS_K_CART_SMALL && kind <= NS_K_CAB_GAME ? kind - NS_K_CART_SMALL : 6U;
-    *w = shape[at][0], *h = shape[at][1];
+/* Names beginning with @ are game media in generate-models.py. */
+static const char *ni_medium(const struct ns_system *sys) {
+    if (!sys) return "@small";
+    if (string_equal(sys->name, "GBC")) return "@clear";
+    if (string_equal(sys->name, "GBA")) return "@advance";
+    if (string_equal(sys->name, "N64")) return "@arch";
+    static const char *const names[] = {
+        "@small", "@wide", "@tall", "@round", "@card", "@jewel", "@pocket", "@floppy", "@arcade"
+    };
+    return names[sys->medium - NS_K_CART_SMALL];
 }
 
 static u32 ni_shell(u32 media, u32 hash, const char *folder) {
@@ -144,37 +149,6 @@ static u32 ni_shell(u32 media, u32 hash, const char *folder) {
 static void ni_piece(struct ns_piece *p, u32 kind, u32 own, float x, float y, float z, float scale) {
     p->part = ns_kinds[kind].part, p->move = ns_kinds[kind].move, p->own = own;
     p->x = x, p->y = y, p->z = z, p->scale = scale, p->turn = 0U;
-}
-
-/* A game is the thing it comes on, with a little actor in front of it. */
-static void ni_cast(struct ni_slot *s, u32 actor, u32 tone) {
-    ni_piece(&s->thing.piece[0], s->kind, s->own, -11.0f, -12.0f, -14.0f, 0.80f);
-    ni_piece(&s->thing.piece[1], actor, 0x70000000U | (tone & 0xffffffU), 19.0f, 18.0f, 24.0f, 0.70f);
-}
-
-static int ni_says(const char *genre, const char *word) {
-    for (; *genre; genre++) {
-        u32 i = 0U;
-        while (word[i] && (genre[i] | 32) == word[i]) i++;
-        if (!word[i]) return 1;
-    }
-    return 0;
-}
-
-/* Which actor: after what the scraper says it is, else after its name. */
-static u32 ni_actor(const char *genre, u32 seed) {
-    static const struct { const char *word; u8 actor; } sorts[] = {
-        {"racing", NS_K_CAR}, {"driving", NS_K_CAR}, {"sport", NS_K_ORB}, {"soccer", NS_K_ORB},
-        {"football", NS_K_ORB}, {"shoot", NS_K_SHIP}, {"role", NS_K_BLADE}, {"rpg", NS_K_BLADE},
-        {"strategy", NS_K_BLADE}, {"fight", NS_K_GLOVE}, {"beat", NS_K_GLOVE}, {"box", NS_K_GLOVE},
-        {"puzzle", NS_K_BLOCKS}, {"board", NS_K_BLOCKS}, {"platform", NS_K_HERO},
-        {"adventure", NS_K_CHEST}, {"pinball", NS_K_CUP}, {"party", NS_K_CUP},
-    };
-    static const u8 any[] = {NS_K_HERO, NS_K_CRITTER, NS_K_CUP, NS_K_CHEST};
-    if (genre)
-        for (u32 i = 0U; i < sizeof(sorts) / sizeof(sorts[0]); i++)
-            if (ni_says(genre, sorts[i].word)) return sorts[i].actor;
-    return genre && genre[0] ? (seed & 1U ? NS_K_HERO : NS_K_CRITTER) : any[seed % 4U];
 }
 
 static u32 ni_pad_of(const char *name) {
@@ -191,7 +165,7 @@ static u32 ni_pad_of(const char *name) {
 static void ni_make(struct ni_slot *s, u32 item) {
     u32 index = item & ITEM_INDEX;
     s->item = item;
-    s->used = 1U, s->fine = 0U, s->art_due = 0U, s->game = 0U, s->medium = 0U;
+    s->used = 1U, s->fine = 0U, s->art_due = 0U, s->game = 0U, s->model = 0;
     s->thing.tex[0] = s->tex[0], s->thing.tex[1] = s->tex[1], s->thing.tex[2] = s->tex[2];
     s->thing.piece[1].part = 0;
     s->thing.mesh = 0;
@@ -203,6 +177,7 @@ static void ni_make(struct ni_slot *s, u32 item) {
         s->kind = sys ? sys->medium : NS_K_CART_SMALL;
         s->own = sys ? ni_shell(sys->media, s->seed, sys->name) : 0x70707888U;
         s->game = 1U;
+        s->model = ni_medium(sys);
         ns_label(s->tex[0], s->seed, nj_tint(s->seed));
         ns_platter(s->tex[1]);
         s->art_due = pictures_installed && pictures_mode < PICTURES_OFF;
@@ -231,7 +206,7 @@ static void ni_make(struct ni_slot *s, u32 item) {
         const struct ns_system *sys = ni_system(index);
         s->seed = nj_hash(catalog_system_name(index));
         s->kind = sys ? sys->machine : NS_K_DESKTOP;
-        s->medium = sys ? sys->medium : NS_K_CART_SMALL;
+        s->model = sys ? sys->name : 0;
         s->own = sys ? sys->shell : 0x60b0b4bcU;
         /* Painted again while it moves: see ni_alive. */
         ns_scene(s->tex[0], s->seed, 0U);
@@ -258,11 +233,10 @@ static void ni_make(struct ni_slot *s, u32 item) {
     }
     ni_piece(&s->thing.piece[0], s->kind, s->own, 0, 0, 0, 1.0f);
     s->thing.phase = s->seed >> 7;
-    if (s->game) ni_cast(s, ni_actor(0, s->seed), nj_tint(s->seed >> 3));
-    else if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
+    s->model_due = s->model != 0;
+    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
         const struct ns_system *sys = ni_system(index);
         u32 pad = sys ? ni_pad_of(sys->name) : 0U;
-        s->model_due = sys != 0;
         if (pad) {
             ni_piece(&s->thing.piece[0], s->kind, s->own, -6.0f, -10.0f, -6.0f, 0.90f);
             ni_piece(&s->thing.piece[1], pad, s->own, 10.0f, 23.0f, 42.0f, 0.60f);
@@ -299,8 +273,7 @@ static void ni_screen(struct ni_slot *s, u32 t) {
 /* The picture a slot keeps: drawn once, standing still. */
 static void ni_draw(struct ni_slot *s) {
     if (s->model_due && ni_models_tried) {
-        const struct ns_system *sys = ni_system(s->item & ITEM_INDEX);
-        s->thing.mesh = sys ? ni_model(sys->name) : 0;
+        s->thing.mesh = ni_model(s->model);
         s->model_due = 0U;
     }
     ni_screen(s, 0U);
@@ -320,47 +293,30 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
         u32 angle = age % period * 1024U / period;
         yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 52 >> 14);
         pitch += (u32)(nj_sin(angle * 2U) * 11 >> 14);
+        if (s->game && s->kind == NS_K_CASE) {
+            yaw = NI_REST_YAW + (u32)((16384 - nj_cos(age % 4200U * 1024U / 4200U)) * 13 >> 14);
+            pitch = 994U;
+        }
         pose = age;
     }
     ns_render(&s->thing, ni_front, side, 2, size, yaw, pitch, pose);
 }
 
-/* The strongest colour of a picture, for the actor beside it. */
-static u32 ni_hue(const u32 *art, u32 count, u32 seed) {
-    u32 r = 0U, g = 0U, b = 0U, total = 0U;
-    for (u32 i = 0U; i < count; i += 3U) {
-        u32 p = art[i], pr = p >> 16 & 255U, pg = p >> 8 & 255U, pb = p & 255U;
-        u32 high = pr > pg ? pr : pg, low = pr < pg ? pr : pg;
-        high = pb > high ? pb : high, low = pb < low ? pb : low;
-        u32 weight = (high - low) * (high - low) >> 8;
-        r += pr * weight >> 4, g += pg * weight >> 4, b += pb * weight >> 4, total += weight;
-    }
-    if (total < 256U) return nj_tint(seed >> 3);
-    r = r / total * 16U, g = g / total * 16U, b = b / total * 16U;
-    u32 high = r > g ? r : g;
-    high = b > high ? b : high;
-    if (high < 40U) return nj_tint(seed >> 3);
-    return (r * 230U / high) << 16 | (g * 230U / high) << 8 | (b * 230U / high);
-}
-
-/* One game's own picture from the card, the small one, and what sort it is. */
+/* A game's small picture, cropped to its printed label. */
 static int ni_read_art(struct ni_slot *s) {
     u32 w = 0U, h = 0U, want_w, want_h;
-    struct art_about about;
     s->art_due = 0U;
     if (!pictures_installed || !look_read_picture(s->item, 1, picture_blocks, &w, &h) || w < 8U ||
         h < 8U || w > 72U || h > 68U)
         return 0;
     art_draw(ni_art, w, picture_blocks, w, h);
-    ni_label_shape(s->kind, &want_w, &want_h);
+    static const u8 shape[][2] = {{34, 28}, {32, 22}, {20, 30}, {33, 26}, {36, 34}, {39, 38},
+                                  {1, 1}, {35, 24}, {20, 19}};
+    u32 kind = s->kind - NS_K_CART_SMALL;
+    want_w = shape[kind][0], want_h = shape[kind][1];
+    if (string_equal(s->model, "@advance")) want_w = 37U, want_h = 15U;
+    if (string_equal(s->model, "@arch")) want_w = 32U, want_h = 22U;
     ns_picture(s->tex[0], ni_art, w, h, want_w, want_h);
-    const struct art_entry *entry = entry_of_game(s->item);
-    if (entry && entry->about &&
-        read_exact(art_pix_fd, &about, sizeof(about), (u64)entry->about * ART_UNIT) == 0) {
-        char genre[sizeof(about.genre) + 1U];
-        copy_fact(genre, about.genre, sizeof(about.genre));
-        ni_cast(s, ni_actor(genre, s->seed), ni_hue(ni_art, w * h, s->seed));
-    }
     s->fine = 0U;
     return 1;
 }

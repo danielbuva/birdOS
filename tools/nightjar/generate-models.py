@@ -14,6 +14,7 @@ u16 vertices, u16 triangles, u8 poses, u8 0, u16 loop in ms; u16 moving vertices
 to; per vertex u8 u, v, screen, 0; per triangle three u16; one full pose and then
 only the moving vertices (first in each array) for each remaining pose.
 Each vertex is i16 x, y, z (1/64) and i8 nx, ny, nz, 0. y is down, z is toward the viewer."""
+import itertools
 import math
 import pathlib
 import random
@@ -360,14 +361,20 @@ class Model:
         weld, shared_at = [], {}               # vertices that share one normal
         for part in self.parts:
             for ring, chart, *mapped in part.faces:
-                c = self.charts[chart]
-                x, y = at[chart]
+                paper = chart == "@cover"
+                if not paper:
+                    c = self.charts[chart]
+                    x, y = at[chart]
                 uv = mapped[0] if mapped else flat_uv(ring)
                 first = len(verts)
                 for point, (u, v) in zip(ring, uv):
                     verts.append(point)
-                    uvs.append((int(round(x + 0.5 + u * (c.w - 1))), int(round(y + 0.5 + v * ((c.h // 4 if part.screen else c.h) - 1)))))
-                    flags.append(1 if part.screen else 0)
+                    if paper:
+                        uvs.append((round(u * 63), round(v * 63)))
+                    else:
+                        height = c.h // 4 if part.screen else c.h
+                        uvs.append((round(x + u * (c.w - 1)), round(y + v * (height - 1))))
+                    flags.append(2 if paper else int(part.screen))
                     owner.append(part.name)
                     if part.smooth:
                         key = (id(part), chart, tuple(np.round(point, 2)))
@@ -486,7 +493,16 @@ def fitted(poses):
     down = every[:, 1] * math.cos(lean) + deep * math.sin(lean)
     scale = min(1.0, 106 / np.ptp(across), 106 / np.ptp(down))
     shift = np.array([0, -(down.max() + down.min()) / 2 / math.cos(lean) * scale, 0])
-    return [(moved * scale + shift, normals) for moved, normals in poses]
+    # Include perspective and the full sweep of the selected model. Some
+    # controllers stand well in front of the center of the cabinet.
+    placed = every * scale + shift
+    extent = 0
+    for yaw in (-.046, 0, .057):
+        for pitch in (-.070, -.047):
+            view = placed @ (rot("x", pitch) @ rot("y", yaw)).T
+            extent = max(extent, np.max(np.abs(view[:, :2]) / (1 - view[:, 2:] / 360)))
+    fit = min(1., 60 / extent)
+    return [((moved * scale + shift) * fit, normals) for moved, normals in poses]
 
 
 def still():
@@ -718,7 +734,7 @@ def playstation():
             return about((0, 0, 0), np.eye(3), (0, 1.4 * pulse(t, .02, .10), 0))
         return still()
 
-    return Model("playstation", 3600, charts, parts, pose)
+    return Model("playstation", 3600, charts, parts, pose, fit=True)
 
 
 def nes():
@@ -1976,6 +1992,198 @@ def gamewatch():
     return Model("gamewatch", 3400, charts, parts, pose, fit=True)
 
 
+# ---- games: one physical object per format, one label per game ----
+
+def label(w, h, x, y, z, name="paper"):
+    return Part(name, quad(w, h, "@cover"), at=(x, y, z))
+
+
+def cartridge(name, outline, paper, color, depth=6):
+    """The shell has its own stepped outline. The inset, grip and screws are paint."""
+    w, h, cy = paper
+    left, right = min(x for x, y in outline), max(x for x, y in outline)
+    top, bottom = min(y for x, y in outline), max(y for x, y in outline)
+    ink, rim = shade(color, .46), shade(color, 1.3)
+    steel = (158, 163, 174)
+
+    def face(d, at, rect, dot, line):
+        rect(-w-3, cy-h-3, w+3, cy+h+3, rim, 3)
+        rect(-w-3, cy-h-3, w+3, cy+h+1, ink, 3)
+        if name in ("small", "clear", "advance"):
+            rect(-w+1, top+4, w-1, cy-h-5, ink, 5)
+            rect(-w+3, top+5, w-3, cy-h-6, color, 4)
+            letters(d, at, -w*.58, top+7, w*1.16, 3, rim, (.22, .3, .15, .33))
+            for i in range(3):
+                y = top + 5 + 3*i
+                for x in (left+2, right-11):
+                    line(x, y, x+9, y, ink, 1.5)
+                    line(x, y+1, x+9, y+1, rim, 1)
+        elif name == "tall":
+            for y in range(-45, 30, 5):
+                line(-31, y, -22, y, ink, 2.5)
+                line(-31, y+2, -22, y+2, rim, 1)
+            rect(-16, 24, 16, 31, ink, 2)
+        elif name == "wide":
+            for side in (-1, 1):
+                for y in range(-26, 18, 5):
+                    line(37*side, y, 48*side, y, ink, 2.2)
+                    line(37*side, y+2, 48*side, y+2, rim, 1)
+            rect(-45, 21, 45, 28, ink, 2)
+            rect(-44, 22, 44, 27, color, 2)
+        elif name in ("arch", "round"):
+            for sign in (-1, 1):
+                for x in range(36, 48, 3):
+                    line(x*sign, -16, x*sign, 19, ink, 1.5)
+                dot(40*sign, 23, 2.8, ink)
+                dot(40*sign, 23, 1.4, steel)
+        elif name == "floppy":
+            rect(-36, -49, 30, -14, ink, 2)
+            rect(8, -48, 24, -18, (12, 12, 18))
+            for x in (-42, 36):
+                rect(x, 34, x+6, 40, ink)
+        if name not in ("floppy", "wide"):
+            y = bottom - 7
+            d.polygon([at(-5, y-2), at(5, y-2), at(0, y+3)], fill=ink)
+            line(-4, y-3, 4, y-3, rim, 1.2)
+
+    def back(d, at, rect, dot, line):
+        rect(left+5, top+9, right-5, 6, ink, 3)
+        rect(left+7, top+10, right-7, 5, color, 3)
+        for y in range(int(top+14), 2, 5):
+            line(left+12, y, right-14, y, rim, 1.4)
+        if name == "card":
+            for x in range(-34, 33, 6):
+                rect(x, 13, x+4, 43, (214, 164, 70))
+        else:
+            for x in (-w*.66, w*.66):
+                dot(x, 16, 3, ink)
+                dot(x, 16, 1.6, steel)
+
+    charts = {"front": flat(color, outline, face, 1.15), "back": flat(color, outline, back, .54),
+              "edge": Chart(shade(color, .81), 8, 8)}
+    shell = []
+    for ring, chart, *uv in extrude(outline, -depth, depth, "front", "edge"):
+        if all(v[2] == -depth for v in ring):
+            chart = "back"
+            uv = [[((right-x)/(right-left), (y-top)/(bottom-top)) for x, y, z in ring]]
+        shell.append((ring, chart, *uv))
+    parts = [Part("body", shell), label(w, h, 0, cy, depth+.24)]
+    if name == "floppy":
+        def shutter(d, w, h, rng):
+            d.rectangle((w*.64, h*.1, w*.88, h*.92), fill=ink)
+            d.line((0, h*.94, w, h*.94), fill=(240, 244, 255), width=4)
+        charts["shutter"] = Chart(steel, 52, 32, shutter)
+        parts.append(Part("shutter", quad(24, 16, "shutter"), at=(4, -32, depth+.5)))
+
+    def pose(part, t):
+        if part == "shutter":
+            return np.eye(3), (-16 * min(1, pulse(t, .2, .52) * 1.4), 0, 0)
+        return still()
+
+    return Model(name, 3000, charts, parts, pose)
+
+
+def jewel():
+    """An opening jewel case with a hinged cover and a disc locked to the tray."""
+    def tray(d, at, rect, dot, line):
+        dot(3, 0, 39, (12, 14, 22))
+        for x in (-39, 39):
+            for y in (-34, 34):
+                dot(x, y, 2, (108, 112, 128))
+
+    def record(d, w, h, rng):
+        for start, color in ((4, (122, 174, 196)), (30, (246, 220, 168)), (47, (239, 240, 255)),
+                             (80, (174, 155, 190)), (135, (179, 211, 218))):
+            for a in (start, start+180):
+                d.pieslice((0, 0, w, h), a, a+19, fill=color)
+        for r, c in ((.47, (242, 244, 254)), (.21, (128, 136, 155)), (.15, (245, 246, 255))):
+            d.ellipse((w*(.5-r), h*(.5-r), w*(.5+r), h*(.5+r)), outline=c, width=6)
+        d.ellipse((w*.39, h*.39, w*.61, h*.61), fill=(38, 42, 54))
+
+    def spine(d, w, h, rng):
+        for x in range(0, w, 9):
+            d.line((x, 0, x, h), fill=(100, 105, 118), width=3)
+
+    shell = (157, 171, 188)
+    charts = {"edge": Chart(shell, 8, 8), "tray": board(46, 41, tray, (40, 44, 56), .65),
+              "disc": Chart((189, 198, 210), 68, 68, record), "rim": Chart((236, 239, 248)),
+              "spine": Chart((22, 25, 34), 12, 68, spine), "inlay": Chart((59, 66, 82), 18, 32)}
+    parts = [Part("tray", box(46, 41, 3, 1, dict(every("edge"), front="tray"))),
+             Part("disc", cylinder(36, .6, 24, "rim", "disc", axis="z"), at=(3, 0, 4)),
+             Part("hinge", box(4, 41, 2.5, .65, dict(every("edge"), front="spine")), at=(-42, 0, 5.5)),
+             Part("cover", box(42, 41, 1, .7, dict(every("edge"), back="inlay")), at=(4, 0, 7)),
+             label(39.5, 38.5, 4, 0, 8.2, "cover")]
+
+    def pose(part, t):
+        opened = min(1., pulse(t, .08, .84) ** 2 * 1.25)
+        if not part:  # the tray leans back to make room for the door
+            return np.eye(3), (10 * opened, -5 * opened, -24 * opened)
+        if part == "cover":
+            return about((-38, 0, 7), rot("y", -.247 * opened))
+        if part == "disc":
+            return about((3, 0, 4), rot("z", t))
+        return still()
+
+    return Model("jewel", 4200, charts, parts, pose)
+
+
+def pocket_disc():
+    outline = rounded(-46, -44, 46, 44, (44, 44, 8, 8), 5)
+
+    def front(d, at, rect, dot, line):
+        dot(0, -1, 42, (88, 95, 112))
+        dot(0, -1, 40, (214, 220, 230))
+        rect(-40, 33, -31, 39, (72, 82, 98), 2)
+        rect(31, 33, 40, 39, (72, 82, 98), 2)
+
+    charts = {"case": flat((242, 242, 236), outline, front), "rim": Chart((150, 158, 172)),
+              "hub": Chart((64, 68, 74)), "ring": Chart((230, 232, 242))}
+    parts = [Part("body", extrude(outline, -4, 4, "case", "rim")),
+             Part("record", cylinder(37, .5, 24, "rim", "@cover", axis="z", under="@cover"), at=(0, -1, 5)),
+             Part("hub", cylinder(8, .5, 12, "ring", "ring", axis="z"), at=(0, -1, 6)),
+             Part("hub", cylinder(5, .5, 12, "hub", "hub", axis="z"), at=(0, -1, 7))]
+
+    def pose(part, t):
+        if part == "record":
+            turn = min(1., max(0., (t-.15) / .7))
+            return about((0, -1, 5), rot("z", turn * turn * (3 - 2 * turn)))
+        return still()
+    return Model("pocket", 3600, charts, parts, pose)
+
+
+def arcade_game():
+    model = cabinet()
+    model.name = "arcade"
+    model.parts = [part for part in model.parts if part.name != "screen"]
+    model.parts.append(Part("glass", quad(20, 19, "@cover"), at=(0, -11, 10.4), turn=(("x", .047),)))
+    del model.charts["screen"]
+    model.frames = lambda k: (0, 0)
+    return model
+
+
+def media():
+    gray, black = (166, 170, 181), (52, 54, 65)
+    yield cartridge("small", [(-43, -39), (-34, -39), (-34, -48), (41, -48), (43, -46),
+                               (43, 46), (41, 48), (-41, 48), (-43, 46)], (34, 28, 6), gray)
+    yield cartridge("clear", rounded(-43, -48, 43, 48, (11, 11, 3, 3)), (34, 28, 6), (92, 118, 148))
+    yield cartridge("advance", [(-53, -32), (53, -32), (53, -18), (47, -18), (47, 32), (-47, 32),
+                                 (-47, -18), (-53, -18)], (37, 15, 4), (72, 75, 86))
+    yield cartridge("tall", [(-39, -51), (39, -51), (39, 35), (34, 35), (34, 51),
+                              (-34, 51), (-34, 35), (-39, 35)], (20, 30, -13), (140, 145, 155))
+    yield cartridge("wide", [(-53, -32), (53, -32), (53, 19), (48, 19), (48, 34),
+                              (-48, 34), (-48, 19), (-53, 19)], (32, 22, -6), (193, 194, 202), 8)
+    yield cartridge("round", rounded(-51, -33, 51, 34, (18, 18, 3, 3), 3), (33, 26, 0), black, 8)
+    yield cartridge("arch", [(-52, -20), (-49, -25), (-32, -32), (-14, -35), (14, -35), (32, -32),
+                              (49, -25), (52, -20), (52, 34), (41, 34), (41, 29), (34, 29), (34, 34),
+                              (-34, 34), (-34, 29), (-41, 29), (-41, 34), (-52, 34)], (32, 22, 0), gray, 8)
+    yield cartridge("card", [(-44, -47), (31, -47), (44, -34), (44, 41), (40, 46), (-44, 46)],
+                    (36, 34, -4), black, 4)
+    yield cartridge("floppy", [(-48, -48), (40, -48), (48, -40), (48, 48), (-48, 48)], (35, 24, 14), black, 3)
+    yield jewel()
+    yield pocket_disc()
+    yield arcade_game()
+
+
 # which folders wear which model
 FOLDERS = {
     "gameboy": ("GB",), "gbc": ("GBC",), "gba": ("GBA",), "gamegear": ("GG",), "psp": ("PSP",), "nds": ("NDS",),
@@ -1997,12 +2205,11 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     np.random.seed(1)
     blobs, atlases, names = [], [], []
-    for make in MODELS:
-        model = make()
+    for model in itertools.chain((make() for make in MODELS), media()):
         blob, atlas = model.build()
         blobs.append(blob + b"\0" * (-len(blob) % 4))
         atlases.append(atlas)
-        names.append(FOLDERS[model.name])
+        names.append(FOLDERS.get(model.name, ("@" + model.name,)))
     # "NJM3", how many names, then each folder's name with where its model is
     rows = [(folder, k) for k, folders in enumerate(names) for folder in folders]
     at, places = 8 + 20 * len(rows), []

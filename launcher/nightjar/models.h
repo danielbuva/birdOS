@@ -142,119 +142,6 @@ static const struct ns_part ns_pad_trident[] = { /* three prongs */
     NS_P(NS_BOX, 0, 0, 2, 6, -16, -22, 3, 3, 30, -14, -14, 0, NS_BLACK),
     NS_DONE};
 
-/* ---- little actors that stand by a game, after what sort it is ---- */
-
-static const struct ns_move ns_act_move[] = {
-    {NS_SWING_Z, 9, 230, 0, -16, 2, 0},  /* 1 left arm */
-    {NS_SWING_Z, 9, 230, 512, 16, 2, 0}, /* 2 right arm */
-    {NS_HOP, 9, 18, 0, 0, 0, 0},         /* 3 hop */
-    {NS_SPIN_Y, 6, 0, 0, 0, 0, 0},       /* 4 spin */
-    {NS_SWING_X, 6, 240, 0, 0, -2, -18}, /* 5 lid */
-    {NS_SPIN_Z, 14, 0, 0, -24, 22, 0},   /* 6 wheel */
-    {NS_SPIN_Z, 14, 0, 0, 24, 22, 0},    /* 7 wheel */
-    {NS_SWING_Z, 8, 150, 0, 0, 30, 0},    /* 8 wag */
-};
-#define NS_EYES(m, y, z, gap) \
-    NS_P(NS_BALL, 0, m, 0, -(gap), y, z, 6, 7, 4, 0, 0, 0, 0xa0f8f8ffU), \
-    NS_P(NS_BALL, 0, m, 0, gap, y, z, 6, 7, 4, 0, 0, 0, 0xa0f8f8ffU), \
-    NS_P(NS_BALL, 0, m, 0, 1 - (gap), (y) + 1, (z) + 4, 3, 3, 2, 0, 0, 0, NS_BLACK), \
-    NS_P(NS_BALL, 0, m, 0, (gap) - 1, (y) + 1, (z) + 4, 3, 3, 2, 0, 0, 0, NS_BLACK)
-static const struct ns_part ns_hero[] = {
-    NS_P(NS_BALL, 0, 3, 0, 0, -22, 0, 27, 25, 24, 0, 0, 0, 0x30f0b888U),
-    NS_P(NS_BALL, 0, 3, 0, 0, -36, -4, 30, 18, 28, 0, 0, 0, 0),
-    NS_EYES(3, -20, 21, 10),
-    NS_P(NS_BOX, 0, 3, 7, 0, 15, 0, 18, 18, 12, 0, 0, 0, 0),
-    NS_P(NS_BOX, 0, 3, 2, 0, 27, 1, 19, 4, 13, 0, 0, 0, 0x60402818U),
-    NS_P(NS_BOX, 0, 3, 1, 0, 27, 14, 5, 4, 1, 0, 0, 0, 0xf0f0c040U),
-    NS_P(NS_BOX, 0, 3, 3, 0, 1, 8, 12, 4, 6, 0, 0, 0, NS_PALE),
-    NS_P(NS_BOX, 0, 3, 1, 0, -10, 23, 7, 2, 2, 0, 0, 0, 0x40802028U),
-    NS_P(NS_BOX, 0, 3, 3, -10, -50, 4, 6, 12, 6, 20, 0, -30, 0),
-    NS_P(NS_BOX, 0, 3, 3, 4, -53, 2, 6, 14, 6, 10, 0, 6, 0),
-    NS_P(NS_BOX, 0, 3, 3, 17, -47, 0, 6, 11, 6, 0, 0, 40, 0),
-    NS_P(NS_BALL, 0, 1, 0, -33, 26, 0, 8, 8, 8, 0, 0, 0, 0x30f0b888U),
-    NS_P(NS_BALL, 0, 2, 0, 33, 26, 0, 8, 8, 8, 0, 0, 0, 0x30f0b888U),
-    NS_P(NS_BOX, 0, 1, 5, -25, 12, 0, 6, 17, 6, 0, 0, 30, 0x30f0b888U),
-    NS_P(NS_BOX, 0, 2, 5, 25, 12, 0, 6, 17, 6, 0, 0, -30, 0x30f0b888U),
-    NS_P(NS_BOX, 0, 0, 5, -11, 40, 3, 10, 11, 13, 0, 0, 0, 0x50604030U),
-    NS_P(NS_BOX, 0, 0, 5, 11, 40, 3, 10, 11, 13, 0, 0, 0, 0x50604030U),
-    NS_DONE};
-static const struct ns_part ns_critter[] = {
-    NS_P(NS_BALL, 0, 3, 0, 0, 8, 0, 38, 36, 30, 0, 0, 0, 0x60000000U),
-    NS_P(NS_BALL, 0, 3, 0, -26, -28, 0, 10, 18, 9, 0, 0, -24, 0x60000000U),
-    NS_P(NS_BALL, 0, 3, 0, 26, -28, 0, 10, 18, 9, 0, 0, 24, 0x60000000U),
-    NS_EYES(3, -4, 27, 13),
-    NS_P(NS_BALL, 0, 1, 0, -38, 14, 8, 9, 14, 9, 0, 0, 28, 0x60000000U),
-    NS_P(NS_BALL, 0, 2, 0, 38, 14, 8, 9, 14, 9, 0, 0, -28, 0x60000000U),
-    NS_P(NS_BALL, 0, 3, 0, 0, 24, 20, 22, 17, 14, 0, 0, 0, 0x40f0e0c0U),
-    NS_P(NS_BOX, 0, 3, 1, -7, 17, 33, 3, 5, 2, 0, 0, 0, 0x80f8f8f8U),
-    NS_P(NS_BOX, 0, 3, 1, 7, 17, 33, 3, 5, 2, 0, 0, 0, 0x80f8f8f8U),
-    NS_P(NS_BOX, 0, 3, 3, 0, 18, 28, 16, 5, 3, 0, 0, 0, 0x80401820U),
-    NS_P(NS_BALL, 0, 0, 0, -18, 44, 8, 13, 8, 16, 0, 0, 0, 0x60000000U),
-    NS_P(NS_BALL, 0, 0, 0, 18, 44, 8, 13, 8, 16, 0, 0, 0, 0x60000000U),
-    NS_DONE};
-static const struct ns_part ns_car[] = {
-    NS_P(NS_BOX, 0, 3, 9, 0, 12, 0, 48, 15, 24, 0, 0, 0, 0xe0000000U),
-    NS_P(NS_BOX, 0, 3, 10, -6, -8, 0, 24, 14, 20, 0, 0, 0, 0xf0a0d0f0U),
-    NS_P(NS_BOX, 0, 3, 3, -6, -21, 0, 20, 3, 18, 0, 0, 0, 0xe0000000U),
-    NS_P(NS_DRUM, 0, 6, 3, -26, 24, 24, 15, 15, 7, 0, 0, 0, NS_BLACK),
-    NS_P(NS_DRUM, 0, 7, 3, 26, 24, 24, 15, 15, 7, 0, 0, 0, NS_BLACK),
-    NS_P(NS_BOX, 0, 6, 1, -26, 24, 32, 10, 3, 1, 0, 0, 0, NS_PALE),
-    NS_P(NS_BOX, 0, 7, 1, 26, 24, 32, 10, 3, 1, 0, 0, 0, NS_PALE),
-    NS_P(NS_BALL, 0, 3, 0, 46, 10, 14, 6, 6, 5, 0, 0, 0, 0xf0fff0a0U),
-    NS_DONE};
-static const struct ns_part ns_orb[] = { /* a ball */
-    NS_P(NS_BALL, 0, 4, 0, 0, 6, 0, 36, 36, 36, 0, 0, 0, 0xa0eceef2U),
-    NS_P(NS_BALL, 0, 4, 0, 0, 6, 31, 13, 13, 7, 0, 0, 0, NS_BLACK),
-    NS_P(NS_BALL, 0, 4, 0, 30, -6, 12, 9, 12, 11, 0, 0, 0, NS_BLACK),
-    NS_P(NS_BALL, 0, 4, 0, -30, -6, 12, 9, 12, 11, 0, 0, 0, NS_BLACK),
-    NS_P(NS_BALL, 0, 4, 0, 0, -28, 14, 12, 8, 11, 0, 0, 0, NS_BLACK),
-    NS_P(NS_POLE, 0, 0, 3, 0, 46, 0, 26, 5, 26, 0, 0, 0, 0),
-    NS_DONE};
-static const struct ns_part ns_ship[] = {
-    NS_P(NS_BOX, 0, 3, 9, 0, 0, 0, 12, 42, 10, 0, 0, 0, 0xd0d8dce8U),
-    NS_P(NS_BALL, 0, 3, 0, 0, -42, 0, 11, 16, 9, 0, 0, 0, 0xe0000000U),
-    NS_P(NS_BALL, 0, 3, 0, 0, -12, 9, 7, 15, 6, 0, 0, 0, 0xf040a0e8U),
-    NS_P(NS_BOX, 0, 3, 3, -25, 18, -2, 24, 8, 4, 0, 0, -18, 0xe0000000U),
-    NS_P(NS_BOX, 0, 3, 3, 25, 18, -2, 24, 8, 4, 0, 0, 18, 0xe0000000U),
-    NS_P(NS_DRUM, 0, 3, 2, -44, 22, 0, 6, 6, 10, 0, 0, 0, NS_GREY),
-    NS_P(NS_DRUM, 0, 3, 2, 44, 22, 0, 6, 6, 10, 0, 0, 0, NS_GREY),
-    NS_P(NS_BALL, 0, 8, 0, 0, 50, 0, 8, 14, 8, 0, 0, 0, 0xf0ffb030U),
-    NS_DONE};
-static const struct ns_part ns_blade[] = { /* a sword and a shield */
-    NS_P(NS_BOX, 0, 3, 3, 14, -16, 0, 7, 36, 3, 0, 0, 34, 0xf0dce4f0U),
-    NS_P(NS_BOX, 0, 3, 3, -2, 8, 1, 18, 5, 6, 0, 0, 34, 0xf0d8a830U),
-    NS_P(NS_BOX, 0, 3, 3, -10, 21, 1, 5, 13, 4, 0, 0, 34, 0x40604030U),
-    NS_P(NS_DRUM, 0, 8, 4, -12, 12, 12, 28, 30, 7, 0, 0, 0, 0xa0000000U),
-    NS_P(NS_DRUM, 0, 8, 2, -12, 12, 19, 19, 21, 3, 0, 0, 0, 0xf0d8dce8U),
-    NS_P(NS_BALL, 0, 8, 0, -12, 12, 22, 8, 8, 6, 0, 0, 0, 0xf0d8a830U),
-    NS_DONE};
-static const struct ns_part ns_chest[] = {
-    NS_P(NS_BOX, 0, 0, 4, 0, 24, 0, 42, 20, 26, 0, 0, 0, 0x40905828U),
-    NS_P(NS_BALL, 0, 3, 0, -12, 4, 0, 12, 12, 12, 0, 0, 0, 0xf0f0c030U),
-    NS_P(NS_BALL, 0, 3, 0, 14, 2, 4, 10, 10, 10, 0, 0, 0, 0xf040c8f0U),
-    NS_P(NS_BOX, 0, 5, 9, 0, -12, -2, 43, 12, 27, -26, 0, 0, 0x40a86830U),
-    NS_BOXP(-26, 24, 27, 4, 20, 2, 1, 0xf0d8a830U), NS_BOXP(26, 24, 27, 4, 20, 2, 1, 0xf0d8a830U),
-    NS_BOXP(0, 14, 28, 8, 9, 3, 2, 0xf0f0c858U),
-    NS_DONE};
-static const struct ns_part ns_glove[] = {
-    NS_P(NS_BALL, 0, 8, 0, -2, -12, 0, 30, 32, 24, 0, 0, 0, 0xd0000000U),
-    NS_P(NS_BALL, 0, 8, 0, -26, 2, 12, 13, 17, 12, 0, 0, 30, 0xd0000000U),
-    NS_P(NS_BOX, 0, 8, 4, 2, 22, 0, 21, 9, 17, 0, 0, 0, 0x80eceef2U),
-    NS_P(NS_BOX, 0, 8, 4, 2, 38, 0, 18, 9, 15, 0, 0, 0, 0xd0000000U),
-    NS_DONE};
-static const struct ns_part ns_blocks3[] = { /* three blocks, one dropping in */
-    NS_P(NS_BOX, 0, 0, 4, -20, 26, 0, 19, 19, 19, 0, 0, 0, 0xb0e8b030U),
-    NS_P(NS_BOX, 0, 0, 4, 20, 26, 0, 19, 19, 19, 0, 0, 0, 0xb02f9ad0U),
-    NS_P(NS_BOX, 0, 3, 4, 2, -16, 0, 19, 19, 19, 0, 0, 8, 0xb0000000U),
-    NS_DONE};
-static const struct ns_part ns_cup[] = { /* a star on a stand */
-    NS_P(NS_BOX, 0, 4, 4, 0, -10, 0, 9, 34, 6, 0, 0, 0, 0xf0f4c430U),
-    NS_P(NS_BOX, 0, 4, 4, 0, -10, 0, 9, 34, 6, 0, 0, 51, 0xf0f4c430U),
-    NS_P(NS_BOX, 0, 4, 4, 0, -10, 0, 9, 34, 6, 0, 0, 102, 0xf0f4c430U),
-    NS_P(NS_POLE, 0, 0, 2, 0, 30, 0, 6, 10, 6, 0, 0, 0, 0xf0d8a830U),
-    NS_P(NS_POLE, 0, 0, 3, 0, 44, 0, 24, 6, 24, 0, 0, 0, 0),
-    NS_DONE};
-
 /* A disc console: the lid stands open and the disc turns. */
 static const struct ns_move ns_disc_move[] = {{NS_SPIN_Y, 8, 0, 0, 0, 0, 2},
                                               {NS_SWING_X, 4, 75, 0, 0, -4, -30}};
@@ -474,8 +361,7 @@ enum ns_kind {
     NS_K_SHELL, NS_K_FLOPPY, NS_K_CAB_GAME,
     NS_K_SONG, NS_K_BOOK, NS_K_REEL, NS_K_FOLDER, NS_K_APP, NS_K_STACK, NS_K_PLUS,
     NS_K_PAD_SQUARE, NS_K_PAD_DOG, NS_K_PAD_GRIPS, NS_K_PAD_TRIDENT,
-    NS_K_HERO, NS_K_CRITTER, NS_K_CAR, NS_K_ORB, NS_K_SHIP, NS_K_BLADE, NS_K_CHEST, NS_K_GLOVE,
-    NS_K_BLOCKS, NS_K_CUP, NS_K_COUNT
+    NS_K_COUNT
 };
 
 static const struct { const struct ns_part *part; const struct ns_move *move; } ns_kinds[NS_K_COUNT] = {
@@ -491,9 +377,6 @@ static const struct { const struct ns_part *part; const struct ns_move *move; } 
     {ns_plus, ns_plus_move},
     {ns_pad_square, ns_pad_move}, {ns_pad_dog, ns_pad_move}, {ns_pad_grips, ns_pad_move},
     {ns_pad_trident, ns_pad_move},
-    {ns_hero, ns_act_move}, {ns_critter, ns_act_move}, {ns_car, ns_act_move}, {ns_orb, ns_act_move},
-    {ns_ship, ns_act_move}, {ns_blade, ns_act_move}, {ns_chest, ns_act_move}, {ns_glove, ns_act_move},
-    {ns_blocks3, ns_act_move}, {ns_cup, ns_act_move},
 };
 
 /* ---- which machine a system is ---- */
