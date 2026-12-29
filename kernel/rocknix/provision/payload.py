@@ -18,8 +18,8 @@ from storage_seed import digest, ENV, TREE
 
 # 1 opens the data partition beside the whole release check (two_lines.py). Has run on no handheld.
 TWO_LINES = 0
-# 1 lets one program do the ordinary way from the menu to PID 1 (early-onward.c), with the data partition opened beside
-# the release check whatever TWO_LINES says. Needs early_onward in early.sh. Has run on no handheld.
+# 1 lets one program do the ordinary way from the menu to PID 1 (early-onward.c).
+# Needs early_onward in early.sh and the ordinary script for the way back.
 ONWARD = 0
 # 1 lets a signed build have bird/ as one file (packed.py, docs/BIRD_PACK.md). Has run on no handheld.
 PACK_BIRD = 1
@@ -312,6 +312,8 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
         plain = tool["plain"](second)
     if ONWARD and "SYSTEM" not in parts and "ROOTFS" not in parts:
         import onward
+        if TWO_LINES:
+            raise ValueError("keep the ordinary storage mount order for the fallback script")
         if second is None or init_script.name != "bird-init-shell":
             raise ValueError("bird-onward needs the native /init, its shell and a second archive")
         onward.check_second(tool["names"](plain))

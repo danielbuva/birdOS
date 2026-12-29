@@ -35,6 +35,7 @@ import argparse
 import concurrent.futures
 import gzip
 import hashlib
+import mmap
 import os
 from pathlib import Path
 import re
@@ -556,7 +557,7 @@ HINTS = "ahead", "tables", "lists", "warm"
 REFUSED = 15    # Checks in early-onward.c that can be told to say no. The last is its own file of facts, which that case empties.
 FORMS = ("one", "both", "pack", "pack-both", "pack-shell", "tables", "pack-tables", "pack-both-tables",
          "pack-warm", "pack-both-tables-warm", "ahead", "pack-ahead-warm", "pack-lists-warm", "pack-both-lists-warm", "pack-both-ahead-tables-warm",
-         "pack-both-ahead-tables-warm-onward")
+         "pack-both-ahead-tables-warm-onward", "pack-ahead-lists-warm", "pack-ahead-lists-warm-onward")
 CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "whole": (lambda card, data: None, None),
     **{f"refused-{n}": (lambda card, data: None, None) for n in range(1, REFUSED + 1)},
@@ -657,6 +658,24 @@ def same_files(text, form):
                 re.search(r"^MOUNT /flash/bird/launcher-base\.xrgb /bird-releases/\S+/launcher-base\.xrgb ", text, re.M))
 
 
+def same_storage(image, original):
+    """The fresh fixture has one contiguous ext4 file. Compare every byte, including mount count and journal."""
+    with original.open("rb") as before, image.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as card:
+        before.seek(1024)
+        block = before.read(1024)
+        if len(block) != 1024 or block[56:58] != b"\x53\xef":
+            raise ValueError("expected the ext4 fixture")
+        at = card.find(block, BOOT_AT + BOOT_SIZE) - 1024
+        if at < BOOT_AT + BOOT_SIZE:
+            return False
+        before.seek(0)
+        while chunk := before.read(MIB):
+            if card[at:at+len(chunk)] != chunk:
+                return False
+            at += len(chunk)
+    return True
+
+
 def marks(text):
     found = {}
     for at, name in re.findall(r"^LOG \[ *([0-9.]+)\] bird-(?:init|handoff) (?:step|release|mark|data_line)=(\S+)", text, re.M):
@@ -700,6 +719,11 @@ def main():
                 image = bench.card(f"{name}-{form}", form, change)
                 if name in AFTER:
                     AFTER[name](image)
+                # The two-lines experiment opens /storage before verification. A normal script and its replacement
+                # must leave it untouched when the release is refused.
+                untouched = "both" not in form and name in ("damaged-file", "missing-file", "damaged-mount-storage", "short-background")
+                if untouched and not same_storage(image, work/"STORAGE"):
+                    raise SystemExit(f"{image.parent.name}: could not locate the exact ext4 fixture before the start")
                 text = bench.start(image, bench.archive_for(form, name), 300 if name == "forced-repair" or reason is CARD_MODE else 120,
                                    loud=reason is CARD_MODE,
                                    more=f" bird.onward={name.split('-')[1]}" if name.startswith("refused-") else "")
@@ -707,6 +731,8 @@ def main():
                 if name in ("first-start", "forced-repair"):  # And the next one, on what this one left.
                     text = bench.start(image, bench.archive_for(form), 120)
                     (image.parent/"first").write_text(first)
+                if untouched and not same_storage(image, work/"STORAGE"):
+                    raise SystemExit(f"{image.parent.name}: refusing the release changed /storage")
                 return form, image, first, text, bench.left(image)
             with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
                 started = list(pool.map(one, forms))

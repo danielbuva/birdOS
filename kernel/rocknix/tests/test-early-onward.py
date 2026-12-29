@@ -37,7 +37,8 @@ recipe = (ROOT/"tools/system/early.sh").read_text()
 assert '#define FACTS "/' + onward.NAME + '"' in source
 scripts = builder + "".join(x.read_text() for x in COMPARED)
 
-way = runpy.run_path(str(ROOT/"tools/cloud/check-two-lines.py"))["took_way"]
+guest = runpy.run_path(str(ROOT/"tools/cloud/check-two-lines.py"))
+way = guest["took_way"]
 answer = "LOG [ 0.123456] bird-init onward="
 yes, no = answer+"ordinary\n", answer+"not ordinary, 14\n"
 assert way("whole", yes) and way("refused-14-slow", no) and way("old-update", no)
@@ -67,6 +68,24 @@ def archive_files(program, script):
 
 with tempfile.TemporaryDirectory() as folder:
     work = Path(folder)
+    # The damaged-release cases compare all of the ext4 image, beyond its superblock too.
+    raw = bytearray(1 << 17)
+    raw[1080:1082] = b"\x53\xef"
+    start = guest["BOOT_AT"] + guest["BOOT_SIZE"] + 4096
+    storage, card = work/"storage", work/"card"
+    storage.write_bytes(raw)
+    with card.open("wb") as out:
+        out.seek(start)
+        out.write(raw)
+    assert guest["same_storage"](card, storage)
+    for offset in (0, 1076, len(raw)-1):
+        with card.open("r+b") as out:
+            out.seek(start+offset)
+            out.write(b"x")
+        assert not guest["same_storage"](card, storage)
+        with card.open("r+b") as out:
+            out.seek(start+offset)
+            out.write(b"\0")
     # Only the /init built for this archive looks up the program at boot.
     tools = {key: path for key, cmd in (("CLANG", "clang"), ("LLD", "ld.lld"), ("READELF", "llvm-readelf"))
              if (path := shutil.which(cmd))}
@@ -175,7 +194,7 @@ static long call(long op, long a, long b, long c, long d, long e)
 }
 """ + source[source.index("static long open("):source.index("static void rest(")] +
         source[source.index("static u32 kind("):source.index("static int put(")] +
-        source[source.index("static int empty("):source.index("/* The data partition, SYSTEM")] + """
+        source[source.index("static int empty("):source.index("/* Beside the release check.")] + """
 int main(void)
 {
     char buf[16];

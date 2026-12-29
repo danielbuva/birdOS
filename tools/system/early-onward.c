@@ -4,7 +4,7 @@
  *   /init execs this as PID 1, once the menu runs, where the early archive has it (early_onward in early.sh). It lies
  *   with BusyBox in what is read behind the menu, so the menu loads nothing for it. The script stays (SCRIPT).
  *
- * It does what the script, bird-release-loader.sh, post-flash.sh in two lines, mount-storage.sh and bird-early.sh
+ * It does what the script, bird-release-loader.sh, post-flash.sh, mount-storage.sh and bird-early.sh
  * root-ready do in an ordinary start: the same checks before anything from the card runs, the same mounts with the same
  * options, the same marks in the log. It never decides more than "ordinary". At the first thing that isn't, whatever it
  * is, it stops what it started, takes back every mount and execs the script, which begins as if nothing had been. So
@@ -13,12 +13,9 @@
  * What belongs to one release is in FACTS (provision/onward.py): its name, and the digests of the script's texts on the
  * card, which differ with the card's layout, with what they name. Any other text is not ordinary.
  *
- * /storage is opened for writing while the release is still being checked, as two_lines.py does it. That is no less safe:
- * the check is about what a build brought, the programs and scripts on BIRD, and none of them runs before it has ended.
- * Who opens the partition is this program, out of the early archive, and it does what the two texts say whose digests it
- * knows. The first of them was compared with the release's list before that. Nothing that is written there depends on
- * the check: ext4's journal and time of mounting, and three folders if they are missing, as in every start. After a check
- * that fails all is closed again in the right order, so the next start finds /storage clean.
+ * As in post-flash.sh, the worker mounts the data partition, finds the two files and asks for reads while the release
+ * check runs. Only after both have finished and the storage hook has been checked and bound may we mount SYSTEM or
+ * open the ext4 image for writing. Even a mount followed by an immediate unmount can replay a journal.
  *
  * After the menu has been told of /storage it may have files open there, and nothing can be taken back. Everything that
  * could still send us to the script is looked at before. What fails later ends as in the script: bird-early.sh
@@ -188,7 +185,7 @@ static int mount_file(const char *file, const char *where, const char *type, lon
     config.flags = (only_read ? LO_READ_ONLY : 0) | LO_AUTOCLEAR;
     for (u32 i = 0; file[i] && i < sizeof config.name - 1; i++)
         config.name[i] = file[i];
-    /* The release check beside us may take the free one first. */
+    /* Another user of the loop devices may take the free one first. */
     for (int try = 0; control >= 0 && fd >= 0 && device < 0 && try < 8; try++) {
         long free = call(SYS_ioctl, control, LOOP_CTL_GET_FREE, 0, 0, 0);
         if (free < 0 || free > 99)
@@ -333,22 +330,23 @@ static int empty(const char *path)
     return none && n == 0;
 }
 
-/* The data partition, SYSTEM and /storage, in a process beside the release check. 0, or the number of the check that said no. */
-static int data_line(void)
+/* Beside the release check. 0, or the number of the check that said no. */
+static int find_images(const char *system, const char *storage)
 {
-    static const char state[] = "revision\tbird-canonical-namespace-v1\nstate\tcommitted\n";
-    char have[sizeof state + 1];
-    static char storage[128], system[128];
-    static const char *const tables[] = { "/usr/sbin/bird-tables", system, storage, 0 };
-    if (!join(storage, sizeof storage, "/birddata/", layout->file, "") ||
-        !join(system, sizeof system, "/birddata/Bird/runtime/", release, "/ROCKNIX-SYSTEM"))
-        return 10;
+    const char *const tables[] = { "/usr/sbin/bird-tables", system, storage, 0 };
     /* ExFAT has no stored Unix mode bits. Keep PortMaster payloads executable. */
     if (!mount(layout->device, "/birddata", "exfat", MS_NOATIME, "fmask=0022,dmask=0022") || !ordinary(10, kind(system, 0) == FILE))
         return 10;
     start(tables, -1);      /* A hint. Nobody waits for it, and PID 1 takes its end. */
-    if (!ordinary(11, kind(storage, 0) == FILE) || !mount(system, "/flash/SYSTEM", 0, MS_BIND, 0) ||
-        !mount_file("/flash/SYSTEM", "/sysroot", "squashfs", MS_RDONLY))
+    return ordinary(11, kind(storage, 0) == FILE) ? 0 : 11;
+}
+
+/* After the release and the storage hook are known good. */
+static int mount_images(const char *system, const char *storage)
+{
+    static const char state[] = "revision\tbird-canonical-namespace-v1\nstate\tcommitted\n";
+    char have[sizeof state + 1];
+    if (!mount(system, "/flash/SYSTEM", 0, MS_BIND, 0) || !mount_file("/flash/SYSTEM", "/sysroot", "squashfs", MS_RDONLY))
         return 11;
     /* Linux and SYSTEM belong together, and there is a PID 1. */
     if (!ordinary(12, kind(MODULES, 0) == FOLDER && kind("/sysroot" SYSTEMD, 0) == FILE))
@@ -470,7 +468,7 @@ static int look(void)
     static const char *const ahead_words[] = { "/usr/sbin/bird-ahead", RUN "ahead", root, BIRD, "/dev/mmcblk0p6", "/dev/mmcblk0p2", 0 };
     static const char *const keys_words[] = { "/opt/bird/bird-card-keys", 0 };
     static const char *const warm_words[] = { "/usr/sbin/bird-warm", "/storage", "/run/bird-data", "/sysroot", "/flash/bird", 0 };
-    static char hook[128], bytes[16], path[128];
+    static char hook[128], bytes[16], path[128], system[128], storage[128];
     static char *check[] = { "", "hook", root, 0, 0, 0, 0, 0 };
     const char *said = 0;
     u64 size;
@@ -519,12 +517,17 @@ static int look(void)
     if (!ordinary(7, i < sizeof layouts / sizeof *layouts))
         return 7;
     layout = layouts + i;
+    if (!join(storage, sizeof storage, "/birddata/", layout->file, "") ||
+        !join(system, sizeof system, "/birddata/Bird/runtime/", release, "/ROCKNIX-SYSTEM"))
+        return 10;
     mark("bird-init release=mount_setup");
     call(SYS_mkdirat, HERE, (long)"/birddata", 0755, 0, 0);
     line = call(SYS_clone, SIGCHLD, 0, 0, 0, 0);
+    if (line < 0)
+        return 10;
     if (!line) {
-        call(SYS_setpgid, 0, 0, 0, 0, 0);
-        call(SYS_exit, data_line(), 0, 0, 0, 0);
+        long group = call(SYS_setpgid, 0, 0, 0, 0, 0);
+        call(SYS_exit, group ? 10 : find_images(system, storage), 0, 0, 0, 0);
     }
     /* Whoever comes first. Its readers belong to the same group. */
     call(SYS_setpgid, line, line, 0, 0, 0);
@@ -546,6 +549,9 @@ static int look(void)
     mark("bird-init release=bind");
     if (!ordinary(9, join(path, sizeof path, root, "/mount-storage.sh", "") && mount(path, "/flash/mount-storage.sh", 0, MS_BIND, 0)))
         return 9;
+    int wrong = mount_images(system, storage);
+    if (wrong)
+        return wrong;
     warm = start(warm_words, -1);
     stop(&ahead);
     if (kind("/run/bird-data/Bird/state/click-level", 0) == FILE)
