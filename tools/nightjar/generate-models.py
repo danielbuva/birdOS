@@ -1065,15 +1065,17 @@ def dark_controls(rect, dot, x, y, buttons, well=(138, 144, 167)):
         dot(x-1.2, y-1.6, 1.6, (108, 115, 139))
 
 
-def plug_pad(outline, chart, at, parts, start):
+def plug_pad(outline, chart, at, parts, start, tip=-.02):
     """A pad standing in front of its machine, on a cord from a port."""
-    parts.append(Part("pad", extrude(outline, -3.2, 3, chart, "padside"), at=at, turn=(("x", -.02),)))
+    parts.append(Part("pad", extrude(outline, -3.2, 3, chart, "padside"), at=at, turn=(("x", tip),)))
     x, y, z = start
     ax, ay, az = at
     # Where the centerline actually meets the shoulder. There need
     # not be any vertices near the middle of a straight upper edge.
     top = ay + min(v - u * (t - v) / (s - u) for (u, v), (s, t) in zip(outline, outline[1:] + outline[:1])
                    if min(u, s) <= 0 < max(u, s))
+    # Plug into the rear half of the shoulder as the pad tips up.
+    az += (top - ay) * math.sin(math.tau * tip) - 1.8
     bend = max(4, (top - y) * .42)
     parts.append(Part("cord", tube(((x, y, z), (x + (ax-x)*.27, y + bend, z + 7),
                                     (ax + (x-ax)*.18, top - 4, az - 1),
@@ -1529,7 +1531,10 @@ def megadrive():
     def top(d, at, box_, disc_, line_):
         disc_(5, -2, 35, (122, 126, 140))
         disc_(5, -2, 31, (30, 32, 40))
-        box_(-14, -18, 22, -7, (8, 8, 10), 3)
+        box_(-19, -21, 29, -3, (83, 91, 113), 5)
+        box_(-19, -19, 29, -4, (177, 193, 215), 4)
+        box_(-18, -20, 28, -7, (9, 9, 14), 3)
+        line_(-14, -15, 24, -15, (43, 46, 58), 1.8)
         box_(-10, 8, 20, 18, (226, 196, 110), 2)
         letters(d, at, -7, 10.5, 24, 5, (60, 46, 20), (.25, .25, .25, .25))
         d.polygon((at(-27, -2), at(-14, 8), at(-16, 20), at(-24, 14)), fill=red)
@@ -1546,23 +1551,28 @@ def megadrive():
             line_(27*sign, -8, 32*sign, .5, (135, 157, 189), 1.6)
             line_(13*sign, 10, 25*sign, 15, (49, 55, 72), 3.3)
             line_(26*sign, 15, 32*sign, 10, (49, 55, 72), 3.3)
-        dark_controls(box_, disc_, -19, -1, [])
+        # The crest of the bowed face catches the sky.
+        for sign in (-1, 1):
+            for k, hue in enumerate(((193, 218, 241), (175, 198, 227), (154, 169, 198))):
+                line_(0, -12 + 2*k, sign*15, -11 + 2*k, hue, 2.1)
+                line_(sign*15, -11 + 2*k, sign*27, -6 + 2*k, hue, 2.1)
+        dark_controls(box_, disc_, -19, -1, [], (174, 186, 210))
         for x, y in ((9, 3), (18, -1), (27, -4)):
             disc_(x, y+.5, 4.8, (19, 21, 32))
             disc_(x, y-.6, 4.3, (205, 216, 236))
             disc_(x, y, 3.6, (39, 41, 48))
-            disc_(x, y-.4, 2.65, (255, 78, 76))
+            disc_(x, y-.4, 3, (255, 73, 58))
             disc_(x-.6, y-1.8, 1.25, (255, 184, 155))
         box_(-5, -4, 5, 1, (38, 40, 52), 2)
         box_(-4, -4, 4, -1, (220, 230, 245), 1.5)
 
     charts = {"deck": flat(black, base, deck, .46), "top": flat((54, 56, 66), ring, top, 1.1),
               "front": Chart(shade(black, 1.15), 56, 12, front), "side": Chart(shade(black, .9), 8, 8),
-              "pad": flat((98, 105, 124), pad, face, 1.34), "padside": Chart((48, 52, 64), 8, 8), "cord": Chart((24, 24, 30), 6, 6)}
+              "pad": flat((116, 127, 148), pad, face, 1.34), "padside": Chart((66, 74, 87), 8, 8), "cord": Chart((118, 139, 164), 6, 6)}
     charts["pad"].gloss, charts["top"].gloss = .35, .24
     parts = [Part("base", lying(base, -3, 15, "deck", "side")), Part("top", lying(ring, -10, -3, "top", "side")),
              Part("front", quad(32, 7, "front"), at=(0, 7, 40.4))]
-    plug_pad(pad, "pad", (0, 40, 48), parts, (-14, 8, 40))
+    plug_pad(pad, "pad", (0, 40, 48), parts, (-14, 8, 40), tip=.052)
     return wired("megadrive", 3200, charts, parts)
 
 
@@ -1573,8 +1583,8 @@ def dreamcast():
     lid += [(-16, -31), (16, -31)]
     # The top is the arc of the round face. Its two narrow grips
     # continue below the shallow arch where the cable leaves the pad.
-    half = [(0, -27), (9, -25), (17, -19), (24, -17), (27, -10), (27, 4),
-            (25, 19), (22, 27), (19, 30), (16, 22), (10, 21), (0, 20)]
+    half = [(0, -27), (10, -25), (18, -19), (25, -18), (29, -11), (29, 5),
+            (27, 18), (24, 25), (20, 29), (18, 29), (15, 22), (9, 21), (0, 20)]
     pad = half + [(-x, y) for x, y in half[-2:0:-1]]
 
     def deck(d, at, box_, disc_, line_):
@@ -2678,18 +2688,20 @@ def home_headphones():
         parts.append(Part("join", box(6, 10, 6, 2, every("steel")), at=(42 * sign, 2, 0)))
         # The shells, trim and cushions share a pivot. Even the closer
         # earcup still shows a slice of the cushion at the far turn.
-        axis = .14 * sign
+        axis = -.182 if sign < 0 else .148
         angle = -.038 * sign
-        for offset, r, thick, c in [(8, 18, 5, "silver"), (1, 19, 2, "aqua"), (-7, 21, 6, "steel")]:
+        for offset, r, thick, c in [(9, 17, 5, "silver"), (1, 20, 3, "aqua"), (-8, 22, 6, "steel")]:
             at = np.array([36*sign, 22, 0]) + rot("y", axis) @ rot("z", angle) @ [offset*sign, 0, 0]
-            parts.append(Part("cup", cylinder(r, thick, 10, c, "pad" if offset < 0 else c, axis="x"),
+            taper = 3 if offset < 0 else 0
+            parts.append(Part("cup", cylinder(r - (taper if sign > 0 else 0), thick, 10, c, "pad" if offset < 0 else c,
+                                               r - (taper if sign < 0 else 0), axis="x"),
                               at=at, turn=(("z", angle), ("y", axis)), smooth=True))
 
     def pads(d, at, rect, dot, line):
-        for r, color in [(20, STEEL), (17, NAVY), (15, SILVER), (13, NAVY), (9, INK), (7, AQUA), (6, INK)]:
+        for r, color in [(21, PEARL), (18, SILVER), (16, NAVY), (14, STEEL), (12, INK), (8, AQUA), (6, INK)]:
             dot(0, 0, r, color)
         dot(0, 0, 3, AQUA)
-    return miniature("listen", materials(pad=board(21, 21, pads, STEEL)), parts)
+    return miniature("listen", materials(pad=board(22, 22, pads, PEARL)), parts)
 
 
 def home_book():
