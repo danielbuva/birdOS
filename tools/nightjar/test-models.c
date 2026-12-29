@@ -30,6 +30,14 @@ static void check_model(const char *name, u32 kind) {
             assert(!ni_front[i] && !ni_front[far * side + i]);
             assert(!ni_front[i * side] && !ni_front[i * side + far]);
         }
+        if (s->kind == NS_K_APP) {
+            ni_turn(s, NI_CELL, 97.0f, t);
+            for (int i = 0; i < NI_CELL; i++) {
+                int far = NI_CELL - 1;
+                assert(!ni_front[i] && !ni_front[far * NI_CELL + i]);
+                assert(!ni_front[i * NI_CELL] && !ni_front[i * NI_CELL + far]);
+            }
+        }
         ni_turn(s, NI_CHOSEN, 113.0f, t);
         u32 pixels = 0, ink = 0;
         for (int y = 0; y < NI_CHOSEN; y++) {

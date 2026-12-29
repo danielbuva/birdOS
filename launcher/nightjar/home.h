@@ -107,6 +107,7 @@ static int nj_rim(u32 *pose, int w, const struct ni_slot *s) {
         if (across + above + below == 1020U) continue;
         u32 rim = (510U - across + (255U - above) * 2U + (255U - below) / 2U) / 5U;
         if (dark) rim += (255U - above) / 4U + (510U - across) / 12U;
+        if (rim > 256U) rim = 256U;
         u32 light = (0x9700ffU * a >> 8 & 0xff00ffU) | (0xce00U * a >> 8 & 0x00ff00U);
         pose[i] = (a << 24) | nj_mix(p, light, rim);
     }
@@ -129,7 +130,7 @@ static float nj_home_size(const struct ni_slot *s) {
 static void nj_object(int cx, int cy, int custom, u32 item, u32 age, u32 t, int missing) {
     static int last_y, last_side;
     struct ni_slot *s = nj_single = ni_for(item);
-    int side = nj_home_side(s);
+    int side = custom ? nj_home_side(s) : NI_CELL;
     int x = cx - side / 2, y = cy - side / 2 + (nj_sin(t / 2U) * 3 >> 14);
     u32 share = custom ? 256U : 222U;
     if (age <= NJ_FRAME_MS) {
@@ -154,9 +155,9 @@ static void nj_object(int cx, int cy, int custom, u32 item, u32 age, u32 t, int 
     } else if (missing) nj_center(&nj_big, cx, cy, "?", NJ_YELLOW, 256U, 64);
 }
 
-static void nj_home(u32 t, u64 now) {
+static int nj_home(u32 t, u64 now) {
     u32 count = menu_row_count;
-    if (!count || selection >= count) return;
+    if (!count || selection >= count) return 0;
     u32 item = item_on_row(selection);
     int pinned = menu_row[selection] >= HOME_TILE_FIRST;
     int missing = pinned && nj_unresolved(item) && nj_files_ready && !tile_waits(selection);
@@ -234,4 +235,5 @@ static void nj_home(u32 t, u64 now) {
         nj_center(&nj_small, cx, 371, nj_title(ITEM_SYSTEM | catalog_entry_system(item), system, sizeof(system)),
                   NJ_WHITE, 230U, 326);
     }
+    return custom;
 }

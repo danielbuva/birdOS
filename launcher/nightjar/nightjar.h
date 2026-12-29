@@ -34,7 +34,7 @@
 #define NJ_GREY 0xa2a8b6U
 
 static u32 nj_back[NW * NH] __attribute__((aligned(4096)));
-enum { NJ_NONE, NJ_GRID, NJ_DIAL };
+enum { NJ_NONE, NJ_GRID, NJ_DIAL, NJ_HOME };
 static int nj_saved;                 /* what the shared picture contains */
 static u32 nj_drawn_time;            /* top bar, also the hour mark */
 static int nj_shown;                 /* a frame is on the screen */
@@ -1223,8 +1223,10 @@ static void nj_compose(void) {
     fb = (volatile u8 *)nj_back;
     if (view == VIEW_SEARCH) nj_search();
     else if (view == VIEW_ADD || view == VIEW_CHOICES) nj_options(t);
-    else if (home) nj_home(t, now);
-    else if (view == VIEW_MENU) {
+    else if (home) {
+        (void)nj_home(t, now);
+        if (!nj_opening_at) nj_saved = NJ_HOME;
+    } else if (view == VIEW_MENU) {
         if (nj_saved == NJ_DIAL) nj_cubes(t, selection);
         nj_page(now);
     } else nj_browser(t, now);
@@ -1240,7 +1242,7 @@ static void nj_compose(void) {
 /* The grid without its chosen thing, kept while only that one moves. */
 #define NJ_REACH 83                  /* how far the chosen one and its light go */
 
-/* The left and right limits must be even: each store writes two pixels. */
+/* Both limits are multiples of eight. Copy two groups of four pixels at a time. */
 static void nj_restore(int x0, int y0, int x1, int y1) {
     for (int y = y0; y < y1; y++)
         for (int x = x0; x < x1; x++) nj_back[y * NW + x] = nj_still[y * NW + x];
@@ -1251,11 +1253,28 @@ static void nj_present_part(int x0, int y0, int x1, int y1) {
     (void)sys_ioctl(fb_fd, FBIO_WAIT_VSYNC, &show);
     BIRD_PROFILE_RECTANGLE(x0, y0, x1 - x0, y1 - y0);
     for (int y = y0; y < y1; y++) {
-        volatile u64 *to = (volatile u64 *)fb + (u32)(y * NW + x0) / 2U;
-        const u64 *from = (const u64 *)(nj_back + y * NW + x0);
-        for (int n = (x1 - x0) / 2; n > 0; n--) *to++ = *from++;
+        volatile xrgb_quad *to = (volatile xrgb_quad *)fb + (u32)(y * NW + x0) / 4U;
+        const xrgb_quad *from = (const xrgb_quad *)(nj_back + y * NW + x0);
+        for (int n = (x1 - x0) / 4; n > 0; n -= 2, from += 2, to += 2) {
+            xrgb_quad a = from[0], b = from[1];
+            to[0] = a;
+            to[1] = b;
+        }
     }
     framebuffer_barrier();
+}
+
+/* Repaint the letters over the glow, including long games and the system
+ * under a pin. Only the orbit and the object change on the display. */
+static void nj_turn_home(u32 t, u64 now) {
+    volatile u8 *display = fb;
+    nj_qfill(16, 56, 688, 360, 0x030408U);
+    fb = (volatile u8 *)nj_back;
+    nj_single = 0;
+    int custom = nj_home(t, now);
+    fb = display;
+    if (custom) nj_present_part(32, 64, 368, 400);
+    else nj_present_part(128, 88, 424, 376);
 }
 
 /* Only the cubes turn. At any angle their projected corners fit in
@@ -1284,7 +1303,7 @@ static void nj_compose_chosen(void) {
     }
     int cx = 128 + (int)(selection % NJ_COLUMNS) * 116;
     int cy = 147 + (int)(selection / NJ_COLUMNS - nj_at.first) * 104;
-    int x0 = (cx - NJ_REACH) & ~1, x1 = (cx + NJ_REACH + 2) & ~1;
+    int x0 = (cx - NJ_REACH) & ~7, x1 = (cx + NJ_REACH + 8) & ~7;
     int y0 = cy + 4 - NJ_REACH, y1 = cy + 4 + NJ_REACH;
     if (y0 < NJ_GRID_TOP) y0 = NJ_GRID_TOP;
     if (y1 > NJ_GRID_END) y1 = NJ_GRID_END;
@@ -1490,9 +1509,10 @@ static void look_service(void) {
         nj_clock_ms += (u32)(now - nj_last_ms < 100U ? now - nj_last_ms : 100U);
     nj_last_ms = alive ? now : 0U;
     nj_next_ms = now + (moving ? NJ_FRAME_MS : NJ_ALIVE_FRAME_MS);
-    if (view == VIEW_MENU && menu_page && nj_saved == NJ_DIAL && !moving &&
+    if (view == VIEW_MENU && !moving && (menu_page ? nj_saved == NJ_DIAL : nj_saved == NJ_HOME) &&
         nj_drawn_time == nj_minutes(nj_local_time())) {
-        nj_turn_glass(nj_clock_ms + 4000U);
+        if (menu_page) nj_turn_glass(nj_clock_ms + 4000U);
+        else nj_turn_home(nj_clock_ms + 4000U, now);
     } else if (nj_grid_view() && !nj_opening_at && now >= nj_at.changed + NJ_FAN_MS) {
         if (now >= nj_at.moved + NJ_BACK_MS) nj_compose_chosen();
         else if (now >= nj_at.moved + NJ_MOVE_MS) nj_compose_grid();
