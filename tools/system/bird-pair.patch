@@ -874,7 +874,7 @@ index c34ff32..897260c 100644
 
  void core_run(void)
 diff --git a/save.c b/save.c
-index dffc2c8..aaea495 100644
+index dffc2c8..d1ce02c 100644
 --- a/save.c
 +++ b/save.c
 @@ -38,6 +38,7 @@
@@ -885,18 +885,22 @@ index dffc2c8..aaea495 100644
  #include "runloop.h"
  #include "verbosity.h"
  #ifdef HAVE_CHEATS
-@@ -75,6 +76,7 @@ struct autosave
+@@ -75,7 +76,9 @@ struct autosave
     unsigned interval;
     bool dirty;      /* buffer lock */
     bool quit;       /* condition lock */
+-   bool compress;   /* immutable */
 +   bool discard;    /* condition lock. The caller owns the final write. */
-    bool compress;   /* immutable */
++   bool compress : 1; /* immutable */
++   bool retry : 1;    /* the last write before a load failed */
  };
  
-@@ -97,98 +99,136 @@ static struct autosave_st autosave_state;
+ static struct autosave_st autosave_state;
+@@ -97,98 +100,137 @@ static struct autosave_st autosave_state;
   *  - The file write happens entirely outside the lock,
   *    so the core is never stalled on disk I/O.
   **/
++static bool bird_ram_retry(size_t slot, const void *data, size_t size);
 +static bool bird_ram_write(const char *path, const void *data, size_t size,
 +      bool compress, char *old);
 +
@@ -924,7 +928,7 @@ index dffc2c8..aaea495 100644
  {
     autosave_t *save = (autosave_t*)data;
 -   bool retry = false;
-+   bool retry = false, told = false;
++   bool retry = save->retry, told = false;
 +   bool changed = false;               /* and not written yet */
 +   unsigned looks = 0, tenths = 10;    /* looks after the first, and the next wait */
 
@@ -1052,15 +1056,25 @@ index dffc2c8..aaea495 100644
     }
  }
 
-@@ -215,6 +255,7 @@ static autosave_t *autosave_new(const char *path,
+@@ -206,7 +248,7 @@ static void autosave_thread(void *data)
+  **/
+ static autosave_t *autosave_new(const char *path,
+       const void *data, size_t len,
+-      unsigned interval, bool compress)
++      unsigned interval, bool compress, bool retry)
+ {
+    void       *buf               = NULL;
+    autosave_t *handle            = (autosave_t*)malloc(sizeof(*handle));
+@@ -215,6 +257,8 @@ static autosave_t *autosave_new(const char *path,
  
     handle->dirty                 = !bird_resume_waiting();
     handle->quit                  = false;
 +   handle->discard               = false;
++   handle->retry                 = retry;
     handle->compress              = compress;
     handle->bufsize               = len;
     handle->interval              = interval;
-@@ -291,10 +332,11 @@ static autosave_t *autosave_new(const char *path,
+@@ -291,10 +335,11 @@ static autosave_t *autosave_new(const char *path,
   *
   * Frees autosave object and all associated resources.
   **/
@@ -1073,7 +1087,7 @@ index dffc2c8..aaea495 100644
     slock_unlock(handle->cond_lock);
     scond_signal(handle->cond);
     sthread_join(handle->thread);
-@@ -341,7 +383,7 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
+@@ -341,14 +386,15 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
 
        core_get_memory(&mem_info);
 
@@ -1082,7 +1096,16 @@ index dffc2c8..aaea495 100644
           continue;
 
        if (!(auto_st = autosave_new(path,
-@@ -360,7 +402,7 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
+             mem_info.data,
+             mem_info.size,
+             autosave_interval,
+-            compress_files)))
++            compress_files,
++            bird_ram_retry(i, mem_info.data, mem_info.size))))
+       {
+          RARCH_WARN("[SRAM] %s\n", msg_hash_to_str(MSG_AUTOSAVE_FAILED));
+          continue;
+@@ -360,7 +406,7 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
     return true;
  }
  
@@ -1091,7 +1114,7 @@ index dffc2c8..aaea495 100644
  {
     unsigned i;
  
-@@ -368,7 +410,7 @@ void autosave_deinit(void)
+@@ -368,7 +414,7 @@ void autosave_deinit(void)
     {
        autosave_t *handle = autosave_state.list[i];
        if (handle)
@@ -1100,7 +1123,7 @@ index dffc2c8..aaea495 100644
        autosave_state.list[i] = NULL;
     }
  
-@@ -378,6 +420,11 @@ void autosave_deinit(void)
+@@ -378,6 +424,11 @@ void autosave_deinit(void)
     autosave_state.num      = 0;
  }
  
@@ -1112,7 +1135,7 @@ index dffc2c8..aaea495 100644
  /**
   * autosave_lock:
   *
-@@ -458,6 +505,9 @@ static bool content_get_memory(retro_ctx_memory_info_t *mem_info,
+@@ -458,6 +509,9 @@ static bool content_get_memory(retro_ctx_memory_info_t *mem_info,
     return true;
  }
  
@@ -1122,7 +1145,7 @@ index dffc2c8..aaea495 100644
  /**
   * content_load_ram_file:
   * @slot             : index into task_save_files
-@@ -480,7 +530,7 @@ static bool content_load_ram_file(unsigned slot)
+@@ -480,7 +534,7 @@ static bool content_load_ram_file(unsigned slot)
      * that we should check before attempting to
      * invoke the relevant read_file() function */
     if (    (!ram.path || !*ram.path)
@@ -1131,7 +1154,7 @@ index dffc2c8..aaea495 100644
        return false;
  
  #if defined(HAVE_ZLIB)
-@@ -491,7 +541,24 @@ static bool content_load_ram_file(unsigned slot)
+@@ -491,7 +545,24 @@ static bool content_load_ram_file(unsigned slot)
  #else
     if (!filestream_read_file(ram.path, &buf, &rc))
  #endif
@@ -1156,7 +1179,7 @@ index dffc2c8..aaea495 100644
  
     if (rc > 0)
     {
-@@ -563,94 +630,24 @@ static bool dump_to_file_desperate(const void *data,
+@@ -563,94 +634,24 @@ static bool dump_to_file_desperate(const void *data,
     return false;
  }
  
@@ -1261,7 +1284,7 @@ index dffc2c8..aaea495 100644
  }
  
  bool event_load_save_files(bool is_sram_load_disabled)
-@@ -676,7 +673,9 @@ void path_init_savefile_rtc(const char *savefile_path)
+@@ -676,7 +677,9 @@ void path_init_savefile_rtc(const char *savefile_path)
     char savefile_name_rtc[PATH_MAX_LENGTH];
  
     attr.i = RETRO_MEMORY_SAVE_RAM;
@@ -1272,7 +1295,7 @@ index dffc2c8..aaea495 100644
  
     /* Infer .rtc save path from save RAM path. */
     attr.i = RETRO_MEMORY_RTC;
-@@ -695,6 +694,7 @@ void path_deinit_savefile(void)
+@@ -695,6 +698,7 @@ void path_deinit_savefile(void)
  
  void path_init_savefile_new(void)
  {

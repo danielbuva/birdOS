@@ -183,6 +183,7 @@ pub fn slots_refused(count: u32, how: u8, loud: bool) -> u32 {
         if how == 4u8 { m.writes_first = true }
         if how == 5u8 { m.names_all = true }
         if how == 6u8 { m.undo_writes = false }
+        if how == 7u8 { m.retry_load = false }
         let l = slot_start()
         let events = log.len() / 13u64
         for k: u64 in 0..events {

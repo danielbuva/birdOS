@@ -113,6 +113,12 @@ static void bird_sha256(char *out, const uint8_t *data, size_t size)
 struct bird_held_part { void *data; size_t size; };
 static struct bird_held_part *bird_held;
 static size_t bird_held_count;
+
+static bool bird_ram_held(size_t slot, const void *data, size_t size)
+{
+   return slot < bird_held_count && bird_held[slot].size == size &&
+      !memcmp(bird_held[slot].data, data, size);
+}
 static struct bird_record *bird_undo_ram;
 static bool bird_flushed, bird_blocked, bird_keep_auto, bird_off;
 /* This session began at the title screen. The resume point still waits unread. Nothing
@@ -201,21 +207,33 @@ static bool bird_ram_read(const char *path, void **data, size_t *size)
    return true;
 }
 
-/* Rare path. Nothing is ever deleted or replaced to make room. */
-static bool bird_put_aside(const char *path, char *name, size_t room)
+/* Rare path. Nothing is ever deleted or replaced to make room. What can be read
+ * gets a copy, so a save is under its own name at every moment. An empty
+ * name on success means a copy from an earlier run was already there. */
+static bool bird_put_aside(const char *path, char *name, size_t room, bool copy)
 {
    struct stat st;
    unsigned i;
+   if (lstat(path, &st) || !S_ISREG(st.st_mode))
+      return false;
    for (i = 1; i < 1000; i++)
    {
       if ((size_t)snprintf(name, room, "%s.bird-%u", path, i) >= room)
          return false;
       if (!lstat(name, &st))
+      {
+         if (copy && S_ISREG(st.st_mode) && bird_save_same(path, name))
+         {
+            int dir = bird_save_parent(name);
+            *name = 0;
+            return dir >= 0 && bird_save_sync(dir);
+         }
          continue;
-      if (errno != ENOENT || rename(path, name))
+      }
+      if (errno != ENOENT || (copy ? !bird_save_copy(path, name, NULL) : rename(path, name)))
          return false;
-      int dir = bird_save_parent(name);
-      if (dir < 0 || !bird_save_sync(dir))
+      int dir = copy ? -1 : bird_save_parent(name);
+      if (!copy && (dir < 0 || !bird_save_sync(dir)))
       {
          rename(name, path);
          return false;
@@ -229,7 +247,7 @@ static bool bird_put_aside(const char *path, char *name, size_t room)
 static bool bird_set_aside(const char *path)
 {
    char name[PATH_MAX_LENGTH];
-   return bird_put_aside(path, name, sizeof(name));
+   return bird_put_aside(path, name, sizeof(name), false);
 }
 
 /* A periodic writer may have renamed successfully but failed to sync
@@ -398,7 +416,8 @@ static bool bird_keep_replaced(const char *path, const void *data, size_t size, 
 }
 
 /* Every battery write passes here. Skip identical bytes. Keep a file which
- * can't be read, or which holds more than this core would write back. */
+ * can't be read, which holds more than this core would write back, or less:
+ * that one was cut, or is of another size, and the core got only this part. */
 static bool bird_ram_write(const char *path, const void *data, size_t size,
       bool compress, char *old)
 {
@@ -408,7 +427,8 @@ static bool bird_ram_write(const char *path, const void *data, size_t size,
    bool readable = bird_ram_read(path, &disk, &length);
    bool same = readable && length == size && !memcmp(disk, data, size);
    bool keep = !readable || (length > size &&
-         !bird_blank((uint8_t*)disk + size, length - size));
+         !bird_blank((uint8_t*)disk + size, length - size)) ||
+         (length < size && !bird_blank(disk, length));
    if (old && !same && readable)
       bird_sha256(old, (const uint8_t*)(disk ? disk : ""), length);
    /* What `keep` stands for is put aside whole, below. */
@@ -421,15 +441,20 @@ static bool bird_ram_write(const char *path, const void *data, size_t size,
    if (same)
       return bird_ram_confirm(path);
    __atomic_store_n(&bird_ram_wrote, true, __ATOMIC_RELAXED);
-   if (keep && !bird_put_aside(path, aside, sizeof(aside)))
+   if (keep && !bird_put_aside(path, aside, sizeof(aside), readable))
       return false;
    {
       struct bird_save *out = bird_save_begin(path, compress);
       enum bird_publication result = bird_save_publish(out,
             bird_save_chunk(out, data, size), NULL);
       /* No room for the new one. The old one is the save again. */
-      if (keep && result == BIRD_UNCHANGED && bird_absent(path))
-         rename(aside, path);
+      if (keep && result == BIRD_UNCHANGED && *aside)
+      {
+         if (readable)
+            unlink(aside);
+         else if (bird_absent(path))
+            rename(aside, path);
+      }
       if (result == BIRD_VISIBLE)
          __atomic_store_n(&bird_ram_sync_uncertain, true, __ATOMIC_RELAXED);
       return result == BIRD_COMMITTED;
@@ -758,8 +783,7 @@ struct bird_record *bird_record_capture(void)
       part->type = ram.type;
       part->size = (uint32_t)mem.size;
       memcpy(part->data, mem.data, mem.size);
-      if (i < bird_held_count && bird_held[i].size == mem.size &&
-            !memcmp(bird_held[i].data, mem.data, mem.size))
+      if (bird_ram_held(i, mem.data, mem.size))
          part->flags = BIRD_HELD;
       if (!(record->paths[head->parts] = strdup(ram.path)))
          goto error;
@@ -1078,14 +1102,35 @@ void bird_autosave_pause(void)
 #endif
 }
 
-void bird_autosave_resume(void)
+/* Only the game thread reads this while starting the writers. A refused
+ * write must survive their restart, even if the game never changes the
+ * bytes again. A part still held from an older slot stays off the card. */
+static bool bird_recheck_ram;
+
+static bool bird_ram_retry(size_t slot, const void *data, size_t size)
+{
+   return bird_recheck_ram && !bird_ram_held(slot, data, size);
+}
+
+static void bird_autosave_restart(bool recheck)
 {
 #ifdef HAVE_THREADS
    /* An entry slot may already have started the writer. */
    if (!bird_blocked && !bird_flushed && !autosave_state.list &&
          (runloop_state_get_ptr()->flags & RUNLOOP_FLAG_USE_SRAM))
+   {
+      bird_recheck_ram = recheck;
       command_event(CMD_EVENT_AUTOSAVE_INIT, NULL);
+      bird_recheck_ram = false;
+   }
+#else
+   (void)recheck;
 #endif
+}
+
+void bird_autosave_resume(void)
+{
+   bird_autosave_restart(false);
 }
 
 /* Final exit. The job has its own copy, so stop the periodic writer
@@ -1558,8 +1603,8 @@ struct bird_record *bird_slot_begin(void)
    bird_hurry = false;
    if (ok)
       return before;
+   bird_autosave_restart(before != NULL);
    bird_record_free(before);
-   bird_autosave_resume();
    return NULL;
 }
 
@@ -1832,7 +1877,7 @@ bool bird_slot_restored(void)
       bird_replaced = false;
       pthread_mutex_unlock(&bird_kept_lock);
    }
-   bird_autosave_resume();
+   bird_autosave_restart(!ok);
    return ok;
 }
 

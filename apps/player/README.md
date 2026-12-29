@@ -37,6 +37,7 @@ buttons as late as the core allows (`bird-pace.h`), `log` writes every message, 
 - **A battery save** goes to the card while the game runs: every ten seconds the player looks whether it changed, and writes it once the game has left it alone
   for 60 pictures, so a save that takes the game a second or more arrives whole. A game that never stops writing is saved after eight such looks, every ten
   seconds as well. RetroArch's autosave does the same by time. If the card refuses it, the player says so once, tries again, and says when it is stored.
+  A slot load stops the writer. If the card refuses the current save, the load stops too. The writer tries again without waiting for the game to change it.
 - **ALL SETTINGS** in the in-game menu saves this moment, starts RetroArch and goes on there, with its menu open
   (`BIRD_ALL_SETTINGS`, [`bird-menu.h`](../../tools/system/bird-menu.h)).
   Before the game is closed for this, the card has to take as many bytes as its state needs. On a full card the game stays in the

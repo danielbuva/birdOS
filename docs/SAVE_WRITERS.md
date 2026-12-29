@@ -13,7 +13,7 @@ Add a line here with a new one. How a cut is survived is tried in [tools/save-mo
 | The writer behind the menu, [bird-save-queue.h](../tools/system/bird-save-queue.h) | what a closing game left in memory | beside, one after the other | the one before. A refused save stays in memory and is tried again |
 | Small player, [play-saves.h](../apps/player/play-saves.h) (off) | the same files | beside | the same |
 | DraStic, [drastic-save.c](../tools/system/drastic-save.c) | states. The game's own save is a `.dsv` beside the game | beside | |
-| PPSSPP, [bird-psp.h](../tools/system/bird-psp.h) | states, and a game's save of several files | beside, with a note that holds the whole save | the note of a save that was cut |
+| PPSSPP, [bird-psp.h](../tools/system/bird-psp.h) | states, and a game's save of several files | beside, with a note that holds the whole save. A damaged note is renamed to `.bird-save-lost`, `.bird-save-lost-2` and so on, which needs no room | the note of a save that was cut |
 | DOS, ScummVM, EasyRPG, OpenBOR | their saves | beside, or behind the old end with a note | [details](../tools/save-model/README.md#dos-scummvm-and-rpg-maker) |
 | Sega CD, Neo Geo CD and Pocket, Famicom disks, arcade, Cave Story, Doom, Quake, second PlayStation card, Dreamcast, Saturn | their saves | **in place**, synced about a second after the game | [the table](../tools/save-model/README.md#games-that-write-their-own-saves) |
 | Ports | their own files under `ROMS/Ports` | **as each one does it** | nothing |

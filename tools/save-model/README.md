@@ -87,6 +87,13 @@ again. It holds in every order of saving, loading, undoing, leaving, a kill and 
 that don't. Each rule left out is found, the small player's fault among them (`writes_first`). `replay.py` also runs both players through random
 slots: 1,000 runs with 136,000 steps agree (2026-12-28). Left out: a slot loaded while another state waits in RAM, and starting at the title screen.
 
+If the card refuses a save before a slot load, the game stays where it is.
+The writer starts again with the current bytes in its buffer. It must try
+them again even if the game makes no further change. The same applies to
+the save that Undo load tried to put back. A part still held from an older
+slot must stay off the card. The model checks the first interval with room
+again and catches a writer that forgets the refusal (`retry_load`).
+
 Copies and Undo load (2026-12-28). The first save that a load stands over in a game has a copy before anything is written over it, and the copy
 stays until the game ends. Later ones share one other place, so only the latest of those stays. Undo load writes the save from before the load,
 also from the card after a restart, unless that one had never been written itself. Each real run now also notes what the battery file held before
@@ -101,7 +108,7 @@ slot chosen for loading sent the next new state over the one after it. An older 
 the game was killed right after a state saved at an interval. Such a state now waits in RAM too, as a closing one does, until the older one is marked:
 `check-commit.c` kills a session at every step of its saves and goes on from the last one. The model has the same rule (`mid_copy`): without it a killed session goes back to the older state, with it none does. A battery file set aside for one that then had no room left no save under its name.
 All are repaired, for a build after 22, with `bird_absent` as the one question and `test-state-slots.py` and `test-app-player.py` for a card that says EIO. Still open: a
-power cut between setting a battery file aside and its successor leaves only the copy, `.bird-1`, beside it.
+power cut between setting aside a battery file that can't be read and its successor leaves only that file, as `.bird-1`. One that can be read is copied.
 
 ## A full card with room held back
 

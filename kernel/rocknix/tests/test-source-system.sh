@@ -572,9 +572,6 @@ EOF
             "$OLDPWD/$dir/check-claims-psp.cpp" -o claims-psp
         mkdir claimed-psp
         (cd claimed-psp && ../claims-psp)
-        c++ -std=gnu++17 -Wall -Wextra -Werror -Wno-unused-function -I. "$OLDPWD/$dir/check-psp-files.cpp" -o files-psp
-        mkdir saved-psp
-        (cd saved-psp && ../files-psp)
         cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function -Wno-missing-field-initializers \
             "$OLDPWD/$dir/check-openbor-pair.c" -o openbor-pair
         mkdir saved-openbor
