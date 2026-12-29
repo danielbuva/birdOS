@@ -575,11 +575,15 @@ def collect(proc):
         text=True,
     )
     uboot = {}
-    for name in ("bird,boot-ticks", "bird,boot-file-bytes", "bird,boot-detail", "bird,spl-ticks"):
+    for name in ("bird,boot-ticks", "bird,boot-file-bytes", "bird,boot-detail", "bird,spl-ticks",
+                 "bird,boot-loader"):
         try:
             uboot[name] = (proc / "device-tree/chosen" / name).read_bytes().hex()
         except FileNotFoundError:
             uboot[name] = None
+    if uboot["bird,boot-loader"]:
+        words = (proc / "cmdline").read_text().split()
+        uboot["panel_named"] = "bird.panel=original" in words or "bird.panel=revised" in words
     if KIND == "boot" and uboot["bird,boot-file-bytes"]:
         sample["sysboot_sizes"] = payload_sizes(identity)
     sample.update(identity, launcher_log=log, systemd_state=state, uboot_ticks=uboot,
@@ -733,6 +737,16 @@ def parse_uboot_ticks(raw, sizes=None):
         return {}
     frequency, *ticks = struct.unpack(f">{1 + len(UBOOT_TICK_SLOTS)}Q", bytes.fromhex(encoded))
     observed = [tick for tick in ticks if tick]
+    # bird-boot keeps the file slots by name. With a named panel it can
+    # finish the tree (file3) between the kernel and the archive (file2).
+    # Its ordinary and recovery paths leave file3 equal to file2.
+    bird = raw.get("bird,boot-loader") == b"bird-boot 1\0".hex()
+    tree_before_archive = bird and raw.get("panel_named") is True and ticks[7] < ticks[6]
+    if tree_before_archive:
+        if not (frequency == 24_000_000 and all(ticks[:8]) and not ticks[8] and all(ticks[9:])
+                and ticks[1] == ticks[2] == ticks[3] and ticks[6] == ticks[9] and ticks[10] == ticks[11]):
+            return {}
+        observed[6], observed[7] = observed[7], observed[6]
     if not 0 < frequency <= 0xffffffff or observed != sorted(observed):
         return {}
     metrics = {name: tick * 1000 / frequency
@@ -741,15 +755,16 @@ def parse_uboot_ticks(raw, sizes=None):
     # What falcon mode (SPL straight to Linux) would skip: U-Boot proper's own
     # start-up and the extlinux/FAT step before the first payload. The README's
     # rule: under about 150 ms, falcon is not worth its risk.
-    if {"uboot_init_f", "uboot_main_loop", "uboot_file0"} <= metrics.keys():
+    if not bird and {"uboot_init_f", "uboot_main_loop", "uboot_file0"} <= metrics.keys():
         metrics["uboot_proper_startup"] = metrics["uboot_main_loop"] - metrics["uboot_init_f"]
         metrics["uboot_extlinux"] = metrics["uboot_file0"] - metrics["uboot_main_loop"]
         metrics["falcon_skippable"] = metrics["uboot_file0"] - metrics["uboot_init_f"]
     # File ticks are completion markers. Include intervening parser and
     # filesystem work. Missing slots must never borrow a neighbouring tick.
+    files = (("file1", "file3"), ("file3", "file2")) if tree_before_archive else (
+        ("file1", "file2"), ("file2", "file3"), ("file3", "file4"))
     for start, end in (("init_f", "init_f_done"), ("init_f_done", "init_r"),
-                       ("init_r", "main_loop"), ("file0", "file1"), ("file1", "file2"),
-                       ("file2", "file3"), ("file3", "file4"), ("booti", "decompressed"),
+                       ("init_r", "main_loop"), ("file0", "file1"), *files, ("booti", "decompressed"),
                        ("decompressed", "kernel_placed"), ("kernel_placed", "fdt_fixup")):
         before, after = "uboot_" + start, "uboot_" + end
         if before in metrics and after in metrics:
@@ -757,7 +772,7 @@ def parse_uboot_ticks(raw, sizes=None):
     # The fixed sysboot recipe retrieves exactly four files. Generic tick
     # intervals remain useful when the order or recorded lengths differ.
     lengths = raw.get("bird,boot-file-bytes")
-    if (sizes and len(sizes) == 4 and min(sizes) > 0 and isinstance(lengths, str)
+    if (not bird and sizes and len(sizes) == 4 and min(sizes) > 0 and isinstance(lengths, str)
             and re.fullmatch("[a-fA-F0-9]{80}", lengths)
             and struct.unpack(">5Q", bytes.fromhex(lengths)) == (*sizes, 0)
             and all(f"uboot_file{i}" in metrics for i in range(4))

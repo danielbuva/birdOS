@@ -788,6 +788,11 @@ class DeviceCollectorTests(unittest.TestCase):
                     patch("subprocess.check_output", return_value="bad.service loaded failed failed\n"):
                 sample = device["collect"](proc)
                 self.assertEqual(sample["uboot_ticks"]["bird,spl-ticks"], marks.hex())
+                self.assertNotIn("panel_named", sample["uboot_ticks"])
+                (chosen / "bird,boot-loader").write_bytes(b"bird-boot 1\0")
+                self.assertFalse(device["collect"](proc)["uboot_ticks"]["panel_named"])
+                (proc / "cmdline").write_text("quiet bird_release=dev-current bird.panel=original\n")
+                self.assertTrue(device["collect"](proc)["uboot_ticks"]["panel_named"])
                 (chosen / "bird,spl-ticks").unlink()
                 self.assertIsNone(device["collect"](proc)["uboot_ticks"]["bird,spl-ticks"])
                 hook = TIMINGS[-2].replace("cpu-governor", "custom:personal script")
@@ -1444,6 +1449,29 @@ class UbootTickTests(unittest.TestCase):
                              ("kernel_placed_to_fdt_fixup", 2)):
             self.assertEqual(metrics["uboot_" + interval], ms)
         self.assertNotIn("uboot_file3_to_file4", metrics)
+
+    def test_bird_boot_can_read_the_tree_between_kernel_and_archive(self):
+        parse = BENCH["parse_uboot_ticks"]
+        ticks = [100, 101, 101, 101, 103, 120, 127, 125, 0, 127, 133, 133, 134]
+        def data(values):
+            return {"bird,boot-ticks": struct.pack(">14Q", 24000000, *(v*24000 for v in values)).hex(),
+                    "bird,boot-loader": b"bird-boot 1\0".hex(), "panel_named": True,
+                    "bird,boot-file-bytes": struct.pack(">5Q", 1, 2, 3, 4, 0).hex()}
+
+        raw = data(ticks)
+        m = parse(raw, [1, 2, 3, 4])
+        self.assertEqual(m["uboot_file1_to_file3"], 5)
+        self.assertEqual(m["uboot_file3_to_file2"], 2)
+        self.assertEqual(m["uboot_fdt_fixup"] - m["uboot_init_f"], 34)
+        for key in ("uboot_file2_to_file3", "uboot_kernel_load", "falcon_skippable"):
+            self.assertNotIn(key, m)
+        for key in ("bird,boot-loader", "panel_named"):
+            self.assertEqual(parse({**raw, key: None}), {})
+        for i, bad in ((1, 102), (5, 126), (7, 0), (8, 126), (9, 128), (12, 129)):
+            self.assertEqual(parse(data([*ticks[:i], bad, *ticks[i+1:]])), {})
+        # A start after a failure ignores the word and takes the usual path.
+        ticks[7] = ticks[6]
+        self.assertEqual(parse(data(ticks))["uboot_file2_to_file3"], 0)
 
     def test_payload_sizes_bind_to_this_manifest(self):
         with tempfile.TemporaryDirectory() as temp:
