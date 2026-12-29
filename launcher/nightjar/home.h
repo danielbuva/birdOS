@@ -4,32 +4,56 @@
 /* A page with just one object uses the same slots and deferred reads as a grid. */
 static struct ni_slot *nj_single;
 
-/* The eight lights gather in two arcs, then drift apart again. Perspective
- * makes the nearer lights larger. The tail retraces the same orbit. */
+static struct { int x, y, strength; } nj_spark[8];
+
+/* Eight lights share a tilted orbit. Their paths diverge as they bank,
+ * so the nearest ones can sweep past the smaller lights on the far side. */
 static void nj_orbit(int cx, int cy, u32 t, int around) {
-    u32 bank = t / 21U, spin = t / 7U;
-    int pitch = 77 + (nj_sin(t / 14U) * (around ? 16 : 23) >> 14);
-    int radius = around ? 108 : 92;
-    int ca = nj_cos(bank), sa = nj_sin(bank), cp = nj_cos((u32)pitch), sp = nj_sin((u32)pitch);
-    int step = 85 + (nj_sin(t / 13U + 187U) * 34 >> 14);
-    for (int tail = 21; tail >= 0; tail--) {
+    /* Begin with a wide arc as Home comes into focus. */
+    t += 9440U;
+    u32 bank = t / 23U + 35U, spin = t / 7U;
+    u32 pitch = (u32)(121 + (nj_sin(t / 12U + 450U) * 63 >> 14));
+    int radius = around ? 105 : 88;
+    int ca = nj_cos(bank), sa = nj_sin(bank), cp = nj_cos(pitch), sp = nj_sin(pitch);
+    int step = 82 + (nj_sin(t / 12U + 141U) * 37 >> 14);
+    /* A pair of fine streaks through the far side. */
+    u32 tilt = 45U + (u32)(nj_sin(t / 10U) * 62 >> 14);
+    int c = nj_cos(tilt), s = nj_sin(tilt);
+    for (int k = -20; k <= 20; k++) {
+        int u = k * radius / 20;
+        int v = (nj_sin(t / 9U + (u32)k * 7U) * 21 >> 14);
+        u32 light = (u32)(400 - k * k);
+        for (int j = 0; j < 2; j++) {
+            int x = cx + ((u * c - (v + j * 21) * s) >> 14);
+            int y = cy + ((u * s + (v + j * 21) * c) >> 14);
+            nj_light(x, y, j ? 9 : 13, 0x385bddU, light >> (j ? 4 : 5));
+        }
+    }
+    for (int tail = 18; tail >= 0; tail--) {
         for (u32 i = 0; i < 8U; i++) {
-            u32 angle = spin + (i & 4U) * 128U + (i & 3U) * (u32)step - (u32)tail * 4U;
-            int flat = nj_sin(angle) * cp >> 14, z = nj_sin(angle) * sp >> 14;
-            int scale = radius * 1024 / (1024 - (z >> (around ? 7 : 6)));
-            int dx = (nj_cos(angle) * ca - flat * sa) >> 14;
-            int dy = (nj_cos(angle) * sa + flat * ca) >> 14;
+            u32 angle = spin + (i & 4U) * 128U + (i & 3U) * (u32)step - (u32)tail * 5U;
+            angle += (u32)(nj_sin(i * 202U + t / 5U) * 16 >> 14);
+            int lat = (nj_sin(i * 387U + t / 9U - (u32)tail * 4U) * 53 >> 14);
+            int w = nj_cos((u32)lat), h = nj_sin((u32)lat);
+            int u = nj_cos(angle) * w >> 14, v = nj_sin(angle) * w >> 14;
+            int flat = (v * cp + h * sp) >> 14, z = (v * sp - h * cp) >> 14;
+            int scale = radius * 1024 / (1024 - (z >> 6));
+            int dx = (u * ca - flat * sa) >> 14;
+            int dy = (u * sa + flat * ca) >> 14;
             int x = cx + (dx * scale >> 14), y = cy + (dy * scale >> 14);
             int pulse = nj_sin(t / 3U + i * 319U) >> 13;
-            int size = 18 + (z * 10 >> 14) + pulse;
-            u32 glow = (u32)(177 + (z * 104 >> 14) + pulse * 9);
+            int size = 17 + (z * 7 >> 14) + pulse;
+            u32 glow = (u32)(173 + (z * 110 >> 14) + pulse * 9);
             if (tail) {
-                nj_light(x, y, size / 3 + 3, 0x3366b4U, glow * (u32)(23 - tail) >> 7);
+                nj_light(x, y, size / 3 + 3, 0x375fb6U, glow * (u32)(20 - tail) >> 7);
             } else {
-                nj_light(x, y, size + 13, 0x1c4396U, glow * 3U >> 3);
-                nj_light(x, y, size, 0x78bbf8U, glow * 5U >> 3);
-                nj_light(x, y, size / 2, 0xd8f3ffU, glow);
-                nj_light(x, y, size / 3, 0xffffffU, 256U);
+                nj_spark[i].x = x - cx;
+                nj_spark[i].y = y - cy;
+                nj_spark[i].strength = (int)glow;
+                nj_light(x, y, size + 13, 0x224eabU, glow * 3U >> 3);
+                nj_light(x, y, size, 0x6ec2fbU, glow * 5U >> 3);
+                nj_light(x, y, size / 2, 0xd8f3ffU, glow + 20U);
+                nj_light(x, y, size / 4 + 3, 0xffffffU, glow + 108U);
             }
         }
     }
@@ -113,8 +137,20 @@ static int nj_rim(u32 *pose, int w, const struct ni_slot *s) {
         if (across + above + below == 1020U) continue;
         u32 rim = (510U - across + (255U - above) * 2U + (255U - below) / 2U) / 5U;
         if (dark) rim += (255U - above) / 4U + (510U - across) / 12U;
+        /* Only the silhouette receives the passing lights. */
+        int x = i % w - w / 2, y = i / w - w / 2;
+        u32 reflected = 0U;
+        for (int j = 0; j < 8; j++) {
+            int dx = x - nj_spark[j].x, dy = y - nj_spark[j].y;
+            int near = 4096 - dx * dx - dy * dy;
+            if (near > 0) reflected += (u32)(near * nj_spark[j].strength) >> 12;
+        }
+        if (reflected > 256U) reflected = 256U;
+        rim = (rim * (213U + reflected) >> 8) + reflected / 5U;
         if (rim > 256U) rim = 256U;
         u32 light = (0x9700ffU * a >> 8 & 0xff00ffU) | (0xce00U * a >> 8 & 0x00ff00U);
+        u32 white = a * 0x010101U;
+        light = nj_mix(light, white, reflected * 3U >> 2);
         pose[i] = (a << 24) | nj_mix(p, light, rim);
     }
     /* When a lid is shut, use the space above it. */
@@ -216,7 +252,8 @@ static int nj_home(u32 t, u64 now) {
             int edge = custom ? 54 : 41;
             if (!small && distance > edge) alpha = distance >= edge + 39 ? 0 : alpha * (u32)(edge + 39 - distance) / 39U;
             int room = custom ? 280 : 220;
-            const struct nj_font *font = &nj_mid;
+            /* On a short, fixed Home only the color changes hands. */
+            const struct nj_font *font = small && !custom ? &nj_big : &nj_mid;
             /* Adjacent games in a series show their individual titles.
              * The selected one always includes the name of the series. */
             if (custom && row_item < ITEM_MEDIA) {
