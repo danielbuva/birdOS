@@ -1034,6 +1034,22 @@ def cross(box_, x, y, r, t, color):
     box_(x - t, y - r, x + t, y + r, color)
 
 
+def dark_controls(rect, dot, x, y, buttons, well=(138, 144, 167)):
+    """Paint a silvered thumb well and a glint on each black key."""
+    soot, light = (13, 14, 22), (167, 177, 195)
+    dot(x, y+.8, 10.7, soot)
+    dot(x, y-.6, 10.2, light)
+    dot(x, y, 9.3, well)
+    cross(rect, x, y+.5, 8.5, 3.4, soot)
+    cross(rect, x, y-1, 8, 2.7, (53, 56, 70))
+    cross(rect, x, y+.3, 7.6, 2.5, soot)
+    for x, y in buttons:
+        dot(x, y+.6, 5.5, soot)
+        dot(x, y-.7, 5.2, light)
+        dot(x, y+.1, 4.5, soot)
+        dot(x-1.2, y-1.6, 1.6, (108, 115, 139))
+
+
 def plug_pad(outline, chart, at, parts, start, loop_cord=True):
     """A pad standing in front of its machine, on a cord from a port."""
     parts.append(Part("pad", extrude(outline, -3.2, 3, chart, "padside"), at=at, turn=(("x", -.02),)))
@@ -1163,6 +1179,8 @@ def pocket_screen(name):
 def handheld_model(name, loop, outline, thick, body, front, side=None):
     charts = {"front": flat(body, outline, front, 1.15), "side": Chart(side or shade(body, .86), 8, 8),
               "back": Chart(shade(body, .92), 8, 8)}
+    charts["front"].gloss = .24 if name in ("gamegear", "gbc", "psp") else .10
+    charts["side"].gloss = .34
     faces = []
     for ring, chart, *uv in extrude(outline, -thick, thick, "front", "side"):
         if chart == "side" and all(p[2] == -thick for p in ring):
@@ -1181,7 +1199,7 @@ def handheld_model(name, loop, outline, thick, body, front, side=None):
 
 
 def gbc():
-    teal, lens, black, grey = (22, 158, 160), (38, 40, 48), (30, 30, 36), (90, 92, 100)
+    teal, lens, grey = (22, 158, 160), (38, 40, 48), (101, 106, 126)
     outline = rounded(-29, -50, 29, 48, (6, 6, 17, 17), 3)
     for i in range(len(outline)):     # its foot is one gentle bow
         a, b = outline[i], outline[(i + 1) % len(outline)]
@@ -1199,9 +1217,7 @@ def gbc():
         box_(-12, -28, 12, -25, (40, 80, 70))
         box_(-7, -21, 7, -18, (40, 80, 70))
         disc_(-20, -24, 1.6, (236, 44, 44))
-        cross(box_, -16, 18, 8, 2.8, black)
-        disc_(19, 14, 4.8, black)
-        disc_(8, 20, 4.8, black)
+        dark_controls(box_, disc_, -16, 18, [(19, 14), (8, 20)], (34, 162, 165))
         for x in (-7, 5):
             line_(x - 3, 34, x + 3, 32, grey, 3)
         for k in range(5):
@@ -1253,15 +1269,12 @@ def gamegear():
         box_(-23, 1, 23, 13, (70, 170, 80))
         box_(-6, -10, 4, 2, (240, 240, 250))
         letters(d, at, -12, 16.5, 24, 2.6, grey, (.25, .25, .25, .25))
-        for x, c in ((-48, (220, 50, 60)), (-44, (60, 180, 90)), (-40, (70, 110, 220))):
+        for x, c in ((-48, (255, 55, 60)), (-44, (83, 231, 125)), (-40, (82, 137, 255))):
             line_(x - 2, -25, x + 1, -19, c, 2.2)
-        disc_(-43, -3, 10.5, (66, 68, 76))
-        cross(box_, -43, -3, 8, 2.8, (18, 18, 22))
-        disc_(36, 2, 4.8, (16, 16, 20))
-        disc_(47, -5, 4.8, (16, 16, 20))
-        for x in (36, 47):
-            disc_(x - .8, 1.2 if x == 36 else -5.8, 2, (92, 94, 104))
-        line_(40, -19, 48, -22, (112, 100, 220), 5)
+        dark_controls(box_, disc_, -43, -3, [(36, 2), (47, -5)])
+        line_(39, -17, 48, -21, (32, 30, 46), 6)
+        line_(39, -18, 48, -22, (143, 126, 255), 4)
+        disc_(-28, -14, 1.7, (255, 55, 47))
         for k in range(16):
             disc_(-46 + (k % 4) * 4.4, 13 + (k // 4) * 3.8, 1.1, (12, 12, 14))
     return handheld_model("gamegear", 2600, outline, 12, black, front)
@@ -1439,7 +1452,7 @@ def n64():
 
 
 def megadrive():
-    black, mid, red = (76, 80, 94), (170, 174, 192), (210, 52, 56)
+    black, red = (76, 80, 94), (210, 52, 56)
     base = rounded(-52, -40, 52, 40, (7, 7, 14, 14), 3)
     ring = [(5 + 36 * math.cos(2 * math.pi * k / 16), -2 + 36 * math.sin(2 * math.pi * k / 16)) for k in range(16)]
     pad = [(-28, -9), (-16, -14), (0, -15.5), (16, -14), (28, -9), (34, 1), (33, 12), (26, 18), (18, 15),
@@ -1465,17 +1478,20 @@ def megadrive():
         d.ellipse((w * .46, h * .4, w * .52, h * .62), fill=red)
 
     def face(d, at, box_, disc_, line_):
-        disc_(-19, -1, 9.5, mid)
-        cross(box_, -19, -1, 7.5, 2.6, (12, 12, 16))
-        for x, y in ((10, 3), (18.5, -2), (27, -4)):
-            disc_(x, y, 4.5, (28, 29, 38))
-            disc_(x, y, 3.7, (180, 185, 198))
-            disc_(x, y, 2, (255, 84, 76))
-        box_(-4, -3, 5, 0, (202, 204, 218), 1.5)
+        dark_controls(box_, disc_, -19, -1, [])
+        for x, y in ((9, 3), (18, -1), (27, -4)):
+            disc_(x, y+.5, 4.8, (19, 21, 32))
+            disc_(x, y-.6, 4.3, (205, 216, 236))
+            disc_(x, y, 3.6, (39, 41, 48))
+            disc_(x, y-.4, 2.65, (255, 78, 76))
+            disc_(x-.6, y-1.8, 1.25, (255, 184, 155))
+        box_(-5, -4, 5, 1, (38, 40, 52), 2)
+        box_(-4, -4, 4, -1, (220, 230, 245), 1.5)
 
-    charts = {"deck": flat(black, base, deck, .65), "top": flat((54, 56, 66), ring, top, 1.1),
+    charts = {"deck": flat(black, base, deck, .46), "top": flat((54, 56, 66), ring, top, 1.1),
               "front": Chart(shade(black, 1.15), 56, 12, front), "side": Chart(shade(black, .9), 8, 8),
-              "pad": flat((94, 98, 116), pad, face, 1.1), "padside": Chart((48, 52, 64), 8, 8), "cord": Chart((24, 24, 30), 6, 6)}
+              "pad": flat((88, 92, 111), pad, face, 1.34), "padside": Chart((48, 52, 64), 8, 8), "cord": Chart((24, 24, 30), 6, 6)}
+    charts["pad"].gloss, charts["top"].gloss = .27, .24
     parts = [Part("base", lying(base, -3, 15, "deck", "side")), Part("top", lying(ring, -10, -3, "top", "side")),
              Part("front", quad(32, 7, "front"), at=(0, 7, 40.4))]
     plug_pad(pad, "pad", (0, 31, 48), parts, (-14, 8, 40))
