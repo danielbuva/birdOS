@@ -97,6 +97,9 @@ var birdCompose = (function () {
     var total = wanted.reduce(function (n, p) { return n + p.bytes; }, 0), done = 0;
     // The look for the first start, and what its files on the boot drive take.
     var id = new TextDecoder().decode(bodies.look || new Uint8Array()).trim(), first = plan.first;
+    // Every new card greets its owner: where the build has the program that flies
+    // him in, it starts in the look's place, and the look follows it (first_start.py).
+    if (first && Object.hasOwn(first.looks, "welcome")) id = "welcome";
     var look = first && Object.hasOwn(first.looks, id) ? first.looks[id] : null;
     if (look) look.pieces.forEach(function (p) { if (p[0]) total += first.files[p[0]].bytes; });
 

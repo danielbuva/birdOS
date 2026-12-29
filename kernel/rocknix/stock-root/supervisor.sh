@@ -1737,6 +1737,9 @@ run_theme() {
 # again. It writes each answer itself as it is given, and draws the rest.
 WELCOME=${BIRD_WELCOME:-/usr/bin/bird-welcome}
 WELCOME_STATE=${BIRD_WELCOME_STATE:-/storage/bird-data/Bird/state}
+# There when the program a new card starts with flew him in already
+# (launcher/bird-welcome-first.h).
+WELCOME_LANDED=${BIRD_WELCOME_LANDED:-/run/bird/welcome-landed}
 # There once the Wi-Fi screen was opened from it.
 WELCOME_WIFI=${BIRD_WELCOME_WIFI:-/run/bird/welcome-wifi}
 run_welcome() {
@@ -1761,6 +1764,10 @@ run_welcome() {
 		fi
 	fi
 	[ ! -x "$BLUETOOTH" ] || has=$has,bluetooth
+	if [ -e "$WELCOME_LANDED" ]; then
+		rm -f "$WELCOME_LANDED"
+		ask+=(--landed)
+	fi
 	"$WELCOME" "${ask[@]}" --has "$has" || result=$?
 	# 1: the handheld took the screen away, so it comes again. A screen or
 	# buttons that would not open is 3, and does not.

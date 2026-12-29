@@ -19,9 +19,13 @@
  * where the bird is, in the air too, so a press never waits. */
 #ifndef QUAIL3D_H
 #define QUAIL3D_H
+/* A program without a C library (launcher/bird-welcome-first.h) brings its own
+ * canvas, math and memory copies, and defines QUAIL_BARE. */
+#ifndef QUAIL_BARE
 #include "bird-kit.h"
 #include <math.h>
 #include <string.h>
+#endif
 
 /* How blocky (big blocks, picked of three, 2026-12-25): corners around the
  * body, screen pixels to one of ours, and which of the rings below are used. */

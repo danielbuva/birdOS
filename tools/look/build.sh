@@ -5,12 +5,20 @@
 # (docs/FRONTENDS.md, Adding a look).
 # usage: tools/look/build.sh LOOK OUT [extra flags...]. CC can be set, and
 # BIRD_LOOK_FLAGS adds flags when this is called from apps/LOOK/build.sh.
+# LOOK welcome-first is no look: our menu held back while the welcome's quail flies
+# in, the program a new card starts with (launcher/bird-welcome-first.h).
 set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 look=${1:?usage: build.sh LOOK OUT [flags...]}
 out=${2:?usage: build.sh LOOK OUT [flags...]}
 shift 2
-[ -f "$root/launcher/$look/look.h" ] || { echo "no launcher/$look/look.h" >&2; exit 2; }
+if [ "$look" = welcome-first ]; then
+	# Square roots by the instruction: there is no C library to set errno for.
+	set -- -DBIRD_WELCOME_FIRST -fno-math-errno "$@"
+else
+	[ -f "$root/launcher/$look/look.h" ] || { echo "no launcher/$look/look.h" >&2; exit 2; }
+	set -- "-DBIRD_LOOK=\"$look/look.h\"" "$@"
+fi
 sh "$root/tools/check-catalog.sh"
 mkdir -p "$out"
 CC=${CC:-clang}
@@ -24,7 +32,7 @@ compile() {
 		-fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables \
 		-fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra \
 		-Werror -Wno-unused-function -static -fuse-ld=lld -s -Wl,--gc-sections -Wl,--build-id=none \
-		"-DBIRD_LOOK=\"$look/look.h\"" -DPERSIST_UI_STATE '-DROM_ROOT="/storage/roms"' \
+		-DPERSIST_UI_STATE '-DROM_ROOT="/storage/roms"' \
 		'-DLIVE_STORAGE_ROOT="/storage"' \
 		'-DFAVORITES_PATH="/storage/bird-data/Bird/state/favorites.txt"' \
 		'-DFAVORITES_TEMP="/storage/bird-data/Bird/state/favorites.tmp"' \

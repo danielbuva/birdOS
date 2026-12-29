@@ -35,6 +35,31 @@ says birdOS. It takes the colors of the look in use.
   after the first menu takes it out of the start. After a power cut before that, the next start is plain until the
   card is ready, then shows the menu, and the rewrite is tried again.
 
+### He flies in as the first picture (a card made on the page)
+
+The page can start a new card with a program of its own in the chosen theme's place, the way
+it starts it with a theme (`first_start.py`). It is the menu with its picture held back
+(`launcher/bird-welcome-first.h`, one compile switch): it takes the card over as the menu
+does, and meanwhile draws him flying in with `quail3d.h`.
+
+- **With the mark:** once he has landed it opens the welcome, which starts with him sitting
+  (`--landed`; `/run/bird/welcome-landed` tells the supervisor).
+- **Without it** (a later start on which the theme was not written yet): it goes straight on,
+  with no greeting. He is seen flying for the moment the card takes.
+- **Then the theme**, never our menu: `Bird/state/start-look` names it, and it is started from
+  the card.
+- **The theme takes its place** in the start the first time a menu stays up (`themes.py home`),
+  or at a power off or restart (`themes.py start`). `start-look` stays until that worked. The
+  archive is the one choosing the theme writes.
+- **The package** is `apps/welcome/start` (`build.sh OUT`, then `app.py pack` with the build's
+  key, as a theme). It goes into the image with `image.py --apps`; `card_parts.py` offers it
+  neither as a theme nor as an app. A card without the mark, or an image without the package,
+  starts as before.
+
+Check: `test-welcome-start.py` (the program), `test-themes.py` (the theme takes its place,
+with a power cut at every write), `test-card-parts.py` (what the page writes). Not run on an
+emulated board or a handheld.
+
 ```sh
 welcome [--language] [--language-file FILE] [--child] [--has PART,PART] [--wifi-screen COMMAND]
         [--pictures-file FILE] [--again] [--flat]

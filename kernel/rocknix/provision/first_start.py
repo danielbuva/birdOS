@@ -146,10 +146,12 @@ def early_files(package, app, keys):
         return themes.early(folder, app["id"], app["number"], keys)
 
 
-def first_starts(f, release, packages, state):
+def first_starts(f, release, packages, state, welcome=None):
     """What the page needs to write one of these themes into the first start.
 
-    packages: (path, app) of every theme. state: a folder that holds Bird/state as
+    packages: (path, app) of every theme. welcome: (path, app) of the program a new
+    card starts with in place of its theme, if there is one (apps/welcome/start), made
+    and checked as a theme's early part is; it is looks[themes.WELCOME_START]. state: a folder that holds Bird/state as
     the image has it, for the note of Home. Returns the plan and the files' bodies:
     at, span: the free room of the image that the archive fills; its pieces follow
         each other there, zeros between and behind them.
@@ -174,7 +176,8 @@ def first_starts(f, release, packages, state):
     with tempfile.NamedTemporaryFile() as keys:
         keys.write(b.body(f"{folder}/update/trust.pubs"))
         keys.flush()
-        made = [(app["id"], app["number"], early_files(path, app, Path(keys.name))) for path, app in packages]
+        made = [(app["id"], app["number"], early_files(path, app, Path(keys.name)))
+                for path, app in [*packages, *([welcome] if welcome else [])]]
     contents = {}
     if note:
         contents[""] = f"{themes.HOME}-{themes.number_of(note)}", themes.with_home(archive, note)
