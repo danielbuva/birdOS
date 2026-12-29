@@ -36,6 +36,28 @@ top of `pace2.py`: use your own files under those names.
    isn't one of the named: a person may have played it.
    A restart undoes the mounts too, but not the cards.
 
+### Timing the return to the menu
+
+When testing a replacement `bird-scope`, check what the launcher and the button
+program see. A bind mount in the shell can be invisible to the button program.
+With the menu up and the trial mount in place, run this in a subshell.
+
+```sh
+(
+    for name in bird-launcher bird-fixed-controls; do
+        pid=$(pidof "$name") || exit 1
+        test "/proc/$pid/root/usr/bin/bird-scope" -ef /usr/bin/bird-scope || exit 1
+    done
+)
+```
+
+If this fails, stop the timing run. The program that handles the exit chord
+checks the device and inode of the running executable before signaling it.
+Even a second copy with the same bytes fails that check. The game can still
+close, but the menu can wait for the save. For a game that closes in the
+background, check for `Bird game closed behind the menu` in that launch's log.
+See [Leaving a game](../../../docs/RETURN_PATH.md).
+
 | In `fix/` | What it is |
 | --- | --- |
 | `flycast2021_libretro.so`, `wait/` | Flycast with only `flycast-range.patch`, and with `flycast-wait.patch` too |
@@ -44,6 +66,85 @@ top of `pace2.py`: use your own files under those names.
 | `kiosk/bird-kiosk` | The kiosk under test |
 
 `build.sh` makes both RetroArchs.
+
+## Time inside an ordinary core
+
+[`frame-clock.c`](frame-clock.c) measures a run of a libretro core in its usual player. It
+counts new pictures, requests to repeat a picture and runs that send no picture. It
+measures elapsed time, CPU time of the thread that calls `retro_run`, and how much of that
+CPU time the player spends inside the video callback. This leaves out work on other
+threads. A call from another thread or outside a run adds to `outside_total`. Check that
+number before interpreting the picture count.
+
+Use the same headers and libraries as the player. On the host, check the counters and
+the reading of a short or interrupted run with
+`python3 -B check-frame-clock.py PATH/TO/libretro.h`. With the SDK's compiler build
+`CC -O2 -fPIC -shared -o frame-clock.so frame-clock.c -ldl -lz`.
+
+With the covers on as above, work from `/run/bird-lab`. Put the core there as
+`frame-core.so` and mount `frame-clock.so` over the core the player opens. Keep a
+separate copy of the original file. A link to the mount point would open the clock
+again. The clock uses an empty file made by `python3 -B frame_clock.py create frame-clock`.
+Use a new one each time.
+
+1. Open the game. `python3 -B frame_clock.py progress frame-clock` gives the number
+   of complete runs so far. Leave before the file fills at 65,536 runs.
+2. After the game closes and the save finishes, take the mount back.
+3. `python3 -B frame_clock.py report frame-clock --skip 300 --runs 3200` measures
+   runs 301 to 3,500. The interval runs from the previous return to this return.
+   The first interval starts when the game finishes loading. Compare the same
+   section in the same game with both cores under the clock.
+
+To compare a position saved by one core and reopened by another, make an empty
+`frame-verify` file alongside the clock. The log gives the length and CRC-32 of each
+successful save or load and says when a core refused one. Remove the file before
+timing an opening. Reading all those bytes takes time.
+
+## Does Box64 reuse the right code?
+
+From the host with clang and ld.lld on PATH, run
+`python3 ports/box-cache.py make samples`. Copy the three files and the script to
+a fresh folder in `/run/bird-lab` on the handheld. In there, with the covers on,
+run `bash ../quiet.sh python3 -B box-cache.py try .`. The test also runs on an
+ARM64 Linux host with `--box PATH/TO/box64`. It keeps the home and the cache
+in its own temporary directory. Only use the three programs you just built.
+
+The programs do arithmetic and print four bytes. They have enough code to
+pass Box64's minimum for writing a cache. One update changes a single operand
+and the answer. Another changes the file length. The check uses one path
+throughout. It checks the answer and Box64's report of whether it loaded a
+cache, including when going back to an earlier version.
+
+Mode 0 ignores the cache, 1 can write it and 2 only reads it. The times
+include starting and leaving the program. The first group starts with an empty
+cache directory every time. The second has a cache available. Both run without
+logging. The results describe translation and reuse in isolation. To see what
+a person gains in a port, time the whole opening.
+
+## Does a port keep running without sound?
+
+Some ports wait until SDL2 takes more samples. If the sound process ends,
+they can stop drawing too. The check in `ports/` plays silence on a private
+PipeWire server, stops that server and counts frames of sound the client
+takes. It never connects to the speaker. The installed server stays up.
+
+Build `ports/sound-clock.c` against the target SDL2 with
+`$CC -std=gnu11 -O2 -o sound-clock ports/sound-clock.c -lSDL2`. Use
+the same folder for that program, `ports/sound-loss.py` and
+`ports/silent.conf`. At the menu, under the covers, run
+`bash quiet.sh python3 -B sound-loss.py --unit`. Add `--sdl PATH`
+to use a trial library. On Linux with PipeWire and its tools installed,
+run `python3 -B sound-loss.py` in that folder.
+
+Each run starts with two active links to a silent sink. After one
+control, the server comes back after 50 or 2,000 ms or stays down
+(`delay` of −1). Check both the queue and callback interfaces.
+`empty` counts consecutive 100 ms intervals without a sample.
+`fraction` is the rate divided by the requested rate, `last` the
+same over the last 800 ms. The last interval matters because a client
+could stand still at the end. `first_ms` and `again_ms` include
+setting up ports, connecting both channels and seeing them active.
+Listen for breaks separately.
 
 ## Loading a heavy scene and proving it loaded
 
