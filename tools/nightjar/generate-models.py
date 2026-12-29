@@ -2782,6 +2782,35 @@ def home_power():
     return miniature("quit", materials(red=Chart((155, 43, 61)), key=board(35, 35, button, NAVY)), parts, pose)
 
 
+def home_scraper():
+    """A lens following a mountain ridge in a pair of photographs."""
+    def scene(d, at, rect, dot, line):
+        rect(-38, -29, 38, 22, (61, 148, 209))
+        dot(22, -16, 8, (255, 220, 117))
+        d.polygon([at(-38, 8), at(-17, -21), at(9, 11), at(26, -6), at(38, 4), at(38, 22), at(-38, 22)], fill=NAVY)
+        d.polygon([at(-27, -8), at(-17, -21), at(-6, -8), at(-15, -12), at(-20, -9), at(-22, -13)], fill=PEARL)
+        d.polygon([at(-38, 4), at(-11, 13), at(20, 7), at(38, 12), at(38, 22), at(-38, 22)], fill=(79, 189, 143))
+        rect(-38, 17, 38, 22, (75, 178, 218))
+
+    def lens(d, at, rect, dot, line):
+        dot(0, 0, 21, NAVY)
+        dot(0, 0, 18.5, AQUA)
+        dot(0, 0, 15, (63, 151, 211))
+        d.polygon([at(-14, 4), at(2, -9), at(14, 8), at(0, 14), at(-9, 11)], fill=NAVY)
+        dot(-6, -6, 4.5, PEARL)
+        dot(1, -10, 2, SILVER)
+
+    parts = [Part("back", box(43, 34, 2, 1, every("steel")), at=(-3, -3, -5), turn=(("z", -.038),)),
+             Part("print", box(43, 34, 2, 1, dict(every("silver"), front="photo")), turn=(("z", .014),)),
+             Part("glass", cylinder(21, 3, 16, "silver", "lens", axis="z"), at=(6, 5, 9)),
+             Part("glass", box(5, 15, 3, 1, every("steel")), at=(29, 28, 9), turn=(("z", -.125),))]
+
+    def pose(part, t):
+        return (np.eye(3), (10*wave(t), 5*wave(t, 2), 0)) if part == "glass" else still()
+    return miniature("scraper", materials(photo=board(42, 33, scene, PEARL), lens=board(21, 21, lens, SILVER)),
+                     parts, pose)
+
+
 def home_icon(name):
     def face(d, at, rect, dot, line):
         rect(-34, -28, 34, 26, INK, 2)
@@ -2791,35 +2820,15 @@ def home_icon(name):
             line(8, -3, 0, 3, GOLD, 5)
             rect(-3, 3, 3, 8, GOLD, 1)
             dot(0, 16, 3.8, GOLD)
-        elif name == "app":
+        else:
             for y in (-12, 10):
                 for x in (-12, 12):
                     rect(x-9, y-9, x+9, y+9, AQUA if x*y < 0 else SILVER, 3)
-        else:
-            rect(-31, -25, 31, 23, (71, 157, 206))
-            dot(14, -12, 7, (255, 227, 130))
-            d.polygon([at(-31, 12), at(-17, -10), at(-7, -3), at(3, -9), at(29, 20), at(-31, 20)], fill=STEEL)
-            d.polygon([at(-31, 5), at(-11, 13), at(8, 5), at(31, 13), at(31, 23), at(-31, 23)], fill=(74, 182, 145))
         for x in range(-24, 29, 7):
             rect(x, 32, x+4, 40, GOLD)
     outline = [(-39, -37), (-31, -45), (31, -45), (39, -37), (39, 41), (-39, 41)]
     parts = [Part("case", extrude(outline, -8, 6, "face", "navy"))]
-    if name == "scraper":
-        def lens(d, at, rect, dot, line):
-            dot(0, 0, 21, NAVY)
-            dot(0, 0, 18, AQUA)
-            dot(0, 0, 15, (43, 109, 168))
-            dot(-5, -6, 5, PEARL)
-            dot(1, -10, 2, SILVER)
-        lens_chart = board(21, 21, lens, SILVER)
-        parts += [Part("glass", cylinder(21, 3, 16, "silver", "lens", axis="z"), at=(6, 4, 12)),
-                  Part("glass", box(5, 16, 3, 1, every("steel")), at=(29, 27, 12), turn=(("z", -.125),))]
-    else:
-        lens_chart = Chart(NAVY)
-
-    def pose(part, t):
-        return (np.eye(3), (10*wave(t), 5*wave(t, 2), 0)) if part == "glass" else still()
-    return miniature(name, materials(face=flat(STEEL, outline, face), lens=lens_chart), parts, pose)
+    return miniature(name, materials(face=flat(STEEL, outline, face)), parts)
 
 
 def home_objects():
@@ -2832,8 +2841,9 @@ def home_objects():
     yield home_clock()
     yield home_settings()
     yield home_power()
-    for name in ("scraper", "app", "missing"):
-        yield home_icon(name)
+    yield home_scraper()
+    yield home_icon("app")
+    yield home_icon("missing")
 
 
 # which folders wear which model
