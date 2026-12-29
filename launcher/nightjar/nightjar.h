@@ -658,14 +658,16 @@ static void nj_key_dot(int x, int y, int w, int h, u32 tone) { for (int row = y;
 static int nj_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = nj_case(word, title, sizeof(title), 1);
-    int width = nj_width(&nj_small, name);
+    int large = nj_grid_view() && pending_launch.kind == PENDING_LAUNCH_NONE && nj_width(&nj_mid, name) <= 118;
+    const struct nj_font *font = large ? &nj_mid : &nj_small;
+    int width = nj_width(font, name);
     x -= width;
-    (void)nj_text(&nj_small, x, 458, name, NJ_WHITE, 200U, width + 4);
-    x -= 18;
-    nj_light(x + 3, 458, 11, bird_key_fill(button, NJ_CYAN), 110U);
-    width = nj_width(&nj_small, button);
-    (void)nj_text(&nj_small, x + 3 - width / 2, 458, bird_key_mark(button), NJ_WHITE, 256U, width + 4);
-    bird_key_over(button, x + 3, 458, 20, NJ_WHITE, nj_key_dot);
+    (void)nj_text(font, x, 458, name, NJ_WHITE, 256U, width + 4);
+    x -= 22;
+    nj_light(x + 3, 458, 15, 0x081222U, 242U);
+    width = nj_width(font, button);
+    (void)nj_text(font, x + 3 - width / 2, 458, bird_key_mark(button), bird_key_fill(button, NJ_CYAN), 256U, width + 4);
+    bird_key_over(button, x + 3, 458, 22, NJ_WHITE, nj_key_dot);
     return x - 24;
 }
 
@@ -675,22 +677,24 @@ static void nj_footer(void) {
     int x = 700;
     if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
         x = nj_hint(x, "B", menu_word[WORD_KEEP]);
-        (void)nj_hint(x, "A", menu_word[WORD_REPLACE]);
+        x = nj_hint(x, "A", menu_word[WORD_REPLACE]);
     } else {
         if (random_scope() != RANDOM_NONE) x = nj_hint(x, "X", menu_word[WORD_RANDOM]);
         if (selected_can_be_favorite())
             x = nj_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (action) x = nj_hint(x, "A", action);
         if (view != VIEW_MENU || menu_page)
-            (void)nj_hint(x, "B", menu_word[view == VIEW_SEARCH && search_length &&
+            x = nj_hint(x, "B", menu_word[view == VIEW_SEARCH && search_length &&
                                             selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
     }
-    if (pending_launch.kind != PENDING_LAUNCH_NONE) {
+    if (pending_launch.kind != PENDING_LAUNCH_NONE && x > 158) {
         char title[48];
         const char *head = nj_case(menu_word[pending_replacement == PENDING_REPLACEMENT_CONFIRM
                                                  ? WORD_REPLACE : WORD_QUEUED], title, sizeof(title), 0);
         int end = nj_text(&nj_small, 28, 458, head, NJ_YELLOW, 240U, 120);
-        (void)nj_text(&nj_small, end + 10, 458, pending_launch_name(&pending_launch), NJ_WHITE, 220U, 220);
+        int room = x - end - 10;
+        if (room >= 36)
+            (void)nj_text(&nj_small, end + 10, 458, pending_launch_name(&pending_launch), NJ_WHITE, 220U, room);
     }
 }
 
@@ -873,7 +877,7 @@ static void ni_wall(int y0, int y1, u32 tl, u32 tr, u32 bl, u32 br) {
 }
 
 static void ni_browser_wall(int y0, int y1) {
-    ni_wall(y0, y1, 0x74766eU, 0x56585aU, 0x46484aU, 0x222428U);
+    ni_wall(y0, y1, 0xa6bdcaU, 0x344242U, 0x6a8296U, 0x101317U);
 }
 
 /* A small memory card, drawn flat beside the page's name. */
