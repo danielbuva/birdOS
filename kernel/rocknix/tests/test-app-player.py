@@ -396,6 +396,16 @@ int main(void)
     def battery(self):
         return int.from_bytes(pathlib.Path(self.args[1], "Game.srm").read_bytes()[8:12], "little")
 
+    def test_a_cut_battery_save_stays_beside_the_new_one(self):
+        """Shorter than the cartridge's memory: the game got only this part of it."""
+        saves = pathlib.Path(self.args[1])
+        self.assertEqual(self.play("run 50\n").returncode, 0)
+        cut = (saves / "Game.srm").read_bytes()[:512]
+        (saves / "Game.srm").write_bytes(cut)
+        self.assertEqual(self.play("run 5\n").returncode, 0)
+        self.assertEqual((saves / "Game.srm").stat().st_size, 8192)
+        self.assertEqual([f.read_bytes() for f in saves.glob("Game.srm.bird-*")], [cut])
+
     def test_the_battery_file_holds_whole_saves(self):
         """A game that takes a second for its save: wherever the ten seconds end in it and
         whenever the power goes, the save before it or the new one is on the card."""
