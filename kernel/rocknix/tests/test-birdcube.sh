@@ -14,6 +14,9 @@ grep -q birdcube "$TMP/theme/early/menu"
 sh "$ROOT/tools/look/build.sh" birdcube "$TMP/still" -DCUBE_SWAY_MS=0U -DCUBE_INTRO_MS=0U -DCUBE_BURST_MS=0U
 sh "$ROOT/tools/look/build.sh" birdcube "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
 sh "$ROOT/tools/look/build.sh" birdcube "$TMP/faithful" -DCUBE_DIVE_FAITHFUL=1
+clang -std=gnu11 -O2 -Wno-macro-redefined "$ROOT/tools/birdcube/test-menu.c" -o "$TMP/test-menu"
+mkdir -p "$TMP/card/run/bird"
+env -u FILM_SINCE_MS "$TMP/test-menu" "$TMP/card" "$TMP/card/run/bird/application-contract-ready"
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" birdcube "$TMP/out" >"$TMP/log"
 grep -q 'menu left' "$TMP/log"

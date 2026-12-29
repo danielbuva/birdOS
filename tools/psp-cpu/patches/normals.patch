@@ -1,0 +1,46 @@
+--- a/GPU/Common/SoftwareTransformCommon.cpp
++++ b/GPU/Common/SoftwareTransformCommon.cpp
+@@ -165,3 +165,2 @@
+ 	const bool throughmode = (vertType & GE_VTYPE_THROUGH_MASK) != 0;
+-	const bool lmode = gstate.isUsingSecondaryColor() && gstate.isLightingEnabled();
+ 	// Only ExpandRectangles sets this, for the draw it expands.
+@@ -170,4 +169,4 @@
+ 	TransformedVertex *transformed = params.transformed;
+-	VertexReader reader(params.decoded, decVtxFormat, vertType);
+ 	if (throughmode) {
++		VertexReader reader(params.decoded, decVtxFormat, vertType);
+ 		const u32 materialAmbientRGBA = gstate.getMaterialAmbientRGBA();
+@@ -247,2 +246,14 @@
+ 		Lighter lighter(vertType);
++		const bool lighting = gstate.isLightingEnabled();
++		const bool lmode = lighting && gstate.isUsingSecondaryColor();
++		const auto uvMode = gstate.getUVGenMode();
++		const bool useWorldNormal = lighting || uvMode == GE_TEXMAP_ENVIRONMENT_MAP;
++		const bool projectNormal = uvMode == GE_TEXMAP_TEXTURE_MATRIX &&
++			(gstate.getUVProjMode() == GE_PROJMAP_NORMAL || gstate.getUVProjMode() == GE_PROJMAP_NORMALIZED_NORMAL);
++		// VertexReader uses the fields directly, never the format ID.
++		// Mask unused normals only in this draw. Offsets and stride stay intact.
++		DecVtxFormat readFormat = decVtxFormat;
++		if (!useWorldNormal && !projectNormal)
++			readFormat.nrmfmt = 0;
++		VertexReader reader(params.decoded, readFormat, vertType);
+ 		float fogVal[2];
+@@ -318,4 +329,2 @@
+ 				unlitColor = materialAmbientRGBA;
+-			if (reader.hasNormal())
+-				reader.ReadNrm(normal.AsArray());
+ 
+@@ -323,2 +332,3 @@
+ 			if (reader.hasNormal()) {
++				reader.ReadNrm(normal.AsArray());
+ 				if (gstate.areNormalsReversed()) {
+@@ -331,3 +341,3 @@
+ 			// Perform lighting here if enabled.
+-			if (gstate.isLightingEnabled()) {
++			if (lighting) {
+ 				float litColor0[4];
+@@ -361,3 +371,3 @@
+ 			// Perform texture coordinate generation after the transform and lighting - one style of UV depends on lights.
+-			switch (gstate.getUVGenMode()) {
++			switch (uvMode) {
+ 			case GE_TEXMAP_TEXTURE_COORDS:	// UV mapping

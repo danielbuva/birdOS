@@ -1,0 +1,86 @@
+--- a/GPU/GLES/DrawEngineGLES.cpp
++++ b/GPU/GLES/DrawEngineGLES.cpp
+@@ -303,5 +303,33 @@
+ 		int maxIndex;
+ 		bool useElements;
+-		if (cpuClip.active || (lastVType_ & GE_VTYPE_WEIGHT_MASK)) {
++		// Clipping can change the vertex count. A bone update may also
++		// have left a prefix in decoded_ that must not be skinned again.
++		const bool weighted = (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
++		int direct = 0;
++		if (!cpuClip.active && weighted && decodeVertsCounter_ < numDrawVerts_) {
++			direct = numDecodedVerts_;
++			for (int i = decodeVertsCounter_; i < numDrawVerts_; ++i) {
++				const auto &dv = drawVerts_[i];
++				const int count = dv.indexUpperBound + 1 - dv.indexLowerBound;
++				if (dv.predecoded || count <= 0 || direct + count > VERTEX_BUFFER_MAX) {
++					direct = 0;
++					break;
++				}
++				direct += count;
++			}
++		}
++		if (direct) {
++			const uint32_t stride = dec_->GetDecVtxFmt().stride;
++			const uint32_t bytes = direct * stride;
++			// A vector store can cover the fourth lane of the last XYZ.
++			// Reserve it even on a new buffer, then release the padding.
++			auto *push = frameData.pushVertex;
++			u8 *dest = push->Allocate(bytes + 16, 4, &vertexBuffer, &vertexBufferOffset);
++			if (numDecodedVerts_)
++				memcpy(dest, decoded_, numDecodedVerts_ * stride);
++			DecodeVerts(dec_, dest);
++			cpuClip.numVerts = numDecodedVerts_;
++			push->Rewind(vertexBuffer, vertexBufferOffset + bytes);
++		} else if (cpuClip.active || weighted) {
+ 			// If software skinning, or clipping on the CPU, we're predecoding into "decoded". So make sure we're done,
+ 			// then push that content.
+--- a/GPU/GPUCommonHW.cpp
++++ b/GPU/GPUCommonHW.cpp
+@@ -1313,7 +1313,44 @@
+ 
+ bail:
+-	drawEngineCommon_->FlushSkin();
++	// Decode with the current bones before any command that can change
++	// them. On GLES a stall ends in FinishDeferred() -> Flush(). A
++	// changed state command also flushes before it writes the new value.
++	// In either case let that flush choose the final vertex destination.
++	const int cmdCount = src - start;
++	const auto flushNext = [&]() {
++		if (!(vertexType & GE_VTYPE_WEIGHT_MASK) || !useFastRunLoop_ || PSP_CoreParameter().gpuCore != GPUCORE_GLES)
++			return false;
++		const u32 nextPC = currentList->pc + (cmdCount + 1) * 4;
++		if (currentList->stall && nextPC == currentList->stall)
++			return true;
++		if (src >= stall)
++			return false;
++		const u32 next = *src;
++		const u32 cmd = next >> 24;
++		if (cmdInfo_[cmd].flags & FLAG_FLUSHBEFOREONCHANGE)
++			return next != gstate.cmdmem[cmd];
++
++		// Match Execute_WorldMtxNum's fast path. Only a changed
++		// component forces a flush. Never inspect data past a stall.
++		if (cmd != GE_CMD_WORLDMATRIXNUMBER || debugRecording_)
++			return false;
++		const int first = next & 15;
++		const int n = 12 - first;
++		if (n <= 0 || stall - src <= n || !Memory::IsValidRange(nextPC + 4, n * 4))
++			return false;
++		for (int i = 0; i < n; ++i) {
++			const u32 word = src[i + 1];
++			if (word >> 24 != GE_CMD_WORLDMATRIXDATA)
++				break;
++			u32 old;
++			memcpy(&old, gstate.worldMatrix + first + i, sizeof(old));
++			if (word << 8 != old)
++				return true;
++		}
++		return false;
++	};
++	if (!flushNext())
++		drawEngineCommon_->FlushSkin();
+ 	gstate.cmdmem[GE_CMD_VERTEXTYPE] = vertexType;
+-	const int cmdCount = src - start;
+ 	// Skip over the commands we just read out manually.
+ 	if (cmdCount > 0) {

@@ -1,0 +1,19 @@
+--- a/Core/MIPS/ARM64/Arm64IRJit.cpp
++++ b/Core/MIPS/ARM64/Arm64IRJit.cpp
+@@ -169,6 +169,15 @@
+ 	BeginWrite(std::min(GetSpaceLeft(), sizeEstimate));
+ 
+ 	bool wroteCheckedOffset = false;
+-	if (jo.enableBlocklink && !jo.useBackJump) {
++	if (jo.enableBlocklink && !jo.useBackJump && !profiling_ && !hooks_.profilerPC) {
++		// Put the timeout code before the checked entry. A linked block
++		// with time remaining now falls straight into the normal entry.
++		const u8 *timeout = GetCodePointer();
++		MOVI2R(SCRATCH1, startPC);
++		B(outerLoopPCInSCRATCH1_);
++		SetBlockCheckedOffset(block_num, (int)GetOffset(GetCodePointer()));
++		wroteCheckedOffset = true;
++		TBNZ(DOWNCOUNTREG, 31, timeout);
++	} else if (jo.enableBlocklink && !jo.useBackJump) {
+ 		SetBlockCheckedOffset(block_num, (int)GetOffset(GetCodePointer()));
+ 		wroteCheckedOffset = true;

@@ -1,0 +1,30 @@
+--- a/GPU/Common/TextureCacheCommon.h
++++ b/GPU/Common/TextureCacheCommon.h
+@@ -273,2 +273,4 @@
+ 	static constexpr u32 BIG_RANGE = 0x10000;
++	// Conservative until Clear. Erases can only make this bound looser.
++	u32 maxSmallSpan_ = 0;
+ 
+@@ -289,4 +291,4 @@
+ 	};
+-	// A small texture overlapping start begins at most BIG_RANGE before it.
+-	const u32 smallStart = start - std::min(start, BIG_RANGE);
++	// Skip entries too short to reach start, including across page boundaries.
++	const u32 smallStart = start - std::min(start, maxSmallSpan_);
+ 	auto it = std::lower_bound(ranges_.begin(), ranges_.end(), smallStart, [](const Range &r, u32 a) { return r.start < a; });
+--- a/GPU/Common/TextureCacheCommon.cpp
++++ b/GPU/Common/TextureCacheCommon.cpp
+@@ -3052,2 +3052,3 @@
+ 	bigRanges_.clear();
++	maxSmallSpan_ = 0;
+ }
+@@ -3064,4 +3065,7 @@
+ 	// Intentional underestimate here.
+-	const Range r{ entry->addr, entry->addr + entry->SizeInRAM() / 2, entry };
+-	if (r.end - r.start > BIG_RANGE) {
++	const u32 span = entry->SizeInRAM() / 2;
++	const Range r{ entry->addr, entry->addr + span, entry };
++	if (span <= BIG_RANGE) {
++		maxSmallSpan_ = std::max(maxSmallSpan_, span);
++	} else {
+ 		bigRanges_.push_back(r);

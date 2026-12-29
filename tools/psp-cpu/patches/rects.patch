@@ -1,0 +1,152 @@
+--- a/GPU/Common/SoftwareTransformCommon.cpp
++++ b/GPU/Common/SoftwareTransformCommon.cpp
+@@ -56,29 +56,4 @@
+ 
+ // We're gonna have to keep software transforming RECTANGLES, unless we use a geom shader which we can't on OpenGL ES 2.0.
+-
+-// The verts are in the order:  BR BL TL TR
+-// 2   3       3   2        0   3          2   1
+-//        to           to            or
+-// 1   0       0   1        1   2          3   0
+-
+-// Note: 0 is BR and 2 is TL.
+-
+-// The PSP has a funky mechanism where the UV direction of screen-space rectangles is decided by the relative positioning
+-// of the two corners defining the rectangle. This all boils down to a simple swap of the UVs of the two middle vertices,
+-// after a check.
+-static void RotateUV(TransformedVertex v[4]) {
+-	const float x1 = v[2].x;
+-	const float x2 = v[0].x;
+-	const float y1 = v[2].y;
+-	const float y2 = v[0].y;
+-	if ((x1 < x2 && y1 > y2) || (x1 > x2 && y1 < y2)) {
+-		float tempu = v[1].u;
+-		float tempv = v[1].v;
+-		v[1].u = v[3].u;
+-		v[1].v = v[3].v;
+-		v[3].u = tempu;
+-		v[3].v = tempv;
+-	}
+-}
+ 
+ static bool ShouldApplySpriteBorderFix(const GEState &gstate) {
+@@ -1196,31 +1171,14 @@
+ 		// This is 4 verts + 6 indices.
+ 
+-		// bottom right
+-		trans[0] = transVtxBR;
+-		trans[0].u = (transVtxBR.u - spriteBorderFixR - uNudge) * uScale;
+-		trans[0].v = (transVtxBR.v - spriteBorderFixB) * vScale;
+-		trans[0].z = z;
+-
+-		// top right
+-		trans[1] = transVtxBR;
+-		trans[1].y = transVtxTL.y;
+-		trans[1].u = (transVtxBR.u - spriteBorderFixR - uNudge) * uScale;
+-		trans[1].v = (transVtxTL.v + spriteBorderFixT) * vScale;
+-		trans[1].z = z;
+-
+-		// top left
+-		trans[2] = transVtxBR;
+-		trans[2].x = transVtxTL.x;
+-		trans[2].y = transVtxTL.y;
+-		trans[2].u = (transVtxTL.u + spriteBorderFixL - uNudge) * uScale;
+-		trans[2].v = (transVtxTL.v + spriteBorderFixT) * vScale;
+-		trans[2].z = z;
+-
+-		// bottom left
+-		trans[3] = transVtxBR;
+-		trans[3].x = transVtxTL.x;
+-		trans[3].u = (transVtxTL.u + spriteBorderFixL - uNudge) * uScale;
+-		trans[3].v = (transVtxBR.v - spriteBorderFixB) * vScale;
+-		trans[3].z = z;
++		// A mapped vertex destination can be write-only. Finish all
++		// adjustments to the two corners before writing any vertex.
++		float left = transVtxTL.x;
++		float top = transVtxTL.y;
++		float right = transVtxBR.x;
++		float bottom = transVtxBR.y;
++		float ul = (transVtxTL.u + spriteBorderFixL - uNudge) * uScale;
++		float vt = (transVtxTL.v + spriteBorderFixT) * vScale;
++		float ur = (transVtxBR.u - spriteBorderFixR - uNudge) * uScale;
++		float vb = (transVtxBR.v - spriteBorderFixB) * vScale;
+ 
+ 		if (PSP_CoreParameter().compat.flags().SnapHalfPixelSprites && gstate.isTextureMapEnabled()) {
+@@ -1235,16 +1193,37 @@
+ 				const float nudgeU = (1.0f / 64.0f) / texW * (throughmode ? uScale : 1.0f);
+ 				const float nudgeV = (1.0f / 64.0f) / texH * (throughmode ? vScale : 1.0f);
+-				for (int c = 0; c < 4; c++) {
+-					trans[c].x -= 0.5f;
+-					trans[c].y -= 0.5f;
+-					trans[c].u += nudgeU - du;
+-					trans[c].v += nudgeV - dv;
+-				}
+-			}
+-		}
+-
+-		// That's the four corners. Now process UV rotation.
+-		// TODO: Should we apply the sprite border fix before or after rotation? Likely after, right?
+-		RotateUV(trans);
++				left -= 0.5f;
++				right -= 0.5f;
++				top -= 0.5f;
++				bottom -= 0.5f;
++				ul += nudgeU - du;
++				ur += nudgeU - du;
++				vt += nudgeV - dv;
++				vb += nudgeV - dv;
++			}
++		}
++
++		// The PSP swaps UVs at corners 1 and 3 when only one axis
++		// is reversed. Compare the adjusted positions as before.
++		const bool rotate = (left < right && top > bottom) || (left > right && top < bottom);
++		// Preserve the remaining attributes bit for bit, even when
++		// through mode leaves some of them unused.
++		const float w = transVtxBR.pos_w;
++		u8 attrs[sizeof(TransformedVertex) - offsetof(TransformedVertex, uv_w)];
++		memcpy(attrs, (const u8 *)&transVtxBR + offsetof(TransformedVertex, uv_w), sizeof(attrs));
++		auto emit = [&](int corner, float x, float y, float u, float v) {
++			TransformedVertex &out = trans[corner];
++			out.x = x;
++			out.y = y;
++			out.z = z;
++			out.pos_w = w;
++			out.u = u;
++			out.v = v;
++			memcpy((u8 *)&out + offsetof(TransformedVertex, uv_w), attrs, sizeof(attrs));
++		};
++		emit(0, right, bottom, ur, vb);
++		emit(1, right, top, rotate ? ul : ur, rotate ? vb : vt);
++		emit(2, left, top, ul, vt);
++		emit(3, left, bottom, rotate ? ur : ul, rotate ? vt : vb);
+ 
+ 		// Triangle: BR-TR-TL
+--- a/GPU/GLES/DrawEngineGLES.cpp
++++ b/GPU/GLES/DrawEngineGLES.cpp
+@@ -439,4 +439,14 @@
+ 		params.transformed = transformed_;
+ 		params.transformedExpanded = transformedExpanded_;
++		// Through rectangles emit four vertices per pair. Clear detection
++		// and projection can change the action or count, so leave those
++		// paths alone. Match the capacity checks in ExpandRectangles.
++		const bool directRects = prim == GE_PRIM_RECTANGLES && (dec_->VertexType() & GE_VTYPE_THROUGH_MASK) &&
++			!gstate.isModeClear() && vertexCount >= 2 && !(vertexCount & 1) &&
++			vertexCount <= VERTEX_BUFFER_MAX / 2 && vertexCount * 4 <= RemainingIndices(inds);
++		if (directRects) {
++			const u32 size = vertexCount * 2 * sizeof(TransformedVertex);
++			params.transformedExpanded = (TransformedVertex *)frameData.pushVertex->Allocate(size, 4, &vertexBuffer, &vertexBufferOffset);
++		}
+ 		params.allowClear = true;  // Clear in OpenGL respects scissor rects, so we'll use it.
+ 		params.allowSeparateAlphaClear = true;
+@@ -463,5 +473,9 @@
+ 
+ 		if (action == SW_DRAW_INDEXED) {
+-			vertexBufferOffset = (uint32_t)frameData.pushVertex->Push(result.drawBuffer, result.drawVertexCount * sizeof(TransformedVertex), 4, &vertexBuffer);
++			if (directRects) {
++				_dbg_assert_(result.drawBuffer == params.transformedExpanded && result.drawVertexCount == vertexCount * 2);
++			} else {
++				vertexBufferOffset = (uint32_t)frameData.pushVertex->Push(result.drawBuffer, result.drawVertexCount * sizeof(TransformedVertex), 4, &vertexBuffer);
++			}
+ 			indexBufferOffset = (uint32_t)frameData.pushIndex->Push(inds, sizeof(uint16_t) * result.drawIndexCount, 2, &indexBuffer);
+ 			render_->DrawIndexed(

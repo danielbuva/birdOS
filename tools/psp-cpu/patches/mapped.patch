@@ -1,0 +1,96 @@
+--- a/Common/GPU/OpenGL/GLMemory.h
++++ b/Common/GPU/OpenGL/GLMemory.h
+@@ -23,4 +23,6 @@
+ 	// Map/unmap, invalidate on map, and explicit flush.
+ 	FLUSH_INVALIDATE_UNMAP = MASK_FLUSH | MASK_INVALIDATE,
++	// A mutable vertex buffer can still accept subdata after a failed map.
++	VERTEX_STREAM = MASK_FLUSH | MASK_INVALIDATE | 2,
+ };
+ 
+@@ -186,4 +188,5 @@
+ 	GLuint target_;
+ 	GLBufferStrategy strategy_ = GLBufferStrategy::SUBDATA;
++	bool streamVertices_ = false;
+ 	int slack_;
+ 	const char *tag_;
+--- a/Common/GPU/OpenGL/GLMemory.cpp
++++ b/Common/GPU/OpenGL/GLMemory.cpp
+@@ -21,5 +21,9 @@
+ 		glBindBuffer(target_, buffer_);
+ 
+-		if (gl_extensions.ARB_buffer_storage || gl_extensions.EXT_buffer_storage) {
++		if (strategy == GLBufferStrategy::VERTEX_STREAM) {
++			// Use the mutable allocation from CREATE_BUFFER. Let GL replace
++			// the old store or wait for it. Never overwrite an in-use range.
++			p = glMapBufferRange(target_, 0, size_, access);
++		} else if (gl_extensions.ARB_buffer_storage || gl_extensions.EXT_buffer_storage) {
+ #if !PPSSPP_PLATFORM(IOS)
+ 			if (!hasStorage_) {
+@@ -186,4 +190,7 @@
+ void GLPushBuffer::Defragment() {
+ 	if (buffers_.size() <= 1) {
++		// Keep the aligned local store for a later failed or unaligned map.
++		if (strategy_ == GLBufferStrategy::VERTEX_STREAM)
++			return;
+ 		// Let's take this opportunity to jettison any localMemory we don't need.
+ 		for (auto &info : buffers_) {
+@@ -235,4 +242,13 @@
+ void GLPushBuffer::MapDevice(GLBufferStrategy strategy) {
+ 	strategy_ = strategy;
++#if defined(__linux__) && !defined(__ANDROID__)
++	// Only the GLES draw engine's vertex stream on the subdata path.
++	// New buffers use the local store until creation on the GL thread.
++	// Multiple buffers will be replaced at the next Begin().
++	if (strategy == GLBufferStrategy::SUBDATA && target_ == GL_ARRAY_BUFFER && buffers_.size() == 1 &&
++			streamVertices_ && gl_extensions.IsGLES && gl_extensions.VersionGEThan(3, 0, 0)) {
++		strategy_ = GLBufferStrategy::VERTEX_STREAM;
++	}
++#endif
+ 	if (strategy_ == GLBufferStrategy::SUBDATA) {
+ 		return;
+@@ -247,4 +263,8 @@
+ 
+ 		info.deviceMemory = (uint8_t *)info.buffer->Map(strategy_);
++		if (strategy_ == GLBufferStrategy::VERTEX_STREAM && ((uintptr_t)info.deviceMemory & 15)) {
++			info.buffer->Unmap();
++			info.deviceMemory = nullptr;
++		}
+ 		mapChanged = mapChanged || info.deviceMemory != nullptr;
+ 
+@@ -268,6 +288,14 @@
+ 	for (auto &info : buffers_) {
+ 		if (info.deviceMemory) {
+-			// TODO: Technically this can return false?
+-			info.buffer->Unmap();
++			if (strategy_ == GLBufferStrategy::VERTEX_STREAM && writePtr_ && &info == &buffers_[buf_]) {
++				// Mid-frame sync. Match the local path's offset reset.
++				// Never keep the old address if the next map fails.
++				writePtr_ = info.localMemory;
++				offset_ = 0;
++			}
++			if (!info.buffer->Unmap() && strategy_ == GLBufferStrategy::VERTEX_STREAM) {
++				ERROR_LOG(Log::G3D, "GL lost the vertex buffer contents on unmap");
++				streamVertices_ = false;
++			}
+ 			info.deviceMemory = nullptr;
+ 		}
+--- a/Common/GPU/OpenGL/GLRenderManager.h
++++ b/Common/GPU/OpenGL/GLRenderManager.h
+@@ -376,6 +376,7 @@
+ 	}
+ 
+-	GLPushBuffer *CreatePushBuffer(int frame, GLuint target, size_t size, int slack, const char *tag) {
++	GLPushBuffer *CreatePushBuffer(int frame, GLuint target, size_t size, int slack, const char *tag, bool streamVertices = false) {
+ 		GLPushBuffer *push = new GLPushBuffer(this, target, size, slack, tag);
++		push->streamVertices_ = streamVertices;
+ 		RegisterPushBuffer(frame, push);
+ 		return push;
+--- a/GPU/GLES/DrawEngineGLES.cpp
++++ b/GPU/GLES/DrawEngineGLES.cpp
+@@ -81,5 +81,5 @@
+ 
+ 	for (int i = 0; i < GLRenderManager::MAX_INFLIGHT_FRAMES; i++) {
+-		frameData_[i].pushVertex = render_->CreatePushBuffer(i, GL_ARRAY_BUFFER, 2 * 1024 * 1024, 256, "game_vertex");
++		frameData_[i].pushVertex = render_->CreatePushBuffer(i, GL_ARRAY_BUFFER, 2 * 1024 * 1024, 256, "game_vertex", true);
+ 		frameData_[i].pushIndex = render_->CreatePushBuffer(i, GL_ELEMENT_ARRAY_BUFFER, 256 * 1024, 64, "game_index");
+ 	}

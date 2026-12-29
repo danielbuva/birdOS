@@ -1,0 +1,63 @@
+--- a/GPU/Common/SoftwareTransformCommon.h
++++ b/GPU/Common/SoftwareTransformCommon.h
+@@ -67,3 +67,9 @@
+ 	bool trianglesReversed = false;
++	// Only for non-through triangles. The caller projects the final
++	// list once it knows the vertex count after clipping.
++	bool projectToOutput = false;
+ };
++
++// Source and destination must be disjoint. The destination may be write-only.
++void ProjectToOutput(const TransformedVertex *src, TransformedVertex *dest, int count);
+ 
+--- a/GPU/Common/SoftwareTransformCommon.cpp
++++ b/GPU/Common/SoftwareTransformCommon.cpp
+@@ -448,2 +448,19 @@
+ 
++void ProjectToOutput(const TransformedVertex *RESTRICT src, TransformedVertex *RESTRICT dest, int count) {
++	const Vec4F32 vpOffset = LoadViewportOffsetVec(gstate);
++	const Vec4F32 vpScale = LoadViewportScaleVec(gstate);
++	for (int i = 0; i < count; i++) {
++		// Match ProjectVertices, including the original W.
++		Vec4F32 xyzw = Vec4F32::Load(&src[i].x);
++		Vec4F32 wRecip = Vec4F32::Splat(1.0f / src[i].pos_w);
++		Vec4F32 projected = (xyzw * vpScale) * wRecip + vpOffset;
++		projected.WithLane3From(xyzw).Store(&dest[i].x);
++		// Copy UV, fog and both colors bit for bit.
++		constexpr size_t colors = offsetof(TransformedVertex, color0_32);
++		static_assert(offsetof(TransformedVertex, u) == 16 && colors == 32);
++		Vec4F32::Load(&src[i].u).Store(&dest[i].u);
++		memcpy((u8 *)&dest[i] + colors, (const u8 *)&src[i] + colors, sizeof(TransformedVertex) - colors);
++	}
++}
++
+ // Modifies the vertices in-place. Applies viewport and projection.
+@@ -964,3 +981,4 @@
+ 			// Now that we're done culling and generating clipped vertices if needed (not yet implemented), we go ahead and project.
+-			ProjectVertices(gstate, transformed, numDecodedVerts);
++			if (!params.projectToOutput)
++				ProjectVertices(gstate, transformed, numDecodedVerts);
+ 
+--- a/GPU/GLES/DrawEngineGLES.cpp
++++ b/GPU/GLES/DrawEngineGLES.cpp
+@@ -436,2 +436,4 @@
+ 		SoftwareTransformParams params{};
++		params.projectToOutput = prim == GE_PRIM_TRIANGLES &&
++			!(dec_->VertexType() & GE_VTYPE_THROUGH_MASK) && !gstate.isModeClear();
+ 		params.everUsedEqualDepth = everUsedEqualDepth_;
+@@ -446,2 +448,9 @@
+ 		const SoftwareTransformAction action = RunSoftwareTransform(params, prim, dec_->VertexType(), dec_->GetDecVtxFmt(), numDecodedVerts_, VERTEX_BUFFER_MAX, vertexCount, inds, RemainingIndices(inds), &result);
++		if (action == SW_DRAW_INDEXED && params.projectToOutput && result.drawVertexCount > 0) {
++			// Clip first. It can add vertices and discard indices. Project
++			// before changing any draw state.
++			const uint32_t size = result.drawVertexCount * sizeof(TransformedVertex);
++			auto *output = (TransformedVertex *)frameData.pushVertex->Allocate(size, 4, &vertexBuffer, &vertexBufferOffset);
++			ProjectToOutput(result.drawBuffer, output, result.drawVertexCount);
++		}
+ 		if (textureNeedsApply) {
+@@ -464,3 +473,4 @@
+ 		if (action == SW_DRAW_INDEXED) {
+-			vertexBufferOffset = (uint32_t)frameData.pushVertex->Push(result.drawBuffer, result.drawVertexCount * sizeof(TransformedVertex), 4, &vertexBuffer);
++			if (!vertexBuffer)
++				vertexBufferOffset = (uint32_t)frameData.pushVertex->Push(result.drawBuffer, result.drawVertexCount * sizeof(TransformedVertex), 4, &vertexBuffer);
+ 			indexBufferOffset = (uint32_t)frameData.pushIndex->Push(inds, sizeof(uint16_t) * result.drawIndexCount, 2, &indexBuffer);

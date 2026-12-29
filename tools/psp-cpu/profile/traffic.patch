@@ -1,0 +1,12 @@
+--- a/Core/HLE/sceDisplay.cpp
++++ b/Core/HLE/sceDisplay.cpp
+@@ -69,3 +69,4 @@
+ #include "bird-probe.h"
+ #include "bird-capture.h"
++#include "bird-traffic.h"
+ 
+@@ -1284,3 +1285,4 @@
+ 
++	BirdTraffic::publish();
+ 	BirdCapture::present(mips, topaddr, linesize, pixelformat);
+ 	__DisplaySetFramebuf(topaddr, linesize, pixelformat, sync);
