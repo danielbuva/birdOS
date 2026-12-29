@@ -202,14 +202,18 @@ static void nj_object(int cx, int cy, int custom, u32 item, u32 age, u32 t, int 
     } else if (missing) nj_center(&nj_big, cx, cy, "?", NJ_YELLOW, 256U, 64);
 }
 
-static int nj_home(u32 t, u64 now) {
+static int nj_has_pins(void) {
+    for (u32 i = 0; i < menu_row_count; i++)
+        if (menu_row[i] >= HOME_TILE_FIRST) return 1;
+    return 0;
+}
+
+static void nj_home(u32 t, u64 now, int custom) {
     u32 count = menu_row_count;
-    if (!count || selection >= count) return 0;
+    if (!count || selection >= count) return;
     u32 item = item_on_row(selection);
     int pinned = menu_row[selection] >= HOME_TILE_FIRST;
     int missing = pinned && nj_unresolved(item) && nj_files_ready && !tile_waits(selection);
-    int custom = pinned;
-    for (u32 i = 0; !custom && i < count; i++) custom = menu_row[i] >= HOME_TILE_FIRST;
     int cx = custom ? 220 : 274, label = custom ? 499 : 450;
     u32 age = (u32)(now - nj_at.moved);
     int offset = 0;
@@ -283,5 +287,4 @@ static int nj_home(u32 t, u64 now) {
         nj_center(&nj_small, cx, 371, nj_title(ITEM_SYSTEM | catalog_entry_system(item), system, sizeof(system)),
                   NJ_WHITE, 230U, 326);
     }
-    return custom;
 }

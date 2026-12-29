@@ -1350,7 +1350,7 @@ static void nj_compose(void) {
     if (view == VIEW_SEARCH) nj_search();
     else if (view == VIEW_ADD || view == VIEW_CHOICES) nj_options(t);
     else if (home) {
-        (void)nj_home(t, now);
+        nj_home(t, now, nj_has_pins());
         if (!nj_opening_at) nj_saved = NJ_HOME;
     } else if (view == VIEW_MENU) {
         if (nj_saved == NJ_DIAL) nj_cubes(t, selection);
@@ -1394,13 +1394,15 @@ static void nj_present_part(int x0, int y0, int x1, int y1) {
  * under a pin. Only the orbit and the object change on the display. */
 static void nj_turn_home(u32 t, u64 now) {
     volatile u8 *display = fb;
-    nj_qfill(16, 56, 688, 360, 0x030408U);
+    int custom = nj_has_pins();
+    int x = custom ? 56 : 128, y = custom ? 64 : 88;
+    int width = custom ? 336 : 296, height = custom ? 336 : 288;
+    nj_qfill(x, y, width, height, 0x030408U);
     fb = (volatile u8 *)nj_back;
     nj_single = 0;
-    int custom = nj_home(t, now);
+    nj_home(t, now, custom);
     fb = display;
-    if (custom) nj_present_part(56, 64, 392, 400);
-    else nj_present_part(128, 88, 424, 376);
+    nj_present_part(x, y, x + width, y + height);
 }
 
 /* Only the cubes turn. At any angle their projected corners fit in
