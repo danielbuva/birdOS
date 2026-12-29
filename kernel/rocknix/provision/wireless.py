@@ -33,7 +33,6 @@ import zipfile
 
 import card_map
 import offline as u
-import unlock
 
 NEWEST = "update/newest"  # In a release: the address to look at.
 FOLDER = "Bird/update"    # On BIRD-DATA. File sharing empties Bird/incoming.
@@ -51,6 +50,7 @@ STEP = 4 << 20
 TRIES, WAIT = 6, 3        # In a row without a byte, and seconds between them.
 SMALL = 2 << 20
 GONE = 404, 410
+DATE = 1060  # curl's 60, a certificate refused, where its dates are the reason.
 
 
 class Stopped(Exception):
@@ -75,6 +75,11 @@ def channel(card):
             or not re.fullmatch("[A-Za-z0-9_-]{43}", said[3]):
         return None
     return said[2].rstrip("/")+"/newest", base64.urlsafe_b64decode(said[3]+"=")
+
+
+def opened(key, name, sealed):
+    import unlock  # Only a tester's card pays for ctypes and libcrypto.
+    return unlock.piece(key, name, sealed)
 
 
 def key_of(card):
@@ -125,7 +130,7 @@ def online(console):
             if not part:
                 status = phone.wait()
                 if status in (69, 78):
-                    raise ValueError("this card has no wi-fi" if status == 69 else "join a wi-fi network in manage first")
+                    raise ValueError("this card has no wi-fi" if status == 69 else "join wi-fi in settings > network > wi-fi")
                 raise Later("no wi-fi connection")
             said += part
         yield
@@ -153,7 +158,8 @@ def curl(console, url, start, most, take):
                 said = child.stderr.read()
                 print("bird update: download:", said.decode("ascii", "replace"), flush=True)
                 # 22: an error in words of the server, or 000 from something before it.
-                return child.wait() == 22 and int(said[-3:]) or child.returncode
+                status = child.wait() == 22 and int(said[-3:]) or child.returncode
+                return DATE if status == 60 and re.search(rb"not yet valid|has expired", said) else status
             take(part)
     finally:
         if child.poll() is None:
@@ -164,6 +170,8 @@ def curl(console, url, start, most, take):
 
 
 def trouble(status):
+    if status == DATE:
+        return "the handheld's clock is wrong. wait a minute on wi-fi and try again"
     return ("it is not there any more" if status in GONE else "the clock may be wrong" if status == 60 else
             "the connection was lost" if status < 100 else "the server has a problem, try later")
 
@@ -190,9 +198,16 @@ def announced(card, url):
             break
         wait(card.console, None, WAIT)  # Also until the clock is set over Wi-Fi.
     if status in GONE:
+        if key:  # A tester's place always has one.
+            raise Later("the updates page can't be found right now")
         return None
     answered(status)
-    body = unlock.piece(key, "newest", bytes(body)) if key else bytes(body)
+    body = bytes(body)
+    if key:
+        try:
+            body = opened(key, "newest", body)
+        except ValueError:  # It arrived whole, so the key is for another link.
+            raise ValueError("the link has changed, ask for a new one") from None
     desc, archive = read_update(io.BytesIO(body), card.trust())
     lines = archive.read("where").decode("ascii").split("\n") if archive.getinfo("where").file_size < 2048 else []
     u.require(len(lines) >= 3 and re.fullmatch(r"https?://[!-~]+", lines[0]) and re.fullmatch("[1-9][0-9]{0,11}", lines[1]),
@@ -281,10 +296,11 @@ def download(card, desc, url, size):
             while part.done < size and len(sealed) >= (whole := min(PIECE, size-part.done)+SEAL):
                 number = part.done//PIECE
                 try:
-                    plain = unlock.piece(key, f"update {desc['build']} {number} {count}", bytes(sealed[:whole]))
+                    plain = opened(key, f"update {desc['build']} {number} {count}", bytes(sealed[:whole]))
                 except ValueError as error:
                     raise Damaged(str(error)) from None
-                part.take(plain)
+                for at in range(0, len(plain), STEP):  # A game that starts waits for no more than a step.
+                    part.take(plain[at:at+STEP])
                 del sealed[:whole]
         if time.monotonic() - shown >= 1:
             say()
@@ -340,7 +356,7 @@ def fetch(card, address, files):
             status = curl(card.console, address.rpartition("/")[0]+"/"+asked, 0, most, take)
             u.require(status == 0, trouble(status))
             if key:
-                body = bytearray(unlock.piece(key, file, bytes(body)))
+                body = bytearray(opened(key, file, bytes(body)))
             if [len(body), hashlib.sha256(body).hexdigest()] != record:
                 raise Damaged("damaged download, try again")
             folder.mkdir(parents=True, exist_ok=True)

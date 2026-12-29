@@ -446,7 +446,7 @@ mount --bind /run/wireless.py $f
 
 ### A testers' channel
 
-*For the build after 38. Host tests only, on no handheld, and nothing is published.*
+*For build 38. In the emulator only, on no handheld, and nothing is published.*
 
 A few testers get development builds as they are made, over the same path as above.
 
@@ -457,7 +457,7 @@ A few testers get development builds as they are made, over the same path as abo
   libcrypto). A big file is in 8 MB pieces, each tied to its number and their count. Nothing of a piece is used before
   its tag is right, a broken download goes on at a whole piece, and the finished file's signature is checked as ever.
 - **The key opens updates only.** It is made from the link's key and can't be turned back into it.
-- **Publishing** is [publish-update.py](../configurator/publish-update.py) ([the configurator's README](../configurator/README.md#later-builds)).
+- **Publishing** is a step of the testers' page, which is not on main yet.
 - **By hand,** and for a card whose build doesn't look yet: the page's Updates has the file to download, opens it in
   the browser and saves the `.birdupdate` for BIRD-DATA.
 

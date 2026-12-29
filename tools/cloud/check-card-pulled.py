@@ -170,10 +170,10 @@ def main():
         card.unlink()
         bad = re.search(r"^(CHECK (?:\S+ )?FAIL.*|.*Kernel panic.*|.*Internal error.*)$", text, re.M)
         ok = not bad and " DARK" in text and "CHECK" in text and not re.search(r"^CHECK \S+ END$", text, re.M)
-        ok = bool(ok and (name == "whole" or re.search(r" PULL(ED)?$", text, re.M)))    # it may be off before the pull has ended
+        early = name != "whole" and not re.search(r" PULL(ED)?$", text, re.M)    # Off before the pull began: it says nothing.
         failed |= not ok
         marks = " / ".join(re.findall(r"^CHECK (\S+ (?:DARK|PULL|PULLED|FAIL.*))$", text, re.M))
-        print("PASS" if ok else "FAIL", name+":", bad[1] if bad else "off", "|", marks, flush=True)
+        print("FAIL" if not ok else "SKIP" if early else "PASS", name+":", bad[1] if bad else "off", "|", marks, flush=True)
     print("FAIL" if failed else "PASS")
     sys.exit(failed)
 

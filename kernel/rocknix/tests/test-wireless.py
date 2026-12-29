@@ -26,14 +26,10 @@ if sys.platform != "linux" or not all(map(shutil.which, ("openssl", "curl"))):
     print("SKIP: needs Linux, openssl and curl")
     sys.exit(77)
 
-try:
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-except ImportError:
-    AESGCM = None
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 base = importlib.import_module("test-handheld")
 h, u, put, built = base.h, base.u, base.put, base.built
+from seal import seal  # noqa: E402 (needs the path that test-handheld.py sets)
 w = h.wireless
 
 
@@ -426,9 +422,22 @@ exit {status}
         Page.status = {}
         self.assertEqual(self.job(), 0, self.said)
 
+    def test_a_certificate_refused_for_its_dates_blames_the_clock(self):
+        self.publish()
+        fake = self.root/"curl"
+        for said, words in (("certificate is not yet valid", "clock is wrong. wait a minute on wi-fi"),
+                            ("certificate has expired", "clock is wrong. wait a minute on wi-fi"),
+                            ("unable to get local issuer certificate", "the clock may be wrong")):
+            put(self.root, "curl", f"#!/bin/sh\necho 'curl: (60) SSL certificate problem: {said}' >&2\n"
+                "printf 000 >&2\nexit 60\n".encode())
+            fake.chmod(0o755)
+            with self.subTest(said), patch.object(w, "CURL", str(fake)):
+                self.refused_online(words)
+                self.failed(words, 75)
+
     def test_no_wifi(self):
         self.publish()
-        for status, words in ((69, "no wi-fi"), (75, "no wi-fi connection"), (78, "join a wi-fi network")):
+        for status, words in ((69, "no wi-fi"), (75, "no wi-fi connection"), (78, "join wi-fi in settings > network > wi-fi")):
             self.phone(status=status)
             shown = self.press(True)[1]
             self.assertIn(words, shown[-1])
@@ -713,7 +722,6 @@ exit {status}
             os._exit(0 if self.job() == 0 else 92)
 
 
-@unittest.skipUnless(AESGCM, "needs the cryptography package")
 class Testers(Wireless):
     """A tester's card (docs/ONE_BUILD_UPDATE.md, "A testers' channel"): encrypted files, pieces of 64 KB here."""
     KEY = bytes(range(32))
@@ -729,8 +737,7 @@ class Testers(Wireless):
         return self.data/w.CHANNEL
 
     def seal(self, name, data):
-        nonce = os.urandom(12)
-        return nonce+AESGCM(self.KEY).encrypt(nonce, data, name.encode())
+        return seal(self.KEY, name, data)
 
     def publish(self, release="v2", number=2, follows=1, **kwargs):
         super().publish(release, number, follows, **kwargs)
@@ -783,6 +790,19 @@ class Testers(Wireless):
                 self.assertEqual(self.job(), 1, self.said)
                 self.assertIn("damaged download", self.said)
                 self.assertEqual(self.folder(), [])
+
+    def test_a_changed_link_is_said_as_such(self):
+        self.publish()
+        Page.files["/t/newest"] = seal(bytes(32), "newest", b"sealed for another link")
+        self.refused_online("the link has changed, ask for a new one")
+        self.failed("the link has changed")
+
+    def test_a_missing_release_is_not_called_up_to_date(self):
+        self.publish()
+        del Page.files["/t/newest"]
+        shown = self.refused_online("the updates page can't be found right now")
+        self.assertNotIn("THERE IS NO NEWER VERSION", " ".join(shown))
+        self.failed("updates page can't be found", 75)
 
     def test_leaving_the_channel(self):
         self.publish()
