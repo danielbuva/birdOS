@@ -510,70 +510,7 @@ static void typing_init(Typing *t) { (void)t; }
 
 /* ---- Files ---- */
 
-static void save(const char *name, const char *text)
-{
-    char *path = g_build_filename(g_getenv("HOME"), name, NULL);
-    GError *error = NULL;
-    if (!g_file_set_contents_full(path, text, -1, G_FILE_SET_CONTENTS_CONSISTENT | G_FILE_SET_CONTENTS_DURABLE, 0600, &error))
-        g_warning("%s", error->message);
-    g_clear_error(&error);
-    g_free(path);
-}
-
-static char *load(const char *name)
-{
-    char *path = g_build_filename(g_getenv("HOME"), name, NULL), *text = NULL;
-    g_file_get_contents(path, &text, NULL, NULL);
-    g_free(path);
-    return text;
-}
-
-static void save_settings(void)
-{
-    char *text = g_strdup_printf("size %d\nblock %d\nkeep %d\nscripts %d\n", (int)(zoom * 100), block, keep, scripts);
-    save("settings", text);
-    g_free(text);
-}
-
-static void load_settings(void)
-{
-    char *text = load("settings"), *line;
-    int value;
-    if (text) {
-        if ((line = strstr(text, "size ")) && sscanf(line, "size %d", &value) == 1 && value >= 75 && value <= 300)
-            zoom = value / 100.;
-        if ((line = strstr(text, "block ")) && sscanf(line, "block %d", &value) == 1)
-            block = value;
-        if ((line = strstr(text, "keep ")) && sscanf(line, "keep %d", &value) == 1)
-            keep = value;
-        if ((line = strstr(text, "scripts ")) && sscanf(line, "scripts %d", &value) == 1)
-            scripts = value;
-    }
-    g_free(text);
-}
-
-static void save_pages(void)
-{
-    GString *text = g_string_new("");
-    for (guint i = 0; i < kept->len; i++)
-        g_string_append_printf(text, "%s\n", (char *)kept->pdata[i]);
-    save("pages", text->str);
-    g_string_free(text, TRUE);
-}
-
-static void load_pages(void)
-{
-    char *text = load("pages");
-    kept = g_ptr_array_new_with_free_func(g_free);
-    char **lines = g_strsplit(text ? text : "https://itch.io/games/free\tItch.io, free games\n"
-        "https://portmaster.games/games.html\tPortMaster, all ports\n"
-        "https://en.wikipedia.org/\tWikipedia\n", "\n", -1);
-    for (int i = 0; lines[i]; i++)
-        if (strchr(lines[i], '\t'))
-            g_ptr_array_add(kept, g_strdup(lines[i]));
-    g_strfreev(lines);
-    g_free(text);
-}
+#include "kept.h"
 
 /* ---- Going somewhere ---- */
 
@@ -1301,6 +1238,7 @@ static void show_menu(void)
                      : kit_confirm("STAY SIGNED IN?", "Sites will recognize you, and anyone using this handheld will be signed in. The browser will restart.", "YES", "NO"))
                 if (may_leave()) {
                     keep = !keep;
+                    keep_said = true;
                     save_settings();
                     start_again(true);
                 }
@@ -1812,7 +1750,8 @@ static void open_web(void)
         webkit_cookie_manager_set_persistent_storage(cookies, file, WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
         g_free(file);
     } else {
-        remove_tree(data), remove_tree(cache);
+        if (keep_said)          /* never because the settings are damaged */
+            remove_tree(data), remove_tree(cache);
         session = webkit_network_session_new_ephemeral();
     }
     webkit_cookie_manager_set_accept_policy(webkit_network_session_get_cookie_manager(session), WEBKIT_COOKIE_POLICY_ACCEPT_NO_THIRD_PARTY);

@@ -182,11 +182,19 @@ static __attribute__((noinline, minsize)) u32 choices_scan(u32 length, char *out
     return kept;
 }
 
-/* Bytes of the file, 0 without one, or -1 when it can't be read whole. */
+/* Bytes of the file, 0 without one, or -1 when it can't be read whole. A card
+ * that fails in the middle gives the first part without a word: only a read that
+ * brings nothing says that this was all. */
 static __attribute__((noinline, minsize)) long choices_read(void) {
-    long count = read_small_file(CHOICES_PATH, choices.text, sizeof(choices.text));
-    if (count == -ENOENT) return 0;
-    return count < 0 || count >= (long)sizeof(choices.text) - 1 ? -1 : count;
+    u32 used = 0U;
+    long count, fd = fixed_open(CHOICES_PATH, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return fd == -ENOENT ? 0 : -1;
+    do {
+        count = sys_read((int)fd, choices.text + used, sizeof(choices.text) - used);
+        if (count > 0) used += (u32)count;
+    } while (count == -EINTR || (count > 0 && used < sizeof(choices.text)));
+    sys_close((int)fd);
+    return count < 0 || used == sizeof(choices.text) ? -1 : (long)used;
 }
 
 static __attribute__((noinline, minsize)) int choices_write(void) {

@@ -113,27 +113,38 @@ static __attribute__((noinline, minsize)) u32 find_collection(const char *name) 
 }
 
 /* A reader can return 1 when it has its answer. An edit must copy the
- * entire file, including lines beyond the menu's display limit. */
-static __attribute__((noinline, minsize)) long walk_addresses(
-    const char *path, int (*line_of)(char *, u32, void *), void *context) {
+ * entire file, including lines beyond the menu's display limit. A line longer
+ * than any address goes to `copy` as it is, in pieces, and into *copied (-1, 0:
+ * passed over). */
+static __attribute__((noinline, minsize)) long copy_addresses(
+    const char *path, int (*line_of)(char *, u32, void *), void *context,
+    int copy, u32 *copied) {
     char chunk[512], line[CATALOG_PATH_MAX_BYTES + 2U];
-    u32 length = 0U;
+    u32 length = 0U, all = 0U;
     int overflow = 0;
     long fd = fixed_open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return fd;
     for (;;) {
         long n = sys_read((int)fd, chunk, sizeof(chunk));
         if (n == -EINTR) continue;
-        if (n < 0) goto fail;
+        if (n < 0 || (all += (u32)n) > LIST_MOST) goto fail;
         for (long i = 0; i < (n ? n : 1); i++) {
             char c = n ? chunk[i] : '\n';
             if (c != '\n') {
-                if (length <= CATALOG_PATH_MAX_BYTES) line[length++] = c;
-                else overflow = 1;
+                if (length > CATALOG_PATH_MAX_BYTES) {
+                    if (copy >= 0 && write_exact(copy, line, length) < 0) goto fail;
+                    length = 0U;
+                    overflow = 1;
+                }
+                line[length++] = c;
                 continue;
             }
             if (length && line[length - 1U] == '\r') length--;
-            if (!overflow && length && length <= CATALOG_PATH_MAX_BYTES) {
+            if (overflow || length > CATALOG_PATH_MAX_BYTES) {
+                line[length] = '\n';
+                if (copy >= 0 && write_exact(copy, line, length + 1U) < 0) goto fail;
+                if (copied) ++*copied;
+            } else if (length) {
                 int result = line_of(line, length, context);
                 if (result < 0) goto fail;
                 if (result > 0) goto done;
@@ -149,6 +160,10 @@ done:
 fail:
     sys_close((int)fd);
     return -1;
+}
+
+static long walk_addresses(const char *path, int (*line_of)(char *, u32, void *), void *context) {
+    return copy_addresses(path, line_of, context, -1, 0);
 }
 
 static u32 section_node(u32 section); /* bird-shelf.h */
@@ -223,7 +238,7 @@ static __attribute__((noinline, minsize)) int write_collection(
     if (add) (void)syscall6(34, AT_FDCWD, (long)collections_folder(), 0700, 0, 0, 0);
     edit.out = (int)fixed_create(temp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (edit.out < 0) return -1;
-    walked = walk_addresses(path, edit_line, &edit);
+    walked = copy_addresses(path, edit_line, &edit, edit.out, &edit.kept);
     failed = walked < 0 && walked != -ENOENT;
     if (add && !failed) {
         u32 length = (u32)string_length(address);
@@ -281,7 +296,7 @@ static __attribute__((noinline, minsize)) int move_in_collection(
     collection_path(name, ".tmp", temp);
     move.out = (int)fixed_create(temp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (move.out < 0) return 1;
-    failed = walk_addresses(path, move_line, &move) < 0;
+    failed = copy_addresses(path, move_line, &move, move.out, 0) < 0;
     if (!failed && !move.done)
         failed = write_exact(move.out, address, (u32)string_length(address)) < 0 ||
                  write_exact(move.out, "\n", 1U) < 0;

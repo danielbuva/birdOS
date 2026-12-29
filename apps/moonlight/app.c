@@ -104,12 +104,17 @@ static const char *const control_names[CONTROLS] = { "BY LABEL", "BY POSITION", 
 
 static void settings(bool save)
 {
+    static bool unread;         /* there, but not to be read: it stays as it is */
     char path[512], tmp[520];
     snprintf(path, sizeof(path), "%s/settings", home);
     snprintf(tmp, sizeof(tmp), "%s.tmp", path);
-    FILE *f = fopen(save ? tmp : path, save ? "we" : "re");
-    if (!f)
+    if (save && unread)
         return;
+    FILE *f = fopen(save ? tmp : path, save ? "we" : "re");
+    if (!f) {
+        unread = !save && errno != ENOENT;
+        return;
+    }
     if (save) {
         fprintf(f, "%d %d %d\n", set.picture, set.controls, set.details);
         if (!fflush(f) && !fsync(fileno(f)))
@@ -117,6 +122,7 @@ static void settings(bool save)
     } else if (fscanf(f, "%d %d %d", &set.picture, &set.controls, &set.details) != 3 ||
                set.picture < 0 || set.picture > 2 || set.controls < 0 || set.controls >= CONTROLS)
         memset(&set, 0, sizeof(set));
+    unread = !save && ferror(f);
     fclose(f);
 }
 
@@ -359,17 +365,20 @@ static void run_ends(int signal)
  * they are still waiting for, and Moonlight's default is the same everywhere. */
 static void identity(void)
 {
-    char path[512];
+    char path[512], tmp[520];
     unsigned char random[8];
     mkdir(keys, 0700);
     snprintf(path, sizeof(path), "%s/uniqueid.dat", keys);
-    if (!access(path, F_OK) || getrandom(random, 8, 0) != 8)
+    if (!access(path, F_OK) || errno != ENOENT || getrandom(random, 8, 0) != 8)
         return;
-    FILE *f = fopen(path, "we");
+    snprintf(tmp, sizeof(tmp), "%s.new", path);
+    FILE *f = fopen(tmp, "we");
     for (int i = 0; f && i < 8; i++)
         fprintf(f, "%02X", random[i]);
-    if (f)
-        fclose(f);
+    /* Whole or not at all: it is made once and then kept for good. */
+    bool ok = f && !fflush(f) && !fsync(fileno(f));
+    if (f && !fclose(f) && ok)
+        rename(tmp, path);
 }
 
 /* ---- Small screens ---- */

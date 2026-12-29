@@ -14,6 +14,7 @@
 
 #include "../xmbird/assets.generated.h" /* our own icons and the M PLUS 1p letters */
 #include "assets.generated.h"           /* large letters */
+#include "../kit/kept.h"
 
 #define LW 720
 #define LH 480
@@ -87,6 +88,7 @@ static int lb_from_cache, lb_from_card, lb_apps_ready, lb_has_photo;
 /* What the next cold start shows: the defaults, unless the archive says else. */
 static u8 lb_built[LB_SETTINGS] = {LB_DECK, 6U, LB_DUSK, LB_NIGHT};
 static int lb_built_kept;
+static u8 lb_kept;                         /* the card's file (kept.h) */
 static u64 lb_check_ms, lb_hold_end_ms;
 static struct lb_box lb_hl, lb_hl_from, lb_hl_to;
 static u64 lb_started, lb_next_ms;
@@ -476,10 +478,12 @@ static __attribute__((noinline, minsize)) void lb_draw_back(void) {
 
 /* ---- what is kept ---- */
 
-static __attribute__((noinline, minsize)) int lb_read(const char *path) {
+/* kept: what it says about the file (kept.h). */
+static __attribute__((noinline, minsize)) int lb_read(const char *path, u8 *kept) {
     char text[64U + CATALOG_PATH_MAX_BYTES];
     long count = read_small_file(path, text, sizeof(text) - 1U);
     u32 at = 0U;
+    *kept = kept_after(count, 0);
     if (count < 8) return 0;
     text[count] = 0;
     /* "lyrebird 1", then four digits, then the cover's path. */
@@ -498,11 +502,12 @@ static __attribute__((noinline, minsize)) int lb_read(const char *path) {
     for (at += 5U; text[at] && text[at] != '\n' && length < CATALOG_PATH_MAX_BYTES; at++)
         lb.cover[length++] = text[at];
     lb.cover[length] = 0;
+    *kept = kept_after(count, text[at] == '\n' && (long)at + 1 == count);
     lb_dirty_back = 1;
     return 1;
 }
 
-static __attribute__((noinline, minsize)) void lb_write(const char *temp, const char *path) {
+static __attribute__((noinline, minsize)) void lb_write(const char *temp, const char *path, u8 *kept) {
     char text[64U + CATALOG_PATH_MAX_BYTES];
     u32 length = append_text(text, 0U, "lyrebird 1\n");
     text[length++] = (char)('0' + lb.layout);
@@ -513,7 +518,12 @@ static __attribute__((noinline, minsize)) void lb_write(const char *temp, const 
     length = append_text(text, length, lb.cover);
     text[length++] = '\n';
     text[length] = 0;
-    if (store_setting(temp, path, text)) log_text("lyrebird_save result=failed\n");
+    if (kept_store(temp, path, text, length, kept)) log_text("lyrebird_save result=failed\n");
+}
+
+static void lb_cache(void) {
+    u8 kept = KEPT_FINE; /* the copy in memory is ours to replace */
+    lb_write(LB_CACHE_TEMP, LB_CACHE, &kept);
 }
 
 /* The digits in a file over `value`; one that is no choice leaves its default.
@@ -537,7 +547,8 @@ static __attribute__((noinline, minsize)) void lb_digits_text(const u8 *value, c
  * start from the start archive. The archive's digits are remembered too: only
  * the start's own program can read them, so it leaves them in memory. */
 static __attribute__((noinline, minsize)) void lb_read_early(void) {
-    lb_from_cache = lb_read(LB_CACHE) ? 1 : -1;
+    u8 kept;
+    lb_from_cache = lb_read(LB_CACHE, &kept) ? 1 : -1;
     lb_built_kept = lb_digits(LB_BUILT_KEPT, lb_built);
     if (!lb_built_kept) (void)lb_digits(LB_CHOICE_BUILT, lb_built);
     if (lb_from_cache > 0) return;
@@ -577,8 +588,8 @@ static void lb_load(void) {
     }
     lb_from_card = 1;
     if (!lb_built_kept) lb_keep_built();
-    if (lb_read(person_path(LB_STATE))) {
-        lb_write(LB_CACHE_TEMP, LB_CACHE);
+    if (lb_read(person_path(LB_STATE), &lb_kept)) {
+        lb_cache();
     } else { /* someone else's look may be in memory: this player has none yet */
         lb.layout = LB_DECK, lb.colour = 6U, lb.picture = LB_DUSK, lb.shade = LB_NIGHT;
         lb.cover[0] = 0;
@@ -1348,8 +1359,8 @@ static __attribute__((noinline, minsize)) void lb_change(int way) {
 static __attribute__((noinline, minsize)) void lb_close(void) {
     lb_open = 0;
     (void)look_frame();
-    lb_write(person_path(LB_STATE_TEMP), person_path(LB_STATE));
-    lb_write(LB_CACHE_TEMP, LB_CACHE);
+    lb_write(person_path(LB_STATE_TEMP), person_path(LB_STATE), &lb_kept);
+    lb_cache();
     const u8 now[LB_SETTINGS] = {lb.layout, lb.colour, lb.picture, lb.shade};
     char choice[LB_SETTINGS + 2U];
     lb_digits_text(now, choice);

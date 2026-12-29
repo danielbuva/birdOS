@@ -91,19 +91,13 @@ def clone_large(base, root):
 
 
 def film_source(repo, work):
-    # The existing host adapter omits O_APPEND, so a genuine recent append
-    # can overwrite seed history in the model. Correct only a scratch test
-    # copy. Extra observations at ordinary scripted checkpoints don't change
-    # navigation, launcher state, or the actual product.
+    # Record state at ordinary scripted checkpoints in a scratch copy.
     source = (repo / 'tools/look/film.c').read_text()
     include = '#include "../../launcher/bird-launcher.c"'
-    flags = 'if (a2 & O_TRUNC) flags |= 01000;'
     marker = '        if (film_button == \'p\')\n            fprintf(stderr, "frame %llu %s\\n", (unsigned long long)(film_frames - 1), film_note);'
-    if any(source.count(x) != 1 for x in (include, flags, marker)):
+    if any(source.count(x) != 1 for x in (include, marker)):
         raise RuntimeError('film source changed; review scratch adapter before building')
     source = source.replace(include, f'#include "{repo / "launcher/bird-launcher.c"}"')
-    if 'if (a2 & O_APPEND)' not in source:
-        source = source.replace(flags, flags + '\n        if (a2 & O_APPEND) flags |= 02000;')
     observed = r'''        if (film_button == 'p') {
             fprintf(stderr, "frame %llu %s\n", (unsigned long long)(film_frames - 1), film_note);
             fprintf(stderr, "STATE %s view=%u selection=%u first=%u menu=%u system=%u catalog=%u favorites=%u recent=%u\n",

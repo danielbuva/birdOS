@@ -7,6 +7,8 @@
  * The equalizer is a filter of the first. Nothing runs after the app is left. */
 #define _GNU_SOURCE
 #include "bird-kit.h"
+#include "bird-read.h"
+#include "bird-write.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
@@ -141,9 +143,16 @@ static void write_whole(const char *name, const char *text)
         rename(temporary, path);
 }
 
+static int state_unread, state_damaged;     /* as read_state found the file */
+
 static void save_state(void)
 {
-    char text[PATH_SIZE + 256];
+    char text[PATH_SIZE + 256], path[600];
+    snprintf(path, sizeof(path), "%s/state", home);
+    /* What the card could not read is still there. What was not understood stays beside it. */
+    if (state_unread || (state_damaged && !bird_keep_damaged(path)))
+        return;
+    state_damaged = 0;
     int n = snprintf(text, sizeof(text), "volume %d\nrepeat %d\nshuffle %d\neq %d\ngain", volume,
                      repeat_all, shuffle, eq_on);
     for (int i = 0; i <= WB_BANDS; i++)
@@ -159,10 +168,12 @@ static void read_state(char *chosen, size_t size)
     FILE *file;
     chosen[0] = 0;
     snprintf(path, sizeof(path), "%s/state", home);
-    if (!(file = fopen(path, "r")))
+    file = bird_read(path);
+    state_unread = !file && errno != ENOENT;
+    if (!file)
         return;
-    while (fgets(text, sizeof(text), file)) {
-        text[strcspn(text, "\n")] = 0;
+    struct bird_lines in = { file, 1 << 16, false };
+    while (bird_line(&in, text, sizeof(text))) {
         if (sscanf(text, "volume %d", &volume) == 1) continue;
         if (sscanf(text, "repeat %d", &repeat_all) == 1) continue;
         if (sscanf(text, "shuffle %d", &shuffle) == 1) continue;
@@ -177,6 +188,8 @@ static void read_state(char *chosen, size_t size)
         if (!strncmp(text, "skin ", 5))
             snprintf(chosen, size, "%.*s", (int)size - 1, text + 5);
     }
+    state_unread = ferror(file) != 0;
+    state_damaged = in.damaged;
     fclose(file);
     volume = volume < 0 ? 0 : volume > 100 ? 100 : volume;
 }
@@ -578,6 +591,13 @@ static int json_value(const char *text, const char *key, char *out, size_t size)
     return 1;
 }
 
+/* A number mpv says, which a damaged file can make anything. */
+static double told(const char *value, double most)
+{
+    double number = strtod(value, NULL);
+    return number >= 0 && number <= most ? number : 0;
+}
+
 static void take_line(const char *text)
 {
     char event[32], name[64], value[320], reason[16];
@@ -585,7 +605,7 @@ static void take_line(const char *text)
         /* The answer about the time (tick). */
         if (strstr(text, "\"request_id\":11") && json_value(text, "data", value, sizeof(value)) &&
             !idle) {
-            position = strtod(value, NULL);
+            position = told(value, 1e8);
             position_at = (double)clock_ms();
         }
         return;
@@ -607,16 +627,16 @@ static void take_line(const char *text)
     if (!json_value(text, "data", value, sizeof(value)) || !strcmp(value, "null"))
         return;
     if (!strcmp(name, "duration"))
-        duration = strtod(value, NULL);
+        duration = told(value, 1e8);
     else if (!strcmp(name, "pause")) {
         paused = !strcmp(value, "true");
         position_at = 0;        /* no guessing on from before: ask */
         send_text(ASK_TIME);
     }
     else if (!strcmp(name, "audio-bitrate"))
-        now.kbps = (int)(strtod(value, NULL) / 1000.0 + 0.5);
+        now.kbps = (int)(told(value, 1e12) / 1000.0 + 0.5);
     else if (!strcmp(name, "audio-params/samplerate"))
-        now.khz = (atoi(value) + 500) / 1000;
+        now.khz = ((int)told(value, 1e6) + 500) / 1000;
     else if (!strcmp(name, "audio-params/channel-count"))
         now.channels = atoi(value) >= 2 ? 2 : 1;
     else if (!strcmp(name, "metadata/by-key/artist") && playing >= 0) {
@@ -711,7 +731,7 @@ static void set_now(void)
     now.state = idle ? 0 : paused ? 2 : 1;
     now.minutes = idle ? -1 : (int)position / 60;
     now.seconds = (int)position % 60;
-    now.position = !idle && duration > 0 ? (int)(position * 1000 / duration) : -1;
+    now.position = idle || duration <= 0 ? -1 : position < duration ? (int)(position * 1000 / duration) : 1000;
     now.volume = volume;
     now.shuffle = shuffle;
     now.repeat = repeat_all;

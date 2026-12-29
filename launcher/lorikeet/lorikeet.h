@@ -952,7 +952,7 @@ static u64 lo_until(u64 due, u64 now, u64 timeout_ms) {
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms();
     if (lo.wipe_way || lo.pill_start) timeout_ms = lo_until(lo.next, now, timeout_ms);
-    if (lo.rest_due && lo_art_allowed()) timeout_ms = lo_until(lo.rest_due, now, timeout_ms);
+    if (lo.rest_due && lo_art_allowed() && !lo.wipe_way) timeout_ms = lo_until(lo.rest_due, now, timeout_ms);
     return look_hold_timeout(now, timeout_ms);
 }
 

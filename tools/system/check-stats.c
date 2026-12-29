@@ -201,12 +201,12 @@ int main(int argc, char **argv)
    CHECK(bird_stats_level("/storage/roms/MD/a.md") == BIRD_STATS_SMALL);
    CHECK(bird_stats_level("/elsewhere/a.gb") == BIRD_STATS_OFF);
 
-   /* For this game: only its own line changes. For all: "*" and its own go. */
+   /* For this game: only its own line changes. For all: "*" and its own go. Junk stays. */
    CHECK(bird_stats_set(game, BIRD_STATS_SMALL, true));
    CHECK(!strcmp(read_file(choices),
-         "small *\nmedium GB\noff SNES\nsmall GB/Tetris (World).gb\n"));
+         "small *\njunk\nhuge GB\nmedium GB\noff SNES\nsmall GB/Tetris (World).gb\n"));
    CHECK(bird_stats_set(game, BIRD_STATS_MEDIUM, false));
-   CHECK(!strcmp(read_file(choices), "medium GB\noff SNES\nmedium *\n"));
+   CHECK(!strcmp(read_file(choices), "junk\nhuge GB\nmedium GB\noff SNES\nmedium *\n"));
    CHECK(!bird_stats_set(game, BIRD_STATS_LEVELS, true));
    CHECK(!bird_stats_set("/elsewhere/a.gb", 1, true));
 

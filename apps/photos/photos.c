@@ -689,8 +689,8 @@ static void move_picture(int dx, int dy)
     if (!frame(&x, &y, &w, &h))
         return;
     /* From where it stands now, so an edge doesn't have to be walked back from. */
-    middle_x = (int)(((int64_t)(KIT_W / 2 - x + dx) << 16) / w);
-    middle_y = (int)(((int64_t)(KIT_H / 2 - y + dy) << 16) / h);
+    middle_x = (int)((int64_t)(KIT_W / 2 - x + dx) * 65536 / w);
+    middle_y = (int)((int64_t)(KIT_H / 2 - y + dy) * 65536 / h);
     draw_picture();
 }
 

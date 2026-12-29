@@ -5,6 +5,10 @@
  * 720x480). Order, looks and behaviour are the menu's own; times say nothing
  * about a handheld.
  *
+ * FILM_FRAMES=FILE writes a line for every frame, a sum of its colours: two films
+ * that show the same have the same file, and one pixel that differs changes a line.
+ * FILM_MARKED=1 then sends only the frames of the "p NAME" lines to stdout, in order.
+ *
  * usage: film ROOT SCRIPT | ffmpeg -f rawvideo -pix_fmt bgr0 -s 720x480 -r 30 -i - OUT.mp4
  * ROOT holds storage/, sys/ and so on. SCRIPT has lines "WAIT_MS BUTTON": u d l r
  * a b x y m (Menu) s (Start) t (Select) L R, Z C (L2 R2), D holds Down until ^, "." only waits, "p NAME" waits and notes the frame,
@@ -17,18 +21,29 @@
  * the handheld, it draws on the real screen, keeps real time, presses the same
  * script by itself and prints what each piece of work took. Its card is still
  * the made-up folder, and nothing outside it is written. */
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#ifdef __APPLE__
+#include <dirent.h>
+#else
 #include <sys/syscall.h>
+#endif
 #include <unistd.h>
 #ifdef BIRD_KIT
 #include <sys/ioctl.h>
 #include <time.h>
 #endif
+
+/* The menu below defines the handheld's openat arguments. Keep the host's. */
+enum {
+    FILM_CWD = AT_FDCWD, FILM_WRONLY = O_WRONLY, FILM_RDWR = O_RDWR, FILM_CREAT = O_CREAT,
+    FILM_TRUNC = O_TRUNC, FILM_APPEND = O_APPEND, FILM_NONBLOCK = O_NONBLOCK,
+};
 
 #define timespec bird_timespec
 #define pollfd bird_pollfd
@@ -39,6 +54,11 @@
 #endif
 #define BIRD_NO_HOME_NOTE 1
 #include "../../launcher/bird-launcher.c"
+/* A test whose card fails has its own (tools/damaged/looks/look.c). */
+#ifndef FILM_FSYNC
+#define FILM_FSYNC(fd) 0
+#define FILM_MADVISE(at, length, how) 0
+#endif
 
 #ifndef FILM_FPS /* cc -DFILM_FPS=60 for a smoother film */
 #define FILM_FPS 30
@@ -57,6 +77,37 @@ static u64 film_due;
 static char film_button;
 static FILE *film_video;
 static char film_note[64];
+static FILE *film_list; /* FILM_FRAMES */
+static FILE *film_marked; /* FILM_MARKED: stdout, when the frames themselves go nowhere */
+static _Alignas(4096) u32 film_shown[RG34XX_FB_BYTES / 4]; /* the last frame, when there is a list */
+
+/* Eight sums side by side, each over every eighth pixel. A step is reversible,
+ * so a single other pixel always ends in another sum. */
+static void film_sum(u32 *sums) {
+    const u32 *pixels = (const u32 *)(const void *)film_screen;
+    for (u32 n = 0; n < 8; n++) sums[n] = 0x811c9dc5U + n;
+    for (size_t i = 0; i < RG34XX_FB_BYTES / 4; i += 8)
+        for (u32 n = 0; n < 8; n++) {
+            u32 mixed = (sums[n] ^ (pixels[i + n] & 0xffffffU)) * 0x9e3779b1U;
+            sums[n] = mixed << 13 | mixed >> 19;
+        }
+}
+
+static void film_note_frame(void) {
+    static char line[72];
+    u32 sums[8];
+    if (!film_list) return;
+    if (!film_frames || memcmp(film_shown, film_screen, sizeof(film_screen))) {
+        film_sum(sums);
+        for (u32 n = 0; n < 8; n++) snprintf(line + n * 8, 10, "%08x\n", sums[n]);
+        memcpy(film_shown, film_screen, sizeof(film_screen));
+    }
+    if (fputs(line, film_list) < 0) exit(1);
+}
+
+static void film_end(void) {
+    if (fflush(film_video) || (film_marked && fflush(film_marked)) || (film_list && fclose(film_list))) exit(1);
+}
 
 #ifdef BIRD_KIT
 /* Real time in microseconds; <time.h>'s timespec is renamed with the menu's. */
@@ -124,6 +175,7 @@ static void film_advance(u64 to) {
 #endif
     while (film_frames * 1000 / FILM_FPS + 1000 <= to) {
         if (film_frames * 1000 / FILM_FPS + 1000 >= film_ms) film_ms = film_frames * 1000 / FILM_FPS + 1000;
+        film_note_frame();
         if (fwrite(film_screen, 1, sizeof(film_screen), film_video) != sizeof(film_screen)) exit(1);
         film_frames++;
     }
@@ -270,10 +322,12 @@ static long film_wait(struct pollfd *polls, u64 count, const struct timespec *ti
 #else
             (void)cost;
 #endif
-            fflush(film_video);
+            film_end();
             fprintf(stderr, "filmed %llu frames\n", (unsigned long long)film_frames);
             exit(0);
         }
+        if (film_button == 'p' && film_marked &&
+            fwrite(film_shown, 1, sizeof(film_shown), film_marked) != sizeof(film_shown)) exit(1);
         if (film_button == 'p')
             fprintf(stderr, "frame %llu %s\n", (unsigned long long)(film_frames - 1), film_note);
 #ifdef BIRD_KIT
@@ -297,8 +351,29 @@ static long film_wait(struct pollfd *polls, u64 count, const struct timespec *ti
     return 0;
 }
 
-extern int *__errno_location(void);
-static long failed(void) { return -(long)*__errno_location(); }
+static long failed(void) { return -(long)errno; }
+static int film_folder(long fd) { return fd == AT_FDCWD ? FILM_CWD : (int)fd; }
+
+#ifdef __APPLE__
+/* The menu walks one folder at a time to find collections. Keep the stream
+ * until close and return one Linux directory entry with each read. */
+static DIR *film_dir;
+static long film_entry(int fd, unsigned char *out, size_t room) {
+    if (!film_dir && !(film_dir = fdopendir(fd))) return failed();
+    if (dirfd(film_dir) != fd) return -16;
+    errno = 0;
+    struct dirent *entry = readdir(film_dir);
+    if (!entry) return failed();
+    size_t n = strlen(entry->d_name) + 1, size = (19 + n + 7) & ~(size_t)7;
+    if (size > room) return -22;
+    memset(out, 0, size);
+    out[16] = (unsigned char)size;
+    out[17] = (unsigned char)(size >> 8);
+    out[18] = entry->d_type;
+    memcpy(out + 19, entry->d_name, n);
+    return (long)size;
+}
+#endif
 
 long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4, long a5) {
     char one[512], two[512];
@@ -310,12 +385,13 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
         int flags = 0;
         if (!strcmp(path, BIRD_DEVICE_INPUT_NODE)) return PAD_FD;
         if (!strcmp(path, "/dev/fb0")) return FB_FD;
-        if (a2 & O_WRONLY) flags |= 1;
-        if (a2 & O_RDWR) flags |= 2;
-        if (a2 & O_CREAT) flags |= 0100;
-        if (a2 & O_TRUNC) flags |= 01000;
-        if (a2 & O_NONBLOCK) flags |= 04000;
-        got = openat((int)a0, film_path(path, one, sizeof(one)), flags, (int)a3);
+        if (a2 & O_WRONLY) flags |= FILM_WRONLY;
+        if (a2 & O_RDWR) flags |= FILM_RDWR;
+        if (a2 & O_CREAT) flags |= FILM_CREAT;
+        if (a2 & O_TRUNC) flags |= FILM_TRUNC;
+        if (a2 & O_APPEND) flags |= FILM_APPEND;
+        if (a2 & O_NONBLOCK) flags |= FILM_NONBLOCK;
+        got = openat(film_folder(a0), film_path(path, one, sizeof(one)), flags, (int)a3);
         if (getenv("FILM_OPENS")) fprintf(stderr, "open %s %ld\n", path, got);
         return got < 0 ? failed() : got;
     }
@@ -325,8 +401,20 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
         fprintf(stderr, "chime %llu %c\n", (unsigned long long)film_frames, *(const char *)a1);
         return 1;
     case 200: return a0 == LEVEL_FD ? 0 : -38;
-    case 57: return a0 == PAD_FD || a0 == FB_FD || a0 == LEVEL_FD ? 0 : close((int)a0);
+    case 57:
+#ifdef __APPLE__
+        if (film_dir && dirfd(film_dir) == a0) {
+            got = closedir(film_dir);
+            film_dir = NULL;
+            return got < 0 ? failed() : got;
+        }
+#endif
+        return a0 == PAD_FD || a0 == FB_FD || a0 == LEVEL_FD ? 0 : close((int)a0);
+#ifdef __APPLE__
+    case 61: return film_entry((int)a0, (void *)a1, (size_t)a2);
+#else
     case 61: got = syscall(SYS_getdents64, (int)a0, (void *)a1, a2); return got < 0 ? failed() : got;
+#endif
     case 62: got = lseek((int)a0, a1, (int)a2); return got < 0 ? failed() : got;
     case 63:
         if (a0 == PAD_FD) {
@@ -351,10 +439,21 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
         v[1] = 32768, v[2] = 1953125, v[3] = v[4] = 1165771;
         return 0;
     }
-    case 82: return 0;
-    case 35: return unlinkat((int)a0, film_path((const char *)a1, one, sizeof(one)), 0) ? failed() : 0;
-    case 38: case 276:
-        return renameat((int)a0, film_path((const char *)a1, one, sizeof(one)), (int)a2,
+    case 82: got = FILM_FSYNC((int)a0); return got < 0 ? failed() : got;
+    case 34: return mkdirat(film_folder(a0), film_path((const char *)a1, one, sizeof(one)), (mode_t)a2) ? failed() : 0;
+    case 35: return unlinkat(film_folder(a0), film_path((const char *)a1, one, sizeof(one)), 0) ? failed() : 0;
+    case 276: /* renameat2, used to take a name only when it is free */
+#ifdef __APPLE__
+        if (a4 != 1) return -22;
+        got = renameatx_np(film_folder(a0), film_path((const char *)a1, one, sizeof(one)),
+                           film_folder(a2), film_path((const char *)a3, two, sizeof(two)), RENAME_EXCL);
+#else
+        got = syscall(SYS_renameat2, a0, film_path((const char *)a1, one, sizeof(one)),
+                      a2, film_path((const char *)a3, two, sizeof(two)), a4, 0L);
+#endif
+        return got < 0 ? failed() : got;
+    case 38:
+        return renameat(film_folder(a0), film_path((const char *)a1, one, sizeof(one)), film_folder(a2),
                         film_path((const char *)a3, two, sizeof(two))) ? failed() : 0;
     case 29:
         if (a0 == FB_FD && a1 == 0x4600) {
@@ -399,7 +498,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
         if (a4 == FB_FD) return (long)film_screen;
         got = (long)mmap(0, a1, PROT_READ, MAP_PRIVATE, (int)a4, 0);
         return got == -1 ? failed() : got;
-    case 233: return 0;
+    case 233: got = FILM_MADVISE((void *)a0, (size_t)a1, (int)a2); return got < 0 ? failed() : got;
     default: return -38;
     }
 }
@@ -434,6 +533,15 @@ int main(int argc, char **argv) {
 #endif
     /* The menu's log goes where ours does; the pictures keep the real stdout. */
     film_video = fdopen(dup(1), "wb");
+    if (getenv("FILM_FRAMES")) {
+        film_list = fopen(getenv("FILM_FRAMES"), "w");
+        if (!film_list) return 2;
+        if (getenv("FILM_MARKED")) {
+            film_marked = film_video;
+            film_video = fopen("/dev/null", "wb");
+            if (!film_video) return 2;
+        }
+    }
 #ifdef BIRD_KIT /* only the report is wanted: the menu's own log is dropped */
     dup2(open("/dev/null", O_WRONLY), 2);
 #else
@@ -442,7 +550,7 @@ int main(int argc, char **argv) {
     int action = application();
     /* FILM_HOLD=ms: what stays on the screen while the chosen thing loads. */
     if (getenv("FILM_HOLD")) film_advance(film_ms + strtoull(getenv("FILM_HOLD"), 0, 10));
-    fflush(film_video);
+    film_end();
     fprintf(stderr, "menu left with %d after %llu frames\n", action, (unsigned long long)film_frames);
     return 0;
 }

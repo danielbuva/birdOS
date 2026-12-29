@@ -546,7 +546,8 @@ PUT GAMES IN ROMS ON A PC (BIRD-DATA/ROMS, in the computer). A card with games s
 L2 and R2 go to the first game of the last or next letter in a list of games, songs, books or films.
 L1 and R1 turn a page.
 
-A name too long for its row ends in two dots, as a long side label does; the lit row then moves. The line of button
+A name too long for its row ends in two dots, as a long side label does. The selected name scrolls.
+The dots return each time the name pauses at the beginning. The line of button
 hints stays inside its strip: when it is full it first drops the word beside L1 and R1, then closes up, then drops L1
 and R1, and only then shortens the random game's word to "?".
 
@@ -692,6 +693,7 @@ Home holds 2 to 18 tiles. A tile is a root, a system or a game. It starts as the
   `play listen read watch favorites tools recent manage quit`. A system or game tile is a line of its own,
   its address, a tab and the name shown, as `system:SNES<tab>SNES`. A file that is damaged in any way,
   has fewer than 2 or more than 18 tiles, or lacks Settings or Quit is ignored whole, and the nine are used.
+  The first change to them keeps that file as `home-tiles.damaged`. While the card can't give the file, no change is saved.
   A file is never saved past 4,094 bytes: a tile that would pass that is not added, and the menu says so.
   An older build ignores a file with a system or game tile and shows the nine; changing a tile there loses the others.
 - **A tile whose game or system is gone** keeps its name. A does nothing on it; Y takes it off.
@@ -814,8 +816,12 @@ Kid and kiosk mode (2026-12-24). Host-tested, and in build 20 and later. The che
 
 So for a child: unlocked, press Y on the games, systems or albums they may have, set the mode to Kids, then lock. In Kids, [Search](#search) and Random game are in [the quick panel](#the-quick-panel): they find only the favorite games and the games of a favorite system (not those that are only in a collection), and B from there leads home. A favorite of the Search row does nothing. In Duckling the panel is a single present, with no words: it goes to a random favorite.
 
-- **The mode in force** is one word, `kids` or `kiosk`, in `Bird/state/lock`. No file means unlocked. Anything else in it
-  locks as a kiosk, so a damaged file doesn't open the settings. It survives a restart. Deleting the file on a computer unlocks too.
+- **The mode in force** is one word, `kids` or `kiosk`, in `Bird/state/lock`. If the file is missing, the menu is unlocked.
+  An empty, unreadable or unrecognized file keeps the menu in kiosk mode.
+  So does an error looking up the file or its folder. If the card cannot say
+  whether the lock exists, [changing players](PLAYERS.md) waits and RetroArch
+  keeps its own settings closed. The lock survives a restart.
+  Deleting the file on a computer unlocks the menu too.
 - **Other programs** that must not run while locked (a switcher, remote access) look for that file.
 - **Cost:** a cold start reads that file once, when the card is there, before anything queued can start. A return from a game reads
   nothing: the mode travels in the return record. Nothing is added before the first picture, so for the moment until the card is

@@ -96,12 +96,14 @@ def release_name():
 
 def rows(release_dir):
     """(name, title, on card) for everything this card can delete or add."""
-    build = json.loads(read(DATA / f"Bird/runtime/{release_name()}.build.json") or "{}")
-    packs = build.get("packs", {})
+    try:
+        packs = json.loads(read(DATA / f"Bird/runtime/{release_name()}.build.json"))["packs"]
+    except (ValueError, KeyError, TypeError, RecursionError):
+        packs = {}
     out = []
     for line in read(release_dir / "update/parts.tsv").splitlines():
         name, _, title = line.partition("\t")
-        if title and name in BIG and name in packs:
+        if title and name in BIG and isinstance(packs, dict) and name in packs:
             out.append((name, title, (DATA / f"Bird/runtime/{release_name()}/packs/{name}.birdpack").is_file()))
     return sorted(out, key=lambda r: r[1].lower())
 

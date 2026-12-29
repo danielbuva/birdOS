@@ -772,6 +772,7 @@ static void look_input(void) {
 /* Pictures wait for applications: nothing is read for the look before. */
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), due = (u64)-1, wait;
+    if (menu_dim_level || saver) return timeout_ms; /* as look_service */
     if (dk_hold_ms) due = dk_hold_ms;
     if (storage_ready && (dk_wanted() != ITEM_NONE || look_about_due())) {
         if (dk_apps) due = now;

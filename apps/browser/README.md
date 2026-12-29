@@ -111,6 +111,7 @@ same lightness with an engine that gets security fixes, so there is no second ap
 | --- | --- |
 | `starter.c` | The closed box, Wi-Fi through `bird-phone`, starting again |
 | `browse.c` | The browser: WebKit, the buttons, the screens on the [app kit](../kit/README.md) |
+| `kept.h` | Its two small files, settings and bookmarks, on their own for a host test |
 | `page.js` | Answers "what is there to press" inside a page, in a world the page can't reach |
 | `block.py` | The list of ad and tracking companies |
 | `upstream.tsv`, `build.sh`, `arm64.cmake` | The engine: version, what is left out, how to build |

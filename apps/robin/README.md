@@ -50,7 +50,8 @@ The difference between the first two is **not measured**: it needs a handheld. T
   northern season of the date. For the southern half or a kept season the garden changes once, when the card is there.
   After a game it is right from the start.
 * **The card:** 3 bytes are read (`Bird/state/robin.txt`) when storage is ready, and written when the Seasons card
-  changes something or the season has turned.
+  changes something or the season has turned. A damaged file is kept as `robin.txt.damaged` when that happens. One that
+  can't be read is left alone.
 * **The date is the clock's in UTC**, so a season can turn some hours early or late.
 
 ## Cost

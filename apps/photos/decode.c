@@ -171,6 +171,10 @@ static int jpeg(const uint8_t *data, size_t size, const struct job *job, int ori
         skip_x = (int)(in_w - (int64_t)in_h * like_w / like_h) / 2;
     else if ((int64_t)in_h * like_w > (int64_t)in_w * like_h * 102 / 100)
         skip_y = (int)(in_h - (int64_t)in_w * like_h / like_w) / 2;
+    if (in_w <= 2 * skip_x || in_h <= 2 * skip_y) {     /* another shape: nothing of it stays */
+        fail.why = DAMAGED;
+        longjmp(fail.back, 1);
+    }
     /* A preview smaller than the place it has is shown at its own size and enlarged there. */
     int full_w = like_w, full_h = like_h;
     if (in_w - 2 * skip_x < out_w) {

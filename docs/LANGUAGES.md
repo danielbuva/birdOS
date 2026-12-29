@@ -26,11 +26,17 @@ languages' files.
   nothing, in another language one small file before its first picture.
 - **A cold start draws its first picture in English**, because the card can't be read yet, and changes when it is
   there (about 0.3 s later on A, estimate).
-- **A missing or damaged file** leaves English. Left and right on Language pass over it.
+- **A missing or damaged file** leaves English. Left and right on Language pass over it. A single text that is longer
+  than its place allows stays English too.
 - **An update brings the card's languages** [with it](ONE_BUILD_UPDATE.md#looks-and-languages-that-come-along). Without that
   an older file still works: the menu finds each text by a key made of its place and its
   English, and the screens find theirs by the English. A text that changed or is new shows in English until the file
   is replaced. No old text can stand beside a new one.
+
+The generator sorts the screen and app texts by the English key. A screen
+can then find a line by binary search in the file it already holds in memory.
+It checks the order while reading and uses a linear search for older files
+in any other order. The file format and the menu's own table stay the same.
 
 `Bird/state/language` holds the chosen code, such as `es`; absent or all spaces is English. The configurator
 fills a fixed-size file in the image, so trailing spaces don't count.

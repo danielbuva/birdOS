@@ -17,6 +17,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "bird-kit.h"
+#include "../kit/bird-read.h"
+#include "../kit/bird-write.h"
 #include "../../tools/phone/bird-online.h"
 #include "guide.h"
 #include "guide-font.h"          /* made by build.sh from Spleen */
@@ -181,6 +183,7 @@ bool guide_has(const char *path)
 /* ---- places: which guide a game had open, and where in each guide ---- */
 
 struct place { long long at; int size; };
+#define PLACES_MOST (4 << 20)   /* 400 lines are under 1 MB */
 
 /* One line a fact, newest last: "G game guide" and "P guide at size". */
 static void remember(char kind, const char *key, const char *value)
@@ -195,7 +198,11 @@ static void remember(char kind, const char *key, const char *value)
     }
     if (snprintf(temp, sizeof(temp), "%s.new", file) >= (int)sizeof(temp))
         return;
-    FILE *out = fopen(temp, "w"), *in = fopen(file, "r");
+    /* Older places that can't be read are not replaced by this one. */
+    FILE *in = bird_read(file);
+    if (!in && errno != ENOENT)
+        return;
+    FILE *out = bird_create(temp);
     if (!out) {
         if (in)
             fclose(in);
@@ -203,22 +210,26 @@ static void remember(char kind, const char *key, const char *value)
     }
     size_t length = strlen(key);
     int lines = 0, skip = 0;
+    bool ok = true;
     if (in) {
-        while (fgets(line, sizeof(line), in))
+        struct bird_lines all = { in, PLACES_MOST, false }, again = all;
+        while (bird_line(&all, line, sizeof(line)))
             lines++;
+        ok = !ferror(in);
         rewind(in);
         skip = lines > 400 ? lines - 400 : 0;
-        while (fgets(line, sizeof(line), in)) {
+        while (bird_line(&again, line, sizeof(line))) {
             if (skip-- > 0)
                 continue;
             if (line[0] == kind && line[1] == '\t' && !strncmp(line + 2, key, length) && line[2 + length] == '\t')
                 continue;
-            fputs(line, out);
+            fprintf(out, "%s\n", line);
         }
+        ok = ok && !ferror(in) && (!again.damaged || bird_keep_damaged(file));
         fclose(in);
     }
     fprintf(out, "%c\t%s\t%s\n", kind, key, value);
-    bool ok = !fflush(out) && !fdatasync(fileno(out));
+    ok = ok && !fflush(out) && !ferror(out) && !fdatasync(fileno(out));
     ok = !fclose(out) && ok;
     if (ok)
         rename(temp, file);
@@ -228,15 +239,15 @@ static void remember(char kind, const char *key, const char *value)
 
 static bool recall(char kind, const char *key, char *value, size_t size)
 {
-    FILE *in = fopen(state_file(), "r");
+    FILE *in = bird_read(state_file());
     if (!in)
         return false;
     char line[2 * PATH + 64];
+    struct bird_lines all = { in, PLACES_MOST, false };
     size_t length = strlen(key);
     bool found = false;
-    while (fgets(line, sizeof(line), in))
+    while (bird_line(&all, line, sizeof(line)))
         if (line[0] == kind && line[1] == '\t' && !strncmp(line + 2, key, length) && line[2 + length] == '\t') {
-            line[strcspn(line, "\n")] = 0;
             snprintf(value, size, "%s", line + 3 + length);
             found = true;
         }
@@ -248,8 +259,9 @@ static struct place place_of(const char *guide)
 {
     struct place p = {0, -1};
     char value[64];
-    if (recall('P', guide, value, sizeof(value)))
-        sscanf(value, "%lld\t%d", &p.at, &p.size);
+    if (recall('P', guide, value, sizeof(value)) &&
+        (sscanf(value, "%lld\t%d", &p.at, &p.size) < 1 || p.at < 0 || p.at / 100000 > INT32_MAX))
+        p = (struct place){0, -1};
     return p;
 }
 

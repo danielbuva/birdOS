@@ -110,7 +110,7 @@ class Slot:
 
     def write(self, value):
         temporary = self.state.with_suffix(".new")
-        temporary.write_text(json.dumps(value, ensure_ascii=False))
+        temporary.write_text(json.dumps(value))      # a name need not be UTF-8
         os.replace(temporary, self.state)
 
     def say(self, state):

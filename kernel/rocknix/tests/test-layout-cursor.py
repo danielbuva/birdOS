@@ -49,7 +49,9 @@ class LayoutCursor(unittest.TestCase):
         # Home > Settings > Appearance > Layout, down to amber's row, A.
         keys = ["1500 .", *["300 d"] * 6, "600 a", "300 d", "300 d", "600 a", "600 a",
                 *["300 d"] * before.index("amber"), "900 a"]
-        self.assertIn("menu left with", self.run_menu("wheelbird", card, keys))
+        log = self.run_menu("wheelbird", card, keys)
+        self.assertIn("exit reason=app boot_ms=", log)
+        self.assertIn("menu left with", log)
         (apps / "installed.tsv").write_text(rows(*after))
         said = self.run_menu("amber", card, ["2500 ."])
         found = re.search(r"ui_resume_load .* selection=(\d+) result=ready", said)

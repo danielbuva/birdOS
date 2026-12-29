@@ -490,21 +490,24 @@ static void ll_log_line(const char *line, u32 length) {
     }
 }
 
+/* At most 4 MB, ten times what five years of play make: a damaged length would
+ * hold the menu up. A pipe in the file's place is not waited for. */
 static void ll_read_lines(const char *path, void (*each)(const char *, u32)) {
     static char buffer[8192];
-    u32 have = 0U;
-    long fd = fixed_open(path, O_RDONLY), got;
+    u32 have = 0U, passing = 0U; /* passing: over the rest of a line too long */
+    long fd = fixed_open(path, O_RDONLY | O_NONBLOCK), got;
     if (fd < 0) return;
-    while ((got = sys_read((int)fd, buffer + have, sizeof(buffer) - 1U - have)) > 0) {
+    for (u32 reads = 0U; reads < 512U && (got = sys_read((int)fd, buffer + have, sizeof(buffer) - 1U - have)) > 0; reads++) {
         u32 start = 0U;
         have += (u32)got;
         for (u32 i = 0U; i < have; i++) {
             if (buffer[i] != '\n') continue;
             buffer[i] = 0;
-            if (i > start) each(buffer + start, i - start);
+            if (i > start && !passing) each(buffer + start, i - start);
+            passing = 0U;
             start = i + 1U;
         }
-        if (!start && have >= sizeof(buffer) - 1U) start = have; /* a line too long */
+        if (!start && have >= sizeof(buffer) - 1U) start = have, passing = 1U; /* a line too long */
         for (u32 i = start; i < have; i++) buffer[i - start] = buffer[i];
         have -= start;
     }

@@ -1019,6 +1019,7 @@ static void look_input(void) {}
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
+    if (saver) return timeout_ms; /* as look_service: a game's page waits for a press */
     if (!bw_zoom.step) return bw_known && bw_desktop() && lk_idle_wanted() ? 0U : timeout_ms;
     wait = bw_zoom.next_ms > now ? bw_zoom.next_ms - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
