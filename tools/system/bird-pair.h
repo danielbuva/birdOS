@@ -208,19 +208,26 @@ static bool bird_ram_read(const char *path, void **data, size_t *size)
 }
 
 /* Rare path. Nothing is ever deleted or replaced to make room. What can be read
- * gets a copy, so a save is under its own name at every moment. */
+ * gets a copy, so a save is under its own name at every moment. An empty
+ * name on success means a copy from an earlier run was already there. */
 static bool bird_put_aside(const char *path, char *name, size_t room, bool copy)
 {
    struct stat st;
    unsigned i;
+   if (lstat(path, &st) || !S_ISREG(st.st_mode))
+      return false;
    for (i = 1; i < 1000; i++)
    {
       if ((size_t)snprintf(name, room, "%s.bird-%u", path, i) >= room)
          return false;
       if (!lstat(name, &st))
       {
-         if (copy && bird_save_same(path, name))
-            return true;   /* by a run that was cut */
+         if (copy && S_ISREG(st.st_mode) && bird_save_same(path, name))
+         {
+            int dir = bird_save_parent(name);
+            *name = 0;
+            return dir >= 0 && bird_save_sync(dir);
+         }
          continue;
       }
       if (errno != ENOENT || (copy ? !bird_save_copy(path, name, NULL) : rename(path, name)))
@@ -415,7 +422,6 @@ static bool bird_ram_write(const char *path, const void *data, size_t size,
       bool compress, char *old)
 {
    char aside[PATH_MAX_LENGTH];
-   struct stat st;
    void *disk = NULL;
    size_t length = 0;
    bool readable = bird_ram_read(path, &disk, &length);
@@ -435,7 +441,6 @@ static bool bird_ram_write(const char *path, const void *data, size_t size,
    if (same)
       return bird_ram_confirm(path);
    __atomic_store_n(&bird_ram_wrote, true, __ATOMIC_RELAXED);
-   readable = readable && keep && !lstat(path, &st) && S_ISREG(st.st_mode);
    if (keep && !bird_put_aside(path, aside, sizeof(aside), readable))
       return false;
    {
@@ -443,7 +448,7 @@ static bool bird_ram_write(const char *path, const void *data, size_t size,
       enum bird_publication result = bird_save_publish(out,
             bird_save_chunk(out, data, size), NULL);
       /* No room for the new one. The old one is the save again. */
-      if (keep && result == BIRD_UNCHANGED)
+      if (keep && result == BIRD_UNCHANGED && *aside)
       {
          if (readable)
             unlink(aside);

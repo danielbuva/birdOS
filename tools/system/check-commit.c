@@ -48,7 +48,18 @@ static int sim_rename(const char *a, const char *b)
    return rename(a, b);
 }
 static int sim_unlink(const char *a) { step(); return unlink(a); }
-static int sim_fsync(int fd) { (void)fd; step(); return 0; }
+static bool refuse_folder;
+static int sim_fsync(int fd)
+{
+   struct stat st;
+   step();
+   if (refuse_folder && !fstat(fd, &st) && S_ISDIR(st.st_mode))
+   {
+      errno = EIO;
+      return -1;
+   }
+   return 0;
+}
 /* The card is exFAT, which keeps 10 ms of a date. */
 static int sim_futimens(int fd, const struct timespec at[2])
 {
@@ -311,6 +322,35 @@ static void fresh(void)
    assert(!chdir(folder) && !system("rm -rf run card") && !mkdir("run", 0700) && !mkdir("card", 0700));
 }
 
+/* The short file was copied before the last run ended. A failed replacement
+ * must leave both files alone. A new copy can give its space back. */
+static void short_battery(void)
+{
+   const char *kept = "card/game.state.auto.bird-1";
+   assert(bird_save_buffer(game, "old", 3, false));
+   assert(bird_save_copy(game, kept, NULL));
+   refuse = 1;
+   assert(!bird_ram_write(game, "later", 5, false, NULL));
+   assert(!refuse && bird_save_same(game, kept));
+   refuse_folder = true;
+   assert(!bird_ram_write(game, "later", 5, false, NULL));
+   refuse_folder = false;
+   assert(bird_save_same(game, kept));
+   assert(!unlink(kept));
+   refuse = 1;
+   assert(!bird_ram_write(game, "later", 5, false, NULL));
+   assert(!refuse && bird_absent(kept));
+   assert(bird_ram_write(game, "later", 5, false, NULL));
+   void *data;
+   int64_t size;
+   assert(read_whole(kept, &data, &size) && size == 3 && !memcmp(data, "old", 3));
+   free(data);
+   assert(read_whole(game, &data, &size) && size == 5 && !memcmp(data, "later", 5));
+   free(data);
+   assert(!unlink(game) && !mkdir(game, 0700));
+   assert(!bird_ram_write(game, "later", 5, false, NULL) && !rmdir(game));
+}
+
 int main(void)
 {
    int at, status = 77, killed = 0;
@@ -319,6 +359,9 @@ int main(void)
    assert(getcwd(folder, sizeof(folder)));
    strcpy(game, folder);
    strcat(game, "/card/game.state.auto");
+
+   fresh();
+   short_battery();
 
    /* "Keep" with nothing on the card yet. */
    fresh();
