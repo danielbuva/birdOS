@@ -110,5 +110,31 @@ with tempfile.TemporaryDirectory() as name:
     card["start_part"].__globals__["CARD_FAST"] = 0
     card["start_part"](work, out, selector)
     assert "bird.card18" not in selector.read_text() and " bird.start=1 " in selector.read_text()
+
+    # The model comes from the final tree. An earlier START and cards with
+    # alternate trees keep their wordless selectors.
+    trees = runpy.run_path(str(ROOT / "tools/system/small_tree.py"))
+    root = trees["Node"](b"")
+    root.props = [(b"compatible", b"anbernic,rg34xx-sp-panel\0panel-mipi-dpi-spi\0")]
+    original = trees["write"](root, bytes(16), 0)
+    root.props = [(b"compatible", b"anbernic,rg34xx-sp-v2-panel\0panel-mipi-dpi-spi\0")]
+    revised = trees["write"](root, bytes(16), 0)
+    knows = b"START with bird.panel=original\0"
+    first = card["kernel_first"]
+    before = selector.read_bytes()
+    for loader, board, second in ((knows, original, 1), (knows, original, 2), (fast, original, 0), (knows, revised, 0)):
+        (out/"dtb.img").write_bytes(board)
+        (out/"START").write_bytes(loader)
+        first.__globals__["PANEL2"] = second
+        try:
+            first(out, selector, release)
+        except ValueError:
+            assert selector.read_bytes() == before
+        else:
+            raise AssertionError("named the panel on an incompatible card")
+    (out/"dtb.img").write_bytes(original)
+    first(out, selector, release)
+    assert selector.read_bytes() == before.replace(b" bird.start=1 ", b" bird.start=1 bird.panel=original ")
+    card["dev"]["verify_selector_for_release"](selector.read_bytes(), release)
 assert 'says("bird.card18=150")' in (ROOT / "kernel/bird-boot/boot.c").read_text()
 print("PASS: a build with a START")

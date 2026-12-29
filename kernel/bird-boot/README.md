@@ -355,18 +355,25 @@ value of `bird_release=` in the selector, with its lowest byte cut off. The lowe
 
 ### The kernel first
 
-Off, emulator only. With `bird.panel=original` or `=revised` in the selector a `START` for halves (`HALVES_ONLY=1`) doesn't need the device tree
-before the kernel: the tree's only early use is to name the panel.
+Off. With `bird.panel=original` or `=revised` in the selector a `START` for halves (`HALVES_ONLY=1`) can read the kernel
+first. It needs the tree early only to identify the panel.
+
+`KERNEL_FIRST=1` in [card.py](../../tools/system/card.py) adds the word for the original screen. It checks the final device tree
+after the HDMI choice and requires a START that knows the word. Leave it off with two trees. Earlier updaters require the
+arguments of the two selectors to be identical.
+
+The build tools check the pair before signing and again when making the card. Before replacing a live, trial or spare selector,
+the updater compares the staged word with the compatible list in the tree on the card. A change of theme uses the same check.
+Recovery checks both files against their signed digests. No extra file is read on the way to the menu.
 
 - **The order:** the panel's wake begins, the kernel is read, and while the cores still unpack it the card brings the archive's chain, the tree
   and then the archive. In the old order nobody had anything to do while the card sent the tree, 3.5 ms, and the archive's chain, 1 ms (measured on A).
 - **What it brings:** the jump 4.5 to 7 ms sooner at 1.8 V, the panel awake 3 ms sooner (E).
 - **After a start that didn't end, and without the word,** the tree comes first as before.
-- **A word that doesn't fit the tree** ends the start once the tree is there, since the panel has got the other one's commands. The next start asks the tree first. So whoever
-  writes the word compares it with the tree: a card with the wrong one would need two tries at every start.
+- **A word that doesn't fit the tree** ends the start once the tree is there, since the panel has got the other one's commands. The next start reads the tree first.
 - **Where the files lie matters.** `START` reads no FAT for the kernel if the loader has: the kernel's chain then lies in the same 4 KB of it as `START`'s own. That is so when
   `START`, `KERNEL` and the trees lie in one row, 1 MB together, with the archive behind them. Anything else costs one read more.
-- **What it takes away:** nothing.
+- The word and its space add 20 bytes per selector. The tree reader runs only when preparing a card or changing a selector.
 
 ### Between the two cores
 

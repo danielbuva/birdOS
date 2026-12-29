@@ -45,6 +45,9 @@ START = 1
 # 0 leaves out the word that asks for the card at 1.8 V. START and Linux can still do it (card_1v8 in kernel.sh), but nobody asks:
 # every start is one at 3.3 V, with the same files as a build that asks (docs/CARD_1V8.md).
 CARD_FAST = 1
+# 1 lets START read the kernel before the tree. A build with two trees
+# must keep the same arguments in both selectors for earlier updaters.
+KERNEL_FIRST = 0
 
 
 def source_input_header():
@@ -150,6 +153,23 @@ def start_part(work, card, selector):
     speed = " bird.card18=150" if CARD_FAST and b"bird.card18=150\0" in body else ""
     selector.write_text(text.replace(" bird.unfinished=1 ", f" bird.unfinished=1 bird.start=1{speed} "))
 
+
+def kernel_first(card, selector, release):
+    """Name the screen only after the last change to the tree it starts."""
+    import offline
+    if not START or PANEL2:
+        raise ValueError("reading the kernel first needs START and one device tree")
+    word = b"bird.panel=original"
+    if word+b"\0" not in (card/"START").read_bytes():
+        raise ValueError("START does not know the panel word")
+    text = selector.read_bytes()
+    if text.count(b" bird.start=1 ") != 1:
+        raise ValueError("invalid selector for START")
+    text = text.replace(b" bird.start=1 ", b" bird.start=1 "+word+b" ")
+    offline.check_panel(text, release, lambda: offline.read_board(card))
+    selector.write_bytes(text)
+
+
 def compose(work, release, hdmi, profile="console-full"):
     if profile not in ("console-full", "console-native", "console-multilib"):
         raise ValueError("unknown boot fixture")
@@ -186,7 +206,6 @@ def compose(work, release, hdmi, profile="console-full"):
     if supervisor.read_text().count(default) != 1:
         raise ValueError("unexpected supervisor release")
     supervisor.write_text(supervisor.read_text().replace(default, f"RELEASE_ID={release}\n"))
-    dev["verify_selector_for_release"]((card / "extlinux/extlinux.conf").read_bytes(), release)
     for name in ("bird-launcher", "bird-pidwait", "bird-fixed-controls",
                  "bird-powerstate", "bird-input-tester", "bird-mpv-controls", "bird-click"):
         subprocess.run(["sh", INTEGRATION / "build-bird-local-binary.sh", "--build",
@@ -198,6 +217,9 @@ def compose(work, release, hdmi, profile="console-full"):
     install(work / "overlay/build/boot-frame/launcher-base.xrgb", bird / "launcher-base.xrgb")
     dev["verify_boot_frame_static_asset"](bird / "boot-frame.contract", bird / "launcher-base.xrgb")
     display(card / "dtb.img", work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", hdmi)
+    if KERNEL_FIRST:
+        kernel_first(card, selector, release)
+    dev["verify_selector_for_release"](selector.read_bytes(), release)
     if PANEL2:
         import offline
         start, tree = {1: (offline.PANEL2, "anbernic-rg34xx-sp-v2-panel"), 2: (offline.RG_SP, "bird-rg-sp")}[PANEL2]
