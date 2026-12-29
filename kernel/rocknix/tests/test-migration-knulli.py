@@ -66,7 +66,7 @@ class DualKnulli(unittest.TestCase):
             image.truncate(128 * MIB)
         f.command("sfdisk", "--no-reread", "--no-tell-kernel", self.sd1,
                   data=("label: dos\nunit: sectors\n\nstart=2048,size=16384,type=83\n"
-                        "start=18432,size=131072,type=c\nstart=149504,size=65536,type=83\n"))
+                        f"start=18432,size={f.DATA_SIZE // 512},type=c\nstart=149504,size=65536,type=83\n"))
         boot = self.root / "sd1-boot.img"
         f.make_fat(boot, {"knulli-boot.conf": f"sharedevice={setting}\n".encode()}, "BOOT")
         internal = self.root / "internal.img"

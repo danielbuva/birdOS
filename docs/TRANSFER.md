@@ -67,6 +67,10 @@ brings them back. It also asks when the new name has saves already. Taking the s
 
 A cut before 3 leaves the old file. A cut during 3 is put right the next time either app opens: if nothing took
 the name, the old file goes back. If the card can't say whether something did, nothing is removed and the note stays for the next time.
+If a damaged note still lists a move that needs another try, the entire note stays in place.
+If the program runs out of memory while keeping track of an unfinished move, it leaves
+the original note alone and refuses further batches until it can reopen the drive.
+Once the moves are complete, the first damaged note stays beside it as `journal.damaged`.
 While saves are replaced no other program places one. The test stops the program at every step and checks. One program at a time holds the lock.
 16 MB always stay free for saves.
 
