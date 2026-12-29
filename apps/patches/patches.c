@@ -16,6 +16,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#if defined(__AARCH64EL__) && defined(__ARM_FEATURE_CRC32)
+#include <arm_acle.h>
+#endif
+
 #include "bird-kit.h"
 #include "bird-read.h"
 #include "bird-write.h"
@@ -206,7 +210,35 @@ static void listen_stop(void)
         p.stop = p.to_game = true;
 }
 
-static uint32_t crc_table[256];
+/* Keep the running ZIP checksum across reads. The last read can end partway
+ * through a word, including when a regular file gives us a short read. */
+static uint32_t crc_block(uint32_t c, const unsigned char *block, size_t n)
+{
+#if defined(__AARCH64EL__) && defined(__ARM_FEATURE_CRC32)
+    while (n >= 8) {
+        uint64_t word;
+        memcpy(&word, block, sizeof(word));
+        c = __crc32d(c, word);
+        block += sizeof(word);
+        n -= sizeof(word);
+    }
+    for (size_t i = 0; i < n; i++)
+        c = __crc32b(c, block[i]);
+#else
+    static uint32_t crc_table[256];
+    if (!crc_table[1])
+        for (uint32_t i = 0; i < 256; i++) {
+            uint32_t v = i;
+            for (int bit = 0; bit < 8; bit++)
+                v = v & 1 ? 0xedb88320u ^ v >> 1 : v >> 1;
+            crc_table[i] = v;
+        }
+    for (size_t i = 0; i < n; i++)
+        c = crc_table[(c ^ block[i]) & 255] ^ c >> 8;
+#endif
+    return c;
+}
+
 static bool crc_file(const char *path, uint32_t *crc)
 {
     unsigned char *block = p.search->block;
@@ -215,16 +247,8 @@ static bool crc_file(const char *path, uint32_t *crc)
     ssize_t n;
     if (fd < 0)
         return false;
-    if (!crc_table[1])
-        for (uint32_t i = 0; i < 256; i++) {
-            uint32_t v = i;
-            for (int bit = 0; bit < 8; bit++)
-                v = v & 1 ? 0xedb88320u ^ v >> 1 : v >> 1;
-            crc_table[i] = v;
-        }
     while ((n = read(fd, block, sizeof(p.search->block))) > 0 && !p.stop) {
-        for (ssize_t i = 0; i < n; i++)
-            c = crc_table[(c ^ block[i]) & 255] ^ c >> 8;
+        c = crc_block(c, block, (size_t)n);
         if (!(++times % 16))
             listen_stop();
     }
@@ -383,17 +407,25 @@ static void look_at(const char *path, int first, const struct stat *info)
 
 static void walk(const char *folder, int first, int depth)
 {
+    size_t prefix = strlen(folder) + 1;
+    char path[PATH];
+    if (prefix >= sizeof(path))
+        return;
     DIR *dir = opendir(folder);
     struct dirent *entry;
     if (!dir)
         return;
+    memcpy(path, folder, prefix - 1);
+    path[prefix - 1] = '/';
     while (!p.stop && (entry = readdir(dir))) {
-        char path[PATH];
-        const char *ending = strrchr(entry->d_name, '.');
+        const char *name = entry->d_name;
+        const char *ending = strrchr(name, '.');
+        size_t size = strlen(name) + 1;
         struct stat st;
-        if (entry->d_name[0] == '.' || !strcasecmp(entry->d_name, "patches") ||
-            snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name) >= PATH || stat(path, &st))
+        if (name[0] == '.' || !strcasecmp(name, "patches") || size > sizeof(path) - prefix ||
+            fstatat(dirfd(dir), name, &st, 0))
             continue;
+        memcpy(path + prefix, name, size);
         if (S_ISDIR(st.st_mode)) {
             if (depth < 3)
                 walk(path, first, depth + 1);
@@ -476,14 +508,15 @@ static bool ask_for(const struct ask *a, bool wanted)
     char line[2 * PATH + 4], want[2 * PATH + 4], temporary[PATH], folder[PATH];
     size_t n = 0;
     FILE *file = bird_read(QUEUE);
+    struct bird_lines in = { file, 1 << 20, false };
     if (!file && errno != ENOENT)
         return false;
-    snprintf(want, sizeof(want), "%s\t%s\n", a->patch, a->game);
-    while (file && fgets(line, sizeof(line), file)) {
+    snprintf(want, sizeof(want), "%s\t%s", a->patch, a->game);
+    while (file && bird_line(&in, line, sizeof(line))) {
         if (!strcmp(line, want))
             continue;
-        if (n + strlen(line) < sizeof(kept))
-            n += (size_t)snprintf(kept + n, sizeof(kept) - n, "%s", line);
+        if (n + strlen(line) + 1 < sizeof(kept))
+            n += (size_t)snprintf(kept + n, sizeof(kept) - n, "%s\n", line);
         else {
             fclose(file);
             return false;
@@ -491,13 +524,13 @@ static bool ask_for(const struct ask *a, bool wanted)
     }
     if (file) {
         bool bad = ferror(file);
-        if (fclose(file) || bad)
+        if (fclose(file) || bad || (in.damaged && !bird_keep_damaged(QUEUE)))
             return false;
     }
     if (wanted) {
-        if (n + strlen(want) >= sizeof(kept))
+        if (n + strlen(want) + 1 >= sizeof(kept))
             return false;
-        n += (size_t)snprintf(kept + n, sizeof(kept) - n, "%s", want);
+        n += (size_t)snprintf(kept + n, sizeof(kept) - n, "%s\n", want);
     }
     if (!n)
         return !unlink(QUEUE) || errno == ENOENT;
@@ -548,7 +581,8 @@ static void stop_making(const struct ask *a)
     char *dot = strrchr(stem, '.');
     if (dot)
         *dot = 0;
-    if (!slash || !*stem)
+    /* A name that is only dots is a folder of the games, not of the job. */
+    if (!slash || !stem[strspn(stem, ".")])
         return;
     snprintf(work, sizeof(work), "%.*s/.patching/%s", (int)(slash - a->game), a->game, stem);
     remove_work(work, 1);
@@ -575,6 +609,8 @@ static long long unpacked_size(const char *game)
         logical = logical << 8 | head[32 + i];
     for (int i = 0; i < 4; i++)
         unit = unit << 8 | head[60 + i];
+    if (logical >> 40)          /* damaged: no disc has a terabyte */
+        return 0;
     return (long long)(unit == 2448 ? logical / 2448 * 2352 : logical);
 }
 
@@ -638,8 +674,10 @@ static void one_record(char *const field[5])
     }
     if (!refused) {             /* a game that was deleted since is not told of */
         char path[PATH];
+        if (strlen(field[0]) < 6)
+            return;
         snprintf(path, sizeof(path), "%s/%s/%s", ROMS, field[0] + 5, field[3]);
-        if (strlen(field[0]) < 6 || access(path, F_OK))
+        if (access(path, F_OK))
             return;
     }
     short_name(refused ? field[1] : field[3], label, sizeof(label));

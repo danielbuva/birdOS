@@ -60,7 +60,9 @@ static double uptime(void) { return now_ns(CLOCK_BOOTTIME) / 1e9; }
 static void sound_service(void)
 {
 #ifndef PLAY_GUEST
-    for (int i = 0; i < 150 && !ended && access("/run/0-runtime-dir/pipewire-0", F_OK); i++)
+    /* The same socket bird-init waits for. The native and Pulse sockets live
+     * in different directories, and the Pulse server comes up last. */
+    for (int i = 0; i < 150 && !ended && access("/var/run/0-runtime-dir/pulse/native", F_OK); i++)
         usleep(20000);
 #endif
 }

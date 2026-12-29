@@ -28,6 +28,9 @@ static struct {
     bool on[SOURCES];
 } chosen;
 
+/* A file that is there could not be read: nothing may be written over it. */
+static bool line_unread, settings_unread;
+
 /* The value of "name value" or "name=value" lines. */
 static bool line_of(const char *file, const char *name, char *to, size_t size)
 {
@@ -35,6 +38,10 @@ static bool line_of(const char *file, const char *name, char *to, size_t size)
     char *data = store_read(home_file(file), &length), *rest = data, *line;
     bool found = false;
     *to = 0;
+    line_unread |= !data && errno && errno != ENOENT;
+    for (size_t i = 0; i < length; i++)         /* a block that never reached the card */
+        if (!data[i])
+            data[i] = '\n';
     while (!found && rest && (line = strsep(&rest, "\n")))
         if (!strncmp(line, name, n) && (line[n] == ' ' || line[n] == '=')) {
             snprintf(to, size, "%s", line + n + 1);
@@ -44,11 +51,26 @@ static bool line_of(const char *file, const char *name, char *to, size_t size)
     return found;
 }
 
+/* Before a file is written again: a damaged one stays once as NAME.damaged. */
+static bool replaceable(const char *file)
+{
+    size_t length;
+    char *data = store_read(home_file(file), &length);
+    bool can = data || !errno || errno == ENOENT;
+    if (data && memchr(data, 0, length))
+        can = bird_keep_damaged(home_file(file));
+    if (data)
+        explicit_bzero(data, length);
+    free(data);
+    return can;
+}
+
 static void settings_load(void)
 {
     char text[256], *rest = text, *word;
     int n = 0;
     bool listed[SOURCES] = { 0 };
+    line_unread = false;
     chosen.boxart = !line_of("settings", "boxart", text, sizeof(text)) || strcmp(text, "off");
     chosen.about = line_of("settings", "about", text, sizeof(text)) && !strcmp(text, "on");
     chosen.replace = line_of("settings", "replace", text, sizeof(text)) && !strcmp(text, "on");
@@ -63,6 +85,7 @@ static void settings_load(void)
     for (int s = 0; s < SOURCES; s++)
         if (!listed[s])
             chosen.order[n++] = s, chosen.on[s] = true;
+    settings_unread = line_unread;
 }
 
 static void settings_save(void)
@@ -75,7 +98,8 @@ static void settings_save(void)
         n += snprintf(text + n, sizeof(text) - (size_t)n, " %s%s", chosen.on[chosen.order[i]] ? "" : "-",
                       sources[chosen.order[i]].word);
     snprintf(text + n, sizeof(text) - (size_t)n, "\n");
-    home_write("settings", text);
+    if (!settings_unread && replaceable("settings"))
+        home_write("settings", text);
 }
 
 static bool account(const char *key, char *to, size_t size)
@@ -92,11 +116,12 @@ static bool signed_in(int s)
     return true;
 }
 
-/* Both values at once; NULL or empty signs out. */
-static void account_save(int s, const char *first, const char *second)
+/* Both values at once; NULL or empty signs out. False: nothing was changed. */
+static bool account_save(int s, const char *first, const char *second)
 {
     char text[2048] = "", kept[200];
     size_t n = 0;
+    line_unread = false;
     for (int other = 0; other < SOURCES; other++)
         for (int i = 0; i < 2 && sources[other].key[i]; i++) {
             const char *value = other != s ? (account(sources[other].key[i], kept, sizeof(kept)) ? kept : NULL)
@@ -104,10 +129,11 @@ static void account_save(int s, const char *first, const char *second)
             if (value && *value)
                 n += (size_t)snprintf(text + n, sizeof(text) - n, "%s=%.190s\n", sources[other].key[i], value);
             if (n >= sizeof(text))
-                return;
+                return false;
         }
-    home_write("accounts", text);
+    bool saved = !line_unread && replaceable("accounts") && home_write("accounts", text);
     explicit_bzero(text, sizeof(text));
+    return saved;
 }
 
 static bool usable(int s)

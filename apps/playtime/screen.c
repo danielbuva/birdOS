@@ -589,20 +589,40 @@ static struct limits set;
 
 static int clock_text(int minutes) { return minutes / 60 * 100 + minutes % 60; }
 
+static bool set_damaged;        /* the file holds more, or other things, than was understood */
+
+static int limits_text(char *text, size_t size)
+{
+    int n = snprintf(text, size, "daily=%d\n", set.daily);
+    if (set.bedtime >= 0)
+        n += snprintf(text + n, size - n, "bedtime=%04d\n", clock_text(set.bedtime));
+    return n + snprintf(text + n, size - n, "morning=%04d\nsleep=%d\ncode=%s\n",
+                        clock_text(set.morning), set.sleep, set.code);
+}
+
+static bool other_text(void)
+{
+    char text[128], saved[129];
+    FILE *f = read_optional(file_path("play-limit"));
+    if (!f)
+        return false;
+    size_t n = fread(saved, 1, sizeof(saved), f);
+    finish_read(f);
+    return n && (n != (size_t)limits_text(text, sizeof(text)) || memcmp(saved, text, n));
+}
+
 /* No limit, no file: the base then does nothing at all. */
 static bool save_limits(void)
 {
     char text[128];
+    if (set_damaged && !bird_keep_damaged(file_path("play-limit")))
+        return false;
+    set_damaged = false;
     if (!set.daily && set.bedtime < 0 && !*set.code) {
         unlink(file_path("play-limit"));
         return true;
     }
-    int n = snprintf(text, sizeof(text), "daily=%d\n", set.daily);
-    if (set.bedtime >= 0)
-        n += snprintf(text + n, sizeof(text) - n, "bedtime=%04d\n", clock_text(set.bedtime));
-    n += snprintf(text + n, sizeof(text) - n, "morning=%04d\nsleep=%d\ncode=%s\n",
-                  clock_text(set.morning), set.sleep, set.code);
-    return store("play-limit", text, n);
+    return store("play-limit", text, limits_text(text, sizeof(text)));
 }
 
 static const char *setting_label(void *data, int i)
@@ -683,6 +703,9 @@ static void show_limits(void)
     set = limits();
     if (set.morning < 0)
         set.morning = 7 * 60;
+    if (!is_code(set.code))
+        *set.code = 0;
+    set_damaged = other_text();
     if (!right_code("ENTER CODE", set.code))
         return;
     draw_limits(&list);

@@ -106,6 +106,14 @@ static bool from_phone(int s, char value[2][200])
     return fields > 0;
 }
 
+static void account_kept(int s, const char *first, const char *second)
+{
+    if (account_save(s, first, second))
+        set_refused(s, false), forget();
+    else
+        kit_message("NOT SAVED", "COULDN'T WRITE TO THE CARD.");
+}
+
 static void sign_in(int s)
 {
     const char *ways[] = { "USE YOUR PHONE", "TYPE IT HERE", "SIGN OUT" };
@@ -113,7 +121,7 @@ static void sign_in(int s)
     int way = kit_choose(sources[s].label, ways, signed_in(s) ? 3 : 2);
     bool got = false;
     if (way == 2)
-        account_save(s, NULL, NULL), set_refused(s, false), forget();
+        account_kept(s, NULL, NULL);
     else if (way == 0)
         got = from_phone(s, value);
     else if (way == 1)
@@ -121,8 +129,7 @@ static void sign_in(int s)
                             kit_ask("CLIENT SECRET", "From the same page", value[1], 200, KIT_SECRET)
                           : kit_ask("API KEY", "From your SteamGridDB preferences", value[0], 200, KIT_SECRET);
     if (got && *value[0] && (s != S_IGDB || *value[1])) {
-        account_save(s, value[0], value[1]);
-        set_refused(s, false), forget();
+        account_kept(s, value[0], value[1]);
     }
     explicit_bzero(value, sizeof(value));
 }

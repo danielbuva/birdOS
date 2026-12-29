@@ -21,6 +21,13 @@ PORTS = Path("/storage/roms/ports")
 SCREEN = "/flash/bird/bird-input-tester"
 COLUMNS, TITLE_COLUMNS = 52, 33
 SOON = 10.0
+READ = 1 << 20  # Of a script or a port.json. Some scripts carry a whole game.
+LETTERS = 8000  # Far more than the screen shows, and one start can hand over.
+
+
+def start_of(path):
+    with path.open(errors="replace") as f:
+        return f.read(READ)
 
 
 def plain(text):
@@ -33,7 +40,7 @@ def plain(text):
 
 def wrap(text):
     lines = []
-    for line in plain(text).strip().split("\n"):
+    for line in plain(text).strip()[:LETTERS].split("\n"):
         lines += textwrap.wrap(line, COLUMNS, break_on_hyphens=False) or [""]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
 
@@ -57,20 +64,27 @@ def prepared(word):
     return None
 
 
+def folders(where, names=None):
+    try:
+        return sorted(where.glob(names) if names else (p for p in where.iterdir() if p.is_dir()))
+    except OSError:
+        return []
+
+
 def details(script, ports):
     """The port.json that lists this start script, and its attributes."""
     try:
-        text = script.read_text(errors="replace")
+        text = start_of(script)
     except OSError:
         return None, ""
     named = [ports / name for name in re.findall(r"/ports/([\w.+-]+)", text) if name != "PortMaster"]
-    for folder in dict.fromkeys(named + sorted(p for p in ports.iterdir() if p.is_dir())):
-        for path in [folder / "port.json", *sorted(folder.glob("*.port.json"))]:
+    for folder in dict.fromkeys(named + folders(ports)):
+        for path in [folder / "port.json", *folders(folder, "*.port.json")]:
             try:
-                port = json.loads(path.read_text(errors="replace"))
+                port = json.loads(start_of(path))
                 if script.name.lower() in (str(item).lower() for item in port["items"]):
                     return port["attr"], text
-            except (OSError, ValueError, KeyError, TypeError):
+            except (OSError, ValueError, KeyError, TypeError, RecursionError):
                 continue
     return None, text
 
@@ -78,7 +92,7 @@ def details(script, ports):
 def missing_runtime(attr, text, ports):
     """A runtime that this script fetches itself, and that is not there."""
     wanted = attr.get("runtime") or []
-    for name in [wanted] if isinstance(wanted, str) else wanted:
+    for name in wanted if isinstance(wanted, list) else [wanted]:
         name = str(name).removesuffix(".squashfs")
         if ("runtime_check" in text and name in text and "/" not in name and
                 not (ports / "PortMaster/libs" / f"{name}.squashfs").is_file()):

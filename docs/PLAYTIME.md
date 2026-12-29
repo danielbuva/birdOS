@@ -67,7 +67,9 @@ mean the saves are on the card: they may still be written behind the menu (`/run
 
 `bird-playtime` moves finished boots into `playtime-totals` in its own folder on ext4 when someone
 opens it, and remembers which boots it holds, so a power cut counts none twice. The running boot
-stays in the journal. If either file can't be opened, it stops and both stay as they were. It never runs by itself. Everything counted is kept for good: screen and
+stays in the journal. If either file can't be opened, it stops and both stay as they were. In a damaged one every whole line
+still counts, once, and the damaged file stays beside the new one as `playtime-totals.damaged` or
+`play-log.damaged`. It never runs by itself. Everything counted is kept for good: screen and
 play time per day, each game's time per day, its totals, and when it was first and last started.
 Five years of daily play is about 400 KB. The journal grows by a few KB a day of use.
 
@@ -96,7 +98,8 @@ there. Without them the system's name stands in its place.
 
 **Settings > System > SCREEN LIMITS:** screen time a day, bedtime and morning, what happens at the
 limit, a code, and what is used today. Left and right change a value. With a code set, the page
-asks for it first.
+asks for it first. A code that isn't four buttons, which only damage leaves, counts as none. If the
+file held more than the page understands, the first change keeps it as `play-limit.damaged`.
 
 ## Limits
 

@@ -192,6 +192,8 @@
 #define MENU_SERVED 48U
 #define MENU_ROOTS 11U /* nodes 1 to this */
 #define MENU_TEXT_MAX 18U
+#define MENU_NOTE_MAX 60U /* a note, or a word that is several */
+#define MENU_WORD_MAX 12U
 
 /* The texts a language file can replace: the nodes, each choice's label and
  * note, then the words. Each has the key it is found by, or 0. */

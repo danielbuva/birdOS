@@ -131,6 +131,7 @@ typedef signed long s64;
 #define EINTR 4
 #define EAGAIN 11
 #define ENOENT 2
+#define EFBIG 27
 #define AF_NETLINK 16
 #define SOCK_DGRAM 2
 #define SOCK_NONBLOCK 04000
@@ -2041,13 +2042,34 @@ static __attribute__((noinline)) void open_menu_dim(void) {
 /* Reads up to size - 1 bytes and ends them with a 0. Returns the length. */
 static __attribute__((noinline, minsize)) long read_small_file(const char *path, char *text, u64 size) {
     long count;
-    int fd = (int)fixed_open(path, O_RDONLY | O_CLOEXEC);
+    int fd = (int)fixed_open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     text[0] = 0;
     if (fd < 0) return fd;
     count = sys_read(fd, text, size - 1U);
     sys_close(fd);
     text[count > 0 ? count : 0] = 0;
     return count;
+}
+
+/* Do not replace a file another writer saved while we were making or
+ * restoring a copy. The first menu may still have the early root. */
+static __attribute__((noinline, minsize)) long move_to_free_name(const char *from, const char *to) {
+    const char *old_name, *new_name;
+    int old_dir = anchored_dirfd(from, &old_name);
+    int new_dir = anchored_dirfd(to, &new_name);
+    BIRD_PROFILE_FILESYSTEM();
+    return syscall6(276 /* renameat2 */, old_dir, (long)old_name, new_dir,
+                    (long)new_name, 1 /* RENAME_NOREPLACE */, 0);
+}
+
+/* 1 moved, 0 a previous copy, -1 leave the setting alone. These settings
+ * only go aside when nonempty. A directory or an empty file cannot count. */
+static __attribute__((noinline, minsize)) int keep_bad_setting(const char *path, const char *aside) {
+    char byte[2];
+    long moved = move_to_free_name(path, aside);
+    if (moved == 0) return 1;
+    if (moved == -17 /* EEXIST */ && read_small_file(aside, byte, sizeof(byte)) > 0) return 0;
+    return -1;
 }
 
 /* The menu of a start still has the early root, where /run and /proc have
@@ -3268,11 +3290,14 @@ static __attribute__((noinline, minsize)) void load_favorite_line(const char *li
     if (!overflow && path_length && line[path_length - 1U] == '\r')
         path_length--;
 
+    /* What nobody understands stays in the file too (preserve_unresolved_favorites). */
     if (overflow || path_bytes > CATALOG_PATH_MAX_BYTES) {
+        favorites_unresolved = 1;
         log_favorite_line_issue(line_number, "over-limit", path_bytes);
         return;
     }
     if (!item_line_well_formed(line, path_length)) {
+        if (path_length) favorites_unresolved = 1;
         log_favorite_line_issue(line_number,
                                 path_length ? "malformed" : "empty",
                                 path_bytes);
@@ -3338,6 +3363,10 @@ __attribute__((noinline, minsize)) static void finish_favorites_load(const u8 *b
     log_text("\n");
 }
 
+/* Of favorites or a collection: ten thousand games are under 1 MB. A longer file
+ * has a damaged length. The menu doesn't wait for its end, and leaves it alone. */
+#define LIST_MOST (8U << 20)
+
 __attribute__((noinline, minsize)) static void load_favorites(void) {
     char chunk[512];
     /* One extra byte permits a maximum-sized CRLF line. Paths need no NUL. */
@@ -3349,7 +3378,7 @@ __attribute__((noinline, minsize)) static void load_favorites(void) {
     u64 line_number = 1;
     int overflow = 0;
     char last_byte = 0;
-    u32 i;
+    u32 i, all = 0U;
     u64 now;
     long fd;
     long count;
@@ -3382,6 +3411,10 @@ __attribute__((noinline, minsize)) static void load_favorites(void) {
         count = sys_read((int)fd, chunk, sizeof(chunk));
         if (count == -EINTR) continue;
         if (count <= 0) break;
+        if ((all += (u32)count) > LIST_MOST) {
+            count = -EFBIG;
+            break;
+        }
         for (offset = 0; offset < count; offset++) {
             char c = chunk[offset];
             if (c == '\n') {
@@ -3406,6 +3439,7 @@ __attribute__((noinline, minsize)) static void load_favorites(void) {
     if (count < 0) {
         sys_close((int)fd);
         schedule_favorites_retry("read", count);
+        if (count == -EFBIG) next_favorites_retry = now + 600000UL;
         return;
     }
     if (raw_length || overflow)
@@ -4336,11 +4370,11 @@ static int favorite_is_written(u32 item) {
             (item == favorite_removed || is_item_favorite(item)));
 }
 
-/* The bitmap cannot represent a removed card or an unindexed title.
- * Only reread when a valid path was absent. Keep the original authoritative
+/* The bitmap cannot represent a removed card or an unindexed title, nor a line
+ * that is damaged. Only reread when there was one. Keep the original authoritative
  * until all missing paths and current selections have reached the temp file. */
 static __attribute__((noinline, minsize)) int preserve_unresolved_favorites(int target) {
-    char chunk[512], line[CATALOG_PATH_MAX_BYTES + 1U];
+    char chunk[512], line[CATALOG_PATH_MAX_BYTES + 2U];
     u32 length = 0;
     int overflow = 0;
     long source = fixed_open(person_path(FAVORITES_PATH), O_RDONLY);
@@ -4352,14 +4386,19 @@ static __attribute__((noinline, minsize)) int preserve_unresolved_favorites(int 
         for (i = 0; i < (n ? n : 1); i++) {
             char c = n ? chunk[i] : '\n';
             if (c != '\n') {
-                if (length < sizeof(line)) line[length++] = c;
-                else overflow = 1;
+                /* Longer than any address: it passes through in pieces. */
+                if (length > CATALOG_PATH_MAX_BYTES) {
+                    if (write_exact(target, line, length) < 0) goto fail;
+                    length = 0;
+                    overflow = 1;
+                }
+                line[length++] = c;
                 continue;
             }
             if (length && line[length - 1U] == '\r') length--;
-            if (!overflow && length <= CATALOG_PATH_MAX_BYTES &&
-                item_line_well_formed(line, length) &&
-                !favorite_is_written(find_item(line, length))) {
+            if (overflow || length > CATALOG_PATH_MAX_BYTES ||
+                (length && (!item_line_well_formed(line, length) ||
+                            !favorite_is_written(find_item(line, length))))) {
                 line[length] = '\n';
                 if (write_exact(target, line, length + 1U) < 0) goto fail;
             }
@@ -4466,17 +4505,20 @@ static __attribute__((minsize)) u32 read_recent_limit(void) {
     return value < RECENT_MAX ? value : RECENT_MAX;
 }
 
-/* The end of the log. Returns its bytes, or an error. */
+/* The end of the log. Returns its bytes, or an error. A bad place in it can give
+ * the older part alone, without a word: that is an error too. */
 __attribute__((noinline, minsize)) static long read_recent_tail(char *text, u32 *skipped) {
     long fd = fixed_open(person_path(RECENT_PATH), O_RDONLY | O_CLOEXEC);
     long size, count;
     *skipped = 0U;
     if (fd < 0) return fd;
-    size = sys_lseek((int)fd, 0, SEEK_END);
+    size = count = sys_lseek((int)fd, 0, SEEK_END);
     if (size > (long)RECENT_WINDOW) *skipped = 1U;
-    count = size <= 0 ? size
-                      : sys_pread((int)fd, text, RECENT_WINDOW,
-                                  *skipped ? (u64)size - RECENT_WINDOW : 0U);
+    if (size > 0) {
+        u64 bytes = *skipped ? RECENT_WINDOW : (u64)size;
+        count = sys_pread((int)fd, text, bytes, (u64)size - bytes);
+        if (count >= 0 && count < (long)bytes) count = -1;
+    }
     sys_close((int)fd);
     return count;
 }
@@ -5724,6 +5766,16 @@ static void bind_selected_text_scroll(const char *text) {
                                        MENU_SCROLL_INITIAL_DELAY_MS;
 }
 
+/* Full and partial draws must agree at every pause, including after a wrap. */
+static void draw_row_text(int x, int y, const char *text, u32 tone,
+                          u32 letters, int selected) {
+    if (selected && selected_text_scroll.text == text && selected_text_scroll.offset)
+        draw_item_text_window(x, y, text, selected_text_scroll.length,
+                              selected_text_scroll.offset, tone, letters);
+    else
+        draw_item_text_limited(x, y, text, tone, letters);
+}
+
 static void restore_selected_text_scroll(u32 offset) {
     bind_selected_text_scroll(current_selected_text());
     if (selected_text_scroll.length > scroll_letters &&
@@ -5767,11 +5819,7 @@ static __attribute__((noinline, minsize)) int draw_row_value(
     draw_item_text_window(MENU_TEXT_X, y, name, value.label, 0U, tone, value.label);
     from = MENU_VALUE_RIGHT - (int)value.room * 6 * MENU_ITEM_SCALE_X;
     if (is_selected) bind_selected_text_scroll(current_selected_text());
-    if (is_selected && selected_text_scroll.offset)
-        draw_item_text_window(from, y, value.text, value.length,
-                              selected_text_scroll.offset, tone, value.room);
-    else
-        draw_item_text_limited(from, y, value.text, tone, value.room);
+    draw_row_text(from, y, value.text, tone, value.room, is_selected);
     if (node_changes_here(item & ITEM_INDEX))
         draw_chevrons(from, MENU_VALUE_RIGHT + 3, y, is_selected ? palette->ink : palette->muted);
     return 1;
@@ -5798,11 +5846,7 @@ static __attribute__((noinline, minsize)) void draw_served_row(
         return;
     }
     if (is_selected) bind_selected_text_scroll(current_selected_text());
-    if (is_selected && selected_text_scroll.offset)
-        draw_item_text_window(MENU_TEXT_X, y, row->label, selected_text_scroll.length,
-                              selected_text_scroll.offset, tone, letters);
-    else
-        draw_item_text_limited(MENU_TEXT_X, y, row->label, tone, letters);
+    draw_row_text(MENU_TEXT_X, y, row->label, tone, letters, is_selected);
     if (row->flags & SERVED_CHANGES)
         draw_chevrons(from, right + 3, y, is_selected ? palette->ink : palette->muted);
 }
@@ -5830,13 +5874,7 @@ static void draw_list_row(u32 item_index, u32 screen_row,
         draw_row_value(item, name, y, is_selected, tone, palette))
         return;
     if (is_selected) bind_selected_text_scroll(current_selected_text());
-    if (is_selected && selected_text_scroll.text == name &&
-        selected_text_scroll.offset)
-        draw_item_text_window(row_text_x(), y, name,
-                              selected_text_scroll.length,
-                              selected_text_scroll.offset, tone, row_text_limit());
-    else
-        draw_item_text_limited(row_text_x(), y, name, tone, row_text_limit());
+    draw_row_text(row_text_x(), y, name, tone, row_text_limit(), is_selected);
     if (rows_have_pictures()) draw_row_picture(item, screen_row);
     if (view == VIEW_ADD ? add_row_is_member(item_index)
                          : view != VIEW_FAVORITES && is_item_favorite(item))
@@ -6578,9 +6616,7 @@ static void draw_selected_text_scroll(const char *text,
                 MENU_ROW_SPACING;
     rectangle(scroll_x, y, (int)scroll_letters * 6 * MENU_ITEM_SCALE_X,
               MENU_TEXT_WINDOW_H, palette->selected);
-    draw_item_text_window(scroll_x, y, text,
-                          selected_text_scroll.length,
-                          selected_text_scroll.offset, palette->ink, scroll_letters);
+    draw_row_text(scroll_x, y, text, palette->ink, scroll_letters, 1);
 }
 
 static int service_selected_text_scroll(void) {
@@ -6851,7 +6887,9 @@ static int pending_launch_dispatch_ready(void) {
 
 static __attribute__((noinline, minsize)) int store_setting_bytes(const char *temp, const char *path,
                                const char *text, u64 length) {
-    /* Whole file, then rename, then the directory, as favorites are saved. */
+    /* Whole file, then rename, then its own folder, as favorites are saved. */
+    char folder[256];
+    u32 end = 0U;
     long fd = fixed_create(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
                            0644);
     long dir;
@@ -6862,7 +6900,12 @@ static __attribute__((noinline, minsize)) int store_setting_bytes(const char *te
         fixed_unlink(temp);
         return -1;
     }
-    dir = fixed_open(MENU_DIM_SETTING_DIRECTORY, O_RDONLY | O_CLOEXEC);
+    for (u32 i = 0U; path[i] && i < sizeof(folder); i++) {
+        folder[i] = path[i];
+        if (path[i] == '/') end = i;
+    }
+    folder[end] = 0;
+    dir = fixed_open(folder, O_RDONLY | O_CLOEXEC);
     if (dir < 0) return 0;
     sys_fsync((int)dir);
     sys_close((int)dir);
@@ -6951,6 +6994,14 @@ static __attribute__((noinline, minsize)) u32 append_number(char *out, u32 lengt
     return length;
 }
 
+/* As append_text, but the line ends at `room` letters. */
+static __attribute__((noinline, minsize)) u32 append_room(char *out, u32 length, const char *text,
+                                                          u32 room) {
+    while (*text && length < room) out[length++] = *text++;
+    out[length] = 0;
+    return length;
+}
+
 /* Which of 9, 18, 36 and off is meant. Another number may be in the file: any
  * screen that writes it can offer finer steps. */
 static __attribute__((noinline, minsize)) u32 recent_choice(u32 limit) {
@@ -6962,29 +7013,31 @@ static __attribute__((noinline, minsize)) u32 recent_choice(u32 limit) {
 static __attribute__((noinline, minsize)) int set_setting_value(u32 node, u32 value) {
     u32 index = menu_node[node].target;
     char *text = setting_text[index];
+    const u32 room = sizeof(setting_text[0]) - 1U;
     u32 length;
     if (setting_value[index] == value && (text[0] || value == SETTING_UNKNOWN))
         return 0;
     setting_value[index] = (u8)value;
     text[0] = 0;
     if (value == SETTING_UNKNOWN) return 1;
-    length = append_text(text, 0U, menu_node[node].label);
+    /* The two of a language are meant for one row. "  100%" has its place. */
+    length = append_room(text, 0U, menu_node[node].label, room - 6U);
     length = append_text(text, length, "  "); /* the value starts here */
     if (index == SETTING_CHARGE_LIMIT)
         (void)append_text(text, append_number(text, length, value), "%");
     else if (index == SETTING_PASSTHROUGH)
-        (void)append_text(text, length, menu_word[value ? WORD_ON : WORD_OFF]);
+        (void)append_room(text, length, menu_word[value ? WORD_ON : WORD_OFF], room);
     else if (index == SETTING_RECENT_GAMES && value)
         (void)append_number(text, length, value);
 #ifdef LOOK_THEMES
     else if (index == SETTING_LOOK_THEME)
-        (void)append_text(text, length, look_theme_name[value]);
+        (void)append_room(text, length, look_theme_name[value], room);
 #endif
     else
-        (void)append_text(text, length,
+        (void)append_room(text, length,
                           menu_setting[index].choice[
                               index == SETTING_RECENT_GAMES
-                                  ? recent_choice(value) : value].label);
+                                  ? recent_choice(value) : value].label, room);
     return 1;
 }
 
@@ -7357,7 +7410,7 @@ static __attribute__((noinline, minsize)) void read_second_card(char *out, u32 l
     card_state = found;
     if (found && number && string_length(number) <= 5U)
         length = append_text(out, append_text(out, length, number), " ");
-    (void)append_text(out, length, menu_word[card_states[found].value]);
+    (void)append_room(out, length, menu_word[card_states[found].value], sizeof(info_text[0]) - 1U);
 }
 
 /* What the page's rows about the handheld say, after the page is on screen.
@@ -11172,11 +11225,15 @@ service_events:
     if (exit_action == ACTION_LAUNCH) log_text("launch-request");
     else if (exit_action == ACTION_RECOVER) log_text("runtime-recovery");
     else if (exit_action == ACTION_OPEN_APP) log_text("app");
-    for (u32 node = 1U; node < MENU_NODE_COUNT; node++)
-        if ((menu_node[node].kind == MENU_KIND_OPEN ||
-             menu_node[node].kind == MENU_KIND_POWER) &&
-            menu_node[node].target == exit_action)
-            log_text(menu_node[node].key);
+    else {
+        for (u32 node = 1U; node < MENU_NODE_COUNT; node++)
+            if ((menu_node[node].kind == MENU_KIND_OPEN ||
+                 menu_node[node].kind == MENU_KIND_POWER) &&
+                menu_node[node].target == exit_action) {
+                log_text(menu_node[node].key);
+                break;
+            }
+    }
     log_text(" boot_ms=");
     log_number(boot_ms());
     log_text("\n");

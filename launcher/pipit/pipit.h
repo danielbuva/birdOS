@@ -279,8 +279,10 @@ static void pp_take(u32 game) {
         for (u32 y = 0U; y < h; y++)
             for (u32 x = 0U; x < w; x++) pp_front_px[y * w + x] = small[y / 2U * t.w + x / 2U];
     }
-    if (entry && entry->about && read_exact(art_pix_fd, &pp_about, sizeof(pp_about), (u64)entry->about * ART_UNIT) == 0)
+    if (entry && entry->about && read_exact(art_pix_fd, &pp_about, sizeof(pp_about), (u64)entry->about * ART_UNIT) == 0) {
         pp_has_about = 1;
+        pp_about.text[sizeof(pp_about.text) - 1U] = 0; /* a damaged one has no end */
+    }
     pp_facts.year[0] = pp_facts.players[0] = pp_facts.maker[0] = pp_facts.genre[0] = 0;
     if (pp_has_about) {
         if (pp_about.year) pp_facts.year[append_number(pp_facts.year, 0U, pp_about.year % 10000U)] = 0;

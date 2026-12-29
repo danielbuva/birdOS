@@ -29,12 +29,16 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#include "../kit/bird-write.h"
 
 #define STATE "/storage/bird-data/Bird/state"
 #define HOME_DIR "/storage/.config/bird-apps/playtime"
 #define ROMS "/storage/roms/"
 #define TIME_UP 10
 #define PLAUSIBLE 1767225600LL          /* 2026-01-01: below this the clock is wrong */
+#define LATEST 4102444800LL             /* 2100-01-01: from here on it is damage */
+#define MOST (100 * 366 * 86400LL)      /* so is any count of more seconds than this */
+#define MOST_BYTES (32 << 20)           /* years of play are under 1 MB */
 #define KEEP_BOOTS 128
 #define TRIM_BYTES (32 * 1024)
 
@@ -59,10 +63,11 @@ static struct {
     struct { struct title *at; size_t n, cap; } titles;
     struct { struct title_day *at; size_t n, cap; } title_days;
     struct { struct boot *at; size_t n, cap; } folded;
+    bool damaged;               /* a part of the file was not understood */
 } totals;
 
 struct event { char type; char boot[9]; long up; long long epoch; char *rest; };
-static struct { struct event *at; size_t n, cap; } events;
+static struct { struct event *at; size_t n, cap; bool damaged; } events;
 
 struct span { long from, to; };
 struct spans { struct span *at; size_t n, cap; };
@@ -143,6 +148,11 @@ static char *slurp(const char *path, size_t *size)
         exit(1);
     }
     do {
+        if (n > MOST_BYTES) {
+            fprintf(stderr, "%s: too large\n", path);
+            fclose(f);
+            cannot_count();
+        }
         if (cap - n < 4096) {
             cap = cap * 2 + 8192;
             if (!(text = realloc(text, cap)))
@@ -220,39 +230,150 @@ static bool folded(const char *boot)
     return false;
 }
 
+/* A date the totals can hold: 0, or a day of a believable clock. */
+static bool good_date(long date)
+{
+    return !date || (date >= 20251231 && date <= 21000101 && date / 100 % 100 >= 1 &&
+                     date / 100 % 100 <= 12 && date % 100 >= 1 && date % 100 <= 31);
+}
+
+/* The address of a game, with or without "@id " in front. */
+static bool good_path(const char *path)
+{
+    if (*path == '@') {
+        size_t n = strspn(path + 1, "abcdefghijklmnopqrstuvwxyz0123456789");
+        if (!n || n >= sizeof(person) || path[n + 1] != ' ')
+            return false;
+        path += n + 2;
+    }
+    if (strncmp(path, ROMS, sizeof(ROMS) - 1) || !path[sizeof(ROMS) - 1])
+        return false;
+    for (; *path; path++)       /* no file name on the card has one of these */
+        if ((unsigned char)*path < 32)
+            return false;
+    return true;
+}
+
+static bool mixed;              /* the lines of games and days are not in the order of days */
+
+static int by_day_and_path(const void *a, const void *b)
+{
+    const struct title_day *x = *(struct title_day *const *)a, *y = *(struct title_day *const *)b;
+    int order = x->date != y->date ? (x->date < y->date ? -1 : 1) : strcmp(x->path, y->path);
+    return order ? order : (x > y) - (x < y);
+}
+
+/* What is there twice counts once, the first time. A clock that was once ahead mixes
+ * the days for good, so this must not look at every line for every other one. */
+static void drop_repeated(void)
+{
+    size_t n = totals.title_days.n, kept = 0;
+    struct title_day **sorted = malloc(n * sizeof(*sorted));
+    if (!sorted)
+        cannot_count();
+    for (size_t i = 0; i < n; i++)
+        sorted[i] = &totals.title_days.at[i];
+    qsort(sorted, n, sizeof(*sorted), by_day_and_path);
+    for (size_t i = 1, first = 0; i < n; i++)
+        if (sorted[i]->date != sorted[first]->date || strcmp(sorted[i]->path, sorted[first]->path))
+            first = i;
+        else
+            sorted[i]->seconds = -1;
+    free(sorted);
+    for (size_t i = 0; i < n; i++)
+        if (totals.title_days.at[i].seconds >= 0)
+            totals.title_days.at[kept++] = totals.title_days.at[i];
+        else
+            free(totals.title_days.at[i].path);
+    if (kept < n)
+        totals.damaged = true;
+    totals.title_days.n = kept;
+}
+
+/* One line of the totals. False: it is not one. A line that is there twice
+ * counts once: days come in order, so only an earlier one has to be looked for. */
+static bool load_line(const char *line)
+{
+    static int newest[2];
+    int at = 0;
+    long date, a, b;
+    long long last;
+    struct boot boot;
+    if (!totals.days.n)
+        newest[0] = 0;
+    if (!totals.title_days.n)
+        newest[1] = 0;
+    if (sscanf(line, "b %8s%n", boot.id, &at) == 1) {
+        if (at != 10 || line[at] || strspn(boot.id, "0123456789abcdef") != 8)
+            return false;
+        PUSH(totals.folded, boot);
+    } else if (sscanf(line, "d %ld %ld %ld", &date, &a, &b) == 3) {
+        if (!good_date(date) || a < 0 || a > MOST || b < 0 || b > MOST)
+            return false;
+        for (size_t i = totals.days.n; i-- && date <= newest[0];)
+            if (totals.days.at[i].date == date)
+                return false;
+        PUSH(totals.days, ((struct day){ date, a, b }));
+        if (date > newest[0])
+            newest[0] = date;
+    } else if (sscanf(line, "t %ld %ld %lld %n", &a, &b, &last, &at) == 3 && at) {
+        if (!good_path(line + at) || a < 0 || a > MOST || b < 0 || b > MOST)
+            return false;
+        struct title *t = title_of(line + at);
+        bool known = !last || (last >= PLAUSIBLE && last < LATEST);
+        t->total = a;
+        t->sessions = b;
+        t->last = known ? last : 0;
+        return known;
+    } else if (sscanf(line, "p %ld %ld %n", &date, &a, &at) == 2 && at) {
+        if (!date || !good_date(date) || !good_path(line + at) || a < 0 || a > MOST)
+            return false;
+        if (date < newest[1])
+            mixed = true;
+        for (size_t i = totals.title_days.n; i-- && totals.title_days.at[i].date == date;)
+            if (!strcmp(totals.title_days.at[i].path, line + at))
+                return false;
+        PUSH(totals.title_days, ((struct title_day){ date, a, title_path(line + at) }));
+        if (date > newest[1])
+            newest[1] = date;
+    } else if (sscanf(line, "f %lld %n", &last, &at) == 1 && at) {
+        if (!good_path(line + at) || last < PLAUSIBLE || last >= LATEST)
+            return false;
+        title_of(line + at)->first = last;
+    } else
+        return false;
+    return true;
+}
+
+/* A damaged file still gives every line that is whole. */
 static void load_totals(void)
 {
-    size_t size;
-    char *text = slurp(file_path("playtime-totals"), &size), *save = NULL;
+    static const char head[] = "bird-playtime 1\n";
+    size_t size = 0;
+    char *text = slurp(file_path("playtime-totals"), &size), *line = text, *end;
+    totals.damaged = mixed = false;
     if (!text)
         return;
-    if (strncmp(text, "bird-playtime 1\n", 16)) {
+    if (!strncmp(text, head, sizeof(head) - 1))
+        line += sizeof(head) - 1;
+    else if (!strncmp(text, head, 14) && text[14 + strspn(text + 14, "0123456789")] == '\n') {
         fputs("bird-playtime: unknown totals file, leaving it alone\n", stderr);
         free(text);
         cannot_count();
-    }
-    for (char *line = strtok_r(text + 16, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
-        int date, at = 0;
-        long a, b;
-        long long last;
-        struct boot boot;
+    } else
+        totals.damaged = true;
+    for (; (end = memchr(line, '\n', text + size - line)); line = end + 1) {
+        *end = 0;
         /* The limit needs the days only, so a long history costs a start nothing. */
         if (read_only && *line != 'b' && *line != 'd')
             continue;
-        if (sscanf(line, "b %8s", boot.id) == 1)
-            PUSH(totals.folded, boot);
-        else if (sscanf(line, "d %d %ld %ld", &date, &a, &b) == 3) {
-            PUSH(totals.days, ((struct day){ date, a, b }));
-        } else if (sscanf(line, "t %ld %ld %lld %n", &a, &b, &last, &at) == 3 && at && line[at]) {
-            struct title *t = title_of(line + at);
-            t->total = a;
-            t->sessions = b;
-            t->last = last;
-        } else if (sscanf(line, "p %d %ld %n", &date, &a, &at) == 2 && at && line[at]) {
-            PUSH(totals.title_days, ((struct title_day){ date, a, title_path(line + at) }));
-        } else if (sscanf(line, "f %lld %n", &last, &at) == 1 && at && line[at])
-            title_of(line + at)->first = last;
+        if (line + strlen(line) != end || !load_line(line))
+            totals.damaged = true;
     }
+    if (line != text + size)
+        totals.damaged = true;
+    if (mixed)
+        drop_repeated();
     free(text);
 }
 
@@ -336,7 +457,7 @@ static void add_boot(const char *id, bool live)
             last = e->up;
         /* The latest believable clock dates the whole boot, so setting a
          * wrong clock also repairs what was recorded before. */
-        if (e->epoch >= PLAUSIBLE) {
+        if (e->epoch >= PLAUSIBLE && e->epoch < LATEST) {
             clock = true;
             offset = e->epoch - e->up;
         }
@@ -374,7 +495,7 @@ static void add_boot(const char *id, bool live)
         if (open) {
             /* A start with no end before the next one: it ended no later. */
             long end = e ? e->up : last;
-            if (!strncmp(open->rest, ROMS, sizeof(ROMS) - 1)) {
+            if (good_path(open->rest) && *open->rest != '@') {
                 char key[1100];
                 snprintf(key, sizeof(key), "%s%s%s%s", *who ? "@" : "", who, *who ? " " : "",
                          open->rest);
@@ -420,19 +541,32 @@ static char *load_journal(size_t *size, char **lines)
         }
         memcpy(*lines, text, *size + 1);
     }
-    for (char *line = *lines, *end; (end = strchr(line, '\n')); line = end + 1) {
+    events.damaged = false;
+    char *line = *lines, *stop = line + *size;
+    for (char *end; (end = memchr(line, '\n', stop - line)); line = end + 1) {
         struct event e = {0};
         int at = 0;
         *end = 0;
+        /* A block that never reached the card reads as zeros. */
+        if (line + strlen(line) != end) {
+            events.damaged = true;
+            continue;
+        }
         /* Builds 25 and 26 wrote a fraction for the game that a start went straight into. */
         if ((sscanf(line, "%c %8s %ld %lld%n", &e.type, e.boot, &e.up, &e.epoch, &at) != 4 &&
              sscanf(line, "%c %8s %ld.%*2d %lld%n", &e.type, e.boot, &e.up, &e.epoch, &at) != 4) ||
-            !strchr("geswaqu", e.type) || line[1] != ' ' || strlen(e.boot) != 8 ||
+            !strchr("geswaqu", e.type) || line[1] != ' ' || strspn(e.boot, "0123456789abcdef") != 8 ||
             e.up < 0 || e.up > 366 * 86400L)
             continue;
         e.rest = line + at + (line[at] == ' ');
+        /* Someone else's name would not be found again in the totals. */
+        if (e.type == 'u' && (!*e.rest || strlen(e.rest) >= sizeof(person) ||
+                              e.rest[strspn(e.rest, "abcdefghijklmnopqrstuvwxyz0123456789")]))
+            e.rest = "";
         PUSH(events, e);
     }
+    if (memchr(line, 0, stop - line))
+        events.damaged = true;
     return text;
 }
 
@@ -486,20 +620,49 @@ static bool save_totals(void)
         struct title_day *d = &totals.title_days.at[i];
         fprintf(f, "p %d %ld %s\n", d->date, d->seconds, d->path);
     }
-    bool ok = !fclose(f) && store("playtime-totals", text, size);
+    bool ok = !fclose(f) && (!totals.damaged || bird_keep_damaged(file_path("playtime-totals"))) &&
+              store("playtime-totals", text, size);
     free(text);
     return ok;
+}
+
+/* Boots are folded in the journal's order: all up to the last one that is known
+ * count already, also when damage took a name from the totals. It is known by its
+ * name or, with damage, by a start that is a game's last start in the totals. */
+static size_t folded_already(void)
+{
+    long long offset = 0;
+    for (size_t i = events.n; i--;) {
+        const struct event *e = &events.at[i];
+        if (i + 1 == events.n || strcmp(e->boot, e[1].boot))
+            offset = 0;
+        if (!offset && e->epoch >= PLAUSIBLE && e->epoch < LATEST)
+            offset = e->epoch - e->up;
+        if (!strcmp(e->boot, current_boot))
+            continue;
+        if (folded(e->boot))
+            return i + 1;
+        for (size_t k = 0; totals.damaged && e->type == 'g' && offset && k < totals.titles.n; k++) {
+            const struct title *t = &totals.titles.at[k];
+            if (t->last == offset + e->up &&
+                !strcmp(*t->path == '@' ? strchr(t->path, ' ') + 1 : t->path, e->rest))
+                return i + 1;
+        }
+    }
+    return 0;
 }
 
 /* Count the finished boots the totals don't hold yet. */
 static bool add_finished(void)
 {
     bool added = false;
+    size_t old = folded_already();
     for (size_t i = 0; i < events.n; i++) {
         const char *id = events.at[i].boot;
         if (!strcmp(id, current_boot) || folded(id))
             continue;
-        add_boot(id, false);
+        if (i >= old)
+            add_boot(id, false);
         struct boot boot;
         memcpy(boot.id, id, sizeof(boot.id));
         PUSH(totals.folded, boot);
@@ -539,18 +702,26 @@ static void fold(const char *journal, size_t size)
 {
     if (add_finished() && !save_totals())
         return;
-    if (size < TRIM_BYTES)
+    if (size < TRIM_BYTES || (events.damaged && !bird_keep_damaged(file_path("play-log"))))
+        return;
+    /* The journal is on another file system than the totals: their new name has to
+     * be on the card before what they hold goes from the journal. */
+    int folder = open(home_dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    bool safe = folder >= 0 && !fsync(folder);
+    if (folder >= 0)
+        close(folder);
+    if (!safe)
         return;
     char *text = NULL;
     size_t length = 0;
     FILE *f = open_memstream(&text, &length);
     if (!f)
         return;
-    for (const char *line = journal, *end; (end = strchr(line, '\n')); line = end + 1) {
-        char type, boot[9];
-        if (sscanf(line, "%c %8s", &type, boot) == 2 && !strcmp(boot, current_boot))
-            fprintf(f, "%.*s", (int)(end - line + 1), line);
-    }
+    size_t name = strlen(current_boot);
+    for (const char *line = journal, *stop = line + size, *end; (end = memchr(line, '\n', stop - line)); line = end + 1)
+        if (name && (size_t)(end - line) > name + 2 && line[1] == ' ' && !memcmp(line + 2, current_boot, name) &&
+            line[name + 2] == ' ')
+            fwrite(line, 1, end - line + 1, f);
     /* After a game this runs behind the menu, and a line may come meanwhile:
      * the next game's start, or a sleep. It went to the old file. */
     int old = open(file_path("play-log"), O_RDONLY | O_CLOEXEC);
@@ -687,6 +858,7 @@ static struct extra extra(void)
     if (!f)
         return x;
     if (fscanf(f, "%d %ld %lld", &date, &seconds, &until) == 3 &&
+        seconds >= 0 && seconds <= 7 * 86400 && until >= 0 && until < LATEST &&
         date == (now_epoch >= PLAUSIBLE ? date_of(now_epoch, NULL) : 0))
         x = (struct extra){ seconds, until };
     finish_read(f);

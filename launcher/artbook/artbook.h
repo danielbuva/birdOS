@@ -111,12 +111,29 @@ static struct abn_image abn_first_image(const char *name) {
     return none;
 }
 
+struct abn_glyph { u32 offset; signed char left, top; u8 width, height, advance, pad[3]; };
+#define ABN_GLYPHS 191U         /* 32..126 and 160..255 */
+
+/* A font with all its letters inside it, so that drawing need not look. 0: none. */
+static const u8 *abn_letters(const char *name) {
+    struct abn_image font = abn_first_image(name);
+    const struct abn_glyph *g;
+    u32 head = 4U + ABN_GLYPHS * (u32)sizeof(*g);
+    if (!font.body || font.length < head) return 0;
+    g = (const struct abn_glyph *)(font.body + 4);
+    for (u32 i = 0U; i < ABN_GLYPHS; i++)
+        if ((u64)g[i].offset + ((u32)g[i].width * g[i].height + 1U) / 2U > font.length - head) return 0;
+    return font.body;
+}
+
 static void abn_load_first(void) {
     int fd;
     long total = 0, got;
     u8 *to = (u8 *)abn_first;
     const struct abn_entry *table;
-    if (abn_ready) return;
+    static u8 tried; /* 1: before the card was there, 2: with it. A bad pack is read once. */
+    if (abn_ready || tried > storage_ready) return;
+    tried = (u8)(1 + storage_ready);
     fd = abn_open("first.abn", storage_ready);
     if (fd < 0) return;
     while (total < (long)ABN_FIRST_MAX &&
@@ -128,16 +145,16 @@ static void abn_load_first(void) {
         return;
     table = (const struct abn_entry *)(abn_first + 2);
     for (u32 i = 0U; i < abn_first[1]; i++)
-        if ((u64)table[i].offset + table[i].length > (u64)total) return;
+        if (table[i].offset % 4U || (u64)table[i].offset + table[i].length > (u64)total) return;
     struct abn_image colors = abn_first_image("colors");
     if (colors.length != sizeof(abn_colors)) return;
     for (u32 i = 0U; i < AC_COUNT; i++) abn_colors[i] = ((const u32 *)colors.body)[i];
-    abn_list_font.body = abn_first_image("f/list").body;
-    abn_bold.body = abn_first_image("f/bold").body;
-    abn_body.body = abn_first_image("f/text").body;
-    abn_help.body = abn_first_image("f/help").body;
-    abn_logo.body = abn_first_image("f/logo").body;
-    abn_name.body = abn_first_image("f/name").body;
+    abn_list_font.body = abn_letters("f/list");
+    abn_bold.body = abn_letters("f/bold");
+    abn_body.body = abn_letters("f/text");
+    abn_help.body = abn_letters("f/help");
+    abn_logo.body = abn_letters("f/logo");
+    abn_name.body = abn_letters("f/name");
     abn_ready = abn_list_font.body && abn_bold.body && abn_body.body && abn_help.body &&
                 abn_logo.body && abn_name.body;
 }
@@ -257,9 +274,6 @@ static void abn_draw(struct abn_image image, int x, int y, u32 tint) {
 
 /* ---- letters ---- */
 
-struct abn_glyph { u32 offset; signed char left, top; u8 width, height, advance, pad[3]; };
-
-/* 32..126 and 160..255. */
 static u32 abn_glyph_of(u32 code) {
     if (code >= 32U && code < 127U) return code - 32U;
     if (code >= 160U && code < 256U) return code - 160U + 95U;
@@ -302,7 +316,7 @@ static int abn_width(struct abn_font font, const char *text) {
 }
 
 static void abn_glyph(struct abn_font font, int x, int top, const struct abn_glyph *g, u32 argb) {
-    const u8 *mask = font.body + 4 + 191 * sizeof(*g) + g->offset;
+    const u8 *mask = font.body + 4 + ABN_GLYPHS * sizeof(*g) + g->offset;
     u32 alpha = argb >> 24, tone = argb & 0xffffffU;
     for (int row = 0; row < g->height; row++) {
         int y = top + g->top + row, left = x + g->left;
@@ -917,7 +931,7 @@ static void look_input(void) {}
 
 /* Art on the card is read once the hold is over (bird-look-run.h). */
 static u64 look_poll_timeout(u64 timeout_ms) {
-    if (abn_ready && !abn_systems_tried) {
+    if (abn_ready && !abn_systems_tried && !menu_dim_level && !saver && abn_at.valid) {
         u64 now = boot_ms();
         timeout_ms = look_hold_timeout(now, timeout_ms);
     }

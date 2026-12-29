@@ -13,6 +13,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#ifndef MADV_POPULATE_READ
+#define MADV_POPULATE_READ 22
+#endif
 #define LIST_MAX (200u << 20)
 #define CHANNELS_MAX 400000
 #define GROUPS_MAX 4000
@@ -269,6 +272,12 @@ bool tv_list_open(struct tv_list *l, const char *path)
     close(fd);
     if (map == MAP_FAILED)
         return false;
+    /* All of it now, in one call: it is about to be read to the end anyway. A part that the
+     * card can't read is an error here and would be a signal later. */
+    if (madvise(map, (size_t)st.st_size, MADV_POPULATE_READ) && errno != EINVAL) {
+        munmap(map, (size_t)st.st_size);
+        return false;
+    }
     bool ok = tv_list_parse(l, map, (size_t)st.st_size);
     l->mapped = true;
     if (!ok && !l->stream)
@@ -402,7 +411,7 @@ bool tv_channel_write(const char *path, const struct tv_list *l, const struct tv
         fputc('\n', f);
     }
     fprintf(f, "%s\n", url);
-    bool ok = !fflush(f) && !fsync(fileno(f));
+    bool ok = !fflush(f) && !ferror(f) && !fsync(fileno(f));
     ok = !fclose(f) && ok;
     if (ok)
         ok = !rename(tmp, path);
