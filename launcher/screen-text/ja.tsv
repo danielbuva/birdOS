@@ -1224,3 +1224,12 @@ A SELECT   X ADD #   B BACK	A 選ぶ   X # 追加   B 戻る
 DPADV YEAR   DPADH MONTH   A TODAY   Y WEEK   B BACK	DPADV 年   DPADH 月   A 今日   Y 週   B 戻る
 NOT INSTALLED	未インストール
 SELECTED	選択済み
+CREATE NEW PROFILE	新しいプロフィール
+RESTORE %s	%s を復元
+MORE PROFILES	他のプロフィール
+PREVIOUS PROFILES	前のプロフィール
+KID MODE	子どもモード
+A SELECT   X EDIT   B BACK	A 選ぶ   X 編集   B 戻る
+A SELECT   B BACK	A 選ぶ   B 戻る
+EDIT	編集
+Saves stay on the card. You can restore this profile later.	セーブはカードに残ります。プロフィールは後で復元できます。

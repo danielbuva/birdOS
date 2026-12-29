@@ -1224,3 +1224,12 @@ A SELECT   X ADD #   B BACK	A 选择   X 添加 #   B 返回
 DPADV YEAR   DPADH MONTH   A TODAY   Y WEEK   B BACK	DPADV 年   DPADH 月   A 今天   Y 周视图   B 返回
 NOT INSTALLED	未安装
 SELECTED	已选择
+CREATE NEW PROFILE	创建新档案
+RESTORE %s	恢复 %s
+MORE PROFILES	更多档案
+PREVIOUS PROFILES	上一页档案
+KID MODE	儿童模式
+A SELECT   X EDIT   B BACK	A 选择   X 编辑   B 返回
+A SELECT   B BACK	A 选择   B 返回
+EDIT	编辑
+Saves stay on the card. You can restore this profile later.	存档保留在卡上。稍后可以恢复此档案。

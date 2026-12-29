@@ -1224,3 +1224,12 @@ A SELECT   X ADD #   B BACK	A 선택   X # 추가   B 뒤로
 DPADV YEAR   DPADH MONTH   A TODAY   Y WEEK   B BACK	DPADV 연도   DPADH 월   A 오늘   Y 주간   B 뒤로
 NOT INSTALLED	미설치
 SELECTED	선택됨
+CREATE NEW PROFILE	새 프로필 만들기
+RESTORE %s	%s 복원
+MORE PROFILES	더 많은 프로필
+PREVIOUS PROFILES	이전 프로필
+KID MODE	어린이 모드
+A SELECT   X EDIT   B BACK	A 선택   X 편집   B 뒤로
+A SELECT   B BACK	A 선택   B 뒤로
+EDIT	편집
+Saves stay on the card. You can restore this profile later.	저장 파일은 카드에 남습니다. 나중에 프로필을 복원할 수 있습니다.

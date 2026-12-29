@@ -1224,3 +1224,12 @@ A SELECT   X ADD #   B BACK	A ВЫБРАТЬ   X ДОБАВИТЬ #   B НАЗА
 DPADV YEAR   DPADH MONTH   A TODAY   Y WEEK   B BACK	DPADV ГОД   DPADH МЕСЯЦ   A СЕГОДНЯ   Y НЕДЕЛЯ   B НАЗАД
 NOT INSTALLED	НЕ УСТАНОВЛЕНО
 SELECTED	ВЫБРАНО
+CREATE NEW PROFILE	СОЗДАТЬ ПРОФИЛЬ
+RESTORE %s	ВОССТАНОВИТЬ %s
+MORE PROFILES	ЕЩЕ ПРОФИЛИ
+PREVIOUS PROFILES	ПРЕДЫДУЩИЕ ПРОФИЛИ
+KID MODE	ДЕТСКИЙ РЕЖИМ
+A SELECT   X EDIT   B BACK	A ВЫБРАТЬ   X ПРАВКА   B НАЗАД
+A SELECT   B BACK	A ВЫБРАТЬ   B НАЗАД
+EDIT	ПРАВКА
+Saves stay on the card. You can restore this profile later.	Сохранения остаются на карте. Профиль можно восстановить позже.
