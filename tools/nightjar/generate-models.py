@@ -640,7 +640,7 @@ def gameboy():
     }
     # 90 x 148 x 32 mm
     parts = [
-        Part("body", slab(rounded(-30, -49, 30, 49, (3, 3, 22, 3), 2), -10, 10, "front", "back", "side")),
+        Part("body", slab(rounded(-30, -49, 30, 49, (3, 3, 22, 3), 4), -10, 10, "front", "back", "side")),
         Part("screen", quad(14.5, 14, "screen"), at=(0, -18.6, 10.4), screen=True),
     ]
 
@@ -648,7 +648,7 @@ def gameboy():
 
 
 def playstation():
-    grey, dark = (138, 143, 152), (48, 52, 62)
+    grey, dark = (169, 173, 180), (48, 52, 62)
 
     def top(d, w, h, rng):
         cx, cy, r = w * .5, h * .44, w * .30
@@ -736,7 +736,7 @@ def playstation():
     place = {"at": (0, 29, 42), "turn": (("x", -.02),)}
     def pad_(faces, **more):
         parts.append(Part("pad", faces, **place, **more))
-    half = ((10, -8), (15, -15.5), (26, -15.5), (31.5, -8), (34, 2), (37, 19), (36, 24), (32, 27), (27, 26),
+    half = ((10, -8), (15, -15.5), (26, -15.5), (31.5, -8), (35, 2), (38, 19), (36, 25), (31, 27), (25, 26),
             (22, 20), (17, 12.5), (10.5, 8))
     outline = list(half) + [(-x, y) for x, y in half[::-1]]
     pad_(extrude(outline, -3.2, 3, "pad", "padside"))
@@ -764,11 +764,12 @@ def nes():
     light, dark, black, red = (216, 208, 190), (138, 126, 134), (30, 30, 36), (196, 40, 46)
 
     def top(d, w, h, rng):
-        for k in range(6):  # the ribs across the back
-            y = h * (.07 + k * .056)
-            d.line((w * .08, y, w * .66, y), fill=(84, 82, 90), width=8)
-        d.line((w * .02, h * .48, w * .98, h * .48), fill=shade(light, .68), width=5)
+        d.line((w * .04, h * .88, w * .66, h * .88), fill=shade(light, .82), width=4)
         d.rectangle((w * .72, 0, w * .90, h), fill=(34, 34, 40))
+        d.rectangle((w * .72, h * .16, w * .90, h * .82), fill=shade(light, .88))
+        for k in range(12):
+            y = h * (.17 + k * .056)
+            d.line((w * .72, y, w * .90, y), fill=shade(light, .48), width=5)
 
     def upper(d, w, h, rng):
         d.rectangle((w * .72, 0, w * .90, h), fill=(34, 34, 40))
@@ -829,8 +830,8 @@ def nes():
                             {"front": "upper", "back": "light", "left": "light", "right": "light",
                              "top": "top", "bottom": "dark"}, "light"), at=(0, -9.5, 0)),
     ]
-    parts.append(Part("pad", extrude(((-28, -10), (-25, -12.5), (25, -12.5), (28, -10), (28, 10), (25, 12.5),
-                                      (-25, 12.5), (-28, 10)), -3.2, 3, "pad", "padside"),
+    parts.append(Part("pad", extrude(((-28, -9), (-26, -11), (26, -11), (28, -9), (28, 9), (26, 11),
+                                      (-26, 11), (-28, 9)), -3.2, 3, "pad", "padside"),
                       at=(2, 30, 40), turn=(("x", -.02),)))
     parts.append(Part("cord", tube(((27, 9, 24), (20, 14, 38), (9, 14, 39), (4, 18, 40)), 1.3, "cord")))
 
@@ -1037,7 +1038,7 @@ def handheld_model(name, loop, outline, thick, body, front, side=None):
         faces.append((ring, chart, *uv))
     parts = [Part("body", faces)]
     screens = {"phone": (17, 16, -22), "gbc": (16, 15, -22), "gba": (25, 16, -4), "gamegear": (22, 16, -4),
-               "psp": (30, 16, -2), "arduboy": (22, 12, -27)}
+               "psp": (30, 16, -2), "arduboy": (19, 10, -27)}
     if name not in screens:
         return Model(name, loop, charts, parts, lambda part, t: still(), fit=True)
 
@@ -1364,9 +1365,9 @@ def dreamcast():
     base = rounded(-48, -44, 48, 40, (9, 9, 14, 14), 3)
     lid = [(33 * math.cos(math.radians(a)), 33 * math.sin(math.radians(a))) for a in range(-60, 241, 20)]
     lid += [(-16, -31), (16, -31)]
-    pad = [(-22, -14), (-9, -16), (9, -16), (22, -14), (31, -7), (34, 8), (33, 24), (30, 28),
-           (25, 28), (20, 23), (13, 7), (-13, 7), (-20, 23), (-25, 28), (-30, 28), (-33, 24),
-           (-34, 8), (-31, -7)]
+    pad = [(-22, -14), (-9, -16), (9, -16), (22, -14), (31, -7), (35, 8), (35, 26), (32, 32),
+           (24, 32), (18, 26), (12, 7), (-12, 7), (-18, 26), (-24, 32), (-32, 32), (-35, 26),
+           (-35, 8), (-31, -7)]
 
     def deck(d, at, box_, disc_, line_):
         disc_(0, -12, 36, (120, 120, 130))
@@ -1572,10 +1573,10 @@ def atari5200():
     def slope(d, at, box_, disc_, line_):
         ribs(box_, -55, 55, 10, 22, 3, (8, 8, 10))
         box_(-55, -5, 55, 9, silver)
-        box_(41, -3, 51, 7, (28, 28, 32), 2)
-        disc_(46, 2, 2, (240, 60, 42))
+        box_(41, 11, 51, 21, (28, 28, 32), 2)
+        disc_(46, 16, 2, (240, 60, 42))
         box_(-16, -16, 16, -6, (8, 8, 10), 3)
-        letters(d, at, -46, -2, 30, 7, (30, 30, 36), (.3, .25, .23, .22))
+        letters(d, at, -46, 0, 25, 3, (78, 80, 86), (.3, .25, .23, .22))
 
     def front(d, w, h, rng):
         for x in (.18, .34, .50, .66):
@@ -1638,18 +1639,24 @@ def every(chart):
 
 
 def coleco():
-    black, silver, grey = (36, 36, 42), (186, 188, 196), (110, 112, 122)
+    black, silver = (44, 44, 50), (186, 188, 196)
 
     def deck(d, at, box_, disc_, line_):
-        box_(-51, -26, -1, 34, (8, 8, 10), 4)
-        for x in (-47, -23):
-            box_(x - 1, -22, x + 20, 32, grey, 3)
-            box_(x, -20, x + 19, 31, (54, 56, 60), 3)
-            disc_(x + 9.5, -12, 6.5, (226, 228, 236))
-            keypad(box_, disc_, x + 2, 1, (226, 228, 236), 5.6)
-        ribs(box_, 5, 50, -26, 30, 6, (12, 12, 14), 2.4)
-        box_(8, -20, 46, -4, (226, 226, 220), 2)
-        box_(12, -15, 42, -9, (10, 10, 12), 1)
+        box_(-51, -33, 0, 16, (8, 8, 10), 3)
+        for y in (-21, 2):
+            box_(-49, y-10, -2, y+10, (60, 60, 66), 2)
+            disc_(-41, y, 7, (12, 14, 18))
+            for row in range(3):
+                for col in range(4):
+                    x, v = -25 + col*5.4, y-7 + row*5
+                    box_(x, v, x+4, v+3.8, (216, 216, 218), .7)
+        ribs(box_, 3, 51, -32, -24, 3, (10, 10, 12))
+        ribs(box_, -50, -13, 19, 32, 3, (10, 10, 12))
+        box_(11, -13, 46, 4, (142, 142, 144), 2)
+        box_(14, 8, 45, 17, (12, 12, 16), 1)
+        box_(17, 10, 42, 16, silver)
+        box_(5, 19, 50, 31, silver, 1)
+        box_(6, 26, 49, 29, black)
 
     def front(d, w, h, rng):
         d.rectangle((0, h * .12, w, h * .5), fill=silver)
@@ -1657,9 +1664,9 @@ def coleco():
             d.rectangle((w * (.08 + k * .045), h * .2, w * (.115 + k * .045), h * .42), fill=c)
         d.rectangle((w * .62, h * .04, w * .92, h * .9), fill=(6, 6, 8), outline=(110, 112, 124), width=3)
 
-    knobs = [("knob%d" % i, cylinder(7, 5.6, 8, "knob", "tip", r2=4), (x, -9, -12),
-              {"knob": Chart(grey, 8, 8), "tip": Chart((26, 28, 34), 8, 8)})
-             for i, x in enumerate((-37.5, -13.5))]
+    knobs = [("knob%d" % i, cylinder(7, 5.6, 8, "knob", "tip", r2=4), (-41, -8, z),
+              {"knob": Chart(black, 8, 8), "tip": Chart((232, 230, 218), 8, 8)})
+             for i, z in enumerate((-21, 2))]
     return docked("coleco", black, deck, black, knobs, front=front)
 
 
@@ -1993,15 +2000,15 @@ def arduboy():
     def front(d, at, box_, disc_, line_):
         box_(-30, -50, 30, 50, (206, 222, 234), 5)
         box_(-27, -47, 27, 47, (234, 234, 230), 3)
-        box_(-25, -42, 25, -13, (90, 104, 120), 1)
-        box_(-23, -40, 23, -15, lens, 1)
+        box_(-22, -40, 22, -14, (90, 104, 120), 1)
+        box_(-20, -38, 20, -16, lens, 1)
         box_(-17, -36, 3, -31, (236, 240, 250))
         box_(-8, -25, 16, -20, (236, 240, 250))
         for x in range(-20, 22, 5):
             line_(x, -12, x + 4, -5, (122, 136, 142), 1)
             box_(x, 33, x + 2, 36, (164, 168, 164))
-        box_(-7, -6, 7, 5, (84, 88, 98))
-        box_(-5, -5, 5, 4, lens)
+        box_(9, 30, 23, 44, (84, 88, 98))
+        box_(10, 31, 22, 43, lens)
         cross(box_, -13, 15, 11, 4, lens)
         disc_(9, 22, 5.5, red)
         disc_(19, 12, 5.5, red)
@@ -2097,7 +2104,7 @@ def cartridge(name, outline, paper, color, depth=6):
             rect(-16, 24, 16, 31, ink, 2)
         elif name == "wide":
             for side in (-1, 1):
-                for y in range(-26, 18, 5):
+                for y in range(-24, 16, 8):
                     line(37*side, y, 48*side, y, ink, 2.2)
                     line(37*side, y+2, 48*side, y+2, rim, 1)
             rect(-45, 21, 45, 28, ink, 2)
@@ -2111,8 +2118,9 @@ def cartridge(name, outline, paper, color, depth=6):
         elif name == "floppy":
             rect(-36, -49, 30, -14, ink, 2)
             rect(8, -48, 24, -18, (12, 12, 18))
-            for x in (-42, 36):
-                rect(x, 34, x+6, 40, ink)
+            for x in (-45, 38):
+                rect(x-1, 35, x+8, 44, rim)
+                rect(x, 36, x+7, 43, (4, 4, 8))
         if name not in ("floppy", "wide"):
             y = bottom - 7
             d.polygon([at(-5, y-2), at(5, y-2), at(0, y+3)], fill=ink)
@@ -2218,8 +2226,8 @@ def pocket_disc():
               "hub": Chart((64, 68, 74)), "ring": Chart((230, 232, 242))}
     parts = [Part("body", extrude(outline, -4, 4, "case", "rim")),
              Part("record", cylinder(37, .5, 24, "rim", "@cover", axis="z", under="@cover"), at=(0, -1, 5)),
-             Part("hub", cylinder(8, .5, 12, "ring", "ring", axis="z"), at=(0, -1, 6)),
-             Part("hub", cylinder(5, .5, 12, "hub", "hub", axis="z"), at=(0, -1, 7))]
+             Part("hub", cylinder(10, .5, 12, "ring", "ring", axis="z"), at=(0, -1, 6)),
+             Part("hub", cylinder(7, .5, 12, "hub", "hub", axis="z"), at=(0, -1, 7))]
 
     def pose(part, t):
         if part == "record":
@@ -2314,7 +2322,7 @@ def media():
     yield cartridge("tall", [(-39, -51), (39, -51), (39, 35), (34, 35), (34, 51),
                               (-34, 51), (-34, 35), (-39, 35)], (20, 30, -13), (140, 145, 155))
     yield cartridge("wide", [(-53, -32), (53, -32), (53, 19), (48, 19), (48, 34),
-                              (-48, 34), (-48, 19), (-53, 19)], (32, 22, -6), (193, 194, 202), 8)
+                              (-48, 34), (-48, 19), (-53, 19)], (32, 19, -9), (193, 194, 202), 8)
     yield cartridge("round", rounded(-51, -33, 51, 34, (18, 18, 3, 3), 3), (33, 26, 0), black, 8)
     yield cartridge("arch", [(-52, -20), (-49, -25), (-32, -32), (-14, -35), (14, -35), (32, -32),
                               (49, -25), (52, -20), (52, 34), (41, 34), (41, 29), (34, 29), (34, 34),

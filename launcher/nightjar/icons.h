@@ -293,7 +293,14 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
         u32 angle = age % period * 1024U / period;
         yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 52 >> 14);
         if (s->game && s->kind != NS_K_CAB_GAME) pitch = 994U;
-        pitch += (u32)(nj_sin(angle * 2U) * 11 >> 14);
+        /* A flatter object tips to show the top. A handheld rocks
+         * through a smaller arc, keeping its screen in view. */
+        if (s->kind == NS_K_BRICK || s->kind == NS_K_WIDE || s->kind == NS_K_PHONE) {
+            yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 37 >> 14);
+            pitch += (u32)(nj_sin(angle) * 8 >> 14);
+        } else if (s->kind == NS_K_BOX8 || s->kind == NS_K_WOOD || s->kind == NS_K_BLACK16) {
+            pitch -= (u32)((16384 - nj_cos(angle * 2U)) * 5 >> 14);
+        } else pitch += (u32)(nj_sin(angle * 2U) * 11 >> 14);
         if (s->game && s->kind == NS_K_CASE) {
             yaw = NI_REST_YAW + (u32)((16384 - nj_cos(age % 4200U * 1024U / 4200U)) * 13 >> 14);
             pitch = 994U;
@@ -311,7 +318,7 @@ static int ni_read_art(struct ni_slot *s) {
         h < 8U || w > 72U || h > 68U)
         return 0;
     art_draw(ni_art, w, picture_blocks, w, h);
-    static const u8 shape[][2] = {{34, 28}, {32, 22}, {20, 30}, {33, 26}, {36, 34}, {39, 38},
+    static const u8 shape[][2] = {{34, 28}, {32, 19}, {20, 30}, {33, 26}, {36, 34}, {39, 38},
                                   {1, 1}, {35, 24}, {20, 19}};
     u32 kind = s->kind - NS_K_CART_SMALL;
     want_w = shape[kind][0], want_h = shape[kind][1];
