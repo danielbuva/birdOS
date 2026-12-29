@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import importlib.util
 import io
+import os
 from pathlib import Path
 import re
 import shutil
@@ -101,7 +102,7 @@ class SourceBundle(Repo):
         made = self.make()
         out = self.temp/"out"
         self.assertEqual(made.missing, [])
-        self.assertIn("Complete", (out/"README.md").read_text())
+        self.assertIn("Holds the locked inputs", (out/"README.md").read_text())
         self.assertFalse((out/"MISSING.txt").exists())
         self.assertEqual(len(list((out/"birdos").glob("*.tar.gz"))), 1)
         self.assertEqual((out/"locked/engine.tgz").read_bytes(), (self.inputs/"engine.tgz").read_bytes())
@@ -240,6 +241,46 @@ class Apps(unittest.TestCase):
 
 
 class Notices(Repo):
+    def test_an_apps_submodules_come_along(self):
+        """GitHub's archive of a commit leaves them out."""
+        config = {"GIT_CONFIG_COUNT": "3", "GIT_CONFIG_KEY_0": "protocol.file.allow", "GIT_CONFIG_VALUE_0": "always",
+                  "GIT_CONFIG_KEY_1": "user.name", "GIT_CONFIG_VALUE_1": "t",
+                  "GIT_CONFIG_KEY_2": "user.email", "GIT_CONFIG_VALUE_2": "t@example.org"}
+        for word, value in config.items():
+            old = os.environ.get(word)
+            self.addCleanup(os.environ.__setitem__ if old is not None else os.environ.pop, word, old)
+            os.environ[word] = value
+
+        def git(folder, *words):
+            return subprocess.run(["git", "-C", str(folder), *words], check=True, stdout=subprocess.PIPE).stdout.decode().strip()
+
+        for name in ("inner", "program"):
+            (self.temp/name).mkdir()
+            git(self.temp/name, "init", "-q")
+            (self.temp/name/f"{name}.c").write_text("int a;\n")
+        git(self.temp/"inner", "add", ".")
+        git(self.temp/"inner", "commit", "-qm", "inner")
+        git(self.temp/"program", "submodule", "add", "-q", str(self.temp/"inner"), "third")
+        git(self.temp/"program", "add", ".")
+        git(self.temp/"program", "commit", "-qm", "program")
+        commit = git(self.temp/"program", "rev-parse", "HEAD")
+        archive = self.temp/"program-archive"
+        tgz(archive, {".gitmodules": b"x", "program.c": b"int a;\n"})
+        out = bundle.Bundle(self.temp/"offer")
+        bundle.add_submodules(out, "play", "program", str(self.temp/"program"), commit, archive)
+        self.assertEqual(out.missing, [])
+        (name, *_), = out.rows
+        with tarfile.open(self.temp/"offer"/name) as whole:
+            files = {member.name for member in whole if member.isreg()}
+        self.assertEqual(files, {"program/.gitmodules", "program/program.c", "program/third/inner.c"})
+        # Without submodules nothing is added, and a commit that can't be had is missing.
+        plain = self.temp/"plain-archive"
+        tgz(plain, {"program.c": b"int a;\n"})
+        bundle.add_submodules(out, "play", "plain", "nowhere", commit, plain)
+        self.assertEqual((len(out.rows), out.missing), (1, []))
+        bundle.add_submodules(out, "play", "gone", str(self.temp/"nowhere"), commit, archive)
+        self.assertEqual((len(out.rows), len(out.missing)), (1, 1))
+
     def test_one_file_a_part(self):
         folder, missing = licenses.collect(self.recipe, self.inputs, True)
         self.assertEqual(missing, [])
