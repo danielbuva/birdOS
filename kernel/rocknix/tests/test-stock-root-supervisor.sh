@@ -467,7 +467,7 @@ adoption' ] && [ -z "$PLAYER$PLAYER_LOST$ADOPTION_PID" ] && ! kill -0 "$WAS" 2>/
 rm -f "$PLAY_LOG"
 # The menu's row reaches it by both ways.
 [ "$(grep -c 'run_players ;;' "$SUPERVISOR")" = 2 ]
-grep -Eq '^		10\|.*\|27\|28\|29\|30\|31\) return 0 ;;' "$SUPERVISOR"
+grep -Eq '^		10\|.*\|27\|28\|29\|30\|31\|32\) return 0 ;;' "$SUPERVISOR"
 
 # A link belongs to the game that Play > Multiplayer starts. One left by a supervisor
 # that died is ended before any other game, whose saves it would switch off.
@@ -779,7 +779,7 @@ for RESULT in 10 13 23 24; do
 	HEALTH_REASON=
 done
 crashes '' 100 101
-for RESULT in 0 1 9 32 139; do chosen; done
+for RESULT in 0 1 9 33 139; do chosen; done
 [ "$MENU_CRASHES" -eq 2 ]
 # Every action the loop knows is a normal choice in each of its three lists, and
 # nothing else is: 29 and 30 came later and were left out.
@@ -1113,7 +1113,7 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 [ "$(sed -n '/^run_content() {$/,/^}$/p' "$SUPERVISOR" | grep -A1 -x '	wait_content_cleanup' | tail -n 1)" = '	dpad_reset' ]
 
 # The menu's list is renewed after PortMaster only when Ports changed.
-eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^own_look() {$/,/^}$/p;/^switch_menu() {$/,/^}$/p;/^use_menu() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p;/^home_write_start() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^preview_open() {$/,/^}$/p;/^own_look() {$/,/^}$/p;/^switch_menu() {$/,/^}$/p;/^use_menu() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p;/^home_write_start() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"
 PAGE_RADIO=$TMP/no-page-radio
 eval "$(sed -n '/^radio_free() {$/,/^}$/p' "$SUPERVISOR")"
 ART_ASK=$TMP/art-ask ART_GROUP=$TMP/art-group
@@ -1486,7 +1486,7 @@ grep -Fq '26) consume_handoff_action && run_collection_name ;;' "$SUPERVISOR"
 grep -Fq '26) run_collection_name ;;' "$SUPERVISOR"
 grep -Fq '28) consume_handoff_action && run_theme picture ;;' "$SUPERVISOR"
 grep -Fq '28) run_theme picture ;;' "$SUPERVISOR"
-grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31) return 0 ;;' "$SUPERVISOR"
+grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32) return 0 ;;' "$SUPERVISOR"
 grep -Fq '29) consume_handoff_action && run_emulators ;;' "$SUPERVISOR"
 grep -Fq '29) run_emulators ;;' "$SUPERVISOR"
 grep -Fq '21) consume_handoff_action && run_wifi ;;' "$SUPERVISOR"

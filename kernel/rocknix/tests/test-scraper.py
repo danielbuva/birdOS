@@ -310,7 +310,7 @@ class Scraper(unittest.TestCase):
 
     def finished(self, app):
         """The count turns green at the end, and only then."""
-        self.until(lambda: struct.pack("<I", 0x36d17d) in app.pixels()[720 * 4 * 364:720 * 4 * 391])
+        self.until(lambda: struct.pack("<I", 0x56d38a) in app.pixels()[720 * 4 * 364:720 * 4 * 391])
         time.sleep(0.3)
 
     def run_once(self):

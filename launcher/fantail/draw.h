@@ -688,7 +688,7 @@ static int ink_hint(int x, const char *button, const char *word) {
         /* A shape asks for dots two pixels wide to read at this size; the four
          * dots of a pad without letters are sized to the cap itself. */
         bird_key_shape(button, x, 18,
-                       bird_layouts[button_layout].mark[bird_key_at(button)] ? 24 : 20, ink,
+                       layout_mark(button_layout, bird_key_at(button)) ? 24 : 20, ink,
                        ink_key_box);
     else {
         const char *cap = button[1] ? button : mark;

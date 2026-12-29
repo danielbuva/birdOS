@@ -355,14 +355,17 @@ f = open(sys.argv[1], "w"); fcntl.lockf(f, fcntl.LOCK_EX); print("on", flush=Tru
     card.screen("up", "up", "a")
 
     # Removing hides the name and keeps the saves; the number never comes back.
-    card.screen("down", "x", "down", "down", "a", "a", "b")
-    check(names.read_text().splitlines()[1].endswith("\tremoved"), names.read_text())
+    card.screen("down", "x", "down", "down", "a", "down", "a", "b")  # the question starts on KEEP
+    check(names.read_text().splitlines()[1].endswith("\tremoved\tkid"), names.read_text())
     check((card.card/"Bird/players/2/Saves/two.srm").exists(), "removing deleted saves")
     card.screen("down", "down", "a", shot="again")
     card.screen("down", "down", "a", "a", "a", "start", "b")
     check(names.read_text().splitlines()[-1].startswith("3\t"), names.read_text())
-    card.screen("down", "down", "down", "a", "down", "a", "b")
+    card.screen("down", "down", "down", "down", "a", "b")     # "Restore <name>" has its own row
     check("2\t" in names.read_text() and "removed" not in names.read_text(), names.read_text())
+    # The list with a removed child is read as whole, and Kid mode comes back with them.
+    check(names.read_text().splitlines()[1].endswith("\tkid"), names.read_text())
+    check(not list(names.parent.glob(names.name + "*damaged*")), "a list with a removed child was taken for damaged")
 
     # Without the list of names, or with a choice nobody can read, everyone is still there.
     names.unlink()

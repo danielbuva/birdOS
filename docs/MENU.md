@@ -15,7 +15,7 @@ State: host-tested, and in build 20 and later. The owner set the nine roots and 
 | **Recent** | **Settings** | **Quit** |
 
 The tile reads SETTINGS; its row id stays `manage`, which cards and looks have written down. Its pages (2026-12-26):
-Network, Screen & sound, Appearance, Controls, Power & sleep, Games, Applications, Profiles, System. A group is named for
+Profiles, Network, Notifications, Screen & sound, Appearance, Controls, Battery, Games, System. A group is named for
 what a person wants to change. Rows that are agreed but not built yet are `later` rows there.
 
 Our menu lists them from top to bottom in that order, on one screen. Create is there only once it holds an
@@ -30,6 +30,8 @@ PortMaster always shows it: eight rows, and Create comes in between Watch and To
 - **Values stand in one column at the right** (2026-12-28): `< ON >`, what a row only tells, such as TIME LEFT, and the values
   in the [quick panel](#the-quick-panel). A value too long for the room beside its name is cut there, and runs through
   while its row is lit. Left and right show their chevrons on every row they change, dim until the row is lit.
+  A row whose name and value don't fit in the usual letters is drawn in narrower ones, whole (up to 28 letters,
+  2026-12-29).
 - **Settings change where they stand.** Brightness and Volume in Settings > Screen & sound too: Brightness goes in the steps of
   Menu + volume. Volume asks `bird-fixed-controls`, which owns the level, over the abstract socket `bird-controls-volume`
   ("+", "-" or "?") when its page opens and at each press; the answer comes back on the level bar's socket.
@@ -577,7 +579,7 @@ A playlist is a [collection](COLLECTIONS.md) of songs.
 **Recent** ([its page](RECENT_GAMES.md)): opening a game, song, book, film or app puts it
 first. It is never there twice. Moving through menus and changing settings don't count.
 
-**Favorites:** Y opens "Add to", where Favorites is the first row and [collections](COLLECTIONS.md) follow. It takes a game, song, book, film, album,
+**Favorites:** Y opens "Add to", where New Collection comes first, then Favorites and existing [collections](COLLECTIONS.md). It takes a game, song, book, film, album,
 system, app or page. Not on the roots, and under Settings and Quit only on the
 input tester. Places come first in the order they were added, then games in library
 order. Up to 128 places, any number of games. B from something opened there leads back to it.

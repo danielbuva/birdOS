@@ -38,8 +38,9 @@ extern struct bird_look kit_look;
 struct kit_event { int type, code; };    /* enum kit_type, and what it is about */
 
 /* Opens the panel and the buttons. False: say so and leave.
- * KIT_KEYBOARD also reads USB and Bluetooth keyboards (KIT_CHAR). */
-enum { KIT_KEYBOARD = 1 };
+ * KIT_KEYBOARD also reads USB and Bluetooth keyboards (KIT_CHAR).
+ * KIT_THEMED is for the in-game menu's explicitly themed overlay only. */
+enum { KIT_KEYBOARD = 1, KIT_THEMED = 2 };
 bool kit_open(int flags);
 /* The same on another picture: fd is memory for KIT_W * KIT_H pixels of 0xRRGGBB, as
  * the in-game menu gets from the game's program (docs/GAME_MENU.md). */
@@ -153,6 +154,9 @@ int kit_text_typed(int x, int y, int scale, uint32_t color, const char *text, in
  * them. A button's name at the front stands on a button. behind is the colour it is drawn
  * over. As wide as kit_text at scale 2, and 5 pixels higher and lower. kit_help uses it. */
 void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text);
+/* Exact button/caption extent; center it in a given horizontal region. */
+int kit_hint_width(const char *text);
+void kit_hint_center(int left, int width, int y, uint32_t color, uint32_t behind, const char *text);
 /* One round button with its name, its top 5 pixels above y. Returns where it ends. */
 int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name);
 /* Wrapped at words, one line under the other. Returns the y below it. */
@@ -210,6 +214,8 @@ void kit_log_free(struct kit_log *log);
 bool kit_confirm(const char *title, const char *text, const char *yes, const char *no);
 void kit_message(const char *title, const char *text);
 int kit_choose(const char *title, const char *const *items, int count); /* -1: B */
+/* A short choice page with values and an optional note below the rows. */
+int kit_choose_rows(const char *title, const char *note, struct kit_list *list);
 
 /* The pad keyboard. text holds the start and the answer, size its room in bytes.
  * False: the person left with B on an empty line or with SELECT. */

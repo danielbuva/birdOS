@@ -25,6 +25,7 @@
 900 p 09-friends-more
 900 y
 1200 p 10-add-to
+400 d
 700 a
 700 p 11-added
 700 b

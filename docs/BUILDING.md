@@ -72,7 +72,7 @@ Then read the number of the build on your card:
 ./bird-usb.sh ssh 'r=$(sed "s/.*bird_release=//;s/ .*//" /proc/cmdline); grep -o "\"build\":[0-9]*" /storage/bird-data/Bird/runtime/$r.build.json'
 ```
 
-It prints something like `"build":38`. The screen under Settings > System > Software update shows the
+It prints something like `"build":38`. The screen under Settings > System > Updater shows the
 version and the commit, not this number.
 
 (`./bird-usb.sh setup` is for our own development cards. Use the steps above instead.)
@@ -130,11 +130,11 @@ Holding L2 + R2 while the handheld starts offers the way back too. If it does no
 make the card again. Copy your saves off first.
 
 **An official update over your build can't be taken back with L2 + R2,** because the official build
-does not trust your key at that point of the start. Go back in Settings > System > Software update or
+does not trust your key at that point of the start. Go back in Settings > System > Updater or
 with `revert` over USB.
 
 **Going back to official builds** after `accept`: install an official update file as usual, from
-Settings > System > Software update. Its number has to be higher than yours, so wait for one that
+Settings > System > Updater. Its number has to be higher than yours, so wait for one that
 is, and keep your numbers just above the official ones.
 
 A look you chose for the menu is signed with a key your build does not have, so the handheld shows

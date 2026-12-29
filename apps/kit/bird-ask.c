@@ -4,6 +4,7 @@
  * on standard output. Or one screen as arguments: the answer is printed and
  * the exit status is 0, or 1 for back. */
 #include "bird-kit.h"
+#include "bird-preview-words.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -74,6 +75,29 @@ static int screen(int count)
     count--;
     if (count < 1)
         return 2;
+    if (!strcmp(kind, "preview")) {
+        int which = !strcmp(title, "update") ? 0 : !strcmp(title, "background") ? 1 : -1;
+        if (which < 0 || count != 1)
+            return 2;
+        kit_page(preview_words[which].title);
+        int y = kit_text_wrap(50, 110, 620, 2, KIT_TEXT, preview_words[which].first);
+        kit_text_wrap(50, y + 20, 620, 2, KIT_QUIET, preview_words[which].second);
+        kit_help(preview_help);
+        for (;;) {
+            struct kit_event e = kit_wait_press(-1);
+            /* Not Back: a signal or lost buttons must not close what comes next. */
+            if (e.type == KIT_POSTED || e.type == KIT_QUIT)
+                return 3;
+            if (e.type == KIT_PRESS && (e.code == KIT_B || e.code == KIT_MENU)) {
+                answer("no", NULL);
+                return 1;
+            }
+            if (e.type == KIT_PRESS && e.code == KIT_A) {
+                answer("yes", NULL);
+                return 0;
+            }
+        }
+    }
     if (!strcmp(kind, "confirm")) {
         bool yes = kit_confirm(title, field(count, 1), count > 2 ? rows[2] : "YES", count > 3 ? rows[3] : "NO");
         answer(yes ? "yes" : "no", NULL);
@@ -104,7 +128,25 @@ static int screen(int count)
         struct kit_list list = { .label = label, .value = value, .selected = atoi(field(count, 2)) };
         shown[0] = 0;
         kit_page(title);
-        kit_help(*field(count, 1) ? field(count, 1) : "A CHOOSE   B BACK");
+        const char *help = *field(count, 1) ? field(count, 1) : "A SELECT   B BACK";
+        /* Emulators has a count in its ordinary hint. Translate the template
+         * once, then substitute only its decimal digits, not a format string. */
+        char marked[128];
+        static const char prefix[] = "A SELECT   X ADD ";
+        if (!strncmp(help, prefix, sizeof(prefix) - 1)) {
+            const char *digits = help + sizeof(prefix) - 1;
+            size_t n = strspn(digits, "0123456789");
+            if (n && n <= 3 && !strcmp(digits + n, "   B BACK")) {
+                const char *word = kit_word("A SELECT   X ADD #   B BACK");
+                const char *mark = strchr(word, '#');
+                if (mark) {
+                    snprintf(marked, sizeof(marked), "%.*s%.*s%s",
+                             (int)(mark - word), word, (int)n, digits, mark + 1);
+                    help = marked;
+                }
+            }
+        }
+        kit_help(help);
         if (count < 3)
             return 2;
         memmove(rows, rows + 3, (size_t)(FIELDS - 3) * sizeof(*rows));
@@ -186,7 +228,7 @@ int main(int argc, char **argv)
         int result = screen(argc - 1 < FIELDS ? argc - 1 : FIELDS);
         kit_close();
         if (result == 2)
-            fputs("bird-ask: list|choose|confirm|message|ask|qr TITLE ... (apps/kit/README.md)\n", stderr);
+            fputs("bird-ask: list|choose|confirm|message|ask|qr|preview TITLE ... (apps/kit/README.md)\n", stderr);
         return result;
     }
     fcntl(0, F_SETFL, fcntl(0, F_GETFL) | O_NONBLOCK);

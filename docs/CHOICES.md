@@ -194,7 +194,7 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
   picture, and the answer travels in `/run`. A line such as `-menu-manage-system-benchmarks`
   leaves out one row or page ([addresses](MENU.md#tiles)).
   A missing or damaged file shows every row, since such a card has every part.
-  If a part was chosen but Settings > System > Software update has not added it yet, its row shows
+  If a part was chosen but Settings > System > Updater has not added it yet, its row shows
   and returns to the menu. Import saves attaches its part at the press
   (`bird-scope part save-import`).
 - **Wi-Fi and Bluetooth** are in the same table (`tool_part` in

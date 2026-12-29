@@ -61,7 +61,7 @@ static void page_send(void)
     page_tell("Page");
 }
 
-/* "A CHOOSE   X CHANGE   B BACK": what is said of one button. */
+/* "A SELECT   X CHANGE   B BACK": what is said of one button. */
 static const char *page_word(char button, char *out, size_t size)
 {
     const char *at = on_page.help;
@@ -203,9 +203,9 @@ static const char *page_item(void *data, int row)
 }
 
 /* A question as rows of its own; the page under it comes back. -1: B. */
-static int page_box(const char *title, const char *text, const char *const *items, int count, int first)
+static int page_box_rows(const char *title, const char *text, const char *note, struct kit_list *list,
+                         const char *help)
 {
-    struct kit_list list = { .count = count, .label = NULL, .selected = first };
     static __typeof__(on_page) kept[3];
     static int depth, asked;
     struct kit_event e;
@@ -218,17 +218,23 @@ static int page_box(const char *title, const char *text, const char *const *item
         page_text(title);
     if (text)
         page_text(text);
-    snprintf(on_page.help, sizeof(on_page.help), "A CHOOSE");
-    list.label = page_item;
-    list.data = (void *)items;
-    on_page.list = &list;
+    if (note)
+        page_line(0, note);
+    snprintf(on_page.help, sizeof(on_page.help), "%s", help);
+    on_page.list = list;
     do
         e = page_wait(-1);
     while (e.type != KIT_QUIT && !(e.type == KIT_PRESS && (e.code == KIT_A || e.code == KIT_B)));
     int fd = on_page.fd;
     on_page = kept[--depth];
     on_page.fd = fd;
-    return e.type == KIT_PRESS && e.code == KIT_A ? list.selected : -1;
+    return e.type == KIT_PRESS && e.code == KIT_A ? list->selected : -1;
+}
+
+static int page_box(const char *title, const char *text, const char *const *items, int count, int first)
+{
+    struct kit_list list = { .count = count, .label = page_item, .data = (void *)items, .selected = first };
+    return page_box_rows(title, text, NULL, &list, "A SELECT");
 }
 
 bool kit_open_page(const char *name)

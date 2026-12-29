@@ -2862,26 +2862,26 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     open_test_page(MENU_NODE_HOME, 0U);
     selected_status = "DIRECT FRAMEBUFFER READY";
-    ok &= check_full_render_golden(0xb1eada9c5ab50984UL,
+    ok &= check_full_render_golden(0x3ad21f9fbb878cccUL,
                                    "Phase 9 main-view pixels changed");
 
     setup_full_render_golden();
     open_test_page(MENU_NODE_PLAY, 0U);
     selected_status = "PLAY SYSTEMS READY";
-    ok &= check_full_render_golden(0x19aa11ef5bcbc720UL,
+    ok &= check_full_render_golden(0xc822867ec20056f4UL,
                                    "Phase 9 Play-view pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selected_status = "CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0xa370c556340b2c8cUL,
+    ok &= check_full_render_golden(0x4464a2cdf5d6e1b0UL,
                                    "Phase 9 Systems pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selection = SYSTEM_ROWS;
     selected_status = "DIRECT EVDEV INPUT READY";
-    ok &= check_full_render_golden(0x203b3b61c65d9934UL,
+    ok &= check_full_render_golden(0x5d486107c72207a8UL,
                                    "Phase 9 fixed-page Systems pixels changed");
 
     setup_full_render_golden();
@@ -2889,13 +2889,13 @@ static int run_full_render_golden_tests(void) {
     set_favorite(0U, 1);
     favorites_loaded = 1;
     selected_status = "ROM STORAGE READY";
-    ok &= check_full_render_golden(0x21fbe1e766002214UL,
+    ok &= check_full_render_golden(0x8d9516fc4b7d4278UL,
                                    "Phase 9 Games pixels changed");
 
     setup_full_render_golden();
     view = VIEW_FAVORITES;
     selected_status = "FAVORITES LOAD WITH STORAGE";
-    ok &= check_full_render_golden(0x240cf068aa6f72a4UL,
+    ok &= check_full_render_golden(0xa6c36e81081338b4UL,
                                    "Phase 9 loading-Favorites pixels changed");
 
     setup_full_render_golden();
@@ -2904,13 +2904,13 @@ static int run_full_render_golden_tests(void) {
     set_favorite(1U, 1);
     favorites_loaded = 1;
     selected_status = "FAVORITES READY";
-    ok &= check_full_render_golden(0x9741fbfb7a7922b8UL,
+    ok &= check_full_render_golden(0xe8294c98b3712b5cUL,
                                    "Phase 9 Favorites pixels changed");
 
     setup_full_render_golden();
     view = VIEW_MEDIA_CATEGORIES;
     selected_status = "AUDIO CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0x7a907a6977636bf4UL,
+    ok &= check_full_render_golden(0x2a454c854d9c04e8UL,
                                    "Phase 9 media-category pixels changed");
 
     setup_full_render_golden();
@@ -2924,13 +2924,13 @@ static int run_full_render_golden_tests(void) {
                         CATALOG_READ_CATEGORY_FIRST) ==
                         CATALOG_LAUNCH_KOREADER,
                 "embedded Read catalog did not retain five KOReader entries");
-    ok &= check_full_render_golden(0x977d30caea081adcUL,
+    ok &= check_full_render_golden(0xf5e1e873a6e49fa4UL,
                                    "Phase 9 Read-category pixels changed");
 
     setup_full_render_golden();
     view = VIEW_MEDIA_ENTRIES;
     selected_status = "MEDIA STORAGE READY";
-    ok &= check_full_render_golden(0xa0a9702e187201ecUL,
+    ok &= check_full_render_golden(0xff4280a7a48274c0UL,
                                    "Phase 9 media-entry pixels changed");
 
     setup_full_render_golden();
@@ -2938,7 +2938,7 @@ static int run_full_render_golden_tests(void) {
     battery_percent = 100;
     charging_state = 1;
     selected_status = "DIRECT FRAMEBUFFER READY";
-    ok &= check_full_render_golden(0x69a566d750383d24UL,
+    ok &= check_full_render_golden(0x72369ff2f663fbecUL,
                                    "Phase 9 charging pixels changed");
 
     return ok;
@@ -4916,6 +4916,10 @@ static int run_navigation_batch_tests(void) {
     action = handle_batched_input_event(&batch, &event);
     ok &= check(action == ACTION_NONE && view == VIEW_ADD && !is_favorite(0U),
                 "Y did not open the Add to page");
+    event.code = BTN_DPAD_DOWN;
+    action = handle_batched_input_event(&batch, &event);
+    finish_navigation_batch(&batch);
+    ok &= check(action == ACTION_NONE && selection == 1U, "Favorites is after New collection");
     event.code = BTN_EAST;
     action = handle_batched_input_event(&batch, &event);
     ok &= check(action == ACTION_NONE && view == VIEW_GAMES && is_favorite(0U),
@@ -4981,6 +4985,8 @@ static int run_navigation_batch_tests(void) {
     event.code = BTN_DPAD_DOWN;
     (void)handle_batched_input_event(&batch, &event);
     event.code = BTN_NORTH;
+    action = handle_batched_input_event(&batch, &event);
+    event.code = BTN_DPAD_DOWN; /* New collection is first, Favorites next */
     action = handle_batched_input_event(&batch, &event);
     event.code = BTN_EAST;
     action = handle_batched_input_event(&batch, &event);
@@ -5253,7 +5259,8 @@ static int run_back_and_handoff_tests(void) {
         if (menu_node[node].kind != MENU_KIND_OPEN &&
             menu_node[node].kind != MENU_KIND_POWER)
             continue;
-        if (node == MENU_NODE_MANAGE_APPEARANCE_TILES || node == MENU_NODE_MANAGE_SCREEN_BRIGHTNESS ||
+        if (node == MENU_NODE_MANAGE_APPEARANCE_TILES || node == MENU_NODE_MANAGE_APPEARANCE_RESET ||
+            node == MENU_NODE_MANAGE_SCREEN_BRIGHTNESS ||
             node == MENU_NODE_MANAGE_SCREEN_VOLUME)
             continue; /* the menu's own: they arrange Home and open the panel */
         snprintf(wanted, sizeof(wanted), "%02u\n", (unsigned)menu_node[node].target % 100U);
@@ -5349,7 +5356,7 @@ static int run_setting_row_tests(void) {
     (void)press_row(GAMES, POWER, "saver");
     ok &= check(fake_rename_calls == 0 && fake_unlink_calls >= 1 &&
                     !captured("saver") && !captured("performance") &&
-                    !strcmp(row_text(), "POWER  BALANCED"),
+                    !strcmp(row_text(), "PERFORMANCE MODE  BALANCED"),
                 "Power did not go back to balanced by removing its file");
     (void)press_row(GAMES, POWER, "turbo");
     ok &= check(captured("performance"),
@@ -5360,15 +5367,15 @@ static int run_setting_row_tests(void) {
     open_test_page(SLEEP, AUTO);
     reset_fake_file(FAKE_FD, "", 0);
     (void)read_page_settings();
-    ok &= check(!strcmp(row_text(), BIRD_RELEASE_BUILD ? "IDLE SLEEP  10 MIN" : "IDLE SLEEP  OFF"),
+    ok &= check(!strcmp(row_text(), BIRD_RELEASE_BUILD ? "AUTO SLEEP  10 MIN" : "AUTO SLEEP  OFF"),
                 "Auto sleep did not start as its kind of build does");
     (void)press_row(SLEEP, AUTO, "30");
     ok &= check(captured("0") && !fake_unlink_calls &&
                     strstr(fake_rename_new_path, "auto-sleep") != 0 &&
-                    !strcmp(row_text(), "IDLE SLEEP  OFF"),
+                    !strcmp(row_text(), "AUTO SLEEP  OFF"),
                 "Auto sleep off was not written down");
     (void)press_row(SLEEP, AUTO, "0");
-    ok &= check(captured("5") && !strcmp(row_text(), "IDLE SLEEP  5 MIN"),
+    ok &= check(captured("5") && !strcmp(row_text(), "AUTO SLEEP  5 MIN"),
                 "a chosen off was not read as off");
 
     /* Left and right step through the values, both ways. */
@@ -5591,8 +5598,8 @@ static int run_card_menu_tests(void) {
         ok &= check(menu_row[row] != MENU_NODE_MANAGE_NETWORK,
                     "a page with nothing in it is still listed");
     open_test_page(MENU_NODE_MANAGE_GAMES, 0U);
-    ok &= check(menu_row_count == 7U &&
-                    selected_node() == MENU_NODE_MANAGE_GAMES_POWER,
+    ok &= check(menu_row_count == 8U &&
+                    selected_node() == MENU_NODE_MANAGE_APPLICATIONS_EMULATORS,
                 "Saves without Import saves is still listed");
     own_title = -ENOENT;
     ok &= check(hidden_by(0) == ROW(MANAGE_GAMES_START) &&
@@ -6036,13 +6043,13 @@ static int run_card_menu_tests(void) {
     /* The second slot: what the card there holds, or why nothing shows. */
     {
         static const struct { const char *file, *row, *note; } said[] = {
-            { "", "CARD 2  NONE", "INSERT A CARD WITH GAMES" },
-            { "reading\n", "CARD 2  READING", "ITS GAMES WILL APPEAR SOON" },
-            { "files 1234\n", "CARD 2  1234 FILES", "LISTED WITH CARD 1'S FILES" },
-            { "some 7\n", "CARD 2  7 FILES", "SOME SKIPPED. SEE REPORT.TXT" },
-            { "format\n", "CARD 2  UNREADABLE", "NEEDS EXFAT, FAT32 OR EXT4" },
-            { "a word of a later build\n", "CARD 2  NONE", "INSERT A CARD WITH GAMES" },
-            { "files 123456789\n", "CARD 2  FILES", "LISTED WITH CARD 1'S FILES" },
+            { "", "TF SLOT 2  NONE", "INSERT A CARD WITH GAMES" },
+            { "reading\n", "TF SLOT 2  READING", "ITS GAMES WILL APPEAR SOON" },
+            { "files 1234\n", "TF SLOT 2  1234 FILES", "LISTED WITH CARD 1'S FILES" },
+            { "some 7\n", "TF SLOT 2  7 FILES", "SOME SKIPPED. SEE REPORT.TXT" },
+            { "format\n", "TF SLOT 2  UNREADABLE", "NEEDS EXFAT, FAT32 OR EXT4" },
+            { "a word of a later build\n", "TF SLOT 2  NONE", "INSERT A CARD WITH GAMES" },
+            { "files 123456789\n", "TF SLOT 2  FILES", "LISTED WITH CARD 1'S FILES" },
         };
         int storage = storage_dir_fd, watch = catalog_watch_fd;
         _Alignas(8) char bytes[sizeof(struct inotify_event) + 16U] = {0};
@@ -6096,11 +6103,15 @@ static int run_card_menu_tests(void) {
     return ok;
 }
 
-/* Y opens "Add to" with Favorites first, so Y then A marks. */
+/* Y opens "Add to"; choose Favorites by identity, but keep Home-only Move first. */
 static void mark_favorite(void) {
     struct input_event event = { .type = EV_KEY, .code = BTN_NORTH, .value = 1 };
     (void)handle_event(&event);
     if (view != VIEW_ADD) return;
+    /* Set, not pressed: a press writes the menu's checkpoint, and the captured
+     * first write has to be the list. */
+    for (u32 row = 0U; add_listable && row < add_rows(); row++)
+        if (add_item_on_row(row) == (ITEM_NODE | MENU_NODE_FAVORITES)) selection = row;
     event.code = BTN_EAST;
     (void)handle_event(&event);
 }
@@ -6580,6 +6591,12 @@ static int run_menu_tree_tests(void) {
     for (u32 node = 1U; node < MENU_NODE_COUNT; node++) {
         if (menu_node[node].kind != MENU_KIND_PAGE || !menu_node_leads_somewhere(node))
             continue;
+        if (node == MENU_NODE_MANAGE_SYSTEM_ABOUT) { /* A opens its own screen */
+            static const char none[] = "";
+            ok &= check(press_row(menu_parent(node), node, none) == ACTION_ABOUT,
+                        "About did not open its screen");
+            continue;
+        }
         open_test_page(menu_parent(node), node);
         ok &= check(on_node(menu_parent(node), node), "a page is not listed on its parent");
         reset_fake_file(-ENOENT, 0, 0);

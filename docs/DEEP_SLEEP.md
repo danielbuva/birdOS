@@ -53,6 +53,7 @@ Checked against the source on 2026-12-23.
 | Wi-Fi card without power | Not taken. Wi-Fi is off when nothing uses it, but its 3.3 V supply stays on. nuubOS's patch 0104 cuts it. Second step, if the loss per hour is high |
 | Bluetooth after a wake | The driver turns the chip off and starts it again (source). A controller has to reconnect. Unchecked |
 | Limits | 12 hours, 10% battery and the 70% cap are written. 12 hours waits for the loss per hour |
+| The clock's alarm that switches a turned-off handheld on | The sleeper clears the chip's one alarm after each wake. Before deep sleep is turned on it has to put back the time the [clock app](../apps/clock/README.md#switched-off) set |
 | Switch | `system.suspend.deep=0`. A row in the menu only once the owner keeps it |
 | License | The stub's source has to ship with a release. The owner's call |
 

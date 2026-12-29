@@ -46,7 +46,7 @@
 
 enum { PLAYER, KID, IS_GUEST, REMOVED };
 static const char *const kinds[] = { "player", "kid", "guest", "removed" };
-static struct person { char id[PLAYER_ID + 1], name[NAME * 4 + 1]; int kind; } people[PEOPLE];
+static struct person { char id[PLAYER_ID + 1], name[NAME * 4 + 1]; int kind; bool was_kid; } people[PEOPLE];
 static int people_count;
 static bool names_unread, names_damaged;    /* the list of them: not to be written, not all understood */
 
@@ -333,11 +333,13 @@ static void load_names(void)
     names_unread = !f && errno != ENOENT;
     while (f && bird_line(&in, line, sizeof(line))) {
         struct person p = { .kind = -1 };
-        char *at = line, *id = strsep(&at, "\t"), *name = strsep(&at, "\t"), *kind = strsep(&at, "\t");
+        char *at = line, *id = strsep(&at, "\t"), *name = strsep(&at, "\t"), *kind = strsep(&at, "\t"),
+             *was = strsep(&at, "\t");
         for (int i = 0; kind && i <= REMOVED; i++)
             if (!strcmp(kind, kinds[i]))
                 p.kind = i;
-        bool good = name && *name && strlen(name) < sizeof(p.name) && p.kind >= 0 && !at;
+        bool good = name && *name && strlen(name) < sizeof(p.name) && p.kind >= 0 && !at &&
+                    (!was || (p.kind == REMOVED && !strcmp(was, "kid")));
         struct person *again = player_id_valid(id) ? find(id) : NULL;
         in.damaged |= !good || again;
         if (!name || !*name || !player_id_valid(id) || (again ? !good : people_count == PEOPLE)) {
@@ -346,6 +348,7 @@ static void load_names(void)
         }
         if (p.kind < 0)
             p.kind = PLAYER;
+        p.was_kid = good && was;
         strcpy(p.id, id);
         snprintf(p.name, sizeof(p.name), "%s", name);
         *(again ? again : &people[people_count++]) = p;
@@ -384,7 +387,10 @@ static bool save_names(void)
         return false;
     *text = 0;
     for (int i = 0; i < people_count; i++)
-        n += snprintf(text + n, sizeof(text) - n, "%s\t%s\t%s\n", people[i].id, people[i].name, kinds[people[i].kind]);
+        /* A removed child keeps that in a fourth column: a build that doesn't
+         * know it still reads "removed". */
+        n += snprintf(text + n, sizeof(text) - n, "%s\t%s\t%s%s\n", people[i].id, people[i].name,
+                      kinds[people[i].kind], people[i].kind == REMOVED && people[i].was_kid ? "\tkid" : "");
     return folder(PLAYERS) && store(NAMES, text);
 }
 
@@ -625,6 +631,10 @@ static bool guest_fresh(void)
 
 static struct person *rows[MOST + 1];
 static int row_count;
+#define RESTORE_LIMIT 32  /* Keep every menu page under PAGE_OUT_ROWS. */
+static struct person *restore_rows[RESTORE_LIMIT];
+static int restore_first, restore_count, restore_total;
+
 static struct person nobody_yet = { .id = GUEST, .name = "GUEST", .kind = IS_GUEST };
 
 static void fill_rows(void)
@@ -635,12 +645,44 @@ static void fill_rows(void)
             rows[row_count++] = &people[i];
     struct person *guest = find(GUEST);
     rows[row_count++] = guest ? guest : &nobody_yet;
+    restore_total = 0;
+    for (int i = 0; i < people_count; i++)
+        restore_total += people[i].kind == REMOVED;
+    if (restore_first >= restore_total)
+        restore_first = restore_total ? (restore_total - 1) / RESTORE_LIMIT * RESTORE_LIMIT : 0;
+    restore_count = 0;
+    int skipped = 0;
+    for (int i = people_count; i-- && restore_count < RESTORE_LIMIT;)
+        if (people[i].kind == REMOVED && skipped++ >= restore_first)
+            restore_rows[restore_count++] = &people[i];
+}
+
+static int item_count(void)
+{
+    return row_count + 1 + restore_count + (restore_first > 0) +
+           (restore_first + restore_count < restore_total);
+}
+
+static struct person *restore_item(int row)
+{
+    int at = row - row_count - 1;
+    return at >= 0 && at < restore_count ? restore_rows[at] : NULL;
 }
 
 static const char *label(void *data, int row)
 {
     (void)data;
-    return row < row_count ? rows[row]->name : "ADD A PLAYER";
+    static char restored[NAME * 4 + 64];
+    if (row < row_count)
+        return rows[row]->name;
+    if (row == row_count)
+        return "CREATE NEW PROFILE";
+    struct person *p = restore_item(row);
+    if (p) {
+        snprintf(restored, sizeof(restored), kit_word("RESTORE %s"), p->name);
+        return restored;
+    }
+    return restore_first && row == row_count + 1 + restore_count ? "PREVIOUS PROFILES" : "MORE PROFILES";
 }
 
 static const char *value(void *data, int row)
@@ -680,41 +722,10 @@ static void not_saved(void)
     kit_message("NOT SAVED", "Couldn't write to the card. It may be full.");
 }
 
-/* The row of the new player, or -1. */
-static int add(void)
+/* The row of the new or restored player, or -1. */
+static int keep_person(struct person *p)
 {
-    const char *choices[PEOPLE + 1] = { "NEW PLAYER" };
-    struct person *was[PEOPLE + 1];
-    char back[PEOPLE][NAME * 4 + 8], id[PLAYER_ID + 1], name[NAME * 4 + 1] = "", own[128];
-    int n = 1, at = 0;
-    if (row_count > MOST) {
-        kit_message("PLAYER LIMIT REACHED", "Seven players and a guest can share this handheld.");
-        return -1;
-    }
-    for (int i = people_count; i-- && n < 8;)
-        if (people[i].kind == REMOVED) {
-            snprintf(back[n], sizeof(back[n]), kit_word("%s AGAIN"), people[i].name);
-            was[n] = &people[i];
-            choices[n] = back[n];
-            n++;
-        }
-    if (n > 1 && (at = kit_choose("ADD A PLAYER", choices, n)) < 0)
-        return -1;
-    struct person *p;
-    if (at)
-        (p = was[at])->kind = PLAYER;
-    else {
-        if (hand_over("add", FIRST) || !ask_name("WHO IS PLAYING?", name))
-            return -1;
-        if (!new_id(id)) {
-            not_saved();
-            return -1;
-        }
-        if (!(p = person(id, name, PLAYER))) {
-            kit_message("PLAYER LIMIT REACHED", "This card has reached its player limit.");
-            return -1;
-        }
-    }
+    char own[128];
     snprintf(own, sizeof(own), PLAYERS "%s", p->id);
     if (!folder(own) || !save_names()) {
         not_saved();
@@ -727,18 +738,83 @@ static int add(void)
     return -1;
 }
 
+static bool room_for_person(void)
+{
+    if (row_count <= MOST)
+        return true;
+    kit_message("PLAYER LIMIT REACHED", "Seven players and a guest can share this handheld.");
+    return false;
+}
+
+static int add(void)
+{
+    char id[PLAYER_ID + 1], name[NAME * 4 + 1] = "";
+    if (!room_for_person() || hand_over("add", FIRST) || !ask_name("WHO IS PLAYING?", name))
+        return -1;
+    if (!new_id(id)) {
+        not_saved();
+        return -1;
+    }
+    struct person *p = person(id, name, PLAYER);
+    if (!p) {
+        kit_message("PLAYER LIMIT REACHED", "This card has reached its player limit.");
+        return -1;
+    }
+    return keep_person(p);
+}
+
+static int restore(struct person *p)
+{
+    if (!p || !room_for_person())
+        return -1;
+    p->kind = p->was_kid ? KID : PLAYER;
+    return keep_person(p);
+}
+
+static const char *edit_label(void *unused, int row)
+{
+    (void)unused;
+    static const char *const names[] = { "RENAME", "KID MODE", "REMOVE" };
+    return names[row];
+}
+
+static const char *edit_value(void *data, int row)
+{
+    const struct person *p = data;
+    return row == 1 ? p->kind == KID ? "ON" : "OFF" : NULL;
+}
+
+static int edit_choice(struct person *p, bool first)
+{
+    struct kit_list list = { .count = first ? 1 : 3, .label = edit_label,
+                             .value = edit_value, .data = p };
+    return kit_choose_rows(p->name, NULL, &list);
+}
+
+static const char *remove_label(void *unused, int row)
+{
+    (void)unused;
+    return row ? "REMOVE" : "KEEP";
+}
+
+static bool confirm_remove(void)
+{
+    const char *note = "Saves stay on the card. You can restore this profile later.";
+    struct kit_list list = { .count = 2, .label = remove_label, .rows = 2 };
+    return kit_choose_rows("REMOVE THIS PLAYER?", note, &list) == 1;
+}
+
 static void more(struct person *p)
 {
-    const char *choices[3] = { "RENAME", p->kind == KID ? "NOT A CHILD" : "THIS IS A CHILD", "REMOVE" };
     bool first = !strcmp(p->id, FIRST);
     if (p->kind == IS_GUEST)
         return;
-    int at = kit_choose(p->name, choices, first ? 1 : 3);
+    int at = edit_choice(p, first);
     if (at == 0) {
         if (hand_over("rename", p->id) || !ask_name("NAME", p->name))
             return;
     } else if (at == 1) {
-        if (p->kind != KID && !kit_confirm("THIS IS A CHILD", "Choosing this player locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.", "YES", "NO"))
+        if (p->kind != KID && !kit_confirm("KID MODE", "Choosing this player locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.", "YES", "NO"))
             return;
         p->kind = p->kind == KID ? PLAYER : KID;
     } else if (at == 2) {
@@ -746,8 +822,9 @@ static void more(struct person *p)
             kit_message("CURRENTLY PLAYING", "Switch to another player first.");
             return;
         }
-        if (!kit_confirm("REMOVE THIS PLAYER?", "The player is removed from the list. Their saves stay on the card, and ADD A PLAYER restores both.", "REMOVE", "KEEP"))
+        if (!confirm_remove())
             return;
+        p->was_kid = p->kind == KID;
         p->kind = REMOVED;
     } else
         return;
@@ -814,8 +891,10 @@ static const char *word(int row, bool x)
     bool may = p && p->kind != IS_GUEST;
     bool plays = p && !strcmp(p->id, now);
     if (x)
-        return may && !plays ? "CHANGE" : NULL;
-    return !p ? "ADD" : !plays ? "PLAY" : may ? "CHANGE" : NULL;
+        return may && !plays ? "EDIT" : NULL;
+    if (p)
+        return !plays ? "PLAY" : may ? "EDIT" : NULL;
+    return row == row_count ? "CREATE" : restore_item(row) ? "RESTORE" : "OPEN";
 }
 
 static int screen(bool page)
@@ -840,13 +919,13 @@ static int screen(bool page)
             list.selected = i;
     for (;;) {
         fill_rows();
-        list.count = row_count + 1;
+        list.count = item_count();
         if (list.selected >= list.count)
             list.selected = list.count - 1;
         kit_page("PLAYERS");
         kit_list_draw(&list);
         kit_status(*now ? "EACH PLAYER HAS SEPARATE SAVES AND LISTS" : "CHOOSE WHO IS PLAYING");
-        kit_help("A PLAY   X CHANGE   B BACK");
+        kit_help("A SELECT   X EDIT   B BACK");
         if (page)
             kit_page_words(word);
         struct kit_event e = kit_wait_press(-1);
@@ -862,8 +941,22 @@ static int screen(bool page)
             int row = add();
             if (row >= 0)
                 list.selected = row;
-        } else if (e.code == KIT_A && choose(rows[list.selected]))
-            break;
+        } else if (e.code == KIT_A && list.selected < row_count) {
+            if (choose(rows[list.selected]))
+                break;
+        } else if (e.code == KIT_A) {
+            struct person *p = restore_item(list.selected);
+            if (p) {
+                int row = restore(p);
+                if (row >= 0)
+                    list.selected = row;
+            } else {
+                bool previous = restore_first && list.selected == row_count + 1 + restore_count;
+                restore_first += previous ? -RESTORE_LIMIT : RESTORE_LIMIT;
+                list.selected = row_count + 1;
+                list.top = list.selected;
+            }
+        }
         if (handed)
             break;
     }

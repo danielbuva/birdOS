@@ -267,6 +267,7 @@ UP OR DOWN TURNS A DAY ON OR OFF	위아래로 요일을 켜고 끔
 DELETE	삭제
 Delete this alarm?	이 알람을 삭제할까요?
 RINGS WITH LID CLOSED, NOT WHEN TURNED OFF	덮어도 울리고, 전원 끄면 안 울림
+RINGS WITH LID CLOSED AND WHEN TURNED OFF	덮어도 울리고, 전원 꺼도 울림
 A NEW   L1 R1 CLOCK, TIMER   B BACK	A 새로   L1 R1 시계, 타이머   B 뒤로
 A ON, OFF   X CHANGE   B BACK	A 켬, 끔   X 변경   B 뒤로
 HOURS, MINUTES, SECONDS	시, 분, 초
@@ -473,7 +474,7 @@ A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK	A 보기   L1 R1 페이지   STAR
   OPENING	  여는 중
 A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT	A 확대  방향키 이동  Y 회전  X 숨김  B 전체
 A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK	A 확대  방향키 다음  Y 회전  X 숨김  B 뒤로
-MENU BACKGROUND	시작 그림
+MENU BACKGROUND	메뉴 배경
 SHOW THIS WHEN THE HANDHELD STARTS?	켤 때 이 그림을 보일까요?
 NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND	설정 > 화면 꾸미기 > 메뉴 배경에서 고르세요
 COULDN'T SAVE IT	저장하지 못함
@@ -1072,7 +1073,7 @@ DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	DRASTIC 메뉴: 상태 저장, 화
 NEXT 	다음: 
 STAY 	유지 
 NOT CHECKED BY A NATIVE SPEAKER YET	아직 원어민 확인을 받지 않음
-ADD IT IN SETTINGS > APPLICATIONS	설정의 앱에서 추가하세요
+ADD IT IN SETTINGS > GAMES > EMULATORS	설정, 게임, 에뮬레이터
 Shall I find pictures for new games, whenever Wi-Fi is on?	Wi-Fi가 켜지면 새 게임 그림을 찾아 줄까?
 PICTURES FOR YOUR GAMES	게임 그림
 Get pictures for new	새 게임의 그림을
@@ -1222,3 +1223,54 @@ Save states from %s don't work in %s. They're kept, and you can use them again i
 VIDEO WINDOW	동영상 창
 MENU + A MOVES IT. A HERE CLOSES IT	MENU + A로 이동. 여기서 A로 닫기
 PLAYS YOUR LAST VIDEO OVER THE GAME	게임 위에 마지막 동영상 재생
+TOOLS	도구
+A SELECT   B BACK	A 선택   B 뒤로
+A SELECT   B BACK TO THE MENU	A 선택   B 메뉴로
+A SELECT   X FORGET   B BACK	A 선택   X 잊기   B 뒤로
+A SELECT CONSOLE   B BACK	A 콘솔 선택   B 뒤로
+A SELECT	A 선택
+A SELECT   B CANCEL	A 선택   B 취소
+A SELECT   B LATER	A 선택   B 나중에
+A SELECT   X ADD #   B BACK	A 선택   X # 추가   B 뒤로
+DPADV YEAR   DPADH MONTH   A TODAY   Y WEEK   B BACK	DPADV 연도   DPADH 월   A 오늘   Y 주간   B 뒤로
+NOT INSTALLED	미설치
+SELECTED	선택됨
+CREATE NEW PROFILE	새 프로필 만들기
+RESTORE %s	%s 복원
+MORE PROFILES	더 많은 프로필
+PREVIOUS PROFILES	이전 프로필
+KID MODE	어린이 모드
+A SELECT   X EDIT   B BACK	A 선택   X 편집   B 뒤로
+EDIT	편집
+Saves stay on the card. You can restore this profile later.	저장 파일은 카드에 남습니다. 나중에 프로필을 복원할 수 있습니다.
+SOFTWARE UPDATE	소프트웨어 업데이트
+CHECK FOR UPDATES OVER WI-FI OR INSTALL AN UPDATE FILE FROM YOUR CARD.	WI-FI로 업데이트를 확인하거나 카드의 업데이트 파일을 설치하세요.
+TRY THE NEW VERSION BEFORE KEEPING IT. KEEPING IT REMOVES THE OLD VERSION.	새 버전을 먼저 사용해 보세요. 새 버전을 유지하면 이전 버전이 삭제됩니다.
+CHOOSE A BUILT-IN BACKGROUND OR A PHOTO. THIS REPLACES YOUR CURRENT THEME.	기본 배경이나 사진을 선택하세요. 현재 테마를 대체합니다.
+FOR YOUR OWN PHOTO, OPEN IT IN PHOTOS AND PRESS SELECT. YOU CAN USE ITS COLORS TOO.	사진 앱에서 사진을 열고 SELECT를 누르세요. 사진의 색도 사용할 수 있습니다.
+A CONTINUE   B BACK	A 계속   B 뒤로
+ABOUT	정보
+MODEL	기종
+VERSION	버전
+KERNEL VERSION	커널 버전
+PROCESSOR	프로세서
+GRAPHICS	그래픽
+MEMORY	메모리
+RAM RESERVE	RAM 예약
+SCREEN SIZE	화면 크기
+TF SLOT 1	TF 슬롯 1
+TF SLOT 2	TF 슬롯 2
+TF SLOT 1 DATA FREE	TF 1 데이터 여유
+TF SLOT 2 DATA FREE	TF 2 데이터 여유
+BATTERY LEVEL	배터리 수준
+BATTERY HEALTH	배터리 상태
+BATTERY TEMPERATURE	배터리 온도
+WI-FI IP ADDRESS	Wi-Fi IP 주소
+WI-FI MAC ADDRESS	Wi-Fi MAC 주소
+BLUETOOTH ADDRESS	Bluetooth 주소
+SERIAL NUMBER	기기 번호
+UPTIME	가동 시간
+Good	정상
+Hot	높은 온도
+Cold	낮은 온도
+Dead	고장

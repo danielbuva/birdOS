@@ -52,7 +52,13 @@
 #define REPEAT_EVERY 70
 #define KEYBOARDS 4
 
-struct bird_look kit_look = BIRD_LOOK_OURS;
+/* Standalone apps use one neutral look regardless of the menu theme. */
+#define BIRD_LOOK_APPS { \
+    .back = 0x111111, .bar = 0xd0d0d0, .bar_text = 0x161616, .text = 0xf1f1f1, .quiet = 0xa6a6a6, \
+    .panel = 0x272727, .active = 0xd9d9d9, .active_text = 0x161616, .good = 0x56d38a, .bad = 0xf47784, \
+    .edge = 0xd9d9d9, .x = 1, .y = 1, .width = 440, .rows = 7, .border = 4 }
+struct bird_look kit_look = BIRD_LOOK_APPS;
+static bool themed;
 static uint32_t canvas[KIT_W * KIT_H];
 static volatile uint32_t *panel;
 /* Most of a list is plain background. All those rows share one line until
@@ -74,6 +80,8 @@ static bool grab_wanted, grabbed;
 static bool paged;
 static struct kit_event page_wait(int limit_ms);
 static int page_box(const char *title, const char *text, const char *const *items, int count, int first);
+static int page_box_rows(const char *title, const char *text, const char *note, struct kit_list *list,
+                         const char *help);
 static void page_text(const char *text);
 static void page_clear(void);
 static void page_line(int which, const char *text);
@@ -389,14 +397,30 @@ static int hint_letters(int x, int y, uint32_t color, const char *text, int byte
     snprintf(part, sizeof(part), "%.*s", bytes, text);
     return draw_letters(x, y, 2, color, part, letters(part));
 }
+static int hint_measure(const char *text, int bytes)
+{
+    char part[128];
+    snprintf(part, sizeof(part), "%.*s", bytes, text);
+    return letters(part) * 12;
+}
 #define HINT_PIXEL(x, y, color) paint(x, y, 1, 1, color)
 #define HINT_LETTERS hint_letters
+#define HINT_MEASURE hint_measure
 #include "../../launcher/bird-hint.h"
 
 /* The person's button layout (bird-layout.h), read as the app opens. */
 static void read_layout(void)
 {
     const char *path[2] = { getenv("KIT_LAYOUT"), getenv("KIT_LAYOUT_STYLE") };
+    const char *record = getenv("KIT_CONTROLS");
+    if (record || (!path[0] && !path[1])) {
+        char chosen[LAYOUT_RECORD_BYTES];
+        int fd = open(record ? record : LAYOUT_CONTROLS_SETTING, O_RDONLY | O_CLOEXEC);
+        ssize_t n = fd < 0 ? 0 : read(fd, chosen, sizeof(chosen));
+        if (fd >= 0) close(fd);
+        hint_layout = layout_controls(chosen, n);
+        if (hint_layout) return;
+    }
     char text[2][16];
     ssize_t count[2];
     for (int i = 0; i < 2; i++) {
@@ -416,6 +440,25 @@ void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text)
               kit_look.buttons ? kit_look.button_text : color, text);
     /* "PS" is a letter wider than the M it stands for. */
     kit_changed(x - 7, y - 5, letters(text) * 12 + 26, HINT_BUTTON);
+}
+
+int kit_hint_width(const char *text)
+{
+    int left, right;
+    hint_span(words_of(text), &left, &right);
+    return right - left;
+}
+
+void kit_hint_center(int left, int width, int y, uint32_t color, uint32_t behind, const char *text)
+{
+    int low, high;
+    text = words_of(text);
+    hint_span(text, &low, &high);
+    int gap = width - (high - low);
+    int x = left + (gap > 0 ? gap / 2 : 0) - low;
+    hint_draw(x, y, color, behind, kit_look.buttons ? kit_look.button : hint_mix(color, behind, 5),
+              kit_look.buttons ? kit_look.button_text : color, text);
+    kit_changed(x + low, y - 5, high - low, 27);
 }
 
 int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name)
@@ -614,7 +657,8 @@ static void *outer_data;
 void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
 {
     words_start();
-    bird_look_read(&kit_look, KIT_LOOK);
+    themed = false;
+    kit_look = (struct bird_look)BIRD_LOOK_APPS;
     read_layout();
     outer_wait = wait;
     outer_data = data;
@@ -753,7 +797,11 @@ bool kit_open_on(int fd, int flags)
         return false;
     }
     panel = map;
-    bird_look_read(&kit_look, KIT_LOOK);
+    themed = (flags & KIT_THEMED) != 0;
+    if (themed)
+        bird_look_read(&kit_look, KIT_LOOK);
+    else
+        kit_look = (struct bird_look)BIRD_LOOK_APPS;
     read_layout();
     for (int i = 0; i < 4; i++) {
         static const int axis[4] = { ABS_X, ABS_Y, ABS_RX, ABS_RY };
@@ -1247,8 +1295,9 @@ void kit_page(const char *title)
     }
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
     qr_shown = false;
-    kit_fill(50, 18, 620, 46, KIT_BAR);
-    kit_text_cut(66, 26, 590, 3, KIT_BAR_TEXT, words_of(title));
+    if (themed)
+        kit_fill(50, 18, 620, 46, KIT_BAR);
+    kit_text_cut(66, 26, 590, 3, themed ? KIT_BAR_TEXT : KIT_TEXT, words_of(title));
 }
 
 static void one_line(int y, uint32_t color, const char *text)
@@ -1260,7 +1309,7 @@ static void one_line(int y, uint32_t color, const char *text)
 static void hint_line(int y, const char *text)
 {
     kit_fill(0, y - 5, KIT_W, 27, KIT_BACK);
-    kit_hint(50, y, KIT_BAR, KIT_BACK, text);
+    kit_hint_center(0, KIT_W, y, KIT_BAR, KIT_BACK, text);
 }
 
 void kit_status(const char *text)
@@ -1632,6 +1681,29 @@ bool kit_confirm(const char *title, const char *text, const char *yes, const cha
 void kit_message(const char *title, const char *text)
 {
     box_ask(title, text, "OK", NULL);
+}
+
+int kit_choose_rows(const char *title, const char *note, struct kit_list *list)
+{
+    const char *help = "A SELECT   B BACK";
+#ifdef KIT_PAGE
+    if (paged)
+        return page_box_rows(title, NULL, note, list, help);
+#endif
+    kit_page(title);
+    kit_list_draw(list);
+    if (note)
+        kit_text_wrap(50, 300, 620, 2, KIT_QUIET, words_of(note));
+    kit_help(help);
+    for (;;) {
+        struct kit_event e = kit_wait_press(-1);
+        if (kit_list_event(list, e))
+            continue;
+        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
+            return -1;
+        if (e.type == KIT_PRESS && e.code == KIT_A)
+            return list->selected;
+    }
 }
 
 int kit_choose(const char *title, const char *const *items, int count)

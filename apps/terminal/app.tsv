@@ -7,4 +7,4 @@ about	Linux command line
 license	GPL-2.0-or-later AND MIT AND BSD-2-Clause
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/terminal
-row	manage.system	TERMINAL
+row	tools	TERMINAL

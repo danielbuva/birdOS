@@ -1530,9 +1530,20 @@ run_battery_settings() {
 	fi
 }
 
+# A menu introduction is a read-only screen. Its status is the program's, and only
+# 1 is Back: a screen that can't open (no program, 2, 3, a crash, a signal) never
+# keeps anyone from the updater, which is the way back to the build before.
+preview_open() {
+	local helper=${BIRD_PREVIEW_PROGRAM:-/usr/bin/bird-ask}
+	[ -x "$helper" ] || return 127
+	"$helper" preview "$1" >/dev/null
+}
+
 # Tools > Update (docs/ONE_BUILD_UPDATE.md). Exit 10: a build changed.
 run_update() {
-	local result=0
+	local result=0 shown=0
+	preview_open update || shown=$?
+	[ "$shown" -ne 1 ] || return 0
 	jobs_stop
 	python3 -B "/flash/bird-releases/$RELEASE_ID/update/handheld.py" || result=$?
 	printf 'bird update result=%s uptime=' "$result"
@@ -1630,7 +1641,13 @@ run_players() {
 	return 0
 }
 
-# Settings > System > About > Licenses: the notices of what the image holds.
+# Settings > System > About: what this device is, read when the screen opens.
+run_about() {
+	"$LICENSES" --about || printf 'device information screen failed; returning to launcher\n'
+	return 0
+}
+
+# About > Licenses: the notices of what the image holds.
 run_licenses() {
 	"$LICENSES" || printf 'bird licenses screen failed; returning to launcher\n'
 	return 0
@@ -1724,7 +1741,11 @@ run_sleep() {
 # A theme's row (docs/FRONTENDS.md), or Menu background (docs/START_PICTURE.md).
 # It asks, and 11 says that there is another menu or picture to show: no restart.
 run_theme() {
-	local result=0
+	local result=0 shown=0
+	if [ "$1" = picture ]; then
+		preview_open background || shown=$?
+		[ "$shown" -ne 1 ] || return 0
+	fi
 	python3 -B "$THEMES" "$1" || result=$?
 	printf 'bird theme=%s result=%s uptime=' "$1" "$result"
 	uptime_now
@@ -1994,6 +2015,7 @@ dispatch_handoff_action() {
 		29) consume_handoff_action && run_emulators ;;
 		30) consume_handoff_action && run_downloads ;;
 		31) consume_handoff_action && run_folders ;;
+		32) consume_handoff_action && run_about ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -2006,7 +2028,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -2622,16 +2644,16 @@ while :; do
 		home_write_wait
 		[ -z "${THEME_FAILED:-}" ] || theme_refused "$RESULT"
 	fi
-	case "$RESULT" in 1[0-9]|2[0-9]|3[01]) MENU_CRASHES=0 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-9]|3[0-2]) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
-	case "$RESULT" in 1[0-9]|2[0-9]|3[01]) update_note "$RESULT" || RESULT=13 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-9]|3[0-2]) update_note "$RESULT" || RESULT=13 ;; esac
 	# A reload and sleep don't wait for a port that still closes, and switching off
 	# has its own word when one doesn't end. The menu has asked before all others.
 	case "$RESULT" in
 		11|13|14|22) ;;
-		1[0-9]|2[0-9]|3[01])
+		1[0-9]|2[0-9]|3[0-2])
 			closing_wait || {
 				rm -f "$REQUEST"
 				continue
@@ -2663,6 +2685,7 @@ while :; do
 		29) run_emulators ;;
 		30) run_downloads ;;
 		31) run_folders ;;
+		32) run_about ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			# A refused theme may have replaced the menu that stopped already: the

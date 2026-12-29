@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "clock-events.h"
+#include "wake.h"
 #include "../kit/bird-read.h"
 #include "../kit/bird-write.h"
 #include <fcntl.h>
@@ -136,6 +137,13 @@ static bool waiting_note(const struct clock_data *data, int64_t alarm)
     return replace("waiting", text);
 }
 
+static bool refused;            /* the chip didn't take the last time */
+
+bool clock_wakes(void)
+{
+    return !refused && !access(wake_path(), W_OK);
+}
+
 bool clock_save(const struct clock_data *data)
 {
     char text[2048], path[512];
@@ -169,7 +177,8 @@ bool clock_save(const struct clock_data *data)
     if (first && (errno != ENOENT || !waiting_note(data, alarm)))
         return false;
     if (!replace("clock.tsv", text))
-        return false;
+        return false;          /* clock-wait sets the chip from what the file holds */
+    refused = !wake_set(clock_next(data));
     if (active)
         return first || waiting_note(data, alarm);
     if (unlink(path))

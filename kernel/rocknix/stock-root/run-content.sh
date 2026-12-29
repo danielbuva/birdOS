@@ -2801,6 +2801,22 @@ close_portmaster_kept_cache() {
 	) 8>&- 9>&- </dev/null >/dev/null 2>&1 &
 }
 
+# Two things PortMaster does before its first picture, on every opening. Its
+# splash is a second program on the graphics chip, and PortMaster then looks
+# every half second until that has gone: an empty file in its place. And
+# `chmod -R +x .` walks the whole folder, thousands of pictures of ports on a
+# used card, where the programs can be run already.
+open_portmaster_sooner() {
+	PORTMASTER_SPLASH=${BIRD_PORTMASTER_ROOT:-/storage/roms/ports/PortMaster}/utils/pmsplash.txt
+	[ ! -s "$PORTMASTER_SPLASH" ] || [ -L "$PORTMASTER_SPLASH" ] || : >"$PORTMASTER_SPLASH" ||
+		printf '%s\n' 'Bird portmaster splash stays'
+	chmod() {
+		[ "$*" = "-R +x ." ] && [ -x pugwash ] && [ -x gptokeyb ] && [ -x gptokeyb2 ] ||
+			command chmod "$@"
+	}
+	export -f chmod
+}
+
 # PortMaster's fixed upstream frontend reads /tmp/battery.percent before it
 # falls back to the AXP717 sysfs attribute.  The kernel attribute can
 # transiently return ETIMEDOUT; publish the last value already acquired by
@@ -2884,10 +2900,12 @@ run_selected() {
 		# parsing so xkbcommon does not load unrelated legacy encodings.
 		printf '%s\n' 'Bird portmaster launch start'
 		open_portmaster_kept_cache
+		open_portmaster_sooner
 		run_managed env XCOMPOSEFILE=/dev/null \
 			PYTHONPYCACHEPREFIX="$PORTMASTER_KEPT_PYCACHE" PYTHONDONTWRITEBYTECODE= \
 			/usr/bin/start_portmaster.sh
 		PORTMASTER_RUN_STATUS=$?
+		unset -f chmod
 		close_portmaster_kept_cache
 		printf 'Bird portmaster launch status=%s\n' "$PORTMASTER_RUN_STATUS"
 		return "$PORTMASTER_RUN_STATUS"

@@ -159,7 +159,7 @@ static void draw_help(void)
     else
         snprintf(text, sizeof(text), "%s", kit_word("A ENTER  B ESC  Y CTRL+C  X LIST  SELECT KEYS  MENU EXIT"));
     kit_fill(0, y, KIT_W, HELP_H, KIT_PANEL);
-    kit_hint(12, y + 5, back || control ? KIT_ACTIVE : KIT_QUIET, KIT_PANEL, text);
+    kit_hint_center(0, KIT_W, y + 5, back || control ? KIT_ACTIVE : KIT_QUIET, KIT_PANEL, text);
 }
 
 /* The keyboard, the letters' size or both changed. */

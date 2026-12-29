@@ -21,7 +21,7 @@ static const struct card_line foot_lines[] = {
 };
 #define TRAIL_WIFI "SETTINGS > NETWORK > WI-FI"
 #define TRAIL_SHARING "SETTINGS > NETWORK > FILE SHARING"
-#define TRAIL_STORE "SETTINGS > APPLICATIONS"
+#define TRAIL_STORE "TOOLS"
 #define SAY_HELLO "Oh, hi! I'm %s, and this is birdOS."
 #define SAY_TRY "Press (M) for a second. I'll wait."
 #define SAY_PANEL "These work after our chat."

@@ -267,6 +267,7 @@ UP OR DOWN TURNS A DAY ON OR OFF	上下で曜日のオンオフ
 DELETE	削除
 Delete this alarm?	このアラームを削除？
 RINGS WITH LID CLOSED, NOT WHEN TURNED OFF	閉じていても鳴ります。電源オフでは鳴りません
+RINGS WITH LID CLOSED AND WHEN TURNED OFF	閉じていても電源オフでも鳴ります
 A NEW   L1 R1 CLOCK, TIMER   B BACK	A 新規   L1 R1 時計、タイマー   B 戻る
 A ON, OFF   X CHANGE   B BACK	A 入切   X 変更   B 戻る
 HOURS, MINUTES, SECONDS	時、分、秒
@@ -473,7 +474,7 @@ A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK	A 見る   L1 R1 ページ   STAR
   OPENING	  開いています
 A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT	A 拡大  十字で移動  Y 回転  X 非表示  B 全体
 A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK	A 拡大  十字で次  Y 回転  X 非表示  B 戻る
-MENU BACKGROUND	起動画像
+MENU BACKGROUND	メニューの背景
 SHOW THIS WHEN THE HANDHELD STARTS?	起動時にこれを表示？
 NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND	設定 > 外観 > メニューの背景 で選んでください
 COULDN'T SAVE IT	保存できませんでした
@@ -1072,7 +1073,7 @@ DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	DRASTICメニュー：ステート
 NEXT 	次： 
 STAY 	継続 
 NOT CHECKED BY A NATIVE SPEAKER YET	まだ読者の確認がありません
-ADD IT IN SETTINGS > APPLICATIONS	設定のアプリで追加してください
+ADD IT IN SETTINGS > GAMES > EMULATORS	設定, ゲーム, エミュレーター
 Shall I find pictures for new games, whenever Wi-Fi is on?	Wi-Fiがオンの時、新しいゲームの画像を取得しようか？
 PICTURES FOR YOUR GAMES	ゲームの画像
 Get pictures for new	新しいゲームの画像を
@@ -1222,3 +1223,54 @@ Save states from %s don't work in %s. They're kept, and you can use them again i
 VIDEO WINDOW	動画ウィンドウ
 MENU + A MOVES IT. A HERE CLOSES IT	MENU + Aで移動。ここでAで閉じる
 PLAYS YOUR LAST VIDEO OVER THE GAME	最後の動画をゲームに重ねて再生
+TOOLS	ツール
+A SELECT   B BACK	A 選ぶ   B 戻る
+A SELECT   B BACK TO THE MENU	A 選ぶ   B メニューに戻る
+A SELECT   X FORGET   B BACK	A 選ぶ   X 削除   B 戻る
+A SELECT CONSOLE   B BACK	A 本体を選ぶ   B 戻る
+A SELECT	A 選ぶ
+A SELECT   B CANCEL	A 選ぶ   B 取消
+A SELECT   B LATER	A 選ぶ   B 後で
+A SELECT   X ADD #   B BACK	A 選ぶ   X # 追加   B 戻る
+DPADV YEAR   DPADH MONTH   A TODAY   Y WEEK   B BACK	DPADV 年   DPADH 月   A 今日   Y 週   B 戻る
+NOT INSTALLED	未インストール
+SELECTED	選択済み
+CREATE NEW PROFILE	新しいプロフィール
+RESTORE %s	%s を復元
+MORE PROFILES	他のプロフィール
+PREVIOUS PROFILES	前のプロフィール
+KID MODE	子どもモード
+A SELECT   X EDIT   B BACK	A 選ぶ   X 編集   B 戻る
+EDIT	編集
+Saves stay on the card. You can restore this profile later.	セーブはカードに残ります。プロフィールは後で復元できます。
+SOFTWARE UPDATE	システム更新
+CHECK FOR UPDATES OVER WI-FI OR INSTALL AN UPDATE FILE FROM YOUR CARD.	WI-FI で更新を確認するか、 カードの更新ファイルをインストールします。
+TRY THE NEW VERSION BEFORE KEEPING IT. KEEPING IT REMOVES THE OLD VERSION.	新しい版を試してください。 残すと古い版は削除されます。
+CHOOSE A BUILT-IN BACKGROUND OR A PHOTO. THIS REPLACES YOUR CURRENT THEME.	内蔵の背景か写真を選びます。 テーマは変更されます。
+FOR YOUR OWN PHOTO, OPEN IT IN PHOTOS AND PRESS SELECT. YOU CAN USE ITS COLORS TOO.	写真を開き SELECT を押します。 写真の色も使えます。
+A CONTINUE   B BACK	A 続ける   B 戻る
+ABOUT	情報
+MODEL	モデル
+VERSION	バージョン
+KERNEL VERSION	カーネルのバージョン
+PROCESSOR	プロセッサ
+GRAPHICS	グラフィックス
+MEMORY	メモリ
+RAM RESERVE	RAM予約
+SCREEN SIZE	画面サイズ
+TF SLOT 1	TFスロット1
+TF SLOT 2	TFスロット2
+TF SLOT 1 DATA FREE	TF 1 データ空き
+TF SLOT 2 DATA FREE	TF 2 データ空き
+BATTERY LEVEL	バッテリー残量
+BATTERY HEALTH	バッテリーの状態
+BATTERY TEMPERATURE	バッテリーおんど
+WI-FI IP ADDRESS	Wi-Fi IPアドレス
+WI-FI MAC ADDRESS	Wi-Fi MACアドレス
+BLUETOOTH ADDRESS	Bluetoothアドレス
+SERIAL NUMBER	シリアル ID
+UPTIME	起動時間
+Good	正常
+Hot	あつい
+Cold	つめたい
+Dead	使用不可

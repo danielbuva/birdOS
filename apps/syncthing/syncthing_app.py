@@ -167,7 +167,7 @@ class Syncthing(App):
         if ask or not layout:
             pick = self.screen.list(f"HOW ARE SAVES KEPT ON {space['name'].upper()}?", [row[:2] for row in LAYOUTS],
                                     next((n for n, row in enumerate(LAYOUTS) if layout and row[2] == layout.kind), 0),
-                                    "A CHOOSE   B LATER")
+                                    "A SELECT   B LATER")
             if not pick or pick[0] != "row":
                 return
             kind = LAYOUTS[pick[1]][2]
@@ -280,7 +280,7 @@ class Syncthing(App):
         self.remember(me=me)
         while True:
             got = self.screen.list("ADD A DEVICE", [("SHOW MY CODE", me[:7]), *((f"NEARBY: {d[:7]}", "") for d in near),
-                                                    ("LOOK AGAIN", "")], 0, "A CHOOSE   B BACK")
+                                                    ("LOOK AGAIN", "")], 0, "A SELECT   B BACK")
             if got is None:
                 return False
             if got[0] != "row":
@@ -305,7 +305,7 @@ class Syncthing(App):
             like_this = name == NAME
             if not like_this:
                 pick = self.screen.list(name or device[:7], [("IT ONLY KEEPS A COPY", ""), ("GAMES ARE PLAYED ON IT", ""),
-                                                             ("IT IS A HANDHELD LIKE THIS", "")], 1, "A CHOOSE   B BACK")
+                                                             ("IT IS A HANDHELD LIKE THIS", "")], 1, "A SELECT   B BACK")
                 if not pick or pick[0] != "row":
                     continue
                 if pick[1] == 1:

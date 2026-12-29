@@ -649,17 +649,17 @@ static void trail(int width)
             for (int i = from; i < count - 1 && length < (int)sizeof(text); i++)
                 length += snprintf(text + length, sizeof(text) - length, "%s > ", part[i]);
             if (kit_text_width(text, 2) <= room) {
-                kit_text(66, 32, 2, KIT_BAR_TEXT, text);
+                kit_text(66, 32, 2, KIT_TEXT, text);
                 int used = kit_text_width(text, 2);
-                kit_text_cut(66 + used, 26, width - used, 3, KIT_BAR_TEXT, last);
+                kit_text_cut(66 + used, 26, width - used, 3, KIT_TEXT, last);
                 return;
             }
         }
     /* A name that leaves no room at all: cut it, and still say there is more. */
     if (count > 1)
-        kit_text(66, 32, 2, KIT_BAR_TEXT, ".. > ");
+        kit_text(66, 32, 2, KIT_TEXT, ".. > ");
     int used = count > 1 ? kit_text_width(".. > ", 2) : 0;
-    kit_text_cut(66 + used, 26, width - used, 3, KIT_BAR_TEXT, last);
+    kit_text_cut(66 + used, 26, width - used, 3, KIT_TEXT, last);
 }
 
 static void draw(void)
@@ -669,7 +669,7 @@ static void draw(void)
     kit_page("");
     if (!fstatvfs(root, &info))
         snprintf(room, sizeof(room), "%s free", amount((unsigned long long)info.f_bavail * info.f_frsize));
-    kit_text_right(654, 32, 2, KIT_BAR_TEXT, room);
+    kit_text_right(654, 32, 2, KIT_TEXT, room);
     trail(654 - 66 - (*room ? kit_text_width(room, 2) + 16 : 0));
     kit_list_draw(&list);
     status();

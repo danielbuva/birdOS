@@ -8,6 +8,10 @@
 
 #include "bird-quick-style.h"
 
+#ifndef BIRD_EDITABLE_QUICK_PANEL
+#define BIRD_EDITABLE_QUICK_PANEL 0
+#endif
+
 static const u8 quick_offer[] = {MENU_NODE_PLAY_SEARCH, QUICK_RANDOM, QUICK_BRIGHTNESS,
                                  MENU_NODE_MANAGE_NETWORK_WIFI, MENU_NODE_MANAGE, MENU_NODE_QUIT_SLEEP, QUICK_MUSIC,
 #ifdef LOOK_WAY_BACK
@@ -116,6 +120,10 @@ static __attribute__((noinline, minsize)) void quick_level_text(char *out, u32 w
 
 static int quick_is_level(u32 what) { return what == QUICK_BRIGHTNESS; }
 
+#if BIRD_EDITABLE_QUICK_PANEL
+#include "bird-quick-edit.h"
+#endif
+
 /* Settings' own Brightness and Volume rows (bird-link-rows.h). The volume is
  * asked for each time: until it is told, the row has the last one known. */
 static __attribute__((noinline, minsize)) int level_of_row(u32 link, char *value) {
@@ -176,6 +184,9 @@ static __attribute__((noinline, minsize)) void quick_draw_look(void) {
 
 #if defined LOOK_PANEL_DRAWS && !defined LOOK_PANEL_WHEN
 static __attribute__((noinline, minsize)) void quick_draw(int whole) {
+#if BIRD_EDITABLE_QUICK_PANEL
+    if (quick_edit_available && storage_ready && !menu_lock) { quick_edit_draw(); return; }
+#endif
     (void)whole;
     quick_draw_look();
 }
@@ -312,6 +323,9 @@ static __attribute__((noinline, minsize)) void quick_text(const struct quick_sty
 
 /* Draws on the screen itself. whole: the box too, not only its rows. */
 static __attribute__((noinline, minsize)) void quick_draw(int whole) {
+#if BIRD_EDITABLE_QUICK_PANEL
+    if (quick_edit_available && storage_ready && !menu_lock) { quick_edit_draw(); return; }
+#endif
     struct quick_style s, buttons;
     const char *action;
     char text[12], name[16];
@@ -432,8 +446,30 @@ static __attribute__((noinline, minsize)) int quick_open(int hidden) {
     quick_count = 0U;
     quick_at = 0U;
     quick_music_read();
+#if BIRD_EDITABLE_QUICK_PANEL
+    quick_editing=quick_edit_unsaved=0;
+    quick_edit_available=storage_ready && !menu_lock;
+    const u8 *offer=quick_offer;
+    u32 offer_count=sizeof(quick_offer);
+    u8 chosen[QUICK_PICK_MAX+2U];
+    if (quick_edit_available) {
+        quick_read_picks();
+        offer_count=0;
+        for (u32 i=0;i<quick_pick_count;i++) chosen[offer_count++]=quick_choices[quick_pick[i]].node;
+        chosen[offer_count++]=QUICK_MUSIC;
+#ifdef LOOK_WAY_BACK
+        chosen[offer_count++]=QUICK_WAY_BACK;
+#endif
+        offer=chosen;
+    }
+again:
+    quick_count=0U;
+    for (u32 i=0;i<offer_count;i++) {
+        u32 what=offer[i];
+#else
     for (u32 i = 0U; i < sizeof(quick_offer); i++) {
         u32 what = quick_offer[i];
+#endif
 #ifdef LOOK_PANEL_SURPRISE
         if (menu_lock && what != QUICK_RANDOM) continue;
 #endif
@@ -445,7 +481,14 @@ static __attribute__((noinline, minsize)) int quick_open(int hidden) {
         }
 #endif
         if (what == QUICK_MUSIC) {
-            if (quick_playing && !menu_lock) quick_row[quick_count++] = (u8)what;
+            if (quick_playing && !menu_lock) {
+#if BIRD_EDITABLE_QUICK_PANEL
+                /* Keep the old six-slot capacity, even if Settings was not
+                 * in the saved list. A transient song never rewrites it. */
+                if (offer==chosen && quick_count==QUICK_PICK_MAX) quick_count--;
+#endif
+                quick_row[quick_count++] = (u8)what;
+            }
             continue;
         }
         if (what == QUICK_RANDOM ? !catalog.entry_count
@@ -460,6 +503,13 @@ static __attribute__((noinline, minsize)) int quick_open(int hidden) {
             continue;
         quick_row[quick_count++] = (u8)what;
     }
+#if BIRD_EDITABLE_QUICK_PANEL
+    if (!quick_count && offer==chosen) {
+        offer=quick_offer;offer_count=sizeof(quick_offer);
+        goto again;
+    }
+    if (!quick_count && quick_edit_available) return 0;
+#endif
     level_clear();
     finish_slide();
     clip_stop();
@@ -635,8 +685,80 @@ static __attribute__((noinline, minsize)) void change_level(u32 node, int direct
     }
 }
 
+#if BIRD_EDITABLE_QUICK_PANEL
+static int quick_keep_picks(void) {
+    char text[128];
+    u32 n=0;
+    int same=quick_pick_count==quick_draft_count;
+    for(u32 i=0;same && i<quick_pick_count;i++) same=quick_pick[i]==quick_draft[i];
+    if(same) return 0;
+    n=append_text(text,n,"bird-quick 1\n");
+    for(u32 i=0;i<quick_draft_count;i++){
+        n=append_text(text,n,quick_choices[quick_draft[i]].word);
+        n=append_text(text,n,"\n");
+    }
+    return store_setting_bytes(QUICK_PICK_TEMP,QUICK_PICK_PATH,text,n);
+}
+
+static void quick_edit_begin(void) {
+    quick_draft_count=quick_pick_count;
+    for(u32 i=0;i<quick_pick_count;i++) quick_draft[i]=quick_pick[i];
+    quick_edit_at=0U;quick_editing=1;quick_edit_unsaved=0;
+    quick_draw(1);
+}
+
+static int quick_edit_press(u32 code) {
+    if (!storage_ready || menu_lock) {
+        quick_editing=0;stop_saver();return ACTION_NONE;
+    }
+    if(code==BTN_SOUTH || code==BTN_MODE) {
+        quick_editing=0;
+    } else if(code==BTN_DPAD_UP || code==BTN_DPAD_DOWN) {
+        quick_edit_at=(quick_edit_at+(code==BTN_DPAD_UP?QUICK_CHOICE_COUNT:1U))%(QUICK_CHOICE_COUNT+1U);
+    } else if(code==H700_BTN_TL || code==H700_BTN_TR) {
+        u32 row=quick_edit_at;
+        if(row<quick_draft_count && (code==H700_BTN_TL?row>0:row+1U<quick_draft_count)) {
+            u32 next=code==H700_BTN_TL?row-1U:row+1U;
+            u8 old=quick_draft[row];quick_draft[row]=quick_draft[next];quick_draft[next]=old;
+            quick_edit_at=next;
+        }
+    } else if(code==BTN_NORTH) {
+        quick_defaults(quick_draft,&quick_draft_count);quick_edit_at=0U;
+    } else if(code==BTN_EAST) {
+        if(quick_edit_at==QUICK_CHOICE_COUNT) {
+            if(quick_keep_picks()) quick_edit_unsaved=1;
+            else {
+                quick_editing=0;stop_saver();(void)quick_open(0);return ACTION_NONE;
+            }
+        } else {
+            u32 id=quick_edit_id(quick_edit_at);
+            if(quick_edit_at<quick_draft_count) {
+                if(quick_draft_count>1U) {
+                    for(u32 i=quick_edit_at;i+1U<quick_draft_count;i++)quick_draft[i]=quick_draft[i+1U];
+                    quick_draft_count--;
+                    for(u32 i=0;i<QUICK_CHOICE_COUNT;i++)if(quick_edit_id(i)==id){quick_edit_at=i;break;}
+                }
+            } else if(quick_draft_count<QUICK_PICK_MAX) {
+                quick_edit_at=quick_draft_count;quick_draft[quick_draft_count++]=(u8)id;
+            }
+        }
+    }
+    quick_draw(1);
+    return ACTION_NONE;
+}
+#endif
+
 /* A press while the panel is open. */
 static __attribute__((noinline, minsize)) int quick_press(u32 code) {
+#if BIRD_EDITABLE_QUICK_PANEL
+    if (quick_editing) return quick_edit_press(code);
+    if (quick_edit_available && (!storage_ready || menu_lock)) {
+        stop_saver();return ACTION_NONE;
+    }
+    if (quick_edit_available && code==BTN_WEST && !quick_screen) {
+        quick_edit_begin();return ACTION_NONE;
+    }
+#endif
     u32 what = quick_row[quick_at];
     if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN) {
         quick_at = (quick_at + (code == BTN_DPAD_UP ? quick_count - 1U : 1U)) % quick_count;
@@ -691,6 +813,14 @@ static __attribute__((noinline, minsize)) int quick_press(u32 code) {
             quick_search();
         } else if (what == MENU_NODE_MANAGE) {
             quick_settings();
+#if BIRD_EDITABLE_QUICK_PANEL
+        } else if (what == MENU_NODE_MANAGE_CONTROLS_PAD && quick_edit_available) {
+            if (storage_ready && !menu_lock && !node_is_hidden(what)) {
+                if (view==VIEW_RECENT) return_from_recent();
+                (void)go_to_menu_page(menu_parent(what),what);
+                reset_selected_text_scroll();show_view();preserve_early_handoff_state();
+            }
+#endif
         } else {
             return quick_launch(what);
         }

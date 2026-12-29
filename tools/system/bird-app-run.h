@@ -226,16 +226,19 @@ static void package_say(const struct package *p, const char *title, const char *
 static void pad_mapping(char *out, size_t size)
 {
     static const int number[AT_COUNT] = { 1, 0, 3, 2 };     /* right, bottom, top, left */
-    static const char *const file[2] = { LAYOUT_SETTING, LAYOUT_STYLE_SETTING };
-    char text[2][16];
-    ssize_t count[2];
-    for (int i = 0; i < 2; i++) {
-        int fd = open(file[i], O_RDONLY | O_CLOEXEC);
-        count[i] = fd < 0 ? 0 : read(fd, text[i], sizeof(text[i]));
-        if (fd >= 0)
-            close(fd);
+    char record[LAYOUT_RECORD_BYTES];
+    int fd = open(LAYOUT_CONTROLS_SETTING, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? 0 : read(fd, record, sizeof(record));
+    if (fd >= 0) close(fd);
+    unsigned layout = layout_controls(record, n);
+    if (!layout) {
+        /* Legacy style never changed the SDL mapping. */
+        char text[16];
+        fd = open(LAYOUT_SETTING, O_RDONLY | O_CLOEXEC);
+        n = fd < 0 ? 0 : read(fd, text, sizeof(text));
+        if (fd >= 0) close(fd);
+        layout = layout_named(text, n, "", 0);
     }
-    unsigned layout = layout_named(text[0], count[0], text[1], count[1]);
     snprintf(out, size,
              "SDL_GAMECONTROLLERCONFIG=190000004b480000df14000000010000,H700 Gamepad,platform:Linux,"
              "a:b%d,b:b%d,x:b%d,y:b%d,back:b8,start:b9,guide:b10,leftshoulder:b4,rightshoulder:b5,"

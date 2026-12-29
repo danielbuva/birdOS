@@ -567,8 +567,11 @@ static void status(const char *path, int percent, const char *note)
     char right[64];
     snprintf(right, sizeof(right), "%s  %d%%", note, percent);
     kit_fill(0, KIT_H - 24, KIT_W, 24, KIT_BAR);
-    kit_hint(KIT_W - 8 - kit_text_width(right, 2), KIT_H - 19, KIT_BAR_TEXT, KIT_BAR, right);
-    kit_text_cut(8, KIT_H - 19, KIT_W - 32 - kit_text_width(right, 2), 2, KIT_BAR_TEXT, name_of(path));
+    int hint_room = kit_hint_width(right) + 16;
+    if (hint_room < KIT_W / 2) hint_room = KIT_W / 2;
+    if (hint_room > KIT_W - 16) hint_room = KIT_W - 16;
+    kit_hint_center(KIT_W - hint_room, hint_room, KIT_H - 19, KIT_BAR_TEXT, KIT_BAR, right);
+    kit_text_cut(8, KIT_H - 19, KIT_W - hint_room - 16, 2, KIT_BAR_TEXT, name_of(path));
 }
 
 static void draw_text(const struct text *t, const char *path, const char *find, const char *note)

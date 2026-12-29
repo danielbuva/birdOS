@@ -23,7 +23,7 @@ if sys.platform != "linux" or not CC:
 
 FLAGS = ["-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(KIT)]
 KIT_FILES = [str(KIT / "bird-kit.c"), str(KIT / "qrcodegen.c")]
-ACTIVE, BACK, PANEL = 0xffd24a, 0x0a0e14, 0x1b2530
+ACTIVE, BACK, PANEL = 0xd9d9d9, 0x111111, 0x272727
 
 
 def build(folder, name, *sources):
@@ -70,9 +70,16 @@ class Kit(unittest.TestCase):
     def test_help_shows_buttons(self):
         app = try_app.App([self.demo])
         self.wait_pixel(app, 719, 479, BACK)             # the help is near the bottom
-        # The help starts at 50, 440: a round button around its first letter.
-        self.assertNotIn(self.pixel(app, 46, 447), (0xefe2d9, BACK))
-        self.assertEqual(self.pixel(app, 43, 435), BACK)        # its corner
+        # Center the actual hint, including circular button caps rather than
+        # counting the characters in its unrendered text.
+        pixels = app.pixels()
+        xs = [x for y in range(435, 469) for x in range(720)
+              if struct.unpack_from("<I", pixels, (y * 720 + x) * 4)[0] != BACK]
+        self.assertTrue(xs)
+        left, right = min(xs), max(xs)
+        self.assertLessEqual(abs(left + right - 719), 8)
+        self.assertNotEqual(self.pixel(app, left + 3, 447), BACK)
+        self.assertEqual(self.pixel(app, left, 435), BACK)
         app.press("b")
         app.end()
 
@@ -121,14 +128,14 @@ int main(void)
         look = self.folder / "look"
         look.write_text("back 101216\n")
         app = try_app.App([build(self.folder, "rows", source)], env={"KIT_LOOK": str(look)})
-        blank = struct.pack("<I", 0x101216)
+        blank = struct.pack("<I", BACK)
         active = struct.pack("<I", ACTIVE)
         full = blank * (720 * 480)
         first = bytearray(full)
-        first[720 * 4:727 * 4] = struct.pack("<I", 0xf4f7fa) * 7
+        first[720 * 4:727 * 4] = struct.pack("<I", 0xf1f1f1) * 7
         first[1446 * 4:1447 * 4] = active
         try:
-            self.wait_pixel(app, 719, 479, 0x101216)
+            self.wait_pixel(app, 719, 479, BACK)
             self.assertTrue(app.pixels() == first)
             app.press("a")
             self.wait_pixel(app, 719, 479, ACTIVE)
@@ -207,7 +214,7 @@ int main(void)
 ''')
         app = try_app.App([build(self.folder, "question", source, "-Wl,--wrap=malloc")])
         try:
-            self.wait_pixel(app, 0, 0, 0xf4f7fa)
+            self.wait_pixel(app, 0, 0, 0xf1f1f1)
             app.press("b")
             self.wait_pixel(app, 0, 0, PANEL)
             app.press("b")

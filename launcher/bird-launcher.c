@@ -430,8 +430,7 @@ static int frame_x = FRAME_HOME_X;
 #define MENU_FOOTER_X FRAME_HOME_X
 #define MENU_FOOTER_Y 404
 #define MENU_FOOTER_H 76
-/* The note under the list. A long one takes two lines, a short one stands on the
- * second, next to the help line. */
+/* The note under the list. Two lines fill the gap; one line is centred in it. */
 #define MENU_STATUS_Y 407
 #define MENU_NOTE2_Y 429
 #define MENU_STATUS_H (11 * MENU_LABEL_SCALE) /* spacing between the note lines */
@@ -441,10 +440,12 @@ static int frame_x = FRAME_HOME_X;
 #define BREADCRUMB_TEXT_LIMIT 23U
 #define MENU_HELP_Y 453
 #define MENU_HELP_TOP (MENU_HELP_Y - 1) /* wide letters start one pixel above the baseline */
+#define MENU_NOTE_CENTER_TOP ((MENU_CONTENT_Y + MENU_CONTENT_H + MENU_SHADOW_H + MENU_HELP_TOP - MENU_STATUS_INK_H + 1) / 2)
+#define MENU_NOTE_CENTER_Y (MENU_NOTE_CENTER_TOP + (MENU_STATUS_INK_H - 7 * MENU_LABEL_SCALE) / 2)
 /* The note's two bands, each redrawn like the help line. The first is touched
  * only while a long note stands there. */
 #define MENU_NOTE2_TOP (MENU_FOOTER_Y + MENU_STATUS_H)
-static unsigned char note_above;
+static unsigned char note_above; /* 1: two bands, 2: centred band */
 #define HELP_WIDTH_MAX (MENU_TOP_BAR_WIDTH - 2 * MENU_HELP_X_OFFSET)
 #define MENU_CONTROL_TEXT_GAP 6
 #define MENU_BATTERY_ICON_MIN_X (MENU_FRAME_X + 329)
@@ -864,7 +865,7 @@ static int beside;
 static int behind; /* a picture stands in place of the wallpaper */
 static int view_takes_pictures(void);
 /* A setting row shows its value once the card has been read. */
-static char setting_text[SETTING_COUNT][MENU_TEXT_MAX + 4U];
+static char setting_text[SETTING_COUNT][MENU_ROW_MAX + 4U];
 static u8 setting_value[SETTING_COUNT];
 #define SETTING_UNKNOWN 0xffU
 /* Percent for one press on the quick panel's brightness row. The setting's
@@ -4943,6 +4944,7 @@ static __attribute__((noinline, minsize, cold)) void draw_language_glyph(
         top = scale_y > 2 ? y + (7 * scale_y - 12 * dot) / 2 :
               look_drew ? y - 5 : /* a look places its own lines */
               y >= MENU_HELP_Y ? y - 1 :
+              (y == MENU_NOTE_CENTER_Y || y == MENU_NOTE_CENTER_Y + 2) ? MENU_NOTE_CENTER_TOP :
               y >= MENU_NOTE2_Y ? MENU_NOTE2_TOP :
               y >= MENU_FOOTER_Y ? MENU_FOOTER_Y : y - 5;
     }
@@ -4997,6 +4999,9 @@ static void draw_text(int x, int y, const char *text, int scale, u32 value) {
     }
 }
 
+/* How wide the letters of the row being drawn are: narrower for a long one. */
+static int text_scale_x = MENU_ITEM_SCALE_X;
+
 static void draw_text_limited(int x, int y, const char *text, int scale, u32 value, u32 limit) {
     while (*text && limit) {
         draw_character(x, y, *text++, scale, value);
@@ -5012,8 +5017,8 @@ static void draw_item_text_limited(int x, int y, const char *text,
     while (*text && limit) {
         char c = *text++;
         draw_character_scaled(x, y, cut && limit <= 2U ? '.' : c,
-                              MENU_ITEM_SCALE_X, MENU_ITEM_SCALE_Y, value);
-        x += 6 * MENU_ITEM_SCALE_X;
+                              text_scale_x, MENU_ITEM_SCALE_Y, value);
+        x += 6 * text_scale_x;
         limit--;
     }
 }
@@ -5032,9 +5037,9 @@ static void draw_item_text_window(int x, int y, const char *text,
         if (!offset && source >= length) break;
         source %= cycle;
         character = source < length ? text[source] : ' ';
-        draw_character_scaled(x, y, character, MENU_ITEM_SCALE_X,
+        draw_character_scaled(x, y, character, text_scale_x,
                               MENU_ITEM_SCALE_Y, value);
-        x += 6 * MENU_ITEM_SCALE_X;
+        x += 6 * text_scale_x;
     }
 }
 
@@ -5660,8 +5665,9 @@ struct row_value {
 };
 
 /* 0: this row has no value. Pages and lists never do, and cost one look. */
-static __attribute__((noinline, minsize)) int row_value_of(const char *name,
-                                                           struct row_value *value) {
+static __attribute__((noinline, minsize)) int row_value_within(const char *name,
+                                                               struct row_value *value,
+                                                               u32 limit, u32 gap) {
     u32 label = 0U;
     if (!name) return 0;
     while (name[label] && (name[label] != ' ' || name[label + 1U] != ' ')) label++;
@@ -5669,14 +5675,40 @@ static __attribute__((noinline, minsize)) int row_value_of(const char *name,
     value->text = name + label + 2U;
     value->length = (u32)string_length(value->text);
     value->room = value->length;
-    if (label + 2U + value->length > MENU_LIST_TEXT_LIMIT) {
-        value->room = label + 2U + VALUE_LETTERS_LEAST < MENU_LIST_TEXT_LIMIT
-                          ? MENU_LIST_TEXT_LIMIT - 2U - label : VALUE_LETTERS_LEAST;
+    if (label + gap + value->length > limit) {
+        value->room = label + gap + VALUE_LETTERS_LEAST < limit
+                          ? limit - gap - label : VALUE_LETTERS_LEAST;
         if (value->room > value->length) value->room = value->length;
-        if (label > MENU_LIST_TEXT_LIMIT - 1U - value->room)
-            label = MENU_LIST_TEXT_LIMIT - 1U - value->room;
+        if (label > limit - 1U - value->room)
+            label = limit - 1U - value->room;
     }
     value->label = label;
+    return 1;
+}
+
+/* What a look asks: its own rows hold MENU_LIST_TEXT_LIMIT letters. */
+static int row_value_of(const char *name, struct row_value *value) {
+    return row_value_within(name, value, MENU_LIST_TEXT_LIMIT, 2U);
+}
+
+/* The menu's own rows: a name and value too long for them are drawn in narrower
+ * letters, whole, rather than cut. */
+#define NARROW_SCALE_X 2
+#define NARROW_LETTERS 28U
+#define NARROW_LEFT (MENU_TEXT_X - 4)
+static int menu_row_value(const char *name, struct row_value *value, int *left, int *right) {
+    if (!row_value_within(name, value, MENU_LIST_TEXT_LIMIT, 2U)) return 0;
+    *left = MENU_TEXT_X;
+    *right = MENU_VALUE_RIGHT;
+    text_scale_x = MENU_ITEM_SCALE_X;
+    /* Only where the usual letters would cut the name or the value. */
+    u32 whole = (u32)string_length(value->text), name_letters = (u32)(value->text - name) - 2U;
+    if (name_letters + 2U + whole > MENU_LIST_TEXT_LIMIT) {
+        (void)row_value_within(name, value, NARROW_LETTERS, 1U);
+        *left = NARROW_LEFT;
+        *right = NARROW_LEFT + (int)NARROW_LETTERS * 6 * NARROW_SCALE_X;
+        text_scale_x = NARROW_SCALE_X;
+    }
     return 1;
 }
 
@@ -5712,6 +5744,8 @@ static __attribute__((noinline, minsize)) u32 served_letters(u32 node) {
     return width < 6 * MENU_ITEM_SCALE_X ? 1U : (u32)(width / (6 * MENU_ITEM_SCALE_X));
 }
 
+static int scroll_scale_x = MENU_ITEM_SCALE_X;
+
 /* What moves when it is too long: the value of a row that has one. */
 static const char *current_selected_text(void) {
     u32 item = item_on_row(selection);
@@ -5724,9 +5758,13 @@ static const char *current_selected_text(void) {
         scroll_letters = served_letters(item & ITEM_INDEX);
         return name;
     }
-    if (row_may_have_value(item) && row_value_of(name, &value)) {
+    int left, right;
+    scroll_scale_x = MENU_ITEM_SCALE_X;
+    if (row_may_have_value(item) && menu_row_value(name, &value, &left, &right)) {
         scroll_letters = value.room;
-        scroll_x = MENU_VALUE_RIGHT - (int)value.room * 6 * MENU_ITEM_SCALE_X;
+        scroll_scale_x = text_scale_x;
+        text_scale_x = MENU_ITEM_SCALE_X;
+        scroll_x = right - (int)value.room * 6 * scroll_scale_x;
         return value.text;
     }
     return name;
@@ -5814,14 +5852,17 @@ static __attribute__((noinline, minsize)) int draw_row_value(
     u32 item, const char *name, int y, int is_selected, u32 tone,
     const struct launcher_palette *palette) {
     struct row_value value;
-    int from;
-    if (!row_value_of(name, &value)) return 0;
-    draw_item_text_window(MENU_TEXT_X, y, name, value.label, 0U, tone, value.label);
-    from = MENU_VALUE_RIGHT - (int)value.room * 6 * MENU_ITEM_SCALE_X;
+    int from, left, right, scale;
+    /* Binding the moving text measures the row too, so it comes first. */
     if (is_selected) bind_selected_text_scroll(current_selected_text());
+    if (!menu_row_value(name, &value, &left, &right)) return 0;
+    scale = text_scale_x;
+    draw_item_text_window(left, y, name, value.label, 0U, tone, value.label);
+    from = right - (int)value.room * 6 * scale;
     draw_row_text(from, y, value.text, tone, value.room, is_selected);
+    text_scale_x = MENU_ITEM_SCALE_X;
     if (node_changes_here(item & ITEM_INDEX))
-        draw_chevrons(from, MENU_VALUE_RIGHT + 3, y, is_selected ? palette->ink : palette->muted);
+        draw_chevrons(from, right + 3, y, is_selected ? palette->ink : palette->muted);
     return 1;
 }
 
@@ -5916,10 +5957,39 @@ static void draw_content(const struct launcher_palette *palette) {
     draw_content_rows(palette, 0U, MENU_PAGE_ROWS);
 }
 
-static u32 button_layout; /* a row of bird_layouts (docs/BUTTONS.md) */
+static u32 button_layout; /* the effective legacy or independent layout identity */
 #include "bird-key.h"
 
 static void key_dot(int x, int y, int w, int h, u32 tone) { rectangle(x, y, w, h, tone); }
+
+/* Original bold 8x10 letters, within the same 14-pixel face cap.
+ * Identical adjacent rows are one rectangle, not one draw per dot. */
+static void draw_cap_letter(int x, int y, char mark, u32 ink) {
+    static const u8 letter[][10] = {
+        {60,126,195,195,195,255,255,195,195,195}, /* A */
+        {252,254,195,195,254,254,195,195,254,252}, /* B */
+        {60,126,195,192,192,192,192,195,126,60}, /* C */
+        {252,254,195,195,195,195,195,195,254,252}, /* D */
+        {195,195,102,60,24,24,60,102,195,195}, /* X */
+        {195,195,102,60,24,24,24,24,24,24}, /* Y */
+    };
+    int at = mark >= 'A' && mark <= 'D' ? mark - 'A' : mark == 'X' ? 4 : mark == 'Y' ? 5 : -1;
+    if (at < 0) {
+        draw_character(x + 5, y + 3, mark, 1, ink);
+        return;
+    }
+    for (int row = 0; row < 10;) {
+        int end = row + 1;
+        while (end < 10 && letter[at][end] == letter[at][row]) end++;
+        u32 bits = (u32)letter[at][row] << 24;
+        while (bits) {
+            int column;
+            int length = take_glyph_run(&bits, &column);
+            rectangle(x + 3 + column, y + 2 + row, length, end - row, ink);
+        }
+        row = end;
+    }
+}
 
 /* The button that does the job of this letter, as the person's layout has it. */
 static void draw_face_button(int x, int y, char button,
@@ -5928,7 +5998,7 @@ static void draw_face_button(int x, int y, char button,
     char mark = bird_key_letter(name);
     u32 fill = bird_key_fill(name, palette->primary);
     u32 ink = bird_key_ink(name, palette->ink);
-    if (!mark && !bird_layouts[button_layout].mark[bird_key_at(name)]) {
+    if (!mark && !layout_mark(button_layout, bird_key_at(name))) {
         bird_key_shape(name, x + 7, y + 7, 14, palette->muted, key_dot);
         return;
     }
@@ -5937,7 +6007,7 @@ static void draw_face_button(int x, int y, char button,
     rectangle(x, y + 4, 14, 6, fill);
     rectangle(x + 2, y + 10, 10, 2, fill);
     rectangle(x + 4, y + 12, 6, 2, fill);
-    if (mark) draw_character(x + 5, y + 3, mark, 1, ink);
+    if (mark) draw_cap_letter(x, y, mark, ink);
     else bird_key_shape(name, x + 7, y + 7, 14, ink, key_dot);
 }
 
@@ -5994,7 +6064,8 @@ __attribute__((noinline, minsize)) static struct pending_launch_state launch_of_
         launch.kind = PENDING_LAUNCH_MEDIA;
         launch.active_index = catalog_media_entry_category(index);
         launch.index = index - catalog_media_category_first(launch.active_index);
-    } else if (item < ITEM_SYSTEM && menu_node[index].kind == MENU_KIND_OPEN &&
+    } else if (item < ITEM_SYSTEM && (menu_node[index].kind == MENU_KIND_OPEN ||
+               index == MENU_NODE_MANAGE_SYSTEM_ABOUT) &&
                index != MENU_NODE_MANAGE_APPEARANCE_TILES && /* the menu's own */
                !page_name(index) &&
                !node_changes_here(index)) {
@@ -6180,8 +6251,11 @@ static __attribute__((noinline, minsize)) void draw_pending_status(const struct 
                                   MENU_LABEL_SCALE, palette->muted, cut);
                 note += cut + (note[cut] == ' ' ? 1U : 0U);
                 note_above = 1U;
+            } else {
+                note_above = 2U;
             }
-            draw_text(MENU_FOOTER_X + 20, MENU_NOTE2_Y + (low ? 2 : 0), note,
+            int y = note_above == 2U ? MENU_NOTE_CENTER_Y : MENU_NOTE2_Y;
+            draw_text(MENU_FOOTER_X + 20, y + (low ? 2 : 0), note,
                       MENU_LABEL_SCALE, palette->muted);
         }
         return;
@@ -6196,12 +6270,13 @@ static __attribute__((noinline, minsize)) void draw_pending_status(const struct 
     name = pending_launch_name(&pending_launch);
     x = MENU_FOOTER_X + 20;
     prefix_length = (u32)string_length(prefix) + 4U;
-    draw_text(x, MENU_NOTE2_Y, prefix, MENU_LABEL_SCALE, value);
+    note_above = 2U;
+    draw_text(x, MENU_NOTE_CENTER_Y, prefix, MENU_LABEL_SCALE, value);
     draw_text(x + (int)(prefix_length - 4U) * 6 * MENU_LABEL_SCALE,
-              MENU_NOTE2_Y, " // ", MENU_LABEL_SCALE, value);
+              MENU_NOTE_CENTER_Y, " // ", MENU_LABEL_SCALE, value);
     draw_text_limited(
         x + (int)prefix_length * 6 * MENU_LABEL_SCALE,
-        MENU_NOTE2_Y, name, MENU_LABEL_SCALE, value,
+        MENU_NOTE_CENTER_Y, name, MENU_LABEL_SCALE, value,
         MENU_STATUS_TEXT_LIMIT - prefix_length);
 }
 
@@ -6272,6 +6347,11 @@ static void draw_help(const struct launcher_palette *palette) {
 }
 
 static void clear_note(void) {
+    if (note_above == 2U) {
+        restore_footer_background(MENU_NOTE_CENTER_TOP, MENU_STATUS_INK_H);
+        note_above = 0U;
+        return;
+    }
     if (note_above) {
         restore_footer_background(MENU_FOOTER_Y, MENU_STATUS_H);
         note_above = 0U;
@@ -6614,9 +6694,11 @@ static void draw_selected_text_scroll(const char *text,
     int y = MENU_CONTENT_Y + 5 +
             (int)(selection - viewport_first(view, selection)) *
                 MENU_ROW_SPACING;
-    rectangle(scroll_x, y, (int)scroll_letters * 6 * MENU_ITEM_SCALE_X,
+    rectangle(scroll_x, y, (int)scroll_letters * 6 * scroll_scale_x,
               MENU_TEXT_WINDOW_H, palette->selected);
+    text_scale_x = scroll_scale_x;
     draw_row_text(scroll_x, y, text, palette->ink, scroll_letters, 1);
+    text_scale_x = MENU_ITEM_SCALE_X;
 }
 
 static int service_selected_text_scroll(void) {
@@ -6954,6 +7036,12 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     struct battery_settings battery;
     char text[20];
     long count;
+    if (index == SETTING_BUTTON_TYPE || index == SETTING_BUTTON_HINT_STYLE ||
+        index == SETTING_BUTTON_HINT_COLOR) {
+        struct bird_controls c = layout_axes(button_layout);
+        return index == SETTING_BUTTON_TYPE ? c.type :
+               index == SETTING_BUTTON_HINT_STYLE ? c.appearance : c.color;
+    }
     if (index == SETTING_RECENT_GAMES) return read_recent_limit();
     if (index == SETTING_LOCK_CODE) return read_lock_code(text);
 #ifdef LOOK_THEMES
@@ -7043,8 +7131,11 @@ static __attribute__((noinline, minsize)) int set_setting_value(u32 node, u32 va
 
 #include "bird-link-rows.h"
 
+static void use_layout(void);
+
 /* Read when their page opens, so a change made over SSH shows too. */
 static __attribute__((noinline, minsize)) int read_page_settings(void) {
+    if (menu_page == MENU_NODE_MANAGE_CONTROLS) use_layout();
     int changed = read_link_rows();
     setting_failed = 0;
     for (u32 row = 0U; row < menu_row_count; row++) {
@@ -7060,10 +7151,14 @@ static u32 step_value(u32 value, u32 count, int direction) {
     return direction > 0 ? (value + 1U) % count : (value + count - 1U) % count;
 }
 
-/* The two button settings, once the card is there and after a change. */
+/* One independent tuple, or the exact old two-file choices; never migrate
+ * by writing just because an existing card was opened. */
 static __attribute__((noinline, minsize)) void use_layout(void) {
-    button_layout = layout_row(read_setting(SETTING_BUTTON_LAYOUT),
-                               read_setting(SETTING_BUTTON_STYLE));
+    char record[LAYOUT_RECORD_BYTES];
+    long n = read_small_file(LAYOUT_CONTROLS_SETTING, record, sizeof(record));
+    unsigned layout = layout_controls(record, n);
+    button_layout = layout ? layout : layout_row(read_setting(SETTING_BUTTON_LAYOUT),
+                                                  read_setting(SETTING_BUTTON_STYLE));
 }
 
 static __attribute__((noinline, minsize)) void use_light_step(u32 choice) {
@@ -7073,6 +7168,11 @@ static __attribute__((noinline, minsize)) void use_light_step(u32 choice) {
 }
 
 static __attribute__((noinline, minsize)) u32 next_setting_value(u32 index, u32 value, int direction) {
+    if (index == SETTING_BUTTON_TYPE) {
+        /* The former GameCube map is a current value, not a new choice. */
+        if (value == TYPE_LEGACY_CUBE) return direction > 0 ? TYPE_NORMAL : TYPE_SWAP_BOTH;
+        return step_value(value, TYPE_LEGACY_CUBE, direction);
+    }
     if (index == SETTING_BUTTON_STYLE) {
         /* Only the styles this controller comes in. */
         u32 pad = read_setting(SETTING_BUTTON_LAYOUT);
@@ -7096,6 +7196,18 @@ static __attribute__((noinline, minsize)) u32 next_setting_value(u32 index, u32 
 static __attribute__((noinline, minsize)) int write_setting(u32 index, u32 value) {
     const struct menu_setting *setting = &menu_setting[index];
     char text[8];
+    if (index == SETTING_BUTTON_TYPE || index == SETTING_BUTTON_HINT_STYLE ||
+        index == SETTING_BUTTON_HINT_COLOR) {
+        struct bird_controls c = layout_axes(button_layout);
+        if (index == SETTING_BUTTON_TYPE) c.type = value;
+        else if (index == SETTING_BUTTON_HINT_STYLE) c.appearance = value;
+        else c.color = value;
+        char record[LAYOUT_RECORD_BYTES];
+        layout_record(record, c);
+        int failed = store_setting(LAYOUT_CONTROLS_TEMP, LAYOUT_CONTROLS_SETTING, record);
+        if (!failed) button_layout = layout_compose(c);
+        return failed;
+    }
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH) {
         text[0] = 'B';
         text[1] = '1';
@@ -7257,6 +7369,9 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         if (haptic_fd >= 0) haptic_tick();
         chime_mode = (u8)((chime_mode & CHIME_SOUND) | value * CHIME_HAPTICS);
         chime_known = 1;
+    } else if (index == SETTING_BUTTON_TYPE || index == SETTING_BUTTON_HINT_STYLE ||
+               index == SETTING_BUTTON_HINT_COLOR) {
+        show_view();  /* the saved tuple is already the effective layout */
     } else if (index == SETTING_BUTTON_LAYOUT ||
                index == SETTING_BUTTON_STYLE) {
         /* A controller picked anew comes in its usual style. */
@@ -7295,6 +7410,11 @@ static const struct { char name[8]; u8 value, note; } card_states[] = {
 static u32 catalog_load_result;
 
 /* The line under the list, about the selected row. */
+/* Rows that say something beside their name: the player in use, and the layout
+ * this menu draws. Read after the page is on screen. */
+static char players_text[MENU_TEXT_MAX + 80U], layout_text[MENU_TEXT_MAX + MENU_TEXT_MAX + 4U];
+static u8 reset_armed; /* Reset theme asks first: its next press does it */
+
 static __attribute__((noinline, minsize)) const char *selected_note(void) {
     const struct menu_node *node = &menu_node[selected_node()];
     if (code_state) return code_note;
@@ -7304,15 +7424,18 @@ static __attribute__((noinline, minsize)) const char *selected_note(void) {
         return menu_word[WORD_OPTIONS_HINT];
     if (view != VIEW_MENU) return 0;
     if (code_wrong) return menu_word[WORD_WRONG_CODE];
+    if (selected_node() == MENU_NODE_MANAGE_APPEARANCE_RESET)
+        return menu_word[reset_armed ? WORD_RESET_ASK : WORD_RESET_NOTE];
+    reset_armed = 0U; /* moved on: the question is withdrawn */
+    if (selected_node() == MENU_NODE_QUIT_RESTART)
+        return menu_word[WORD_RESTART_NOTE];
     if (node->kind == MENU_KIND_SERVED) {
         const char *note = served[selected_node() - SERVED_FIRST].note;
         return note && *note ? note : page_note;
     }
     /* Said where the themes and the apps are, while some are left out. */
     if (app_rows_left && (menu_page == MENU_NODE_MANAGE_APPEARANCE_THEMES ||
-                          menu_page == MENU_NODE_MANAGE_APPLICATIONS ||
-                          selected_node() == MENU_NODE_MANAGE_APPEARANCE_THEMES ||
-                          selected_node() == MENU_NODE_MANAGE_APPLICATIONS))
+                          selected_node() == MENU_NODE_MANAGE_APPEARANCE_THEMES))
         return menu_word[WORD_APPS_LEFT];
     /* A card that was read and holds no game: Play says where games go. */
     if (!catalog.system_count && catalog_load_result - 1U < 2U && /* same, adopted */
@@ -7342,6 +7465,8 @@ static const char *menu_node_label(u32 index) {
         return setting_text[node->target];
     if (node->kind == MENU_KIND_INFO && info_text[node->target][0])
         return info_text[node->target];
+    if (index == MENU_NODE_MANAGE_PLAYERS && players_text[0]) return players_text;
+    if (index == MENU_NODE_MANAGE_APPEARANCE_THEMES && layout_text[0]) return layout_text;
     return node->label;
 }
 
@@ -7413,6 +7538,39 @@ static __attribute__((noinline, minsize)) void read_second_card(char *out, u32 l
     (void)append_room(out, length, menu_word[card_states[found].value], sizeof(info_text[0]) - 1U);
 }
 
+/* "PROFILES  NAME": the names file has a line "id\tname\tkind" for each player. */
+static __attribute__((noinline, minsize)) void read_player_name(void) {
+    char text[1024], line[sizeof(players_text)];
+    const char *id = person_id[0] ? person_id : "1", *name = "PLAYER 1";
+    long count = 0, fd = fixed_open(PERSON_FOLDERS "names", O_RDONLY | O_CLOEXEC);
+    u32 length;
+    if (fd >= 0) {
+        count = sys_read((int)fd, text, sizeof(text) - 1U);
+        sys_close((int)fd);
+    }
+    text[count > 0 ? count : 0] = 0;
+    for (char *at = text; *at;) {
+        u32 n = 0U;
+        while (id[n] && at[n] == id[n]) n++;
+        int found = !id[n] && at[n] == '\t';
+        char *end = at;
+        while (*end && *end != '\n') end++;
+        char *next = *end ? end + 1 : end;
+        if (found) {
+            char *stop = at + n + 1U;
+            while (stop < end && *stop != '\t') stop++;
+            *stop = 0;
+            if (stop > at + n + 1U) name = at + n + 1U;
+            break;
+        }
+        at = next;
+    }
+    length = append_text(line, append_text(line, 0U, menu_node[MENU_NODE_MANAGE_PLAYERS].label), "  ");
+    for (u32 i = 0U; name[i] && i < 64U; i++) line[length++] = name[i];
+    line[length] = 0;
+    (void)append_text(players_text, 0U, line);
+}
+
 /* What the page's rows about the handheld say, after the page is on screen.
  * The memory row is read once a launcher. */
 static __attribute__((noinline, minsize)) void refresh_page_info(void) {
@@ -7421,6 +7579,23 @@ static __attribute__((noinline, minsize)) void refresh_page_info(void) {
         const struct menu_node *node = &menu_node[menu_row[row]];
         char text[sizeof(info_text[0]) + 8U];
         u32 length;
+        if (menu_row[row] == MENU_NODE_MANAGE_PLAYERS ||
+            menu_row[row] == MENU_NODE_MANAGE_APPEARANCE_THEMES) {
+            char was[sizeof(players_text)];
+            const char *now;
+            (void)append_text(was, 0U, menu_node_label(menu_row[row]));
+            if (menu_row[row] == MENU_NODE_MANAGE_PLAYERS) read_player_name();
+            else (void)append_text(layout_text,
+                                   append_text(layout_text, append_text(layout_text, 0U, node->label), "  "),
+                                   menu_word[WORD_DEFAULT]);
+            now = menu_node_label(menu_row[row]);
+            if (string_equal(was, now)) continue;
+            reset_selected_text_scroll();
+            pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
+            if (row == selection) draw_selection_update(selection, viewport_first(view, selection));
+            else draw_content_and_status_update();
+            continue;
+        }
         if (node->kind != MENU_KIND_INFO) continue;
         length = append_text(text, append_text(text, 0U, node->label), "  ");
         if (node->target == MENU_INFO_RESERVE) {
@@ -7682,7 +7857,7 @@ static __attribute__((noinline, minsize)) int launch_tool(u32 node) {
     }
     if (menu_node[node].recent) note_opened(ITEM_NODE | node);
     selected_status = "OPENING";
-    return menu_node[node].target;
+    return node == MENU_NODE_MANAGE_SYSTEM_ABOUT ? ACTION_ABOUT : menu_node[node].target;
 }
 
 /* The languages and the welcome may change the choice, so the menu that comes
@@ -8243,6 +8418,28 @@ static __attribute__((noinline, minsize)) int select_current(void) {
     } else if (row_is_muted(selection)) {
         BIRD_PROFILE_CANCEL_SELECTION();
         rendered = 1; /* nothing behind it */
+    } else if (view == VIEW_MENU && selected_node() == MENU_NODE_MANAGE_APPEARANCE_RESET) {
+        if (storage_ready) {
+            if (!reset_armed) {
+                reset_armed = 1U;
+                draw_status_with(menu_word[WORD_RESET_ASK]);
+            } else {
+                u8 plain[MENU_TILES];
+                reset_armed = 0U;
+                for (u32 i = 0U; i < MENU_TILES; i++) plain[i] = (u8)(i + 1U);
+                if (write_home(plain, MENU_TILES, 0, 0)) {
+                    draw_status_with(menu_word[WORD_NOT_SAVED]);
+                } else {
+                    for (u32 i = 0U; i < MENU_TILES; i++) home_tile[i] = plain[i];
+                    home_count = MENU_TILES;
+#ifdef BIRD_TILE_WORD
+                    remember_home_tiles();
+#endif
+                    draw_status_with(menu_word[WORD_RESET_DONE]);
+                }
+            }
+            rendered = 1;
+        }
     } else if (view == VIEW_MENU && selected_node() == MENU_NODE_MANAGE_APPEARANCE_TILES) {
         if (storage_ready) {
             (void)go_to_menu_page(0U, menu_row[0]);

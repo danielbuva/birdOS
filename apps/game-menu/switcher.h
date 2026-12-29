@@ -328,12 +328,13 @@ static void draw_switcher(float position, float zoom, float gone_up)
                                                       music.paused ? "PAUSED" : "NOW PLAYING"));
     kit_text(KIT_W / 2 - kit_text_width(under, 2) / 2, words + 32, 2, KIT_QUIET, under);
     /* What is open now can be closed. The D-pad's mark is two letters wide, its name four. */
-    const char *help = kit_word("A CHOOSE   B BACK"), *close_help = o->kind == CARD_PAST ? "" : kit_word("DPAD UP CLOSE");
-    int help_width = kit_text_width(help, 2), more = *close_help ? 36 + kit_text_width(close_help, 2) - 24 : 0;
+    const char *help = kit_word("A SELECT   B BACK"), *close_help = o->kind == CARD_PAST ? "" : kit_word("DPAD UP CLOSE");
+    int help_width = kit_hint_width(help), close_width = kit_hint_width(close_help);
+    int more = *close_help ? 36 + close_width : 0;
     int x = (KIT_W - help_width - more) / 2, y = b.y + b.h - edge - FOOT + 5;
-    kit_hint(x, y, KIT_QUIET, KIT_BACK, help);
+    kit_hint_center(x, help_width, y, KIT_QUIET, KIT_BACK, help);
     if (more)
-        kit_hint(x + help_width + 36, y, KIT_QUIET, KIT_BACK, close_help);
+        kit_hint_center(x + help_width + 36, close_width, y, KIT_QUIET, KIT_BACK, close_help);
     kit_changed(b.x, b.y, b.w, b.h);
 }
 

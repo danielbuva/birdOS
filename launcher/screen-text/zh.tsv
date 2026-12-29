@@ -267,6 +267,7 @@ UP OR DOWN TURNS A DAY ON OR OFF	上下键开关某一天
 DELETE	删除
 Delete this alarm?	删除此闹钟？
 RINGS WITH LID CLOSED, NOT WHEN TURNED OFF	合盖会响，关机不响
+RINGS WITH LID CLOSED AND WHEN TURNED OFF	合盖会响，关机也响
 A NEW   L1 R1 CLOCK, TIMER   B BACK	A 新建   L1 R1 时钟、倒计时   B 返回
 A ON, OFF   X CHANGE   B BACK	A 开关   X 更改   B 返回
 HOURS, MINUTES, SECONDS	时、分、秒
@@ -473,7 +474,7 @@ A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK	A 查看   L1 R1 翻页   START �
   OPENING	  正在打开
 A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT	A 放大  方向键移动  Y 旋转  X 隐藏  B 整图
 A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK	A 放大  方向键切换  Y 旋转  X 隐藏  B 返回
-MENU BACKGROUND	开机图片
+MENU BACKGROUND	菜单背景
 SHOW THIS WHEN THE HANDHELD STARTS?	开机时显示这张图？
 NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND	到 设置 > 外观 > 菜单背景 选择它
 COULDN'T SAVE IT	无法保存
@@ -1072,7 +1073,7 @@ DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	DRASTIC菜单：即时存档、屏
 NEXT 	接着： 
 STAY 	保持 
 NOT CHECKED BY A NATIVE SPEAKER YET	尚未经母语读者检查
-ADD IT IN SETTINGS > APPLICATIONS	请在设置的应用中添加
+ADD IT IN SETTINGS > GAMES > EMULATORS	设置, 游戏, 模拟器
 Shall I find pictures for new games, whenever Wi-Fi is on?	开着 Wi-Fi 时，要自动找新游戏的图片吗？
 PICTURES FOR YOUR GAMES	游戏图片
 Get pictures for new	要自动获取
@@ -1222,3 +1223,54 @@ Save states from %s don't work in %s. They're kept, and you can use them again i
 VIDEO WINDOW	画中画
 MENU + A MOVES IT. A HERE CLOSES IT	MENU + A 移动，在这里按 A 关闭
 PLAYS YOUR LAST VIDEO OVER THE GAME	在游戏上方播放上次的视频
+TOOLS	工具
+A SELECT   B BACK	A 选择   B 返回
+A SELECT   B BACK TO THE MENU	A 选择   B 返回菜单
+A SELECT   X FORGET   B BACK	A 选择   X 忘记   B 返回
+A SELECT CONSOLE   B BACK	A 选择主机   B 返回
+A SELECT	A 选择
+A SELECT   B CANCEL	A 选择   B 取消
+A SELECT   B LATER	A 选择   B 稍后
+A SELECT   X ADD #   B BACK	A 选择   X 添加 #   B 返回
+DPADV YEAR   DPADH MONTH   A TODAY   Y WEEK   B BACK	DPADV 年   DPADH 月   A 今天   Y 周视图   B 返回
+NOT INSTALLED	未安装
+SELECTED	已选择
+CREATE NEW PROFILE	创建新档案
+RESTORE %s	恢复 %s
+MORE PROFILES	更多档案
+PREVIOUS PROFILES	上一页档案
+KID MODE	儿童模式
+A SELECT   X EDIT   B BACK	A 选择   X 编辑   B 返回
+EDIT	编辑
+Saves stay on the card. You can restore this profile later.	存档保留在卡上。稍后可以恢复此档案。
+SOFTWARE UPDATE	软件更新
+CHECK FOR UPDATES OVER WI-FI OR INSTALL AN UPDATE FILE FROM YOUR CARD.	通过 WI-FI 检查更新，或安装卡上的更新文件。
+TRY THE NEW VERSION BEFORE KEEPING IT. KEEPING IT REMOVES THE OLD VERSION.	先试用新版本。保留新版本会删除旧版本。
+CHOOSE A BUILT-IN BACKGROUND OR A PHOTO. THIS REPLACES YOUR CURRENT THEME.	选择内置背景或照片。这会替换当前主题。
+FOR YOUR OWN PHOTO, OPEN IT IN PHOTOS AND PRESS SELECT. YOU CAN USE ITS COLORS TOO.	在照片中打开自己的照片，按 SELECT。 也可使用照片的颜色。
+A CONTINUE   B BACK	A 继续   B 返回
+ABOUT	信息
+MODEL	型号
+VERSION	版本
+KERNEL VERSION	内核版本
+PROCESSOR	处理器
+GRAPHICS	图形处理器
+MEMORY	内存
+RAM RESERVE	内存预留
+SCREEN SIZE	屏幕大小
+TF SLOT 1	TF 卡 1
+TF SLOT 2	TF 卡 2
+TF SLOT 1 DATA FREE	TF 1 数据可用空间
+TF SLOT 2 DATA FREE	TF 2 数据可用空间
+BATTERY LEVEL	电池电量
+BATTERY HEALTH	电池状态
+BATTERY TEMPERATURE	电池 TEMP
+WI-FI IP ADDRESS	Wi-Fi IP 地址
+WI-FI MAC ADDRESS	Wi-Fi MAC 地址
+BLUETOOTH ADDRESS	蓝牙地址
+SERIAL NUMBER	序列号
+UPTIME	运行时间
+Good	正常
+Hot	过高
+Cold	过低
+Dead	失效

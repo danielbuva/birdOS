@@ -155,7 +155,7 @@ static bool pick_language(int *status)
             if (i == at)
                 kit_text(200, top + i * step + 1, 3, KIT_ACTIVE, ">");
         }
-        kit_hint((KIT_W - kit_text_width("A OK", 2)) / 2, 440, KIT_BAR, KIT_BACK, "A OK");
+        kit_hint_center(0, KIT_W, 440, KIT_BAR, KIT_BACK, "A OK");
         struct kit_event e = kit_wait_press(-1);
         *status = 1;
         if (e.type == KIT_QUIT)
@@ -263,7 +263,7 @@ static void draw_bird(bool glad, int x, int y)
 static void help(const char *text)
 {
     const char *words = kit_word(text);
-    kit_hint((KIT_W - kit_text_width(words, 2)) / 2, 440, KIT_BAR, KIT_BACK, words);
+    kit_hint_center(0, KIT_W, 440, KIT_BAR, KIT_BACK, words);
 }
 
 /* ---- The talk ---- */
@@ -562,7 +562,7 @@ static void panel(int at)
     }
     const char *later = kit_word(SAY_PANEL), *back = kit_word("B BACK");
     kit_text((KIT_W - kit_text_width(later, 2)) / 2, y + 6, 2, KIT_QUIET, later);
-    kit_hint((KIT_W - kit_text_width(back, 2)) / 2, top + height - 34, KIT_BAR, KIT_BACK, back);
+    kit_hint_center(0, KIT_W, top + height - 34, KIT_BAR, KIT_BACK, back);
 }
 
 /* Until B or Menu closes it. -1: on with the talk; else how the welcome ends. */

@@ -58,8 +58,8 @@ def players(at):
     read = page.read()
     check(read["name"] == "players" and read["flags"] == "", read)
     check([(r["label"], r["value"], r["a"], r["x"]) for r in read["rows"]] ==
-          [("MAYA", "PLAYING", "CHANGE", ""), ("LEO", "CHILD", "PLAY", "CHANGE"),
-           ("GUEST", "", "PLAY", ""), ("ADD A PLAYER", "", "ADD", "")], read)
+          [("MAYA", "PLAYING", "EDIT", ""), ("LEO", "CHILD", "PLAY", "EDIT"),
+           ("GUEST", "", "PLAY", ""), ("CREATE NEW PROFILE", "", "CREATE", "")], read)
     check(read["rows"][0]["flags"] & SELECT, "the highlight is on who plays")
     # Another page's program may start while this one still ends: each has a socket.
     (RUN/"together-game").write_text("")
@@ -72,9 +72,10 @@ def players(at):
     was = {r["id"] for r in read["rows"]}
     page.press("X", "LEO")
     page.wait(lambda p: p["flags"] == "b")
-    check(page.labels() == ["LEO", "RENAME", "NOT A CHILD", "REMOVE"], page.read())
+    check(page.labels() == ["LEO", "RENAME", "KID MODE", "REMOVE"], page.read())
     check(not was & {r["id"] for r in page.read()["rows"][1:]}, "a question has rows of its own")
-    page.press("A", "NOT A CHILD")
+    check(page.row("KID MODE")["value"] == "ON", page.read())
+    page.press("A", "KID MODE")
     page.wait(lambda p: p["flags"] == "")
     check("2\tLeo\tplayer" in (own/"names").read_text(), (own/"names").read_text())
     page.press("X", "LEO").press("B")
@@ -83,7 +84,7 @@ def players(at):
     page.press("A", "LEO")
     page.wait(lambda p: p["flags"] == "e")
     check((RUN/"players-ask").read_text() == "play 2\n" and page.close() == 0, "who plays is asked for")
-    for press, wants in ((("A", "ADD A PLAYER"), "add"), (("X", "LEO"), "rename")):
+    for press, wants in ((("A", "CREATE NEW PROFILE"), "add"), (("X", "LEO"), "rename")):
         page = Page([at/"players", "page"])
         page.press(*press)
         if wants == "rename":

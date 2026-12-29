@@ -482,8 +482,8 @@ static void draw(void)
         kit_text(right - 1, list_y + shown_rows * ROW - 22, 2, KIT_QUIET, "v");
     draw_note();
     /* Small and centred at the bottom, no part of the list. */
-    const char *help = kit_word("A CHOOSE   B BACK");
-    kit_hint(box.x + (box.w - kit_text_width(help, 2)) / 2, foot_y + 5, KIT_QUIET, KIT_BACK, help);
+    const char *help = kit_word("A SELECT   B BACK");
+    kit_hint_center(box.x, box.w, foot_y + 5, KIT_QUIET, KIT_BACK, help);
 }
 
 static void move(int by)
@@ -606,7 +606,7 @@ int main(void)
     power_host = getppid();
     locked = !access(MENU_LOCK, F_OK) || errno != ENOENT;
     kit_keep_pair();        /* they are Quit, which the host does */
-    if (!listen_to_host() || !kit_open_on(MENU_PANEL_FD, 0))
+    if (!listen_to_host() || !kit_open_on(MENU_PANEL_FD, KIT_THEMED))
         return 1;
     close(MENU_PANEL_FD);
     name_game();

@@ -267,6 +267,7 @@ UP OR DOWN TURNS A DAY ON OR OFF	ВВЕРХ И ВНИЗ ВКЛЮЧАЮТ И ВЫ
 DELETE	УДАЛИТЬ
 Delete this alarm?	УДАЛИТЬ ЭТОТ БУДИЛЬНИК?
 RINGS WITH LID CLOSED, NOT WHEN TURNED OFF	ЗВОНИТ С ЗАКРЫТОЙ КРЫШКОЙ, НЕ В ВЫКЛЮЧЕННОЙ
+RINGS WITH LID CLOSED AND WHEN TURNED OFF	ЗВОНИТ С ЗАКРЫТОЙ КРЫШКОЙ И В ВЫКЛЮЧЕННОЙ
 A NEW   L1 R1 CLOCK, TIMER   B BACK	A НОВЫЙ   L1 R1 ЧАСЫ, ТАЙМЕР   B НАЗАД
 A ON, OFF   X CHANGE   B BACK	A ВКЛ, ВЫКЛ   X ИЗМЕНИТЬ   B НАЗАД
 HOURS, MINUTES, SECONDS	ЧАСЫ, МИНУТЫ, СЕКУНДЫ
@@ -473,7 +474,7 @@ A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK	A СМОТРЕТЬ  L1 R1 СТР.
   OPENING	  ОТКРЫВАЕМ
 A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT	A БЛИЖЕ  СТРЕЛКИ  Y ПОВОРОТ  X СКРЫТЬ  B ЦЕЛИКОМ
 A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK	A БЛИЖЕ  СТРЕЛКИ  Y ПОВОРОТ  X СКРЫТЬ  B НАЗАД
-MENU BACKGROUND	ФОТО ПРИ ПУСКЕ
+MENU BACKGROUND	ФОН МЕНЮ
 SHOW THIS WHEN THE HANDHELD STARTS?	ПОКАЗЫВАТЬ ПРИ ВКЛЮЧЕНИИ?
 NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND	ВЫБЕРИТЕ: НАСТРОЙКИ > ВНЕШНИЙ ВИД > ФОН МЕНЮ
 COULDN'T SAVE IT	НЕ УДАЛОСЬ СОХРАНИТЬ
@@ -1072,7 +1073,7 @@ DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	МЕНЮ DRASTIC: СОСТОЯНИ
 NEXT 	ДАЛЕЕ: 
 STAY 	ОСТАТЬСЯ 
 NOT CHECKED BY A NATIVE SPEAKER YET	ЕЩЕ НЕ ПРОВЕРЕНО ЧИТАТЕЛЕМ
-ADD IT IN SETTINGS > APPLICATIONS	ДОБАВЬТЕ: НАСТРОЙКИ, ПРИЛОЖЕНИЯ
+ADD IT IN SETTINGS > GAMES > EMULATORS	НАСТРОЙКИ, ИГРЫ, ЭМУЛЯТОРЫ
 Shall I find pictures for new games, whenever Wi-Fi is on?	ИСКАТЬ КАРТИНКИ ДЛЯ НОВЫХ ИГР, КОГДА ЕСТЬ WI-FI?
 PICTURES FOR YOUR GAMES	КАРТИНКИ ДЛЯ ВАШИХ ИГР
 Get pictures for new	ЗАГРУЖАТЬ КАРТИНКИ
@@ -1222,3 +1223,54 @@ Save states from %s don't work in %s. They're kept, and you can use them again i
 VIDEO WINDOW	ОКНО ВИДЕО
 MENU + A MOVES IT. A HERE CLOSES IT	MENU + A ДВИГАТЬ. ЗДЕСЬ A ЗАКРЫТЬ
 PLAYS YOUR LAST VIDEO OVER THE GAME	ПОСЛЕДНЕЕ ВИДЕО ПОВЕРХ ИГРЫ
+TOOLS	СРЕДСТВА
+A SELECT   B BACK	A ВЫБРАТЬ   B НАЗАД
+A SELECT   B BACK TO THE MENU	A ВЫБРАТЬ   B В МЕНЮ
+A SELECT   X FORGET   B BACK	A ВЫБРАТЬ   X ЗАБЫТЬ   B НАЗАД
+A SELECT CONSOLE   B BACK	A ВЫБРАТЬ КОНСОЛЬ   B НАЗАД
+A SELECT	A ВЫБРАТЬ
+A SELECT   B CANCEL	A ВЫБРАТЬ   B ОТМЕНА
+A SELECT   B LATER	A ВЫБРАТЬ   B ПОЗЖЕ
+A SELECT   X ADD #   B BACK	A ВЫБРАТЬ   X ДОБАВИТЬ #   B НАЗАД
+DPADV YEAR   DPADH MONTH   A TODAY   Y WEEK   B BACK	DPADV ГОД   DPADH МЕСЯЦ   A СЕГОДНЯ   Y НЕДЕЛЯ   B НАЗАД
+NOT INSTALLED	НЕ УСТАНОВЛЕНО
+SELECTED	ВЫБРАНО
+CREATE NEW PROFILE	СОЗДАТЬ ПРОФИЛЬ
+RESTORE %s	ВОССТАНОВИТЬ %s
+MORE PROFILES	ЕЩЕ ПРОФИЛИ
+PREVIOUS PROFILES	ПРЕДЫДУЩИЕ ПРОФИЛИ
+KID MODE	ДЕТСКИЙ РЕЖИМ
+A SELECT   X EDIT   B BACK	A ВЫБРАТЬ   X ПРАВКА   B НАЗАД
+EDIT	ПРАВКА
+Saves stay on the card. You can restore this profile later.	Сохранения остаются на карте. Профиль можно восстановить позже.
+SOFTWARE UPDATE	ОБНОВЛЕНИЕ СИСТЕМЫ
+CHECK FOR UPDATES OVER WI-FI OR INSTALL AN UPDATE FILE FROM YOUR CARD.	ПРОВЕРЬТЕ ОБНОВЛЕНИЯ ПО WI-FI ИЛИ УСТАНОВИТЕ ФАЙЛ ОБНОВЛЕНИЯ С КАРТЫ.
+TRY THE NEW VERSION BEFORE KEEPING IT. KEEPING IT REMOVES THE OLD VERSION.	ПОПРОБУЙТЕ НОВУЮ ВЕРСИЮ. ЕСЛИ ОСТАВИТЬ ЕЕ, СТАРАЯ ВЕРСИЯ БУДЕТ УДАЛЕНА.
+CHOOSE A BUILT-IN BACKGROUND OR A PHOTO. THIS REPLACES YOUR CURRENT THEME.	ВЫБЕРИТЕ ВСТРОЕННЫЙ ФОН ИЛИ ФОТО. ЭТО ЗАМЕНИТ ТЕКУЩУЮ ТЕМУ.
+FOR YOUR OWN PHOTO, OPEN IT IN PHOTOS AND PRESS SELECT. YOU CAN USE ITS COLORS TOO.	ОТКРОЙТЕ СВОЕ ФОТО В ФОТО И НАЖМИТЕ SELECT. МОЖНО ИСПОЛЬЗОВАТЬ И ЕГО ЦВЕТА.
+A CONTINUE   B BACK	A ДАЛЬШЕ   B НАЗАД
+ABOUT	СВЕДЕНИЯ
+MODEL	МОДЕЛЬ
+VERSION	ВЕРСИЯ
+KERNEL VERSION	ВЕРСИЯ ЯДРА
+PROCESSOR	ПРОЦЕССОР
+GRAPHICS	ГРАФИКА
+MEMORY	ПАМЯТЬ
+RAM RESERVE	РЕЗЕРВ ОЗУ
+SCREEN SIZE	РАЗМЕР ЭКРАНА
+TF SLOT 1	СЛОТ TF 1
+TF SLOT 2	СЛОТ TF 2
+TF SLOT 1 DATA FREE	TF 1 СВОБОДНО ДЛЯ ДАННЫХ
+TF SLOT 2 DATA FREE	TF 2 СВОБОДНО ДЛЯ ДАННЫХ
+BATTERY LEVEL	ЗАРЯД АККУМУЛЯТОРА
+BATTERY HEALTH	СОСТОЯНИЕ БАТАРЕИ
+BATTERY TEMPERATURE	ТЕМПЕРАТУРА БАТАРЕИ
+WI-FI IP ADDRESS	IP-АДРЕС WI-FI
+WI-FI MAC ADDRESS	MAC-АДРЕС WI-FI
+BLUETOOTH ADDRESS	АДРЕС BLUETOOTH
+SERIAL NUMBER	СЕРИЙНЫЙ НОМЕР
+UPTIME	ВРЕМЯ РАБОТЫ
+Good	НОРМА
+Hot	ГОРЯЧАЯ
+Cold	ХОЛОДНАЯ
+Dead	НЕИСПРАВНА

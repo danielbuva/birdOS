@@ -1396,7 +1396,7 @@ static void answer_page(void)
                 kit_page("CHOOSE ONE");
                 if (rows.count)
                     kit_list_draw(&list);
-                kit_help("A CHOOSE   B BACK");
+                kit_help("A SELECT   B BACK");
                 struct kit_event e = kit_wait_press(-1);
                 if (e.type == KIT_PRESS && e.code == KIT_B) {
                     done = true;

@@ -1403,7 +1403,7 @@ static void draw_part_result(const char *title, int damaged) {
         if (strings_equal(title, "SAVE IMPORT"))
             draw_text(108, 226, "ADD IT WITH AN UPDATE", 2, paper);
         else
-            draw_text(108, 226, "ADD IT IN SETTINGS > APPLICATIONS", 2, paper);
+            draw_text(108, 226, "ADD IT IN SETTINGS > GAMES > EMULATORS", 2, paper);
     }
     draw_text(108, 405, "A OR B BACK", 2, paper);
 #ifndef BIRD_HOST_TEST
@@ -1818,6 +1818,14 @@ static __attribute__((noinline)) void words_start(void) {
 }
 
 static void read_press_layout(void) {
+    char chosen[LAYOUT_RECORD_BYTES];
+    long fd = sys_open(LAYOUT_CONTROLS_SETTING, O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        long n = sys_read((int)fd, chosen, sizeof(chosen));
+        sys_close((int)fd);
+        press_layout = layout_controls(chosen, n);
+        if (press_layout) return;
+    }
     static const char *const file[2] = {LAYOUT_SETTING, LAYOUT_STYLE_SETTING};
     char text[2][16];
     long count[2] = {0, 0};

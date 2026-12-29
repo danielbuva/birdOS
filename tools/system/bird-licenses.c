@@ -10,6 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
+#include "bird-about.h"
 
 #define COLUMNS 51          /* 12 pixels a letter in 620 */
 #define ROWS 15             /* 22 pixels a line, between the title and the help */
@@ -180,14 +182,9 @@ static bool show(const char *folder, const char *name, const char *title)
     return stay;
 }
 
-int main(int argc, char **argv)
+static bool licenses(const char *folder)
 {
-    const char *folder = argc > 1 ? argv[1] : "/usr/share/bird-licenses";
-    load_names(folder);
-    if (!kit_open(0)) {
-        fputs("no panel or no buttons\n", stderr);
-        return 1;
-    }
+    if (!names) load_names(folder);
     struct kit_list list = { .count = count, .label = label, .scale = 2 };
     for (;;) {
         kit_page("LICENSES");
@@ -199,12 +196,105 @@ int main(int argc, char **argv)
         struct kit_event e = kit_wait_press(-1);
         while (count && kit_list_event(&list, e))
             e = kit_wait_press(-1);
-        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
-            break;
+        if (e.type == KIT_QUIT) return false;
+        if (e.type == KIT_PRESS && e.code == KIT_B) break;
         if (count && e.type == KIT_PRESS && e.code == KIT_A &&
             !show(folder, names[list.selected], label(NULL, list.selected)))
-            break;
+            return false;
     }
+    return true;
+}
+
+struct about_rows {
+    struct about_snapshot snapshot;
+    int row[65], count;
+};
+static const char *about_label(void *data, int row)
+{
+    struct about_rows *a = data;
+    int n = a->row[row];
+    if (n == 63) return "LICENSES";
+    if (n < 0) return a->snapshot.facts[-n-1].value;
+    return a->snapshot.facts[n].key;
+}
+static const char *about_value(void *data, int row)
+{
+    struct about_rows *a = data;
+    int n = a->row[row];
+    if (n == 63 || n < 0 || (row+1 < a->count && a->row[row+1] == -n-1)) return NULL;
+    return a->snapshot.facts[n].value;
+}
+static void about_prepare(struct about_rows *a)
+{
+    for (int i=0;i<a->snapshot.count;i++) {
+        struct about_fact *f=&a->snapshot.facts[i];
+        a->row[a->count++]=i;
+        if (kit_text_width(f->key,2)+kit_text_width(f->value,2)+12>596)
+            a->row[a->count++]=-i-1;
+    }
+    a->row[a->count++]=63;
+}
+/* A wide glyph is 24 pixels at scale two; start it at y+3 so it
+ * stays inside its own 28-pixel highlight instead of touching the next row. */
+static void about_draw(struct about_rows *a, int selected, int top)
+{
+    enum { ABOUT_ROWS=9 };
+    kit_page("ABOUT");
+    for (int row=0;row<ABOUT_ROWS && top+row<a->count;row++) {
+        int n=top+row, y=80+32*row, on=n==selected;
+        const char *name=about_label(a,n), *value=about_value(a,n);
+        kit_fill(50,y,620,28,on?KIT_ACTIVE:KIT_BACK);
+        kit_text(62,y+3,2,on?KIT_ACTIVE_TEXT:KIT_TEXT,name);
+        if (value) kit_text_right(658,y+3,2,on?KIT_ACTIVE_TEXT:KIT_QUIET,value);
+    }
+    if (a->count>ABOUT_ROWS) {
+        int height=ABOUT_ROWS*32-4, size=height*ABOUT_ROWS/a->count;
+        kit_fill(676,80,6,height,KIT_PANEL);
+        kit_fill(676,80+(height-size)*top/(a->count-ABOUT_ROWS),6,size,KIT_QUIET);
+    }
+    kit_help(selected==a->count-1 ? "A READ   B BACK" : "B BACK");
+}
+static void about_screen(const char *root, const char *folder, about_free_reader read_free)
+{
+    struct about_rows a={0};
+    int selected=0, top=0;
+    about_collect(&a.snapshot,root,read_free);
+    about_prepare(&a);
+    for (;;) {
+        about_draw(&a,selected,top);
+        struct kit_event e=kit_wait_press(-1);
+        if (e.type==KIT_QUIT || (e.type==KIT_PRESS && e.code==KIT_B)) break;
+        if (e.type!=KIT_PRESS && e.type!=KIT_REPEAT) continue;
+        if (e.type==KIT_PRESS && e.code==KIT_A && selected==a.count-1) {
+            if (!licenses(folder)) break;
+            continue;
+        }
+        int move=0;
+        switch(e.code) {
+        case KIT_UP: case KIT_STICK_UP: move=-1; break;
+        case KIT_DOWN: case KIT_STICK_DOWN: move=1; break;
+        case KIT_LEFT: case KIT_STICK_LEFT: move=-9; break;
+        case KIT_RIGHT: case KIT_STICK_RIGHT: move=9; break;
+        default: continue;
+        }
+        selected+=move;
+        if (selected<0) selected=move==-1 && e.type==KIT_PRESS ? a.count-1 : 0;
+        if (selected>=a.count) selected=move==1 && e.type==KIT_PRESS ? 0 : a.count-1;
+        if (selected<top) top=selected;
+        if (selected>=top+9) top=selected-8;
+    }
+}
+
+int main(int argc, char **argv)
+{
+    bool about=argc>1 && !strcmp(argv[1],"--about");
+    const char *folder = !about && argc>1 ? argv[1] : "/usr/share/bird-licenses";
+    if (!kit_open(0)) {
+        fputs("no panel or no buttons\n", stderr);
+        return 1;
+    }
+    if (about) about_screen("",folder,about_space);
+    else licenses(folder);
     kit_close();
     return 0;
 }

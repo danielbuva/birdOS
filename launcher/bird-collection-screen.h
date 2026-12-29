@@ -224,7 +224,7 @@ static void collection_show(struct collection_screen *screen, int view) {
     } else if (view == COLLECTION_ROWS) {
         label_text(50, 76, screen->value, 3, COLOR_TEXT);
         collection_draw_rows(screen);
-        label_text(50, 440, "A CHOOSE   B BACK", 2, WIFI_COLOR_BAR);
+        label_text(50, 440, "A SELECT   B BACK", 2, WIFI_COLOR_BAR);
     } else if (view == COLLECTION_ASK) {
         label_text(50, 150, "DELETE", 3, COLOR_TEXT);
         label_text(50, 200, screen->value, 3, COLOR_TEXT);

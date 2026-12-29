@@ -27,7 +27,7 @@ SCREENS = {
     "apps/file-transfer/transfer.c": "File sharing", "apps/files/files.c": "Files",
     "launcher/bird-goodbye.h": "Switching off",
     "apps/games/games.c": "Games", "apps/guide/guide-main.c": "Game guides", "apps/guide/guide.c": "Game guides",
-    "apps/guide/page.c": "Game guides", "apps/kit/bird-kit.c": "Every app", "apps/moonlight/app.c": "PC games",
+    "apps/guide/page.c": "Game guides", "apps/kit/bird-kit.c": "Every app", "apps/kit/bird-preview-words.h": "Menu introductions", "apps/moonlight/app.c": "PC games",
     "apps/moonlight/pc.c": "PC games", "apps/notes/notes-main.c": "Notes", "apps/notes/notes.c": "Notes",
     "apps/patches/patches.c": "Patches",
     "apps/photos/photos.c": "Photos", "apps/photos/decode.c": "Photos", "apps/photos/heic.c": "Photos",
