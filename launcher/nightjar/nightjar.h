@@ -360,7 +360,7 @@ static int nj_text(const struct nj_font *font, int x, int y, const char *text,
  * sentence for a note or a hint. */
 static const char *nj_case(const char *label, char *out, u32 size, int sentence) {
     static const char kept[][2][12] = {
-        {"Ram", "RAM"}, {"Wi-fi", "Wi-Fi"}, {"Portmaster", "PortMaster"}, {"Usb", "USB"},
+        {"Ram", "RAM"}, {"Wi-fi", "Wi-Fi"}, {"Wi-fi:", "Wi-Fi:"}, {"Portmaster", "PortMaster"}, {"Usb", "USB"},
         {"Hdmi", "HDMI"}, {"Rgb", "RGB"}, {"Sd", "SD"},
     };
     u32 length = 0U;
@@ -1083,14 +1083,22 @@ static void nj_options(u32 t) {
         int fixed = !row && !choices.emulators, chosen = row == selection;
         nj_center(&nj_mid, 510, mid - 36, nj_word(row ? WORD_POWER : WORD_EMULATOR, head, sizeof(head)),
                   NJ_YELLOW, 256U, 268);
-        nj_center(&nj_mid, 510, mid, value, chosen ? NJ_CYAN : NJ_WHITE, fixed ? 150U : 256U, 280);
+        const struct nj_font *font = chosen && nj_width(&nj_big, value) <= 280 ? &nj_big : &nj_mid;
+        nj_center(font, 510, mid, value, chosen ? NJ_CYAN : NJ_WHITE, fixed ? 150U : 256U, 280);
         if (chosen && !fixed) {
-            nj_center(&nj_mid, 349, mid, "<", NJ_CYAN, 256U, 20);
-            nj_center(&nj_mid, 671, mid, ">", NJ_CYAN, 256U, 20);
+            int dx = nj_width(font, value) / 2 + 23;
+            if (dx > 164) dx = 164;
+            nj_wedge(510 - dx, mid, -1, 0, NJ_WHITE);
+            nj_wedge(510 + dx, mid, 1, 0, NJ_WHITE);
         }
     }
     const char *note = choices_note();
-    if (note) nj_center(&nj_small, 510, 373, nj_case(note, words, sizeof(words), 1), NJ_GREY, 256U, 350);
+    if (note) {
+        const char *line = nj_case(note, words, sizeof(words), 1);
+        if (nj_width(&nj_small, line) <= 340)
+            nj_center(&nj_small, 510, 373, line, NJ_GREY, 256U, 340);
+        else nj_title_center(510, 375, line, 328, NJ_WHITE, 225U);
+    }
 }
 
 /* Search: what was typed, four finds and the keys. */
@@ -1554,46 +1562,63 @@ static __attribute__((noinline)) void nj_slab(int x0, int y0, int x1, int y1, in
     }
 }
 
-/* Deep blue with drifting squares; the chosen line glows. */
+/* Menu takes the whole screen while open. Borrow the picture already in
+ * memory, if any. The panel works even before the card is available. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
-    int r = 4;
-
-    nj_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0x35508fU);
-    nj_slab(x0, top, x1, bottom, r, 0x070b1cU);
-    for (int y = top + 4; y < bottom - 4; y++) {
-        u32 part = (u32)((y - top) * 256 / h);
-        u32 rb = (((0x04060fU) & 0xff00ffU) * (256U - part) + ((0x162a5cU) & 0xff00ffU) * part) >> 8 & 0xff00ffU;
-        u32 g = (((0x04060fU) & 0x00ff00U) * (256U - part) + ((0x162a5cU) & 0x00ff00U) * part) >> 8 & 0x00ff00U;
-        nj_qfill(x0, y, x1 - x0, 1, rb | g);
+    struct quick_rect at = {0, 0, NW, NH};
+    volatile u8 *hold = fb;
+    char word[128];
+    int middle = 498;
+    int top = 251 - ((int)v->count - 1) * 22;
+    u32 item = item_on_row(selection);
+    fb = (volatile u8 *)nj_back;
+    nj_qfill(0, 0, NW, NH, 0x030408U);
+    nj_light(193, 216, 133, 0x22437cU, 132U);
+    nj_orbit(193, 216, 4225U, 1);
+    for (u32 i = 0; i < NI_SLOTS; i++) {
+        const struct ni_slot *s = &ni_slot[i];
+        if (!s->used || s->item != item || !s->fine) continue;
+        ni_put(s->sprite, NI_CELL, 193 - NI_CELL / 2, 216 - NI_CELL / 2, 256U);
+        if (item < ITEM_NODE || item >= ITEM_SYSTEM)
+            nj_title_center(193, 382, nj_title(item, word, sizeof(word)), 320, NJ_WHITE, 256U);
+        break;
     }
-    static const short cube[5][3] = {{330, 8, 26}, {292, 60, 14}, {360, 120, 18}, {318, 190, 10}, {350, 240, 22}};
-    for (u32 i = 0U; i < 5U; i++)
-        if (cube[i][1] + cube[i][2] < h) nj_qfill(x0 + cube[i][0], top + cube[i][1], cube[i][2], cube[i][2], 0x243d7cU);
-    (void)nj_text(&nj_big, x0 + 26, top + 30, v->title, NJ_WHITE, 256U, 220);
-    if (v->battery[0])
-        (void)nj_text(&nj_small, x1 - 26 - nj_width(&nj_small, v->battery), top + 30, v->battery, 0x8fa0c8U, 256U, 90);
-    for (int row = 0; row < v->count; row++) {
-        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
-        u32 tone = lit ? NJ_WHITE : 0xaebbe0U;
-        if (lit) {
-            nj_qfill(x0 + 18, mid - 20, x1 - x0 - 36, 40, 0x2a4a9aU);
-            nj_qfill(x0 + 18, mid + 19, x1 - x0 - 36, 2, 0x9fc4ffU);
+    const char *title = v->title == menu_word[WORD_QUICK_TITLE] ?
+                        nj_case(v->title, word, sizeof(word), 0) : nj_name(v->title, word, sizeof(word));
+    nj_title_center(middle, top - 64, title, 360, NJ_YELLOW, 256U);
+    for (int i = 0; i < v->count; i++) {
+        int y = top + i * 44, focused = i == v->at;
+        int room = i == v->light ? 196 : 324;
+        char label[128];
+        const char *name = nj_case(v->label[i], label, sizeof(label), 0);
+        const struct nj_font *font = focused && nj_width(&nj_big, name) <= room ? &nj_big :
+                                     nj_width(&nj_mid, name) <= room ? &nj_mid : &nj_small;
+        if (focused) nj_light(middle, y, 50, 0x085394U, 72U);
+        u32 tone = focused ? NJ_CYAN : 0xb9becbU;
+        nj_center(font, middle - (i == v->light ? 64 : 0), y, name, tone, 256U, room);
+        if (i == v->light) nj_center(&nj_mid, middle + 100, y, v->value, NJ_WHITE, 256U, 76);
+        if (focused && (i == v->light || v->what[i] == QUICK_MUSIC)) {
+            int dx = nj_width(font, name) / 2 + 19;
+            if (dx > 180) dx = 180;
+            nj_wedge(i == v->light ? middle + 52 : middle - dx, y, -1, 0, NJ_WHITE);
+            nj_wedge(i == v->light ? middle + 148 : middle + dx, y, 1, 0, NJ_WHITE);
         }
-        if (row == v->light) {
-            (void)nj_text(&nj_mid, end - 10, mid, ">", tone, 256U, 20), end -= 22;
-            end -= nj_width(&nj_mid, v->value);
-            (void)nj_text(&nj_mid, end, mid, v->value, tone, 256U, 90);
-            (void)nj_text(&nj_mid, end - 20, mid, "<", tone, 256U, 20), end -= 34;
-        }
-        (void)nj_text(&nj_mid, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44);
     }
-    int x = x0 + 30, y = bottom - 24;
-    x = nj_text(&nj_small, x, y, "A ", 0x7fa8ffU, 256U, 40) + 8;
-    x = nj_text(&nj_small, x, y, v->open, 0x8fa0c8U, 256U, 130) + 24;
-    x = nj_text(&nj_small, x, y, "B ", 0x7fa8ffU, 256U, 40) + 8;
-    (void)nj_text(&nj_small, x, y, v->back, 0x8fa0c8U, 256U, 130);
-    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    nj_status(nj_local_time());
+    char back[48];
+    const char *action = nj_case(v->open, word, sizeof(word), 1);
+    const char *leave = nj_case(v->back, back, sizeof(back), 1);
+    int width = nj_width(&nj_mid, action);
+    int other = nj_width(&nj_mid, leave);
+    if (width > 275) width = 275;
+    if (other > 275) other = 275;
+    int x = (NW - 118 - width - other) / 2;
+    nj_key(x + 13, 449, "A");
+    (void)nj_text(&nj_mid, x + 33, 449, action, NJ_WHITE, 256U, width);
+    x += 85 + width;
+    nj_key(x + 13, 449, "B");
+    (void)nj_text(&nj_mid, x + 33, 449, leave, NJ_WHITE, 256U, other);
+    fb = hold;
     quick_swap(nj_back, at);
     return at;
 }
