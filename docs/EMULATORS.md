@@ -532,9 +532,10 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
 - **Tried and taken out: keeping just as much sound ready as the game needs.** PPSSPP 2 has two mixers and birdOS uses the newer one (`GranularMixer`), so our first version, in
   the older one, did nothing in builds up to 23. Moved to the newer one it was 8 to 29 ms sooner in a model. On A it was not (December 26, 2026, two runs of 50 s each): one action game held 66 to 72 ms instead of
   46 to 51, Burnout 62 in place of 48 and 63 with peaks of 175 ms. The mixer runs dry 0 or 1 time in 40 s with or without it.
-- **Less work for each picture:** [psp-speed.patch](../tools/system/psp-speed.patch) joins 27 changes that the `codex/psp-cpu` branch made and
-  compared byte for byte on a computer. Translated game code jumps less, and vertices are written straight into the graphics driver's buffer instead of
-  being copied two or three times. Limiter, sound, buttons and saves are untouched. Timed on C as a trial program (2026-12-28, not installed), processor
+- [psp-speed.patch](../tools/system/psp-speed.patch) joins the 27 changes in the
+  [offline PPSSPP checks](../tools/psp-cpu/README.md). The checks reproduce the joined patch byte for byte.
+  Translated code takes fewer jumps. Eligible vertices go straight into a mapped driver buffer.
+  A failed map uses a local buffer. Limiter, sound, buttons and saves are untouched. Timed on C as a trial program (2026-12-28, not installed), processor
   time for each picture drawn, emulation and drawing thread: a race 8.8 and 13.5% less, a fight 6.1 and 16.4%, a car race 2.9 and 8.0%. With birdOS's
   own settings one race went from 35 to 41 pictures a second, and gaps over 50 ms from about 240 to 80. Positions open both ways.
   On a computer in emulation, with today's build and the patched one side by side: of PPSSPP's 584 PSP test programs the same 421 pass on both, the rest print the same,

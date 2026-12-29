@@ -1,0 +1,7 @@
+--- a/Core/HLE/sceDisplay.cpp
++++ b/Core/HLE/sceDisplay.cpp
+@@ -62,3 +62,4 @@
+ #include "GPU/GPU.h"
+ #include "GPU/GPUState.h"
++#define BIRD_CAPTURE_BYTES
+ #include "GPU/GPUCommon.h"

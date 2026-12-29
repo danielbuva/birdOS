@@ -1,0 +1,10 @@
+--- a/Core/MIPS/ARM64/Arm64VfpuDot.h
++++ b/Core/MIPS/ARM64/Arm64VfpuDot.h
+@@ -135,6 +135,6 @@
+ 	fp->UMAXP(32, Q1, Q0, Q0);
+ 	fp->UMAXP(32, Q1, Q1, Q1);
++	// UMAXP with repeated inputs gives [a,b,a,b], then [m,m,m,m].
+ 	fp->UMOV(32, emax, Q1, 0);
+-	fp->DUP(32, Q1, Q1, 0);
+ 
+ 	// The products' round-to-odd, zeroed for a zero or denormal operand (q2 = p).

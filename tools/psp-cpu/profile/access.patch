@@ -1,0 +1,58 @@
+--- a/Common/GPU/OpenGL/GLMemory.cpp
++++ b/Common/GPU/OpenGL/GLMemory.cpp
+@@ -4,4 +4,7 @@
+ #include "Common/GPU/OpenGL/GLFeatures.h"
+ #include "Common/Data/Text/Parsers.h"
++#include "bird-probe.h"
++#include <cstdlib>
++#include <cstring>
+ 
+ void *GLRBuffer::Map(GLBufferStrategy strategy) {
+@@ -79,7 +82,16 @@
+ 	}
+ 	_assert_(writePtr_);
++	if (std::getenv("BIRD_ACCESS") && tag_ && !std::strcmp(tag_, "game_vertex")) {
++		// Only aligned buffers have a direct correspondence between
++		// the GL range and producer offsets in this measurement.
++		if (info.flushOffset)
++			std::abort();
++		birdMark(7, (long)writePtr_, info.size, info.deviceMemory != nullptr);
++	}
+ }
+ 
+ void GLPushBuffer::Unmap() {
++	if (std::getenv("BIRD_ACCESS") && tag_ && !std::strcmp(tag_, "game_vertex"))
++		birdMark(8, (long)writePtr_, offset_, buffers_[buf_].deviceMemory != nullptr);
+ 	_assert_(writePtr_);
+ 	if (!buffers_[buf_].deviceMemory) {
+--- a/GPU/GLES/DrawEngineGLES.cpp
++++ b/GPU/GLES/DrawEngineGLES.cpp
+@@ -33,4 +33,7 @@
+ #include "GPU/GLES/GPU_GLES.h"
+ #include "GPU/GLES/FramebufferManagerGLES.h"
++#include "bird-probe.h"
++#include <cstdlib>
++#include <cstdio>
+ 
+ static const GLuint glprim[8] = {
+@@ -146,4 +149,12 @@
+ 	FrameData &frameData = frameData_[render_->GetCurFrame()];
+ 	frameData.pushIndex->Begin();
++	if (const char *mode = std::getenv("BIRD_ACCESS")) {
++		if (mode[0] == '2') {
++			std::fprintf(stderr, "BIRD_EXPANDED\n");
++			birdMark(9, (long)transformedExpanded_, 3 * TRANSFORMED_VERTEX_BUFFER_SIZE);
++		} else {
++			birdMark(9, (long)decoded_, DECODED_VERTEX_BUFFER_SIZE);
++		}
++	}
+ 	frameData.pushVertex->Begin();
+ 
+@@ -155,5 +166,7 @@
+ 	frameData.pushIndex->End();
+ 	frameData.pushVertex->End();
++	if (std::getenv("BIRD_ACCESS"))
++		birdMark(9, 0);
+ }
+ 
+ struct GlTypeInfo {

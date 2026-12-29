@@ -1,0 +1,26 @@
+--- a/Core/MIPS/ARM64/Arm64IRCompBranch.cpp
++++ b/Core/MIPS/ARM64/Arm64IRCompBranch.cpp
+@@ -64,8 +64,18 @@
+ 			LDR(SCRATCH1, SCRATCH2_64, SCRATCH1_64);
+-			FixupBranch found = CBNZ(SCRATCH1);
+-			B(dispatcherNoCheck_);
+-			SetJumpTarget(found);
+-			ADD(SCRATCH1_64, JITBASEREG, SCRATCH1_64);
+-			BR(SCRATCH1_64);
++			// Hits fall through into the per-site BR. A miss goes to the
++			// same dispatcher, via a local stub if it is out of range.
++			ptrdiff_t distance = dispatcherNoCheck_ - GetCodePointer();
++			bool direct = distance >= -0x100000 && distance < 0x100000;
++			FixupBranch miss;
++			if (direct)
++				CBZ(SCRATCH1, dispatcherNoCheck_);
++			else
++				miss = CBZ(SCRATCH1);
++			ADD(SCRATCH1_64, JITBASEREG, SCRATCH1_64);
++			BR(SCRATCH1_64);
++			if (!direct) {
++				SetJumpTarget(miss);
++				B(dispatcherNoCheck_);
++			}
+ 		}
+ 		break;

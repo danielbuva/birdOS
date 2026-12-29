@@ -1,0 +1,23 @@
+--- a/GPU/Common/SoftwareTransformCommon.cpp
++++ b/GPU/Common/SoftwareTransformCommon.cpp
+@@ -293,3 +293,2 @@
+ 
+-			float v[3] = {0, 0, 0};
+ 			Vec4f c0 = Vec4f(1, 1, 1, 1);
+@@ -419,7 +418,14 @@
+ 			// Transform the coord by the view matrix.
++#if PPSSPP_ARCH(ARM64_NEON)
++			// Keep view coordinates in NEON. Both helpers read only lanes
++			// 0..2 and apply translation themselves, in the original order.
++			const float32x4_t v = Vec3ByMatrix43Internal(Vec4F32::Load3One(out).v, viewMatrix);
++			fogCoef = (vgetq_lane_f32(v, 2) + fog_end) * fog_slope;
++			vst1q_f32(transformed[index].pos, Vec3ByMatrix44Internal(v, projMatrix));
++#else
++			float v[3];
+ 			Vec3ByMatrix43(v, out, viewMatrix);
+ 			fogCoef = (v[2] + fog_end) * fog_slope;
+-
+-			// Then transform by the projection.
+ 			Vec3ByMatrix44(transformed[index].pos, v, projMatrix);
++#endif
+ 			if (checkGEDepth) {
