@@ -1034,7 +1034,11 @@ def painter(x0, y0, x1, y1, ground, draw):
             return (w * (x - x0) / (x1 - x0), h * (y - y0) / (y1 - y0))
 
         def box_(a, b, c, e, fill, round_=0):
-            d.rounded_rectangle((*at(a, b), *at(c, e)), round_ * w / (x1 - x0), fill=fill)
+            box = (*at(a, b), *at(c, e))
+            try:
+                d.rounded_rectangle(box, round_ * w / (x1 - x0), fill=fill)
+            except ValueError:  # Pillow 10.2 fails on a box barely taller than its two corners
+                d.rectangle(box, fill=fill)
 
         def disc_(x, y, r, fill):
             d.ellipse((*at(x - r, y - r), *at(x + r, y + r)), fill=fill)
