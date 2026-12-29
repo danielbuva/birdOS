@@ -83,16 +83,19 @@ static void nj_comets(u32 since, u32 share) {
             u32 a = start - (u32)j;
             int x = 323 + ((nj_cos(a) * 324 + nj_sin(a * 2U) * 58) >> 14);
             int y = 244 + ((nj_sin(a + i * 41U) * 211 + nj_cos(a * 3U) * 34) >> 14);
-            if (x < -50 || x > NW + 50 || y < -50 || y > NH + 50) continue;
+            if (x < -50 || x > NW + 50 || y >= 415 || y <= 45) continue;
+            /* Fade before a streak can cross the clock or the controls. */
+            int edge = y < 230 ? y - 45 : 415 - y;
+            u32 light = edge >= 40 ? share : share * (u32)edge / 40U;
             if (j) {
-                u32 power = share * (u32)(43 - j) / 60U;
+                u32 power = light * (u32)(43 - j) / 60U;
                 nj_light(x, y, 4, hue[i], power);
                 if (!(j & 3)) nj_light(x, y, 13, hue[i], power / 4U);
             } else {
-                nj_light(x, y, 39, hue[i], share / 4U);
-                nj_light(x, y, 17, hue[i], share / 2U);
-                nj_light(x, y, 8, hue[i], share);
-                nj_light(x, y, 4, 0xffffffU, share);
+                nj_light(x, y, 39, hue[i], light / 4U);
+                nj_light(x, y, 17, hue[i], light / 2U);
+                nj_light(x, y, 8, hue[i], light);
+                nj_light(x, y, 4, 0xffffffU, light);
             }
         }
     }

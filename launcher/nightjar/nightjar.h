@@ -1231,7 +1231,7 @@ static void nj_search(void) {
     }
     for (u32 i = 0U; i < SEARCH_ROWS && first + i < search_count; i++) {
         char title[128], machine[64];
-        int y = 118 + (int)i * 35;
+        int y = 113 + (int)i * 30;
         u32 row = first + i, item = item_on_row(row);
         int lit = row == selection;
         const char *system = nj_title(ITEM_SYSTEM | catalog_entry_system(item), machine, sizeof(machine));
@@ -1242,17 +1242,25 @@ static void nj_search(void) {
             nj_light(53, y, 22, 0x226ceaU, 180U);
             nj_light(53, y, 11, 0x82dbffU, 252U);
             nj_light(53, y, 5, 0xffffffU, 256U);
-        } else if (selection == SEARCH_KEYS) {
-            /* Point to the exact result that Up or Down will reach. */
-            u32 keys = search_key_row(search_key);
-            if (!keys && (i + 1U == SEARCH_ROWS || i + 1U == search_count))
-                nj_wedge(53, y, 0, -1, NJ_CYAN);
-            if (keys + 1U == SEARCH_KEY_ROWS && !i)
-                nj_wedge(53, y, 0, 1, NJ_CYAN);
         }
         ni_text(nj_width(&nj_mid, name) <= 575 - w ? &nj_mid : &nj_small,
                 73, y, name, lit ? NJ_CYAN : 0xd9dce7U, 575 - w);
         ni_text_right(&nj_small, 670, y, system, lit ? NJ_WHITE : NJ_GREY, w);
+    }
+    /* Keep the route from the keyboard to the matches between the
+     * two groups. Only the selected game gets a marker beside it. */
+    if (search_count && selection == SEARCH_KEYS) {
+        char words[48];
+        const char *games = menu_node_label(MENU_NODE_MANAGE_GAMES);
+        const char *label = string_equal(games, "GAMES") ? "Results" : nj_case(games, words, sizeof(words), 0);
+        int w = nj_width(&nj_small, label);
+        if (w > 240) w = 240;
+        int x = 360 - (w + 24) / 2;
+        int down = search_key_row(search_key) + 1U == SEARCH_KEY_ROWS;
+        nj_bar(46, 232, x - 64, 1, 58U);
+        nj_bar(738 - x, 232, x - 64, 1, 58U);
+        nj_wedge(x + 8, 232, 0, down ? 1 : -1, NJ_GREY);
+        ni_text(&nj_small, x + 24, 232, label, NJ_GREY, w);
     }
     for (u32 key = 0U; key < SEARCH_KEY_COUNT; key++) {
         int wide = key >= SEARCH_LETTERS;
