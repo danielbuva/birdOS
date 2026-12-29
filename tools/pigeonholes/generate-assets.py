@@ -2,7 +2,7 @@
 """Pigeonholes' pictures, pointer, bar and letters, made at build time.
 
 The pictures, buttons and pointer are our own, drawn by art.py, and the icons by
-tools/xmbird/generate-assets.py (GPL-2.0-or-later). The letters are Nunito (SIL
+tools/xmbird/generate-assets.py (GPL-2.0-or-later). The letters are M PLUS 1p (SIL
 Open Font License, MPLUS1p-OFL.txt).
 Writes launcher/pigeonholes/assets.generated.h; --check fails if it is stale."""
 import argparse
@@ -34,7 +34,7 @@ icons = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(icons)
 
 
-ICONS = icons.ICONS
+ICONS = [icon for icon in icons.ICONS if icon.__name__ in ("star", "search")]
 
 spec = importlib.util.spec_from_file_location("art", HERE / "art.py")
 art = importlib.util.module_from_spec(spec)
@@ -45,8 +45,9 @@ NAMES = [entry[0] for entry in art.SCENES]
 
 def hand():
     """The pointer upright at twice its size, premultiplied 0xAARRGGBB."""
-    image = art.hand(HERE / "MPLUS1p-Bold.ttf")
-    data = image.tobytes()
+    image = art.hand()
+    # Quantize the premultiplied channels alike so no color exceeds alpha.
+    data = bytes((v + 4) // 8 * 8 if v < 252 else 255 for v in image.tobytes())
     out = [data[i + 3] << 24 | data[i] << 16 | data[i + 1] << 8 | data[i + 2]
            for i in range(0, len(data), 4)]
     return image.size, out
@@ -83,7 +84,7 @@ def shape(w, h):
 
 
 def digit(value):
-    """A clock figure of seven rounded strokes with small gaps, as coverage."""
+    """A clock figure of seven beveled strokes with small gaps, as coverage."""
     on = (0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f)[value]
     k, t = 8, 5.4
     image = Image.new("L", (DIGIT_W * k, DIGIT_H * k), 0)
@@ -95,18 +96,20 @@ def digit(value):
     for i, (x0, y0, x1, y1) in enumerate(ends):
         if not on >> i & 1:
             continue
-        if value == 1:  # one unbroken stroke, in the middle of its place
-            if i == 2:
-                continue
-            x0, x1, y1 = DIGIT_W / 2, DIGIT_W / 2, bottom
+        if value == 1:
+            x0 = x1 = DIGIT_W / 2
+            if i == 1:
+                y0 = 0
+            else:
+                y1 = DIGIT_H
+        # Cut both ends on a diagonal, leaving daylight at each joint.
         length = math.hypot(x1 - x0, y1 - y0)
-        dx, dy, gap = (x1 - x0) / length, (y1 - y0) / length, t * 0.42
-        a = ((x0 + dx * gap) * k, (y0 + dy * gap) * k)
-        b = ((x1 - dx * gap) * k, (y1 - dy * gap) * k)
-        draw.line(a + b, fill=255, width=round(t * k))
-        for px, py in (a, b):
-            r = t * k / 2
-            draw.ellipse((px - r, py - r, px + r, py + r), fill=255)
+        dx, dy = (x1 - x0) / length, (y1 - y0) / length
+        r, gap = t / 2, 0.72
+        points = ((gap, 0), (gap + r, -r), (length - gap - r, -r),
+                  (length - gap, 0), (length - gap - r, r), (gap + r, r))
+        draw.polygon([((x0 + dx * u - dy * v) * k, (y0 + dy * u + dx * v) * k)
+                      for u, v in points], fill=255)
     return image.resize((DIGIT_W, DIGIT_H), Image.LANCZOS).tobytes()
 
 
@@ -180,13 +183,23 @@ def render():
     # The compartments' pictures, packed; art.py draws them.
     packed = bytearray()
 
-    def keep(image):
-        # 64 colours and a number for each point: the start reads these, and
-        # they pack to a third of what the card's form does.
-        few = image.convert("RGBA").quantize(64, method=Image.FASTOCTREE)
-        colours = bytes(few.getpalette("RGBA"))
+    def keep(image, glass=False):
+        # At most 64 colors and one byte per point. The first picture uses
+        # these directly, with no card read.
+        if glass:
+            # Separate the close shades on the face from the clear edge.
+            edge = image.quantize(32, method=Image.FASTOCTREE)
+            face = image.convert("RGB").quantize(32, method=Image.MEDIANCUT)
+            colours = bytes(edge.getpalette("RGBA")) + bytes(face.getpalette("RGBA"))
+            pixels = bytes(b + 32 if a == 255 else f for a, b, f in
+                           zip(image.getchannel("A").tobytes(), face.tobytes(), edge.tobytes()))
+        else:
+            few = (image.quantize(64, method=Image.FASTOCTREE) if image.mode == "RGBA"
+                   else image.quantize(36, method=Image.MEDIANCUT))
+            colours = bytes(few.getpalette("RGBA"))
+            pixels = few.tobytes()
         at = len(packed)
-        packed.extend(colours + bytes(256 - len(colours)) + few.tobytes())
+        packed.extend(colours + bytes(256 - len(colours)) + pixels)
         return "{%d,%d}" % (at, len(packed) - at)
 
     for i, name in enumerate(NAMES):
@@ -196,7 +209,7 @@ def render():
     out.append("struct pg_scene_art { struct pg_stored front, ground; "
                "unsigned int tone; unsigned char above; };")
     # Home's pictures are in the program, at the size a compartment shows them.
-    # Every picture at both sizes is in the card's file, read after the menu is up.
+    # Only the other scenes need separate layers on the card.
     rows, home = [], []
 
     def keep_card(image):
@@ -206,16 +219,16 @@ def render():
 
     for i, entry in enumerate(art.SCENES):
         _, _, _, _, above, tone, _ = entry
-        behind = art.ground(entry)
-        rows.append("{%s,%s,0x%06xU,%d}" % (keep_card(art.scene(entry, 2)), keep_card(behind), tone, above))
         if i < HOME:
-            # smaller and coarser than the card's: this is what the start reads
-            half = behind.resize((behind.width // 2, behind.height // 2), Image.LANCZOS)
-            home.append("{%s,%s}" % (keep(art.scene(entry, 1)), keep(half)))
+            assert entry[1] == art.PICTURE
+            home.append(keep(art.scene(entry).convert("RGB")))
+            rows.append("{{0,0},{0,0},0x%06xU,%d}" % (tone, above))
+        else:
+            rows.append("{%s,%s,0x%06xU,%d}" % (keep_card(art.scene(entry, 2)),
+                                                 keep_card(art.ground(entry)), tone, above))
     array("struct pg_scene_art", "pg_art", rows, 1)
     out.append(f"#define PG_HOME_ART {HOME}U")
-    out.append("struct pg_home_art { struct pg_stored front, ground; };")
-    array("struct pg_home_art", "pg_home", home, 1)
+    array("struct pg_stored", "pg_home", home, 1)
     out.append(f"#define PG_ICONS_AT {len(card)}U")
     card.extend(icon_bytes)
     # The file says which program it was drawn for.
@@ -226,7 +239,8 @@ def render():
               ("CARD", art.card_button()), ("LEFT", art.arrow(-1)), ("RIGHT", art.arrow(1))]
     for i, (name, _) in enumerate(pieces):
         out.append(f"#define PB_{name} {i}U")
-    array("struct pg_stored", "pg_pieces", [keep(image) for _, image in pieces], 6)
+    array("struct pg_stored", "pg_pieces",
+          [keep(image, name in ("GEAR", "CLOCK", "BACK")) for name, image in pieces], 6)
     for name, image in (("BUTTON", pieces[0][1]), ("CARD", pieces[3][1]), ("ARROW", pieces[4][1])):
         out.append(f"#define PB_{name}_W {image.width}")
         out.append(f"#define PB_{name}_H {image.height}")
@@ -261,12 +275,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--card", type=pathlib.Path, help="write only the card's art file here")
+    parser.add_argument("--header", type=pathlib.Path, help="also write the matching header here")
     args = parser.parse_args()
+    if args.header and not args.card:
+        parser.error("--header needs --card")
     check = args.check
     text, card = render()
     if args.card:
         args.card.parent.mkdir(parents=True, exist_ok=True)
         args.card.write_bytes(card)
+        if args.header:
+            args.header.write_text(text)
         return
     if check:
         sys.exit(0 if OUT.is_file() and OUT.read_text() == text else "stale: " + str(OUT))

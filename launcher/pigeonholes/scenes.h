@@ -100,18 +100,8 @@ static u32 sc_large_kind = SC_COUNT;
 
 static void sc_enlarge(u32 kind) {
     if (sc_large_kind == kind) return;
-    if (sc_loaded()) {
-        pg_unpack_from(pg_card_store + 8, pg_art[kind].front, sc_large, SC_LARGE);
-        sc_large_kind = kind;
-        return;
-    }
-    /* Home's own, each point twice. Not kept: the fine one replaces it. */
-    static u32 small[SC_ART];
-    pg_unpack(pg_home[kind].front, small, SC_ART);
-    for (u32 y = 0U; y < 2U * SC_H; y++)
-        for (u32 x = 0U; x < 2U * SC_W; x++)
-            sc_large[y * 2U * SC_W + x] = small[y / 2U * SC_W + x / 2U];
-    sc_large_kind = SC_COUNT;
+    pg_unpack_from(pg_card_store + 8, pg_art[kind].front, sc_large, SC_LARGE);
+    sc_large_kind = kind;
 }
 
 /* A compartment's picture: Home's as it is kept, another's from every second
@@ -119,20 +109,7 @@ static void sc_enlarge(u32 kind) {
 static void sc_keep(u32 kind) {
     if (sc_kept[kind]) return;
     if (kind < PG_HOME_ART) {
-        pg_unpack(pg_home[kind].front, sc_front[kind], SC_ART);
-        /* Its ground is kept at half the size: run out to the whole. */
-        static u32 half[SC_ART / 4];
-        pg_unpack(pg_home[kind].ground, half, SC_ART / 4);
-        for (u32 y = 0U; y < SC_H; y++)
-            for (u32 x = 0U; x < SC_W; x++) {
-                u32 u = x ? x * 128U - 64U : 0U, v = y ? y * 128U - 64U : 0U;
-                u32 i = u >> 8, j = v >> 8;
-                u32 right = i < SC_W / 2 - 1 ? 1U : 0U, below = j < SC_H / 2 - 1 ? SC_W / 2 : 0U;
-                const u32 *at = half + j * (SC_W / 2) + i;
-                sc_back[kind][y * SC_W + x] =
-                    pg_mix(pg_mix(at[0], at[right], u & 255U),
-                           pg_mix(at[below], at[below + right], u & 255U), v & 255U);
-            }
+        pg_unpack(pg_home[kind], sc_back[kind], SC_ART);
         sc_kept[kind] = 1U;
         return;
     }
@@ -168,11 +145,15 @@ static void sc_over(const u32 *from, int wide, int left, int y) {
     }
 }
 
-/* One compartment's picture into sc.card. The thing in front rises by lift and
- * floats while t runs. */
-static void sc_draw(u32 kind, u32 t, int lift) {
+/* Pictures that run off the bottom stay anchored there, even when raised. */
+static int sc_cropped(u32 kind) {
+    return kind < PG_HOME_ART || kind == SC_POCKET || kind == SC_COLOUR || kind == SC_HANDHELD ||
+           kind == SC_EIGHT || kind == SC_SIXTEEN || kind == SC_SPEED || kind == SC_POLYGON;
+}
+
+static void sc_draw(u32 kind, u32 t) {
     const struct pg_rect c = sc.card;
-    int left = c.x + (c.w - SC_W) / 2, top = c.y + (c.h - SC_H) / 2 - (lift ? lift : 0);
+    int left = c.x + (c.w - SC_W) / 2;
     int still = c.y + (c.h - SC_H) / 2, bob = sc_bob(t, 1800U, 3);
     sc_keep(kind);
     for (int y = c.y; y < c.y + c.h; y++) {
@@ -185,7 +166,8 @@ static void sc_draw(u32 kind, u32 t, int lift) {
             column = column < 0 ? 0 : column >= SC_W ? SC_W - 1 : column;
             sc_put(x, y, sc_back[kind][down * SC_W + column] & 0xffffffU, 256U);
         }
-        int row = y - top + bob;
+        if (kind < PG_HOME_ART) continue;
+        int row = sc_cropped(kind) ? y - (c.y + c.h - SC_H) : y - still + bob;
         if (row >= 0 && row < SC_H) sc_over(sc_front[kind] + row * SC_W, SC_W, left, y);
     }
 }
@@ -198,7 +180,8 @@ static void sc_stage(u32 kind, u32 t, int cx, int cy) {
     int middle = art->above ? 57 : 36; /* where art.py put it */
     int left = cx - SC_W, top = cy - 2 * middle - 2 * sc_bob(t, 1800U, 3);
     sc_keep(kind);
-    sc_enlarge(kind);
+    if (kind >= PG_HOME_ART) sc_enlarge(kind);
+    if (sc_cropped(kind)) top = c.y + c.h - 2 * SC_H;
     for (int y = c.y; y < c.y + c.h; y++) {
         int from, to;
         sc_span(y, &from, &to);
@@ -211,7 +194,7 @@ static void sc_stage(u32 kind, u32 t, int cx, int cy) {
                                 pg_mix(at[below], at[below + right], u & 255U), v & 255U) &
                          0xffffffU, 256U);
         }
-        if (y >= top && y < top + 2 * SC_H)
+        if (kind >= PG_HOME_ART && y >= top && y < top + 2 * SC_H)
             sc_over(sc_large + (y - top) * 2 * SC_W, 2 * SC_W, left, y);
     }
 }

@@ -219,7 +219,7 @@ def gear(c, x, y, r, colour, teeth=8, turn=0.0):
     shapes = [disc(x, y, r * 0.78)]
     for i in range(teeth):
         a = turn + i * 2 * math.pi / teeth
-        shapes.append(line(x, y, x + r * 0.9 * math.cos(a), y + r * 0.9 * math.sin(a), r * 0.34))
+        shapes.append(line(x, y, x + r * 0.9 * math.cos(a), y + r * 0.9 * math.sin(a), r * 0.38))
     solid(c, shapes, colour, 2.8, 0.8, holes=[disc(x, y, r * 0.3)])
 
 
@@ -776,56 +776,6 @@ def white(name, draw, *args, tone=BLUE):
 OUTLINE = 0x37bae6  # the blue of the line round what the hand is on
 
 
-# Home's own: one blue and white, each compartment with a ground of its own,
-# its thing rimmed in white and rising from the bottom edge.
-DEEPER, BASE, SOFT, PALE, TITLE = 0x1187cc, 0x34b4e6, 0x7dd3f2, 0xcdeefa, 0x1c9fdb
-
-
-def obj(c, *shapes, top=0x6fd3f5, bottom=0x25a9e0, lit=True, y0=36):
-    """A thing: its soft shadow, its blue, and the light along its top."""
-    mask = c.mask(*shapes)
-    cast = np.roll(blur(mask, 1.8), int(2 * S), axis=0)
-    cast[:int(2 * S)] = 0
-    c.over(np.zeros_like(c.colour) + rgb(0x0a6fa8), cast * 0.22)
-    gradient(c, list(shapes), top, bottom, y0=y0, y1=96)
-    if lit:
-        a = array(mask)
-        edge = np.clip(a - np.roll(a, int(1.6 * S), axis=0), 0, 1)
-        c.over(np.zeros_like(c.colour) + rgb(0xd4f2fd), edge * 0.85)
-
-
-def white_thing(c, *shapes):
-    obj(c, *shapes, top=0xffffff, bottom=0xdcf3fc, lit=False)
-
-
-def tint(c, colour, *shapes, alpha=1.0):
-    flat(c, list(shapes), colour, alpha)
-
-
-def cut(c, *shapes):
-    flat(c, list(shapes), 0xffffff)
-
-
-def band(x, y, r, start, end, width):
-    """Part of a ring, smooth, with round ends; degrees, clockwise from the right."""
-    out, inner = r + width / 2, r - width / 2
-    angles = [math.radians(start + (end - start) * i / 120) for i in range(121)]
-    edge = [(x + out * math.cos(a), y + out * math.sin(a)) for a in angles]
-    edge += [(x + inner * math.cos(a), y + inner * math.sin(a)) for a in reversed(angles)]
-    ends = [disc(x + r * math.cos(a), y + r * math.sin(a), width / 2) for a in (angles[0], angles[-1])]
-
-    def draw(d):
-        for shape in (poly(*edge), *ends):
-            shape(d)
-    return draw
-
-
-def radial(c, x, y, r, inner, outer):
-    away = np.hypot(np.arange(c.w * S)[None, :] / S - x, np.arange(c.h * S)[:, None] / S - y) / r
-    t = np.clip(away, 0, 1)[..., None]
-    c.over((rgb(inner) * (1 - t) + rgb(outer) * t).astype(np.float32), np.ones(t.shape[:2], np.float32))
-
-
 def turned(angle, x, y, *points):
     """Points given round (0, 0), turned by angle degrees and set at x, y."""
     a = math.radians(angle)
@@ -844,166 +794,144 @@ def spot(angle, x, y, px, py, r):
     return disc(*turned(angle, x, y, (px, py))[0], r)
 
 
-def g_solid(c):
-    vertical(c, 0x5cc9ef, 0x1c8fcd)
-    glow(c, 40, 0, 120, 70, 0xbfeafc, 0.55)
+# Home. These are complete illustrations. Leave space for the translated
+# name, which the launcher sets after the picture is on the screen.
+SKY_BLUE, SEA = 0x31b8ee, 0x078ac9
 
 
-def g_fade(c):
-    vertical(c, 0xffffff, 0xd5f0fb)
+def enamel(c, *shapes, color=SKY_BLUE, bevel=5, holes=()):
+    """A raised edge, a broad softbox across the face and a blue cast shadow."""
+    mask = c.mask(*shapes, *map(_cut, holes))
+    cast = np.roll(blur(mask, 2.4), 3 * S, axis=0)
+    cast[:3 * S] = 0
+    c.over(rgb(0x05609b), cast * 0.30)
+    solid(c, shapes, color, bevel, 0.82, 0, holes=holes)
+    reflection = array(c.mask(oval(48, -33, 146, 92)))
+    c.over(rgb(0xffffff), array(mask) * reflection * 0.19)
 
 
-def g_pale(c):
-    vertical(c, 0xffffff, 0xffffff)
-    glow(c, 74, 70, 88, 72, 0xbfe8fa, 1.0)
+def light(c):
+    vertical(c, 0xffffff, 0xe6f8ff)
+    glow(c, 92, 84, 100, 70, 0x76d6f9, 0.55)
 
 
-def g_watch(c):
-    g_pale(c)
-    for r in (40, 56, 72):
-        flat(c, [band(74, 80, r, 0, 360, 4)], 0xbde8f8, 0.85)
+def h_play(c, x, y):
+    light(c)
+    # A two-button pad tilted toward the player.
+    a = (-15, 85, 66)
+    enamel(c, slab(*a, -66, -29, 66, 36, 32), bevel=10)
+    enamel(c, slab(*a, -42, -18, -31, 15, 2), slab(*a, -53, -7, -20, 4, 2), color=0xffffff, bevel=3)
+    for u, v in ((22, 5), (42, -7)):
+        flat(c, [spot(*a, u, v, 11)], 0x0789c6, 0.67)
+        enamel(c, spot(*a, u, v, 9), color=0xffffff)
+    flat(c, [slab(*a, -10, 2, -2, 5.5, 1.5), slab(*a, 2, 2, 10, 5.5, 1.5)], 0x087eaf)
 
 
-def g_stripes(c):
-    vertical(c, 0xffffff, 0xd6f1fb)
-    for n in range(-92, 148, 16):
-        flat(c, [poly((n, 92), (n + 8, 92), (n + 100, 0), (n + 92, 0))], 0xbde8f8, 0.4)
+def h_listen(c, x, y):
+    vertical(c, 0x21afe8, 0x0064a6)
+    glow(c, 15, 3, 114, 114, 0x8de8ff, 0.75)
+    # Light diffracted by the disc. Keep the label and spindle hole visible.
+    x, y = 24, 79
+    enamel(c, disc(x, y, 61), color=0xd6f5ff)
+    angle = np.arctan2(np.arange(H * S)[:, None] / S - y, np.arange(W * S)[None, :] / S - x)
+    rays = np.cos(3 * angle + 0.8) ** 8
+    c.over(rgb(0xffffff), array(c.mask(disc(x, y, 56))) * rays)
+    flat(c, [disc(x, y, 23)], 0x8ad6f7)
+    enamel(c, disc(x, y, 20), color=0x159dda, holes=(disc(x, y, 7),))
+    flat(c, [disc(x, y, 5)], 0x0576b0)
+    enamel(c, oval(98, 74, 10, 7), oval(126, 67, 10, 7),
+           box(103, 45, 108, 74, 2), box(131, 38, 136, 67, 2),
+           poly((103, 44), (136, 36), (136, 45), (103, 53)), color=0xffffff, bevel=3)
 
 
-def g_read(c):
-    vertical(c, 0xffffff, 0xd6f1fb)
-    for y in range(30, 92, 10):
-        flat(c, [box(0, y, 148, y + 2)], 0xbde8f8)
+def h_read(c, x, y):
+    vertical(c, 0x0086c5, 0x53cef4)
+    # Paired curved leaves, with a fold in the middle.
+    enamel(c, box(1, 44, 147, 108, 6), color=0x066da6)
+    for sign in (-1, 1):
+        def leaf(u):
+            return 74 + u * sign, 48 - 14 * math.sin(u * math.pi / 74)
+        edge = [leaf(u) for u in range(65)]
+        for offset in (6, 3, 0):
+            points = [(px + sign * offset, py + offset) for px, py in edge]
+            flat(c, [poly(*points, (points[-1][0], 96), (74, 96))], 0xffffff if not offset else 0xbfecff)
+        for row, length in ((14, 41), (24, 31), (34, 42)):
+            if sign > 0:
+                length = 12 if row == 24 else 18
+            points = [leaf(u) for u in range(10, length + 10)]
+            flat(c, [poly(*[(px, py + row) for px, py in points],
+                          *[(px, py + row + 2.5) for px, py in reversed(points)])], 0xa0dcf4)
+    glow(c, 74, 81, 9, 67, SEA, 0.47)
+    enamel(c, poly((104, 34), (118, 35), (118, 74), (111, 67), (104, 74)), color=0x0084c4, bevel=2)
 
 
-def g_play(c):
-    vertical(c, 0xffffff, 0xf4fbff)
-    for j in range(-1, 11):
-        for i in range(-1, 9):
-            x, y = i * 24 + (j % 2) * 12, j * 12
-            flat(c, [poly((x, y - 10), (x + 10, y), (x, y + 10), (x - 10, y))], 0xd3eefa if i % 2 else 0xe9f7fd)
+def h_watch(c, x, y):
+    light(c)
+    # A length of film runs across both edges.
+    a = (-16, 86, 66)
+    sprockets = [slab(*a, i - 2.75, j - 1.75, i + 2.75, j + 1.75, 1) for j in (-27, 27) for i in range(-99, 100, 11)]
+    enamel(c, slab(*a, -110, -32, 110, 32, 2), color=0x007fbf, holes=sprockets, bevel=2)
+    for dx in (-78, 0, 78):
+        gradient(c, [slab(*a, dx - 36, -22, dx + 36, 22, 3)], 0x86e1ff, 0x13afe7, y0=23)
+    enamel(c, poly((77, 49), (77, 81), (103, 65)), color=0xffffff, bevel=2)
 
 
-def g_listen(c):
-    for n in range(0, 148 + 92, 2):
-        t = n / 240
-        colour = rgb(0x34beed) * (1 - t) + rgb(0x1478be) * t
-        hexa = sum(int(round(float(v) * 255)) << s for v, s in zip(colour, (16, 8, 0)))
-        flat(c, [poly((n, 0), (n + 3, 0), (n + 3 - 92, 92), (n - 92, 92))], hexa)
+def h_create(c, x, y):
+    light(c)
+    enamel(c, oval(63, 81, 47, 41), holes=(disc(71, 81, 10),))
+    for u, v in ((32, 71), (47, 56), (68, 52), (87, 60)):
+        enamel(c, disc(u, v, 7), color=0xffffff)
+    enamel(c, line(98, 77, 131, 36, 10), color=0x8fddfa)
+    enamel(c, smooth((102, 74), (100, 86), (82, 91), (87, 85), (91, 74)), color=SEA)
 
 
-def g_create(c):
-    vertical(c, 0xffffff, 0xf0faff)
-    for x, y, r, k in ((16, 40, 9, 1), (30, 70, 5, 0), (132, 66, 12, 1), (122, 36, 5, 0), (6, 78, 7, 0), (142, 26, 8, 0)):
-        flat(c, [disc(x, y, r)], 0xc4eaf9 if k else 0xe2f5fd)
+def h_tools(c, x, y):
+    light(c)
+    # An open wrench and a hex nut.
+    u, v, r = 121, 73, 23
+    points = [(u + r * math.cos(i * math.pi / 3 + 0.2), v + r * math.sin(i * math.pi / 3 + 0.2))
+              for i in range(6)]
+    enamel(c, poly(*points), color=0x4dc5ef, holes=(disc(u, v, 11),))
+    a = (-44, 36, 52)
+    enamel(c, disc(36, 52, 30), slab(*a, -13, 11, 13, 100, 10), color=0x25afe6,
+           holes=(slab(*a, -14, -44, 14, 5, 8),))
+    flat(c, [slab(*a, -4, 37, 4, 90, 4)], SEA, 0.55)
 
 
-def h_play(c):
-    A, X, Y = -11, 86, 66
-    obj(c, slab(A, X, Y, -60, -28, 70, 54, 34), slab(A, X, Y, -44, -34, -18, -20, 6), slab(A, X, Y, 22, -34, 48, -20, 6))
-    white_thing(c, slab(A, X, Y, -36, -16, -25, 14, 3), slab(A, X, Y, -46, -6, -15, 5, 3))
-    for px, py in ((22, 8), (38, -8)):
-        flat(c, [spot(A, X, Y, px, py + 1.5, 9)], 0x1187cc, 0.5)
-        white_thing(c, spot(A, X, Y, px, py, 8.5))
+def h_recent(c, x, y):
+    light(c)
+    x, y = 105, 77
+    enamel(c, disc(x, y, 44), color=0x28b6ee, bevel=6)
+    flat(c, [disc(x, y, 37)], 0xffffff)
+    # The backward sweep belongs to the rim.
+    flat(c, [arc(x, y, 41, 197, 287, 7), poly((62, 75), (57, 56), (76, 62))], 0x078ac6)
+    for i in range(12):
+        a = i * 30
+        flat(c, [slab(a, x, y, -1.7, -34, 1.7, -27, 1.5)] if i % 3 == 0
+             else [spot(a, x, y, 0, -31, 1.6)], 0x84d7f7)
+    enamel(c, line(x, y, x - 16, y - 10, 6), line(x, y, x + 12, y - 21, 5), disc(x, y, 5),
+           color=0x057fbf, bevel=2)
+    flat(c, [disc(x, y, 2)], 0xffffff)
 
 
-def h_listen(c):
-    obj(c, disc(40, 96, 64), top=0xffffff, bottom=0xdcf3fc, lit=False, y0=32)
-    for r in (54, 44, 35):
-        flat(c, [band(40, 96, r, 0, 359.9, 2)], 0x8fd8f5)
-    flat(c, [band(40, 96, 59, 195, 265, 5)], 0xc4ebfa)
-    obj(c, disc(40, 96, 27), top=0x5fcbf1, bottom=0x1c9fdb, lit=False, y0=69)
-    cut(c, disc(40, 96, 5))
-    white_thing(c, oval(108, 74, 9, 7), line(115.5, 73, 115.5, 44, 4), line(115.5, 44.5, 128, 54, 5))
-    white_thing(c, oval(128, 46, 5, 4), line(132, 45, 132, 31, 2.6), line(132, 31.5, 137, 36, 3))
+def h_settings(c, x, y):
+    light(c)
+    for x, y, r, color, phase in ((34, 74, 27, 0x4bc3ed, 13), (109, 91, 55, 0x089dd8, -10)):
+        teeth = [slab(phase + i * 45, x, y, -r * 0.165, -r, r * 0.165, -r * 0.6, r * 0.05)
+                 for i in range(8)]
+        enamel(c, disc(x, y, r * 0.78), *teeth, color=color, bevel=3, holes=(disc(x, y, r * 0.38),))
+        flat(c, [disc(x, y, r * 0.43), disc(x, y, r * 0.38, 0)], 0xffffff, 0.6)
 
 
-def h_read(c):
-    obj(c, box(8, 39, 140, 114, 10), top=0x2aa6de, bottom=0x1479b8, lit=False)
-    white_thing(c, poly((15, 48), (30, 41), (52, 40), (66, 45), (73.4, 53), (73.4, 96), (15, 96)),
-                poly((133, 48), (118, 41), (96, 40), (82, 45), (74.6, 53), (74.6, 96), (133, 96)))
-    for y, a, b in ((60, 60, 123), (71, 52, 114), (82, 62, 119)):
-        tint(c, 0x8fd8f5, line(26, y - 1, a, y, 3), line(88, y, b, y - 1, 3))
-    obj(c, poly((104, 33), (117, 33), (117, 70), (110.5, 63), (104, 70)), top=0x5acdf2, bottom=0x1c9fdb)
+def h_quit(c, x, y):
+    vertical(c, 0x008bc9, 0x0072af)
+    x, y = 108, 72
+    glow(c, x, y, 85, 85, 0x80dbf9, 0.83)
+    enamel(c, arc(x, y, 39, -53, 233, 11), line(x, y - 44, x, y - 9, 11), color=0xffffff, bevel=3)
 
 
-def h_watch(c):
-    obj(c, line(74, 38, 61, 31, 3), line(74, 38, 87, 31, 3), disc(61, 31, 3), disc(87, 31, 3),
-        box(9, 36, 139, 116, 13), y0=36)
-    gradient(c, [box(17, 43, 131, 104, 7)], 0x6fd6f5, 0x1fa3dc, y0=43, y1=92)
-    tint(c, 0xffffff, poly((30, 43), (58, 43), (30, 92), (17, 92), (17, 66)), alpha=0.25)
-    white_thing(c, poly((62, 51), (62, 82), (92, 66.5)))
-
-
-def h_create(c):
-    obj(c, oval(70, 80, 48, 40))
-    white_thing(c, disc(40, 72, 7), disc(58, 57, 7), disc(81, 55, 7))
-    cut(c, disc(68, 86, 9))
-    obj(c, line(104, 72, 130, 40, 8), top=0x7dd3f2, bottom=0x34b4e6)
-    obj(c, poly((92, 87), (100, 70), (110, 78)), top=0x1b9ad8, bottom=0x1187cc)
-
-
-def h_tools(c):
-    # a driver and a wrench crossed, both running off the bottom
-    D = 45
-    obj(c, slab(D, 112, 50, -11, -19, 11, 17, 10), top=0x5acdf2, bottom=0x1a9ad6, y0=38)
-    for i in (-9, 0, 9):
-        flat(c, [line(*turned(D, 112, 50, (-7, i), (7, i))[0], *turned(D, 112, 50, (-7, i), (7, i))[1], 3)], 0xd5f0fb)
-    obj(c, slab(D, 112, 50, -5, 14, 5, 80, 3), top=0xc4ebfa, bottom=0x8fd8f5, lit=False)
-    A, X, Y = -45, 50, 60
-    obj(c, spot(A, X, Y, 0, 0, 22), slab(A, X, Y, -9, 8, 9, 80, 8),
-        _cut(slab(A, X, Y, -8.5, -34, 8.5, 2, 8)))
-
-
-def h_recent(c):
-    X, Y = 68, 92
-    obj(c, disc(X, Y, 46), y0=44)
-    obj(c, disc(X, Y, 37), top=0xffffff, bottom=0xd5f0fb, lit=False)
-    for a in (180, 225, 270, 315, 360):
-        x, y = math.cos(math.radians(a)), math.sin(math.radians(a))
-        tint(c, BASE, line(X + x * 28, Y + y * 28, X + x * 32, Y + y * 32, 4.4))
-    tint(c, 0x1a86bc, line(X, Y, X - 17, Y - 15, 6), line(X, Y, X + 12, Y - 26, 5), disc(X, Y, 7))
-    cut(c, disc(X, Y, 2.5))
-    # the way back, round the outside: its head low on the left
-    R, a = 56, math.radians(196)
-    at = (X + R * math.cos(a), Y + R * math.sin(a))
-    out, back = (math.cos(a), math.sin(a)), (math.sin(a), -math.cos(a))
-    obj(c, band(X, Y, R, 200, 322, 7), poly((at[0] + out[0] * 10, at[1] + out[1] * 10),
-        (at[0] - out[0] * 10, at[1] - out[1] * 10), (at[0] + back[0] * 14, at[1] + back[1] * 14)),
-        top=0x2aa6de, bottom=0x1a9ad6, lit=False)
-
-
-def _gear(x, y, outer, root, count, half):
-    teeth = []
-    for i in range(count):
-        a = math.radians(-90 + i * 360 / count)
-        teeth.append(poly(*[(x + r * math.cos(a + d), y + r * math.sin(a + d))
-                            for r, d in ((root - 2, -half * 1.5), (outer, -half), (outer, half), (root - 2, half * 1.5))]))
-    return [disc(x, y, root), *teeth]
-
-
-def h_settings(c):
-    obj(c, *_gear(42, 79, 27, 20, 8, 0.19), top=0xa5e2f8, bottom=0x7dd3f2)
-    cut(c, disc(42, 79, 10))
-    tint(c, 0x1a9ad6, disc(42, 79, 6))
-    cut(c, disc(42, 79, 3.5))
-    obj(c, *_gear(103, 88, 52, 40, 8, 0.19), top=0x5acdf2, bottom=0x1fa3dc)
-    cut(c, disc(103, 88, 20))
-    tint(c, 0x1a9ad6, disc(103, 88, 15))
-    cut(c, disc(103, 88, 11))
-
-
-def h_quit(c):
-    glow(c, 74, 74, 60, 56, 0x9fe0f8, 0.9)
-    white_thing(c, band(74, 76, 33, -55, 235, 12), line(74, 37, 74, 66, 12))
-
-
-def native(name, draw, ground=g_pale, ink=TITLE):
-    """One of Home's own."""
-    def front(c, x, y):
-        draw(c)
-
-    return (name, DEEP if ink == 0xffffff else WHITE, ground, None, 1, ink, front)
+def native(name, draw, ink=0x088fce):
+    return (name, PICTURE, None, None, 1, ink, draw)
 
 
 def deep(name, draw, top, bottom, *args, motif=None):
@@ -1013,15 +941,15 @@ def deep(name, draw, top, bottom, *args, motif=None):
 
 
 SCENES = (
-    native("PLAY", h_play, g_play),
-    native("LISTEN", h_listen, g_listen, 0xffffff),
-    native("READ", h_read, g_solid, 0xffffff),
-    native("WATCH", h_watch, g_watch),
-    native("CREATE", h_create, g_create),
-    native("TOOLS", h_tools, g_fade),
+    native("PLAY", h_play),
+    native("LISTEN", h_listen, 0xffffff),
+    native("READ", h_read, 0xffffff),
+    native("WATCH", h_watch),
+    native("CREATE", h_create),
+    native("TOOLS", h_tools),
     native("RECENT", h_recent),
-    native("MANAGE", h_settings, g_fade),
-    native("QUIT", h_quit, g_solid, 0xffffff),
+    native("MANAGE", h_settings),
+    native("QUIT", h_quit, 0xffffff),
     white("SEARCH", magnifier),
     white("SYSTEMS", lambda c, x, y: (cartridge(c, x - 24, y + 2, 0x8a929e, 0xe8568c), cartridge(c, x + 24, y + 2, 0x3a4252, 0x35b25a), cartridge(c, x, y - 1, 0xe8503c, 0xffd23a))),
     white("PORTS", parcel),
@@ -1094,7 +1022,7 @@ def scene(entry, k=1):
     draw(c, 74, y)
     if entry[0] in MACHINES:
         return peeking(c, k)
-    if entry[2].__qualname__.startswith("native."):
+    if entry[1] == PICTURE:
         return c.image(k)  # already where it belongs
     return c.image(k, ZOOM if title == 0 else 1.08, (74, y))
 
@@ -1102,13 +1030,14 @@ def scene(entry, k=1):
 def ground(entry, k=1):
     """The picture behind, for a compartment that has one of its own."""
     c = Canvas()
-    entry[2](c)
+    if entry[2]:
+        entry[2](c)
     return c.image(k)
 
 
 # ---- the pointer ----
 
-def hand(font):
+def hand():
     """A white glove, the first finger up, at twice its size on a canvas whose
     fingertip is HAND_TIP (in final pixels)."""
     c = Canvas(48, 68)
@@ -1139,16 +1068,16 @@ def hand(font):
     # where one finger meets the next, the outline dips in
     for dx, top, width in ((8.2, 21.5, 8), (14.6, 24.5, 7.4), (20.4, 28, 6.6)):
         flat(c, [arc(x + dx, y + top, width / 2, 180, 360, 1.5),
-                 line(x + dx - width / 2, y + top, x + dx - width / 2, y + 36, 1.5)], 0x0c0e14, 1.0)
+                 line(x + dx - width / 2, y + top, x + dx - width / 2, y + 31, 1.5)], 0x0c0e14, 1.0)
     # an upright "1" with its flag
-    flat(c, [line(x + 10.4, y + 34, x + 10.4, y + 45.5, 3.4), line(x + 10.2, y + 34.4, x + 6.4, y + 37.6, 2.8)], 0x0a7fe0)
+    flat(c, [line(x + 10.4, y + 33, x + 10.4, y + 46, 4.2), line(x + 10.2, y + 33.4, x + 6.2, y + 36, 3.4)], 0x0096e3)
     alpha = np.clip(c.alpha, 0, 1)
     data = np.dstack([np.minimum(np.clip(c.colour, 0, 1), alpha[..., None]), alpha]) * 255 + 0.5
     # premultiplied, at twice the size
     full = Image.frombytes("RGBa", (c.w * S, c.h * S), data.astype(np.uint8).tobytes())
-    narrow = full.resize((round(c.w * 2 * 0.85), c.h * 2), Image.BOX)
+    narrow = full.resize((round(c.w * 2 * 0.92), round(c.h * 2 * 0.91)), Image.LANCZOS)
     whole = Image.new("RGBa", (c.w * 2, c.h * 2))
-    whole.paste(narrow, (round(x * 2 * 0.15), 0))  # the fingertip stays where it was
+    whole.paste(narrow, (round(x * 2 * 0.08), 1))  # the fingertip stays where it was
     return whole
 
 
@@ -1161,14 +1090,15 @@ def button(kind):
     """A round button, 96 by 96: matte grey in a thin cyan rim, a flat glyph."""
     c = Canvas(96, 96)
     x = y = 48
-    flat(c, [disc(x + 1.5, y + 2.5, 40)], 0x6a6c74, 0.35, 2)
+    flat(c, [disc(x + 2, y + 3, 40)], 0x626570, 0.43, 2)
     flat(c, [disc(x, y, 39)], 0x52b4da)
     flat(c, [disc(x, y, 37)], 0xd6d6d8)
     gradient(c, [disc(x, y, 36.5)], 0xd4d4d7, 0xc2c3c7, y0=12, y1=84)
     under = c.mask(disc(x, y, 36.5), disc(x - 3, y - 5, 36, 0))
     c.over(np.zeros_like(c.colour) + rgb(0x8a8c94), blur(under, 1.5) * 0.35 * array(c.mask(disc(x, y, 36.5))))
-    crescent = c.mask(disc(x - 1.5, y - 2.5, 32), disc(x + 3.5, y + 5, 32, 0))
-    c.over(np.zeros_like(c.colour) + rgb(0xffffff), blur(crescent, 1.5) * 0.62 * array(c.mask(disc(x, y, 35))))
+    # A wide soft highlight leaves the face visible through the glass.
+    highlight = blur(c.mask(oval(29, 22, 34, 33)), 9)
+    c.over(rgb(0xffffff), highlight * 0.60 * array(c.mask(disc(x, y, 36))))
     grey = 0x929398
     if kind == "gear":
         shapes = [disc(x, y + 1, 12)]
@@ -1191,11 +1121,11 @@ def card_button():
     c = Canvas(40, 48)
     outline = [(4, 2), (29, 2), (37, 10), (37, 45), (4, 45)]
     flat(c, [poly(*[(px + 1.5, py + 2) for px, py in outline])], 0x6a6c74, 0.35, 1.2)
-    flat(c, [poly(*outline)], 0x3aaedc)
+    gradient(c, [poly(*outline)], 0x82dbfb, 0x209ecf)
     flat(c, [poly((7, 5), (28, 5), (34, 11), (34, 42), (7, 42))], 0xf8fbfd)
     for i in range(4):
         flat(c, [box(10 + i * 5.4, 8, 13 + i * 5.4, 15, 0.6)], 0x9ddaf2)
-    flat(c, [box(7, 30, 34, 37)], 0x8fd6f0)
+    gradient(c, [box(7, 30, 34, 37)], 0x9adcf6, 0x5cbcea, y0=30, y1=37)
     return c.image()
 
 

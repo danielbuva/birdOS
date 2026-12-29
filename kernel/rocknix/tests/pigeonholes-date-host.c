@@ -91,6 +91,50 @@ static int check_masks(void) {
     return 0;
 }
 
+/* Home can be used before the card. A raised tile stays filled all the way
+ * to its lower edge throughout the sweep of light. */
+static int check_home(void) {
+    sc.card = (struct pg_rect){100, 60, PG_LIFT_W, PG_LIFT_H};
+    sc.inset = pg_insets(1);
+    for (u32 scene = 0; scene < PG_HOME_ART; scene++) {
+        if (!sc_ready(scene)) return 1;
+        sc_draw(scene, 0U);
+        memcpy(actual, pg_back, sizeof(actual));
+        pg_paper();
+        sc_draw(scene, 900U);
+        int x = sc.card.x + sc.card.w / 2, y = sc.card.y + sc.card.h - 1;
+        while (y > sc.card.y && sc.inset[y - sc.card.y] == sc.card.w / 2) y--;
+        if (y < sc.card.y + (sc.card.h + SC_H) / 2 - 1) return 1;
+        if (pg_back[y * PW + x] != (sc_back[scene][SC_ART - SC_W / 2] & 0xffffffU)) return 1;
+        for (int row = sc.card.y; row <= y; row++) {
+            int from, to;
+            sc_span(row, &from, &to);
+            if (memcmp(actual + row * PW + from, pg_back + row * PW + from,
+                       (to - from) * sizeof(u32))) return 1;
+        }
+    }
+    sc.inset = 0;
+    storage_ready = 1;
+    if (pg_reading()) return 1;
+    look_apps_ready = 1;
+    if (!pg_reading()) return 1;
+
+    /* The launcher classifies a press before it asks look_press to act. */
+    view = VIEW_MENU;
+    menu_page = 0;
+    menu_row_count = 2;
+    menu_row[0] = MENU_NODE_PLAY;
+    menu_row[1] = MENU_NODE_MANAGE;
+    selection = 0;
+    pg_dock = 1;
+    int direction, redraw;
+    u32 steps;
+    if (look_move(BTN_EAST, &direction, &steps) || pg_dock != 1 ||
+        look_press(BTN_EAST, &redraw) || pg_dock || selection != 1) return 1;
+    puts("pigeonholes: Home art, deferred reads and the Settings shortcut verified");
+    return 0;
+}
+
 int main(void) {
-    return check_dates() || check_masks();
+    return check_dates() || check_masks() || check_home();
 }
