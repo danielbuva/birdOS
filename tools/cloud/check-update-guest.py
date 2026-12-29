@@ -267,8 +267,9 @@ class Guest(rescue_guest.Guest):
             self.add_link(*link)
         self.archive()
 
-    def add_link(self, bundle, public):
-        """The files bird-update.py sends, and a build to install with it."""
+    def add_link(self, bundle, public, one_try=True):
+        """The files bird-update.py sends, and a build to install with it. Without
+        ONE_TRY it selects at once, as the updaters of builds up to 38 do."""
         tool = self.root/"link/tool"
         tool.mkdir(parents=True)
         for name in bird_update.PARTS:
@@ -279,6 +280,10 @@ class Guest(rescue_guest.Guest):
             if name in ("wireless.py", "unlock.py") and not (bundle/"boot/update"/name).exists():
                 continue  # Nor to look online, and their handheld.py does not ask for it.
             shutil.copy(bundle/"boot/update"/name, tool/name)  # They name the stand-ins.
+        if not one_try:
+            text = (tool/"offline.py").read_text()
+            (tool/"offline.py").unlink()
+            (tool/"offline.py").write_text(fallback_loaders(text, []))
         shutil.copy(ROOT/"bird-update.py", tool/"bird-update.py")
         shutil.copy(ROOT/"site/catalog.json", tool/"catalog.json")
         shutil.copy(public, tool/"key.pub")
