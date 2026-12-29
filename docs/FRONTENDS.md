@@ -354,6 +354,18 @@ sh tools/look/check-default.sh origin/main           # the default programs are 
 sh tools/look/build.sh NAME /tmp/g -DLOOK_GUEST      # then tools/frontend/check.py, as under Adding one
 ```
 
+### Pictures made at build time
+
+A look with packed pictures can write the matching offsets and file tag to a header in the same run.
+The film and web preview pass `BIRD_LOOK_HEADER` to `tools/NAME/card.py`. When the script writes that
+file, the compiler includes it before the look. The package build must likewise compile both menu
+programs with the header that goes with its card file. [Pigeonholes](../apps/pigeonholes/README.md)
+keeps Home in the program and can show names even when the card file is missing or stale.
+
+For a separate demo picture store, [`library.dress`](../tools/look/library.py) accepts an optional
+encoder and a one-byte format identifier. Ordinary box art keeps its existing encoding. This changes
+neither the Scraper's downloads nor the pictures installed with a look.
+
 ### A look's sounds
 
 A look can bring its own menu sounds as **data only**. The two programs that play ours play them

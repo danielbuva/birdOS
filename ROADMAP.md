@@ -65,6 +65,8 @@ are on the handhelds, but most have not been opened there.
 - **Quick switching between games** with two taps on Menu.
 - **Games first or consoles first:** choose what Home starts with, in any theme.
 - **More themes**, and a theme editor on the website.
+- **[Pigeonholes](apps/pigeonholes/README.md)** with a hand that points to the
+  chosen tile, shortcuts below Home and shoulder buttons to browse open games.
 - **Our own volume and brightness bar** in the menu and in games.
 - **A welcome** when you start a new card.
 - **Box art that arrives by itself** when Wi-Fi is on.
