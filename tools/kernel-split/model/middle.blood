@@ -51,9 +51,9 @@ pub struct Middle {
     pub head: bool = true,
     /// Whoever waits for a piece has a limit of 3 s.
     pub limit: bool = true,
-    /// All of it is in place before the card's driver begins. False: as in the patch.
+    /// All of it is in place before the card's driver begins. False: as until 2026-12-28.
     pub before_drivers: bool = true,
-    /// The page with `told` is kept from others also when the second core was refused. False: as in the code.
+    /// The page with `told` is kept from others also when the second core was refused. False: as until 2026-12-28.
     pub keeps_page: bool = true,
     /// The loader's memory goes back only when all is in place and the second core is Linux's.
     pub gives_late: bool = true,

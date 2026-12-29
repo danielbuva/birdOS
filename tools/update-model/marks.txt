@@ -13,14 +13,14 @@ f96771360edfc8d7  kernel/rocknix/provision/offline.py:retire
 42bf1d18ea08563b  kernel/rocknix/provision/offline.py:installed_build
 5fd87c3f757c5630  kernel/rocknix/provision/offline.py:publish_description
 a1d170e296dd594a  kernel/rocknix/provision/offline.py:select_build
-e9026befc021e1ec  kernel/rocknix/provision/offline.py:install_build
+889fde6fdcc0cebb  kernel/rocknix/provision/offline.py:install_build
 a52d9be77b2da769  kernel/rocknix/provision/offline.py:accept_build
 5e34182f62b7d817  kernel/rocknix/provision/offline.py:revert_build
-aa5af36d09edc8e5  kernel/rocknix/provision/offline.py:repair_build
+fca64f23fb395ef5  kernel/rocknix/provision/offline.py:repair_build
 9df254be8afbcd8b  kernel/rocknix/provision/offline.py:start_file
 b4d09b9dfd8cf6ab  kernel/rocknix/provision/offline.py:fits_screen
 fb86ce38db3db46d  kernel/rocknix/provision/handheld.py:settle
-8804980b5b8f7722  kernel/rocknix/provision/handheld.py:offer
+d7a36bf5910fb07b  kernel/rocknix/provision/handheld.py:offer
 1a61614a5918c1e8  kernel/rocknix/provision/handheld.py:clear_strays
 6aca0ed0c5316f42  kernel/rocknix/provision/handheld.py:apply
 c080e9055a8e3963  kernel/rocknix/provision/handheld.py:run

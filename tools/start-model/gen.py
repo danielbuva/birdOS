@@ -37,6 +37,8 @@ COPIED = {
     f"{INIT}:begin_shutdown": "f", f"{INIT}:finish_shutdown": "f", f"{INIT}:control": "f",
     "tools/system/bird-run.h:contracts": "f", "tools/system/bird-run.h:wait_contract": "f",
     "tools/system/bird-run.h:wait_views": "f", "tools/system/bird-run.h:session": "f",
+    f"{INIT}:watch_card": "f", f"{INIT}:leave_without_card": "f", f"{INIT}:all_ended": "f",
+    "kernel/rocknix/stock-root/supervisor.sh:not_leaving": "s",
     f"{INIT}:card_stuck": "f", f"{INIT}:arm_timer": "f",
     f"{INIT}:awaiting_end": "f", f"{INIT}:reap": "f",
     "kernel/rocknix/stock-root/run-content.sh:wait_application_contract": "s",
