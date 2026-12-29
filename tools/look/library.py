@@ -124,9 +124,17 @@ def wanted():
     return not os.environ.get("BIRD_NO_COVERS")
 
 
-def dress(card, kind="Named_Boxarts", store=""):
+def blocks(image):
+    """An ordinary Scraper picture and its quarter-size copy."""
+    width, height = image.size
+    return width, height, bc1(image) + bc1(image.resize((width // 4, height // 4)))
+
+
+def dress(card, kind="Named_Boxarts", store="", *, encode=None, encoding="B"):
     """CARD is what demo.make_card made. One table a system, as the Scraper writes them.
-    A card with Bird/want-snaps gets the pictures of games in play too, as the Scraper's Screenshots."""
+    A card with Bird/want-snaps gets the pictures of games in play too, as the Scraper's Screenshots.
+    A look can supply a separate store with another encoding. Its encoder takes
+    a game and a picture kind and returns the width, height and packed bytes."""
     if not store and (card / "bird-data/Bird/want-snaps").exists():
         dress(card, "Named_Snaps", ".snap")
     art = card / "bird-data/Bird/app-files/scraper"
@@ -141,15 +149,13 @@ def dress(card, kind="Named_Boxarts", store=""):
             width = height = 0
             data = b""
             if game["cover"] != "-":
-                image = picture(game, kind)
-                width, height = image.size
-                data = bc1(image) + bc1(image.resize((width // 4, height // 4)))
+                width, height, data = encode(game, kind) if encode else blocks(picture(game, kind))
                 data += bytes(-len(data) % 512)
             sectors = len(data) // 512
             entries.append((fnv(path.encode()), fnv(data) or 1, at, width, height, at + sectors))
             blobs += data + about(game)
             at += sectors + 1
-        body = b"".join(struct.pack("<QQIHHB3sI", game, which, where, w, h, ord("B"), bytes(3), facts)
+        body = b"".join(struct.pack("<QQIHHB3sI", game, which, where, w, h, ord(encoding), bytes(3), facts)
                         for game, which, where, w, h, facts in sorted(entries))
         total = 14695981039346656037 ^ 1 ^ (len(entries) << 32)
         for word in struct.unpack("<%dQ" % (len(body) // 8), body):

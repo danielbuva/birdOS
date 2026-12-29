@@ -122,6 +122,10 @@ def create_card(card):
 def build_film(look, tmp):
     source = HERE / "film.c"
     flags = os.environ.get("BIRD_LOOK_FLAGS", "").split()
+    # A card generator can supply the matching offsets for its packed art.
+    header = tmp / "look-art.h"
+    if header.is_file():
+        flags.extend(["-include", str(header)])
     options = ["-std=gnu11", "-O2", "-w", f'-DBIRD_LOOK="{look}/look.h"', *flags]
 
     def compile_to(output):
@@ -215,7 +219,8 @@ def main():
         if "BIRD_CARD" in os.environ:  # a test's own, or "" for none
             extra = pathlib.Path(os.environ["BIRD_CARD"] or "/nonexistent")
         if extra.exists():
-            subprocess.run([sys.executable, "-B", extra, tmp / "storage"], check=True)
+            subprocess.run([sys.executable, "-B", extra, tmp / "storage"], check=True,
+                           env={**os.environ, "BIRD_LOOK_HEADER": str(tmp / "look-art.h")})
         if library.wanted() and importlib.util.find_spec("PIL"):
             library.dress(tmp / "storage")
         else:

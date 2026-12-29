@@ -118,6 +118,7 @@ unless identified as existing behavior.
 
 | Value to preserve | Assumption to challenge | Where the work could go | What would expose a bad move? |
 | --- | --- | --- | --- |
+| A usable first menu | All artwork has to arrive before the first frame. | [Pigeonholes](apps/pigeonholes/README.md) keeps Home in the program and reads the other pictures after applications are ready, checking input between reads. | A later first press, a blank tile with missing art, or a menu that keeps waking after the motion ends. |
 | Correct controls and remaps | Each consumer must identify the built-in pad and parse a profile. | Compile one verified board definition into each consumer. Let the core consume button bits directly where possible. Apply remaps when they change and discover external pads on connection. | Lost overrides, stuck buttons after reconnect, slower navigation or gameplay input. |
 | Accurate emulation and responsive audio | The frontend must receive and convert every audio block. | Let a core write into a bounded buffer owned by the audio backend. Keep proven pacing logic and perform any necessary conversion once at the output. | Underruns, drift, excess buffering, stale audio after pause or broken fast-forward. |
 | Fast movie playback and reliable return | Each player must set the display mode again. | Test keeping the mode across handoff while transferring exclusive drawing rights. Let the next owner reconfigure on HDMI changes or invalid state. | A blank frame, delayed first input on return, or failure to recover after a player crash. |
