@@ -444,7 +444,7 @@ class Clock(unittest.TestCase):
             self.until(lambda: any(app.pixels()))
             os.mkfifo(self.run_folder / "clock-stopwatch")
             app.press("a")
-            self.until(lambda: struct.pack("<I", 0x1B2530) * 100 in app.pixels())
+            self.until(lambda: struct.pack("<I", 0x272727) * 100 in app.pixels())
             app.press("b")
         finally:
             app.press("b")

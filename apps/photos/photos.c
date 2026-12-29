@@ -487,11 +487,11 @@ static void draw_cell(int at)
 static void grid_title(void)
 {
     char text[64];
-    kit_fill(50, 18, 620, 46, KIT_BAR);
+    kit_fill(50, 18, 620, 46, KIT_BACK);
     snprintf(text, sizeof(text), kit_word("%d OF %d"), chosen + 1, count);
     int w = kit_text_width(text, 3);
-    kit_text(654 - w, 26, 3, KIT_BAR_TEXT, text);
-    kit_text_cut(66, 26, 570 - w, 3, KIT_BAR_TEXT, album->title);
+    kit_text(654 - w, 26, 3, KIT_TEXT, text);
+    kit_text_cut(66, 26, 570 - w, 3, KIT_TEXT, album->title);
 }
 
 static void draw_grid(void)

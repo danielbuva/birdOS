@@ -98,10 +98,16 @@ char *__wrap_strdup(const char *s)
         BIRD_MEDIA=str(media))
     command = [str(folder / "playtime"), "time"]
 
-    def shown(color, what):
+    def shown(color, what, title=False):
         end = time.time() + 10
         while time.time() < end:
-            if struct.pack("<I", color)[:3] in app.pixels():
+            pixels = app.pixels()
+            if title:
+                # The plain app header has text, not a solid color bar.
+                if any(struct.unpack_from("<I", pixels, (y * 720 + x) * 4)[0] == color
+                       for y in range(26, 47) for x in range(66, 656)):
+                    return
+            elif struct.pack("<I", color)[:3] in pixels:
                 return
             time.sleep(0.05)
         raise AssertionError(f"not on the screen: {what}")
@@ -119,8 +125,8 @@ char *__wrap_strdup(const char *s)
             totals.write_bytes(b"unknown format\n")
         app = try_app.App(command, env=env)
         atexit.register(app.process.kill)
-        shown(0xFFD24A, "the history error")
-        assert struct.pack("<I", 0x1B2530) * 10 in app.pixels()
+        shown(0xD9D9D9, "the history error")
+        assert struct.pack("<I", 0x272727) * 10 in app.pixels()
         with (state / "playtime.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         app.press("b")
@@ -133,8 +139,8 @@ char *__wrap_strdup(const char *s)
 
     app = try_app.App(command, env=dict(env, FAIL_TITLE="1"))
     atexit.register(app.process.kill)
-    shown(0xFFD24A, "the memory error")
-    assert struct.pack("<I", 0x1B2530) * 10 in app.pixels()
+    shown(0xD9D9D9, "the memory error")
+    assert struct.pack("<I", 0x272727) * 10 in app.pixels()
     app.press("b")
     assert app.end(1) == 0
     assert totals.read_bytes() == good and (state / "play-log").read_bytes() == original
@@ -143,8 +149,8 @@ char *__wrap_strdup(const char *s)
         os.mkfifo(state / path)
         app = try_app.App([command[0], page], env=env)
         atexit.register(app.process.kill)
-        shown(0xFFD24A, "the settings error")
-        assert struct.pack("<I", 0x1B2530) * 10 in app.pixels()
+        shown(0xD9D9D9, "the settings error")
+        assert struct.pack("<I", 0x272727) * 10 in app.pixels()
         app.press("b")
         assert app.end(1) == 0
         (state / path).unlink()
@@ -156,8 +162,8 @@ char *__wrap_strdup(const char *s)
         kept = {p: p.read_bytes() for p in (state / "play-log", state / "playtime-totals")}
         app = try_app.App(command, env=env)
         atexit.register(app.process.kill)
-        shown(0xFFD24A, "the message")
-        assert struct.pack("<I", 0x1B2530) * 10 in app.pixels()  # the message box
+        shown(0xD9D9D9, "the message")
+        assert struct.pack("<I", 0x272727) * 10 in app.pixels()  # the message box
         app.press("b")
         assert app.end() == 0
         assert all(p.read_bytes() == text for p, text in kept.items())
@@ -166,7 +172,7 @@ char *__wrap_strdup(const char *s)
         # dismiss a message. The same lock is still held by this test.
         app = try_app.App(command, env=env)
         atexit.register(app.process.kill)
-        shown(0xEFE2D9, "the title while waiting")
+        shown(0xF1F1F1, "the title while waiting", title=True)
         app.press("b")
         assert app.end(1) == 0
 
@@ -174,10 +180,10 @@ char *__wrap_strdup(const char *s)
         # counter is done. Leave the lock held until the page is visible.
         app = try_app.App(command, env=env)
         atexit.register(app.process.kill)
-        shown(0xEFE2D9, "the title on the next try")
+        shown(0xF1F1F1, "the title on the next try", title=True)
         time.sleep(0.15)
-        assert struct.pack("<I", 0xFFD24A) not in app.pixels()
-    shown(0xFFD24A, "the list")
+        assert struct.pack("<I", 0xD9D9D9) not in app.pixels()
+    shown(0xD9D9D9, "the list")
     app.press("left", settle=0.2)  # at the beginning, while the first frame finishes
     first = app.pixels()
     app.press("up", settle=0.2)

@@ -296,8 +296,8 @@ static void head(enum page page)
     for (int i = 0; i < PAGES; i++) {
         int w = kit_text_width(names[i], 3);
         if (i == (int)page)
-            kit_fill(x - 10, 18, w + 18, 46, KIT_BAR_TEXT);
-        kit_text(x, 26, 3, i == (int)page ? KIT_ACTIVE : 0x8a6b70, names[i]);
+            kit_fill(x - 10, 18, w + 18, 46, KIT_PANEL);
+        kit_text(x, 26, 3, i == (int)page ? KIT_TEXT : KIT_QUIET, names[i]);
         x += w + 36;
     }
 }
