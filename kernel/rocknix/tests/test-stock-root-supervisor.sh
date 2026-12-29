@@ -1435,6 +1435,7 @@ sed -n '/^while :; do$/,$p' "$SUPERVISOR" | grep -A20 -x '	settle_selectors' | g
 # stopped answering never hold the power off back.
 eval "$(sed -n '/^use_start_look() {$/,/^}$/p; /^card_work() {$/,/^}$/p' "$SUPERVISOR")"
 START_LOOK=$TMP/start-look CARD_SILENT=$TMP/look-silent CARD_SILENT_LIMIT=1 CARD_GIVEN_UP=
+WELCOME_STARTED=$TMP/welcome-start
 for look in missing '' plain; do
 	rm -f "$START_LOOK"; : >"$CALLS"
 	[ "$look" = missing ] || printf '%-31s\n' "$look" >"$START_LOOK"
@@ -1448,6 +1449,11 @@ rm "$CARD_SILENT"; CARD_GIVEN_UP=1
 use_start_look
 [ ! -s "$CALLS" ]
 CARD_GIVEN_UP=
+# A start that began with the welcome's program is written anew also where no theme was chosen.
+: >"$WELCOME_STARTED"; rm -f "$START_LOOK"; echo 1 >"$THEMES.answer"
+use_start_look
+[ "$(cat "$CALLS")" = 'themes start' ]
+rm "$WELCOME_STARTED"; : >"$CALLS"
 sed -n '/^use_start_look() {$/,/^}$/p' "$SUPERVISOR" | grep -Fqx '	card_work 120 python3 -B "$THEMES" start || :'
 # `--request-reboot` leaves the script early: all it calls has to come before that.
 [ "$(grep -n '^use_start_look() {$' "$SUPERVISOR" | cut -d: -f1)" -lt "$(grep -n '^if \[ -n "$REQUEST_MODE" \]' "$SUPERVISOR" | cut -d: -f1)" ]
@@ -1669,7 +1675,7 @@ awk '
 	/^fast_checkpoint\(\) \{/,/^}/ {print; next}
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
-	/^(CLOSING|SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|SAVE_ROOM|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_ASK_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|MENU_NOTICE|START_LOOK)=/ {print; next}
+	/^(CLOSING|SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|SAVE_ROOM|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_ASK_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|MENU_NOTICE|START_LOOK|WELCOME_STARTED)=/ {print; next}
 	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|battery_on_card|card_work|game_refused_once|tell_refused|save_notice|use_start_look|home_write_wait|theme_write_again)\(\) \{/,/^}/ {print; next}
 	/^(closing_wait|close_game)\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
@@ -1708,7 +1714,7 @@ run_shutdown_case() (
 		BIRD_SESSION_PID="$TMP/session.pid" BIRD_EXIT_PROGRAM="$TMP/exit-game" \
 		BIRD_CONTENT_GROUPS="$TMP/groups" BIRD_GAME_REFUSED="$TMP/refused-game" \
 		BIRD_UPTIME_PATH="$TMP/uptime"
-	BOOT_ID=deadbeef BIRD_START_LOOK=$TMP/no-look
+	BOOT_ID=deadbeef BIRD_START_LOOK=$TMP/no-look BIRD_WELCOME_STARTED=$TMP/no-welcome
 	export BIRD_KEPT_SAVES="$TMP/kept" BIRD_SAVE_REFUSED="$TMP/refused-save" BIRD_SAVE_TOLD="$TMP/save-told" BIRD_SAVE_WAITED="$TMP/save-waited" BIRD_MENU_NOTICE="$TMP/menu-notice"
 	export BIRD_CARD_SILENT="$TMP/silent" BIRD_CARD_SILENT_LIMIT="${BIRD_CARD_SILENT_LIMIT:-1}"
 	CONTENT_STATE_DIR=$TMP

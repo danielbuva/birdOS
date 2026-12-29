@@ -80,6 +80,10 @@ STATE = "Bird/state"
 # The look the page wrote to start with (docs/CHOICES.md): its id, in a file of
 # spaces that card_parts.py reserves. It is applied once, then it is gone.
 CHOSEN_LOOK = f"{STATE}/start-look"
+# A new card's start may hold, in place of its theme, the program that flies the
+# welcome's quail in (launcher/bird-welcome-first.h). It is nobody's choice: the
+# menu it hands over to is CHOSEN_LOOK's, and that is written in its place.
+WELCOME_START = "welcome"
 STAGED = f"{STATE}/{PICTURE}-new.rgb"  # What the Photos app leaves: the screen as RGB.
 WALL = "opt/bird/launcher-base.xrgb"
 # The note of the person's Home in the start archive. With our own menu it is
@@ -672,7 +676,63 @@ def chosen(flash):
     """(id, number) of the theme the next start shows, or None for our menu as
     it was signed. Home's style alone is (HOME, its number)."""
     theme = u.plain_selector(flash/u.SELECTOR)[1]
-    return tuple(theme.rsplit("-", 1)) if theme else None
+    now = tuple(theme.rsplit("-", 1)) if theme else None
+    return None if now and now[0] == WELCOME_START else now
+
+
+def welcoming(flash):
+    """Does the start still hold a new card's first program?"""
+    theme = u.plain_selector(flash/u.SELECTOR)[1]
+    return bool(theme) and theme.rsplit("-", 1)[0] == WELCOME_START
+
+
+def asked_look(data):
+    """(id, tries) of CHOSEN_LOOK. The last of its 32 bytes counts the tries at
+    replacing the welcome's program. It is written in place: a count in a file of
+    its own would be allocated and freed, which a power cut must not find half done."""
+    path = data/CHOSEN_LOOK
+    if not os.path.lexists(path):
+        return "", 0
+    text = u.regular(path).read_bytes()[:64].ljust(32)
+    words = text[:31].replace(b"\0", b" ").split()
+    look = words[0].decode("ascii", "replace") if words else ""
+    return look, int(text[31:32]) if text[31:32].isdigit() else 0
+
+
+def count_try(data, tried):
+    """Before the try: one that is cut or killed counts."""
+    path = data/CHOSEN_LOOK
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o644)
+    try:
+        size = os.fstat(fd).st_size
+        if size < 31:
+            os.pwrite(fd, b" "*(31-size), size)
+        os.pwrite(fd, str(tried).encode(), 31)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def finish_welcome(flash, data, release, work, **mounting):
+    """Put the card's theme, or our menu, where the first program is. What
+    CHOSEN_LOOK says stays until the start holds it: until then that program
+    reads it to start the theme from the card. A theme that fails HOME_TRIES
+    times is given up for our menu, and stays choosable. If our menu cannot be
+    written either, the start stays as it is. The callers check the battery
+    first, so waiting for a charge counts for nothing."""
+    if not welcoming(flash):
+        u.tidy(flash)  # A cut may have left the first program's file behind.
+        return
+    look, tried = asked_look(data)
+    if tried > HOME_TRIES:
+        print("bird theme: the welcome's program stays in the start: nothing could replace it", flush=True)
+        return
+    count_try(data, tried+1)
+    if look and tried < HOME_TRIES and installed(data, look):
+        use(flash, data, release, look, work, **mounting)
+    else:
+        leave(flash, data, release, work)
+    u.erase([data/CHOSEN_LOOK])
 
 
 def to_renew(flash, data):
@@ -881,6 +941,11 @@ def update_home(card, again=False):
         if not again and os.path.lexists(card.data/HOME_REFUSED):  # A change: a refused note is tried once more.
             u.erase([card.data/HOME_REFUSED])
         card.work.mkdir(parents=True, exist_ok=True)
+        if welcoming(card.flash):
+            u.require(card.charged(), "the battery is low")
+            u.require(not card_map.look(card.volume), "the card needs checking")
+            check_loader(card.disk)
+            card.change(finish_welcome, card.running, card.work)
         if built_home(card.flash) != home_note(card.data, card.running):
             u.require(card.charged(), "the battery is low")
             u.require(not card_map.look(card.volume), "the card needs checking")
@@ -910,6 +975,9 @@ def update_home(card, again=False):
 def renew(flash, data, release, work, theme=None, *, folder=mounted):
     """Make the start fit the theme's installed number and this build. A theme
     that is gone, or does not work here, gives our menu and the reason."""
+    if not theme and welcoming(flash):
+        finish_welcome(flash, data, release, work, folder=folder)
+        return None
     now = chosen(flash)
     theme = theme or now and now[0]
     if theme == HOME and not installed(data, HOME, release):
@@ -998,7 +1066,7 @@ def write_choice(card, theme):
         if theme == HOME and not installed(card.data, HOME, card.running):
             theme = "-"
         # A menu that stopped before anything was written: the start is right.
-        if theme == "-" and not now or now == (theme, installed(card.data, theme, card.running)):
+        if theme == "-" and not now and not welcoming(card.flash) or now == (theme, installed(card.data, theme, card.running)):
             chosen_sounds(card)  # A menu that never drew left its own.
             return 0
         u.require(card.charged(), "the battery is low")
@@ -1089,7 +1157,15 @@ def start_look(card):
     word on the screen: it is off by now, and nobody is asked anything."""
     from handheld import check_files, check_loader
     pending = card.data/CHOSEN_LOOK
-    theme = u.regular(pending).read_bytes()[:64].decode("ascii", "replace").strip()
+    if welcoming(card.flash):
+        if card.charged() and u.selected(card.flash/u.SELECTOR) == card.running:
+            check_files(card.volume, card.data)
+            check_loader(card.disk)
+            card.change(finish_welcome, card.running, card.work)
+        return
+    if not os.path.lexists(pending):
+        return
+    theme = asked_look(card.data)[0]
     # A theme or picture chosen on the handheld wins over the card's.
     if theme and not chosen_theme(card.flash) and installed(card.data, theme):
         if not card.charged() or u.selected(card.flash/u.SELECTOR) != card.running:

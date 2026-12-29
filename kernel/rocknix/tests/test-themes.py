@@ -295,7 +295,11 @@ class Themes(console.Handheld):
         count = 0
         saved = self.root/"saved"
         shutil.copytree(self.flash, saved)
+        asked = self.data/t.CHOSEN_LOOK
+        look = asked.read_bytes() if asked.exists() else None
         for nth in range(1, 200):
+            if look:
+                asked.write_bytes(look)
             shutil.rmtree(self.flash)
             shutil.copytree(saved, self.flash)
             sys.stdout.flush()
@@ -319,7 +323,11 @@ class Themes(console.Handheld):
                     os._exit(1)
                 os._exit(0)
             status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
-            self.assertIn(self.started(), allowed)
+            if t.welcoming(self.flash):
+                self.assertTrue(asked.exists(), "the first program must know the theme")
+                self.assertIn("welcome", allowed)
+            else:
+                self.assertIn(self.started(), allowed)
             if not status:
                 break
             self.assertEqual(status, CUT)
@@ -338,6 +346,98 @@ class Themes(console.Handheld):
         self.cuts(lambda: self.use("other"), [("plain", "1"), ("other", "7")])
         shutil.rmtree(self.root/"saved")
         self.cuts(lambda: t.leave(self.flash, self.data, "v1", self.root/"run"), [("other", "7"), None])
+
+    def first_program(self, look=b"plain"):
+        """A new card as the page writes it: the program that flies the welcome's quail in is
+        what starts, and CHOSEN_LOOK names the theme."""
+        self.use()
+        path = self.flash/u.THEMES/"v1"
+        (path/"plain-1.cpio.gz").rename(path/"welcome-1.cpio.gz")
+        selector = self.flash/u.SELECTOR
+        selector.write_bytes(selector.read_bytes().replace(b"/plain-1.", b"/welcome-1."))
+        put(self.data, t.CHOSEN_LOOK, look.ljust(31) + b"\n")
+        self.assertTrue(t.welcoming(self.flash))
+        self.assertIsNone(t.chosen(self.flash))
+
+    def test_the_theme_takes_the_first_programs_place(self):
+        self.theme()
+        pending = self.data/t.CHOSEN_LOOK
+        self.use()
+        archive = self.flash/u.THEMES/"v1/plain-1.cpio.gz"
+        chosen_here = archive.read_bytes()
+        t.leave(self.flash, self.data, "v1", self.root/"run")
+
+        def run(*words):
+            card = self.card(True)
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                self.assertEqual(t.run(card, list(words)), 0, (said.getvalue(), card.console.shown))
+        # At the first power off or restart. A low battery only puts it off.
+        self.first_program()
+        put(self.root, "power/capacity", b"5\n")
+        run("start")
+        self.assertTrue(t.welcoming(self.flash) and pending.exists())
+        put(self.root, "power/capacity", b"80\n")
+        run("start")
+        self.assertEqual(self.started(), ("plain", "1"))
+        self.assertFalse(pending.exists())
+        self.assertEqual(archive.read_bytes(), chosen_here, "the archive is what choosing the theme gives")
+        # Or beside the first menu that stays up (`home`), with the same result.
+        t.leave(self.flash, self.data, "v1", self.root/"run")
+        self.first_program()
+        t.update_home(self.card(True))
+        self.assertEqual((self.started(), pending.exists()), (("plain", "1"), False))
+        self.assertEqual(archive.read_bytes(), chosen_here)
+        # No theme chosen, or one that isn't there: the signed start.
+        for look in (b"", b"gone"):
+            t.leave(self.flash, self.data, "v1", self.root/"run")
+            self.first_program(look)
+            t.update_home(self.card(True))
+            self.assertIsNone(self.started(), look)
+            self.assertFalse(t.welcoming(self.flash))
+        # A new build's renewal does the same.
+        self.first_program()
+        self.assertIsNone(t.renew(self.flash, self.data, "v1", self.root/"run"))
+        self.assertEqual(self.started(), ("plain", "1"))
+
+    def test_a_theme_that_keeps_failing_is_given_up(self):
+        self.theme()
+        self.first_program()
+        finish = lambda: t.finish_welcome(self.flash, self.data, "v1", self.root/"run")
+        with patch.object(t, "use", side_effect=ValueError("no room")):
+            for tried in (1, 2, 3):
+                with self.assertRaisesRegex(ValueError, "no room"):
+                    finish()
+                self.assertEqual(t.asked_look(self.data), ("plain", tried))
+                self.assertTrue(t.welcoming(self.flash) and (self.data/t.CHOSEN_LOOK).exists())
+            finish()  # Our menu, and nothing left to try.
+        self.assertIsNone(self.started())
+        self.assertFalse((self.data/t.CHOSEN_LOOK).exists())
+        t.use(self.flash, self.data, "v1", "plain", self.root/"run")  # The theme can still be chosen.
+
+        # Our menu cannot be written either: the start is left as it is, and says so.
+        t.leave(self.flash, self.data, "v1", self.root/"run")
+        self.first_program()
+        with patch.object(t, "use", side_effect=ValueError("no room")), \
+                patch.object(t, "leave", side_effect=ValueError("damaged selector")) as left:
+            for _ in range(4):
+                with self.assertRaises(ValueError):
+                    finish()
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                finish()
+                finish()
+        self.assertEqual(left.call_count, 1)
+        self.assertIn("stays in the start", said.getvalue())
+        self.assertTrue(t.welcoming(self.flash))
+
+    def test_power_cuts_while_the_first_program_is_replaced(self):
+        self.theme()
+        self.first_program()
+        self.cuts(lambda: t.finish_welcome(self.flash, self.data, "v1", self.root/"run"),
+                  ["welcome", ("plain", "1")])
+        shutil.rmtree(self.root/"saved")
+        t.leave(self.flash, self.data, "v1", self.root/"run")
+        self.first_program(b"")
+        self.cuts(lambda: t.finish_welcome(self.flash, self.data, "v1", self.root/"run"), ["welcome", None])
 
     def test_updated_and_removed_themes(self):
         self.theme()

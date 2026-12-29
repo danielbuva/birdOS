@@ -26,6 +26,38 @@ says birdOS. It takes the colors of the look in use.
 - **Cost on every other card:** one `openat` that finds nothing, once a start, after the menu takes buttons
   (`launcher-runtime-host.c` counts it). No later menu looks.
 
+### He flies in as the first picture (a card made on the page)
+
+The page can start a new card with a program of its own in the chosen theme's place, the way
+it starts it with a theme (`first_start.py`). It is the menu with its picture held back
+(`launcher/bird-welcome-first.h`, one compile switch): it takes the card over as the menu
+does, and meanwhile draws him flying in with `quail3d.h`. The screen is one plain color in
+the welcome's, buttons do nothing, and the menu reaches the panel only if the card is not
+ready after 20 seconds. None of this is part of the ordinary menu program. A build without
+the package on the card shows its menu, then the welcome.
+
+- **With the mark:** once he has landed it opens the welcome, which starts with him sitting
+  (`--landed`; `/run/bird/welcome-landed` tells the supervisor).
+- **Without it** (a later start on which the theme was not written yet): it goes straight on,
+  with no greeting. He is seen flying for the moment the card takes.
+- **Then the theme**, never our menu: `Bird/state/start-look` names it, and it is started from
+  the card.
+- **The theme takes its place** in the start the first time a menu stays up (`themes.py home`),
+  or at a power off or restart (`themes.py start`). `start-look` stays until that worked. The
+  archive is the one choosing the theme writes. Where no theme was chosen, our menu takes its
+  place. After 3 tries that failed, our menu is written and the theme stays choosable. If
+  that fails too, the start is left as it is and the log says so. A low battery is not a try.
+- **The package** is `apps/welcome/start`. `card-themes.py` packs it with the themes and
+  `release.sh` stops without it. It goes into the image with `image.py --apps`. No card made
+  on the page gets the file, and it is offered neither as a theme nor as an app. A card
+  without the mark, or an image without the package, starts as before.
+
+Check: `test-welcome-start.py` (the program), `test-themes.py` (the theme takes its place,
+with a power cut at every write), `test-card-parts.py` (what the page writes). On an emulated
+ARM64 board: `tools/cloud/check-welcome-guest.py` (welcome, then the theme, through the real
+supervisor) and `tools/cloud/check-update-writes.py --only theme-welcome` (a power cut after
+every write of the card). Not run on a handheld.
+
 ```sh
 welcome [--language] [--language-file FILE] [--child] [--has PART,PART] [--wifi-screen COMMAND]
         [--pictures-file FILE] [--again] [--flat]
@@ -66,10 +98,13 @@ every start. Nothing is half set, and Wi-Fi is its own screen.
   slows the beat and reaches out its feet, and the wings are shut as they touch. A real one beats about 20 times a
   second ([Tobalske & Dial 2000](https://cob.silverchair.com/jeb/article-pdf/2608202/jexbio_203_21_3319.pdf)), which
   would only flicker here, so it is eight. On a perch the wings stay shut.
+  Once it has landed and done what the line asks, it turns to face the person and stares: body and eyes still,
+  blinking, the tuft flopping now and then.
 - **The quail** is `quail3d.h`, big blocks. `quail.h` is the flat one, made by `quail.py`.
 - **Cost:** only while the welcome is on screen. An ordinary start reads none of it.
 
 Still to do on a handheld: a start timed, the voice heard on the
 speaker so soon after a start, the Wi-Fi hand-off, and one frame of the moving quail under 16 ms (none measured).
 
-Check: `python3 kernel/rocknix/tests/test-app-welcome.py`
+Check: `python3 kernel/rocknix/tests/test-app-welcome.py`, and the first start on a computer:
+`python3 kernel/rocknix/tests/test-welcome-start.py`

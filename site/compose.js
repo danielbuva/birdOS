@@ -29,6 +29,8 @@ var birdCompose = (function () {
     var all = Object.assign({}, plan.packs);
     Object.keys(plan.apps || {}).forEach(function (id) { all["app:" + id] = plan.apps[id]; });
     Object.keys(plan.languages || {}).forEach(function (id) { all["lang:" + id] = plan.languages[id]; });
+    // In the image to make the card from, on no card (card_parts.py).
+    Object.assign(all, plan.unused);
     return all;
   }
 
@@ -97,6 +99,9 @@ var birdCompose = (function () {
     var total = wanted.reduce(function (n, p) { return n + p.bytes; }, 0), done = 0;
     // The look for the first start, and what its files on the boot drive take.
     var id = new TextDecoder().decode(bodies.look || new Uint8Array()).trim(), first = plan.first;
+    // Every new card greets its owner: where the build has the program that flies
+    // him in, it starts in the look's place, and the look follows it (first_start.py).
+    if (first && Object.hasOwn(first.looks, "welcome")) id = "welcome";
     var look = first && Object.hasOwn(first.looks, id) ? first.looks[id] : null;
     if (look) look.pieces.forEach(function (p) { if (p[0]) total += first.files[p[0]].bytes; });
 

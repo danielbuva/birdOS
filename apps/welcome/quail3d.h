@@ -14,13 +14,18 @@
  *     quail_forget();              you drew the whole screen again: call it before quail_draw
  *
  * It goes from place to place on its wings and lands on a perch nobody sees; on one
- * it folds them, and now and then tilts or ruffles. Any quail_do takes over from
+ * it folds them, and now and then tilts or ruffles. Once it has done what it was asked
+ * it turns to face the person and stares. Any quail_do takes over from
  * where the bird is, in the air too, so a press never waits. */
 #ifndef QUAIL3D_H
 #define QUAIL3D_H
+/* A program without a C library (launcher/bird-welcome-first.h) brings its own
+ * canvas, math and memory copies, and defines QUAIL_BARE. */
+#ifndef QUAIL_BARE
 #include "bird-kit.h"
 #include <math.h>
 #include <string.h>
+#endif
 
 /* How blocky (big blocks, picked of three, 2026-12-25): corners around the
  * body, screen pixels to one of ours, and which of the rings below are used. */
@@ -66,11 +71,11 @@ static struct {
     float x, y, from_x, to_x, to_y, from_y, up;
     float vx, vy, from_vx, from_vy;     /* so that a new flight goes on from the old one */
     float flight, length, beat, swing;  /* seconds flown and to fly, where the wings are, how far they go */
+    bool flying;
+    struct q_ease heading, twist, pitch, tall, size, sway, open, spread, glide, square, feather[6][3];
+    bool smile, here, moving, staring;
     int64_t fidget;                     /* the next small movement */
     int fidgets;
-    bool flying;
-    struct q_ease heading, twist, pitch, tall, size, sway, open, spread, glide, feather[6][3];
-    bool smile, here, moving;
     int beak;
     int saved_x, saved_y, saved_w, saved_h;
 } q;
@@ -229,7 +234,7 @@ static void q_shape(void)
 {
     static struct q_point ring[Q_RINGS][QUAIL_SIDES];
     float line[Q_RINGS][3];
-    int rings = 0;
+    int rings = 0, body = 0;
     memset(q_id, 0, sizeof(q_id));
     for (int y = 0; y < QUAIL_LH; y++)
         for (int x = 0; x < QUAIL_LW; x++)
@@ -237,6 +242,7 @@ static void q_shape(void)
     for (int i = 0; i < Q_RINGS; i++) {
         if (!(QUAIL_RINGS >> i & 1))
             continue;
+        body += i < Q_BODY_RINGS;
         if (i < Q_BODY_RINGS)
             line[rings][0] = q_body[i][2], line[rings][1] = q_body[i][0], line[rings][2] = q_body[i][1];
         else
@@ -247,6 +253,7 @@ static void q_shape(void)
     for (int i = 0; i < rings; i++) {
         float *at = line[i], bend = at[1] > 100 ? (at[1] - 100) / 100 : 0;
         float along = at[0] + q.sway.at * bend * bend, turn = q.twist.at * fminf(1, fmaxf(0, (at[1] - 70) / 60));
+        turn += ((i < body ? 0 : QUAIL_PI / 2) - turn) * q.square.at;
         float dc = 0, du = 1;
         if (i && at[1] > 112) {
             float *before = line[i - 1], *after = line[i + 1 < rings ? i + 1 : i];
@@ -450,6 +457,8 @@ static void quail_do(enum quail_move move, int x, int y, int64_t now)
         q.heading.at = q.heading.to, q.twist.at = q.twist.to;
     }
     q.move = move, q.begun = now;
+    q.staring = false;
+    q.square.to = 0;
     q.smile = move == QUAIL_GLAD;
     q.size.to = move == QUAIL_SURPRISED ? 1.5f : 1;
     q.pitch.to = 0;
@@ -501,6 +510,26 @@ static void quail_do(enum quail_move move, int x, int y, int64_t now)
     }
 }
 
+/* When it has done what it was asked, it looks straight out and holds it.
+ * Its body and eyes stay still then. Only the tuft still moves. */
+static int64_t q_stare_from(void)
+{
+    return q.begun + (q.move == QUAIL_POINT || q.move == QUAIL_SURPRISED ? 1700 : q.move == QUAIL_IDLE ? 350 : 1000);
+}
+
+static void q_stare(void)
+{
+    q.staring = true;
+    q.smile = false;
+    q.heading.to = 0;       /* dead ahead: both eyes alike, the beak in the middle */
+    q.twist.to = 0;
+    q.pitch.to = 0;
+    q.tall.to = 1;
+    q.size.to = 1;
+    q.square.to = 1;        /* the curl turns to the side, where it is seen */
+    q_feel(F_REST);
+}
+
 /* One step of 1/120 second. */
 static void q_step(void)
 {
@@ -545,7 +574,7 @@ static void q_step(void)
     q_pull(&q.glide, 500, 42);
     q.tall.to = 1;
     int64_t since = q.clock - q.begun;
-    if (q.move == QUAIL_POINT && since > 420) {
+    if (q.move == QUAIL_POINT && since > 420 && !q.staring) {
         /* Three small pecks towards it, then it holds still. */
         float t = (since - 420) / 1000.0f;
         q.pitch.to = 0.17f + (t < 1.05f ? 0.11f * fmaxf(0, sinf(t * 2 * QUAIL_PI / 0.35f)) : 0);
@@ -555,6 +584,7 @@ static void q_step(void)
     q_pull(&q.heading, 150, 19), q_pull(&q.twist, 70, 11), q_pull(&q.pitch, 260, 24);
     q_pull(&q.tall, 620, 27), q_pull(&q.size, 420, 34), q_pull(&q.sway, 170, 9);
     q_pull(&q.open, 1500, 70);
+    q_pull(&q.square, 150, 19);
     if (!q.flying)
         q_pull(&q.spread, 600, 49);         /* stopped in the air: they shut */
     q.sway.speed -= q.heading.speed * 0.5f;
@@ -567,10 +597,24 @@ static bool q_calm(void)
 {
     bool busy = q.flying || q_busy(&q.spread, 0.04f) || (q.move == QUAIL_POINT && q.clock - q.begun < 1700) || (q.move == QUAIL_SURPRISED && q.clock - q.begun < 1700) ||
         q_busy(&q.heading, 0.01f) || q_busy(&q.twist, 0.01f) || q_busy(&q.pitch, 0.005f) || q_busy(&q.tall, 0.004f) ||
-        q_busy(&q.size, 0.01f) || q_busy(&q.sway, 0.4f) || q_busy(&q.open, 0.03f);
+        q_busy(&q.size, 0.01f) || q_busy(&q.sway, 0.4f) || q_busy(&q.open, 0.03f) || q_busy(&q.square, 0.01f);
     for (int i = 0; i < 6; i++)
         busy = busy || q_busy(&q.feather[i][0], 0.4f) || q_busy(&q.feather[i][1], 0.4f);
     return !busy;
+}
+
+/* As he is the moment he has landed there, having flown in: for a screen that takes over from
+ * one that flew him in (welcome.c --landed). The flight's own steps, run without drawing, so
+ * that his turn, tuft and settling go on from where they were. */
+__attribute__((unused)) static void quail_landed(int x, int y, int64_t now)
+{
+    quail_do(QUAIL_FLY_IN, x, y, now);
+    while (q.flying) {
+        q.clock += 8;
+        q_step();
+    }
+    int64_t ahead = q.clock - now;
+    q.clock -= ahead, q.begun -= ahead, q.blink -= ahead, q.fidget -= ahead;
 }
 
 static int quail_draw(int64_t now)
@@ -580,9 +624,14 @@ static int quail_draw(int64_t now)
         return -1;
     if (now - q.clock > 250)
         q.clock = now - 8;      /* it was still, or the lid was shut */
-    /* Sitting still it is still alive: now and then a tilt of the head, or a ruffle. */
+    if (!q.flying && !q.staring && now >= q_stare_from())
+        q_stare();
+    /* Sitting still it is still alive: now and then a tilt of the head, or a ruffle.
+     * While it stares, only the tuft. */
     if (!q.flying && now >= q.fidget) {
-        if (q.fidgets++ & 1)
+        if (q.staring)
+            q.sway.speed += q.fidgets++ & 1 ? -80 : 80;
+        else if (q.fidgets++ & 1)
             q.sway.speed += 80, q.tall.speed -= 0.5f;
         else
             q.twist.speed += 5, q.pitch.speed += 0.9f;
@@ -631,6 +680,8 @@ static int quail_draw(int64_t now)
         kit_changed(x0, y0, x1 - x0, y1 - y0);
     }
     int64_t next = q.fidget < q.blink ? q.fidget : q.blink;
+    if (!q.flying && !q.staring && q_stare_from() < next)
+        next = q_stare_from();
     if (!q_calm() || now >= next)
         return 16;
     return (int)(next - now);

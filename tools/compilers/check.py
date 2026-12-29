@@ -174,7 +174,8 @@ def main():
                 run(f"menu: {component}", ["sh", ROOT / "kernel/rocknix/build-bird-local-binary.sh", "--build",
                                            component, "--object", work / f"{component}.o",
                                            "--output", work / component], env={**os.environ, **tools})
-            for look in sorted(p.parent.name for p in (ROOT / "launcher").glob("*/look.h")):
+            # welcome-first is no look: the program a new card starts with.
+            for look in [*sorted(p.parent.name for p in (ROOT / "launcher").glob("*/look.h")), "welcome-first"]:
                 out = work / "looks" / look
                 run(f"look: {look}", ["sh", ROOT / "tools/look/build.sh", look, out],
                     env={**os.environ, "CC": cc})

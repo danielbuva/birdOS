@@ -9,6 +9,7 @@ import gzip
 import hashlib
 import importlib.util
 import json
+import mmap
 from pathlib import Path
 import random
 import runpy
@@ -161,8 +162,20 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     # And a theme, as the release builds and signs it.
     subprocess.run(["openssl", "genrsa", "-out", work/"build-key", "2048"], check=True, stderr=subprocess.DEVNULL)
     subprocess.run([sys.executable, "-B", ROOT/"tools/apps/card-themes.py", work/"themes",
-                    work/"key", work/"build-key", "xmbird"], check=True, stdout=subprocess.DEVNULL)
-    shutil.copy(work/"themes/xmbird-1.birdapp", work/"packages")
+                    work/"key", work/"build-key", "xmbird", "welcome"], check=True, stdout=subprocess.DEVNULL)
+    # With them the program a new card starts with in place of that theme, as the release packs it.
+    for name in ("xmbird", "welcome"):
+        shutil.copy(work/f"themes/{name}-1.birdapp", work/"packages")
+    # A release that lacks it stops.
+    release = (ROOT/"tools/system/release.sh").read_text().splitlines()
+    check, = [line.strip() for line in release if "along/apps/welcome-$number.birdapp" in line]
+    for packed, ends in ((True, 0), (False, 1)):
+        (work/"out/along/apps").mkdir(parents=True)
+        if packed:
+            shutil.copy(work/"themes/welcome-1.birdapp", work/"out/along/apps")
+        done = subprocess.run(["bash", "-euc", check], env={"out": str(work/"out"), "number": "1"}, capture_output=True)
+        assert done.returncode == ends, (packed, done)
+        shutil.rmtree(work/"out")
     public = work/"apps.pub"
     subprocess.run(["openssl", "rsa", "-in", work/"key", "-pubout", "-out", public], check=True, stderr=subprocess.DEVNULL)
     subprocess.run(["openssl", "rsa", "-in", work/"build-key", "-pubout", "-out", work/"build.pub"],
@@ -215,11 +228,34 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
 
     everything = files(work/"full.img")
     blank = compose(bodies, apps=("clock", "radio", "xmbird"), lang="es,pt")
+    # The package a new card's first start is made from is on no card.
+    assert not any("welcome-1" in k for k in files(blank))
+    everything.pop(next(k for k in everything if k.endswith("/welcome-1.birdapp")))
+    assert set(plan["unused"]) == {"app:welcome"}
     written = (APPS + "/installed.tsv", LOOK)
     assert {k: v for k, v in files(blank).items() if k not in written} == {
         k: v for k, v in everything.items() if k not in written}
     room, length = plan["list"]
-    with open(blank, "rb") as a, open(work/"full.img", "rb") as b:
+    # The image as it is, but for that package: its entries, blocks and bytes.
+    shutil.copyfile(work/"full.img", work/"expected.img")
+    gone = plan["unused"]["app:welcome"]
+    with open(work/"expected.img", "r+b") as f:
+        def poke(at, change):
+            f.seek(at)
+            byte = f.read(1)[0]
+            f.seek(at)
+            f.write(bytes([change(byte)]))
+        for offset in gone["entries"]:
+            poke(offset, lambda byte: byte & 0x7f)
+        base, start_bit, count = gone["bits"]
+        for bit in range(start_bit, start_bit + count):
+            poke(base + bit//8, lambda byte, bit=bit: byte & ~(1 << bit % 8) & 255)
+    with open(work/"expected.img", "r+b") as f, mmap.mmap(f.fileno(), 0) as image:
+        body = (work/"packages/welcome-1.birdapp").read_bytes()
+        at = image.find(body)
+        assert at > 0 and image.find(body, at+1) < 0
+        image[at:at+len(body)] = bytes(len(body))
+    with open(blank, "rb") as a, open(work/"expected.img", "rb") as b:
         changed = sorted([plan["list"], plan["look"]])
         for at, size in changed:
             assert a.read(at - a.tell()) == b.read(at - b.tell()), "all packs must give the original image"
@@ -305,6 +341,7 @@ int main(void) {{
     head, late = offline.apart(archive)
     assert late and seen.pop(made) == offline.together(
         themes.with_theme(head, themes.early(work/"look", "xmbird", "1", work/"build.pub")), late)
+    assert "welcome" not in plan["first"]["looks"], "a card without the mark greets nobody"
     selector = seen.pop(offline.SELECTOR)
     assert selector.replace(made.encode(), f"bird-releases/{RELEASE}/{themes.ARCHIVE}".encode()) == before.pop(offline.SELECTOR)
     assert seen == before, "something else on the boot drive changed"
@@ -313,15 +350,34 @@ int main(void) {{
     note = b"games\n"
     (work/"state/Bird/state").mkdir(parents=True)
     (work/"state"/themes.HOME_SETTING).write_bytes(note)
+    # A new card's mark: the welcome's program is made only for such a card.
+    (work/"state/Bird/state/welcome").write_text("1\n")
+    subprocess.run(["unsquashfs", "-quiet", "-no-progress", "-d", work/"start", work/"packages/welcome-1.birdapp"],
+                   check=True, stdout=subprocess.DEVNULL)
+    program = themes.early(work/"start", "welcome", "1", work/"build.pub")
     import first_start  # noqa: E402
     with open(work/"full.img", "rb") as f:
         noted, pieces, _ = first_start.first_starts(
-            f, RELEASE, [(work/"packages/xmbird-1.birdapp", dict(id="xmbird", number="1"))], work/"state")
+            f, RELEASE, [(work/"packages/xmbird-1.birdapp", dict(id="xmbird", number="1"))], work/"state",
+            (work/"packages/welcome-1.birdapp", dict(id="welcome", number="1")))
     whole = {look: b"".join(pieces[key] if key else bytes(size) for key, size in row["pieces"])
              for look, row in noted["looks"].items()}
     assert whole[""] == offline.together(themes.with_home(head, note), late)
     files_ = themes.early(work/"look", "xmbird", "1", work/"build.pub") | {themes.HOME_FILE: note}
     assert whole["xmbird"] == offline.together(themes.with_theme(head, files_), late)
+    assert whole["welcome"] == offline.together(themes.with_theme(head, program | {themes.HOME_FILE: note}), late)
+    # The page puts that program in the chosen look's place on every such card.
+    noted["files"] = {}
+    for key, raw in pieces.items():
+        body = gzip.compress(raw, 9, mtime=0)
+        (work/f"parts/first-{key}.gz").write_bytes(body)
+        noted["files"][key] = dict(file=f"first-{key}.gz", bytes=len(body), raw=len(raw),
+                                   sha256=hashlib.sha256(body).hexdigest())
+    (work/"parts/card.json").write_text(json.dumps(plan | dict(first=noted)))
+    boot_drive(compose([], apps=["xmbird"]), "bird.greets")
+    assert themes.welcoming(work/"seen") and themes.chosen(work/"seen") is None
+    assert offline.selected(work/"seen"/offline.SELECTOR) == RELEASE
+    (work/"parts/card.json").write_text(json.dumps(plan))
     print("ok - the chosen look is in the very first start, as the handheld would write it")
 
     assert "isn't in this version" in compose(["nothing"], ok=False)

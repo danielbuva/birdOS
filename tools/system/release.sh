@@ -389,6 +389,8 @@ if step sign; then
     python3 -B generate-launcher-menu.py --languages "$out/along/languages"
     if [[ -f $keys/apps.pem ]]; then
         python3 -B tools/apps/card-themes.py --number "$number" "$out/along/apps" "$keys/apps.pem" "$keys/key.pem"
+        # A card made on the page starts with this one. Without it our menu shows before the welcome.
+        [[ -f $out/along/apps/welcome-$number.birdapp ]] || { echo 'the welcome'"'"'s start program is not packed'; exit 1; }
     fi
     PYTHONPATH=$here python3 -B - "$out" "$release" "$number" "$follows" "$keys" <<'PY'
 import json

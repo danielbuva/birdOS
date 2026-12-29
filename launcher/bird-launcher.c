@@ -6830,9 +6830,17 @@ static __attribute__((noinline)) void queue_pending_launch(
     pending_replacement = PENDING_REPLACEMENT_NONE;
 }
 
+#ifdef BIRD_WELCOME_FIRST
+static int welcome_landed(void);
+static void welcome_leave_word(void);
+#define WELCOME_DUE (welcome_due && welcome_landed())
+#else
+#define WELCOME_DUE welcome_due
+#endif
+
 static int pending_launch_dispatch_ready(void) {
     return storage_ready &&
-           (welcome_due || (pending_launch.kind != PENDING_LAUNCH_NONE &&
+           (WELCOME_DUE || (pending_launch.kind != PENDING_LAUNCH_NONE &&
                             pending_replacement == PENDING_REPLACEMENT_NONE));
 }
 
@@ -7659,6 +7667,9 @@ __attribute__((noinline, minsize)) static int dispatch_pending_launch(void) {
     if (!pending_launch_dispatch_ready()) return ACTION_NONE;
     if (welcome_due) {
         welcome_due = 0;
+#ifdef BIRD_WELCOME_FIRST
+        welcome_leave_word();
+#endif
         return open_screen("welcome");
     }
     request = take_pending_launch();
@@ -9783,6 +9794,10 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
     open_at_start(item);
 }
 
+#ifdef BIRD_WELCOME_FIRST
+#include "bird-welcome-first.h"
+#endif
+
 /* A new card carries this mark, and its first menu takes it and opens the
  * welcome (apps/welcome/README.md). Any other card pays one failed open a start.
  * Someone already at the buttons keeps the mark for the next start. */
@@ -9790,7 +9805,12 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
 static __attribute__((noinline, minsize)) void take_welcome(void) {
     char mark[2];
     if (read_small_file(WELCOME_MARK, mark, sizeof(mark)) < 0) return;
+#ifdef BIRD_WELCOME_FIRST
+    /* Behind a plain screen nobody is in the middle of anything. */
+    if ((!welcome_screen && someone_at_the_buttons()) || menu_lock) return;
+#else
     if (someone_at_the_buttons() || menu_lock) return;
+#endif
     /* Gone before it opens: a welcome that fails never comes round again. */
     if (fixed_unlink(WELCOME_MARK) < 0) return;
     welcome_due = 1;
@@ -10814,6 +10834,10 @@ __attribute__((minsize)) static int application(void) {
         read_installed_apps();
     }
     prepare_startup_resume(&startup_work, &frame_resume, STORAGE_READY_SIGNAL[0]);
+#ifdef BIRD_WELCOME_FIRST
+    welcome_hold();
+    if (welcome_screen) welcome_fly_begin(), (void)welcome_fly();
+#endif
     if (!STORAGE_READY_SIGNAL[0]) closing_begin(); /* the first menu follows no game */
     frame_resume_snapshot_ready =
         startup_work.frame_recovery == FRAME_RECOVERY_CANDIDATE;
@@ -10898,6 +10922,14 @@ service_events:
         int catalog_index = -1;
         int level_index = -1;
         STRAIGHT(straight_check();)
+#ifdef BIRD_WELCOME_FIRST
+        if (welcome_screen) welcome_check();
+        u64 fly_ms = (u64)-1;
+        if (welcome_screen) {
+            fly_ms = welcome_fly();
+            if ((exit_action = welcome_turn()) != ACTION_NONE) break;
+        }
+#endif
         int startup_ready = !startup_work_pending(&startup_work);
 
         reset_navigation_batch(&navigation_batch);
@@ -10966,6 +10998,10 @@ service_events:
             LOOK(timeout_ms = look_poll_timeout(timeout_ms);)
         }
         STRAIGHT(timeout_ms = straight_timeout(timeout_ms);)
+#ifdef BIRD_WELCOME_FIRST
+        if (welcome_screen) timeout_ms = welcome_timeout(timeout_ms);
+        if (fly_ms < timeout_ms) timeout_ms = fly_ms;
+#endif
         if (timeout_ms != (u64)-1) {
             poll_timeout.sec = (s64)(timeout_ms / 1000UL);
             poll_timeout.nsec = (s64)((timeout_ms % 1000UL) * 1000000UL);
@@ -11023,6 +11059,9 @@ service_events:
                     event.code = (u16)layout_code(button_layout, event.code);
                 note_menu_input(&event);
                 STRAIGHT(if (straight_press(&event)) continue;)
+#ifdef BIRD_WELCOME_FIRST
+                if (welcome_screen && event.type == EV_KEY) continue;
+#endif
                 LOOK(if (event.type == EV_KEY) look_input();)
                 if (event.type == EV_KEY && event.value == 1) level_hide();
                 exit_action = handle_batched_input_event(

@@ -17,6 +17,8 @@
  * --wifi-screen  what opens the Wi-Fi screen, run by the shell. Exit 0: connected.
  *             With it and the part "wifi", the quail asks, and Yes opens it here
  * --again     no talk: the full lists of what it can do and what is being tested
+ * --landed    he has flown in already (launcher/bird-welcome-first.h): he sits on the first
+ *             line's perch from the first picture. After a language list he flies in.
  * --flat      the flat quail, for a look that draws it so, in place of the 3D one
  *
  * The words type in as it speaks. A press shows them all at once, the next one
@@ -190,6 +192,7 @@ static void bird(const uint32_t *runs, int count, int x, int y)
 
 static int shown;               /* letters on the screen, INT_MAX: all */
 static bool flat;
+static bool landed;     /* --landed */
 static int told;                /* letters of the card so far, while drawing it */
 static char speech[512];        /* the same words, a line each, for the voice */
 
@@ -441,9 +444,9 @@ struct spot {
 enum { CENTRE, LEFT, RIGHT, CORNER };
 static const struct spot spots[] = {
     [CENTRE] = { 360, 236, 360,   0, 25, { 120, 600 }, 160 },
-    [LEFT]   = { 104, 240, 462, 150, 20, { 354, 576 }, 320 },
-    [RIGHT]  = { 616, 240, 258, 150, 20, { 144, 366 }, 320 },
-    [CORNER] = { 104, 216, 462,  92, 20, { 354, 576 }, 320 },     /* room for a list under it */
+    [LEFT]   = { 104, 240, 462, 230, 20, { 354, 576 }, 320 },
+    [RIGHT]  = { 616, 240, 258, 230, 20, { 144, 366 }, 320 },
+    [CORNER] = { 104, 216, 462, 134, 20, { 354, 576 }, 320 },     /* room for a list under it */
 };
 /* The talk's way round: it flies when the perch changes, and stays for the next line. */
 static const uint8_t stands[END] = {
@@ -622,6 +625,10 @@ static int talk(void)
     bool unsaid = false;        /* the voice waits for that too */
     flat |= pace != NULL;
     shown = INT_MAX;
+    if (landed && !flat) {
+        const struct spot *at = &spots[stands[HELLO]];
+        quail_landed(at->x, at->y, kit_now());
+    }
     for (;;) {
         struct said now = words_of_turn(st.turn);
         if (speak) {
@@ -806,6 +813,7 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "--has") && i + 1 < argc)
             parts = argv[++i];
         flat |= !strcmp(argv[i], "--flat");
+        landed |= !strcmp(argv[i], "--landed");
         if (!strcmp(argv[i], "--wifi-screen") && i + 1 < argc)
             wifi_screen = argv[i + 1];
         if (!strcmp(argv[i], "--language-file") && i + 1 < argc)
@@ -819,7 +827,9 @@ int main(int argc, char **argv)
     if (ask)
         find_languages();
     int status = 0;
-    if (!ask || read || holding < 2 || pick_language(&status)) {
+    bool listed_languages = ask && !read && holding >= 2;
+    landed &= !listed_languages && !read;
+    if (!listed_languages || pick_language(&status)) {
         /* In a language Tangi's lines are not filed in, but a welcome is: that, not English. */
         plain = strcmp(kit_word("Hello there!"), "Hello there!") && !strcmp(kit_word(SAY_HELLO), SAY_HELLO);
         status = read ? again() : talk();

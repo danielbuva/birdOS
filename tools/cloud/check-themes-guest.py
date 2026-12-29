@@ -266,7 +266,7 @@ class Card:
         path, archive = self.archive()
         want = f"/bird-menu/v1/{theme}.cpio.gz" if theme else f"/bird-releases/v1/{t.ARCHIVE}"
         self.need(path == want, f"the selector names {path}, not {want}")
-        names = [name for _, body in t.pieces(archive.read_bytes()) for name, _ in t.entries(body)]
+        names = [name for _, body in t.pieces(t.start_archive(archive)) for name, _ in t.entries(body)]
         self.need(t.MENU in names and "init" in names, "not a whole archive")
         left = [p.name for p in self.tree.glob("bird-menu/*/*")]
         self.need(left == ([f"{theme}.cpio.gz"] if theme else []), f"left behind: {left}")
@@ -499,7 +499,7 @@ def main():
         choose(card)
         path, archive = card.archive()
         body = bytearray(archive.read_bytes())
-        last = len(t.pieces(bytes(body))[-1][0])
+        last = len(t.pieces(u.apart(bytes(body))[0])[-1][0])
         body[-last//2] ^= 0xff
         rotten = card.folder/"rotten"
         rotten.write_bytes(body)
@@ -512,7 +512,7 @@ def main():
     def cut(card, seconds):
         card.boot("app:plain:a", "early=13", cut=seconds)
         path, archive = card.archive()
-        t.pieces(archive.read_bytes())  # Whole, whichever it is.
+        t.pieces(t.start_archive(archive))  # Whole, whichever it is.
         subprocess.run(["fsck.fat", "-a", card.folder/"bird"], stdout=subprocess.DEVNULL)
         chosen = "bird-menu" in path
         card.boot("app:plain:b,off" if chosen else "app:plain:a", "early=13").starts("plain-1")

@@ -217,7 +217,7 @@ with tempfile.TemporaryDirectory() as folder:
         script = f"jobs_stop() {{ :; }}; uptime_now() {{ :; }}; {function}run_welcome {address}; wait"
         subprocess.run(["bash", "-euc", script], check=True, stdout=subprocess.DEVNULL, env={
             "PATH": os.environ["PATH"], "WELCOME": str(welcome), "WELCOME_STATE": str(state),
-            "WELCOME_WIFI": str(folder / "wifi"), "AFTER_HOMES": str(folder / "homes"), "INPUT_TESTER": "tester",
+            "WELCOME_WIFI": str(folder / "wifi"), "WELCOME_LANDED": str(folder / "landed"), "AFTER_HOMES": str(folder / "homes"), "INPUT_TESTER": "tester",
             "BLUETOOTH": str(folder / "none"), "APPS_LIST": str(folder / "apps"), "ASKED": str(asked),
             "PAGE_RADIO": str(folder / "page-radio"), "STOPS": str(stops), "EXIT": str(exit), "WIFI": wifi})
         return (asked.read_text().split("\n"), (state / "welcome").exists(),

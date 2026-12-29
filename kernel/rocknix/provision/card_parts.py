@@ -154,11 +154,11 @@ def about(data, clusters, length, file):
                            **({"menu": app["menu"]} if app.get("menu") else {}))
 
 
-def first_look(f, data, release, facts, packs, tiles):
+def first_look(f, data, release, facts, packs, tiles, welcome=None):
     """The start of every look among the apps (first_start.py), if BIRD holds a build."""
     import first_start
     looks = [name for name, fact in facts.items() if fact.get("menu")]
-    if not looks or not first_start.holds(f, release):
+    if not looks and not welcome or not first_start.holds(f, release):
         return None, {}, []
     with tempfile.TemporaryDirectory(prefix="bird-first-") as name:
         work, state = Path(name), Path(tiles).parent
@@ -167,13 +167,14 @@ def first_look(f, data, release, facts, packs, tiles):
         for file, (_, attributes, start, size, flat) in rows.items():
             if file.startswith(("home-", "welcome")) and not attributes & 0x10 and 0 < size <= 4096:
                 (work/state/file).write_bytes(data.read(data.at(start), size))
-        found = []
-        for look in looks:
-            pack = packs["app:" + look]
-            (work/look).write_bytes(data.read(pack["at"], pack["bytes"]))
-            found.append((work/look, dict(id=look, number=next(line.split("\t")[2] for line in facts[look]["lines"]
-                                                               if line.startswith("app\t")))))
-        return first_start.first_starts(f, release, found, work)
+        def package(name, pack, fact):
+            (work/name).write_bytes(data.read(pack["at"], pack["bytes"]))
+            return work/name, dict(id=name, number=next(line.split("\t")[2] for line in fact["lines"]
+                                                        if line.startswith("app\t")))
+        found = [package(look, packs["app:" + look], facts[look]) for look in looks]
+        # Only a card that carries the welcome's mark greets anyone (image.py).
+        greets = welcome and (work/state/"welcome").is_file()
+        return first_start.first_starts(f, release, found, work, package("welcome", *welcome) if greets else None)
 
 
 def split(image, out, name, pack_directory, choices, tiles, apps=None, languages=None, language=None):
@@ -225,7 +226,13 @@ def split(image, out, name, pack_directory, choices, tiles, apps=None, languages
                 bits=[bitmap, start-2, len(clusters)])
         require(any(":" not in p for p in packs), "no packs")
 
-        first, pieces, ranges = first_look(f, data, name, facts, packs, tiles) if apps else (None, {}, [])
+        # The program a new card starts with (apps/welcome/start) is no theme to
+        # offer and no app to add. Its package only makes the first start here, so
+        # no card gets it: it is left out as a pack nobody chose is.
+        welcome = None
+        if "welcome" in facts:
+            welcome = packs["app:welcome"], facts.pop("welcome")
+        first, pieces, ranges = first_look(f, data, name, facts, packs, tiles, welcome) if apps else (None, {}, [])
 
         # Fixed points: every edited cluster and every pack stands alone.
         spans = {at: (at+data.cluster, None) for at in edited} | {at: (end, None) for at, end in ranges}
@@ -269,12 +276,15 @@ def split(image, out, name, pack_directory, choices, tiles, apps=None, languages
                 first["files"][key] = dict(file=f"first-{key}.gz", bytes=len(body), raw=len(raw),
                                            sha256=hashlib.sha256(body).hexdigest())
     places = {k: dict(bytes=p["bytes"], entries=p["entries"], bits=p["bits"]) for k, p in packs.items()}
+    unused = {"app:welcome": places.pop("app:welcome")} if welcome else {}
     plan = dict(schema=1, name=name, raw=total, **rooms, parts=parts,
                 packs={k: p for k, p in places.items() if ":" not in k})
     if apps:
         plan["apps"] = {k: places["app:" + k] | fact for k, fact in facts.items()}
     if first:
         plan["first"] = first
+    if unused:
+        plan["unused"] = unused
     if languages:
         plan["languages"] = {k[5:]: v for k, v in places.items() if k.startswith("lang:")}
     (out/"card.json").write_text(json.dumps(plan, separators=(",", ":"))+"\n")
