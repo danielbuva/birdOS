@@ -212,7 +212,7 @@ class Screens(T.Base):
         Api.there, Api.state, Api.whole = ["PC00000"], "valid", True
 
     def person(self, *answers):
-        who = P.Person(*answers)
+        who = P.Person(self, *answers)
         app = A.Syncthing(who, self.home)
         try:
             app.main()

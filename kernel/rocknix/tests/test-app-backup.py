@@ -2,6 +2,7 @@
 """The Backup app (apps/backup, tools/apps/sync/sync_spare.py): what goes to the
 card in the second slot, what comes back, damage, a full card, and the screens.
 A folder stands in for the card; mounting is the kernel's."""
+import errno
 import importlib.util
 import json
 import os
@@ -21,6 +22,8 @@ sys.path.insert(0, str(ROOT/"apps/backup"))
 import backup_app as A  # noqa: E402
 import sync_people as people  # noqa: E402
 import sync_spare as spare  # noqa: E402
+
+T.host_card_io(spare)
 
 GAME, OTHER, CLOCKED, save, row = T.GAME, T.OTHER, T.CLOCKED, T.save, P.row
 FILE = "birdOS/saves/GBA/Test Quest (USA).srm"
@@ -156,6 +159,28 @@ class Rules(T.Emulators, T.Base):
         self.put(self.two, GAME, save(4))
         self.run_(self.one)
         self.assertEqual(self.run_(self.two), (0, 0, 1, 0))
+
+    def test_a_damaged_card_record_stays_until_the_copy_is_safe(self):
+        root = self.sd/"birdOS"
+        root.mkdir()
+        for data in (b'{"id": "cut"}', b'{"id": 23}', b'{"id":'):
+            with self.subTest(data=data):
+                path, aside = root/"backup.json", root/"backup.json.damaged"
+                path.write_bytes(data)
+                store = spare.Spare(self.sd)
+                self.assertIsNone(store.id)
+                self.assertFalse(aside.exists())   # still mounted read-only
+                with mock.patch.object(spare, "write_on_card", side_effect=OSError), self.assertRaises(OSError):
+                    store.begin()
+                self.assertIsNone(store.id)
+                self.assertEqual(path.read_bytes(), data)
+                store.begin()
+                self.assertEqual(aside.read_bytes(), data)
+                self.assertEqual(spare.Spare(self.sd).id, store.id)
+                path.write_bytes(b'{"id": null}')
+                spare.Spare(self.sd).begin()
+                self.assertEqual(aside.read_bytes(), data)
+                aside.unlink()
 
     def test_a_list_on_the_card_that_makes_no_sense(self):
         """It never ends the app or lets a save in unasked."""
@@ -319,6 +344,36 @@ class Rules(T.Emulators, T.Base):
             self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (0, 1))
         self.assertEqual((self.sd/"birdOS/states"/STATE.removeprefix("States/")).read_bytes(), b"new")
 
+    def test_state_lookup_failure_is_not_an_empty_slot(self):
+        quiet = lambda *a: None  # noqa: E731
+        name = STATE.removeprefix("States/")
+        local = self.state(self.one, STATE, b"original")
+        self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (1, 0))
+        backup = self.sd/"birdOS/states"/name
+        local.write_bytes(b"newer")
+        real = Path.lstat
+
+        def fail(path, *args, **kwargs):
+            if path == unreadable:
+                raise OSError(errno.EIO, "couldn't check the state")
+            return real(path, *args, **kwargs)
+
+        for unreadable in (backup, local, backup.parent, local.parent):
+            with self.subTest(path=unreadable), mock.patch.object(Path, "lstat", fail):
+                with self.assertRaises(OSError):
+                    spare.back_up_states(self.one.data, self.sd, quiet)
+                with self.assertRaises(OSError):
+                    spare.missing_states(self.one.data, self.sd)
+            self.assertEqual(backup.read_bytes(), b"original")
+            self.assertEqual(local.read_bytes(), b"newer")
+        # A file can also appear after the list shown on the screen was made.
+        unreadable = local
+        with mock.patch.object(Path, "lstat", fail), self.assertRaises(OSError):
+            spare.bring_states(self.one.data, self.sd, [name], quiet)
+        self.assertEqual(local.read_bytes(), b"newer")
+        self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (1, 0))
+        self.assertEqual(backup.read_bytes(), b"newer")
+
     def test_only_the_second_slot(self):
         block = self.top/"block"
         block.mkdir()
@@ -357,7 +412,7 @@ class Screens(T.Base):
             self.addCleanup(patch.stop)
 
     def person(self, *answers):
-        who = P.Person(*answers)
+        who = P.Person(self, *answers)
         app = A.Backup(who, self.home)
         try:
             app.main()
@@ -483,7 +538,8 @@ class Screens(T.Base):
         away = "GB/Away.gb"
         listed = self.one.data/"Bird/library/inventory.tsv"
         listed.parent.mkdir(parents=True, exist_ok=True)
-        listed.write_text("head\na\tb\tc\tROMS/GB/.sd2/gb/Away.gb\te\tf\n")
+        listed.write_text("section\tcategory\tdisplay_name\trelative_path\tlauncher\tcore\n"
+                          "a\tb\tc\tROMS/GB/.sd2/gb/Away.gb\te\tf\n")
         path = self.one.data/"Bird/players/2"/self.one.item(away, T.MGBA).path
         path.parent.mkdir(parents=True)
         path.write_bytes(save(1))

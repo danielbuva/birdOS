@@ -59,7 +59,7 @@ class Tailscale(unittest.TestCase):
         (self.home/"net").write_text(json.dumps(value))
 
     def person(self, *answers):
-        who = P.Person(*answers)
+        who = P.Person(self, *answers)
         app = A.Tailscale(who, self.home)
         try:
             app.main()
