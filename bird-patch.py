@@ -175,7 +175,7 @@ def bps(patch, source, file, pause) -> bool:
     if not 0 < target_size <= LARGEST:
         raise Refused(DAMAGED)
     file.truncate(target_size)
-    with mmap.mmap(file.fileno(), target_size) as out:
+    with mmap.mmap(file.fileno(), target_size) as out, memoryview(source) as view:
         done = read_source = read_target = count = 0
         end = len(patch) - 12
         while at < end:
@@ -184,7 +184,7 @@ def bps(patch, source, file, pause) -> bool:
             if done + length > target_size:
                 raise Refused(DAMAGED)
             if action == 0:
-                piece = source[done:done + length]
+                source_at = done
             elif action == 1:
                 piece = patch[at:at + length]
                 at += length
@@ -195,7 +195,7 @@ def bps(patch, source, file, pause) -> bool:
                     read_source += move
                     if read_source < 0:
                         raise Refused(DAMAGED)
-                    piece = source[read_source:read_source + length]
+                    source_at = read_source
                     read_source += length
                 else:
                     read_target += move
@@ -206,9 +206,16 @@ def bps(patch, source, file, pause) -> bool:
                     if len(piece) < length:
                         piece = (piece * (length // len(piece) + 1))[:length]
                     read_target += length
-            if len(piece) != length:
-                raise Refused(DAMAGED)
-            out[done:done + length] = piece
+            if action in (0, 2):
+                if source_at + length > len(view):
+                    raise Refused(DAMAGED)
+                # Copy from the buffer directly, without a slice-sized bytes object.
+                out[done:done + length] = view[source_at:source_at + length]
+            else:
+                if len(piece) != length:
+                    raise Refused(DAMAGED)
+                out[done:done + length] = piece
+                del piece
             done += length
             count += 1
             if not count % 4096:
