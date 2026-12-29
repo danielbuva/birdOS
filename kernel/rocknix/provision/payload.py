@@ -18,6 +18,9 @@ from storage_seed import digest, ENV, TREE
 
 # 1 opens the data partition beside the whole release check (two_lines.py). Has run on no handheld.
 TWO_LINES = 0
+# 1 lets one program do the ordinary way from the menu to PID 1 (early-onward.c).
+# Needs early_onward in early.sh and the ordinary script for the way back.
+ONWARD = 0
 # 1 lets a signed build have bird/ as one file (packed.py, docs/BIRD_PACK.md). Has run on no handheld.
 PACK_BIRD = 1
 
@@ -101,7 +104,8 @@ def stage_source_loader(source, expected_sha, target, bird_start):
     if not re.fullmatch(r"[0-9a-f]{64}", expected_sha):
         raise ValueError("expected a full lowercase loader SHA-256")
     if source.is_symlink() or not source.is_file():
-        raise ValueError("source loader is not a regular file")
+        raise ValueError(f"no loader file at {source}. The repository has none, so it can't make a "
+                         "complete card by itself: see docs/BUILDING.md")
     if not 0 < source.stat().st_size <= (bird_start - 16)*512:
         raise ValueError("loader does not fit before BIRD")
     if digest(source) != expected_sha:
@@ -303,6 +307,21 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     if TWO_LINES and "SYSTEM" not in parts and "ROOTFS" not in parts:
         import two_lines
         two_lines.apply(hook, mount)
+    if second is not None:
+        import runpy
+        tool = runpy.run_path(str(ROOT/"tools/kernel-split/second.py"))
+        plain = tool["plain"](second)
+    if ONWARD and "SYSTEM" not in parts and "ROOTFS" not in parts:
+        import onward
+        if TWO_LINES:
+            raise ValueError("keep the ordinary storage mount order for the fallback script")
+        if second is None or init_script.name != "bird-init-shell":
+            raise ValueError("bird-onward needs the native /init, its shell and a second archive")
+        onward.check_second(tool["names"](plain))
+        run("sh", ROCK/"build-bird-local-binary.sh", "--build", "bird-early-init-onward",
+            "--object", work/"onward-init.o", "--output", overlay/"init", env=ENV)
+        release, = [r[1] for r in rows if r[0] == "release"]
+        (overlay/onward.NAME).write_text(onward.facts(release, onward.layout(hook.read_bytes(), mount.read_bytes())))
     private = work/"launcher"
     private.mkdir()
     # A slot theme build (BIRD_CART_THEME) compiles slot-launcher.c instead.
@@ -338,9 +357,7 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     archive = work/"overlay.cpio"
     pack_overlay(overlay, archive)
     if second is not None:
-        import runpy
-        tool = runpy.run_path(str(ROOT/"tools/kernel-split/second.py"))
-        tool["fit"](archive.read_bytes(), tool["plain"](second))
+        tool["fit"](archive.read_bytes(), plain)
     gz = card/"bird-initramfs.cpio.gz"
     with gz.open("wb", buffering=0) as out:
         if base:

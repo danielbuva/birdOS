@@ -3,10 +3,17 @@
 An experiment in making the start faster: load only the part of Linux that the menu needs, and bring the rest in
 afterward.
 
-**State, 2026-12-27: [version A](#version-a-as-built) starts cleanly [on A from memory](#on-a), and since then its first part is [much smaller](#the-smaller-first-part). With [its newest form](#the-cards-driver-before-the-last-byte) and [the archive in two](#the-archive-in-two) it is installed on C, our test unit, since 2026-12-28. What came after that has only run in the emulator. Off in every other build.** Below it are two studies on one page. First our review and the finer split the owner asked for,
+**State, 2026-12-27: [version A](#version-a-as-built) starts cleanly [on A from memory](#on-a), and since then its first part is [much smaller](#the-smaller-first-part). With [its newest form](#the-cards-driver-before-the-last-byte) and [the archive in two](#the-archive-in-two) it is installed on C, our test unit, since 2026-12-28. Build 38, signed for tests on 2026-12-28 and installed on no handheld yet, has the split kernel as `FAST` beside a whole one, `KERNEL`, which U-Boot can start when the fast one fails.** Below it are two studies on one page. First our review and the finer split the owner asked for,
 then [Codex's study](#codexs-study-whole-file-systems-as-modules) of moving whole file systems, on which it builds.
 
 ## Version A as built
+
+The current recipe builds both the split and whole kernels. The
+[link and wakeup experiments](../tools/kernel-split/README.md) are off.
+`middle_tables` moves read-only tables with the code that uses them.
+`first_blocks_ready` lets a worker wake as soon as its independent
+block passes verification. Both need a fresh kernel and matching
+archives for a timing comparison.
 
 **A whole start with build 18's system reaches menu and applications and never waits for late code.** 3.87 of 9.7 MB of code
 arrive after the jump. The kernel read before it shrinks from 4.55 to 3.08 MB, **62 ms less** (E, at 23,800 bytes a millisecond, both files M).
@@ -15,7 +22,7 @@ It needs `bird-boot` in the loader and the [late archive](../tools/system/late-a
 
 | Part | Where |
 | --- | --- |
-| Linux's side: the first map, the handler for missing code, the thread that brings it in | [kernel-split.patch](../tools/system/kernel-split.patch), `kernel_split` in [kernel.sh](../tools/system/kernel.sh), off |
+| Linux's side: the first map, the handler for missing code, the thread that brings it in | [kernel-split.patch](../tools/system/kernel-split.patch), `kernel_split` in [kernel.sh](../tools/system/kernel.sh) |
 | Link the late functions together, cut them out, pack both halves | [order.py, split.py](../tools/kernel-split/README.md#build-version-a) |
 | Which functions a start needs | `ran.txt`, `verbose-ran.txt`, made anew by `needed.py` |
 | The tests | `SPLIT=` in [check-bird-boot.py](../tools/cloud/check-bird-boot.py) |

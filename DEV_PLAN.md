@@ -189,6 +189,13 @@ Use paired or alternating runs. Keep outliers. Separate warm counters, Linux
 markers, isolated experiments and physical observations. Host results alone
 cannot establish device latency. Monitor every affected transition.
 
+For [PPSSPP](tools/psp-cpu/README.md), compare the provider with and
+without its joined CPU patch using the same inputs. Check pictures, PCM
+and machine state byte for byte. Report translation on picture 1 separately
+and keep the slowest later picture. The isolated trial reduced processor
+time on both threads. Check the integrated build for long frames and
+driver waits on the same scenes before attributing that gain to it.
+
 Use the metric definitions below. Establish margins from control variation and
 instrument resolution. Screen with 20 boots, require at least 60 for boot
 promotion, 100 events per UI scenario and repeated cold/warm provider runs
@@ -206,6 +213,20 @@ previous build only while a change is being verified, then remove it.
 
 Update each workstream in place with the latest result and next decision.
 Use Git for history.
+
+### Startup
+
+Measure the usable menu, storage and application readiness on the same
+start. [Trials from memory](kernel/uboot-fast/jump/README.md) can compare
+read order and scheduling. Only a start from power can establish L1 from
+the button. A card error or an unexpected return to the installed build
+stops the series. Check the cause and the recovery path before resuming.
+
+The [split kernel](docs/KERNEL_SPLIT.md) and the whole fallback belong to
+one build. Reading the kernel first with a named panel, unpacking on four
+cores and [continuing in one program](docs/NATIVE_EARLY_INIT.md) remain
+disabled experiments. Check each separately through application readiness,
+including damaged inputs and recovery, before changing the build.
 
 ### Metrics
 

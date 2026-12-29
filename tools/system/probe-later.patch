@@ -1,0 +1,176 @@
+SPDX-License-Identifier: GPL-2.0-only
+birdOS: devices that the menu can do without are probed when /init runs.
+
+A driver that says PROBE_WITH_INIT isn't tried before that, neither when it is
+registered nor by the thread that tries again what had to wait. Three say so:
+the USB port, the crypto unit and the temperature sensor. The start used to end
+with them, and init waited for the last one. files_later_start() then has them
+tried by that thread. Whoever reads /sys/kernel/files_later waits for them too,
+and bird-init does before it starts anything. Needs files-later.patch.
+
+--- a/drivers/base/base.h
++++ b/drivers/base/base.h
+@@ -133,6 +133,7 @@
+ 	struct driver_type driver_type;
+ #endif
+ 	u8 dead:1;
++	u8 with_init:1;
+ };
+ #define to_device_private_parent(obj)	\
+ 	container_of(obj, struct device_private, knode_parent)
+--- a/drivers/base/dd.c
++++ b/drivers/base/dd.c
+@@ -20,6 +20,7 @@
+ #include <linux/device.h>
+ #include <linux/delay.h>
+ #include <linux/dma-map-ops.h>
++#include <linux/files_later.h>
+ #include <linux/init.h>
+ #include <linux/module.h>
+ #include <linux/kthread.h>
+@@ -71,6 +72,14 @@
+  */
+ static bool defer_all_probes;
+ 
++/*
++ * birdOS: devices whose drivers say PROBE_WITH_INIT. The menu needs none of them,
++ * and the start used to wait for them last of all. They aren't on the pending
++ * list, because every device that is bound has all of that one tried again.
++ */
++static LIST_HEAD(probe_later_list);
++static bool probe_later_begun;
++
+ static void __device_set_deferred_probe_reason(const struct device *dev, char *reason)
+ {
+ 	kfree(dev->p->deferred_probe_reason);
+@@ -139,7 +148,8 @@
+ 	mutex_lock(&deferred_probe_mutex);
+ 	if (list_empty(&dev->p->deferred_probe)) {
+ 		dev_dbg(dev, "Added to deferred list\n");
+-		list_add_tail(&dev->p->deferred_probe, &deferred_probe_pending_list);
++		list_add_tail(&dev->p->deferred_probe, dev->p->with_init && !probe_later_begun ?
++			      &probe_later_list : &deferred_probe_pending_list);
+ 	}
+ 	mutex_unlock(&deferred_probe_mutex);
+ }
+@@ -197,6 +207,27 @@
+ 	queue_work(system_dfl_wq, &deferred_probe_work);
+ }
+ 
++/* From kernel_init(), just before /init. */
++void probe_later_start(void)
++{
++	mutex_lock(&deferred_probe_mutex);
++	WRITE_ONCE(probe_later_begun, true);
++	list_splice_tail_init(&probe_later_list, &deferred_probe_pending_list);
++	mutex_unlock(&deferred_probe_mutex);
++	driver_deferred_probe_trigger();
++}
++
++/* Until a whole round has bound nothing, because each bind has the rest tried again. */
++void probe_later_wait(void)
++{
++	int binds;
++
++	do {
++		binds = atomic_read(&deferred_trigger_count);
++		flush_work(&deferred_probe_work);
++	} while (binds != atomic_read(&deferred_trigger_count));
++}
++
+ /**
+  * device_block_probing() - Block/defer device's probes
+  *
+@@ -733,6 +764,11 @@
+ 		return -EPROBE_DEFER;
+ 	}
+ 
++	if (drv->probe_type == PROBE_WITH_INIT && !READ_ONCE(probe_later_begun)) {
++		dev->p->with_init = true;
++		return -EPROBE_DEFER;
++	}
++
+ 	link_ret = device_links_check_suppliers(dev);
+ 	if (link_ret == -EPROBE_DEFER)
+ 		return link_ret;
+@@ -1008,6 +1044,7 @@
+ 		return true;
+ 
+ 	case PROBE_FORCE_SYNCHRONOUS:
++	case PROBE_WITH_INIT:
+ 		return false;
+ 
+ 	default:
+--- a/drivers/base/files_later.c
++++ b/drivers/base/files_later.c
+@@ -10,3 +10,4 @@
+  * Reading /sys/kernel/files_later waits until all of them are there. bird-init
+- * does so before it starts anything.
++ * does so before it starts anything. By then the devices are bound, too, that
++ * the menu can do without (PROBE_WITH_INIT).
+  */
+@@ -149,2 +150,3 @@
+ {
++	probe_later_start();
+ 	queue_delayed_work(system_dfl_wq, &files_later, msecs_to_jiffies(FILES_LATER_MS));
+@@ -155,2 +157,3 @@
+ 	flush_delayed_work(&files_later);
++	probe_later_wait();
+ 	return sysfs_emit(buf, "1\n");
+--- a/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-core.c
++++ b/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-core.c
+@@ -1116,6 +1116,7 @@
+ 	.remove		 = sun8i_ce_remove,
+ 	.driver		 = {
+ 		.name		= "sun8i-ce",
++		.probe_type	= PROBE_WITH_INIT,
+ 		.pm		= &sun8i_ce_pm_ops,
+ 		.of_match_table	= sun8i_ce_crypto_of_match_table,
+ 	},
+--- a/drivers/thermal/sun8i_thermal.c
++++ b/drivers/thermal/sun8i_thermal.c
+@@ -727,6 +727,7 @@
+ 	.probe = sun8i_ths_probe,
+ 	.driver = {
+ 		.name = "sun8i-thermal",
++		.probe_type = PROBE_WITH_INIT,
+ 		.of_match_table = of_ths_match,
+ 	},
+ };
+--- a/drivers/usb/musb/sunxi.c
++++ b/drivers/usb/musb/sunxi.c
+@@ -860,6 +860,7 @@
+ 	.remove = sunxi_musb_remove,
+ 	.driver = {
+ 		.name = "musb-sunxi",
++		.probe_type = PROBE_WITH_INIT,
+ 		.of_match_table = sunxi_musb_match,
+ 	},
+ };
+--- a/include/linux/device/driver.h
++++ b/include/linux/device/driver.h
+@@ -35,6 +35,8 @@
+  *	their probe routines to run synchronously with driver and
+  *	device registration (with the exception of -EPROBE_DEFER
+  *	handling - re-probing always ends up being done asynchronously).
++ * @PROBE_WITH_INIT: birdOS: nothing before the menu needs the device. It
++ *	is probed when /init runs, by the thread that retries probes.
+  *
+  * Note that the end goal is to switch the kernel to use asynchronous
+  * probing by default, so annotating drivers with
+@@ -46,6 +48,7 @@
+ 	PROBE_DEFAULT_STRATEGY,
+ 	PROBE_PREFER_ASYNCHRONOUS,
+ 	PROBE_FORCE_SYNCHRONOUS,
++	PROBE_WITH_INIT,
+ };
+ 
+ /**
+--- a/include/linux/files_later.h
++++ b/include/linux/files_later.h
+@@ -14,2 +14,5 @@
+ void pm_make_files(void);
++/* drivers/base/dd.c */
++void probe_later_start(void);
++void probe_later_wait(void);
+ struct kobject;

@@ -19,7 +19,9 @@ COVER = [(D+'/States', ALL), (D+'/Saves', ALL)] + [(f'{D}/Bird/{n}', 16*MB) for 
 LIVE = {'/storage/.cache/iwd', '/storage/.cache/bluetooth', '/storage/.cache/rfkill'}    # radios write there at any time, and a trial doesn't
 OURS = {'retroarch', 'ppsspp', 'drastic', 'dsperate', 'mesa_shader_cache', 'ParallelN64'}
 SAVES = ('/States/', '/Saves/', '/savestates/', '/bios/', '/PSP/', '/NDS/', '/nds/', '/ports/', '/Ports/', '/openbor/')
+SYSTEM = '/storage/.config/ppsspp/PSP/SYSTEM/'     # settings, not saves
 libc = ctypes.CDLL(None, use_errno=True)
+save = lambda p: any(k in p for k in SAVES) and not p.startswith(SYSTEM)
 say = lambda *a: print(*a, flush=True)
 def stop(why): say('STOP:', why); sys.exit(1)
 def mounts():   # (device, folder of it, where it shows), in the order they were made
@@ -28,6 +30,28 @@ def mounts():   # (device, folder of it, where it shows), in the order they were
 def mount(a, b, flags):
     if libc.mount(os.fsencode(a) if a else None, os.fsencode(b), None, flags, None): raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()), b)
 BIND, REC, RO, AGAIN = 4096, 16384, 1, 32
+def others():   # a process in every other mount namespace: services with mounts of their own don't see what is laid over here
+    o = {}
+    for n in os.listdir('/proc'):
+        try: o.setdefault(os.readlink(f'/proc/{n}/ns/mnt'), n) if n.isdigit() else None
+        except OSError: pass
+    o.pop(os.readlink('/proc/self/ns/mnt'), None); return o.values()
+def there(n, do):   # do(back, to) in the mount namespace of process n
+    to = os.open(f'/proc/{n}/ns/mnt', os.O_RDONLY); back = os.open('/proc/self/ns/mnt', os.O_RDONLY); mine = os.stat(S).st_ino; pid = os.fork()
+    def go(fd):
+        if libc.setns(fd, 0x20000): raise OSError(ctypes.get_errno(), 'setns')
+    if not pid:
+        try:
+            go(to)
+            if os.path.isdir(S) and os.stat(S).st_ino == mine: do(lambda: go(back), lambda: go(to))   # else it has another /run, or none
+            os._exit(0)
+        except BaseException as e: say(f'in the mounts of process {n}: {e!r}'); os._exit(1)
+    os.close(to); os.close(back); return os.waitpid(pid, 0)[1] == 0
+def lay(of, back, to):   # every copy over its folder there. A mount made here gets there only as a detached copy
+    todo = [(i, q) for i, p in of.items() if os.path.isdir(p) and os.stat(p).st_dev != os.stat(S).st_dev for q in paths(p)]
+    back(); have = [(libc.syscall(428, -100, os.fsencode(f'{S}/{i}'), 0x88001), q) for i, q in todo]; to()   # open_tree: clone, recursive
+    for fd, q in have:
+        if fd < 0 or libc.syscall(429, fd, b'', -100, os.fsencode(q), 4): raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()), q)   # move_mount
 def inside(p, top): return p == top or p.startswith(top.rstrip('/')+'/')
 def paths(p):   # every way to this folder: the card's DATA shows in three places
     m = mounts(); dev, root, at = [x for x in m if inside(p, x[2])][-1]; own = (root.rstrip('/')+p[len(at.rstrip('/')):]) or '/'; found = []
@@ -64,7 +88,7 @@ def sheet():   # every file of the card, small ones with their sum
             for x in ds: o[d+'/'+x+'/'] = 0
             for f in fs:
                 p = d+'/'+f; st = os.lstat(p); s = None
-                if stat.S_ISREG(st.st_mode) and st.st_size <= 16*MB and any(k in p for k in SAVES+('/state/',)):
+                if stat.S_ISREG(st.st_mode) and st.st_size <= 16*MB and (save(p) or '/state/' in p):
                     h = os.open(p, os.O_RDONLY); s = hashlib.sha256()
                     while b := os.read(h, MB): s.update(b)
                     os.posix_fadvise(h, 0, 0, os.POSIX_FADV_DONTNEED); os.close(h); s = s.hexdigest()[:16]
@@ -76,18 +100,22 @@ def quiet():
 def menu():   # it holds files open, so it has to open them anew
     if shutil.which('systemctl'): sp.run(['systemctl', 'restart', 'essway'], timeout=30)
 def away():
+    for n in others(): there(n, lambda *_: off_here()) or stop('something is still covered for process '+n)
+    off_here()
+    for w in [w for _, _, w in mounts() if inside(w, S+'/') and w != S][::-1]: sp.run(['umount', '-l', w], capture_output=True)
+def off_here():
     left = 0
     while True:
         m = [w for _, r, w in mounts() if '/bird-shadow/' in r+'/' and not inside(w, S)]
         if not m: break
         left += sp.run(['umount', '-R', m[-1]], capture_output=True).returncode and sp.run(['umount', '-R', '-l', m[-1]], capture_output=True).returncode
-        if left > 50: stop('busy: '+m[-1])
-    for w in [w for _, _, w in mounts() if inside(w, S+'/') and w != S][::-1]: sp.run(['umount', '-l', w], capture_output=True)
+        if left > 50: raise OSError('busy: '+m[-1])
 def changed():   # what a trial, or a person, changed in the copies
     was = json.load(open(S+'/copies')); o = []
     for i, p in was['of'].items():
-        now = {}
+        now = {}; held = {w for _, _, w in mounts() if inside(w, f'{S}/{i}/')}
         for d, ds, fs in os.walk(f'{S}/{i}'):
+            ds[:] = [x for x in ds if d+'/'+x not in held]   # the card's own, compared as such
             for f in fs:
                 q = d+'/'+f; st = os.lstat(q); now[q[len(f'{S}/{i}'):]] = [st.st_size, st.st_mtime_ns]
         for f in sorted(set(now) | set(was['files'][i])):
@@ -119,6 +147,8 @@ def on(more):
             for q in paths(p): mount(c, q, BIND | REC)
             if through: say('shows through and can be written:', *through)
         json.dump(was, open(S+'/copies', 'w'))
+        for n in others():
+            if not there(n, lambda *ways: lay(was['of'], *ways)): raise OSError('not covered for process '+n)
     except BaseException as e: away(); shutil.rmtree(S, ignore_errors=True); stop(f'nothing is covered: {e!r}')
     for q in (R+'/PSP/PSP', R+'/bios/dc', '/storage/.config/retroarch', '/storage/.config/ppsspp', '/storage/.config/drastic'):
         if os.path.isdir(q): mount(q, q, BIND)   # a mount of their own too: older trials look for one before they start
@@ -133,8 +163,13 @@ def off():
     menu()
     for how, p in c: say(f'in memory only, {how}: {p}')
     a, b = json.load(open(S+'/before')), sheet(); d = [p for p in sorted(set(a) | set(b)) if a.get(p) != b.get(p)]
+    own = lambda p: 'radios' if any(inside(p, x) for x in LIVE) else 'logs' if inside(p, D+'/Bird/log') else 'image of /storage' if p == D+'/Bird/runtime/storage.ext4' else None
+    for w in ('radios', 'logs'):   # written by programs that ran before the trial. No names: they hold addresses
+        n = sum(own(p) == w for p in d)
+        if n: say(f'on the card, as always: {n} files of the {w}')
+    d = [p for p in d if not own(p)]
     for p in d: say('ON THE CARD,', 'new:' if p not in a else 'gone:' if p not in b else 'changed:', p)
-    json.dump([p for _, p in c if any(k in p for k in SAVES)], open(S+'/kept', 'w'))
+    json.dump([p for _, p in c if save(p)], open(S+'/kept', 'w'))
     say(f'the card is as before: {len(b)} files and folders' if not d else f'THE CARD CHANGED in {len(d)} places in spite of the covers', f'. The copies stay in {S} until "drop"')
     sys.exit(3 if d else 0)
 def drop(words):

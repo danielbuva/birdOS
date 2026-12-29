@@ -5,6 +5,8 @@
  *
  *   bird-click /birddata/Bird/state
  *
+ * Or a path from /run on, started in /run: then it doesn't matter if the hand-over to PID 1 takes /run away meanwhile.
+ *
  * It takes bird-chime's socket, so presses queue while the codec powers up,
  * sets the mixer as it was left, and writes to the codec itself. A press that
  * came meanwhile sounds as soon as the codec takes samples. It is also the job
@@ -275,7 +277,7 @@ int click_main(int argc, char **argv)
     if (argc != 2)
         return 2;
     /* Held: this program's own root goes away at the hand-over to PID 1. */
-    long run = call(SYS_openat, HERE, "/run", 040000 | CLOSE_ON_EXEC, 0);
+    long run = call(SYS_openat, HERE, argv[1][0] == '/' ? "/run" : ".", 040000 | CLOSE_ON_EXEC, 0);
     run_clicks(argv[1], run);
     /* post-flash.sh wrote it. However this ends, the codec is free again. */
     if (run >= 0)

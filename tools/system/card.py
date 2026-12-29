@@ -45,6 +45,9 @@ START = 1
 # 0 leaves out the word that asks for the card at 1.8 V. START and Linux can still do it (card_1v8 in kernel.sh), but nobody asks:
 # every start is one at 3.3 V, with the same files as a build that asks (docs/CARD_1V8.md).
 CARD_FAST = 1
+# 1 lets START read the kernel before the tree. A build with two trees
+# must keep the same arguments in both selectors for earlier updaters.
+KERNEL_FIRST = 0
 
 
 def source_input_header():
@@ -122,25 +125,22 @@ def manifest_rows(work, release, profile, identity):
                                     str(path.stat().st_size), digest(path)]))
     return lines
 
-def two_halves(data):
-    """Is this KERNEL one of kernel/bird-boot/pair.py?"""
-    return data[:16] == bytes.fromhex("5b2a4d1838000000") + b"arm64-2\0"
-
 def start_part(work, card, selector):
     """The loader's part of this build, and the word that tells the locked part it is there."""
+    import offline
     body = (work / "start/START").read_bytes()
     if body[:4] != b"STRT" or int.from_bytes(body[4:8], "little") != zlib.crc32(body[8:]):
         raise ValueError("damaged START")
     # With two kernels (both_kernels in kernel.sh) START has to know so, or it would leave FAST alone and nobody would notice.
-    fast = card / "FAST"
-    if fast.exists() != (b"bird,boot-form\0" in body):
-        raise ValueError("START and the number of kernels don't belong together")
-    # One of version 2 brings the second core. The kernel it is made for is of its own kind of halves (start.sh).
-    kernel = (fast if fast.exists() else card / "KERNEL").read_bytes()[:68]
-    halves, zstd = two_halves(kernel), bytes.fromhex("28b52ffd")
-    if (int.from_bytes(body[8:12], "little") > 1) != halves or halves and not fast.exists() and (zstd in body) != (kernel[64:] == zstd):
+    name = offline.check_kernels(card, {p.name for p in card.iterdir()}, body)
+    with (card / name).open("rb") as src:
+        kernel = src.read(68)
+    offline.check_frames(body, kernel)
+    # Version 2 brings the other cores. Without FAST, check the decoder of the two halves too.
+    shared, zstd = kernel[:16] in (offline.HALVES, offline.FRAMED), bytes.fromhex("28b52ffd")
+    if (int.from_bytes(body[8:12], "little") > 1) != shared or shared and name == "KERNEL" and (zstd in body) != (kernel[64:] == zstd):
         raise ValueError("START and KERNEL don't belong together")
-    if int.from_bytes(kernel[60:64], "little") and halves and b"bird,middle\0" not in body:
+    if offline.middle(kernel) and b"bird,middle\0" not in body:
         raise ValueError("this START leaves out KERNEL's middle part")
     install(work / "start/START", card / "START")
     text = selector.read_text()
@@ -149,6 +149,23 @@ def start_part(work, card, selector):
     # Only one that start.sh made with CARD18 knows this word (docs/CARD_1V8.md).
     speed = " bird.card18=150" if CARD_FAST and b"bird.card18=150\0" in body else ""
     selector.write_text(text.replace(" bird.unfinished=1 ", f" bird.unfinished=1 bird.start=1{speed} "))
+
+
+def kernel_first(card, selector, release):
+    """Name the screen only after the last change to the tree it starts."""
+    import offline
+    if not START or PANEL2:
+        raise ValueError("reading the kernel first needs START and one device tree")
+    word = b"bird.panel=original"
+    if word+b"\0" not in (card/"START").read_bytes():
+        raise ValueError("START does not know the panel word")
+    text = selector.read_bytes()
+    if text.count(b" bird.start=1 ") != 1:
+        raise ValueError("invalid selector for START")
+    text = text.replace(b" bird.start=1 ", b" bird.start=1 "+word+b" ")
+    offline.check_panel(text, release, lambda: offline.read_board(card))
+    selector.write_bytes(text)
+
 
 def compose(work, release, hdmi, profile="console-full"):
     if profile not in ("console-full", "console-native", "console-multilib"):
@@ -186,7 +203,6 @@ def compose(work, release, hdmi, profile="console-full"):
     if supervisor.read_text().count(default) != 1:
         raise ValueError("unexpected supervisor release")
     supervisor.write_text(supervisor.read_text().replace(default, f"RELEASE_ID={release}\n"))
-    dev["verify_selector_for_release"]((card / "extlinux/extlinux.conf").read_bytes(), release)
     for name in ("bird-launcher", "bird-pidwait", "bird-fixed-controls",
                  "bird-powerstate", "bird-input-tester", "bird-mpv-controls", "bird-click"):
         subprocess.run(["sh", INTEGRATION / "build-bird-local-binary.sh", "--build",
@@ -198,6 +214,9 @@ def compose(work, release, hdmi, profile="console-full"):
     install(work / "overlay/build/boot-frame/launcher-base.xrgb", bird / "launcher-base.xrgb")
     dev["verify_boot_frame_static_asset"](bird / "boot-frame.contract", bird / "launcher-base.xrgb")
     display(card / "dtb.img", work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", hdmi)
+    if KERNEL_FIRST:
+        kernel_first(card, selector, release)
+    dev["verify_selector_for_release"](selector.read_bytes(), release)
     if PANEL2:
         import offline
         start, tree = {1: (offline.PANEL2, "anbernic-rg34xx-sp-v2-panel"), 2: (offline.RG_SP, "bird-rg-sp")}[PANEL2]

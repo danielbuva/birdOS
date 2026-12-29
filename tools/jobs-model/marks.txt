@@ -18,6 +18,6 @@ a51833452636d307  launcher/bird-wifi-screen.h:wifi_page_jobs
 b0660ae12a6e7668  kernel/rocknix/provision/wireless.py:take
 0b4593913f0d768d  kernel/rocknix/provision/wireless.py:keep
 9dd6a435093764ea  kernel/rocknix/provision/wireless.py:again
-509f415519a5e23c  kernel/rocknix/provision/wireless.py:download
+76bd487173f44319  kernel/rocknix/provision/wireless.py:download
 9364574c940c745d  kernel/rocknix/provision/wireless.py:leave_job
 2bcaa3e49acef8c5  kernel/rocknix/provision/wireless.py:fetch_update

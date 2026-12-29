@@ -3,11 +3,13 @@
 import re
 import runpy
 import subprocess
+import sys
 import tempfile
 import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "kernel/rocknix/provision"))
 card = runpy.run_path(str(ROOT / "tools/system/card.py"))
 
 # start.sh has only a stand-in for U-Boot. build.sh refuses one without its words.
@@ -26,6 +28,13 @@ with tempfile.TemporaryDirectory() as name:
         said = subprocess.run(["sh", "-euc", on.replace("/recipe/kernel.sh", str(recipe)) + "zstd_halves=0\n" + follows + "echo $zstd_halves"],
                               capture_output=True, text=True, check=True).stdout
         assert said == value + "\n", "kernel.sh and start.sh don't agree about the halves"
+        # The host environment cannot switch just one of START and FAST.
+        recipe.write_text(f"four_cores={value}\n")
+        start = (ROOT / "tools/system/start.sh").read_text()
+        flags = start[start.index("halves=1\n"):start.index("TWO_PARTS=1 sh ")]
+        said = subprocess.check_output(["bash", "-euc", "export FOUR_CORES=1\n" + flags.replace("/recipe/kernel.sh", str(recipe))
+                                        + 'echo "${FOUR_CORES:-0}"'], text=True)
+        assert said == value + "\n"
 
 with tempfile.TemporaryDirectory() as name:
     work, out = Path(name) / "work", Path(name) / "card"
@@ -102,6 +111,21 @@ with tempfile.TemporaryDirectory() as name:
     selector.write_text(plain)
     card["start_part"](work, out, selector)
     assert selector.read_text() == plain.replace(" bird.unfinished=1 ", " bird.unfinished=1 bird.start=1 ")
+    # A four-core START reads only a framed FAST beside the whole kernel.
+    frame = runpy.run_path(str(ROOT / "kernel/bird-boot/pair.py"))["FRAMED"]
+    program = beside[8:] + frame
+    four = b"STRT" + zlib.crc32(program).to_bytes(4, "little") + program
+    refused(four, plain, zstd)
+    framed = frame + b"\0\0\1\0\1\0\0\0" + bytes(36) + b"\0\x10\0\0"
+    (out / "FAST").write_bytes(framed)
+    refused(beside, plain, zstd)
+    refused(four, plain, halves)
+    for bad in (framed[:60], framed[:20] + bytes(4) + framed[24:], framed[:20] + b"\x81" + framed[21:]):
+        (out / "FAST").write_bytes(bad)
+        refused(four, plain, zstd)
+    (out / "FAST").write_bytes(framed)
+    card["start_part"](work, out, selector)
+    assert (out / "START").read_bytes() == four
     # The same files without the word for 1.8 V: a START that knows it, in a build that doesn't ask.
     (out / "FAST").unlink()
     (out / "KERNEL").write_bytes(halves)
@@ -110,5 +134,31 @@ with tempfile.TemporaryDirectory() as name:
     card["start_part"].__globals__["CARD_FAST"] = 0
     card["start_part"](work, out, selector)
     assert "bird.card18" not in selector.read_text() and " bird.start=1 " in selector.read_text()
+
+    # The model comes from the final tree. An earlier START and cards with
+    # alternate trees keep their wordless selectors.
+    trees = runpy.run_path(str(ROOT / "tools/system/small_tree.py"))
+    root = trees["Node"](b"")
+    root.props = [(b"compatible", b"anbernic,rg34xx-sp-panel\0panel-mipi-dpi-spi\0")]
+    original = trees["write"](root, bytes(16), 0)
+    root.props = [(b"compatible", b"anbernic,rg34xx-sp-v2-panel\0panel-mipi-dpi-spi\0")]
+    revised = trees["write"](root, bytes(16), 0)
+    knows = b"START with bird.panel=original\0"
+    first = card["kernel_first"]
+    before = selector.read_bytes()
+    for loader, board, second in ((knows, original, 1), (knows, original, 2), (fast, original, 0), (knows, revised, 0)):
+        (out/"dtb.img").write_bytes(board)
+        (out/"START").write_bytes(loader)
+        first.__globals__["PANEL2"] = second
+        try:
+            first(out, selector, release)
+        except ValueError:
+            assert selector.read_bytes() == before
+        else:
+            raise AssertionError("named the panel on an incompatible card")
+    (out/"dtb.img").write_bytes(original)
+    first(out, selector, release)
+    assert selector.read_bytes() == before.replace(b" bird.start=1 ", b" bird.start=1 bird.panel=original ")
+    card["dev"]["verify_selector_for_release"](selector.read_bytes(), release)
 assert 'says("bird.card18=150")' in (ROOT / "kernel/bird-boot/boot.c").read_text()
 print("PASS: a build with a START")

@@ -181,6 +181,9 @@ def main(out, built=None):
         shutil.copyfile(BACKDROP, out / "default-background.png")
         for name in ("themes.json", "menu-colors.js"):
             shutil.copyfile(HERE / name, out / name)
+    # A testers' build, encrypted (configurator/testers.py). Nothing here can be read without their link.
+    if (HERE / "testers").is_dir():
+        shutil.copytree(HERE / "testers", out / "testers")
     if offer["download"]:
         shutil.copyfile(ROOT / "tools/system/credits.txt", out / "credits.txt")
         # pages.yml fetches and checks these first. A release without them is not a site to put online.

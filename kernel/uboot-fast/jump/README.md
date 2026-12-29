@@ -1535,8 +1535,14 @@ qualification.
 
 ## Trying a build from memory
 
-`trial.py` starts a build that is on the card but not selected, on A or B only.
-It has not run on a unit yet. Any restart returns to the selected build, because
+`trial.py` starts a build on the card without selecting it. Set `BIRD_USB_SLOT`
+for the card and `CHIP_JSON` to the intended handheld's identity file. Its
+`sid` field is the SHA-256 digest of the chip's first 16 identifier bytes.
+The remote shell compares that digest before each trial command. The trial
+also checks the power supplies, charge limit, temperature and watchdog
+before writing its image and again before starting it.
+
+Any restart returns to the selected build, because
 the selector never changes. The trial's device tree disables Linux's watchdog
 driver, so the loader's 16 s timer keeps running and the Mac feeds it over USB.
 A hang before the USB link is up restarts the unit without anyone touching it.
@@ -1556,12 +1562,65 @@ A hang before the USB link is up restarts the unit without anyone touching it.
 
 To try another kernel on the installed build, pass `--kernel FILE`: the card is
 still compared with BOOT, and only the trial's own image carries FILE.
-`--append TEXT` adds kernel arguments, and `--sample` keeps bird-bench's boot
-sample in `OUT/sample.json`. Run the hang test as
-`--hang --append "rdinit=/none panic=0"`: the kernel then stops before anything
-is mounted, so the watchdog's hard restart cannot damage a partition.
+`--append TEXT` adds kernel arguments. Run the hang test with
+`--hang --append "rdinit=/none panic=0"` so the kernel stops before mounting anything.
+
+`--sample` keeps bird-bench's boot sample and clock reading in `OUT/sample.json`.
+The host builds the probe before the trial. The handheld runs it in `/run`
+after startup. Both readings must come from the same chip, boot and release.
+The probe brackets a read of Linux's boot clock with two reads of the 24 MHz
+counter. Subtract `uboot_init_f` from `counter_to_usable` for the time to the
+menu from entry to bird-boot. On a two-part loader this includes the locked
+part's work before START. The counter keeps running across a jump from
+memory. Its absolute reading cannot date a press of the power button.
+
+For a split kernel with a middle part, name the output folders by arm and round,
+such as `plain-01` and `changed-01`. Alternate which arm starts first. A sampled
+trial writes `good` after it returns to the selected build. Run
+`python3 trial-report.py OUT plain changed --rounds 10` to compare ten pairs.
+The report checks the boot and release, a digest identifying the handheld and
+card, the trial image within each arm, the four CPUs and the card and kernel
+logs. It refuses an incomplete round. It measures the menu, storage, PID 1's
+first schedule and the application contract separately. The last is rounded
+down to 10 ms. The screen interval measures time between two driver messages.
+The table includes all rounds. When only some pairs took the same path through
+the FAT check, a separate line shows their median differences after the menu.
+Missing or repeated check marks count as unknown and enter only the full table.
+
+When every start recorded the card marks, three intervals divide the time
+from choosing the build to finishing the kernel read. They cover the work
+before asking the card, the card setup itself and the time left to finish
+the read. START can read part of the kernel during its speed check. Comparing
+only the last interval would miss those bytes.
+
+Use `--legacy` only with older samples taken without a clock pair. The time
+between the loader's last mark and the origin of Linux's boot clock is then
+unknown. These totals are lower bounds and cannot be pooled with paired clocks.
+
+When the selector or the added words name a panel, the trial checks it against
+the single SPI panel in the device tree and puts the archive last on the trial
+volume. Use the same START and `--archive-last` without the panel word to
+measure what reading the kernel first changes at the same file positions.
 
 It writes that image to the data partition and nothing to BIRD or the loader area.
+
+The trial checks the kernel log, the card speed that START reported and the
+driver's current mode before restarting. A card or file system error, an
+unreadable log or a fallback to a slower clock stops the trial. A deliberate
+start of the whole kernel or a handoff to U-Boot uses the lower speed by
+design. Both still check the log. A failed readiness or trial check also
+stops the run. An ordinary restart requires the same boot and a watchdog
+register that reads zero.
+
+The watchdog feeder makes the same check when its lease expires, even if
+the USB link is down. On failure it leaves a mark in memory at
+`/run/bird-trial-hold`, stops its timer and leaves the trial running. Keep
+the trial image and the clock words for diagnosis. A hang before the feeder
+starts can still cause a hardware reset. If the card's own build answers
+in place of the trial, the host leaves the hold in that boot's new
+`/run` as well. It checks the boot ID before leaving a mark, feeding
+the watchdog or running a check. If it loses the link, it cannot confirm
+a hold. Read the failure record before any further start.
 
 `--installed` and `--way-back` try [bird-boot](../../bird-boot/README.md#before-a-unit) in U-Boot's place.
 

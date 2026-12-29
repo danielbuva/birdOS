@@ -67,17 +67,38 @@ def unwrap(file):
     """(head's fields, packed bytes, bytes of FILE that belong to it), or None if FILE begins with something else."""
     if file[:4] != b'\x1f\x8b\x08\x04' or file[DATA:DATA + len(MARK)] not in (MARK, FRAMED):
         return None
+    if len(file) < DATA + HEAD.size:
+        raise ValueError('short middle head')
     fields = HEAD.unpack_from(file, DATA)
+    mark, base, plain, packed, count, zero = fields[:6]
+    step, maximum = (pair['FRAME'], FRAMES) if mark == FRAMED else (PIECE, PIECES)
+    if (zero or (base | plain) % STEP or not 0 < count <= maximum or count != -(-plain // step)
+            or not 0 < packed <= len(file)):
+        raise ValueError('bad middle sizes')
     want, data, at = HEAD.size + fields[3], b'', 0
     while len(data) < want:
+        if len(file) < at + DATA:
+            raise ValueError('short middle part')
         size, = struct.unpack_from('<H', file, at + DATA - 2)
-        if file[at:at + 4] != b'\x1f\x8b\x08\x04' or file[at + 12:at + 14] != FIELD or not 0 < size <= EACH:
+        if (file[at:at + 4] != b'\x1f\x8b\x08\x04' or file[at + 12:at + 14] != FIELD
+                or not 0 < size <= EACH or struct.unpack_from('<H', file, at + 10)[0] != size + 4
+                or (size != EACH and len(data) + size < want)):
             raise ValueError('a damaged middle part')
         data += file[at + DATA:at + DATA + size]
         at += FILE
-    if data[want:].strip(b'\0'):
+    end = at - FILE + -(-(DATA + size + len(empty())) // STEP) * STEP
+    if end > len(file) or data[want:].strip(b'\0'):
         raise ValueError('a damaged middle part')
-    return fields, data[HEAD.size:want], at - FILE + -(-(DATA + size + len(empty())) // 4096) * 4096
+    if mark == FRAMED:
+        offset = HEAD.size
+        for i in range(count):
+            check, size, zero = struct.unpack_from('<Q2I', data, LIST.size + i * 16)
+            if zero or not 0 < size <= want - offset or xxh64(data[offset:offset + size]) != check:
+                raise ValueError('a damaged middle frame')
+            offset += size
+        if offset != want:
+            raise ValueError('wrong length of middle frames')
+    return fields, data[HEAD.size:want], end
 
 
 

@@ -77,6 +77,7 @@ case "$cmd" in
     check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|saves|kernel|firmware|start|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test) ;;
     *) echo "usage: build.sh release-inputs PLAN|check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|fetch-dsperate|dsperate|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|saves|fetch-boot|kernel|firmware|start|early|update-test|multilib-update-test [--spare PREFIX OUTPUT]|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
 esac
+[[ -d $inputs ]] || { echo "no downloaded sources in $inputs: run 'tools/system/build.sh fetch' first" >&2; exit 1; }
 cd "$inputs"
 archive() {
     local hash=$1 file=$2 url=$3
@@ -87,6 +88,7 @@ archive() {
         echo "$hash  $file.part" | shasum -a 256 -c -
         mv "$file.part" "$file"
     fi
+    [[ -e $file ]] || { echo "$inputs/$file is not downloaded yet: run the fetch stages first (docs/BUILDING.md)" >&2; exit 1; }
     echo "$hash  $file" | shasum -a 256 -c -
 }
 if [[ $cmd = fetch-seed ]]; then
@@ -457,6 +459,8 @@ if [[ $cmd = fetch* ]]; then
     docker build --platform linux/arm64 -t "$image" "$here"
     network=bridge
 fi
+# For early_onward in early.sh, which can't run card.py.
+if [[ $cmd = early ]]; then extra+=(-e "ONWARD_INPUTS=$(python3 -B "$here/card.py" --input-header)"); fi
 docker run --platform linux/arm64 --rm --pull never --network "$network" --init ${BIRD_PREBUILD:+--label bird.prebuild} \
     ${extra[@]+"${extra[@]}"} -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
     -v "$repo/kernel/rocknix/stock-root:/bird:ro" -e "BIRD_GUIDE_PAGES=${BIRD_GUIDE_PAGES:-1}" \

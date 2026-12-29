@@ -191,7 +191,8 @@ if [[ $1 == providers ]]; then
         patch --fuzz=0 -p1 </recipe/drastic-touch.patch
     )
     "$CC" -shared -fPIC -mcpu=cortex-a53 -O2 -I/recipe -o "$dest/lib/libdrastouch.so" \
-        "$board/drastic-sa/sources/libdrastouch.c" /recipe/drastic-save.c /recipe/drastic-slot.c -ldl
+        "$board/drastic-sa/sources/libdrastouch.c" /recipe/drastic-save.c /recipe/drastic-slot.c \
+        /recipe/drastic-start.c -ldl
     "$CC" -O2 -fno-builtin -Wall -Wextra -Werror -DBIRD_SAVE_RUN='"run"' -Wl,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename \
         /recipe/drastic-save.c /recipe/check-drastic-save.c -ldl -lz -o check-drastic-save
     (

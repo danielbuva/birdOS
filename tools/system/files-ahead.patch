@@ -1,0 +1,103 @@
+Linux 7.0.11 with a split kernel, after card-1v8-split.patch and middle-part.patch.
+
+Two waits that a recording of all four cores on handheld A showed (docs/LINUX_BEFORE_MENU.md#threads-that-stood-in-the-way):
+
+- The thread that reads the card was a real-time one. Such a thread wakes on the core where it last ran, whoever is there: three
+  times it took 0.6 to 1.1 ms from the start itself, while other cores had nothing to do. Now it is an ordinary one with
+  the highest rank: it goes to an idle core, and comes first where there is none.
+- The files of the second archive were unpacked when /init asked for them, by /init itself, after the menu's start. They lie there
+  long before that. A thread that runs only where nobody else wants to unpacks them. When /init asks and it isn't done, it gets
+  an ordinary rank, because somebody waits.
+--- a/arch/arm64/mm/bird-late.c
++++ b/arch/arm64/mm/bird-late.c
+@@ -200,6 +200,9 @@
+ static bool archive_right;
+ static DECLARE_COMPLETION(archive_there);
+ static DECLARE_COMPLETION(archive_read);
++static DECLARE_COMPLETION(archive_unpacked);
++static struct task_struct *archive_task;
++static void *archive_plain;
+ static void *workspace;			/* for a core in missing code, with the flag */
+ static void *spare[FILLERS];		/* a thread's, and a block behind it */
+ static size_t workspace_size;
+@@ -1601,13 +1604,27 @@
+ static int archive_open(struct inode *inode, struct file *opened)
+ {
+ 	static atomic_t asked = ATOMIC_INIT(0);
+-	void *room, *plain;
+-	zstd_dctx *context;
+ 
+ 	if (atomic_xchg(&asked, 1))
+ 		return -EBUSY;
+-	bird_trail("/init asks for its files", 0, 0, 0, 0);
++#if defined(BIRD_LATE_RECORD) || defined(BIRD_LATE_WHY)
++	bird_trail("/init asks for its files", completion_done(&archive_unpacked), 0, 0, 0);
++#endif
+ 	test_archive_read();
++	/* From here on somebody waits for it. */
++	sched_set_normal(archive_task, 0);
++	wait_for_completion(&archive_unpacked);
++	put_task_struct(archive_task);
++	opened->private_data = archive_plain;
++	return 0;
++}
++
++/* It lies there long before /init asks, and unpacking takes several ms. A core with nothing else to do has them by then. */
++static int archive_unpack(void *unused)
++{
++	void *room, *plain;
++	zstd_dctx *context;
++
+ 	wait_for_completion(&archive_there);
+ 	room = vmalloc(workspace_size);
+ 	plain = vmalloc(table.archive.size);
+@@ -1616,7 +1633,8 @@
+ 						  table.archive.bytes, NULL, 0) != table.archive.size)
+ 		bird_late_restart("the second archive can't be unpacked");
+ 	vfree(room);
+-	opened->private_data = plain;
++	archive_plain = plain;
++	complete(&archive_unpacked);
+ 	return 0;
+ }
+ 
+@@ -1730,8 +1748,8 @@
+ {
+ 	static const struct sched_param none __initconst;
+ 	static struct cpumask others __initdata;
+-	struct task_struct *task[1 + FILLERS];
+-	int i;
++	struct task_struct *task[2 + FILLERS];
++	int i, tasks = 1 + FILLERS;
+ 
+ 	if (!bird_late_split())
+ 		return;
+@@ -1741,20 +1759,26 @@
+ 	task[0] = kthread_create(bird_late_background, NULL, "bird-late");
+ 	for (i = 0; i < FILLERS; i++)
+ 		task[1 + i] = kthread_create(bird_late_fill, spare[i], "bird-late-fill");
+-	for (i = 0; i <= FILLERS; i++) {
++	if (table.archive.bytes)
++		task[tasks++] = kthread_create(archive_unpack, NULL, "bird-late-files");
++	for (i = 0; i < tasks; i++) {
+ 		if (IS_ERR(task[i]))
+ 			panic("bird-late: no thread");
+ 		/*
+ 		 * The others have 100 ms of work, and other threads have some that only this core may do. With a real-time
+ 		 * priority one held up the first of them, and with it the whole start, until its first blocks were in place: 26 ms on C.
++		 * The first works for 1 to 2 ms at a time. A real-time thread wakes where it last ran, whoever is there: on A that was the
++		 * start itself, with other cores idle. An ordinary one goes to an idle core, and before all others where there is none.
+ 		 */
+ 		if (i)
+ 			sched_setscheduler_nocheck(task[i], SCHED_IDLE, &none);
+ 		else
+-			sched_set_fifo_low(task[i]);
++			set_user_nice(task[i], MIN_NICE);
+ 		/* Core 0 has the start's own work and the devices' interrupts. */
+ 		if (cpumask_andnot(&others, cpu_online_mask, cpumask_of(0)))
+ 			kthread_bind_mask(task[i], &others);
++		if (i > FILLERS)
++			archive_task = get_task_struct(task[i]);
+ 		wake_up_process(task[i]);
+ 	}
+ 	test_begins();

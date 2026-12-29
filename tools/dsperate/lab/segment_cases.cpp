@@ -34,6 +34,43 @@ void print(const R::LineSpan& l) {
   for (int i = 0; i < 5; ++i) std::fprintf(stderr, "(%d %d) ", l.al[i], l.ar[i]);
   std::fputc('\n', stderr);
 }
+// At y=9 the left numerator is 4,831,828,992 before reducing to
+// 32 bits. On the same row the right denominator is zero. Choosing
+// S from 0 to 512 on the left makes the projected factor observable.
+template<class G> bool wrapped(R& r, G& gx) {
+  gpu::Polygon p{};
+  p.nverts = 4; p.facing = true; p.vbot = 2; p.ybot = 17;
+  constexpr s32 x[4] = {10, 4, 32, 29}, y[4] = {0, 17, 17, 1};
+  constexpr s32 w[4] = {2097149, 2097151, 1, 0}, z[4] = {0xffffff, 0, 0xabcdef, 0};
+  constexpr s16 s[4] = {0, 512, 30000, -30000};
+  for (u32 i = 0; i < 4; ++i) {
+    p.vtx[i] = static_cast<u16>(i);
+    p.w[i] = w[i]; p.z[i] = z[i];
+    auto& v = gx.vram_[i];
+    v = {};
+    v.sx = x[i]; v.sy = y[i]; v.tex[0] = s[i];
+  }
+  R::Edge ref{}, opt{};
+  ref.sh.dispcnt = opt.sh.dispcnt = 16;
+  ref.sh.always_fill = opt.sh.always_fill = true;
+  ref.poly = &p;
+  r.rewind_edge(ref);
+  r.init_edges(opt, p);
+  if (std::getenv("DS_LAB_REQUIRE_FIXED") && !fixed(opt, 0)) return false;
+  for (s32 n = 0; n < 17; ++n) {
+    r.precompute_lines(ref, n, n + 1);
+    const auto line = r.lines_[0];
+    r.precompute_lines(opt, n, n + 1);
+    auto& test = r.lines_[0];
+    if (n == 9 && std::getenv("DS_LAB_WRAP_FAULT")) test.al[3] = 271;
+    if (!same(line, test) || (n == 9 && (line.al[3] != 30 || line.ar[3] != -30000))) {
+      std::fprintf(stderr, "wrapped edge y=%d\n", n);
+      print(line); print(test);
+      return false;
+    }
+  }
+  return true;
+}
 }
 
 int main(int argc, char** argv) {
@@ -42,6 +79,7 @@ int main(int argc, char** argv) {
   gx.set_ahead(false);
   auto& r = gx.renderer();
   r.gx_ = &gx;
+  if (!wrapped(r, gx)) return 2;
   // Leave the reference on its default Slope objects. Reuse one
   // candidate across trials to force changes of active union member.
   R::Edge old{}, candidate{};
@@ -167,7 +205,7 @@ int main(int argc, char** argv) {
   std::printf("%d cases %u rows (%u ordinary segment, %u fixed, %u equal-W, %u repeated, "
               "%u route changes, %u W-buffer, %u W=0/1 height one)\n",
               count, rows, normal, fast, linear, overlaps, recycles, wbuf, single);
-  if (fault) {
+  if (fault || std::getenv("DS_LAB_WRAP_FAULT")) {
     std::fprintf(stderr, "No injected fault was detected. Check the case count and enabled paths.\n");
     return 3;
   }

@@ -34,6 +34,7 @@ NUMBER(PCM_WRITE, SNDRV_PCM_IOCTL_WRITEI_FRAMES);
 _Static_assert(SNDRV_CTL_ELEM_IFACE_MIXER == 2 && SNDRV_CTL_ELEM_TYPE_ENUMERATED == 3, "mixer words");
 
 /* ---- the card, the folder and the clock ---- */
+static char folder[32] = "/birddata/Bird/state";
 
 static const char *sound_setting;
 static struct mixer_file stored;
@@ -72,7 +73,7 @@ long click_call(long n, long a, long b, long c, long d, long e, long f)
     switch (n) {
     case SYS_openat: {
         const char *path = (const char *)b;
-        if (!strcmp(path, "state")) return FOLDER;
+        if (!strcmp(path, folder)) return FOLDER;
         if (!strcmp(path, "menu-sound")) { left[SETTING_FILE] = 1; return sound_setting ? SETTING_FILE : -2; }
         if (!strcmp(path, "click-level")) { left[LEVEL_FILE] = 1; return stored_bytes ? LEVEL_FILE : -2; }
         if (!strcmp(path, "bird/bird-first-frame-ready")) { left[MARKER_FILE] = 1; return MARKER_FILE; }
@@ -84,7 +85,7 @@ long click_call(long n, long a, long b, long c, long d, long e, long f)
             note('p');
             return PCM_FILE;
         }
-        if (!strcmp(path, "/run")) return RUN_FOLDER;
+        if (!strcmp(path, folder[0] == '/' ? "/run" : ".")) return RUN_FOLDER;
         return -2;
     }
     case SYS_read: {
@@ -137,7 +138,7 @@ long click_call(long n, long a, long b, long c, long d, long e, long f)
 
 static void run(const char *setting)
 {
-    char *arguments[] = { (char *)"bird-click", (char *)"state", 0 };
+    char *arguments[] = { (char *)"bird-click", folder, 0 };
     sound_setting = setting;
     press_next = 0;
     order[0] = 0;
@@ -171,6 +172,14 @@ int main(void)
     press(1000, 'm');
     run("clicks");
     assert(!strcmp(order, "bpvx") && waits);   /* socket, speaker, level, and it let go */
+    /* The same from /run, for a start in which /run goes on without us. */
+    strcpy(folder, "bird-data/Bird/state");
+    press(1000, 'm');
+    run("clicks");
+    assert(!strcmp(order, "bpvx"));
+    strcpy(folder, "/birddata/Bird/state");
+    press(1000, 'm');
+    run("clicks");
     assert(set_values[0] == 21 && loud_periods && first_loud == 0);
     assert(periods == 1600);            /* nobody asked: 8 s and no more */
 

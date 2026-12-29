@@ -113,8 +113,8 @@ ca95c2fdeb6b35cb  kernel/rocknix/stock-root/supervisor.sh:select_shutdown_mode
 efc74cbc48d2076b  kernel/rocknix/stock-root/supervisor.sh:finish_saves
 8228b9485b1a3ad6  kernel/rocknix/stock-root/supervisor.sh:use_start_look
 395c72408d63b331  kernel/rocknix/stock-root/supervisor.sh:close_game
-310ab66f1fb02318  kernel/rocknix/stock-root/supervisor.sh:request_reboot
-1a75125975c45ccc  kernel/rocknix/stock-root/supervisor.sh:request_poweroff
+a91b70a5353a4396  kernel/rocknix/stock-root/supervisor.sh:request_reboot
+d246ede72c0d7e30  kernel/rocknix/stock-root/supervisor.sh:request_poweroff
 828ba375dc5d8ee7  kernel/rocknix/stock-root/supervisor.sh:player_enter
 58d51ff9344afdad  kernel/rocknix/stock-root/supervisor.sh:player_may_start
 9048015f011cab5d  kernel/rocknix/stock-root/supervisor.sh:run_players

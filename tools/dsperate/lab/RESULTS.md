@@ -1137,9 +1137,28 @@ side for the PGO columns.
 | Mixed short | 25,260,883 | 25,331,979 | 23,461,543 | 23,488,954 |
 | Mixed long | 9,248,033 | 9,275,917 | 9,033,878 | 9,040,693 |
 
-The old loop lost all eight additional seeds on both shapes with and
-without profiles. It changed linked text by +4,480 / −3,380 bytes.
-The edge stayed at 464 bytes and the renderer at 1,491,984 bytes.
+The old loop lost all eight additional inline seeds on both shapes
+with and without profiles. It changed linked text by +4,480 / −3,380
+bytes. The edge stayed at 464 bytes and the renderer at 1,491,984 bytes.
+
+We also measured the sum of all three workers with the same test
+inputs and cores as above. Here the second row uses the old
+fixed-side loop but still uses segment coefficients where internal
+vertices are possible. The last row disables both uses of the new
+coefficients.
+
+| Segment coefficients | Plain short | Plain long | Profiled short | Profiled long |
+| --- | ---: | ---: | ---: | ---: |
+| Both walks | 10,025,177 | 5,354,459 | 10,053,495 | 5,342,339 |
+| Ordinary walk only | 10,030,176 | 5,335,560 | 10,138,791 | 5,372,550 |
+| Neither | 10,033,117 | 5,385,183 | 9,919,744 | 5,347,210 |
+
+Taking coefficients away only from the fixed sides lowered work
+by 0.35% on the plain long list. It raised work on the other three
+comparisons against both walks. On the profiled short list the
+lowest cost came from using neither. The [mixed worker
+test](PATCHES.md#edge-segments-on-sloping-polygons) shows why
+slope frequency matters.
 
 ### Joining fixed sides to the depth test
 
@@ -1269,3 +1288,162 @@ pictures 2–4, except 2–9 for mixed. Linked `drawing` text shrank
 Dropped. With PGO the workers took 1.68% and 1.27% more cycles.
 Adding submission still cost 1.57% and 1.21% more. The busiest
 worker plus submission also took 1.33% and 1.19% more.
+
+### Blending a short translucent batch in one pass
+
+The trial covered at most 96 dots in a vector batch with translucent
+polygon alpha, both fringes filled and no shadow. Modulation cannot
+raise that alpha and decal leaves it alone. The resolver could skip
+opaque writes, process each layer's polygon ID separately and combine
+the red and blue products in the same word. A repeated ID on top
+could still require blending underneath at an edge. Dropping the
+one added to source alpha changed the second picture of seed 1 in
+`render3d_scenes`.
+
+Fresh profiles used 150 outputs per side with GCC 14.4 and LTO.
+Inline and three-worker counts below use pictures 2–4. Mixed uses
+2–9 and changes angles, clipping and textures together.
+
+| Window | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Inline short | 9,083,432 | 8,940,584 | 1.57% | 8,844,697 | 8,727,997 | 1.32% |
+| Inline long | 4,863,441 | 4,841,998 | 0.44% | 4,823,466 | 4,794,277 | 0.61% |
+| Workers short | 10,218,641 | 10,025,177 | 1.89% | 10,106,140 | 10,053,495 | 0.52% |
+| Workers long | 5,368,363 | 5,354,459 | 0.26% | 5,324,743 | 5,342,339 | −0.33% |
+| Mixed short | 25,429,462 | 25,260,883 | 0.66% | 23,591,682 | 23,461,543 | 0.55% |
+| Mixed long | 9,254,247 | 9,248,033 | 0.07% | 9,019,728 | 9,033,878 | −0.16% |
+
+Inline improved in both builds. With profiles, the three-worker sum
+and the caller plus the busiest worker both got worse on long rows.
+So did mixed long. The trial added no buffers. Linked `drawing`
+text changed −6,912 / +9,004 bytes with no change to data or BSS.
+Keep the general resolver for these batches.
+
+### A pointer to the line
+
+The 96-byte line already has the coverage, fill rules and endpoints.
+Keeping a pointer and deriving the three limits at resolve time cut
+the job from 48 bytes to 24. With 14 rows per chunk this saved 336
+bytes per renderer. The jobs never outlive a polygon's lines.
+
+This comparison used GCC 14.4 with LTO. Both sides of the PGO
+comparison trained separately on 150 outputs. Inline and the
+forward bin walk use pictures 2–4. Mixed uses pictures 2–9.
+
+| Window | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Inline short | 8,940,584 | 8,923,705 | 0.19% | 8,727,997 | 8,922,025 | −2.22% |
+| Inline long | 4,841,998 | 4,820,441 | 0.45% | 4,794,277 | 4,869,294 | −1.56% |
+| Bins short | 9,147,368 | 9,123,192 | 0.26% | 8,933,846 | 9,140,929 | −2.32% |
+| Bins long | 4,886,380 | 4,863,469 | 0.47% | 4,838,398 | 4,915,434 | −1.59% |
+| Mixed short | 25,260,883 | 25,136,947 | 0.49% | 23,461,543 | 23,295,779 | 0.71% |
+| Mixed long | 9,248,033 | 9,234,730 | 0.14% | 9,033,878 | 8,990,972 | 0.47% |
+
+On eight additional seeds the plain inline counts fell every time
+(0.27% short and 0.55% long on the means). The profiled inline
+counts rose every time (2.34% and 1.49%). On profiled short pictures
+2–4, preparation and staging fell from 5,202,867 to 5,117,910 cycles,
+but shading and writing rose from 2,706,184 to 2,985,388. Linked
+`drawing` text changed +14,624 / −1,948 bytes. Data and BSS were
+unchanged. Keep the limits in the job.
+
+### Polygon and vertex alignment
+
+We changed the records shared by geometry and the raster workers.
+These are GCC 14.4 screens without LTO or profiles, using the same
+14-row renderer and geometry replay on pictures 2–4. Each layout
+passed `test_gpu` and matched 20 raster and 12 geometry results.
+The last two columns count raster L1 data misses.
+
+| Fields | Raster short | Long | Geometry short | Long | Misses short | Long |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 9,500,151 | 5,132,032 | 2,540,932 | 887,070 | 92,145 | 58,674 |
+| Original V | 9,502,918 | 5,151,548 | 2,526,868 | 884,430 | 92,510 | 58,709 |
+| Prefix | 9,522,156 | 5,159,237 | 2,548,161 | 889,426 | 91,620 | 58,464 |
+| Prefix V | 9,518,572 | 5,154,344 | 2,509,822 | 877,383 | 92,647 | 58,510 |
+| Y first | 9,510,490 | 5,140,181 | 2,570,359 | 901,370 | 90,559 | 58,161 |
+| Y first V | 9,537,179 | 5,152,894 | 2,540,071 | 883,914 | 90,692 | 58,033 |
+| X last | 9,542,369 | 5,160,499 | 2,541,102 | 887,025 | 91,100 | 58,208 |
+| X last V | 9,535,819 | 5,142,905 | 2,513,940 | 879,513 | 90,617 | 57,964 |
+| Two lines | 9,347,280 | 5,092,016 | 2,527,584 | 882,012 | 89,917 | 57,952 |
+| Two lines V | 9,356,526 | 5,095,485 | 2,511,976 | 878,549 | 89,708 | 57,732 |
+
+* **Prefix** moves the Z and W arrays to the end. The texture
+  parameters, degeneracy and vertical bounds fit together in an
+  aligned 32-byte half line.
+* **Y first** starts with the material, flags and bounds. **X last**
+  moves the two X bounds behind Z and W. All three layouts make
+  the 156-byte polygon 160 bytes, adding 32 KiB over four banks.
+* **Two lines** aligns the whole record to 64 bytes. Both triangles
+  and quads fit all fields used by the renderer into the first 128
+  bytes. The record is 192 bytes, adding 288 KiB over four banks.
+  Wider polygons can still use the last line.
+* **V** also aligns the 64-byte vertex to 64. It keeps the stride
+  unchanged and increases `sizeof(NDS)` by 128 bytes on AArch64.
+
+All three 32-byte arrangements reduced short raster misses and
+raised short raster cycles. Aligning the vertex too reduced geometry
+costs on the two-line layout, at a small cost on both raster shapes.
+We took the two-line layout with ordinary vertices to the profiled
+worker and submission tests.
+
+### Delaying attributes until a batch is full
+
+The active renderer interpolates the two edges, tests depth,
+then projects color and texture across each surviving row. We
+tried moving that last step into one loop over visible jobs at the
+end of the batch. The idea was to separate the depth and perspective
+work, and to avoid the two vertical projections on fully hidden
+rows. A batch ends at the existing size threshold or the end of
+this polygon visit. The order of polygons and writes is unchanged.
+
+These are plain GCC 14.4 screens without LTO or profiles. The
+control has 14-row visits, the compressed sampling view, early
+vertex color reads and the equal-W span loop. Worker costs sum
+all three replays. Each cycle count averages pictures 2–4. Text
+includes constants in the inline test executable.
+
+| Work deferred | Workers short | Long | Inline short | Long | Text B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Current visit | 10,174,898 | 5,307,481 | 9,221,919 | 4,847,156 | 5,138,858 |
+| Late attributes | 10,497,789 | 5,524,967 | 9,661,345 | 5,083,416 | 5,139,906 |
+| Allow inlining | 10,402,424 | 5,398,672 | 9,453,521 | 4,941,801 | 5,127,322 |
+| X and Z first | 10,748,764 | 5,590,044 | 9,780,702 | 5,124,853 | 5,133,706 |
+| X and Z, allow inlining | 10,747,307 | 5,588,587 | 9,780,702 | 5,124,853 | 5,133,706 |
+| X and Z, after connector | 10,667,476 | 5,578,676 | 9,744,794 | 5,128,973 | 5,133,778 |
+
+* **Late attributes** walks the existing job array a second time
+  using the edge endpoints already on hand.
+* **X and Z first** also defers the W, color and texture calculations
+  on fixed sides. It reconstructs them from the edge coefficients
+  only for surviving jobs. If a W value then requires the general
+  path, restart at the first unshaded job in this batch.
+* **After connector** only defers the edge work for visits entirely
+  past the short upper connector. The inlining trials remove the
+  separate-call requirement for the deferred loop.
+
+All six executables matched the 20 inline results, including bin
+changes, and passed 342,284 directed span checks. The three workers
+also matched all original picture hashes and bin cuts. Each version
+cost more worker cycles on both lists. We stopped before training.
+
+### Sharing one pointer across a row of tiles
+
+The text background renderer needs up to 33 tiles per row. When
+the base address is 16 KiB aligned, the block bits of the tile
+numbers tell us if all the pixels come from one VRAM block. We
+tried checking those bits across the row, then fetching through
+a single pointer if the mapping was unique. Extended palettes
+and ambiguous mappings kept the individual lookups.
+
+| Text layer | 4 pairs | 8 pairs | 12 pairs | Text B |
+| --- | ---: | ---: | ---: | ---: |
+| Individual block lookups | 19,128,268 | 38,084,635 | 57,057,761 | 5,132,330 |
+| One shared pointer | 19,382,379 | 38,588,040 | 57,810,741 | 5,141,130 |
+
+These GCC 14.4 screens used the same 2D code through
+[dual-select](../dual-select.patch) without LTO or profiles.
+The windows count cycles for drawing both screens four, eight or
+twelve times. Text includes read-only data in the drawing program.
+All outputs matched and the NEON kernel checks passed. The extra
+scan cost more than the lookups it removed in each window.

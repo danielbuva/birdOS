@@ -48,8 +48,9 @@ SECOND = "extlinux/trial.conf"
 # it all is as before.
 SPARE_SELECTOR = "extlinux/spare.conf"
 TRIAL_ARMED, TRIAL_TRIED, TRIAL_FAILED = 0x42545231, 0x42545232, 0x42545230
-# Loaders in LOADERS that give a new build that try. None yet: the locked one comes here.
-FALLBACK_LOADERS = frozenset()
+# Loaders in LOADERS that give a new build that try: 87feeab5 and bceb0b64, on every card with a split kernel.
+FALLBACK_LOADERS = frozenset(("87feeab57be5239ff8b52d28d271304896911486a1c283db880b9dbb8c3bff28",
+                              "bceb0b64704ca33e9a5e345b991b37854a6352bf4e1be4549ed24169b06dee41"))
 SYSTEM = "ROCKNIX-SYSTEM"
 SCRATCH = ".bird-write"
 GAP = SCRATCH+"-gap"  # Holds the holes before a file's place, for a moment.
@@ -198,7 +199,10 @@ def release_id(value):
 def plain_selector(selector):
     """(the selector as the build signed it, the theme it starts or None). A
     chosen theme changes one thing: which file the INITRD line names."""
-    text = regular(selector).read_bytes()
+    return without_theme(regular(selector).read_bytes())
+
+
+def without_theme(text):
     found = re.findall(rf"(?m)^[ ]*INITRD /{THEMES}/([^/\s]+)/{THEME_FILE}$".encode(), text)
     if len(found) != 1 or text.count(f"/{THEMES}/".encode()) != 1:
         return text, None
@@ -208,7 +212,11 @@ def plain_selector(selector):
 
 
 def selected(selector):
-    text = plain_selector(selector)[0].decode()
+    return selected_release(plain_selector(selector)[0])
+
+
+def selected_release(plain):
+    text = plain.decode()
     ids = re.findall(r"\bbird_release=(\S+)", text)
     require(len(ids) == 1, "invalid selector")
     name = release_id(ids[0])
@@ -222,9 +230,43 @@ def selected(selector):
 
 def second_panel(text, release, name=PANEL2):
     """A build's start file for another screen or handheld: the same but for the tree."""
+    # Earlier updaters require the same arguments for both trees. Neither
+    # selector may name a panel until both can change together.
+    require(b"bird.panel=" not in text, "a build with two trees cannot name a panel")
     tree = f"/bird-releases/{release}/dtb.img".encode()
     require(text.count(tree) == 1, "invalid selector")
     return text.replace(tree, f"/bird-releases/{release}/{OTHER_STARTS[name]}".encode())
+
+
+def check_panel(text, release, read_tree):
+    """Before writing a selector, compare its optional word with the tree it starts.
+    Read nothing from a selector as a path. Only single-tree builds use the word."""
+    if b"bird.panel" not in text:
+        return
+    import board_tree
+    model = board_tree.named(text)
+    if model:
+        paths = re.findall(rb"(?m)^ *FDT (\S+)$", text)
+        require(paths == [f"/bird-releases/{release_id(release)}/dtb.img".encode()],
+                "bird.panel needs the build's own tree")
+        require(model == board_tree.panel(read_tree()), "bird.panel disagrees with the device tree")
+    return model
+
+
+def panel_on_card(flash, text):
+    """Check the bytes that are about to become a live, trial or spare selector."""
+    if b"bird.panel" not in text:
+        return
+    release = selected_release(without_theme(text)[0])
+    root = flash/"bird-releases"/release
+    require(not root.parent.is_symlink() and not root.is_symlink(), "unsafe device tree path")
+    check_panel(text, release, lambda: read_board(root))
+
+
+def read_board(boot):
+    path = regular(boot/"dtb.img")
+    require(path.stat().st_size <= 256 << 10, "device tree too large for START")
+    return path.read_bytes()
 
 
 def start_file(flash):
@@ -407,8 +449,9 @@ def check_kernels(boot, files, start):
 # menu, with these 64 bytes in front (tools/kernel-split/split.py): a name, its
 # size, the KERNEL it belongs to and its own sum. Linux finds it from the end.
 LATE, LATE_HEAD, LATE_PAGE = b"BIRDLATE", 64, 4096
-# A KERNEL in two halves (kernel/bird-boot/pair.h) says how long its late part is.
+# The headers for two and four cores have the same last 16 bytes (kernel/bird-boot/pair.h).
 HALVES = bytes.fromhex("5b2a4d1838000000") + b"arm64-2\0"
+FRAMED = HALVES[:8] + b"arm64-f\0"
 
 
 def apart(archive):
@@ -427,7 +470,7 @@ def belong(head, digest, late):
 
     With another kernel's part, or without its own, Linux restarts before the
     menu, and U-Boot starts the same two files again."""
-    size = int.from_bytes(head[48:56], "little") if head[:16] == HALVES else 0
+    size = int.from_bytes(head[48:56], "little") if head[:16] in (HALVES, FRAMED) else 0
     if late is None:
         return not size
     return LATE_HEAD + size == len(late) and late[16:48].hex() == digest
@@ -435,7 +478,26 @@ def belong(head, digest, late):
 
 def middle(head):
     """So many bytes in front of the start archive are this KERNEL's (kernel/bird-boot/pair.h). Mostly 0."""
-    return int.from_bytes(head[60:64], "little") if head[8:16] == b"arm64-2\0" else 0
+    return int.from_bytes(head[60:64], "little") if head[:16] in (HALVES, FRAMED) else 0
+
+
+def check_frames(start, head, archive=None):
+    """Only the split kernel beside the whole one may use frames.c."""
+    framed = head[:16] == FRAMED
+    require(framed == (start is not None and FRAMED in start), "START and the kernel frame format don't match")
+    before = middle(head)
+    if archive is not None and before:
+        require((archive[16:24] == b"BMIDDLE2") == framed, "FAST and the middle part don't match")
+    if not framed:
+        return
+    require(int.from_bytes(start[8:12], "little") == 2 and FAST_KNOWN in start
+            and b"bird,middle\0" in start and len(head) >= 64 and before,
+            "four cores need FAST and a middle part")
+    image, count = struct.unpack_from("<2I", head, 16)
+    require(0 < count <= 128 and count == -(-image // 65536), "invalid FAST frame count")
+    if archive is not None:
+        require(before % 4096 == 0 and archive.startswith(b"\x1f\x8b", before),
+                "FAST and the middle part don't match")
 
 
 def laid(files):
@@ -470,7 +532,10 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
                 "invalid start file for the revised screen")
     # Both have the revised screen, and a card can't tell them apart yet.
     require(not (PANEL2 in files and RG_SP in files), "a build for the RG34XX-SP and the RG SP at once")
-    split = check_kernels(boot, files, check_start(boot, files, own))
+    loader = check_start(boot, files, own)
+    panel = check_panel(own, release, lambda: read_board(boot))
+    require(not panel or loader and b"bird.panel=" + panel + b"\0" in loader, "START does not know this panel word")
+    split = check_kernels(boot, files, loader)
     manifest = "deploy-manifest.tsv"
     require((boot/".complete").read_text().strip() == files[manifest][1], "damaged completion marker")
     rows = [line.split("\t") for line in (boot/manifest).read_text().splitlines()]
@@ -504,7 +569,7 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
     for name in files:
         require(name in {manifest, ".complete", "KERNEL", "dtb.img", "bird-initramfs.cpio.gz",
                          "post-flash.sh", "mount-storage.sh", "SYSTEM", "bird-rescue", SELECTOR, PACK, PICTURE,
-                         FAST, "START"}  # The loader's replaceable part (docs/LOADER_LOCK.md). In no build yet.
+                         FAST, "START"}  # The loader's replaceable part (docs/LOADER_LOCK.md).
                 or name.startswith(("bird/", "update/")), "unexpected boot member")
         with (boot/name).open("rb") as src:
             require(src.read(12)[4:] != b"eGON.BT0", "bootloader in OS payload")
@@ -518,7 +583,9 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
     readable = signed is None or not inside
     archive, late = apart(regular(boot/"bird-initramfs.cpio.gz").read_bytes())
     with (boot/split).open("rb") as src:
-        require(belong(src.read(64), files[split][1], late), "the kernel's two parts don't belong together")
+        head = src.read(64)
+    check_frames(loader, head, archive)
+    require(belong(head, files[split][1], late), "the kernel's two parts don't belong together")
     with gzip.open(io.BytesIO(archive)) as src:
         overlay = src.read((16 << 20) + 1)
     require(len(overlay) <= 16 << 20 and
@@ -1042,6 +1109,12 @@ def publish(source, target, expected, path):
             temp.flush()
             os.fsync(temp.fileno())
         require(record(path) == expected, "failed staged readback")
+        # The live selectors share a scratch file in extlinux. Check that
+        # file against the tree now on the card, before either name changes.
+        # A build's own copy is staged with its files and checked in validate.
+        if (path.parent == target.parent and target.parent.name == "extlinux"
+                and f"extlinux/{target.name}" in (SELECTOR, SECOND, SPARE_SELECTOR)):
+            panel_on_card(target.parent.parent, regular(path).read_bytes())
         # Make the scratch allocation durable before moving it. Flush the
         # renamed file before reusing the same scratch entry for another file.
         sync_volume(path.parent)
@@ -1417,6 +1490,10 @@ def sign_build(bundle, key, number, follows, packs=None, extras=()):
                 f"earlier updaters refuse this START: the build has to follow {START_SINCE.get(asked)}")
     require(FAST not in target["boot"] or follows >= FAST_SINCE,
             f"earlier updaters refuse a second kernel: the build has to follow {FAST_SINCE}")
+    # No released updater can match a framed FAST to its late part.
+    if FAST in target["boot"]:
+        with (bundle/"boot"/FAST).open("rb") as src:
+            require(src.read(16) != FRAMED, "earlier updaters refuse a framed FAST")
     if extras:
         require(set(extras) <= set(target.get("packs", {})), "an extra is not a part of this build")
         target = dict(target, extras=sorted(extras))
@@ -1584,14 +1661,26 @@ def publish_description(bundle, data, desc):
             publish(source, target, expected, target.parent/SCRATCH)
 
 
+# Which kernel a build starts, the clock chip's fourth word: what a second try writes over each state.
+WHOLE_TRY = {0x00: 0x50, 0x01: 0x50, 0x50: 0x50, 0x30: 0x51, 0x31: 0x51, 0x51: 0x51}
+
+
+def form_name(release):
+    """The build's name in that word: FNV-1a without its lowest byte."""
+    name = 0x811c9dc5
+    for byte in release.encode():
+        name = (name ^ byte) * 0x01000193 & 0xffffffff
+    return name & ~0xff
+
+
 class Word:
     """The RTC word. Read and written whole, as the loader and Linux do."""
-    AT, OFFSET = 0x07000000, 0x11c
+    AT, OFFSET, FORM = 0x07000000, 0x11c, 0x10c
 
     def __init__(self, path="/dev/mem"):
         self.path = path
 
-    def access(self, value=None):
+    def access(self, value=None, offset=OFFSET):
         import ctypes
         import mmap
         fd = os.open(self.path, os.O_RDWR | os.O_SYNC)
@@ -1599,7 +1688,7 @@ class Word:
             page = mmap.mmap(fd, 4096, offset=self.AT)
         finally:
             os.close(fd)
-        word = ctypes.c_uint32.from_buffer(page, self.OFFSET)
+        word = ctypes.c_uint32.from_buffer(page, offset)
         if value is not None:
             word.value = value
         value = word.value
@@ -1612,6 +1701,13 @@ class Word:
 
     def set(self, value):
         require(self.access(value) == value, "the clock chip did not keep the word")
+
+    def try_whole(self, release):
+        """Before a second try of a build: its first start takes the whole kernel, not the fast
+        one. A handheld that is on the whole one already needs no word (kernel/bird-boot/README.md)."""
+        if (state := WHOLE_TRY.get(self.access(offset=self.FORM) & 0xff)) is not None:
+            word = form_name(release) | state
+            require(self.access(word, self.FORM) == word, "the clock chip did not keep the word")
 
     def stop_watchdog(self, path="/dev/watchdog"):
         """The kernel kept the loader's watchdog running for this try."""

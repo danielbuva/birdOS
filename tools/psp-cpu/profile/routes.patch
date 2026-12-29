@@ -1,0 +1,88 @@
+--- a/Common/GPU/OpenGL/GLMemory.cpp
++++ b/Common/GPU/OpenGL/GLMemory.cpp
+@@ -3,2 +3,9 @@
+ #include "Common/GPU/OpenGL/GLRenderManager.h"
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <iterator>
++#include <map>
++#include <mutex>
+ #include "Common/GPU/OpenGL/GLFeatures.h"
+@@ -95,3 +102,55 @@
+ 
++// Readback test only. The producer and GL thread can be working on
++// different slots. Keep outstanding decoder writes until the matching
++// range is handed to GL. Never inspect write-only bytes or log pointers.
++namespace {
++std::mutex routeLock;
++std::map<uintptr_t, uintptr_t> writes;
++
++void BirdVertexBuffer(const uint8_t *ptr, size_t bytes, bool mapped) {
++	const auto base = (uintptr_t)ptr;
++	const auto end = base + bytes;
++	if (!base || end <= base)
++		std::abort();
++	std::lock_guard<std::mutex> guard(routeLock);
++	size_t direct = 0;
++	auto it = writes.lower_bound(base);
++	if (it != writes.begin() && std::prev(it)->second > base)
++		std::abort();
++	while (it != writes.end() && it->first < end) {
++		if (it->second > end)
++			std::abort();
++		direct += it->second - it->first;
++		it = writes.erase(it);
++	}
++	std::fprintf(stderr, "BIRD_VERTEX %zu %d %zu\n", bytes, (int)mapped, direct);
++}
++}
++
++void BirdVertexDecode(const uint8_t *ptr, size_t bytes, bool scratch) {
++	if (!std::getenv("BIRD_STREAMS"))
++		return;
++	std::lock_guard<std::mutex> guard(routeLock);
++	if (!scratch) {
++		const auto start = (uintptr_t)ptr;
++		const auto end = start + bytes;
++		auto it = writes.lower_bound(start);
++		if (!start || end <= start || (it != writes.end() && it->first < end) ||
++				(it != writes.begin() && std::prev(it)->second > start))
++			std::abort();
++		writes.emplace_hint(it, start, end);
++	}
++	std::fprintf(stderr, "BIRD_DECODE %zu %d\n", bytes, (int)scratch);
++}
++
+ void GLPushBuffer::Flush() {
++	if (std::getenv("BIRD_STREAMS") && tag_ && !std::strcmp(tag_, "game_vertex")) {
++		for (size_t i = 0; i < buffers_.size(); ++i) {
++			const auto &chunk = buffers_[i];
++			const size_t n = i == buf_ && IsReady() ? GetOffset() : chunk.flushOffset;
++			if (n)
++				BirdVertexBuffer(chunk.deviceMemory ? chunk.deviceMemory : chunk.localMemory, n, chunk.deviceMemory != nullptr);
++		}
++	}
++
+ 	// Must be called from the render thread.
+--- a/GPU/Common/DrawEngineCommon.cpp
++++ b/GPU/Common/DrawEngineCommon.cpp
+@@ -1641,2 +1641,4 @@
+ 			dec->DecodeVerts(decodedPos, startPos, &dv.uvScale, count);
++			extern void BirdVertexDecode(const uint8_t *, size_t, bool);
++			BirdVertexDecode(decodedPos, (size_t)count * stride, dest == decoded_);
+ 		}
+--- a/GPU/GLES/DrawEngineGLES.cpp
++++ b/GPU/GLES/DrawEngineGLES.cpp
+@@ -19,2 +19,4 @@
+ 
++#include <cstdio>
++#include <cstdlib>
+ #include "Common/LogReporting.h"
+@@ -471,2 +473,5 @@
+ 		} else if (action == SW_CLEAR) {
++			// This software draw became a GL clear without uploading its vertices.
++			if (std::getenv("BIRD_STREAMS"))
++				std::fprintf(stderr, "BIRD_CLEAR %zu\n", (size_t)numDecodedVerts_ * dec_->GetDecVtxFmt().stride);
+ 			u32 clearColor = result.color;

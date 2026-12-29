@@ -11,6 +11,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[3]
 STOCK = ROOT/"kernel/rocknix/stock-root"
@@ -62,13 +63,22 @@ mount_storage
 digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def start(damage=False, fails="", missing=None):
+def start(damage=False, fails="", missing=None, clicks=False):
     """Whether the hook passed, the calls it made and what stays mounted."""
     with tempfile.TemporaryDirectory(prefix="bird-two-lines.", dir="/tmp") as folder:
         t = Path(folder)
         release = t/"flash/bird-releases/dev-current"
         (release/"bird").mkdir(parents=True)
         (t/"flash/bird").mkdir()
+        (t/"run").mkdir()
+        copy = t/"flash/bird/bird-click"
+        copy.write_text('#!/bin/sh\nprintf "%s %s\\n" "$$" "$1" >"$T/started"\n')
+        copy.chmod(0o755)
+        for part in ("data", "run/bird-data"):
+            state = t/part/"Bird/state"
+            state.mkdir(parents=True)
+            if clicks:
+                (state/"click-level").write_text("2\n")
         (t/"flash/mount-storage.sh").touch()
         (t/"cmdline").write_text("quiet bird_release=dev-current\n")
         for name in ("Bird/runtime/dev-current/ROCKNIX-SYSTEM", SEED):
@@ -78,6 +88,8 @@ def start(damage=False, fails="", missing=None):
         (t/"namespace").write_text("revision\tbird-canonical-namespace-v1\nstate\tcommitted\n")
         # Only names that a test cannot use change.
         (release/"post-flash.sh").write_text(both.replace("/proc/mounts", str(t/"mounts")).replace(">/dev/kmsg", ">/dev/null")
+                                             .replace("/run/bird-data/Bird/state", f"{t}/run/bird-data/Bird/state")
+                                             .replace("/run/bird-click", f"{t}/run/bird-click")
                                              .replace("/birddata/Bird/namespace-v1.tsv", str(t/"namespace"))
                                              .replace("mount --move /birddata", f"mount --move {t}/data"))
         (release/"mount-storage.sh").write_text(mount)
@@ -99,6 +111,18 @@ def start(damage=False, fails="", missing=None):
                               env=dict(os.environ, T=folder, LOADER=str(STOCK/"bird-release-loader.sh"),
                                        FAILS=fails.replace("$T", folder)))
         clean = lambda name: (t/name).read_text().replace(folder, "").splitlines()
+        pid = t/"run/bird-click.pid"
+        if clicks and done.returncode == 0:
+            # The copy runs in the background. Its number is written before the hook returns.
+            number = int(pid.read_text())
+            for _ in range(200):
+                if (t/"started").exists() and (t/"started").read_text().endswith("\n"):
+                    break
+                time.sleep(.01)
+            source = "/data" if fails else "/run/bird-data"
+            assert clean("started") == [f"{number} {source}/Bird/state"]
+        else:
+            assert not pid.exists() and not (t/"started").exists() and not (t/"run/bird-click").exists()
         why = clean("failure")[0] if (t/"failure").exists() else done.stderr
         return done.returncode == 0, clean("calls"), [x.split()[1] for x in clean("mounts")], why
 
@@ -116,6 +140,13 @@ assert not passed and not left and "Release verification failed" in why, (calls,
 assert [x[7:] for x in calls if x.startswith("umount")] == [
     "/storage/media", "/storage/roms", "/storage/bird-data", "/storage", "/sysroot", "/flash/SYSTEM", "/run/bird-data"], calls
 assert "mount /flash/bird" not in calls
+
+# A click must use the state folder where the successful path left it.
+# A refused release never gets to run its copy, even after a retry.
+for fails in ("", "/storage"):
+    for damage in (False, True):
+        passed, calls, left, why = start(damage=damage, fails=fails, clicks=True)
+        assert passed != damage, (calls, left, why)
 
 # A step after the mount fails: taken back, and left to /init's own steps.
 for step in OPEN:

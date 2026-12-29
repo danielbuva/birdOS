@@ -337,17 +337,17 @@ value of `bird_release=` in the selector, with its lowest byte cut off. The lowe
 | `51` | the same, and the old build is at `30` | whole | `11` | `1f` | |
 
 - **"Ends well" is applications ready.** `bird-ready` moves the word on then ([bird-unfinished.h](../../tools/system/bird-unfinished.h)). After a start that didn't end, the next one that does writes the column after it. A start
-  that is ended in order before applications are ready changes nothing.
+  that ends in order before applications are ready leaves its own result open. If `START` ran the fast kernel for this build's one try, an orderly stop puts `21` back to `1a` so the next start can try again.
 - **Another build keeps the caution and counts anew.** What failed may lie in the handheld, so a build that finds another one's name begins at the last column's state, and `START` takes what stands there. After its first start that ends well
   or doesn't, the word has its own name. So a new build has its own ten slow starts and its own one try, and going back to an older build costs no failed start. A handheld that once needed the whole one isn't asked for 1.8 V again.
 - **During a new build's try nobody writes the word.** The new one isn't selected yet, and if it fails or the power goes, the old one finds its word as it left it. In that try `START` starts the whole one also at `40`.
-- **An update that is simply selected** needs nothing more, and today every update is: no build arms a try yet (`FALLBACK_LOADERS` in offline.py is empty), so nobody writes `50` and `51`.
+- **An update that is simply selected** needs nothing more. Builds up to 38 select every update so. From 41 on the updater arms a try (`FALLBACK_LOADERS` in offline.py).
 - **The updater writes only for a second try,** when a handheld at `00`, `01`, `30` or `31` failed the first: `50` from the first two, `51` from the others, with the new build's name, before it arms the try. Where the word already says
   "whole", the new build follows it by itself. If the try ends well, the new build finds its own name there. If it failed or never began, the old build finds another's, starts whole once, and writes its own `00` or `30` when applications are ready.
 - **A spare build** always starts whole and leaves the word alone.
 - **The try waits for a battery of 20%** by the power chip's own count. Below that the start is a slow one and the try stays open. `21` is written and read back before it, so a try that nobody can report counts as failed.
 - **A clock chip without power forgets the word,** as when the battery was empty for long. Then everything begins anew, and a handheld that can't take the fast one has two failed starts again.
-- **A person who switches off in the middle of a start** counts as a failure too, as for U-Boot's own count.
+- **A sudden loss of power in the middle of a start** counts as a failure, as for U-Boot's own count.
 - **An older build** whose `START` doesn't know the word ignores it and leaves it as it is.
 
 **The recipe** links the same objects a second time, with the second archive inside, right after the split kernel. The modules' symbol versions must come out the same, or the build stops, so one SYSTEM fits both. `CARD_FAST=0` in
@@ -355,18 +355,25 @@ value of `bird_release=` in the selector, with its lowest byte cut off. The lowe
 
 ### The kernel first
 
-Off, emulator only. With `bird.panel=original` or `=revised` in the selector a `START` for halves (`HALVES_ONLY=1`) doesn't need the device tree
-before the kernel: the tree's only early use is to name the panel.
+Off. With `bird.panel=original` or `=revised` in the selector a `START` for halves (`HALVES_ONLY=1`) can read the kernel
+first. It needs the tree early only to identify the panel.
+
+`KERNEL_FIRST=1` in [card.py](../../tools/system/card.py) adds the word for the original screen. It checks the final device tree
+after the HDMI choice and requires a START that knows the word. Leave it off with two trees. Earlier updaters require the
+arguments of the two selectors to be identical.
+
+The build tools check the pair before signing and again when making the card. Before replacing a live, trial or spare selector,
+the updater compares the staged word with the compatible list in the tree on the card. A change of theme uses the same check.
+Recovery checks both files against their signed digests. No extra file is read on the way to the menu.
 
 - **The order:** the panel's wake begins, the kernel is read, and while the cores still unpack it the card brings the archive's chain, the tree
   and then the archive. In the old order nobody had anything to do while the card sent the tree, 3.5 ms, and the archive's chain, 1 ms (measured on A).
 - **What it brings:** the jump 4.5 to 7 ms sooner at 1.8 V, the panel awake 3 ms sooner (E).
 - **After a start that didn't end, and without the word,** the tree comes first as before.
-- **A word that doesn't fit the tree** ends the start once the tree is there, since the panel has got the other one's commands. The next start asks the tree first. So whoever
-  writes the word compares it with the tree: a card with the wrong one would need two tries at every start.
+- **A word that doesn't fit the tree** ends the start once the tree is there, since the panel has got the other one's commands. The next start reads the tree first.
 - **Where the files lie matters.** `START` reads no FAT for the kernel if the loader has: the kernel's chain then lies in the same 4 KB of it as `START`'s own. That is so when
   `START`, `KERNEL` and the trees lie in one row, 1 MB together, with the archive behind them. Anything else costs one read more.
-- **What it takes away:** nothing.
+- The word and its space add 20 bytes per selector. The tree reader runs only when preparing a card or changing a selector.
 
 ### Between the two cores
 

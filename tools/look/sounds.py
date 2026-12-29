@@ -116,16 +116,32 @@ def bladebird():
 
 
 def birdcube():
-    """A glass cube in a dark room: a low turning hum, bubbles and chords."""
+    """Glass in a quiet room. The pitch of each drop settles with its size."""
+    def drop(ms, hz, bend, gain=1.0):
+        out = silence(ms)
+        phase = 0.0
+        for i in range(len(out)):
+            t = i / RATE
+            phase += 2 * math.pi * hz * (1 + bend * math.exp(-t * 123)) / RATE
+            out[i] = gain * (math.sin(phase) + .22 * math.sin(phase * 2.007)
+                             + .28 * math.sin(phase * 2.76) * math.exp(-29 * t))
+        return shape(out, attack=3, decay=ms / 4.1)
+
+    # A short impulse, a hollow sweep around the axis, then a reflection
+    # as the new face comes into view. The complete turn takes 367 ms.
+    sweep = tone(354, 147, 189, attack=51, decay=123,
+                 partials=((1, .52), (1.024, .25), (2.06, .21), (3.04, .08)))
     return dict(
-        move=(tone(70, 300, 620, decay=30), 3800),
-        open=(mix(*((at, tone(260, f, decay=90, partials=BELL)) for at, f in ((0, 523), (30, 784), (60, 988)))), 5000),
-        back=(mix((0, tone(180, 784, decay=60, partials=BELL)), (60, tone(200, 523, decay=80, partials=BELL))), 4400),
-        value=(tone(60, 700, 1050, decay=24), 3400),
-        error=(mix((0, tone(260, 123, decay=150, partials=((1, 1), (2.02, 0.6)))),
-                   (0, tone(260, 131, decay=150))), 5600),
-        extra1=(mix((0, tone(300, 92, 184, attack=60, decay=140, partials=((1, 1), (1.5, 0.5), (2.01, 0.35)))),
-                    (180, tone(110, 1397, decay=35, partials=GLASS))), 5600))
+        move=(mix((0, drop(84, 684, -.24)), (12, drop(82, 1373, -.04, .24))), 4200),
+        open=(mix((0, drop(206, 527, -.32)), (18, drop(300, 1088, -.09, .53)),
+                  (67, drop(232, 1095, .01, .17)), (0, noise(193, 460, 1380, 530, seed=41, swell=True))), 5700),
+        back=(mix((0, drop(231, 363, .32)), (19, drop(229, 735, .03, .31)),
+                  (0, noise(65, 510, 3400, 1200, seed=42, decay=11))), 5000),
+        value=(mix((0, drop(82, 932, .16)), (6, drop(59, 487, -.19, .64))), 3950),
+        error=(mix((0, drop(168, 174, .35)), (10, drop(168, 188, .17, .72))), 5400),
+        extra1=(mix((0, drop(89, 664, -.42, .63)), (0, sweep),
+                    (0, noise(341, 370, 500, 1250, seed=43, swell=True)),
+                    (174, drop(193, 1178, -.09, .42)), (211, drop(155, 1185, .01, .13))), 6300))
 
 
 def birdtext():

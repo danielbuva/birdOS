@@ -1,0 +1,29 @@
+--- a/Core/MIPS/ARM64/Arm64IRCompSystem.cpp
++++ b/Core/MIPS/ARM64/Arm64IRCompSystem.cpp
+@@ -212,4 +212,8 @@
+ 		FlushAll();
+-		SaveStaticRegisters();
++		// Inline the fixed helpers at a syscall. Keep their exact store
++		// and reload order, including the downcount and pointer fixups.
++		STR(INDEX_UNSIGNED, DOWNCOUNTREG, CTXREG, offsetof(MIPSState, downcount));
++		if (jo.useStaticAlloc)
++			regs_.EmitSaveStaticRegisters();
+ 
+ 		WriteDebugProfilerStatus(IRProfilerStatus::SYSCALL);
+@@ -239,4 +243,6 @@
+ 		WriteDebugProfilerStatus(IRProfilerStatus::IN_JIT);
+-		LoadStaticRegisters();
++		if (jo.useStaticAlloc)
++			regs_.EmitLoadStaticRegisters();
++		LDR(INDEX_UNSIGNED, DOWNCOUNTREG, CTXREG, offsetof(MIPSState, downcount));
+ 		// This is always followed by an ExitToPC, where we check coreState.
+ 		break;
+--- a/Core/MIPS/ARM64/Arm64IRJit.cpp
++++ b/Core/MIPS/ARM64/Arm64IRJit.cpp
+@@ -149,4 +149,6 @@
+ 		// The jump to a register looks up the block itself.
+ 		case IROp::ExitToReg:
++		// A syscall can emit both static register transfers in the block.
++		case IROp::Syscall:
+ 			sizeEstimate += 96;
+ 			break;

@@ -63,9 +63,28 @@ put(R / "ports/a port/save.dat", "port save")
 put(Path("/storage/.config/retroarch/retroarch.cfg"), "settings")
 put(Path("/storage/.cache/iwd/net"), "wifi")
 os.symlink("retroarch.cfg", "/storage/.config/retroarch/link")
+put(Path("/storage/.config/system/configs/system.cfg"), "audio.volume=0")
+put(D / "Bird/runtime/storage.ext4", "holds /storage")
+put(D / "Bird/log/init.txt", "a\n")
 before = card()
+# A service with mounts of its own, as the volume buttons' program: covers laid here later don't reach it by themselves.
+service = sp.Popen(["unshare", "-m", "--propagation", "private", "sh", "-c", "echo; while read -r line; do eval \"$line\"; echo; done"],
+                   stdin=sp.PIPE, stdout=sp.PIPE, text=True)
+service.stdout.readline()
+log = open(D / "Bird/log/init.txt", "a")
+
+
+def there(line):
+    service.stdin.write(line + "\n")
+    service.stdin.flush()
+    return service.stdout.readline()
+
 
 print(cover("on", "ports/a port"), end="")
+there("echo audio.volume=5 >/storage/.config/system/configs/system.cfg")
+there("echo there >>/storage/bird-data/Saves/gb/a.gb/there; echo there >/run/bird-data/ROMS/NDS/there.dsv")
+assert there("wc -c <'/storage/roms/NDS/a game.nds'").strip() == str(32 << 20)   # shows through there too
+service.stdout.readline()
 assert "STOP" in cover("on", code=1)
 # Every way in, and every way of writing.
 put(RUN / "Saves/gb/a.gb/a.srm", "run")
@@ -93,19 +112,26 @@ os.mkdir("/run/bird")
 os.mkdir("/run/bird/unsaved-1")
 assert "a save is on its way" in cover("off", code=1)
 os.rmdir("/run/bird/unsaved-1")
-said = cover("off", code=3)   # the radio wrote, and that is said
-assert said.count("ON THE CARD") == 1 and "ON THE CARD, changed: /storage/.cache/iwd/net" in said, said
+print("held open", file=log, flush=True)
+put(D / "Bird/runtime/storage.ext4", "holds more of /storage")
+put(Path("/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini"), "settings")
+said = cover("off")   # what always changes is no fault, and names nothing
+assert "1 files of the radios" in said and "1 files of the logs" in said and "iwd" not in said and "THE CARD CHANGED" not in said, said
 for line in ("changed: /storage/bird-data/Saves/gb/a.gb/a.srm", "gone: /storage/roms/PSP/PSP/SAVEDATA/A/DATA.BIN",
              "new: /storage/roms/NDS/ZZTEST.dsv", "new: /storage/.config/dsperate/new.ini"):
     assert "in memory only, " + line in said, (line, said)
-assert card() == before
+assert {k: v for k, v in card().items() if k not in ("Bird/log/init.txt", "Bird/runtime/storage.ext4")} == \
+    {k: v for k, v in before.items() if k not in ("Bird/log/init.txt", "Bird/runtime/storage.ext4")}
+assert Path("/storage/.config/system/configs/system.cfg").read_text() == "audio.volume=0"
+assert "bird-shadow" not in there("grep -o bird-shadow /proc/self/mountinfo | sort -u | tr -d '\\n'")
 assert not Path("/storage/.config/dsperate").exists()
 assert "bird-shadow" not in Path("/proc/self/mountinfo").read_text()
 
 # What a person may have played isn't thrown away.
 assert "a.srm" in cover("drop", "ZZTEST", code=1)
 assert Path("/run/bird-shadow").exists()
-cover("drop", "ZZTEST", "a.gb", "b.zip", "a game", "SAVEDATA/A", "vmu_save", "a port")
+assert "ppsspp.ini" not in cover("drop", "ZZTEST", code=1)
+cover("drop", "ZZTEST", "there.dsv", "a.gb", "b.zip", "a game", "SAVEDATA/A", "vmu_save", "a port")
 assert not Path("/run/bird-shadow").exists()
 
 # A program that writes where nothing is covered.
@@ -121,4 +147,5 @@ cover("drop")
 (D / "Bird/players").mkdir()
 assert "players" in cover("on", code=1)
 assert not Path("/run/bird-shadow").exists()
+service.stdin.close()
 print("PASS trial cover")

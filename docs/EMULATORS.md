@@ -169,6 +169,21 @@ one on it no longer looks at them.
 On a handheld with build 24 (2026-12-27): black until 0.80 to 0.85 s after the press instead of 0.50 to 0.54, and the game's first picture at the same
 moment as before, 1.26 to 1.32 s. In between that game is white for 0.46 s by itself, on both screens, before its logo fades in.
 
+### DS games that stayed black
+
+In no build yet. Now and then a DS game opens with its sound started and both screens black for good.
+Select + Start leaves it, and the next opening is fine. The library beside DraStic now changes the order of its start, to avoid it
+([drastic-start.c](../tools/system/drastic-start.c)). One game on two handhelds with builds 33 and 35, up to 2026-12-29:
+
+| Black openings | As installed | With the change |
+| --- | --- | --- |
+| As a person opens a game | 3 of 622 | 0 of 100 |
+| A display program already waits, a trial that is in no build and brings the fault out | 11 of 291 | 0 of 200 |
+
+100 ordinary openings are too few to show it by themselves, the second row does. The first picture comes as before: 802 ms after the press
+with the change and 803 without, the slowest 853 and 842. Sound, the way back to the menu, a save slot and an in-game save
+are as before too. Not tried: headphones.
+
 ## Positions across core updates
 
 Between December 25 and 28, 2026, four cores moved to a newer upstream version. For each, save states made by the old
@@ -517,9 +532,10 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
 - **Tried and taken out: keeping just as much sound ready as the game needs.** PPSSPP 2 has two mixers and birdOS uses the newer one (`GranularMixer`), so our first version, in
   the older one, did nothing in builds up to 23. Moved to the newer one it was 8 to 29 ms sooner in a model. On A it was not (December 26, 2026, two runs of 50 s each): one action game held 66 to 72 ms instead of
   46 to 51, Burnout 62 in place of 48 and 63 with peaks of 175 ms. The mixer runs dry 0 or 1 time in 40 s with or without it.
-- **Less work for each picture:** [psp-speed.patch](../tools/system/psp-speed.patch) joins 27 changes that the `codex/psp-cpu` branch made and
-  compared byte for byte on a computer. Translated game code jumps less, and vertices are written straight into the graphics driver's buffer instead of
-  being copied two or three times. Limiter, sound, buttons and saves are untouched. Timed on C as a trial program (2026-12-28, not installed), processor
+- [psp-speed.patch](../tools/system/psp-speed.patch) joins the 27 changes in the
+  [offline PPSSPP checks](../tools/psp-cpu/README.md). The checks reproduce the joined patch byte for byte.
+  Translated code takes fewer jumps. Eligible vertices go straight into a mapped driver buffer.
+  A failed map uses a local buffer. Limiter, sound, buttons and saves are untouched. Timed on C as a trial program (2026-12-28, not installed), processor
   time for each picture drawn, emulation and drawing thread: a race 8.8 and 13.5% less, a fight 6.1 and 16.4%, a car race 2.9 and 8.0%. With birdOS's
   own settings one race went from 35 to 41 pictures a second, and gaps over 50 ms from about 240 to 80. Positions open both ways.
   On a computer in emulation, with today's build and the patched one side by side: of PPSSPP's 584 PSP test programs the same 421 pass on both, the rest print the same,

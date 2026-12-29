@@ -1,0 +1,26 @@
+--- a/GPU/Common/TextureCacheCommon.cpp
++++ b/GPU/Common/TextureCacheCommon.cpp
+@@ -1747,10 +1747,23 @@
+ 			uint32_t *dest = (uint32_t *)clutBufRaw_;
+ 			int numBlocks = bytes / 32;
++#if PPSSPP_ARCH(ARM64_NEON)
++			// Source is emulated memory and the destination is private.
++			// Start with a single 32-byte block when the count is odd.
++			if (numBlocks & 1) {
++				vst1q_u32_x2(dest, vld1q_u32_x2(source));
++				source += 8;
++				dest += 8;
++			}
++			for (int i = 1; i < numBlocks; i += 2, source += 16, dest += 16) {
++				vst1q_u32_x4(dest, vld1q_u32_x4(source));
++			}
++#else
+ 			for (int i = 0; i < numBlocks; i++, source += 8, dest += 8) {
+ 				uint32x4_t data1 = vld1q_u32(source);
+ 				uint32x4_t data2 = vld1q_u32(source + 4);
+ 				vst1q_u32(dest, data1);
+ 				vst1q_u32(dest + 4, data2);
+ 			}
++#endif
+ 		} else {
+ 			Memory::MemcpyUnchecked(clutBufRaw_, clutAddr, bytes);

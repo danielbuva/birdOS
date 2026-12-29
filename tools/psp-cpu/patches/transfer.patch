@@ -1,0 +1,65 @@
+--- a/GPU/GPUCommon.cpp
++++ b/GPU/GPUCommon.cpp
+@@ -39,4 +39,8 @@
+ #include "GPU/Debugger/Record.h"
+ #include "GPU/Debugger/Stepping.h"
++
++#if PPSSPP_ARCH(ARM64_NEON) && defined(__GNUC__)
++#include <arm_neon.h>
++#endif
+ 
+ bool __KernelIsDispatchEnabled();
+@@ -2413,4 +2417,45 @@
+ }
+ 
++// The caller has checked both extents, excluded overlap and given the
++// framebuffer backend first refusal. Exclude mirrors too. Disjoint GE
++// addresses need not identify disjoint host pages.
++static bool TryLinearTransfer(u8 *dest, const u8 *source, u32 dst, u32 src, u32 bytes) {
++#if PPSSPP_ARCH(ARM64_NEON) && defined(__GNUC__)
++	if (bytes < 4096 || (bytes & 255) || ((dst | src) & 15))
++		return false;
++	auto linear = [bytes](u32 addr) {
++		if (addr >= 0x08000000 && addr < 0x0C000000)
++			return bytes <= 0x0C000000 - addr;
++		return addr >= 0x04000000 && addr < 0x04200000 && bytes <= 0x04200000 - addr;
++	};
++	if (!linear(dst) || !linear(src))
++		return false;
++
++	// Request one source line at a time, 512 bytes ahead. Split the
++	// last eight lines so all hints stay inside the validated range.
++	for (u32 i = 0; i < 512; i += 64)
++		__builtin_prefetch(source + i, 0, 3);
++	for (u32 i = 0; i < bytes - 512; i += 256) {
++		__builtin_prefetch(source + i + 512, 0, 3);
++		__builtin_prefetch(source + i + 576, 0, 3);
++		__builtin_prefetch(source + i + 640, 0, 3);
++		__builtin_prefetch(source + i + 704, 0, 3);
++		const auto a = vld1q_u8_x4(source + i);
++		const auto b = vld1q_u8_x4(source + i + 64);
++		vst1q_u8_x4(dest + i, a);
++		vst1q_u8_x4(dest + i + 64, b);
++		const auto c = vld1q_u8_x4(source + i + 128);
++		const auto d = vld1q_u8_x4(source + i + 192);
++		vst1q_u8_x4(dest + i + 128, c);
++		vst1q_u8_x4(dest + i + 192, d);
++	}
++	for (u32 i = bytes - 512; i < bytes; i += 64)
++		vst1q_u8_x4(dest + i, vld1q_u8_x4(source + i));
++	return true;
++#else
++	return false;
++#endif
++}
++
+ void GPUCommon::DoBlockTransfer(u32 skipDrawReason) {
+ 	u32 srcBasePtr = gstate.getTransferSrcAddress();
+@@ -2472,5 +2517,6 @@
+ 			const u8 *srcp = Memory::GetPointerOrException(srcLineStartAddr);
+ 			u8 *dstp = Memory::GetPointerWriteOrException(dstLineStartAddr);
+-			memcpy(dstp, srcp, bytesToCopy);
++			if (!TryLinearTransfer(dstp, srcp, dst, src, bytesToCopy))
++				memcpy(dstp, srcp, bytesToCopy);
+ 
+ 			if (MemBlockInfoDetailed(bytesToCopy)) {

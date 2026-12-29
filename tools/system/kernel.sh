@@ -16,6 +16,9 @@ if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return 0; fi
 export ARCH=arm64 CROSS_COMPILE=/work/root/host/bin/aarch64-birdos-linux-gnu-
 export KBUILD_BUILD_USER=bird KBUILD_BUILD_HOST=rg34xxsp KBUILD_BUILD_VERSION=1
 export KBUILD_BUILD_TIMESTAMP="2026-07-01 04:53:00 UTC" SOURCE_DATE_EPOCH=1782881580 LOCALVERSION=
+# Linux keeps its settings as text in the image (IKCONFIG), and writes into them which Rust compiler and which pahole the
+# computer has, used or not. The text gets another length then, and all addresses behind it move. So it finds neither, on any computer.
+make() { command make RUSTC=/no-rustc PAHOLE=/no-pahole "$@"; }
 # Keep the production paths and defaults. The explicit audit entry point
 # stops before Kconfig and the compiler's kernel build.
 recipe=/recipe
@@ -285,9 +288,10 @@ if [ "$middle_part" = 1 ]; then
     [ "$archive_in_two" = 1 ]
     recipe_patch "$recipe/middle-part.patch" -p1 --fuzz=0
 fi
-# Up to so many KB for that core, tables and texts too, and not only what a start needs before it has the other cores: 1000 is 4 to 7 ms
-# sooner at the menu (estimate). 0 until a handheld has tried it.
+# Extra code and tables up to this total in KiB. Zero keeps the usual boundary.
 middle_room=0
+# Let the second core unpack tables first used by the middle part. Off.
+middle_tables=0
 # SYSTEM unpacks about a third faster with zstd's two busiest functions written for
 # this processor (docs/CORTEX_A53.md#system-unpacks-faster): a first N64 game 78 ms
 # sooner on A, starts as before. An AArch64 builder also runs the comparison.
@@ -394,6 +398,36 @@ if [ "$both_kernels" = 1 ]; then
     [ "$middle_part" = 1 ]
     recipe_patch "$recipe/both-kernels.patch" -p1 --fuzz=0
 fi
+# The card's reader no longer takes the first core from the start, and an idle core unpacks the second archive's files before /init
+# asks (docs/LINUX_BEFORE_MENU.md#threads-that-stood-in-the-way): 1 to 3 ms at the menu, about 5 more at applications (estimates).
+# Off until a handheld has tried it.
+files_ahead=0
+if [ "$files_ahead" = 1 ]; then
+    [ "$middle_part$card_1v8$card_kept" = 111 ]
+    recipe_patch "$recipe/files-ahead.patch" -p1 --fuzz=0
+fi
+# Leave the first gaps in the card's reads for the mounts. Only the thread that reads code nobody has
+# asked for waits, until about 125 ms. May save 1 to 3 ms at storage or cause a miss. Off.
+start_reads_first=0
+if [ "$start_reads_first" = 1 ]; then
+    [ "$kernel_split$card_1v8$card_kept" = 111 ]
+    recipe_patch "$recipe/start-reads-first.patch" -p1 --fuzz=0
+fi
+# Wake each unpacker when its first block passes the check. Only the two
+# independent blocks use this signal. Off.
+first_blocks_ready=0
+if [ "$first_blocks_ready" = 1 ]; then
+    [ "$kernel_split" = 1 ]
+    recipe_patch "$recipe/first-blocks-ready.patch" -p1 --fuzz=0
+fi
+# A new state of the processor is told to each core in turn, and the start waits for the answer. That thread goes first now.
+# Same page, up to 3 ms (estimate). Off until a handheld has tried it.
+notices_first=0
+[ "$notices_first" = 0 ] || recipe_patch "$recipe/notices-first.patch" -p1 --fuzz=0
+# For Linux's first 0.3 s a core with nothing to do stays awake and takes a task that waits behind another one, instead of finding it at the
+# next tick, up to 3.3 ms later. 1 to 3 ms at the menu, 10 in some starts (estimate). Off until a handheld has tried it.
+idle_looks=0
+[ "$idle_looks" = 0 ] || recipe_patch "$recipe/idle-looks.patch" -p1 --fuzz=0
 # Four cuts between the jump and the menu, tried on A one by one
 # (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). With tree_files_late one start in eight was late.
 # The last two need page_records.
@@ -405,6 +439,17 @@ records_beside=1
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
 [ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
 [ "$records_beside" = 0 ] || recipe_patch "$recipe/records-beside.patch" -p1 --fuzz=0
+# Add the platform devices while the first core finishes setting up memory.
+# Up to 2 ms at the menu (estimate). Check who runs in between in every link.
+devices_beside=0
+if [ "$devices_beside" = 1 ]; then
+    [ "$power_chip_first" = 1 ] && [ "$records_beside" = 1 ] || exit 1
+    recipe_patch "$recipe/devices-beside.patch" -p1 --fuzz=0
+fi
+# Avoid asking every core for pages when the contiguous range is already free.
+# Up to 1 ms at the menu (estimate).
+free_range=0
+[ "$free_range" = 0 ] || recipe_patch "$recipe/free-range.patch" -p1 --fuzz=0
 # Test kernels only, with early_marks=1: the entry, the bounce buffer and the page allocator apart.
 early_spans=0
 [ "$early_spans" = 0 ] || recipe_patch "$recipe/early-spans.patch" -p1 --fuzz=0
@@ -444,6 +489,20 @@ if [ "$files_later" = 1 ]; then
     [ "$tree_files_late" = 0 ] || { echo "files_later and tree_files_late move the same files" >&2; exit 1; }
     recipe_patch "$recipe/files-later.patch" -p1 --fuzz=0
 fi
+# The tree's folders come then too, and all of it 20 ms after /init has started: bird-init waited 4 to 7 ms for it in each start.
+# About 1 ms at the menu, 6 at applications (estimates). Off until a handheld has tried it.
+tree_later=0
+if [ "$tree_later" = 1 ]; then
+    [ "$files_later" = 1 ]
+    recipe_patch "$recipe/tree-later.patch" -p1 --fuzz=0
+fi
+# USB, the crypto unit and the temperature sensor are probed as /init begins, and bird-init waits for them as for those files.
+# 3 ms at the menu (estimate). Off until a handheld has tried it.
+probe_later=0
+if [ "$probe_later" = 1 ]; then
+    [ "$files_later" = 1 ]
+    recipe_patch "$recipe/probe-later.patch" -p1 --fuzz=0
+fi
 # The log's first tables are 459 KB of zeros in Linux's file. Without them bird-boot unpacks a seventh less: 0.3 ms with the card at
 # 3.3 V, up to 0.9 at 1.8 V (E). B starts with these four since 2026-12-28.
 log_tables=1
@@ -479,7 +538,14 @@ if [ "$zstd_halves" = 1 ]; then
 fi
 # Two kernels were only ever tried with these, and card.py couldn't tell a START for the other kind.
 [ "$both_kernels" = 0 ] || [ "$zstd_halves" = 1 ]
-# order.py moves single functions, which drop_unreached compiles, and START reads only two halves.
+# Only FAST and the middle part use the small frames. Even the largest
+# whole kernel stays one checked zstd frame for START and U-Boot below.
+four_cores=0
+if [ "$four_cores" = 1 ]; then
+    [ "$both_kernels$kernel_split$middle_part$zstd_halves" = 1111 ]
+    packer=frames
+fi
+# order.py moves single functions, which drop_unreached compiles.
 [ "$kernel_split" = 0 ] || [ "$drop_unreached$held_core" = 11 ]
 # These drivers probe on the other cores (docs/BOOT_TECHNIQUES.md#drivers-side-by-side). None of them hands out a number a program knows:
 # buttons, sound, display, serial ports and USB keep their turn, or their numbers would
@@ -491,10 +557,28 @@ drivers_beside=1
 # The graphics chip too. It is card0 and the display card1 whoever comes first (boot-order.patch).
 # On for build 25. driver_async_probe= with the list above goes back on any kernel.
 graphics_beside=1
+# And the serial ports. Their numbers are fixed (uart-number.patch), and with this patch Bluetooth's on the serial bus is too.
+# 1 to 2 ms at the menu (estimate). Off until a handheld has tried it.
+serial_beside=0
+[ "$serial_beside" = 0 ] || recipe_patch "$recipe/serial-beside.patch" -p1 --fuzz=0
+# The network's own start, 31 functions without a device, on another core as well. 3 to 4 ms at the menu (estimate).
+# Off until a handheld has tried it.
+network_beside=0
+[ "$network_beside" = 0 ] || recipe_patch "$recipe/network-beside.patch" -p1 --fuzz=0
+# And sound and the buttons, with a fixed number for each input. Up to 5 ms at the menu (estimate). Needs retry_early, which has
+# the headphone socket wait for its number. TV mode has a second sound card, whose number nothing fixes yet.
+# Off until a handheld has tried it.
+inputs_beside=0
+if [ "$inputs_beside" = 1 ]; then
+    [ "$retry_early$hdmi_modules" = 10 ]
+    recipe_patch "$recipe/input-numbers.patch" -p1 --fuzz=0
+fi
 if [ "$drivers_beside" = 1 ]; then
     beside=sun50i-h616-pinctrl,sun6i-dma,armv8-pmu,sun8i-ce,axp20x-adc,sun8i-thermal
     beside+=,sunxi-mmc,panel-mipi,spi_gpio,sun50i-de2-bus,sunxi-de2-clks
     [ "$graphics_beside" = 0 ] || beside+=,panfrost
+    [ "$serial_beside" = 0 ] || beside+=,dw-apb-uart
+    [ "$inputs_beside" = 0 ] || beside+=,sun4i-codec,gpio-keys,rocknix-singleadc-joypad
     sed -i "s/^static char async_probe_drv_names\[ASYNC_DRV_NAMES_MAX_LEN\];$/static char async_probe_drv_names[ASYNC_DRV_NAMES_MAX_LEN] = \"$beside\";/" \
         drivers/base/dd.c
     grep -q "^static char async_probe_drv_names.*\"$beside\";$" drivers/base/dd.c
@@ -505,8 +589,8 @@ wdt=drivers/watchdog/sunxi_wdt.c
 sed -i 's/^module_platform_driver(sunxi_wdt_driver);$/static int __init sunxi_wdt_init(void)\n{\n\treturn platform_driver_register(\&sunxi_wdt_driver);\n}\nlate_initcall_sync(sunxi_wdt_init);/' "$wdt"
 grep -qx 'late_initcall_sync(sunxi_wdt_init);' "$wdt"
 # A new build's one try keeps that watchdog until the build says it is up
-# (docs/LOADER_SAFETY.md). Off: no loader on a card arms a try yet.
-trial_watchdog=0
+# (docs/LOADER_SAFETY.md). The updater arms that try.
+trial_watchdog=1
 [ "$trial_watchdog" = 0 ] || recipe_patch "$recipe/trial-watchdog.patch" -p1 --fuzz=0
 # A core that hangs while a game runs restarts the handheld (docs/HANG_GUARD.md). Off: no
 # handheld has tried it. hang_guard_test=1, for that trial only, adds a file that hangs a core.
@@ -740,6 +824,10 @@ if [ "$a53_plain$drop_unreached" != 00 ]; then
     [ "$a53_plain" = 0 ] || grep -qx CONFIG_ARM64_CORTEX_A53_CAPS=y .config
     [ "$drop_unreached" = 0 ] || grep -qx CONFIG_LD_DEAD_CODE_DATA_ELIMINATION=y .config
 fi
+# The same settings give the same bytes. The last one says that the compiler has its own libc, as the pinned one does.
+for option in RUSTC_VERSION=0 PAHOLE_VERSION=0 CC_CAN_LINK=y; do
+    grep -qx "CONFIG_$option" .config || { echo "CONFIG_$option is missing: this computer's tools got into Linux's settings" >&2; exit 1; }
+done
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_UHID=m .config
@@ -898,7 +986,10 @@ if [ "$kernel_split" = 1 ]; then
     export PATH="$checks/zstd-only:$PATH"
     tar -xzf "$inputs/boot/pyelftools.tgz" -C "$checks/pyelftools" --strip-components=1
     export PYTHONPATH="$checks/pyelftools"
-    python3 -B /tools/kernel-split/order.py $([ "$middle_part" = 0 ] || echo "--middle=$middle_room") . "$checks/ordered" timed
+    middle_flags=()
+    if [ "$middle_part" = 1 ]; then middle_flags+=("--middle=$middle_room"); fi
+    if [ "$middle_tables" = 1 ]; then middle_flags+=(--middle-tables); fi
+    python3 -B /tools/kernel-split/order.py "${middle_flags[@]}" . "$checks/ordered" timed
     python3 -B /tools/kernel-split/audit-settled.py "$checks/ordered/timed/vmlinux"
     second=()
     if [ "$archive_in_two" = 1 ]; then
@@ -932,6 +1023,9 @@ if [ "$both_kernels" = 1 ]; then
     cp -p "$checks/plain/vmlinux" "$checks/plain/System.map" .
     cp -p "$checks/plain/Image" arch/arm64/boot/
     cp -p "$checks/plain/initramfs_data.o" "$checks/plain/initramfs_inc_data" usr/
+fi
+if [ "$devices_beside" = 1 ]; then
+    python3 -B "$recipe/devices-beside.py" System.map "$out/names/"System.map*
 fi
 cd "$out"
 # The card's file lies with its own names: build.sh hands that folder on as a whole.

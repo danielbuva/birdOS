@@ -169,7 +169,7 @@ if [ "$stage" = start ]; then echo "RESULT $settled"
 elif [ "$stage" = wifi ]; then
 	# Updates leaves a download for the job runner, which is not here. Do its work, then open Updates again.
 	$tool; r=$?; job=/storage/.config/bird-jobs/update
-	[ $r != 0 ] || [ ! -e $job ] || { $tool fetch x && rm $job && $tool; r=$?; }
+	[ $r != 0 ] || [ ! -e $job ] || { { $tool fetch x || { [ -e /lied ] && $tool fetch x; }; } && rm $job && $tool; r=$?; }
 	echo "RESULT $r"
 else $tool; echo "RESULT $?"; fi
 echo "WORD $(word)"
@@ -276,7 +276,7 @@ class Guest(rescue_guest.Guest):
                 # Builds up to 18 know no themes. bird-update.py asks which one is chosen.
                 (tool/name).write_text("def chosen(flash):\n    return None\n")
                 continue
-            if name == "wireless.py" and not (bundle/"boot/update"/name).exists():
+            if name in ("wireless.py", "unlock.py") and not (bundle/"boot/update"/name).exists():
                 continue  # Nor to look online, and their handheld.py does not ask for it.
             shutil.copy(bundle/"boot/update"/name, tool/name)  # They name the stand-ins.
         shutil.copy(ROOT/"bird-update.py", tool/"bird-update.py")
@@ -374,13 +374,19 @@ def known(commit):
     return sum(has)
 
 
+def fallback_loaders(text, digests):
+    """The updater with DIGESTS as the loaders that give a new build one try (docs/LOADER_SAFETY.md)."""
+    text, count = re.subn(r"^FALLBACK_LOADERS = frozenset\([^)]*\)+$", f"FALLBACK_LOADERS = frozenset({digests!r})", text, flags=re.M)
+    assert count == 1
+    return text
+
+
 def with_fallback(text, chip=False):
-    """The updater as it will be once a loader gives a new build one try (docs/LOADER_SAFETY.md):
-    the guest's loader is one, and the clock chip's word is a file, unless the board has the chip."""
-    for old, new in (("FALLBACK_LOADERS = frozenset()", f"FALLBACK_LOADERS = {{{DIGESTS[0]!r}}}"),
-                     ("AT, OFFSET = 0x07000000, ", "AT, OFFSET = 0, "),
+    """The guest's loader gives that try, and the clock chip's word is a file, unless the board has the chip."""
+    text = fallback_loaders(text, DIGESTS[:1])
+    for old, new in (("AT, OFFSET, FORM = 0x07000000, ", "AT, OFFSET, FORM = 0, "),
                      ("/proc/device-tree/compatible", "/run/board"),
-                     ('"/dev/mem"', '"/run/word"'), ('"/dev/watchdog"', '"/dev/null"'))[:1 if chip else None]:
+                     ('"/dev/mem"', '"/run/word"'), ('"/dev/watchdog"', '"/dev/null"')) if not chip else ():
         assert text.count(old) == 1, old
         text = text.replace(old, new)
     return text
@@ -391,6 +397,7 @@ def prepare(work, count=2, *, parts=False, since=None, dress=None, packs=(), fal
     since: the commit whose updater the first half of the builds carry, signed for the loaders it knows.
     packs: the builds with bird/ as one file.
     fallback: every build has a START, and an updater with_fallback(). "chip": on the emulated board.
+    Without it no loader of the updater gives a try, and each choice writes the one selector.
     dress(name, boot, public) may change a release before it is signed."""
     u.LOADER, u.LOADER_BYTES = DIGESTS[0], len(LOADERS[0])
     supported = u.LOADERS = {digest: len(loader) for digest, loader in zip(DIGESTS, LOADERS)}
@@ -430,6 +437,8 @@ def prepare(work, count=2, *, parts=False, since=None, dress=None, packs=(), fal
         assert old or all(digest in text for digest in DIGESTS)
         if fallback:
             text = with_fallback(text, fallback == "chip")
+        elif not old:
+            text = fallback_loaders(text, [])  # As over a loader without that try.
         rewrite(work/name/"boot", "update/offline.py", text.encode())
         if dress:
             dress(name, work/name/"boot", public)

@@ -22,6 +22,10 @@
  * waits behind the rest, then bash, the C library and supervisor.sh. SYSTEM is
  * packed in blocks of 128 KiB, and asking for one reads and unpacks it here, on
  * this core, one after the other.
+ *
+ * With -DBIRD_WARM=3 PID 1's program is read much sooner, and with it the folder that /init looks for
+ * on SYSTEM. SYSTEM is a file too, and Linux reads for it in the order it was asked: /init's one look
+ * waited 8 to 11 ms behind the reads for the files below, in each of four starts on A.
  * Freestanding AArch64 Linux.
  */
 #define MOST (64 * 1024)    /* of one file, and bird-ready takes no longer one */
@@ -46,6 +50,9 @@ static const char *const next_looks[] = {
     ".tmp/assets-workdir", ".tmp/overlays-workdir", ".tmp/shaders-workdir",
     ".cache/rfkill", ".cache/iwd/ap", ".cache/ssh", ".cache/bluetooth", ".ssh",
 };
+/* /init's last look before PID 1, and its first (prepare_sysroot in the early archive). Not the contents. */
+#define MODULES "usr/lib/kernel-overlays/base/lib/modules/7.0.11"
+static const char *const next_system[] = { MODULES, "usr/lib/systemd/systemd" };
 /* Contents. */
 static const char *const read_files[] = {
     CONFIG "system/configs/system.cfg",
@@ -76,7 +83,7 @@ static const char *const read_system[] = { "usr/bin/bird-ready" };
 /* Whole files, in this order: the way to "ready", then the menu's shell. */
 static const char *const line[] = {
     "usr/lib/systemd/systemd", "etc/passwd",
-    "usr/lib/kernel-overlays/base/lib/modules/7.0.11/modules.devname", "usr/bin/bird-dev",
+    MODULES "/modules.devname", "usr/bin/bird-dev",
 };
 static const char *const shell[] = {
     "usr/bin/bash", "usr/lib/ld-linux-aarch64.so.1", "etc/ld.so.cache", "usr/lib/libc.so.6",
@@ -186,6 +193,10 @@ static int run(long argc, const char *const *argv)
     warm(data, 0, 0, next_data, COUNT(next_data));
     for (unsigned i = 0; i < COUNT(next_folders); i++)
         list(storage, next_folders[i]);
+    if (BIRD_WARM > 2) {
+        warm(system, 0, 0, next_system, COUNT(next_system));
+        warm_whole(system, line, 1);
+    }
     warm(storage, next_files, COUNT(next_files), next_looks, COUNT(next_looks));
     warm(storage, read_files, COUNT(read_files), looked_at, COUNT(looked_at));
     warm(data, read_data, COUNT(read_data), looked_at_data, COUNT(looked_at_data));
@@ -195,7 +206,7 @@ static int run(long argc, const char *const *argv)
         return 0;
     done(storage);
     done(data);
-    warm_whole(system, line, COUNT(line));
+    warm_whole(system, line + (BIRD_WARM > 2), COUNT(line) - (BIRD_WARM > 2));
     warm_whole(system, shell, COUNT(shell));
     long release = folder(argv[4]);
     if (release >= 0)
