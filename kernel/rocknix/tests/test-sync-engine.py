@@ -37,6 +37,24 @@ DISC = "SEGACD/Disc Hero (USA).chd"
 CD, CART = ".brm", ".4Mbit_cart.brm"
 
 
+def host_card_io(spare):
+    """Read back the fake second card through an uncached descriptor on the Mac."""
+    if sys.platform != "darwin":
+        return
+
+    class CardOS:
+        POSIX_FADV_DONTNEED = object()
+
+        def __getattr__(self, name):
+            return getattr(os, name)
+
+        def posix_fadvise(self, fd, offset, size, advice):
+            assert offset == size == 0 and advice is self.POSIX_FADV_DONTNEED
+            fcntl.fcntl(fd, fcntl.F_NOCACHE, 1)
+
+    spare.os = CardOS()
+
+
 def cd_memory(data=b"", size=8192):
     """A Sega CD's memory: formatted, with `data` in it."""
     end = b"_"*11 + bytes(4) + b"\x40" + bytes(16) + b"SEGA_CD_ROM\0\1\0\0\0RAM_CARTRIDGE___"
@@ -388,6 +406,41 @@ class Cut_Answer(unittest.TestCase):
 
 
 class Rules(unittest.TestCase):
+    def test_state_must_be_writable_as_utf8(self):
+        with tempfile.TemporaryDirectory() as top:
+            path = Path(top, "agreed.json")
+            pair = br'{"saves":{"\ud83d\udc26":"old"}}'
+            path.write_bytes(pair)
+            self.assertEqual(engine.read_state(path, {}), {"saves": {"\U0001f426": "old"}})
+            self.assertFalse(path.with_suffix(".json.damaged").exists())
+            broken = br'{"saves":{"game":"\uD800"}}'
+            path.write_bytes(broken)
+            self.assertEqual(engine.read_state(path, {}), {})
+            self.assertEqual(path.with_suffix(".json.damaged").read_bytes(), broken)
+            self.assertEqual(path.read_bytes(), broken)
+
+    def test_cut_while_preserving_a_damaged_record(self):
+        with tempfile.TemporaryDirectory() as top:
+            path = Path(top, "agreed.json")
+            aside = Path(top, "agreed.json.damaged")
+            original = b'{"saves":{"game":"old"},'
+            path.write_bytes(original)
+
+            def cut(target, data, **kwargs):
+                target.write_bytes(data[:3])
+                raise Cut
+
+            with mock.patch.object(engine, "write_new", cut), self.assertRaises(Cut):
+                engine.read_state(path, {})
+            self.assertEqual(path.read_bytes(), original)
+            self.assertFalse(aside.exists())
+            self.assertEqual(engine.read_state(path, {}), {})
+            self.assertEqual(aside.read_bytes(), original)
+            path.write_bytes(b'{"second')
+            self.assertEqual(engine.read_state(path, {}), {})
+            self.assertEqual(aside.read_bytes(), original)
+            self.assertCountEqual(Path(top).iterdir(), (path, aside))
+
     def test_every_case(self):
         a, b, c = "a", "b", "c"
         S, F, A, E, R = engine.SEND, engine.FETCH, engine.ASK, engine.SAME, engine.REST
@@ -439,10 +492,19 @@ class SecondCard(Base):
         listed = [GAME, GAME.replace("/", "/.sd2/gba/", 1), "GBA/.sd2/gba/Shelf/Away.gba"]
         path = card.data/"Bird/library/inventory.tsv"
         path.parent.mkdir(parents=True)
-        path.write_text("head\n" + "".join(f"a\tb\tc\tROMS/{name}\te\tf\n" for name in listed))
+        path.write_text("section\tcategory\tdisplay_name\trelative_path\tlauncher\tcore\n" +
+                        "".join(f"a\tb\tc\tROMS/{name}\te\tf\n" for name in listed))
         self.assertEqual(card.find("GBA", Path(GAME).stem), GAME)       # once, though both cards have it
         self.assertEqual(card.find("GBA", "Away"), "GBA/Shelf/Away.gba")
         self.assertTrue(card.item("GBA/Shelf/Away.gba", ".srm").path.endswith("_p2/GBA/Shelf/Away.gba/Away.srm"))
+
+    def test_a_lost_header_end_does_not_hide_the_first_game(self):
+        card = self.card("one", (GAME, OTHER))
+        path = card.data/"Bird/library/inventory.tsv"
+        path.parent.mkdir(parents=True)
+        path.write_text("section\tcategory\tdisplay_name\trelative_path\tlauncher\tcoreX" +
+                        "".join(f"a\tb\tc\tROMS/{name}\te\tf\n" for name in (GAME, OTHER)))
+        self.assertEqual(card.find("GBA", Path(GAME).stem), GAME)
 
     def test_save_import_finds_them(self):
         card = self.card("one", (GAME,))
@@ -870,6 +932,18 @@ class Server(Emulators, Base):
         store = romm.Romm(self.lab.address, token, card.data.name, card.home)
         self.addCleanup(store.web.close)
         return engine.Sync(card, store, card.home)
+
+    def test_connection_lifetime(self):
+        client = web.Http(self.lab.address)
+        client.ask("GET", "/api/heartbeat")
+        connection = client.link
+        self.addCleanup(connection.close)
+        sock = connection.sock
+        self.assertGreaterEqual(sock.fileno(), 0)
+        client.ask("GET", "/api/heartbeat")
+        self.assertIs(client.link.sock, sock)
+        del client
+        self.assertEqual(sock.fileno(), -1)
 
     def run_(self, card, titles=None):
         result = self.sync(card).run(titles)

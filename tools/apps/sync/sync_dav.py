@@ -13,7 +13,7 @@ from urllib.parse import quote, unquote, urlencode, urlsplit
 import xml.etree.ElementTree as xml
 
 import import_os_saves as ios
-from sync_engine import LARGEST, Moved, There, digest, md5, read_state, write_state
+from sync_engine import LARGEST, Moved, There, digest, md5, read_cache, texts, write_state
 from sync_web import Http, Offline, ServerError, exposed, reach  # noqa: F401 (the app asks exposed)
 
 TOP = "birdOS/saves"
@@ -101,7 +101,8 @@ class Dav:
         self.identity = f"{base}|{user}"
         self.path = home and home/"tags.json"
         self.made = set()
-        known = read_state(self.path, {}) if home else {}
+        known = read_cache(self.path, {}, lambda value: isinstance(value.get("tags", {}), dict) and all(
+            texts(tag) and len(tag) == 2 for tag in value.get("tags", {}).values())) if home else {}
         # {path: [ETag, MD5]}. A server that gives no ETag is simply read again.
         self.tags = known.get("tags", {}) if known.get("server") == self.identity else {}
 
@@ -181,7 +182,9 @@ class Dav:
                 if not found or (titles is not None and found[0] not in titles):
                     continue
                 if found not in items:
-                    items[found] = card.look(card.item(*found))
+                    if not (item := card.seen(*found)):
+                        continue
+                    items[found] = item
                 item = items[found]
                 item.there = self.there(f"{TOP}/{folder}/{name}", facts, names, item.core)
         if self.path:

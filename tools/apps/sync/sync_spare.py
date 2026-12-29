@@ -11,17 +11,20 @@ import errno
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
+import stat
 import subprocess
 
 import import_os_saves as ios
-from sync_engine import REST, SEND, ASK, Sync, earlier, md5, read_state, sync_dir, write_new
+from sync_engine import ASK, ONE_FILE, REST, SEND, Sync, earlier, md5, read_state, sync_dir, write_new
 from sync_things import Mirror
 
 TF2 = "4022000.mmc"             # the second slot, always at this address
 MOUNTS = Path("/run/bird/backup")
 ROOM = 32 << 20                 # stays free on the card
+ID = re.compile(r"[0-9a-f]{16}")
 
 
 # ---- the card in the second slot ----
@@ -87,22 +90,39 @@ class Spare(Mirror):
 
     def __init__(self, top, person=None):
         self.root = self.top = Path(top)/"birdOS"
-        self.id = read_state(self.root/"backup.json", {}).get("id")
+        self.damaged = {}               # {path: what it held}: kept beside the new one, once this may write
+        # This names a folder on the handheld. Even well-formed JSON can have a cut ID.
+        record = read_state(self.root/"backup.json", {}, self.damaged.__setitem__,
+                            good=lambda r: isinstance(r.get("id"), str) and ID.fullmatch(r["id"]))
+        self.id = record.get("id")
         if person and person.folder:
             self.top = self.root/"players"/person.key
         super().__init__(self.top/"saves", self.id)
         self.identity = f"spare|{self.id}"
         # {"GBA/Game.srm": [MD5 of what birdOS wrote, the ones it went on from]}. Anyone can write to the card.
         self.sums = {k: [d for d in (v if isinstance(v, list) else [v]) if isinstance(d, str)]
-                     for k, v in read_state(self.top/"sums.json", {}).items()}
+                     for k, v in read_state(self.top/"sums.json", {}, self.damaged.__setitem__).items()}
         self.changed = False
 
     def begin(self):
         """A card that was never used for this gets its folder."""
         if not self.id:
-            self.id = secrets.token_hex(8)
+            ident = secrets.token_hex(8)
+            self.replace("backup.json", {"id": ident})
+            self.id = ident
             self.identity = f"spare|{self.id}"
-            write_on_card(self.root/"backup.json", json.dumps({"id": self.id}).encode(), None)
+
+    def replace(self, name, value):
+        """A list of birdOS's own on the card."""
+        path = self.top/name if name != "backup.json" else self.root/name
+        aside = path.with_name(name + ".damaged")
+        if data := self.damaged.get(path):
+            try:
+                aside.lstat()
+            except FileNotFoundError:
+                write_on_card(aside, data, None)
+        write_on_card(path, json.dumps(value, ensure_ascii=False).encode("utf-8", "surrogatepass"), None)
+        self.damaged.pop(path, None)
 
     def key(self, item):
         return f"{item.system}/{item.name}{item.suffix}"
@@ -127,7 +147,7 @@ class Spare(Mirror):
 
     def close(self):
         if self.changed:
-            write_on_card(self.top/"sums.json", json.dumps(self.sums, ensure_ascii=False).encode(), None)
+            self.replace("sums.json", self.sums)
             self.changed = False
 
 
@@ -160,15 +180,45 @@ class Backup(Sync):
 
 # ---- save states: copies, with nothing to decide ----
 def states(top, only=None):
-    """{"mgba_p2_s2/GBA/Game.gba/Game.state": (size, date)}"""
+    """A complete list of regular files, or an error before either copy can change."""
     out = {}
-    owners = [p for p in sorted(top.iterdir()) if p.is_dir() and p.name[0] != "."] if top.is_dir() else []
-    for owner in owners:
-        for place in [owner] if only is None else [owner/title for title in only]:
-            for path in ios.walk(place) if place.is_dir() else ():
-                if not any(part[0] == "." for part in path.relative_to(top).parts):
-                    info = path.stat()
+
+    # is_file(), is_dir() and the importer's walk can skip a failed lookup.
+    # An omitted entry here would invite a write over the other card's copy.
+    def entries(folder):
+        for path in sorted(folder.iterdir()):
+            if not path.name.startswith("."):
+                yield path, path.lstat()
+
+    def collect(folder):
+        pending = [folder]
+        while pending:
+            below = []
+            for path, info in entries(pending.pop()):
+                if stat.S_ISREG(info.st_mode):
                     out[path.relative_to(top).as_posix()] = info.st_size, info.st_mtime
+                elif stat.S_ISDIR(info.st_mode):
+                    below.append(path)
+            pending.extend(reversed(below))
+
+    try:
+        top.stat()
+    except FileNotFoundError:
+        return out
+    for owner, info in entries(top):
+        if not stat.S_ISDIR(info.st_mode):
+            continue
+        if only is None:
+            collect(owner)
+            continue
+        for title in only:
+            place = owner/title
+            try:
+                info = place.lstat()
+            except FileNotFoundError:
+                continue
+            if stat.S_ISDIR(info.st_mode):
+                collect(place)
     return out
 
 
@@ -186,8 +236,8 @@ def state_places(top, person=None):
     return (f"{folder}/States" if folder else "States"), Spare(top, person).top/"states"
 
 
-def back_up_states(data, top, note, only=None, person=None):
-    """(copied, left out because the card is full)"""
+def back_up_states(data, top, note, only=None, person=None, bad=None):
+    """(copied, left out because the card is full). Names that can't be read go into `bad`."""
     here, there = state_places(top, person)
     here = data/here
     mine = states(here, only)
@@ -197,10 +247,22 @@ def back_up_states(data, top, note, only=None, person=None):
         if shutil.disk_usage(top).free < mine[name][0] + ROOM:
             return done, len(todo) - n
         source = here/name
-        content = source.read_bytes()
-        if source.stat().st_mtime != mine[name][1]:
-            continue                        # being written, next time
-        write_on_card(there/name, content, mine[name][1])
+        try:
+            content = source.read_bytes()
+            if source.stat().st_mtime != mine[name][1]:
+                continue                    # being written, next time
+        except OSError:                     # the others are copied all the same
+            if bad is not None:
+                bad.append(name)
+            continue
+        try:
+            write_on_card(there/name, content, mine[name][1])
+        except OSError as error:            # a folder has its name there, say
+            if error.errno == errno.EIO or error.errno not in ONE_FILE:
+                raise
+            if bad is not None:
+                bad.append(name)
+            continue
         done += 1
     return done, 0
 
@@ -211,15 +273,26 @@ def missing_states(data, top, person=None):
     return [n for n in states(there) if n.casefold() not in mine]
 
 
-def bring_states(data, top, names, note, person=None):
-    """Only those that aren't here. Never replaces one."""
+def bring_states(data, top, names, note, person=None, bad=None):
+    """Only those that aren't here. Never replaces one. Names that can't be read go into `bad`."""
     done, (here, there) = 0, state_places(top, person)
     for n, name in enumerate(names):
         note("Bringing back save states", n, len(names))
         source, target = there/name, ios.safe(data, f"{here}/{name}")
-        if not os.path.lexists(target):
-            if shutil.disk_usage(data).free < source.stat().st_size + ROOM:
-                raise OSError(errno.ENOSPC, "full")
-            write_on_card(target, source.read_bytes(), source.stat().st_mtime)
+        try:
+            target.lstat()
+        except FileNotFoundError:
+            try:
+                info = source.stat()
+                if shutil.disk_usage(data).free < info.st_size + ROOM:
+                    raise OSError(errno.ENOSPC, "full")
+                content = source.read_bytes()
+            except OSError as error:
+                if error.errno not in ONE_FILE:
+                    raise
+                if bad is not None:
+                    bad.append(name)
+                continue
+            write_on_card(target, content, info.st_mtime)
             done += 1
     return done
