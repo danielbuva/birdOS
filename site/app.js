@@ -119,7 +119,7 @@
     document.addEventListener("selectstart", e => { if (held) e.preventDefault(); });
   }
   function wireConsole() {
-    const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "a", " ": "a", Backspace: "b", Escape: "b", x: "x", y: "y", l: "l1", r: "r1" };
+    const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "a", " ": "a", Backspace: "b", Escape: "b", x: "x", y: "y", l: "l1", r: "r1", L: "l2", R: "r2", m: "menu", s: "start", e: "select" };
     const box = $("screen");
     ["keydown", "keyup"].forEach(ev => box.addEventListener(ev, e => {
       const key = KEYS[e.key], down = ev === "keydown";

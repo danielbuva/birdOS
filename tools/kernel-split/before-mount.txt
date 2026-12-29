@@ -779,6 +779,9 @@ ZSTD_decompressSequences_default.constprop.0
 ZSTD_execSequenceEnd
 ZSTD_safecopy
 ZSTD_getErrorCode
+archive_unpack
+ZSTD_decompress_usingDict
+vmalloc_noprof
 dcache_clean_pou
 HUF_decompress4X_usingDTable
 ret_to_kernel
@@ -2171,6 +2174,8 @@ copy_fs_struct
 put_css_set@kernel/cgroup/cgroup.o
 refcount_dec_not_one
 cpuhp_threads_init
+cpuhp_goes_first
+sched_set_fifo
 cpuhp_should_run
 bringup_nonboot_cpus
 cpu_up
@@ -2245,6 +2250,9 @@ cpu_startup_entry
 sched_idle_set_state
 cpuhp_online_idle
 do_idle
+cpu_idle_poll
+tick_nohz_idle_restart_tick
+tick_nohz_restart_sched_tick
 nohz_run_idle_balance
 tick_nohz_idle_enter
 ct_irq_enter
@@ -2711,6 +2719,8 @@ register_cpu
 bus_get_dev_root
 get_device
 sysfs_create_link
+of_link_waits
+of_link_never
 sysfs_do_create_link_sd
 kernfs_create_link
 device_add_groups
@@ -2797,6 +2807,9 @@ cpu_pm_init
 init_events_core_sysctls
 init_callchain_sysctls
 cma_init_reserved_areas
+cma_activate_areas
+cma_settle
+async_synchronize_full_domain
 cma_validate_zones
 pfn_range_intersects_zones
 init_cma_reserved_pageblock
@@ -2923,6 +2936,7 @@ sysfs_remove_file_ns
 kernfs_remove_by_name_ns
 device_links_flush_sync_list
 driver_deferred_probe_del
+driver_deferred_probe_add.part.0
 rpm_drop_usage_count
 pm_runtime_put_suppliers
 regulator_coupler_register
@@ -4039,7 +4053,6 @@ netdev_lock_ops@net/core/dev.o
 netdev_need_ops_lock@net/core/dev.o
 __netdev_update_features
 netdev_ops_assert_locked
-sched_set_fifo
 mfd_add_devices
 netdev_unlock_ops@net/core/dev.o
 linkwatch_init_dev
@@ -4166,6 +4179,7 @@ init_32bit_el0_mask
 watchdog_init
 watchdog_dev_init
 input_register_device
+input_fix_number
 input_poller_attrs_visible
 kobject_get_path
 create_debug_debugfs_entry
@@ -5549,6 +5563,7 @@ _of_init_opp_table
 of_property_read_u32_array
 devcoredump_init
 loop_init
+loop_add_first
 dev_pm_opp_of_find_icc_paths
 loop_add
 blk_mq_alloc_tag_set
@@ -5738,6 +5753,11 @@ udmabuf_dev_init
 spi_gpio_driver_init
 sun6i_spi_driver_init
 blackhole_netdev_init
+network_first
+network_last
+network_run
+network_skip
+network_beside
 blackhole_netdev_setup
 panfrost_gpu_init
 dev_activate
@@ -5870,6 +5890,7 @@ input_leds_init
 joydev_init
 evdev_init
 evdev_connect
+input_fixed_number
 input_get_new_minor
 __fswab32@drivers/gpu/drm/panel/panel-mipi.o
 panel_mipi_probe_modes
@@ -5915,7 +5936,6 @@ sun50i_cpufreq_init
 regulator_bulk_enable
 platform_device_register_simple.constprop.0
 cancel_delayed_work_sync
-async_synchronize_full_domain
 lowest_in_progress
 async_synchronize_cookie_domain.part.0
 panfrost_jm_suspend_irq
@@ -8056,6 +8076,7 @@ rcu_end_inkernel_boot
 do_sysctl_args
 process_sysctl_arg
 files_later_start
+probe_later_start
 __entry_text_end
 __split_text_end
 __split_text_start
@@ -8444,6 +8465,8 @@ __tlb_remove_folio_pages
 tlb_next_batch
 files_later_make
 of_make_files
+of_make_folders
+of_make_links
 __put_anon_vma
 free_pages_and_swap_cache
 tear_down_vmas
@@ -8682,7 +8705,6 @@ sun20i_gpadc_irq_handler
 # The small /init makes the files of the second archive, seen on 2026-12-28.
 __refcount_add@fs/proc/generic.o
 archive_open
-vmalloc_noprof
 tlb_flush_mmu_tlbonly@mm/memory.o
 __arm64_sys_umask
 proc_reg_read

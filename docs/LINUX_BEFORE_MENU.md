@@ -438,7 +438,7 @@ asks.
 
 ### Acknowledged once
 
-[`power_chip_acks`](../tools/system/power-chip-acks.patch), written on 2026-12-28, off. After the longer reads a start still sent 84 messages. 45 of them
+[`power_chip_acks`](../tools/system/power-chip-acks.patch), written on 2026-12-28, on for build 38, and in 33 on all three units. After the longer reads a start still sent 84 messages. 45 of them
 repeated an acknowledgment: whenever a driver asks for one of the chip's interrupts, Linux clears the states (0x48 to 0x4c) of all masked ones in all
 five registers again, and drivers ask nine times. Now Linux writes such a register when an interrupt in it has been masked since the last time, and all
 five once at the beginning, as before.

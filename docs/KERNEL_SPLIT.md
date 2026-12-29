@@ -3,7 +3,7 @@
 An experiment in making the start faster: load only the part of Linux that the menu needs, and bring the rest in
 afterward.
 
-**State, 2026-12-27: [version A](#version-a-as-built) starts cleanly [on A from memory](#on-a), and since then its first part is [much smaller](#the-smaller-first-part). With [its newest form](#the-cards-driver-before-the-last-byte) and [the archive in two](#the-archive-in-two) it is installed on C, our test unit, since 2026-12-28. What came after that has only run in the emulator. Off in every other build.** Below it are two studies on one page. First our review and the finer split the owner asked for,
+**State, 2026-12-27: [version A](#version-a-as-built) starts cleanly [on A from memory](#on-a), and since then its first part is [much smaller](#the-smaller-first-part). With [its newest form](#the-cards-driver-before-the-last-byte) and [the archive in two](#the-archive-in-two) it is installed on C, our test unit, since 2026-12-28. Build 38, signed for tests on 2026-12-28 and installed on no handheld yet, has the split kernel as `FAST` beside a whole one, `KERNEL`, which U-Boot can start when the fast one fails.** Below it are two studies on one page. First our review and the finer split the owner asked for,
 then [Codex's study](#codexs-study-whole-file-systems-as-modules) of moving whole file systems, on which it builds.
 
 ## Version A as built
@@ -232,7 +232,7 @@ rest itself. So no read is ever stopped.
 - **After a read that failed** the driver's thread tells the card to stop, now with interrupts off, so nobody can find that half sent.
 - **A slow card may take its time.** Whoever waits gives up when the card has sent nothing new for 3 s, not 3 s after the beginning. The loader's watchdog ends a start after 16 s in all.
 - **If a sum is wrong,** all of the block is read again.
-- **What C ran is in the lists.** [handheld-ran.txt](../tools/kernel-split/handheld-ran.txt) has the 9,009 late functions that C used in ten seconds, in its order. Two starts differ in about eleven of them. The first 5,100 were used before
+- **What C ran is in the lists.** [handheld-ran.txt](../tools/kernel-split/handheld-ran.txt) has the late functions that A and C used in ten seconds, 11,463 from ten starts, in the order of the last four. The first six starts had 9,009. Two starts differ in about eleven of them. The first 5,100 were used before
   the card was, and the next 1,500 before applications were ready. The kernel before this one had 2.3 MB of functions in front of the driver.
 - **Two threads put blocks in place,** both only on cores with nothing else to do. One of them fell up to 26 ms behind the card.
 - **zstd fetches ahead.** The blocks refer to up to 2.5 MB of other code, far more than the cache holds. Told to ask for each piece eight steps early, it needs 2.1 ms for a block of 128 KB instead of 2.7 (M, C at the menu,
@@ -258,6 +258,8 @@ starts. `bird_card_read()` no longer looks at that bit, and the loader never did
 So that the next failure tells where it ends, a recording kernel leaves its last words (`bird-late-trail.h`): each step, the card's commands, each core that needs missing code, and at the end what every task waits for. They go where Linux keeps
 the words of a crash ([CRASH_LOG](CRASH_LOG.md)), so the next start files them on the card. Four words of the clock hold the last line, for a unit whose memory loses the rest. When all of the code came, the start
 empties the crash record and has the same lines in its own log. The clock's words stay as they are. Tried in the emulator with a card that fails: once stuck, once restarting by itself. Every line came through, and the collector files it as a crash.
+A kernel without the record can say it too: `-DBIRD_LATE_WHY` for `bird-late.o` alone keeps the reason of every restart that it makes itself or that `/init` asks for, a failed read, and the first two steps of `/init`,
+and leaves the rest of the timing alone. START does the same with `WHY=1` ([build.sh](../kernel/bird-boot/build.sh)). Both are for trials. With the switch off START has the same bytes as without the change.
 
 **The record is by function now.** Until then every page of late code stayed closed until its first use, and a page told only its first function. Now each late function begins with a breakpoint, and whoever comes first writes
 down the time, the core and whether that was in an interrupt, and puts the function's own first instruction back. [used.py](../tools/kernel-split/used.py) puts names to it.
@@ -452,11 +454,25 @@ So 176 KB less have to arrive before the jump, 7.4 ms (E). In a model with C's t
 - **U-Boot** unpacks no middle part. For it the same bytes lie once more at the end of the file as one zstd frame. `START` leaves that on the card.
 - **Not in it:** what brings the late code in, entry code, what `bird_late_setup()` itself calls, and anything a start uses before it. The order comes from `before-mount.txt`, from
   `# From here on Linux can wait for code.` to `smp_init`. A function that is missing sooner restarts the handheld without a word, like every other one that is needed before the maps.
+- **More of it** (`middle_room=1000`, KB, off). That core has more time than those 401 KB take. With the switch [order.py](../tools/kernel-split/order.py) adds what a start uses next, up to 1,000 KB in all,
+  tables and texts among it. Those bytes then lie in front of the archive, and the core that unpacks them has nothing else to do. Without it the four cores unpack them block by block while they start the drivers.
+  4 to 7 ms at the menu (E). The log says how long before Linux took that core it was done (`the middle part: 1008 KB, there ... us before the other cores`). Below 0 it is too much.
 - **What fails.** A damaged piece, or a head of another build, ends in a restart with `the middle part is damaged`, and U-Boot starts the same build. A second core that never comes
   leaves both the second half and the middle part to the first one: later, but right.
 
 A list of functions can go wrong in one more way now: a smaller `KERNEL` lets Linux begin sooner, but the blocks behind the archive don't come sooner. The tightest one, the first, has about as much time left on C as this takes.
 The record of a start with it shows whether the first block has to move in front of the archive.
+
+### Both kernels in one build
+
+Off, emulator only. Only `START` can start the split kernel, so a card that has nothing else has no way back after a start that failed. A build can therefore carry the same source twice:
+whole as `KERNEL`, which the loader's U-Boot starts too, and split as `FAST` beside it. How `START` picks one, what it remembers of failed starts and when it tries the fast one again is in
+[bird-boot](../kernel/bird-boot/README.md#both-kernels-in-one-build).
+
+- **One start archive serves both.** Its file has the split kernel's two pieces around it. The whole kernel steps over the middle part in front and stops at the late code ([both-kernels.patch](../tools/system/both-kernels.patch)).
+- **The whole one has the archive's second part inside,** linked in behind `usr/default_cpio_list`: a list of its own replaces Linux's, and without `/dev/console` no program gets a console.
+- **One SYSTEM serves both.** Source and configuration are the same, so modules and their checksums are too. That is reasoned, not yet compared for a real build.
+- **What it costs:** the whole kernel on the card, a little over 4 MB. A good start reads nothing of it.
 
 ## Verdict
 

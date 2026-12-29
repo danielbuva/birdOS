@@ -12,7 +12,7 @@
 bird-init	-	ours	Kernel, first program. Also answers systemctl and systemd-run	PID 1	usr/lib/systemd/systemd usr/bin/systemctl usr/bin/systemd-run usr/sbin/bird-init
 bird-dev	-	ours	PID 1 at start, then resident	Writes the built-in devices' records, runs udevd only around device events	usr/bin/bird-dev
 bird-scope	-	ours	Supervisor, each launch, save and return	Owns a game's processes	usr/bin/bird-scope
-bird-gain	-	ours	bird-volume.sh, boot and each volume key	Sets volume without pactl	usr/bin/bird-gain
+bird-gain	-	ours	Beside each game (a look), bird-volume.sh, boot and each volume key	Sets volume without pactl	usr/bin/bird-gain
 bird-clip, bird-clip-save, bird-clip-ve.ko	-	ours	bird-scope beside a game, only while clips are on; the saver by Menu + B	[Clips](CLIPS.md). Off until C has found the encoder's color number	usr/bin/bird-clip usr/bin/bird-clip-save
 bird-game-menu	-	ours	RetroArch or the kiosk, when Menu is tapped in a game. Gone when it closes	The menu inside a game ([GAME_MENU](GAME_MENU.md))	usr/bin/bird-game-menu
 bird-chime	-	ours	Supervisor, only with menu sounds chosen	Clicks and music in the menu. Its music player is mpv, only when the card has files in `Bird/music`	usr/bin/bird-chime
@@ -67,7 +67,7 @@ Other Pulse files	libtool	remove	Nobody. pacat, pacmd and friends, the GLib bind
 WirePlumber, Lua 5.4	wireplumber lua	part	PID 1, only while Bluetooth is on	Goes with Bluetooth. Our session can take headsets over later	usr/bin/wireplumber usr/bin/wpctl usr/bin/wpexec usr/lib/libwireplumber-*.so* usr/lib/wireplumber-*/* usr/share/wireplumber/* usr/lib/liblua*.so* usr/bin/lua* etc/wireplumber
 ALSA library and data	alsa-lib	keep	PipeWire, aplay, SDL2 and ports	The codec	usr/lib/libasound.so* usr/lib/libatopology.so* usr/share/alsa/* usr/share/alsa-card-profile/*
 aplay	alsa-utils	own	PID 1 once at start, to power the codec up	A few lines in bird-init's child could open and prepare the codec	usr/bin/aplay
-amixer	-	own	bird-volume.sh, jack and speaker checks	Three processes for each check; bird-gain can read the controls	usr/bin/amixer
+amixer	-	own	bird-volume.sh, jack and speaker checks	Runs only when bird-gain found something to change; bird-gain can switch the speaker too	usr/bin/amixer
 Other ALSA tools	-	remove	Nobody	Mixer screens, sequencer and test tools	usr/bin/alsa* usr/sbin/alsa* usr/bin/acon* usr/bin/amidi usr/bin/arecord* usr/bin/aplaymidi* usr/bin/aseq* usr/bin/axfer usr/bin/iecset usr/bin/speaker-test usr/lib/alsa-topology/* usr/lib/alsa-lib/* usr/share/sounds/alsa/* var/lib/alsa/*
 Sound file and codec libraries	libsndfile opus	keep	Pulse's client library; FFmpeg, ports and Bluetooth	Small	usr/lib/libsndfile.so* usr/lib/libopus.so*
 SBC codec	sbc	part	Bluetooth sound	Goes with Bluetooth	usr/lib/libsbc.so*

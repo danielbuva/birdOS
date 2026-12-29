@@ -1,0 +1,32 @@
+900 p arrive
+500 b
+450 b
+800 p settings
+700 r
+500 r
+500 r
+600 r
+900 p play
+900 a
+600 d
+350 d
+350 d
+350 d
+800 p systems
+600 a
+900 d
+600 d
+600 d
+1200 p games
+700 b
+600 b
+800 r
+1200 p recent
+700 l
+600 l
+500 l
+500 l
+500 l
+900 a
+700 a
+900 p themes

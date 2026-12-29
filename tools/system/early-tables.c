@@ -1,7 +1,7 @@
 /*
  * Read the parts of SYSTEM's and of /storage's folder and inode lists that a start needs ahead.
  *
- *   bird-tables SYSTEM
+ *   bird-tables SYSTEM [STORAGE]
  *
  * SYSTEM is a SquashFS file. Its lists stand together at the end, 220 to 240 KB,
  * and a start fetches about 17 pieces of 4 KB from them, one after the other,
@@ -20,9 +20,10 @@
  * Nothing depends on it, nothing stays open. A file that does not look like
  * SYSTEM is left alone.
  *
- * Built with -DBIRD_STORAGE_TOO=1 it leaves a copy of itself behind that does the same for
- * /storage, an ext4 file system in one file that is opened only after the check of the
- * release. Everything on it is one small read after another, each waited for: the file system's
+ * STORAGE is /storage's file, by the name the hook knows it by: the tools that make a card
+ * rename it. Only a program built with -DBIRD_STORAGE_TOO=1 uses it. That one leaves a copy of
+ * itself behind that does the same for this ext4 file system, which is opened only after the
+ * check of the release. Everything on it is one small read after another, each waited for: the file system's
  * own first blocks, the folders that mount-storage.sh joins, what the hand-over
  * and PID 1 look at, and bird-ready's files (the lists in early-warm.c). Linux reads such a
  * file through its memory, so what the copy has read by then is a copy in RAM. It goes one level of
@@ -37,9 +38,6 @@
 #if BIRD_STORAGE_TOO
 #define EARLY_WARM_PART
 #include "early-warm.c"
-#ifndef STORAGE
-#define STORAGE "/birddata/MUOS/runtime/ROCKNIX-STORAGE" /* as in mount-storage.sh */
-#endif
 #endif
 typedef unsigned char u8;
 typedef unsigned long long u64;
@@ -181,9 +179,9 @@ static void step(long fd, struct way *way) {
         }
 }
 
-static void storage(void) {
+static void storage(const char *file) {
     static const char *const update[] = { UPDATE };
-    long fd = open_file(STORAGE);
+    long fd = open_file(file);
     if (fd < 0 || read_at(fd, super, sizeof super, 1024) != (long)sizeof super) return;
     inodes = (unsigned)le(super, 4);
     per_group = (unsigned)le(super + 40, 4);
@@ -217,7 +215,7 @@ static int run(long argc, const char *const *argv) {
     u8 head[96];
     u64 used, lists, names, last, from, to;
     long fd;
-    if (argc != 2 || (fd = open_file(argv[1])) < 0) return 1;
+    if (argc < 2 || argc > 3 || (fd = open_file(argv[1])) < 0) return 1;
     if (read_at(fd, head, sizeof head, 0) != (long)sizeof head) return 1;
     /* "hsqs", version 4.0, its length, where the inodes begin, the names, and the fragments' index. */
     if (le(head, 4) != 0x73717368 || le(head + 28, 4) != 4) return 1;
@@ -239,7 +237,7 @@ static int run(long argc, const char *const *argv) {
 int main(int argc, char **argv) {
     int status = run(argc, (const char *const *)argv);
 #if BIRD_STORAGE_TOO
-    storage();
+    if (argc == 3) storage(argv[2]);
 #endif
     return status;
 }
@@ -249,7 +247,7 @@ static void start_c(const long *stack) {
     int status = run(stack[0], (const char *const *)(stack + 1));
 #if BIRD_STORAGE_TOO
     /* The mount worker waits for this program, but not for its copy. */
-    if (!copy()) storage();
+    if (stack[0] == 3 && !copy()) storage((const char *)stack[3]);
 #endif
     for (;;) syscall4(93, status, 0, 0, 0);
 }

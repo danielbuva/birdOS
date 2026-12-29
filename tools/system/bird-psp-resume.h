@@ -8,6 +8,8 @@
  * The point also must not win over a newer save. So it names the game's saves
  * as they were, and a start with other saves begins normally. */
 #include <algorithm>
+#include <thread>
+#include <sys/resource.h>
 #include "bird-psp-job.h"
 #include "bird-close.h"
 #include "Common/Crypto/sha256.h"
@@ -18,10 +20,10 @@ namespace SaveState {
 #define BIRD_POINT_1 "bird-resume 1 "   // until build 22, with whole seconds only
 static bool birdKeep;                   // the point on the card was refused
 static const char *const birdTrying = BIRD_SAVE_RUN "/psp-resume-trying";
+static const char *const birdReading = BIRD_SAVE_RUN "/psp-reading-ahead";
 
-static Path BirdPoint() {
-    return GetSysDirectory(DIRECTORY_SAVESTATE) /
-        (BirdSlotPrefix(PSP_CoreParameter().fileToStart.ToString()) + "_resume.ppst");
+static Path BirdPoint(const Path &game) {
+    return GetSysDirectory(DIRECTORY_SAVESTATE) / (BirdSlotPrefix(game.ToString()) + "_resume.ppst");
 }
 
 static bool BirdWriter() {
@@ -107,19 +109,68 @@ static std::string BirdPending(const std::string &point) {
     return found;
 }
 
+// Kept open by the caller, because the writer may finish and remove its copy before
+// the game gets to load it.
+static int BirdOpen(const Path &point) {
+    int fd = open(BirdPending(point.ToString()).c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    return fd >= 0 ? fd : open(point.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+}
+
+static Path BirdFile(int fd) {
+    return Path(StringFromFormat("/proc/self/fd/%d", fd));
+}
+
+// Reading and unpacking a point takes longer than starting a game. So it begins with
+// the program and is done when the game is there. Whether the point fits is only known
+// then: BirdResume decides, and this changes nothing but the time. It has a thread of its
+// own, because the game's start waits for the worker (StateRingbuffer::Clear), and it
+// gives way to that start where both want a core.
+static struct BirdAheadThread {
+    std::thread run;
+    ~BirdAheadThread() {
+        if (run.joinable())
+            run.join();
+    }
+} birdAheadThread;
+
+void BirdReadAhead(const Path &game) {
+    // One that took the program down is left to BirdResume, which has its own mark.
+    if (birdAheadThread.run.joinable() || !BirdWriter() || !unlink(birdReading))
+        return;
+    int fd = BirdOpen(BirdPoint(game));
+    if (fd < 0)
+        return;
+    birdAhead.file = std::shared_ptr<int>(new int(fd), [](int *open) {
+        close(*open);
+        delete open;
+    });
+    birdAhead.read = std::make_shared<PendingRead>();
+    birdAheadThread.run = std::thread([read = birdAhead.read, file = birdAhead.file] {
+        SetCurrentThreadName("BirdReadAhead");
+        setpriority(PRIO_PROCESS, gettid(), 10);
+        int mark = open(birdReading, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+        ReadState(read.get(), BirdFile(*file));
+        if (mark >= 0)
+            close(mark);
+        unlink(birdReading);
+    });
+}
+
+// A game that starts without its point doesn't keep it in memory.
+void BirdForget() {
+    if (!birdLoading)
+        birdAhead = {};
+}
+
 bool BirdResume() {
     birdKeep = false;
     if (!BirdWriter())
         return false;
-    const Path point = BirdPoint();
-    // Kept open, because the writer may finish and remove its copy before the
-    // game gets to load it.
-    int fd = open(BirdPending(point.ToString()).c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0)
-        fd = open(point.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    const Path point = BirdPoint(PSP_CoreParameter().fileToStart);
+    int fd = BirdOpen(point);
     if (fd < 0)
         return false;
-    const Path from(StringFromFormat("/proc/self/fd/%d", fd));
+    const Path from = BirdFile(fd);
     std::string title;
     // A point that took the emulator down once is not tried again.
     char tried[4096];
@@ -133,9 +184,17 @@ bool BirdResume() {
         return false;
     }
     bird_save_buffer(birdTrying, point.c_str(), point.ToString().size(), false);
+    // What was read is this very file, or it is of no use. Both are open, so the numbers can't repeat.
+    struct stat now, ahead;
+    if (birdAhead.file && !fstat(fd, &now) && !fstat(*birdAhead.file, &ahead) &&
+        now.st_dev == ahead.st_dev && now.st_ino == ahead.st_ino) {
+        NOTICE_LOG(Log::SaveState, "Bird: the resume point was read ahead");
+        birdAhead.path = from;
+    }
     birdLoading = true;
     Load(from, -1, [fd](Status status, std::string_view message, std::string_view metadata) {
         birdLoading = false;
+        BirdForget();
         birdKeep = status == Status::FAILURE;
         unlink(birdTrying);
         close(fd);
@@ -155,7 +214,7 @@ void BirdLeave() {
         !NetworkAllowSaveState() || Achievements::HardcoreModeActive() || !getenv("INVOCATION_ID") || !bird_save_start())
         return;
     bird_save_closing();
-    const std::string point = BirdPoint().ToString(), claim = bird_pending;
+    const std::string point = BirdPoint(PSP_CoreParameter().fileToStart).ToString(), claim = bird_pending;
     SaveStart state;
     bird_psp_job job{ { 'B', 'I', 'R', 'D', 'P', 'S', 'P', '1' }, birdKeep, (uint32_t)g_Config.iSaveStateSlotCount, 0 };
     // The job comes first and gets its name last. Then nothing that needs room follows

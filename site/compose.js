@@ -68,6 +68,19 @@ var birdCompose = (function () {
     });
   }
 
+  // The start archive's place in the boot drive's lists: ready bytes, and its
+  // chain of clusters in both tables (kernel/rocknix/provision/first_start.py).
+  function name(bytes, at, look) {
+    function put(offset, value) { if (offset >= at && offset < at + bytes.length) bytes[offset - at] = value; }
+    look.write.forEach(function (w) {
+      for (var i = 0; i < w[1].length; i += 2) put(w[0] + i / 2, parseInt(w[1].slice(i, i + 2), 16));
+    });
+    look.chain.forEach(function (c) {
+      for (var i = 0; i < c[2]; i++)
+        for (var j = 0, next = i === c[2] - 1 ? 0x0fffffff : c[1] + i + 1; j < 4; j++) put(c[0] + 4 * i + j, next >> 8 * j & 255);
+    });
+  }
+
   // chosen: packs, apps as app:ID and languages as lang:CODE. texts is { choices, tiles, list, language, look, home, buttons, letters }: what
   // goes into those files of the card.
   // read(file) resolves to an ArrayBuffer. Resolves to the .img.gz as a Blob.
@@ -82,22 +95,45 @@ var birdCompose = (function () {
     });
     var wanted = plan.parts.filter(function (p) { return !p.pack || chosen.includes(p.pack); });
     var total = wanted.reduce(function (n, p) { return n + p.bytes; }, 0), done = 0;
+    // The look for the first start, and what its files on the boot drive take.
+    var id = new TextDecoder().decode(bodies.look || new Uint8Array()).trim(), first = plan.first;
+    var look = first && Object.hasOwn(first.looks, id) ? first.looks[id] : null;
+    if (look) look.pieces.forEach(function (p) { if (p[0]) total += first.files[p[0]].bytes; });
+
+    function checked(part) {
+      return read(part.file).then(function (body) {
+        if (body.byteLength !== part.bytes) fail(part.file + " has the wrong size");
+        return crypto.subtle.digest("SHA-256", body).then(function (hash) {
+          var hex = Array.from(new Uint8Array(hash), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+          if (hex !== part.sha256) fail(part.file + " is damaged");
+          done += part.bytes;
+          if (progress) progress(done, total);
+          return body;
+        });
+      });
+    }
+    // The look's start archive, and zeros up to the end of its room.
+    function start(room) {
+      return look.pieces.concat([[null, room]]).reduce(function (before, p, i, all) {
+        return before.then(function (blobs) {
+          var size = i === all.length - 1 ? room : p[1];
+          room -= size;
+          if (!size) return blobs;
+          return (p[0] ? checked(first.files[p[0]]) : zeros(size)).then(function (b) { return blobs.concat(b); });
+        });
+      }, Promise.resolve([])).then(function (blobs) { return new Blob(blobs); });
+    }
     var out = [];
     return plan.parts.reduce(function (before, part) {
       return before.then(function () {
-        if (!wanted.includes(part)) return zeros(part.raw);
-        return read(part.file).then(function (body) {
-          if (body.byteLength !== part.bytes) fail(part.file + " has the wrong size");
-          return crypto.subtle.digest("SHA-256", body).then(function (hash) {
-            var hex = Array.from(new Uint8Array(hash), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
-            if (hex !== part.sha256) fail(part.file + " is damaged");
-            done += part.bytes;
-            if (progress) progress(done, total);
-            if (part.at === undefined) return new Blob([body]);
-            var bytes = new Uint8Array(body);
-            edit(bytes, part.at, plan, chosen, bodies);
-            return gzip(new Blob([bytes]).stream());
-          });
+        if (!wanted.includes(part) || part.first && !look) return zeros(part.raw);
+        if (part.first) return start(part.raw);
+        return checked(part).then(function (body) {
+          if (part.at === undefined) return new Blob([body]);
+          var bytes = new Uint8Array(body);
+          edit(bytes, part.at, plan, chosen, bodies);
+          if (look) name(bytes, part.at, look);
+          return gzip(new Blob([bytes]).stream());
         });
       }).then(function (blob) { out.push(blob); });
     }, Promise.resolve()).then(function () { return new Blob(out, { type: "application/gzip" }); });

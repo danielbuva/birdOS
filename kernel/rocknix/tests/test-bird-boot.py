@@ -257,11 +257,24 @@ class BirdBoot(unittest.TestCase):
         self.same(image, '/deep/a rather long file name number 199', b'x')
         self.refused(image, '/deep/a rather long file name number 198')
 
+    def test_one_read_for_two_chains(self):
+        """Each command costs START about 2 ms on a handheld, whatever it brings."""
+        if MISSING:
+            self.skipTest('needs ' + ', '.join(MISSING))
+        source, folder = random.Random(5), '/bird-releases/v1/'
+        for sizes, want in (((460_000, 4_300_000), (1, 0)), ((4_300_000, 460_000), (1, 0)), ((460_000, 0, 4_300_000), (1, 0)), ((3_000, 5_000), (0, 1)),
+                            # Too far from each other, and one that is longer than all that is kept
+                            ((460_000, 20_000_000, 4_300_000), (1, 1)), ((460_000, 9_000_000), (1, 8))):
+            names = ('KERNEL', 'other', 'archive') if len(sizes) == 3 else ('KERNEL', 'archive')
+            image = self.card(2, {folder + name: source.randbytes(size or 1) for name, size in zip(names, sizes)})
+            result = self.say('both', image, folder + 'KERNEL', folder + 'archive', folder + 'none')
+            self.assertEqual((result.returncode, result.stdout.split()[:2]), (0, [str(n) for n in want]), sizes)
+
     def test_damage(self):
         if MISSING:
             self.skipTest('needs ' + ', '.join(MISSING))
-        image = self.card(1, {'/bird-releases/v1/KERNEL': random.Random(4).randbytes(300_000)})
-        result = self.say('damage', image, '/bird-releases/v1/KERNEL', 4000)
+        image = self.card(1, {f'/bird-releases/v1/{name}': random.Random(4).randbytes(300_000) for name in ('KERNEL', 'archive')})
+        result = self.say('damage', image, '/bird-releases/v1/KERNEL', 4000, '/bird-releases/v1/archive')
         self.assertEqual(result.returncode, 0, result.stdout[-3000:])
         # Every damage to the boot sector that matters is refused, not guessed at.
         data = image.read_bytes()

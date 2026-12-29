@@ -5626,6 +5626,24 @@ static int run_card_menu_tests(void) {
                         "the home tiles did not follow their file");
         }
     }
+    /* The place kept for the next menu carries Home's tiles. A layout chosen
+     * since, with another Home of its own, reads them again. */
+    for (u32 other = 0U; other < 2U; other++) {
+        struct ui_resume_state resume;
+        reset_fake_file(FAKE_FD, "quit listen read watch create tools recent manage play\n", 0);
+        read_home_tiles();
+        open_test_page(MENU_NODE_HOME, MENU_NODE_QUIT);
+        capture_ui_resume_state(&resume);
+        resume.home_default = HOME_DEFAULT + other;
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_payload = (const char *)&resume;
+        fake_payload_bytes = sizeof(resume);
+        for (u32 k = 0U; k < MENU_TILES; k++) home_tile[k] = tile[k];
+        (void)load_ui_resume();
+        ok &= check(home_tile[0] == (other ? tile[0] : MENU_NODE_QUIT),
+                    "a resumed Home did not follow its layout");
+    }
+    for (u32 k = 0U; k < MENU_TILES; k++) home_tile[k] = tile[k];
     /* The clock's word makes the first picture right, the card's file decides. */
     {
         static const u32 garbage[] = {0U, 1U, 0xffffffffU, 0x5aa5a55aU, 0x9U};

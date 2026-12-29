@@ -25,6 +25,41 @@ static inline int look_marked(const char *text) {
  * Higher bytes alone are a look's own UTF-8, an arrow or a middle dot. */
 static inline int look_menu_byte(char c) { return menu_glyphs && (u8)(c - 1) < 31U; }
 
+/* A system's name, which the card keeps in capitals, as its maker writes it:
+ * a word with a figure or in the list below keeps that spelling, any other is
+ * a capital and small letters. */
+static __attribute__((unused, noinline, minsize)) const char *look_system_name(const char *name,
+                                                                             char *out, u32 size) {
+    static const char spelled[] = "CD CPC CPS DOS DS HBMAME II III MAME MSX NAOMI NES PC PET PSP "
+                                  "RPG SNES ST ZX ColecoVision FinalBurn ONScripter OpenBOR "
+                                  "PlayStation ScummVM SuperGrafx WonderSwan ";
+    u32 length = 0U;
+    for (; name[length]; length++)
+        if ((name[length] >= 'a' && name[length] <= 'z') || look_menu_byte(name[length]) ||
+            length + 1U >= size)
+            return name; /* someone's own spelling, or too long to change */
+    for (u32 word = 0U, end; word < length; word = end + 1U) {
+        int figure = 0;
+        for (end = word; end < length && name[end] != ' '; end++)
+            figure |= name[end] >= '0' && name[end] <= '9';
+        for (u32 i = word; i < end; i++)
+            out[i] = !figure && i > word && name[i] >= 'A' && name[i] <= 'Z' && name[i - 1U] != '-'
+                         ? (char)(name[i] + 32) : name[i];
+        out[end] = name[end];
+        for (const char *w = spelled; *w; w++) {
+            u32 n = 0U;
+            while (word + n < end && (w[n] & ~32) == name[word + n]) n++;
+            if (word + n == end && w[n] == ' ') {
+                for (u32 i = 0U; i < n; i++) out[word + i] = w[i];
+                break;
+            }
+            while (*w != ' ') w++;
+        }
+    }
+    out[length] = 0;
+    return out;
+}
+
 /* A translation writes its accented capitals as a to y (ACCENTED in
  * generate-launcher-menu.py). Writes the letter a look shows for one, as UTF-8:
  * a capital at the start of a word, else small. 0: c is not one. */

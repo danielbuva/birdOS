@@ -30,7 +30,7 @@ Change the drawing in the scripts, not in `svg/`. 16 px is placed by hand in `br
 heavier line and larger eyes. The start picture leaves the area of the menu free, see `themes/`.
 
 `brand_set.py` also writes the release page's `site/logo.svg`, which follows a light or a dark page by itself, and
-`site/icon.svg`. Where the PNGs in use come from: `site/social.png` is `svg/social.svg`, `firmware/assets/bird-launcher-backdrop.png`
+`site/icon.svg`. The page's tab icon is `site/favicon.png` (the cel-shaded Tangi, whole, 64 px), not `icon.svg`. Where the PNGs in use come from: `site/social.png` is `svg/social.svg`, `firmware/assets/bird-launcher-backdrop.png`
 is a copy of [menu-backgrounds/the-huddle.png](menu-backgrounds/README.md). The picture before it, `svg/start-picture.svg`, is kept beside it. A new start picture needs its checksum in the files that
 `git grep` finds for the old one.
 

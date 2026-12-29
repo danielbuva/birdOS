@@ -99,10 +99,10 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  	writel(bytes, card + BYTECNT);
  	writel(from, card + ARG);
  	writel(READ_MANY, card + CMD);
-@@ -440,6 +498,8 @@ int bird_late_read(void __iomem *card, u32 from, void *to, u32 bytes, u32 *answe
- 	} while (!err && (~ri & RINT_DONE || READ_ONCE(one->config) & cpu_to_le32(D_OWN)));
+@@ -441,6 +499,8 @@ int bird_late_read(void __iomem *card, u32 from, void *to, u32 bytes, u32 *answe
  	*answer = ri & RINT_ANSWERED && !(ri & (BIT(1) | BIT(6) | BIT(8))) ? readl(card + RESPONSE) : 0;
- 	bird_trail("own read", from, ri, state, err ? 1 : 0);
+ 	if (bird_trail_all || err)
+ 		bird_trail("own read", from, ri, state, err ? 1 : 0);
 +	if (err && READ_ONCE(fast_card[0]))
 +		slower_card(card);
  	if (err)

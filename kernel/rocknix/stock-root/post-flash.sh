@@ -361,7 +361,7 @@ mount_data_images() {
 	[ -f "$SYSTEM_SOURCE" ] || return 2
 	# Ask for the part of SYSTEM's folder lists that a start reads. A hint: it waits
 	# for nothing, keeps nothing open, and no start needs it (early_tables in early.sh).
-	[ ! -x /usr/sbin/bird-tables ] || /usr/sbin/bird-tables "$SYSTEM_SOURCE" || :
+	[ ! -x /usr/sbin/bird-tables ] || /usr/sbin/bird-tables "$SYSTEM_SOURCE" "$STORAGE_SOURCE" || :
 	[ -f "$STORAGE_SOURCE" ] || return 3
 }
 

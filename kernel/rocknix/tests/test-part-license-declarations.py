@@ -52,7 +52,7 @@ external = {
 }
 own = {
     "ds": ("tools/system/start_drastic.sh", "tools/system/drastic-save.c",
-           "tools/system/drastic-slot.c"),
+           "tools/system/drastic-slot.c", "tools/system/drastic-start.c"),
     "save-import": ("kernel/rocknix/provision/import_screen.py",),
     "portmaster-runtime": ("tools/system/portmaster-tools.sh", "tools/system/sdl-resolution.c"),
 }

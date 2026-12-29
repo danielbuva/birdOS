@@ -1,0 +1,140 @@
+A PSP game's saved position is read while the game starts.
+
+PPSSPP read and unpacked it only once the game was loaded, and until it was there
+the game ran from its beginning. On a handheld that was 0.26 s of a start. Now a
+thread of its own reads it from the program's first moment (BirdReadAhead in
+bird-psp-resume.h), and BirdResume decides as before whether it fits.
+
+A load also marked everything the game's start had left to mark in maps for the
+debugger, writing their whole index again each time, and then replaced the maps.
+Now it drops those marks. That was another 20 ms.
+
+diff --git a/Core/Debugger/MemBlockInfo.cpp b/Core/Debugger/MemBlockInfo.cpp
+index ad26af41..ac1a64b0 100644
+--- a/Core/Debugger/MemBlockInfo.cpp
++++ b/Core/Debugger/MemBlockInfo.cpp
+@@ -804,7 +804,18 @@ void MemBlockInfoDoState(PointerWrap &p) {
+ 	if (!s)
+ 		return;
+ 
+-	FlushPendingMemInfo();
++	if (p.mode == p.MODE_READ) {
++		// The state replaces the maps, so what waits to be marked in them is of no use. Early in a game each mark
++		// writes the whole index again: up to 1,000 of them held a load up for 20 ms.
++		std::lock_guard<std::mutex> guard(pendingWriteMutex);
++		pendingNotifies.clear();
++		pendingNotifyMinAddr1 = 0xFFFFFFFF;
++		pendingNotifyMaxAddr1 = 0;
++		pendingNotifyMinAddr2 = 0xFFFFFFFF;
++		pendingNotifyMaxAddr2 = 0;
++	} else {
++		FlushPendingMemInfo();
++	}
+ 	// See the comment in FindMemInfo() above.
+ 	std::lock_guard<std::mutex> guard(pendingReadMutex);
+ 	allocMap.DoState(p);
+diff --git a/Core/SaveState.cpp b/Core/SaveState.cpp
+index c7639bc9..d54f4d33 100644
+--- a/Core/SaveState.cpp
++++ b/Core/SaveState.cpp
+@@ -191,6 +191,12 @@ static std::vector<std::function<void(bool)>> g_completions;
+ int g_screenshotFailures;
+ 
+ static std::atomic<bool> birdLoading;   // until then the game is not where it was left
++// The resume point, read since the program's first moment (bird-psp-resume.h).
++static struct {
++	std::shared_ptr<PendingRead> read;
++	std::shared_ptr<int> file;
++	Path path;   // of the load it is for, once that is known
++} birdAhead;
+ 
+ 	CChunkFileReader::Error SaveToRam(std::vector<u8> &data) {
+ 		SaveStart state;
+@@ -1372,22 +1378,28 @@ static std::atomic<bool> birdLoading;   // until then the game is not where it w
+ 		}
+ 	}
+ 
++	static void ReadState(PendingRead *read, const Path &path) {
++		u8 *buffer = nullptr;
++		read->error = CChunkFileReader::LoadFile(path, &read->gitVersion, buffer, read->size);
++		read->buffer.reset(buffer);
++		if (read->error == CChunkFileReader::ERROR_NONE) {
++			read->savedBy = read->gitVersion.empty() ? "" : "PPSSPP " + read->gitVersion;
++		} else {
++			read->savedBy = SavedByVersion(path);
++		}
++		read->done = true;
++	}
++
+ 	// Returns false while the file is still being read.
+ 	static bool RunLoad(Operation &op) {
++		if (!op.read && birdAhead.read && op.path == birdAhead.path) {
++			op.read = birdAhead.read;
++			birdAhead = {};
++		}
+ 		if (!op.read) {
+ 			INFO_LOG(Log::SaveState, "Loading state from '%s'", op.path.c_str());
+ 			op.read = std::make_shared<PendingRead>();
+-			RunOnWorker([read = op.read, path = op.path]() {
+-				u8 *buffer = nullptr;
+-				read->error = CChunkFileReader::LoadFile(path, &read->gitVersion, buffer, read->size);
+-				read->buffer.reset(buffer);
+-				if (read->error == CChunkFileReader::ERROR_NONE) {
+-					read->savedBy = read->gitVersion.empty() ? "" : "PPSSPP " + read->gitVersion;
+-				} else {
+-					read->savedBy = SavedByVersion(path);
+-				}
+-				read->done = true;
+-			});
++			RunOnWorker([read = op.read, path = op.path]() { ReadState(read.get(), path); });
+ 			return false;
+ 		}
+ 		if (!op.read->done) {
+diff --git a/Core/SaveState.h b/Core/SaveState.h
+index 39271b81..b6ef3a62 100644
+--- a/Core/SaveState.h
++++ b/Core/SaveState.h
+@@ -49,7 +49,9 @@ namespace SaveState {
+ 	void Shutdown();
+ 
+ 	// Go on where the game was left (bird-psp-resume.h).
++	void BirdReadAhead(const Path &game);
+ 	bool BirdResume();
++	void BirdForget();
+ 	void BirdLeave();
+ 
+ 	// Cycle through the 5 savestate slots
+diff --git a/SDL/SDLMain.cpp b/SDL/SDLMain.cpp
+index fbad2c20..95fc1597 100644
+--- a/SDL/SDLMain.cpp
++++ b/SDL/SDLMain.cpp
+@@ -40,6 +40,7 @@ SDLJoystick *joystick = NULL;
+ #include "Core/CmdLine.h"
+ #include "Common/Serialize/Serializer.h"
+ #include "Core/EmuThread.h"
++#include "Core/SaveState.h"
+ #include "ext/glslang/glslang/Public/ShaderLang.h"
+ #include "Common/Data/Format/PNGLoad.h"
+ #include "Common/Net/Resolve.h"
+@@ -2093,6 +2094,9 @@ int main(int argc, char *argv[]) {
+ 		break;
+ 	}
+ 
++	if (!cmdLineOptions.bootFilenames.empty())
++		SaveState::BirdReadAhead(Path(cmdLineOptions.bootFilenames[0]));
++
+ 	g_logManager.EnableOutput(LogOutput::Stdio);
+ 
+ #ifdef HAVE_LIBNX
+diff --git a/UI/EmuScreen.cpp b/UI/EmuScreen.cpp
+index 766f0d09..73cfc82d 100644
+--- a/UI/EmuScreen.cpp
++++ b/UI/EmuScreen.cpp
+@@ -516,6 +516,7 @@ void EmuScreen::bootComplete() {
+ 		// Don't auto-load savestates in hardcore mode.
+ 		stateLoadStarted = SaveState::BirdResume() || AutoLoadSaveState();
+ 	}
++	SaveState::BirdForget();
+ 	if (!stateLoadStarted) {
+ 		SetAutomationReady();
+ 	}

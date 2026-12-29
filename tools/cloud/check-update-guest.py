@@ -169,7 +169,7 @@ if [ "$stage" = start ]; then echo "RESULT $settled"
 elif [ "$stage" = wifi ]; then
 	# Updates leaves a download for the job runner, which is not here. Do its work, then open Updates again.
 	$tool; r=$?; job=/storage/.config/bird-jobs/update
-	[ $r != 0 ] || [ ! -e $job ] || { $tool fetch x && rm $job && $tool; r=$?; }
+	[ $r != 0 ] || [ ! -e $job ] || { { $tool fetch x || { [ -e /lied ] && $tool fetch x; }; } && rm $job && $tool; r=$?; }
 	echo "RESULT $r"
 else $tool; echo "RESULT $?"; fi
 echo "WORD $(word)"
@@ -276,7 +276,7 @@ class Guest(rescue_guest.Guest):
                 # Builds up to 18 know no themes. bird-update.py asks which one is chosen.
                 (tool/name).write_text("def chosen(flash):\n    return None\n")
                 continue
-            if name == "wireless.py" and not (bundle/"boot/update"/name).exists():
+            if name in ("wireless.py", "unlock.py") and not (bundle/"boot/update"/name).exists():
                 continue  # Nor to look online, and their handheld.py does not ask for it.
             shutil.copy(bundle/"boot/update"/name, tool/name)  # They name the stand-ins.
         shutil.copy(ROOT/"bird-update.py", tool/"bird-update.py")

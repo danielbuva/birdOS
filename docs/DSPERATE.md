@@ -68,12 +68,17 @@ against the ones before them:
 | Pokemon Black 2 | 90.7 to 75.8 s | 16.4% less | 18.2 to 14.9 ms |
 | Dogz, not counted | 84.5 to 71.2 s | 15.7% less | 10.1 to 8.5 ms |
 
-Pictures and sound were the same, also in Okamiden and Hotel Dusk. The first minute
-from power-on at the game's own speed (3,600 pictures, two runs each) took 7.4% less
-in Dogz. Black 2 gained nothing there, because that minute is its opening film: only 3
-of the pictures have new 3D. Mario Kart's runs differed too much to say. Play at the
-game's own speed in a 3D scene, and the time from a press to its picture, haven't been
-measured with them.
+Pictures and sound were the same, also in Okamiden and Hotel Dusk.
+
+At the game's own speed, with screen and sound (build 35, 2026-12-28), a 3D scene of
+Black 2 takes 2,099 ms of processor time a second instead of 2,510, 16.4% less. That
+is all threads together, read for 20 seconds from second 62, three runs before and two
+after, and the runs of one side lie within 0.3%. The time before that is its opening film,
+which has almost no 3D and gains nothing. Dogz took 7.4% less in its first minute. Mario
+Kart's runs differ by up to 15% with either version, so they say nothing. The likely
+reason is the DS's clock, which follows the handheld's there and can make the game
+show something else at each start. Time from a press to its picture hasn't been
+measured with these patches.
 
 [check-same.sh](../tools/dsperate/check-same.sh) compares two builds without a game:
 random 2D and 3D pictures, six test programs with their sound and timing, and a

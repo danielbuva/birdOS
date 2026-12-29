@@ -242,11 +242,8 @@ static const char *roost_sentence(const char *label, char *out, u32 size) {
     return out;
 }
 
-/* "GAME BOY" is words and "SNES" is not. */
 static const char *roost_system(const char *name, char *out, u32 size) {
-    for (const char *at = name; *at; at++)
-        if (*at == ' ') return roost_case(name, out, size);
-    return name;
+    return look_system_name(name, out, size);
 }
 
 static const char *roost_label(u32 item, const char *name, char *out, u32 size) {

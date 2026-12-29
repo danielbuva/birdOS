@@ -16,9 +16,11 @@ import zlib
 
 FILE, DATA, EACH, PIECE, PIECES, STEP = 1 << 16, 16, 65440, 32 << 10, 60, 4096     # as in middle.h
 MARK, HEAD = b'BMIDDLE1', struct.Struct(f'<8s4IQ{PIECES}Q')
+FRAMED, FRAMES, LIST = b'BMIDDLE2', 30, struct.Struct('<8s4IQ')   # the same for START on four cores: many frames, and their list
 SENT = 0xdeadb12d                                   # START's own mark at the end of each step, while the card hasn't sent it
 FIELD = b'bm'
-xxh64 = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'kernel/bird-boot/pair.py'))['xxh64']
+pair = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'kernel/bird-boot/pair.py'))
+xxh64 = pair['xxh64']
 
 
 def empty():
@@ -38,6 +40,14 @@ def head(at, plain, packed):
     return HEAD.pack(MARK, at, len(plain), len(packed), len(sums), 0, *sums, *[0] * (PIECES - len(sums)))
 
 
+def in_frames(at, changed, packer):
+    """(head, packed) for START on four cores. changed: the bytes as branch.py packs them. A frame's sum is of what is packed."""
+    rows, packed = pair['in_frames'](*packer, changed)
+    if at % 4096 or len(changed) % 4096 or not 0 < len(rows) // 16 <= FRAMES:
+        raise ValueError(f'a middle part of {len(changed)} bytes doesn\'t fit (at most {FRAMES * pair["FRAME"]})')
+    return LIST.pack(FRAMED, at, len(changed), len(packed), len(rows) // 16, 0) + rows.ljust(16 * FRAMES, b'\0'), packed
+
+
 def wrap(data):
     """DATA in the heads of gzip files, up to a whole page. A theme's or a picture's program lays the archive's files behind each
     other again, each on a multiple of 512 (themes.py). So the last one fills its page, and all keep their places."""
@@ -55,7 +65,7 @@ def wrap(data):
 
 def unwrap(file):
     """(head's fields, packed bytes, bytes of FILE that belong to it), or None if FILE begins with something else."""
-    if file[:4] != b'\x1f\x8b\x08\x04' or file[DATA:DATA + len(MARK)] != MARK:
+    if file[:4] != b'\x1f\x8b\x08\x04' or file[DATA:DATA + len(MARK)] not in (MARK, FRAMED):
         return None
     fields = HEAD.unpack_from(file, DATA)
     want, data, at = HEAD.size + fields[3], b'', 0
