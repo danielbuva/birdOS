@@ -92,7 +92,9 @@ static int nj_unresolved(u32 item) {
 
 /* The orbit lights graze dark plastic and the edge of each jacket. Add
  * that light just inside the silhouette, keeping the partial coverage. */
-static int nj_rim(u32 *pose, int w, int dark) {
+static int nj_rim(u32 *pose, int w, const struct ni_slot *s) {
+    int dark = s->kind == NS_K_BLACK16 || s->kind == NS_K_CART_WIDE ||
+               (s->model && string_equal(s->model, "#listen"));
     int first = 0, last = 0;
     for (int i = w + 1; i < w * (w - 1) - 1; i++) {
         u32 p = pose[i], a = p >> 24;
@@ -104,6 +106,7 @@ static int nj_rim(u32 *pose, int w, int dark) {
         u32 above = pose[i - w] >> 24, below = pose[i + w] >> 24;
         if (across + above + below == 1020U) continue;
         u32 rim = (510U - across + (255U - above) * 2U + (255U - below) / 2U) / 5U;
+        if (dark) rim += (255U - above) / 4U + (510U - across) / 12U;
         u32 light = (0x9700ffU * a >> 8 & 0xff00ffU) | (0xce00U * a >> 8 & 0x00ff00U);
         pose[i] = (a << 24) | nj_mix(p, light, rim);
     }
@@ -145,7 +148,7 @@ static void nj_object(int cx, int cy, int custom, u32 item, u32 age, u32 t, int 
         }
         ni_screen(s, t);
         ni_turn(s, side, size, age);
-        last_y = y + nj_rim(ni_front, side, s->kind == NS_K_BLACK16 || s->kind == NS_K_CART_WIDE);
+        last_y = y + nj_rim(ni_front, side, s);
         last_side = side;
         ni_put(ni_front, side, x, last_y, share);
     } else if (missing) nj_center(&nj_big, cx, cy, "?", NJ_YELLOW, 256U, 64);
@@ -182,7 +185,8 @@ static void nj_home(u32 t, u64 now) {
     for (int j = start; j <= last; j++) {
         u32 i = (u32)((int)(selection + count) + j) % count;
         char title[128];
-        const char *name = nj_title(!j ? item : item_on_row(i), title, sizeof(title));
+        u32 row_item = j ? item_on_row(i) : item;
+        const char *name = nj_title(row_item, title, sizeof(title));
         int base = small ? 231 + (2 * (int)i - (int)count + 1) * (custom ? 27 : 21)
                          : 231 + j * (custom ? 42 : 41) + offset;
         int y = base + (custom && j && !small ? (j < 0 ? -12 : 12) : 0);
@@ -201,11 +205,16 @@ static void nj_home(u32 t, u64 now) {
             if (!small && distance > edge) alpha = distance >= edge + 39 ? 0 : alpha * (u32)(edge + 39 - distance) / 39U;
             int room = custom ? 312 : 220;
             const struct nj_font *font = &nj_mid;
-            if (custom && nj_width(font, name) > room) {
+            /* Adjacent games in a series show their individual titles.
+             * The selected one always includes the name of the series. */
+            if (custom && row_item < ITEM_MEDIA) {
                 for (const char *p = name; *p; p++)
-                    if (string_starts_with(p, " - ") && p[3]) name = p + 3;
-                if (nj_width(font, name) > room) font = &nj_small;
+                    if (string_starts_with(p, " - ") && p[3]) {
+                        name = p + 3;
+                        break;
+                    }
             }
+            if (nj_width(font, name) > room) font = &nj_small;
             nj_center(font, label, y, name, custom ? 0xb9c2d2U : NJ_GREY,
                       row_is_muted(i) ? alpha / 2U : alpha, room);
         }

@@ -626,6 +626,9 @@ static void nj_read_clock(void) {
     }
 }
 
+static void nj_qfill(int x, int y, int w, int h, u32 tone);
+static __attribute__((noinline)) void nj_slab(int x0, int y0, int x1, int y1, int r, u32 tone);
+
 /* The hour and the battery, top right. */
 BAR_PUT(nightjar_mark_put, nj_dot(x, y, colour, share))
 
@@ -642,9 +645,13 @@ static void nj_status(void) {
         text[length] = 0;
         x -= nj_width(&nj_small, text);
         (void)nj_text(&nj_small, x, 28, text, tone, 256U, 60);
-        x -= 16;
-        nj_light(x, 28, 7, tone, 256U);
-        x -= 20;
+        x -= 34;
+        nj_slab(x - 1, 20, x + 26, 36, 4, 0x101423U);
+        nj_slab(x, 21, x + 23, 35, 3, tone);
+        nj_qfill(x + 23, 25, 2, 6, tone);
+        nj_slab(x + 2, 23, x + 21, 33, 1, 0x101423U);
+        nj_qfill(x + 3, 24, (battery_percent * 17 + 50) / 100, 8, tone);
+        x -= 13;
     }
     x = draw_bar_smooth(nightjar_mark_put, x + 6, 19, color, BAR_REGULAR) - 16;
     if (!nj_files_ready || !bar_clock()) return;
@@ -665,7 +672,6 @@ static void nj_status(void) {
     (void)nj_text(&nj_small, x, 28, text, color, 256U, 120);
 }
 
-static void nj_slab(int x0, int y0, int x1, int y1, int r, u32 tone);
 static void nj_key_dot(int x, int y, int w, int h, u32 tone) { for (int row = y; row < y + h; row++)
         for (int column = x; column < x + w; column++) nj_dot(column, row, tone, 256U); }
 /* A dark cap, with the letter or mark of the chosen button layout. */
@@ -754,7 +760,13 @@ static void nj_footer(void) {
             (void)nj_text(&nj_small, end + 10, 449, pending_launch_name(&pending_launch),
                           NJ_WHITE, 220U, x - end - 26);
     }
+    /* Leave each button in place as actions come and go on Home.
+     * Longer translations keep the measured spacing above. */
+    int fixed = home && !pending && pending_replacement != PENDING_REPLACEMENT_CONFIRM;
+    for (int i = 0; i < n; i++)
+        if (hint[i].width > (*hint[i].button == 'Y' ? 78 : 107)) fixed = 0;
     for (int i = 0; i < n; i++) {
+        if (fixed) x = *hint[i].button == 'A' ? 241 : *hint[i].button == 'Y' ? 398 : 529;
         nj_key(x + 13, 449, hint[i].button);
         (void)nj_text(font, x + 33, 449, hint[i].label, NJ_WHITE, 256U, hint[i].width);
         x += hint[i].width + 33 + gap;
@@ -770,7 +782,6 @@ static void nj_footer(void) {
 
 /* ---- pages of the tree: a list beside twelve rods of glass ---- */
 
-static void nj_qfill(int x, int y, int w, int h, u32 tone);
 
 #include "solid.h"
 #include "models.h"
@@ -1106,7 +1117,7 @@ static void nj_options(u32 t) {
             ni_screen(one, t);
             int side = nj_home_side(one);
             ni_turn(one, side, nj_home_size(one), since);
-            int lift = nj_rim(ni_front, side, one->kind == NS_K_BLACK16);
+            int lift = nj_rim(ni_front, side, one);
             ni_put(ni_front, side, x - side / 2, y - side / 2 + lift, 256U);
         }
     }
@@ -1562,7 +1573,7 @@ static void nj_qfill(int x, int y, int w, int h, u32 tone) {
         for (int column = x; column < x + w; column++) nj_back[row * 720 + column] = tone;
 }
 
-static void nj_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+static __attribute__((noinline)) void nj_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
     for (int y = y0; y < y1; y++) {
         int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
         while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
