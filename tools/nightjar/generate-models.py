@@ -2494,7 +2494,7 @@ def materials(**more):
 def miniature(name, charts, parts, pose=None, loop=4000):
     for key, chart in charts.items():
         chart.gloss = {"ink": .03, "navy": .18, "silver": .86, "steel": .64, "gold": .60, "aqua": .92,
-                       "metal": 1, "dial": .42, "key": .50, "paper": .04, "page": .04, "plate": .04}.get(key, .38)
+                       "metal": .38, "dial": .42, "key": .50, "paper": .04, "page": .04, "plate": .04}.get(key, .38)
     return Model("#" + name, loop, charts, parts, pose or (lambda part, t: still()))
 
 
@@ -2533,8 +2533,8 @@ def home_pad():
             d.polygon([at(sign * x, y) for x, y in [(26, 4), (48, -3), (56, 35), (39, 35)]], fill=STEEL)
             d.polygon([at(sign * x, y) for x, y in [(27, 5), (46, -3), (54, 26), (46, 32)]], fill=NAVY)
             line(sign * 48, 10, sign * 51, 23, (110, 172, 212), 1.6)
-            for i in range(4):
-                x, y = sign * (40 + i * 1.8), 13 + i * 3.4
+            for i in range(2):
+                x, y = sign * (42 + i * 2.8), 16 + i * 5
                 line(x - sign * 2, y + 1, x + sign * 3, y - 1, STEEL, 1.5)
             dot(a, -6, 16, STEEL)
             dot(a, -7, 15, INK)
@@ -2578,11 +2578,15 @@ def home_headphones():
              Part("trim", extrude(inlay, 6, 6.4, "aqua", "navy"))]
     for sign in (-1, 1):
         parts.append(Part("join", box(6, 10, 6, 2, every("steel")), at=(42 * sign, 2, 0)))
-        for x, r, thick, c in [(44, 18, 5, "silver"), (38, 19, 2, "aqua"),
-                                (30, 21, 6, "steel")]:
-            parts.append(Part("cup", cylinder(r, thick, 10, c, "pad" if x == 30 else c, axis="x"),
-                              at=(x * sign, 22 - (x - 36) * .28, 0),
-                              turn=(("z", -.042 * sign), ("y", .076 * sign)), smooth=True))
+        # The shells, trim and cushions share a pivot. Even the closer
+        # earcup still shows a slice of the cushion at the far turn.
+        axis = .14 * sign
+        angle = -.038 * sign
+        for offset, r, thick, c in [(8, 18, 5, "silver"), (1, 19, 2, "aqua"), (-7, 21, 6, "steel")]:
+            at = np.array([36*sign, 22, 0]) + rot("y", axis) @ rot("z", angle) @ [offset*sign, 0, 0]
+            parts.append(Part("cup", cylinder(r, thick, 10, c, "pad" if offset < 0 else c, axis="x"),
+                              at=at, turn=(("z", angle), ("y", axis)), smooth=True))
+
     def pads(d, at, rect, dot, line):
         for r, color in [(20, STEEL), (17, NAVY), (15, SILVER), (13, NAVY), (9, INK), (7, AQUA), (6, INK)]:
             dot(0, 0, r, color)
@@ -2610,7 +2614,7 @@ def home_book():
 
     def page(d, at, rect, dot, line):
         for i in range(12):
-            line(-15, -24 + i * 4, 15 if i % 4 < 3 else 4, -24 + i * 4, STEEL, 1.3)
+            line(-15, -24 + i * 4, 15 if i % 4 < 3 else 4, -24 + i * 4, shade(STEEL, 1.08), 1.65)
 
     charts = materials(paper=board(22, 32, paper, PEARL), plate=board(22, 32, plate, PEARL),
                        page=board(22, 32, page, (255, 239, 201)))
@@ -2722,13 +2726,18 @@ def home_clock():
         line(0, 0, 15, -20, INK, 4)
         dot(0, 0, 4, GOLD)
 
+    # A backwards arrow around the face echoes the hand going back.
+    path = np.linspace(-.466, -.06, 13)
+    tip = [(-34, -16), (-50, 3), (-59, -20)]
+    arrow = [(50 * math.cos(a * math.tau), 50 * math.sin(a * math.tau)) for a in path]
+    arrow += [(43 * math.cos(a * math.tau), 43 * math.sin(a * math.tau)) for a in path[::-1]] + tip
     parts = [Part("case", cylinder(44, 9, 24, "steel", "dial", axis="z")),
-             Part("stem", box(7, 5, 4, 1, every("gold")), at=(0, -46, 0)),
+             Part("history", extrude(arrow, 6, 11, "gold", "steel")),
              Part("hand", box(1.1, 20, 1, 0.5, every("red")), at=(0, -11, 11)),
              Part("pin", cylinder(3, 1, 8, "ink", "ink", axis="z"), at=(0, 0, 13))]
 
     def pose(part, t):
-        return (rot("z", t), (0, 0, 0)) if part == "hand" else still()
+        return (rot("z", -t), (0, 0, 0)) if part == "hand" else still()
     return miniature("recent", materials(red=Chart((227, 77, 53)), dial=board(44, 44, dial, SILVER)), parts, pose, 6100)
 
 
@@ -2738,7 +2747,7 @@ def home_settings():
         for x in (-24, 0, 24):
             rect(x-2, -23, x+2, 23, INK, 1.5)
             for i in range(-4, 5):
-                line(x+4, i*5, x+(11 if i == 0 else 8), i*5, STEEL, 1.5)
+                line(x+4, i*5, x+(11 if i == 0 else 8), i*5, SILVER if i == 0 else (137, 165, 206), 1.8)
         for x in (-40, 40):
             for y in (-33, 33):
                 dot(x, y, 2, PEARL)
