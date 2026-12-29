@@ -57,6 +57,11 @@ answer = "LOG [ 0.123456] bird-init onward="
 yes, no = answer+"ordinary\n", answer+"not ordinary, 14\n"
 assert way("whole", yes) and way("refused-14-slow", no) and way("old-update", no)
 assert not way("refused-13", no) and not way("whole", no) and not way("old-update", yes)
+assert set(guest["REFUSAL"]) == {name for name, (_, reason) in guest["CASES"].items() if reason is not None}
+for name, step in guest["REFUSAL"].items():
+    said_no = f"[ 0.012345] bird-init onward=not ordinary, {step:02}\n"
+    assert way(name, said_no) and not way(name, yes) and not way(name, said_no * 2)
+    assert not way(name, "reboot: Restarting\n") and not way(name, answer+"not ordinary, 01\n")
 for wrong in ("PID1 1\n", yes+no, yes+yes, no+no, yes.rstrip()+"more\n"):
     assert not way("whole", wrong) and not way("refused-14", wrong)
 

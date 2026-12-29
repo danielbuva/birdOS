@@ -136,6 +136,12 @@ int main(int argc, char **argv)
 {
     int run, number = 0;
     char path[200];
+    /* A refused release never reaches the test PID 1, so say it here too. */
+    int tty = open("/dev/ttyS0", O_WRONLY);
+    if (tty >= 0) {
+        dprintf(tty, "TEST click started\n");
+        close(tty);
+    }
     if (argc != 2)
         return 1;
     run = open(argv[1][0] == '/' ? "/run" : ".", O_DIRECTORY);
@@ -145,9 +151,14 @@ int main(int argc, char **argv)
     /* The script writes it once we run. */
     for (int i = 0; i < 1000 && !number; i++, usleep(1000)) {
         int fd = openat(run, "bird-click.pid", O_RDONLY);
-        path[fd < 0 ? 0 : read(fd, path, sizeof path - 1)] = 0;
-        sscanf(path, "%d\n", &number);
-        close(fd);
+        if (fd >= 0) {
+            ssize_t got = read(fd, path, sizeof path - 1);
+            close(fd);
+            if (got > 0) {
+                path[got] = 0;
+                sscanf(path, "%d\n", &number);
+            }
+        }
     }
     if (number == getpid())
         dprintf(openat(run, "clicked", O_WRONLY | O_CREAT, 0644), "its own number and the folder\n");
@@ -539,6 +550,8 @@ def took_way(name, text):
         return answers == ["ordinary"]
     if name.startswith("refused-"):
         return answers == [f"not ordinary, {int(name.split('-')[1]):02}"]
+    if name in REFUSAL:
+        return answers == [f"not ordinary, {REFUSAL[name]:02}"]
     return len(answers) == 1 and answers[0].startswith("not ordinary, ")
 
 
@@ -577,6 +590,7 @@ CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "no-rest-card-mode": (lambda card, data: put(card.parent.parent, "bird-card-mode"), CARD_MODE),
     "half-rest-card-mode": (lambda card, data: put(card.parent.parent, "bird-card-mode"), CARD_MODE),
     "damaged-file": (lambda card, data: flip(card/"bird/supervisor.sh"), DAMAGED),
+    "damaged-with-clicks": (lambda card, data: (put(data, "Bird/state/click-level", "2\n"), flip(card/"bird/supervisor.sh")), DAMAGED),
     "damaged-mount-storage": (lambda card, data: flip(card/"mount-storage.sh"), "runtime checksum mismatch: mount-storage.sh"),
     "missing-file": (lambda card, data: lose(card/"bird/supervisor.sh"),
                      ("missing runtime file: bird/supervisor.sh", "release structure invalid")),
@@ -588,6 +602,15 @@ CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "damaged-storage": (lambda card, data: put(data, STORAGE, bytes(MIB)), "reason=boot-step-failed"),
     "damaged-file-and-storage": (lambda card, data: (flip(card/"bird/supervisor.sh"), put(data, STORAGE, bytes(MIB))),
                                  DAMAGED),
+}
+
+# A fall back at the wrong check can leave the right message from the shell.
+# Check where the one program stopped as well as what the script did next.
+BAD_RELEASE = ("damaged-file", "damaged-with-clicks", "missing-file", "damaged-mount-storage", "short-background")
+REFUSAL = {
+    **{name: 5 for name in ("card-mode", "no-rest-card-mode", "half-rest-card-mode")},
+    **{name: 8 for name in (*BAD_RELEASE, "damaged-file-and-storage")},
+    "no-system": 10, "no-storage": 11, "damaged-namespace": 13, "damaged-storage": 13, "no-games-folder": 14,
 }
 
 
@@ -721,11 +744,11 @@ def main():
                     AFTER[name](image)
                 # The two-lines experiment opens /storage before verification. A normal script and its replacement
                 # must leave it untouched when the release is refused.
-                untouched = "both" not in form and name in ("damaged-file", "missing-file", "damaged-mount-storage", "short-background")
+                untouched = "both" not in form and name in BAD_RELEASE
                 if untouched and not same_storage(image, work/"STORAGE"):
                     raise SystemExit(f"{image.parent.name}: could not locate the exact ext4 fixture before the start")
                 text = bench.start(image, bench.archive_for(form, name), 300 if name == "forced-repair" or reason is CARD_MODE else 120,
-                                   loud=reason is CARD_MODE,
+                                   loud=reason is CARD_MODE or (reason is not None and "onward" in form),
                                    more=f" bird.onward={name.split('-')[1]}" if name.startswith("refused-") else "")
                 first = text
                 if name in ("first-start", "forced-repair"):  # And the next one, on what this one left.
@@ -758,6 +781,9 @@ def main():
                     good = "PID1" not in text and any(x in notes for x in ([reason] if isinstance(reason, str) else reason))
                     found = (x.split()[1] for x in notes.partition("section=mounts\n")[2].partition("section=")[0].splitlines())
                     seen[form] = sorted(x for x in found if x != "/flash/bird/launcher-base.xrgb")  # Lies beside the pack.
+                if reason is not None and "onward" in form:
+                    good &= took_way(name, text)
+                good &= text.count("TEST click started") == int(name == "clicks")
                 if name == "open-card" and open_bird(image) or \
                         name == "old-update" and not re.search(r"Unsupported operating.*\nCleaning up.*done\n(.*\n)*Normal startup in 30s", text):
                     good = False
