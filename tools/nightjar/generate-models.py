@@ -890,7 +890,7 @@ def nes():
 # ---- the arcade cabinet: its side is its shape ----
 
 def cabinet():
-    blue, dark, yellow = (38, 66, 150), (28, 30, 44), (236, 188, 52)
+    blue, dark, yellow = (51, 106, 212), (35, 41, 64), (255, 197, 66)
 
     def side(d, w, h, rng):  # a comet down the side, ours
         d.polygon(((w * .1, h * .95), (w * .55, h * .2), (w * .75, h * .28)), fill=(214, 66, 52))
@@ -916,21 +916,24 @@ def cabinet():
             d.rectangle((x, h * .25, x + w * .06, h * .75), fill=col)
 
     def screen(d, w, h, rng):
+        # One big, bright space plane at a scale the grid can show.
         for f in range(4):
             top, hh = h * f / 4, h / 4
-            d.rectangle((0, top, w, top + hh), fill=(14, 14, 44))
-            for _ in range(10):
+            d.rectangle((0, top, w, top + hh), fill=(15, 25, 75))
+            for _ in range(8):
                 x, y = rng.randrange(w), rng.randrange(int(hh))
-                d.rectangle((x, top + y, x + 4, top + y + 4), fill=(190, 196, 240))
-            for j in range(2):
-                for i in range(4):
-                    x = w * (.14 + i * .2) + (f % 2) * 10
-                    y = top + hh * (.14 + j * .2)
-                    d.rectangle((x, y, x + 16, y + 9), fill=((90, 220, 110), (240, 100, 180))[j])
-                    d.rectangle((x + (f % 2) * 3, y + 9, x + 5 + (f % 2) * 3, y + 13), fill=(200, 230, 255))
-            x = w * (.3, .45, .62, .45)[f]
-            d.polygon(((x, top + hh * .86), (x + 13, top + hh * .66), (x + 26, top + hh * .86)), fill=(90, 190, 255))
-            d.rectangle((x + 11, top + hh * (.56 - f * .08), x + 15, top + hh * (.64 - f * .08)), fill=(255, 244, 120))
+                d.rectangle((x, top + y, x + 4, top + y + 4), fill=(182, 211, 245))
+            x, y = w * (.70 - f * .11), top + hh * .22
+            d.ellipse((x-.14*w, y-.16*hh, x+.14*w, y+.16*hh), fill=(255, 113, 48))
+            d.line((x-.22*w, y+.07*hh, x+.22*w, y-.08*hh), fill=(255, 216, 98), width=10)
+            x, y = w * (.32, .50, .68, .50)[f], top + hh * .66
+            for sign in (-1, 1):
+                dx = sign * w * .27
+                d.polygon(((x, y-.24*hh), (x+dx, y+.15*hh), (x, y+.05*hh)), fill=(99, 216, 255))
+                d.rectangle((x+dx*.83, y, x+dx*.83+10, y+.16*hh), fill=(255, 84, 76))
+            d.polygon(((x, y-.27*hh), (x-.08*w, y+.11*hh), (x+.08*w, y+.11*hh)), fill=(242, 250, 255))
+            d.polygon(((x-.06*w, y+.13*hh), (x+.06*w, y+.13*hh),
+                       (x, y+hh*(.28 if f % 2 else .22))), fill=yellow)
         d.rectangle((0, 0, w - 1, h - 1), outline=(0, 0, 0), width=2)
 
     def panel(d, w, h, rng):
@@ -959,15 +962,23 @@ def cabinet():
     base = [(-20, 8), (20, 8), (20, 52), (-20, 52)]
     neck = [(-20, -30), (4, -30), (16, 8), (-20, 8)]
     head = [(-20, -54), (16, -54), (16, -37), (6, -30), (-20, -30)]
+    def section(outline, width):
+        # One comet across all three panels of the cabinet.
+        for ring, chart in prism(outline, width, "trim", "side"):
+            if chart == "side":
+                yield ring, chart, [((z + 20) / 40, (y + 54) / 106) for x, y, z in ring]
+            else:
+                yield ring, chart
+
     parts = [
-        Part("base", prism(base, 25, "trim", "side")),
-        Part("neck", prism(neck, 25, "trim", "side")),
-        Part("head", prism(head, 26, "trim", "side")),
+        Part("base", list(section(base, 25))),
+        Part("neck", list(section(neck, 25))),
+        Part("head", list(section(head, 26))),
         Part("front", quad(22, 20, "front"), at=(0, 31, 20.2)),
         Part("rear", quad(23, 20, "rear"), at=(0, 30, -20.2), turn=(("y", .5),)),
         Part("rear", quad(23, 18, "rear"), at=(0, -11, -20.2), turn=(("y", .5),)),
         Part("marquee", quad(23, 7.5, "marquee"), at=(0, -45.5, 16.3)),
-        Part("screen", quad(19, 18, "screen"), at=(0, -11, 10.4), turn=(("x", .047),), screen=True),
+        Part("screen", quad(21, 18, "screen"), at=(0, -11, 10.4), turn=(("x", .047),), screen=True),
         Part("panel", box(27, 3.5, 11, 1.5, {"top": "panel", "front": "trim", "edge": "edge"}), at=(0, 11, 22),
              turn=(("x", -.025),)),
         Part("stick", cylinder(1.8, 4, 6, "steel", "steel"), at=(-12, 5, 23)),
@@ -1329,6 +1340,28 @@ def psp():
     return handheld_model("psp", 3000, outline, 5.5, black, front, silver)
 
 
+def clamshell(lid, deck):
+    # Both printed faces need continuous coordinates across the triangles.
+    lo, size = np.min(lid, axis=0), np.ptp(lid, axis=0)
+    top = []
+    for ring, chart, *uv in extrude(lid, -2.6, 2.6, "inner", "edge"):
+        if chart == "edge" and all(p[2] == -2.6 for p in ring):
+            top.append((ring, "outer", (np.array(ring)[:, :2] - lo) / size))
+        else:
+            top.append((ring, chart, *uv))
+    return [Part("lid", top, at=(0, -22, -22)),
+            Part("base", lying(deck, 9, 19, "keys", "edge"), at=(0, 0, 8)),
+            Part("hinge", box(27, 5, 5, 2, every("edge")), at=(0, 8, -21))]
+
+
+def fold_lid(part, t):
+    # At a quarter turn the inside face rests on the deck at y = 9.
+    if part == "lid":
+        shut = pulse(t, 5/12, .5) ** 2
+        return about((0, 6.4, -22), rot("x", -.25 * shut))
+    return still()
+
+
 def nds():
     silver, dark, black = (184, 188, 198), (62, 64, 76), (26, 28, 34)
     lid = rounded(-45, -29, 45, 29, (6,) * 4, 2)
@@ -1357,30 +1390,23 @@ def nds():
             disc_(33, y, 1.6, dark)
 
     def outer(d, at, box_, disc_, line_):
-        letters(d, at, -12, -2, 24, 4, dark, (.3, .22, .48))
+        box_(-43, -27, 43, 26, (102, 111, 132), 5)
+        box_(-42, -26, 42, 24, (215, 221, 230), 5)
+        box_(-39, -24, 39, 23, silver, 4)
+        for x in (-35, 22):
+            box_(x, 22, x+13, 29, (97, 103, 118), 1)
+            line_(x, 24, x+13, 24, (222, 225, 230), 2)
+        box_(-10, -28, 10, -24, dark, 2)
+        letters(d, at, -13, -4, 26, 5, (127, 133, 150), (.3, .22, .48))
+        box_(26, 16, 33, 20, (55, 239, 160), 1)
 
-    charts = {"inner": flat(shade(silver, .95), lid, inner), "outer": flat(silver, lid, outer, .5),
+    charts = {"inner": flat(shade(silver, .95), lid, inner), "outer": flat(silver, lid, outer, .70),
               "view": pocket_screen("nds"),
               "keys": flat(silver, deck, keys), "edge": Chart(shade(silver, .82), 8, 8),
               "base": Chart(shade(silver, .7), 8, 8)}
-    top = []
-    for ring, chart, *uv in extrude(lid, -2.6, 2.6, "inner", "edge"):
-        if chart == "edge" and all(p[2] == -2.6 for p in ring):
-            chart = "outer"
-        top.append((ring, chart, *uv))
-    parts = [Part("lid", top, at=(0, -22, -22)),
-             Part("lid", quad(25, 18, "view"), at=(0, -24, -19.2), screen=True),
-             Part("base", lying(deck, 9, 19, "keys", "edge"), at=(0, 0, 8)),
-             Part("hinge", box(27, 5, 5, 2, {k: "edge" for k in
-                                             ("front", "back", "left", "right", "top", "bottom", "edge")}), at=(0, 8, -21))]
-
-    def pose(name, t):
-        if name == "lid":   # it shuts, clicks, and opens again
-            shut = min(1.0, pulse(t, .52, .44) * 1.5)
-            return about((0, 8, -22), rot("x", -.245 * shut))
-        return still()
-
-    return Model("nds", 3400, charts, parts, pose, lambda k: (0, (k % 4)*24), fit=True)
+    parts = clamshell(lid, deck)
+    parts.append(Part("lid", quad(25, 18, "view"), at=(0, -24, -19.2), screen=True))
+    return Model("nds", 3400, charts, parts, fold_lid, lambda k: (0, (k % 4)*24), fit=True)
 
 
 def key_paint(dot, x, y, r, color):
@@ -1451,7 +1477,7 @@ def snes():
     return wired("snes", 3200, charts, parts)
 
 def n64():
-    body, mid, black = (68, 70, 82), (114, 116, 129), (22, 22, 28)
+    body, mid, black = (79, 84, 103), (132, 142, 165), (22, 22, 28)
     base = [(-40, -38), (40, -38), (49, -14), (50, 18), (48, 33), (38, 45), (28, 43), (18, 24), (-18, 24), (-28, 43),
             (-38, 45), (-48, 33), (-50, 18), (-49, -14)]
     dome_ = [(-30, -34), (30, -34), (38, -12), (33, 12), (16, 22), (-16, 22), (-33, 12), (-38, -12)]
@@ -1461,15 +1487,27 @@ def n64():
     pad = [(-x, y) for x, y in half[::-1]] + half
 
     def deck(d, at, box_, disc_, line_):
-        line_(-40, -30, -26, 24, mid, 1.4)
-        line_(40, -30, 26, 24, mid, 1.4)
+        for s in (-1, 1):
+            line_(s*40, -30, s*26, 24, black, 3)
+            line_(s*39, -30, s*26, 23, mid, 1.6)
+            for a, b in zip(base[1:6], base[2:7]):
+                line_(s*a[0], a[1], s*b[0], b[1], (145, 157, 187), 4)
+            line_(s*33, -24, s*37, -10, (167, 178, 206), 2)
+            line_(s*42, 13, s*35, 34, (105, 115, 134), 3)
+        line_(-40, -37, 40, -37, (159, 170, 197), 2)
 
     def top(d, at, box_, disc_, line_):
-        box_(-23, -23, 23, -12, black, 3)
-        box_(-19, -19.5, 19, -16, (4, 4, 6))
-        box_(-14, -4, 14, 12, mid, 3)
-        for x in (-29, 25):
-            box_(x, -2, x + 5, 8, black, 2)
+        box_(-25, -25, 25, -10, (169, 173, 195), 4)
+        box_(-25, -25, 25, -12, black, 4)
+        box_(-21, -22, 21, -15, mid, 2)
+        box_(-20, -21, 20, -17, (7, 9, 18))
+        box_(-15, -5, 15, 13, black, 3)
+        box_(-14, -4, 14, 12, (100, 103, 123), 3)
+        line_(-12, -3, 12, -3, (164, 171, 191), 2)
+        for x in (-29, 24):
+            box_(x-1, -3, x+6, 10, mid, 2)
+            box_(x-1, -3, x+6, 8, black, 2)
+            box_(x, -2, x+5, 2, (114, 119, 134), 1)
 
     def front(d, w, h, rng):
         for k, c in enumerate(((60, 160, 90), (50, 100, 210), (230, 180, 50), (214, 60, 60))):
@@ -1507,10 +1545,11 @@ def n64():
         for x, y in ((22, -12), (26, -8), (22, -4), (18, -8)):
             key_paint(disc_, x, y, 2.27, (255, 204, 29))
 
-    charts = {"deck": flat(body, base, deck, .50), "top": flat(shade(body, 1.08), dome_, top, .88),
+    charts = {"deck": flat(body, base, deck, .55), "top": flat(shade(body, 1.08), dome_, top, .88),
               "front": Chart(shade(body, 1.04), 56, 12, front), "side": Chart(shade(body, .9), 8, 8),
               "pad": flat((221, 222, 227), pad, face, 1.60), "padside": Chart((103, 107, 122), 8, 8),
               "cord": Chart((35, 38, 51), 6, 6)}
+    charts["deck"].gloss = charts["top"].gloss = .64
     charts["pad"].gloss = .31
     parts = [Part("base", lying(base, -2, 16, "deck", "side")), Part("dome", sloped(dome_, -8, -2, .14, "top", "side")),
              Part("front", quad(22, 6.5, "front"), at=(0, 7, 24.4))]
@@ -2296,21 +2335,7 @@ def gamewatch():
 
     charts = {"inner": flat(orange, lid, inner, 1.1), "outer": flat(orange, lid, outer, .6), "keys": flat(orange, lid, keys, 1.1),
               "edge": Chart(shade(orange, .82), 8, 8), "base": Chart(shade(orange, .7), 8, 8)}
-    top = []
-    for ring, chart, *uv in extrude(lid, -2.6, 2.6, "inner", "edge"):
-        if chart == "edge" and all(p[2] == -2.6 for p in ring):
-            chart = "outer"
-        top.append((ring, chart, *uv))
-    parts = [Part("lid", top, at=(0, -22, -22)),
-             Part("base", lying(lid, 9, 19, "keys", "edge"), at=(0, 0, 8)),
-             Part("hinge", box(27, 5, 5, 2, every("edge")), at=(0, 8, -21))]
-
-    def pose(part, t):
-        if part == "lid":
-            return about((0, 8, -22), rot("x", -.245 * min(1.0, pulse(t, .52, .44) * 1.5)))
-        return still()
-
-    return Model("gamewatch", 3400, charts, parts, pose, fit=True)
+    return Model("gamewatch", 3400, charts, clamshell(lid, lid), fold_lid, fit=True)
 
 
 # ---- games: one physical object per format, one label per game ----
