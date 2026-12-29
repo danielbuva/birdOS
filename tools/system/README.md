@@ -14,7 +14,10 @@ Name a build with `tools/system/version.py`, for example
 ([rules](../../docs/ALPHA.md#version-and-build-name)). The `v6.23-*` names left in
 the guest rehearsals are lab fixtures that stand for older builds.
 
-Private build and comparison path on an arm64 Docker host. No card, release,
+Private build and comparison path on an arm64 Docker host. An x86-64 host
+needs working arm64 containers and, for the multilib stages, armhf
+containers. See [cloud prerequisites](../cloud/README.md) before fetching
+large source caches. No card, release,
 signing keys, installed filesystem, extracted SDK or prebuilt target compiler.
 The reference provider and deployment tools retain their independent checks.
 
@@ -27,7 +30,10 @@ tools/system/build.sh base
 Fetch uses curl, shasum and Docker to cache the archives under
 `kernel/work/composition` and the Buildroot downloads on a case-sensitive
 Docker volume. Override with absolute BIRD_SOURCE_DIR and a fresh named
-BIRD_SOURCE_VOLUME. Check verifies the top-level inputs. Base runs without
+BIRD_SOURCE_VOLUME. Check verifies the top-level inputs already in that directory
+and does not create the directory, fetch archives or require Docker. Run it
+after fetch or when the pinned archives have been placed there. On a clean
+checkout without the cache it stops before checking any archive. Base runs without
 network access, checks the host package inventory, the requested Kconfig
 settings and the aggregate SHA-256 of the sorted package download manifest,
 then builds. Use a fresh volume after input changes and for repeatability
