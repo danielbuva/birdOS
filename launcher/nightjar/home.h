@@ -1,9 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Home and the object shown by itself on a page. Included by nightjar.h. */
 
-/* A page with just one object uses the same slots and deferred reads as a grid. */
-static struct ni_slot *nj_single;
-
 static struct { int x, y, strength; } nj_spark[8];
 
 /* Eight lights share a tilted orbit. Their paths diverge as they bank,
@@ -177,7 +174,7 @@ static float nj_small_size(const struct ni_slot *s) {
 
 static void nj_object(int cx, int cy, int custom, u32 item, u32 age, u32 t, int missing) {
     static int last_y, last_side;
-    struct ni_slot *s = nj_single = ni_for(item);
+    struct ni_slot *s = nj_focus = ni_for(item);
     int side = custom ? nj_home_side(s) : NI_CELL;
     int x = cx - side / 2, y = cy - side / 2 + (nj_sin(t / 2U) * 3 >> 14);
     if (age <= NJ_FRAME_MS) {

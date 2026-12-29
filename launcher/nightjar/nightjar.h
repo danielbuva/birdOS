@@ -961,6 +961,7 @@ static void ni_grid(u32 t, u64 now, int what) {
                     fresh = 1; /* the press shows at once, with the kept picture */
                 }
                 if (chosen) {
+                    nj_focus = s;
                     u32 age = t - ni_turn_t;
                     int bob = nj_sin(age * 2U / 3U) * 3 >> 14;
                     int side = shelf ? nj_home_side(s) : NI_CHOSEN;
@@ -1131,7 +1132,7 @@ static void nj_options(u32 t) {
     char title[128], words[96], head[64];
     u32 item = view == VIEW_ADD ? add_item : choices.item;
     ni_stamp++;
-    struct ni_slot *one = nj_single = ni_for(item);
+    struct ni_slot *one = nj_focus = ni_for(item);
     u32 since = (u32)(boot_ms() - nj_at.changed);
     int x = 178, y = 204;
     nj_light(x, y, 119, 0x274780U, 150U);
@@ -1347,7 +1348,7 @@ static void nj_compose(void) {
     }
     struct nj_date clock = nj_local_time();
     nj_drawn_time = nj_minutes(clock);
-    nj_single = 0;
+    nj_focus = 0;
     int page = view == VIEW_MENU && menu_page;
     if (!page) nj_saved = NJ_NONE;
     if (page) nj_glass_wall(clock, t, now - nj_at.changed <= NJ_FRAME_MS);
@@ -1411,7 +1412,7 @@ static void nj_turn_home(u32 t, u64 now) {
     int width = custom ? 336 : 296, height = custom ? 336 : 288;
     nj_qfill(x, y, width, height, 0x030408U);
     fb = (volatile u8 *)nj_back;
-    nj_single = 0;
+    nj_focus = 0;
     nj_home(t, now, custom);
     fb = display;
     nj_present_part(x, y, x + width, y + height);
@@ -1472,7 +1473,7 @@ static void nj_compose_grid(void) {
 /* A thing in view whose picture is still to be drawn, or its cover to be read. */
 static struct ni_slot *ni_wanting(int art) {
     u32 count = current_count(), from = nj_at.first * NJ_COLUMNS;
-    if (!nj_grid_view()) return nj_single && (art ? nj_single->art_due : !nj_single->fine) ? nj_single : 0;
+    if (!nj_grid_view()) return nj_focus && (art ? nj_focus->art_due : !nj_focus->fine) ? nj_focus : 0;
     for (u32 i = from; i < count && i < from + NJ_ROWS * NJ_COLUMNS; i++) {
         u32 item = item_on_row(i);
         for (u32 k = 0U; k < NI_SLOTS; k++) {
@@ -1566,14 +1567,18 @@ static int nj_moving(void) {
 static int nj_waiting(void) {
     if (!nj_shown || saver || menu_dim_level) return 0;
     if (!nj_grid_view())
-        return nj_single && (!nj_single->fine || (nj_files_ready &&
-               ((!ni_models_tried && nj_single->model_due) || nj_single->art_due)));
+        return nj_focus && (!nj_focus->fine || (nj_files_ready &&
+               ((!ni_models_tried && nj_focus->model_due) || nj_focus->art_due)));
     return ni_wanting(0) || (nj_files_ready && (!ni_models_tried || ni_wanting(1) || look_about_due()));
 }
 
 static int nj_detail_due(u64 now) {
-    return nj_single && nj_single->detail_due && nj_single->fine && nj_files_ready &&
-           pictures_installed && pictures_mode < PICTURES_OFF && now - nj_input_ms >= 320U && nj_alive(now);
+    if (!nj_focus || !nj_focus->detail_due || !nj_focus->fine || !nj_files_ready ||
+        !pictures_installed || pictures_mode >= PICTURES_OFF || !nj_alive(now)) return 0;
+    /* A library refresh can change the selection without a new press.
+     * Only the game at the end of a run needs its larger cover. */
+    if (nj_grid_view()) return now - nj_input_ms >= 480U && now - nj_at.moved >= 480U;
+    return now - nj_input_ms >= 320U;
 }
 
 static u64 look_poll_timeout(u64 timeout_ms) {
@@ -1609,14 +1614,14 @@ static void look_service(void) {
     }
     int moving = nj_moving(), alive = nj_alive(now);
     if (nj_waiting() && (!(moving || alive) || now < nj_next_ms)) {
-        if (nj_files_ready && !ni_models_tried && (!nj_single || nj_single->model_due)) {
+        if (nj_files_ready && !ni_models_tried && (nj_grid_view() || !nj_focus || nj_focus->model_due)) {
             if (ni_load_models()) /* Keep the old pictures until their replacements are drawn. */
                 for (u32 i = 0U; i < NI_SLOTS; i++)
                     if (ni_slot[i].model_due) ni_slot[i].fine = 0U;
             return;
         }
         /* Finish the selected object before fetching the other covers. */
-        struct ni_slot *s = nj_single;
+        struct ni_slot *s = nj_focus;
         if (!s && selection < current_count()) s = ni_for(item_on_row(selection));
         if (s) {
             if ((alive || moving) && !s->fine && !(nj_files_ready && s->art_due)) {
@@ -1645,7 +1650,7 @@ static void look_service(void) {
         return;
     }
     if (now < nj_next_ms && nj_detail_due(now)) {
-        ni_detail(nj_single);
+        ni_detail(nj_focus);
         return;
     }
     if ((!moving && !alive) || now < nj_next_ms) return;

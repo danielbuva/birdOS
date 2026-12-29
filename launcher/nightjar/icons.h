@@ -26,6 +26,8 @@ static u32 ni_stamp;
 static u32 ni_front[NI_LARGE * NI_LARGE]; /* the chosen one, or the large one */
 /* Decoding a cover and drawing a pose never overlap. */
 _Static_assert(PICTURE_MAX_WIDTH * PICTURE_MAX_HEIGHT <= NS_MOST * NS_MOST, "picture scratch");
+/* Only the object in focus can request a larger cover. */
+static struct ni_slot *nj_focus;
 static u32 ni_have;
 
 #define NI_FILE "Bird/app-files/nightjar/models.nj"
@@ -508,7 +510,9 @@ static void ni_read_art(struct ni_slot *s) {
 /* Only for a settled close-up. Keep its thumbnail in view. Read at most
  * one page between checks of the pad, abandoning the read on any input. */
 static void ni_detail(struct ni_slot *s) {
+    static u32 reading;
     const struct art_entry *entry = entry_of_game(s->item);
+    if (reading != s->item) reading = s->item, ni_have = 0U;
     s->detail_due = 0U;
     if (!entry || entry->width < 8U || entry->height < 8U) return;
     u32 bytes = art_bytes(entry->width, entry->height);

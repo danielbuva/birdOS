@@ -299,6 +299,27 @@ static void check_slot(void) {
             assert(p->tex <= 2U);
 }
 
+/* The close-up and the grid share a read. Only a settled selection
+ * may request it, and input must discard any partial picture. */
+static void check_detail(void) {
+    view = VIEW_GAMES;
+    nj_shown = pictures_installed = 1;
+    pictures_mode = PICTURES_BESIDE;
+    nj_focus = &ni_slot[0];
+    nj_focus->fine = nj_focus->detail_due = 1U;
+    nj_input_ms = nj_at.moved = film_ms;
+    assert(!nj_detail_due(film_ms + 479U) && nj_detail_due(film_ms + 480U));
+    nj_at.moved += 200U;
+    assert(!nj_detail_due(film_ms + 500U) && nj_detail_due(film_ms + 680U));
+    view = VIEW_ADD;
+    assert(!nj_detail_due(film_ms + 319U) && nj_detail_due(film_ms + 320U));
+    pictures_mode = PICTURES_OFF;
+    assert(!nj_detail_due(film_ms + 680U));
+    ni_have = 4096U;
+    look_input();
+    assert(!ni_have);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 3);
     film_root = argv[1];
@@ -373,5 +394,6 @@ int main(int argc, char **argv) {
     check_rows();
     check_choices();
     check_dial();
+    check_detail();
     return 0;
 }
