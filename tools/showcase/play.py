@@ -49,6 +49,8 @@ def main():
         at.mkdir(parents=True, exist_ok=True)
         if not look:
             whole_card(at)
+        elif look == "pigeonholes":  # tools/look-web/build.py compiles with this header when it is there
+            card.pigeonholes_art("--header", at.parent / "look-art.h", "--card", at.parent / "art.bird")
 
     build.make_card = make_card
     looks = {}

@@ -34,7 +34,11 @@ MENU_HELD, QUESTION_HELD = .35, 1.4  # seconds of the old menu, then of the ques
 
 def build(theme, tmp):
     program = tmp / f"film-{theme}"
-    subprocess.run(["clang", "-std=gnu11", "-O2", "-w", f'-DBIRD_LOOK="{theme}/look.h"', f"-DFILM_FPS={FPS}",
+    flags = []
+    if theme == "pigeonholes":
+        card.pigeonholes_art("--header", tmp / "art.h", "--card", tmp / "art.bird")
+        flags = ["-include", tmp / "art.h"]
+    subprocess.run(["clang", "-std=gnu11", "-O2", "-w", f'-DBIRD_LOOK="{theme}/look.h"', f"-DFILM_FPS={FPS}", *flags,
                     "-o", program, ROOT / "tools/look/film.c"], check=True)
     return program
 
