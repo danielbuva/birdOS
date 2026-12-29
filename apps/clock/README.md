@@ -1,6 +1,6 @@
 # Clock
 
-Clock, calendar, alarms, timer and stopwatch in one app, with one row each for clock, calendar, stopwatch and timer under Tools.
+Clock, calendar, alarms, timer and stopwatch in one app. Tools has Clock and Calendar; use L1/R1 in Clock to move between the clock, alarms, timer and stopwatch.
 State: **tested on a computer, on no handheld, in no build.** Uses the [app kit](../kit/README.md).
 
 ## What was there

@@ -41,7 +41,7 @@ It runs completely from the memory card. Nothing on your console is changed.
 6. **Put the birdOS card in slot TF1.** Leave the other slot empty.
 7. **Turn it on.** The first start takes a little longer. When **Welcome**
    opens, press **A** to continue or **Select + Start** to skip the
-   introduction. You can open it again under **Settings > System > Welcome**.
+   introduction. You can open it again under **Settings > System > Replay intro**.
 
 ## Add your games
 
