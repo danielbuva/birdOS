@@ -142,13 +142,17 @@ def birdtext():
 
 
 def pigeonholes():
-    """Wooden boxes: a knock and two bright mallet notes."""
+    """A short bubble at the pointer, with a longer glass sound for the zoom."""
+    glass = ((1, 1.0), (2.02, 0.18), (3.08, 0.06))
     return dict(
-        move=(tone(60, 660, decay=16, partials=WOOD), 4000),
-        open=(mix((0, tone(160, 523, decay=55, partials=WOOD)), (70, tone(180, 1047, decay=60, partials=WOOD))), 5200),
-        back=(mix((0, tone(140, 784, decay=45, partials=WOOD)), (65, tone(160, 392, decay=60, partials=WOOD))), 4800),
-        value=(tone(50, 988, decay=14, partials=WOOD), 3400),
-        error=(mix((0, tone(80, 220, decay=30, partials=WOOD)), (120, tone(100, 196, decay=40, partials=WOOD))), 5600))
+        move=(mix((0, tone(46, 810, 1270, decay=13, partials=glass)),
+                  (0, tone(66, 446, 530, decay=16))), 3100),
+        open=(mix((0, tone(78, 576, 930, decay=22)), (22, tone(205, 934, decay=52, partials=glass)),
+                  (58, tone(182, 1401, decay=42))), 4700),
+        back=(mix((0, tone(98, 888, 594, decay=34, partials=glass)),
+                  (46, tone(170, 468, decay=42))), 4100),
+        value=(tone(70, 1120, 1240, decay=17, partials=glass), 3000),
+        error=(mix((0, tone(88, 302, 277, decay=26)), (102, tone(114, 252, 235, decay=30))), 3900))
 
 
 def jotter():
