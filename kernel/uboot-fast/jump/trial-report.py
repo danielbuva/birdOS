@@ -51,7 +51,8 @@ def read(folder, legacy):
     require(s["kind"] == "boot" and s["valid"] is True and s["missing"] == [] and s["boot_id"]
             and s["systemd_state"] == "running" and s["failed_units"] == [] and s["failed_autostart_steps"] == []
             and not s.get("diagnostic_request"), "incomplete or unhealthy start")
-    require("Brought up 1 node, 4 CPUs" in text and "bird-late: the middle part:" in text
+    require(trial["handed_over"](text, 1 if legacy else s.get("helper_cpus")), "CPU handoff differs from START")
+    require("bird-late: the middle part:" in text
             and re.search(r"bird-late: Linux read on .*?, 0 errors,", text)
             and not re.search(trial["CARD_ERRORS"], text, re.I), "CPU, card or late code check failed")
     misses, longest = one(text, r"bird-late: all \d+ blocks in place .*? (\d+) misses, longest (\d+) us", "late code")

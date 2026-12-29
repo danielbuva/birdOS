@@ -514,7 +514,15 @@ def benchmark():
     return runpy.run_path(str(ROOT / "bird-bench.py"), run_name="bench")
 
 
-def save_sample(path, boot, probe, image_hash=None):
+def handed_over(text, helpers):
+    """Other CPUs may come online even when START did all the work alone."""
+    if type(helpers) is not int or helpers not in (1, 3):
+        return False
+    pages = b"".join(struct.pack(">2Q", cpu, 0x4bff0000 + cpu * 4096) for cpu in range(1, helpers + 1))
+    return re.findall(r"^bird,held-core (.*)$", text, re.M) == [pages.hex()] and "Brought up 1 node, 4 CPUs" in text
+
+
+def save_sample(path, boot, probe, image_hash=None, helpers=0):
     """Both observations must come from this chip and the same start. The
     counter keeps running across the jump, so its origin is not the jump."""
     def execute(script, timeout=30):
@@ -535,6 +543,7 @@ def save_sample(path, boot, probe, image_hash=None):
             # Compare the equipment across rounds without recording either identifier.
             sample["device_and_card"] = hashlib.sha256(bytes.fromhex(expected_chip() + cid)).hexdigest()
             sample["trial_image"] = image_hash
+            sample["helper_cpus"] = helpers
         path.write_text(json.dumps(sample, allow_nan=False) + "\n")
     except (OSError, KeyError, ValueError) as error:
         print(f"Could not measure this start: {error}", file=sys.stderr)
@@ -668,8 +677,11 @@ def run_trial(args, payload, module, release, selected, kind):
         with contextlib.nullcontext() if args.linux_dog else fed():
             keep(args.out / "trial.txt", "dmesg; cat /run/bird/log/init; ps; cd /proc/device-tree/chosen; "
                  "for f in bird,*; do echo $f $(od -An -v -tx1 $f | tr -d ' \\n'); done")
-            measured = not args.sample or save_sample(args.out / "sample.json", trial, args.probe, args.image_hash)
-            good = healthy(ssh(READY, check=False)) and took == kind and measured
+            cores = not args.helpers or handed_over((args.out / "trial.txt").read_text(), args.helpers)
+            if not cores:
+                print(f"missing handoff from START with {args.helpers} helper CPUs", file=sys.stderr)
+            measured = not args.sample or save_sample(args.out / "sample.json", trial, args.probe, args.image_hash, args.helpers)
+            good = healthy(ssh(READY, check=False)) and took == kind and measured and cores
             if good and args.check:
                 good = subprocess.run(for_unit(args.check)).returncode == 0
                 # A check that ends in a restart: the working build is up, and must not be restarted once more.
@@ -741,7 +753,8 @@ def main():
     both = bool(args.fast or not args.kernel and (args.boot / "FAST").is_file())
     if args.fast and not (args.kernel and args.late):
         raise SystemExit("--fast is one of two kernels: it needs --kernel, the whole one, and its own --late")
-    if both and (args.start or not own) and not (args.start and FORM_KNOWN in args.start.read_bytes()):
+    start = args.start.read_bytes() if args.start else None
+    if both and (start or not own) and not (start and FORM_KNOWN in start):
         raise SystemExit("this build has both kernels: --start needs a START that knows so")
     if args.whole and (not both or own):
         raise SystemExit("--whole is for a trial of a build with both kernels")
@@ -751,10 +764,16 @@ def main():
         raise SystemExit("this payload has no way back: make it with a U-Boot")
     release, disk, uboot_at = image(args.boot, args.kernel, args.append, args.initrd,
                                     args.way_back.read_bytes() if args.way_back else None,
-                                    args.start.read_bytes() if args.start else None,
+                                    start,
                                     args.spare.read_bytes() if args.spare else None, own or args.linux_dog,
                                     args.late.read_bytes() if args.late else None, args.middle.read_bytes() if args.middle else b"",
                                     args.fast.read_bytes() if args.fast else None, archive_last=args.archive_last)
+    args.helpers = 0
+    if start and not args.whole and not own:
+        if offline.FRAMED in start:
+            args.helpers = 3
+        elif offline.HALVES in start:
+            args.helpers = 1
     stops = "rdinit=/none" in args.append.split()
     if stops and not args.hang:
         raise SystemExit("rdinit=/none never answers: it is for --hang")

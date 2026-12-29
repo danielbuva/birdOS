@@ -377,7 +377,8 @@ os.execvp(sys.argv[1], sys.argv[1:])' "$@"
         else:
             assert on_host(tmp, TRIAL["CARD_CHECK"]).returncode == 1
             messages.write_text(clean)  # The error could scroll out of the log.
-        assert until(lambda: "timer 0" in log.read_text()) and held.is_file()
+        # On lease expiry the feeder writes the hold just after stopping the timer.
+        assert until(lambda: "timer 0" in log.read_text() and held.is_file())
         time.sleep(0.15)
         assert "reboot" not in log.read_text() and not (tmp / "run/bird-data/Bird/lab/trial-ended").exists()
         held.unlink()
@@ -495,7 +496,7 @@ def waits(previous, limit):
 
 run_trial.__globals__.update(ssh=answers, wait=waits, boot_id=lambda: unit["runs"], jump=lambda *_: ("own", 1))
 with tempfile.TemporaryDirectory() as folder:
-    args = SimpleNamespace(append="", out=Path(folder), hang=False, linux_dog=True, minutes=0, sample=False, check=None, keep=False, initrd=None)
+    args = SimpleNamespace(append="", out=Path(folder), hang=False, linux_dog=True, minutes=0, sample=False, check=None, keep=False, initrd=None, helpers=0)
     for kind, took, good in ((None, "", True), ("fast", "fast", True), ("whole", "whole", True), ("whole", "fast", False)):
         unit.update(runs="own", took=took, said=[])
         assert run_trial(args, b"", b"", "v1", "v0", kind) == (not good), (kind, took)
@@ -505,6 +506,11 @@ with tempfile.TemporaryDirectory() as folder:
             assert unit["runs"] == "trial" and "bird-trial-hold" in unit["said"][-1]
             assert not any("reboot.target" in cmd or "rm -f" in cmd for cmd in unit["said"])
         assert (Path(folder) / "trial.txt").is_file()
+    args.helpers = 3
+    unit.update(runs="own", took="fast", said=[])
+    assert run_trial(args, b"", b"", "v1", "v0", "fast") == 1
+    assert unit["runs"] == "trial" and "bird-trial-hold" in unit["said"][-1]
+    args.helpers = 0
     unit.update(runs="own", took="fast", said=[], fault=True)
     args.check = "exit 1"
     run_trial.__globals__["subprocess"] = SimpleNamespace(run=lambda *_: SimpleNamespace(returncode=1))

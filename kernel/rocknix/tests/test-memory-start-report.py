@@ -31,7 +31,10 @@ def start(folder, number, menu, tree):
                   kind="boot", systemd_state="running", failed_units=[], failed_autostart_steps=[],
                   boot_clock=dict(**identity, **clock), native_init_ms=dict(initial_schedule_done_boottime=141),
                   uboot_ticks={"bird,boot-ticks": ticks, "bird,boot-loader": loader, "panel_named": tree},
-                  trial_image=("b" if tree else "c")*64, device_and_card="d"*64)
+                  trial_image=("b" if tree else "c")*64, device_and_card="d"*64, helper_cpus=3 if tree else 1)
+    held = "0000000000000001000000004bff1000"
+    if tree:
+        held += "0000000000000002000000004bff20000000000000000003000000004bff3000"
     folder.mkdir()
     (folder/"good").touch()
     (folder/"sample.json").write_text(json.dumps(sample))
@@ -45,6 +48,7 @@ bird-late: the middle part: 300 KB
 0.011 boot-mark initial-schedule-done uptime_us=141000
 bird,boot-loader {loader}
 bird,boot-ticks {ticks}
+bird,held-core {held}
 bird,card-mhz 00000096aabbccdd
 """)
 
@@ -76,6 +80,7 @@ with tempfile.TemporaryDirectory() as name:
     sample, log = folder/"sample.json", folder/"trial.txt"
     original, text = json.loads(sample.read_text()), log.read_text()
     for key, value, why in (("boot_id", "boot-2", "mismatched boot_id"),
+                            ("helper_cpus", 2, "CPU handoff"),
                             ("device_and_card", "a"*64, "equipment"),
                             ("trial_image", "a"*64, "trial image"),
                             ("boot_clock", dict(original["boot_clock"], counter_window_ticks=1), "bad clock"),
@@ -86,6 +91,7 @@ with tempfile.TemporaryDirectory() as name:
     refused("repeated boot")
     sample.write_text(json.dumps(original))
     for old, new, why in (("0 errors", "2 errors", "card"), ("4 CPUs", "3 CPUs", "CPU"),
+                          ("4bff1000", "4bff2000", "CPU handoff"), ("bird,held-core ", "other ", "CPU handoff"),
                           ("00000096aa", "00000032aa", "card clock"), ("141000", "142000", "PID 1"),
                           ("bird,boot-ticks ", "bird,boot-ticks aa", "loader marks")):
         log.write_text(text.replace(old, new))
