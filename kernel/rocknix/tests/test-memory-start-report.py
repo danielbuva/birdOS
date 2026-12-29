@@ -5,6 +5,7 @@ from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
+import re
 import runpy
 import struct
 import tempfile
@@ -77,6 +78,23 @@ with tempfile.TemporaryDirectory() as name:
     # Old and new logs use the same contract. Never compare a precise
     # application time with a rounded one, even in one pair.
     assert "publish" not in answer.getvalue()
+    assert "unknown 3" in answer.getvalue() and "both full" not in answer.getvalue()
+    full = "[    0.1] fsck: fsck.fat 4.2 (2021-01-31)\n"
+    clean = "[    0.1] fsck: fsck.fat skipped: BIRD unchanged since its last clean check\n"
+    assert report["fat_check"](full+clean) == report["fat_check"](clean*2) == "unknown"
+    for arm, modes in (("left", (full, clean, full)), ("right", (full, clean, clean))):
+        for n, mark in enumerate(modes, 1):
+            with (root/f"{arm}-{n:02d}"/"trial.txt").open("a") as log:
+                log.write(mark)
+    checks = report["collect"](root, arms, 3)
+    checks["right"][1]["storage"] += 4
+    checks["right"][2]["storage"] -= 2
+    checks["right"][3]["storage"] += 99
+    with redirect_stdout(io.StringIO()) as answer:
+        report["report"](checks)
+    assert "both full, 1 of 3 pairs, median ms  storage 4.00" in answer.getvalue()
+    assert "both unchanged, 1 of 3 pairs, median ms  storage -2.00" in answer.getvalue()
+    assert re.search(r"^right +storage +.*99\.00$", answer.getvalue(), re.M)
     for folder in root.glob("*-0?"):
         path = folder/"sample.json"
         current = json.loads(path.read_text())

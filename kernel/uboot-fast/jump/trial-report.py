@@ -44,6 +44,17 @@ def offset(sample, entry, jump):
     return origin
 
 
+def fat_check(text):
+    """An absent or repeated mark is not evidence of either path."""
+    matches = re.findall(r"\bfsck: fsck\.fat ([^\n]*)$", text, re.M)
+    if len(matches) == 1:
+        if matches[0] == "skipped: BIRD unchanged since its last clean check":
+            return "unchanged"
+        if re.match(r"\d+\.\d+\b", matches[0]):
+            return "full"
+    return "unknown"
+
+
 def read(folder, legacy):
     require((folder/"good").is_file() and not (folder/"failed").exists(), "unfinished or failed start")
     s = json.loads((folder/"sample.json").read_text())
@@ -95,6 +106,7 @@ def read(folder, legacy):
     identity = (s["release_id"], s["manifest_sha256"], s["kernel_release"], rate, s.get("device_and_card"))
     require(all(identity[:3]), "missing release identity")
     row = dict(zip(stages, values))
+    row["check"] = fat_check(text)
     if "application_publish" in m:
         row["publish"] = origin + m["application_publish"]
     return s["boot_id"], identity, s.get("trial_image"), row
@@ -145,6 +157,19 @@ def report(rows):
                 print(f"{min(pairs):13.2f}{median(pairs):9.2f}{max(pairs):9.2f}", end="")
             print()
         print(f"{sum(row['screen'] > 5 for row in runs.values())} of {len(runs)} screen intervals over 5 ms")
+        counts = [sum(row["check"] == mode for row in runs.values()) for mode in ("unchanged", "full", "unknown")]
+        print(f"BIRD checks in {arm}  unchanged {counts[0]}  full {counts[1]}  unknown {counts[2]}")
+    # Keep every round above. A single full fsck can outweigh a small change after the menu.
+    for arm, runs in rows.items():
+        if arm == base:
+            continue
+        for mode in ("unchanged", "full"):
+            pairs = [n for n in runs if runs[n]["check"] == rows[base][n]["check"] == mode]
+            if not pairs or len(pairs) == len(runs):
+                continue
+            keys = ("storage", "schedule", "applications") + (("publish",) if precise else ())
+            values = [f"{k} {median(runs[n][k] - rows[base][n][k] for n in pairs):.2f}" for k in keys]
+            print(f"{arm} minus {base}, both {mode}, {len(pairs)} of {len(runs)} pairs, median ms  " + "  ".join(values))
 
 
 def main():

@@ -1583,6 +1583,9 @@ card, the trial image within each arm, the four CPUs and the card and kernel
 logs. It refuses an incomplete round. It measures the menu, storage, PID 1's
 first schedule and the application contract separately. The last is rounded
 down to 10 ms. The screen interval measures time between two driver messages.
+The table includes all rounds. When only some pairs took the same path through
+the FAT check, a separate line shows their median differences after the menu.
+Missing or repeated check marks count as unknown and enter only the full table.
 
 Use `--legacy` only with older samples taken without a clock pair. The time
 between the loader's last mark and the origin of Linux's boot clock is then
