@@ -9,7 +9,7 @@ static struct ni_slot *nj_single;
 static void nj_orbit(int cx, int cy, u32 t, int around) {
     u32 bank = t / 21U, spin = t / 7U;
     int pitch = 77 + (nj_sin(t / 14U) * (around ? 16 : 23) >> 14);
-    int radius = around ? 116 : 92;
+    int radius = around ? 108 : 92;
     int ca = nj_cos(bank), sa = nj_sin(bank), cp = nj_cos((u32)pitch), sp = nj_sin((u32)pitch);
     int step = 85 + (nj_sin(t / 13U + 187U) * 34 >> 14);
     for (int tail = 21; tail >= 0; tail--) {
@@ -168,7 +168,7 @@ static int nj_home(u32 t, u64 now) {
     int missing = pinned && nj_unresolved(item) && nj_files_ready && !tile_waits(selection);
     int custom = pinned;
     for (u32 i = 0; !custom && i < count; i++) custom = menu_row[i] >= HOME_TILE_FIRST;
-    int cx = custom ? 199 : 274, label = custom ? 514 : 450;
+    int cx = custom ? 220 : 274, label = custom ? 499 : 450;
     u32 age = (u32)(now - nj_at.moved);
     int offset = 0;
     if (age < NJ_MOVE_MS) {
@@ -203,13 +203,13 @@ static int nj_home(u32 t, u64 now) {
                 nj_light(label + x, y, 32, 0x08609eU, 31U);
                 if (x) nj_light(label - x, y, 32, 0x08609eU, 31U);
             }
-            nj_title_center(label, y, name, custom ? 342 : 266, missing ? NJ_YELLOW : NJ_CYAN, 256U);
+            nj_title_center(label, y, name, custom ? 290 : 266, missing ? NJ_YELLOW : NJ_CYAN, 256U);
         } else {
             int distance = y < 231 ? 231 - y : y - 231;
             u32 alpha = small ? 221U : (u32)(256 - distance * (custom ? 5 : 6) / 5);
             int edge = custom ? 54 : 41;
             if (!small && distance > edge) alpha = distance >= edge + 39 ? 0 : alpha * (u32)(edge + 39 - distance) / 39U;
-            int room = custom ? 312 : 220;
+            int room = custom ? 280 : 220;
             const struct nj_font *font = &nj_mid;
             /* Adjacent games in a series show their individual titles.
              * The selected one always includes the name of the series. */

@@ -1334,7 +1334,7 @@ static void nj_turn_home(u32 t, u64 now) {
     nj_single = 0;
     int custom = nj_home(t, now);
     fb = display;
-    if (custom) nj_present_part(32, 64, 368, 400);
+    if (custom) nj_present_part(56, 64, 392, 400);
     else nj_present_part(128, 88, 424, 376);
 }
 
