@@ -822,8 +822,10 @@ static void draw_languages(struct kit_list *list, const char *said)
                         "CONNECT TO WI-FI, OR COPY A FILE TO BIRD/LANGUAGES" : "COPY A FILE TO BIRD/LANGUAGES");
     else if (released[i].unread)
         kit_text_center(388, 2, KIT_QUIET, "NOT CHECKED BY A NATIVE SPEAKER YET");
+    char select_help[64];
+    snprintf(select_help, sizeof(select_help), "%s   ", kit_word("A SELECT"));
     snprintf(catalogue_help, sizeof(catalogue_help), kit_word("%s%s%sB BACK"),
-             fetch ? kit_word("A ADD   ") : tongues[i].there ? kit_word("A CHOOSE   ") : "",
+             fetch ? kit_word("A ADD   ") : tongues[i].there ? select_help : "",
              *released[i].code && tongues[i].there ? kit_word("X REMOVE   ") : "",
              tongue_url && !net.online && !net.joining ? kit_word("Y REFRESH   ") : "");
     kit_help(catalogue_help);
@@ -1006,7 +1008,7 @@ static void draw_folders(struct kit_list *list, const char *said)
     kit_list_draw(list);
     kit_status(said ? said : "");
     kit_text_center(388, 2, KIT_QUIET, "THE FOLDER AND ITS FILES STAY AS THEY ARE");
-    kit_help(list->count ? "A CHOOSE CONSOLE   B BACK" : "B BACK");
+    kit_help(list->count ? "A SELECT CONSOLE   B BACK" : "B BACK");
     kit_show();
 }
 

@@ -104,7 +104,25 @@ static int screen(int count)
         struct kit_list list = { .label = label, .value = value, .selected = atoi(field(count, 2)) };
         shown[0] = 0;
         kit_page(title);
-        kit_help(*field(count, 1) ? field(count, 1) : "A CHOOSE   B BACK");
+        const char *help = *field(count, 1) ? field(count, 1) : "A SELECT   B BACK";
+        /* Emulators has a count in its ordinary hint. Translate the template
+         * once, then substitute only its decimal digits, not a format string. */
+        char marked[128];
+        static const char prefix[] = "A SELECT   X ADD ";
+        if (!strncmp(help, prefix, sizeof(prefix) - 1)) {
+            const char *digits = help + sizeof(prefix) - 1;
+            size_t n = strspn(digits, "0123456789");
+            if (n && n <= 3 && !strcmp(digits + n, "   B BACK")) {
+                const char *word = kit_word("A SELECT   X ADD #   B BACK");
+                const char *mark = strchr(word, '#');
+                if (mark) {
+                    snprintf(marked, sizeof(marked), "%.*s%.*s%s",
+                             (int)(mark - word), word, (int)n, digits, mark + 1);
+                    help = marked;
+                }
+            }
+        }
+        kit_help(help);
         if (count < 3)
             return 2;
         memmove(rows, rows + 3, (size_t)(FIELDS - 3) * sizeof(*rows));

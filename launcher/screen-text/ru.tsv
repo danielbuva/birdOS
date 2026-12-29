@@ -1213,3 +1213,11 @@ SECOND NUMBER	ЦИФРА 2
 THIRD NUMBER	ЦИФРА 3
 FOURTH NUMBER	ЦИФРА 4
 TOOLS	СРЕДСТВА
+A SELECT   B BACK	A ВЫБРАТЬ   B НАЗАД
+A SELECT   B BACK TO THE MENU	A ВЫБРАТЬ   B В МЕНЮ
+A SELECT   X FORGET   B BACK	A ВЫБРАТЬ   X ЗАБЫТЬ   B НАЗАД
+A SELECT CONSOLE   B BACK	A ВЫБРАТЬ КОНСОЛЬ   B НАЗАД
+A SELECT	A ВЫБРАТЬ
+A SELECT   B CANCEL	A ВЫБРАТЬ   B ОТМЕНА
+A SELECT   B LATER	A ВЫБРАТЬ   B ПОЗЖЕ
+A SELECT   X ADD #   B BACK	A ВЫБРАТЬ   X ДОБАВИТЬ #   B НАЗАД

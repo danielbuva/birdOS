@@ -154,6 +154,9 @@ int kit_text_typed(int x, int y, int scale, uint32_t color, const char *text, in
  * them. A button's name at the front stands on a button. behind is the colour it is drawn
  * over. As wide as kit_text at scale 2, and 5 pixels higher and lower. kit_help uses it. */
 void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text);
+/* Exact button/caption extent; center it in a given horizontal region. */
+int kit_hint_width(const char *text);
+void kit_hint_center(int left, int width, int y, uint32_t color, uint32_t behind, const char *text);
 /* One round button with its name, its top 5 pixels above y. Returns where it ends. */
 int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name);
 /* Wrapped at words, one line under the other. Returns the y below it. */

@@ -171,7 +171,7 @@ def delete(screen, release_dir, name, title):
     erase = False
     if games:
         # No comes first, and B gives the whole delete up.
-        answer = screen.answer("list", "DELETE GAME SAVE FILES TOO?", "A CHOOSE   B CANCEL", 0,
+        answer = screen.answer("list", "DELETE GAME SAVE FILES TOO?", "A SELECT   B CANCEL", 0,
                                "NO, KEEP THEM", "", "YES, DELETE", f"{games} GAMES, ALL PLAYERS")
         if answer not in ("row\t0", "row\t1"):    # X, Y, B or an error: nothing changes
             return
@@ -230,7 +230,7 @@ def main(release_dir):
             for name, title, on in found:
                 fields += [title, "ON CARD" if on else "TO BE ADDED" if name in chosen else "NOT ADDED"]
             marked = [row for row in found if row[0] in chosen and not row[2]]
-            foot = f"A CHOOSE   X ADD {len(marked)}   B BACK" if marked else "A CHOOSE   B BACK"
+            foot = f"A SELECT   X ADD {len(marked)}   B BACK" if marked else "A SELECT   B BACK"
             answer = screen.answer("list", "ADD OR DELETE EMULATORS", foot, selected, *fields)
             if answer.startswith("x\t"):
                 if marked:

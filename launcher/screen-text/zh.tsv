@@ -1213,3 +1213,11 @@ SECOND NUMBER	第2位
 THIRD NUMBER	第3位
 FOURTH NUMBER	第4位
 TOOLS	工具
+A SELECT   B BACK	A 选择   B 返回
+A SELECT   B BACK TO THE MENU	A 选择   B 返回菜单
+A SELECT   X FORGET   B BACK	A 选择   X 忘记   B 返回
+A SELECT CONSOLE   B BACK	A 选择主机   B 返回
+A SELECT	A 选择
+A SELECT   B CANCEL	A 选择   B 取消
+A SELECT   B LATER	A 选择   B 稍后
+A SELECT   X ADD #   B BACK	A 选择   X 添加 #   B 返回

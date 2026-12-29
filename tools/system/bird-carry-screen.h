@@ -96,7 +96,7 @@ static enum answer ask(enum question q, const struct side *old, const struct sid
         kit_text_wrap(32, y, KIT_W - 64, 2, KIT_QUIET, old->cart && q <= EITHER ?
                   "Save states and backup cartridge data aren't transferred." :
                   "Save states only work with the emulator that created them.");
-    kit_help("A CHOOSE   B BACK TO THE MENU");
+    kit_help("A SELECT   B BACK TO THE MENU");
     kit_list_draw(&list);
     for (;;) {
         struct kit_event e = kit_wait_press(-1);

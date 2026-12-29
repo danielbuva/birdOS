@@ -561,7 +561,7 @@ static void draw_info(void)
     int w = kit_text_width(text, 2);
     kit_text(KIT_W - 10 - w, KIT_H - 44, 2, KIT_TEXT, text);
     kit_text_cut(10, KIT_H - 44, KIT_W - 40 - w, 2, KIT_TEXT, entry[chosen].name);
-    kit_hint(14, KIT_H - 20, KIT_QUIET, KIT_PANEL, level ? "A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT" :
+    kit_hint_center(0, KIT_W, KIT_H - 20, KIT_QUIET, KIT_PANEL, level ? "A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT" :
                                                    "A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK");
 }
 

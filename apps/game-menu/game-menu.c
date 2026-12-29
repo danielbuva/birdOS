@@ -482,8 +482,8 @@ static void draw(void)
         kit_text(right - 1, list_y + shown_rows * ROW - 22, 2, KIT_QUIET, "v");
     draw_note();
     /* Small and centred at the bottom, no part of the list. */
-    const char *help = kit_word("A CHOOSE   B BACK");
-    kit_hint(box.x + (box.w - kit_text_width(help, 2)) / 2, foot_y + 5, KIT_QUIET, KIT_BACK, help);
+    const char *help = kit_word("A SELECT   B BACK");
+    kit_hint_center(box.x, box.w, foot_y + 5, KIT_QUIET, KIT_BACK, help);
 }
 
 static void move(int by)

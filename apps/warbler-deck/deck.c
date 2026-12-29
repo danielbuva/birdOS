@@ -737,7 +737,7 @@ static void draw_help(void)
     for (size_t i = 0; i < sizeof(lines) / sizeof(*lines); i++)
         kit_hint(48, 100 + (int)i * 34, KIT_TEXT, KIT_BACK, lines[i]);
     kit_text(40, 386, 2, KIT_QUIET, "New looks: copy a .wsz skin to LISTEN/Warbler.");
-    kit_hint(48, 420, KIT_TEXT, KIT_BACK, "X Try the next skin  A Close this");
+    kit_hint_center(0, KIT_W, 420, KIT_TEXT, KIT_BACK, "X Try the next skin  A Close this");
     kit_changed(0, 0, WB_W, WB_H);
 }
 
