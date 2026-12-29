@@ -1574,6 +1574,20 @@ menu from entry to bird-boot. On a two-part loader this includes the locked
 part's work before START. The counter keeps running across a jump from
 memory. Its absolute reading cannot date a press of the power button.
 
+For a split kernel with a middle part, name the output folders by arm and round,
+such as `plain-01` and `changed-01`. Alternate which arm starts first. A sampled
+trial writes `good` after it returns to the selected build. Run
+`python3 trial-report.py OUT plain changed --rounds 10` to compare ten pairs.
+The report checks the boot and release, a digest identifying the handheld and
+card, the trial image within each arm, the four CPUs and the card and kernel
+logs. It refuses an incomplete round. It measures the menu, storage, PID 1's
+first schedule and the application contract separately. The last is rounded
+down to 10 ms. The screen interval measures time between two driver messages.
+
+Use `--legacy` only with older samples taken without a clock pair. The time
+between the loader's last mark and the origin of Linux's boot clock is then
+unknown. These totals are lower bounds and cannot be pooled with paired clocks.
+
 When the selector or the added words name a panel, the trial checks it against
 the single SPI panel in the device tree and puts the archive last on the trial
 volume. Use the same START and `--archive-last` without the panel word to

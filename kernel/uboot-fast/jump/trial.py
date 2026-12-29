@@ -315,11 +315,13 @@ systemctl --no-block start reboot.target
 # has gone away. A failed read of late code can be retried successfully and
 # show up only in the final count. A slow card can mean START already gave up.
 # The whole kernel deliberately starts at the low speed.
+CARD_ERRORS = (r"bird-late: Linux read on .* [1-9][0-9]* errors|mmc(blk)?0.*(error|timeout|back from 1\.8 V)"
+               r"|I/O error|(exfat|ext4|fat-fs|squashfs).*(error|corrupt)")
 CARD_OK = r"""
 card_ok() {
     [ ! -e /run/bird-trial-hold ] || return 1
     log=$(dmesg) && [ -n "$log" ] || return 1
-    printf '%s\n' "$log" | grep -iE 'bird-late: Linux read on .* [1-9][0-9]* errors|mmc(blk)?0.*(error|timeout|back from 1\.8 V)|I/O error|(exfat|ext4|fat-fs|squashfs).*(error|corrupt)' >&2
+    printf '%s\n' "$log" | grep -iE '""" + CARD_ERRORS + r"""' >&2
     [ "$?" = 1 ] || return 1
     [ "$1" != uboot ] || return 0
     words=$(cat /proc/cmdline) && [ -n "$words" ] || return 1
@@ -508,7 +510,7 @@ def benchmark():
     return runpy.run_path(str(ROOT / "bird-bench.py"), run_name="bench")
 
 
-def save_sample(path, boot, probe):
+def save_sample(path, boot, probe, image_hash=None):
     """Both observations must come from this chip and the same start. The
     counter keeps running across the jump, so its origin is not the jump."""
     def execute(script, timeout=30):
@@ -522,6 +524,13 @@ def save_sample(path, boot, probe):
             if clock["cntfrq_hz"] != 24_000_000:
                 raise ValueError("unexpected counter frequency")
             bench["pair_boot_clock"](sample, clock)
+        if image_hash:
+            cid = ssh("cat /sys/block/mmcblk0/device/cid")
+            if not re.fullmatch("[0-9a-fA-F]{32}", cid):
+                raise ValueError("missing card identity")
+            # Compare the equipment across rounds without recording either identifier.
+            sample["device_and_card"] = hashlib.sha256(bytes.fromhex(expected_chip() + cid)).hexdigest()
+            sample["trial_image"] = image_hash
         path.write_text(json.dumps(sample, allow_nan=False) + "\n")
     except (OSError, KeyError, ValueError) as error:
         print(f"Could not measure this start: {error}", file=sys.stderr)
@@ -655,7 +664,7 @@ def run_trial(args, payload, module, release, selected, kind):
         with contextlib.nullcontext() if args.linux_dog else fed():
             keep(args.out / "trial.txt", "dmesg; cat /run/bird/log/init; ps; cd /proc/device-tree/chosen; "
                  "for f in bird,*; do echo $f $(od -An -v -tx1 $f | tr -d ' \\n'); done")
-            measured = not args.sample or save_sample(args.out / "sample.json", trial, args.probe)
+            measured = not args.sample or save_sample(args.out / "sample.json", trial, args.probe, args.image_hash)
             good = healthy(ssh(READY, check=False)) and took == kind and measured
             if good and args.check:
                 good = subprocess.run(for_unit(args.check)).returncode == 0
@@ -768,6 +777,7 @@ def main():
         return own_build(args, payload, module, selected)
 
     lba = on_card(disk, args.keep)
+    args.image_hash = hashlib.sha256(disk).hexdigest() if args.sample else None
     payload = payload.replace(LBA, b"bird_fat_lba=%08x" % lba)
     if args.way_back:
         payload = payload.replace(UBOOT, b"bird_uboot_at=%08x" % (lba + uboot_at))
@@ -778,7 +788,10 @@ def main():
         ssh(f"rm -f {IMAGE}; rmdir {os.path.dirname(IMAGE)} 2>/dev/null; sync", check=False)
         return status
     with starts_whole(release) if args.whole else contextlib.nullcontext():
-        return run_trial(args, payload, module, release, selected, ("whole" if args.whole else "fast") if both else None)
+        status = run_trial(args, payload, module, release, selected, ("whole" if args.whole else "fast") if both else None)
+    if not status and args.sample and not args.hang:
+        (args.out / "good").touch()
+    return status
 
 
 if __name__ == "__main__":

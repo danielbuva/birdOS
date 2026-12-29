@@ -112,7 +112,9 @@ with tempfile.TemporaryDirectory() as folder:
     record = struct.pack("<QQqqQ", 24_000_000, 144_000_000, 1, 0, 144_000_048)
     clock = dict(**identity, reading=base64.b64encode(record).decode())
 
-    def read_sample(command, data, timeout):
+    def read_sample(command, data=None, timeout=30):
+        if command == "cat /sys/block/mmcblk0/device/cid":
+            return "01"*16
         assert command == "LC_ALL=C /usr/bin/python3 -B -" and timeout == 30
         if data.startswith(b"PROBE = 'RUxG'\n"):
             return json.dumps(clock)
@@ -121,10 +123,13 @@ with tempfile.TemporaryDirectory() as folder:
 
     save = TRIAL["save_sample"]
     with patch.dict(save.__globals__, ssh=read_sample):
-        assert save(path, "here", b"ELF")
+        assert save(path, "here", b"ELF", "a"*64)
         sample = json.loads(path.read_text())
         assert sample["metrics"]["counter_to_usable"] == 5020.001
         assert sample["boot_clock"]["counter_window_ticks"] == 48
+        assert sample["trial_image"] == "a"*64
+        assert sample["device_and_card"] == hashlib.sha256(
+            bytes.fromhex(TRIAL["expected_chip"]()+"01"*16)).hexdigest()
         readings["failed_units"] = ["late"]
         assert not save(path, "here", b"ELF")
         path.unlink()
