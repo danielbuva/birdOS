@@ -4,7 +4,7 @@
     "comment": "What the public page shows now. A part or option that is off stays out of the page, its links and its opened files. Turn one on only when it changes what ends up on the card. download is null until dani says go, then {release, sha256} of the card.json in that release. choices are the parts one build can leave out (docs/CHOICES.md); bytes are measured sizes, replaced by the real ones once there is a download. A core part gets its row from its systems and its size from pack-downloads.tsv. shared are parts with no row, which come with the first choice that needs them; RetroArch's size is an estimate. cleared lists the themes the owner has gone through and approved, by id, with original for the built-in menu: a release offers no other and is refused without original (configurator/README.md). testers is null, or the name of the GitHub release that holds the encrypted files of a testers build.",
     "stage": "alpha",
     "download": null,
-    "testers": "files-2",
+    "testers": "files-3",
     "cleared": [],
     "parts": {"zip": false, "add": false, "source": false, "background": false, "menu": true, "apps": false},
     "later": ["menu-layout"],

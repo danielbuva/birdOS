@@ -125,7 +125,7 @@ A build carries both speeds as two signed start files that differ in one word of
 - **The word on the card is the only record of the choice.** Updates, going back, themes, the rescue and the spare all write the signed file with the same word (`start_file` and `start_in` in [offline.py](../kernel/rocknix/provision/offline.py)).
 - **A card without a readable start file, or a build with one speed, gets the usual file.** A card of build 38 or 44 says 150 and so stays fast after an update.
 - **The page writes three bytes** over a new card, from `fast` in card.json: one place for the card itself and one for each theme's first start.
-- **Over USB:** `bird-update.py card-fast` or `card-usual`, then a restart. From fast to usual switch the handheld off once as well: a restart leaves the card at 1.8 V until its power goes.
+- **Over USB:** `bird-update.py card-fast` or `card-usual`, then a restart. No power off is needed in either direction: six of six restarts from fast to usual came up at 3.3 V on one handheld.
 
 ### Known limit: a power cut during the switch
 
