@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import runpy
+import shutil
 import subprocess
 import tempfile
 import time
@@ -140,6 +141,13 @@ with tempfile.TemporaryDirectory() as name:
     program(tmp, "devmem", f'[ $# = 2 ] && {{ cat {tmp}/timer; exit; }}\n'
             f'case $1 in *b0) echo feed ;; *) echo "timer $3" ;; esac >>{log}\n')
     program(tmp, "systemctl", f'echo "$*" >>{log}\n')
+    if not shutil.which("setsid"):
+        # macOS has the system call but no setsid command. Start a new session
+        # in the background child just as the handheld does.
+        program(tmp, "setsid", """exec python3 -c 'import os, sys
+os.setsid()
+os.execvp(sys.argv[1], sys.argv[1:])' "$@"
+""")
     program(tmp, "sleep", "exec /bin/sleep 0.0$1\n")
     (tmp / "timer").write_text("0x0\n")
     assert feeder(tmp, 100).returncode == 4, "a timer that doesn't run would never restart"
