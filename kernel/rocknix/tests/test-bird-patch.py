@@ -6,6 +6,7 @@ xdelta ones come from the real xdelta3, and are skipped where it is missing."""
 import contextlib
 import hashlib
 import importlib.util
+import io
 import mmap
 import pathlib
 import random
@@ -184,6 +185,27 @@ class BpsMemory(unittest.TestCase):
                 body += beat((len(original) - 1) << 2)
                 body += beat((len(expected) - len(original) - 1) << 2 | 3) + beat(0)
                 self.assert_bounded_apply(sealed(body, original, expected), original, expected)
+
+
+class UpsMemory(unittest.TestCase):
+    def test_large_xor_record_has_bounded_heap(self):
+        # A real in-memory stream; the peak includes the entire output.
+        size = 16 << 20
+        original = (bytes(range(251)) * (size // 251 + 1))[:size]
+        original_hash = hashlib.sha256(original).digest()
+        expected = original.translate(bytes(value ^ 0x55 for value in range(256)))
+        body = b"UPS1" + beat(size) + beat(size) + beat(0) + b"\x55" * size + b"\0"
+        patch = sealed(body, original, expected)
+        with io.BytesIO() as out:
+            tracemalloc.start()
+            try:
+                self.assertTrue(PATCH.ups(patch, original, out, PATCH.nothing))
+                peak = tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
+            self.assertEqual(hashlib.sha256(out.getvalue()).digest(), hashlib.sha256(expected).digest())
+        self.assertEqual(hashlib.sha256(original).digest(), original_hash)
+        self.assertLess(peak, 3 * size, f"UPS XOR record heap peak: {peak} bytes")
 
 
 class Formats(unittest.TestCase):
