@@ -2840,6 +2840,7 @@ start_portmaster_network() {
 }
 open_portmaster_kept_cache() { printf '%s\n' open >>"$CASE_DIR/events"; }
 close_portmaster_kept_cache() { printf '%s\n' close >>"$CASE_DIR/events"; }
+open_portmaster_sooner() { printf '%s\n' sooner >>"$CASE_DIR/events"; }
 PORTMASTER_KEPT_PYCACHE=/kept
 prepare_portmaster_python_cache() { :; }
 prepare_portmaster_battery_cache() { :; }
@@ -2860,7 +2861,7 @@ case "$MODE" in
 	not-owned) [ "$STATUS" = 69 ]; [ ! -s "$CASE_DIR/events" ] ;;
 	online)
 		[ "$STATUS:$PORTMASTER_NETWORK" = 0:1 ]
-		[ "$(tr '\n' ' ' <"$CASE_DIR/events")" = 'open frontend close ' ] ;;
+		[ "$(tr '\n' ' ' <"$CASE_DIR/events")" = 'open sooner frontend close ' ] ;;
 esac
 EOF
 chmod 0755 "$TMP/run-selected-network-harness.sh"
@@ -3871,6 +3872,7 @@ fixture_port_prep() { printf '%s\n' prep >>"$EVENTS"; return "${PREP_RESULT:-0}"
 prepare_portmaster_battery_cache() { printf '%s\n' battery >>"$EVENTS"; }
 open_portmaster_kept_cache() { :; }
 close_portmaster_kept_cache() { :; }
+open_portmaster_sooner() { :; }
 PORTMASTER_KEPT_PYCACHE=/kept
 start_portmaster_network() { printf '%s\n' network >>"$EVENTS"; }
 CONTENT='/storage/roms/ports/Example Game.sh'

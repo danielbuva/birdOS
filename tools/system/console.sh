@@ -550,7 +550,10 @@ if [[ $2 != console && $2 != console-packs ]]; then
          test ! -e PortMaster
          unzip -q PortMaster.zip
          test -x PortMaster/gptokeyb && test -d PortMaster/pylibs && test -d PortMaster/resources || exit 1
-         rm PortMaster.zip)
+         rm PortMaster.zip
+         # PortMaster's first opening is sooner with its program compiled.
+         "$host/python3" -B /recipe/portmaster-seed.py PortMaster pycache)
+        install -Dm644 /recipe/portmaster-usercustomize.py usr/lib/bird-portmaster/usercustomize.py
     fi
     cp -a --no-preserve=ownership /work/reader/root/. .
     for file in usr/bin/{ppsspp,OpenBOR,oga_controls}; do test -s "$file"; done
