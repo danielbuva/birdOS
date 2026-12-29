@@ -1238,3 +1238,28 @@ TRY THE NEW VERSION BEFORE KEEPING IT. KEEPING IT REMOVES THE OLD VERSION.	ПО�
 CHOOSE A BUILT-IN BACKGROUND OR A PHOTO. THIS REPLACES YOUR CURRENT THEME.	ВЫБЕРИТЕ ВСТРОЕННЫЙ ФОН ИЛИ ФОТО. ЭТО ЗАМЕНИТ ТЕКУЩУЮ ТЕМУ.
 FOR YOUR OWN PHOTO, OPEN IT IN PHOTOS AND PRESS SELECT. YOU CAN USE ITS COLORS TOO.	ОТКРОЙТЕ СВОЕ ФОТО В ФОТО И НАЖМИТЕ SELECT. МОЖНО ИСПОЛЬЗОВАТЬ И ЕГО ЦВЕТА.
 A CONTINUE   B BACK	A ДАЛЬШЕ   B НАЗАД
+ABOUT	СВЕДЕНИЯ
+MODEL	МОДЕЛЬ
+VERSION	ВЕРСИЯ
+KERNEL VERSION	ВЕРСИЯ ЯДРА
+PROCESSOR	ПРОЦЕССОР
+GRAPHICS	ГРАФИКА
+MEMORY	ПАМЯТЬ
+RAM RESERVE	РЕЗЕРВ ОЗУ
+SCREEN SIZE	РАЗМЕР ЭКРАНА
+TF SLOT 1	СЛОТ TF 1
+TF SLOT 2	СЛОТ TF 2
+TF SLOT 1 DATA FREE	TF 1 СВОБОДНО ДЛЯ ДАННЫХ
+TF SLOT 2 DATA FREE	TF 2 СВОБОДНО ДЛЯ ДАННЫХ
+BATTERY LEVEL	ЗАРЯД АККУМУЛЯТОРА
+BATTERY HEALTH	СОСТОЯНИЕ БАТАРЕИ
+BATTERY TEMPERATURE	ТЕМПЕРАТУРА БАТАРЕИ
+WI-FI IP ADDRESS	IP-АДРЕС WI-FI
+WI-FI MAC ADDRESS	MAC-АДРЕС WI-FI
+BLUETOOTH ADDRESS	АДРЕС BLUETOOTH
+SERIAL NUMBER	СЕРИЙНЫЙ НОМЕР
+UPTIME	ВРЕМЯ РАБОТЫ
+Good	НОРМА
+Hot	ГОРЯЧАЯ
+Cold	ХОЛОДНАЯ
+Dead	НЕИСПРАВНА

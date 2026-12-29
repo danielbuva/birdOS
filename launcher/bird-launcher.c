@@ -6064,7 +6064,8 @@ __attribute__((noinline, minsize)) static struct pending_launch_state launch_of_
         launch.kind = PENDING_LAUNCH_MEDIA;
         launch.active_index = catalog_media_entry_category(index);
         launch.index = index - catalog_media_category_first(launch.active_index);
-    } else if (item < ITEM_SYSTEM && menu_node[index].kind == MENU_KIND_OPEN &&
+    } else if (item < ITEM_SYSTEM && (menu_node[index].kind == MENU_KIND_OPEN ||
+               index == MENU_NODE_MANAGE_SYSTEM_ABOUT) &&
                index != MENU_NODE_MANAGE_APPEARANCE_TILES && /* the menu's own */
                !page_name(index) &&
                !node_changes_here(index)) {
@@ -7856,7 +7857,7 @@ static __attribute__((noinline, minsize)) int launch_tool(u32 node) {
     }
     if (menu_node[node].recent) note_opened(ITEM_NODE | node);
     selected_status = "OPENING";
-    return menu_node[node].target;
+    return node == MENU_NODE_MANAGE_SYSTEM_ABOUT ? ACTION_ABOUT : menu_node[node].target;
 }
 
 /* The languages and the welcome may change the choice, so the menu that comes
