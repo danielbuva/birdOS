@@ -1055,12 +1055,15 @@ def dark_controls(rect, dot, x, y, buttons, well=(138, 144, 167)):
         dot(x-1.2, y-1.6, 1.6, (108, 115, 139))
 
 
-def plug_pad(outline, chart, at, parts, start, loop_cord=True):
+def plug_pad(outline, chart, at, parts, start):
     """A pad standing in front of its machine, on a cord from a port."""
     parts.append(Part("pad", extrude(outline, -3.2, 3, chart, "padside"), at=at, turn=(("x", -.02),)))
     x, y, z = start
     ax, ay, az = at
-    top = min([p[1] for p in outline if abs(p[0]) < 12] or [p[1] for p in outline]) + ay
+    # Where the centerline actually meets the shoulder. There need
+    # not be any vertices near the middle of a straight upper edge.
+    top = ay + min(v - u * (t - v) / (s - u) for (u, v), (s, t) in zip(outline, outline[1:] + outline[:1])
+                   if min(u, s) <= 0 < max(u, s))
     parts.append(Part("cord", tube(((x, y, z), ((x + ax) / 2, max(y + 4, top - 6), z + 12),
                                     (ax + 2, top - 4, az - 1), (ax, top + 1.5, az - 1)), 1.2, "cord")))
 
@@ -1363,12 +1366,19 @@ def nds():
     return Model("nds", 3400, charts, parts, pose, lambda k: (0, (k % 4)*24), fit=True)
 
 
+def key_paint(dot, x, y, r, color):
+    """A recessed edge, the key and a single brush mark of light."""
+    dot(x, y+.45, r+.63, (41, 42, 59))
+    dot(x, y-.5, r, color)
+    dot(x-.32*r, y-.53*r, .31*r, shade(color, 1.5))
+
+
 def snes():
     grey, mid, purple, dpurple, black = (188, 188, 194), (150, 150, 160), (122, 104, 180), (80, 66, 132), (34, 34, 42)
     base = rounded(-48, -42, 48, 38, (5, 5, 12, 12), 3)
     hump = rounded(-25, -34, 25, -16, (2, 2, 2, 2), 1)
-    pad = [(-31, -6), (-27, -12), (-19, -14.5), (-11, -11), (11, -11), (19, -14.5), (27, -12), (31, -6),
-           (31, 2), (27, 9), (19, 12), (11, 8), (-11, 8), (-19, 12), (-27, 9), (-31, 2)]
+    half = [(20, -14), (27, -12), (32, -6), (33, 0), (31, 7), (25, 13), (17, 14), (9, 11)]
+    pad = [(-x, y) for x, y in half[::-1]] + half
 
     def deck(d, at, box_, disc_, line_):
         box_(-48, -42, 48, -4, mid, 5)
@@ -1392,29 +1402,46 @@ def snes():
                 d.ellipse((w * (x + .03 + k * .046), h * .42, w * (x + .06 + k * .046), h * .6), fill=black)
 
     def face(d, at, box_, disc_, line_):
-        cross(box_, -20, -1, 7, 2.4, black)
-        disc_(19, -1, 11.2, (158, 156, 172))
-        for x, y, c in ((19, -7.6, purple), (25.6, -1, dpurple), (19, 5.6, dpurple), (12.4, -1, purple)):
-            disc_(x, y, 3.4, c)
-        for x in (-6, 3):
-            line_(x - 1.6, 3, x + 2.4, -1, black, 2.6)
-        letters(d, at, -9, -7.6, 18, 2.4, dpurple, (.34, .33, .33))
+        # The lobes sit along one straight shoulder. Each diagonal
+        # pair of keys is recessed together inside the darker end.
+        box_(-24, -14, 24, -11, (249, 247, 239))
+        for x in (-20, 20):
+            disc_(x, 1, 13, (139, 136, 148))
+            disc_(x, -.5, 12.8, (226, 222, 217))
+        disc_(-20, -.5, 8.7, mid)
+        disc_(-20, .3, 8.1, (237, 234, 225))
+        cross(box_, -20, .7, 6.6, 2.6, (86, 87, 103))
+        cross(box_, -20, -.4, 6.1, 2.3, black)
+        disc_(20, -.2, 11.6, (143, 140, 169))
+        for x, y in ((20, -6), (26, 0)):
+            line_(x-6, y+6, x, y, (247, 243, 248), 7)
+        for x, y, c in ((20, -6, (166, 151, 235)), (26, 0, dpurple),
+                        (20, 6, dpurple), (14, 0, (166, 151, 235))):
+            key_paint(disc_, x, y, 2.85, c)
+        for x in (-3.6, 3.6):
+            line_(x-2, 4, x+1.5, .5, (255, 251, 245), 4)
+            line_(x-2, 3, x+1.5, -.5, black, 2.9)
+        letters(d, at, -9, -10.6, 18, 2.5, dpurple, (.34, .33, .33))
 
     charts = {"deck": flat(grey, base, deck, 1.0), "hump": flat((156, 156, 166), hump, slot, 1.3),
               "front": Chart(shade(grey, .93), 60, 14, front), "side": Chart(shade(grey, .86), 8, 8),
-              "pad": flat(grey, pad, face, 1.4), "padside": Chart(shade(grey, .84), 8, 8), "cord": Chart((70, 70, 80), 6, 6)}
+              "pad": flat((219, 218, 220), pad, face, 1.75), "padside": Chart(shade(grey, .64), 8, 8),
+              "cord": Chart((36, 39, 50), 6, 6)}
+    charts["pad"].gloss = .32
     parts = [Part("base", lying(base, -4, 17, "deck", "side")), Part("hump", lying(hump, -7, -4, "hump", "side")),
              Part("front", quad(34, 8, "front"), at=(0, 8, 38.4))]
-    plug_pad(pad, "pad", (0, 31, 46), parts, (-12, 8, 38))
+    plug_pad(pad, "pad", (0, 39, 46), parts, (-12, 8, 38))
     return wired("snes", 3200, charts, parts)
 
 def n64():
-    body, mid, black = (62, 62, 72), (96, 96, 108), (22, 22, 28)
+    body, mid, black = (68, 70, 82), (114, 116, 129), (22, 22, 28)
     base = [(-40, -38), (40, -38), (49, -14), (50, 18), (48, 33), (38, 45), (28, 43), (18, 24), (-18, 24), (-28, 43),
             (-38, 45), (-48, 33), (-50, 18), (-49, -14)]
     dome_ = [(-30, -34), (30, -34), (38, -12), (33, 12), (16, 22), (-16, 22), (-33, 12), (-38, -12)]
-    pad = [(-18, -13), (18, -13), (29, -8), (33, 2), (39, 21), (35, 27), (29, 25), (18, 8), (11, 6), (7, 11),
-           (6, 32), (0, 37), (-6, 32), (-7, 11), (-11, 6), (-18, 8), (-29, 25), (-35, 27), (-39, 21), (-33, 2), (-29, -8)]
+    # Distinct shoulders above the controls and three tapered handles.
+    half = [(11, -23), (13, -20), (22, -19), (28, -15), (31, -8), (33, 6), (31, 21),
+            (29, 25), (24, 25), (20, 17), (17, 7), (11, 7), (9, 10), (6, 29), (3, 37)]
+    pad = [(-x, y) for x, y in half[::-1]] + half
 
     def deck(d, at, box_, disc_, line_):
         line_(-40, -30, -26, 24, mid, 1.4)
@@ -1437,22 +1464,40 @@ def n64():
                 d.ellipse((x + w * (.030 + j * .034), h * .52, x + w * (.054 + j * .034), h * .72), fill=(150, 150, 164))
 
     def face(d, at, box_, disc_, line_):
-        cross(box_, -23, -2, 6.5, 2.3, (60, 62, 72))
-        disc_(0, 4, 6, (110, 112, 124))
-        disc_(0, 4, 3, (196, 198, 206))
-        disc_(0, -6, 2.2, (214, 50, 56))
-        disc_(14, 2, 3, (50, 110, 214))
-        disc_(19, -3, 3, (50, 160, 90))
-        for x, y in ((25, -8), (29, -4), (25, 0), (21, -4)):
-            disc_(x, y, 1.9, (240, 196, 50))
+        for sign in (-1, 1):
+            p = [(sign*x, y) for x, y in [(16, 3), (24, 2), (32, -7), (34, 11), (30, 24), (22, 26)]]
+            d.polygon([at(x, y) for x, y in p], fill=(159, 163, 176))
+            line_(17*sign, 5, 23*sign, 20, (111, 116, 132), 2)
+            line_(30*sign, -4, 28*sign, 19, (216, 219, 227), 2.2)
+            line_(17*sign, 4, 25*sign, 2, (84, 89, 104), 2)
+            line_(25*sign, 2, 31*sign, -4, (84, 89, 104), 2)
+            line_(13*sign, -20, 11*sign, -10, (165, 167, 179), 1.9)
+            line_(24*sign, -17, 12*sign, -19, (255, 253, 242), 2)
+            line_(8*sign, 9, 4*sign, 32, (168, 169, 184), 2.5)
+        box_(-10, -23, 10, -21, (254, 254, 255))
+        letters(d, at, -7.5, -18.5, 15, 2.4, (129, 132, 147), (.25, .25, .25, .25))
+        disc_(-20, -5, 7.6, (178, 181, 195))
+        cross(box_, -20, -4, 6.4, 2.6, (24, 26, 41))
+        cross(box_, -20, -5.5, 6, 2.1, (54, 57, 68))
+        disc_(0, 10, 7.3, (240, 240, 245))
+        disc_(0, 9, 7.1, (87, 90, 105))
+        disc_(0, 8.8, 5, (29, 30, 43))
+        disc_(0, 7.2, 3.8, (169, 174, 188))
+        disc_(0, 6, 3.2, (248, 247, 243))
+        key_paint(disc_, 0, -4, 3, (255, 43, 39))
+        key_paint(disc_, 16, 0, 3.1, (16, 119, 247))
+        key_paint(disc_, 11.5, -5.5, 3.1, (15, 197, 89))
+        for x, y in ((22, -12), (26, -8), (22, -4), (18, -8)):
+            key_paint(disc_, x, y, 2.27, (255, 204, 29))
 
-    charts = {"deck": flat(body, base, deck, .6), "top": flat(shade(body, 1.08), dome_, top, .9),
+    charts = {"deck": flat(body, base, deck, .50), "top": flat(shade(body, 1.08), dome_, top, .88),
               "front": Chart(shade(body, 1.04), 56, 12, front), "side": Chart(shade(body, .9), 8, 8),
-              "pad": flat((178, 180, 188), pad, face, 1.1), "padside": Chart((140, 142, 152), 8, 8),
-              "cord": Chart((50, 50, 58), 6, 6)}
+              "pad": flat((221, 222, 227), pad, face, 1.60), "padside": Chart((103, 107, 122), 8, 8),
+              "cord": Chart((35, 38, 51), 6, 6)}
+    charts["pad"].gloss = .31
     parts = [Part("base", lying(base, -2, 16, "deck", "side")), Part("dome", sloped(dome_, -8, -2, .14, "top", "side")),
              Part("front", quad(22, 6.5, "front"), at=(0, 7, 24.4))]
-    plug_pad(pad, "pad", (0, 27, 46), parts, (-8, 8, 27))
+    plug_pad(pad, "pad", (0, 46, 46), parts, (-8, 8, 27))
     return wired("n64", 3200, charts, parts)
 
 
