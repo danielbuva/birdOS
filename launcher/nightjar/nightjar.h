@@ -167,126 +167,6 @@ static void nj_shape(const struct nj_point *point, u32 count, u32 tone, u32 shar
     }
 }
 
-static void nj_line(int x0, int y0, int x1, int y1, u32 tone, u32 share) {
-    int dx = x1 - x0, dy = y1 - y0;
-    int n = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy);
-    for (int i = 0; i <= n; i++)
-        nj_dot(x0 + (n ? dx * i / n : 0), y0 + (n ? dy * i / n : 0), tone, share);
-}
-
-/* ---- solid things ---- */
-
-/* A shape is a few prisms: an outline, seen from the front, pushed back. */
-struct nj_prism {
-    const signed char *outline;      /* pairs, -64 to 64, clockwise on screen */
-    u8 count;
-    signed char back, front;
-    u8 tone;                         /* 0: the thing's own colour, else a fixed one */
-};
-
-#define NJ_FACE_MAX 96
-struct nj_face {
-    struct nj_point point[16];
-    int depth;
-    u32 tone;
-    u8 count;
-};
-
-/* Turns by yaw around the upright, then leans by pitch, and looks from 5 sizes away. */
-static void nj_turn(int x, int y, int z, u32 yaw, u32 pitch, int *out) {
-    int sa = nj_sin(yaw), ca = nj_cos(yaw), sb = nj_sin(pitch), cb = nj_cos(pitch);
-    int x1 = (x * ca + z * sa) >> 14, z1 = (z * ca - x * sa) >> 14;
-    out[0] = x1;
-    out[1] = (y * cb - z1 * sb) >> 14;
-    out[2] = (z1 * cb + y * sb) >> 14;
-}
-
-/* size: pixels across. glass: see-through, with bright edges. */
-static void nj_solid(const struct nj_prism *prism, u32 prisms, int cx, int cy, int size,
-                     u32 yaw, u32 pitch, u32 own, u32 share, int glass) {
-    static const u32 fixed[] = {0, 0xeef1f6U, 0x2b2f3aU, 0xf5cf4aU, 0x9aa4b8U, 0xd9434eU};
-    static struct nj_face face[NJ_FACE_MAX];
-    static u8 order[NJ_FACE_MAX];
-    u32 faces = 0U;
-    for (u32 p = 0U; p < prisms; p++) {
-        const struct nj_prism *at = &prism[p];
-        struct nj_point side[2][16];
-        int deep[2][16], turned[2][16][3];
-        for (u32 end = 0U; end < 2U; end++)
-            for (u32 i = 0U; i < at->count; i++) {
-                int *to = turned[end][i];
-                nj_turn(at->outline[i * 2], at->outline[i * 2 + 1], end ? at->front : at->back,
-                        yaw, pitch, to);
-                /* 320 units away: nearer points stand further from the middle. */
-                int scale = size * 16 * 320 / (320 - to[2]);
-                side[end][i].x = cx * 16 + to[0] * scale / 128;
-                side[end][i].y = cy * 16 + to[1] * scale / 128;
-                deep[end][i] = to[2];
-            }
-        /* The front, the back, then one side for each edge. */
-        for (u32 f = 0U; f < 2U + at->count && faces < NJ_FACE_MAX; f++) {
-            struct nj_face *out = &face[faces];
-            int normal[3];
-            if (f < 2U) {
-                for (u32 i = 0U; i < at->count; i++) {
-                    out->point[i] = side[f][f ? i : at->count - 1U - i];
-                }
-                out->count = at->count;
-                out->depth = 0;
-                for (u32 i = 0U; i < at->count; i++) out->depth += deep[f][i];
-                out->depth /= at->count;
-                nj_turn(0, 0, f ? 64 : -64, yaw, pitch, normal);
-            } else {
-                u32 i = f - 2U, j = i + 1U < at->count ? i + 1U : 0U;
-                int ex = at->outline[j * 2] - at->outline[i * 2];
-                int ey = at->outline[j * 2 + 1] - at->outline[i * 2 + 1];
-                int long_ = (ex < 0 ? -ex : ex) > (ey < 0 ? -ey : ey)
-                                ? (ex < 0 ? -ex : ex) + (ey < 0 ? -ey : ey) / 2
-                                : (ey < 0 ? -ey : ey) + (ex < 0 ? -ex : ex) / 2;
-                if (!long_) continue;
-                out->point[0] = side[0][i], out->point[1] = side[0][j];
-                out->point[2] = side[1][j], out->point[3] = side[1][i];
-                out->count = 4;
-                out->depth = (deep[0][i] + deep[0][j] + deep[1][i] + deep[1][j]) / 4;
-                nj_turn(ey * 64 / long_, -ex * 64 / long_, 0, yaw, pitch, normal);
-            }
-            /* Seen from the front? (area of the projected face) */
-            long area = 0;
-            for (u32 i = 0U; i < out->count; i++) {
-                struct nj_point a = out->point[i], b = out->point[i + 1U < out->count ? i + 1U : 0U];
-                area += (long)a.x * b.y - (long)b.x * a.y;
-            }
-            if (!glass && area <= 0) continue;
-            /* One light, up and to the left. */
-            int lit = 118 + (-normal[0] - 2 * normal[1] + 2 * normal[2]) * 2 / 3;
-            if (lit < 60) lit = 60;
-            if (lit > 256) lit = 256;
-            u32 tone = at->tone ? fixed[at->tone] : own;
-            out->tone = lit > 200 ? nj_mix(tone, 0xffffffU, (u32)(lit - 200))
-                                  : nj_mix(0x05060aU, tone, (u32)lit + 40U > 256U ? 256U : (u32)lit + 40U);
-            order[faces] = (u8)faces;
-            faces++;
-        }
-    }
-    /* Far to near. */
-    for (u32 i = 1U; i < faces; i++) {
-        u8 one = order[i];
-        u32 j = i;
-        while (j && face[order[j - 1U]].depth > face[one].depth) order[j] = order[j - 1U], j--;
-        order[j] = one;
-    }
-    for (u32 i = 0U; i < faces; i++) {
-        struct nj_face *at = &face[order[i]];
-        nj_shape(at->point, at->count, at->tone, glass ? share * 46U >> 8 : share);
-        if (!glass) continue;
-        for (u32 j = 0U; j < at->count; j++) {
-            struct nj_point a = at->point[j], b = at->point[j + 1U < at->count ? j + 1U : 0U];
-            nj_line(a.x >> 4, a.y >> 4, b.x >> 4, b.y >> 4, nj_mix(at->tone, 0xffffffU, 128U),
-                    share * 70U >> 8);
-        }
-    }
-}
-
 /* A colour of its own for each name, so a shelf of games can be told apart. */
 static u32 nj_tint(u32 hash) {
     static const u32 tones[] = {0x4f8fe8U, 0xd8575fU, 0x46b98aU, 0xd7a13cU, 0x9a72d6U,
@@ -359,20 +239,6 @@ static void nj_ground(u32 top, u32 bottom, u32 cloud, u32 t) {
             left = right; /* The next cell starts on this same edge. */
             column++;
         }
-    }
-}
-
-/* Cubes of glass that turn and rise, far behind everything. */
-static void nj_blocks(u32 t, u32 share) {
-    static const signed char square[] = {-40, -40, 40, -40, 40, 40, -40, 40};
-    static const struct nj_prism cube[] = {{square, 4, -40, 40, 0}};
-    static const struct { u16 x, y; u8 size, speed; } at[] = {
-        {90, 80, 54, 7}, {610, 390, 84, 5}, {420, 130, 30, 9}, {180, 420, 40, 8}, {660, 90, 26, 11},
-    };
-    for (u32 i = 0U; i < sizeof(at) / sizeof(at[0]); i++) {
-        u32 rise = (at[i].y + NH + 160U - (t / (200U - at[i].speed * 12U)) % (NH + 160U)) % (NH + 160U);
-        nj_solid(cube, 1, at[i].x + (nj_sin(t / 40U + i * 300U) * 18 >> 14), (int)rise - 80,
-                 at[i].size, t * at[i].speed / 320U + i * 100U, 90U + i * 40U, 0x8fa8d8U, share, 1);
     }
 }
 
@@ -1220,29 +1086,10 @@ static void nj_search(void) {
     }
 }
 
-/* ---- the opening: towers of light ---- */
+/* Shared by the opening, then the settled browser. */
+static u32 nj_still[NW * NH] __attribute__((aligned(4096)));
 
-static void nj_towers(u32 since) {
-    static const signed char square[] = {-10, -64, 10, -64, 10, 64, -10, 64};
-    static const struct nj_prism tower[] = {{square, 4, -10, 10, 0}};
-    u32 rise = since >= 900U ? 256U : since * 256U / 900U;
-    u32 gone = NJ_OPENING_MS > since ? (NJ_OPENING_MS - since) * 256U / 700U : 0U;
-    if (gone > 256U) gone = 256U;
-    /* Back rows first. */
-    for (u32 row = 0U; row < 4U; row++)
-        for (u32 column = 0U; column < 9U; column++) {
-            u32 seed = (row * 31U + column * 17U) * 2654435761U;
-            int height = 30 + (int)(seed >> 24) / 2 + (int)row * 14;
-            height = height * (int)rise >> 8;
-            int spread = 66 + (int)row * 22;
-            int x = 360 + ((int)column - 4) * spread;
-            int foot = 270 + (int)row * 60 + (int)since / 24;
-            if (height < 4) continue;
-            nj_solid(tower, 1, x, foot - height / 2, height, 100U + since / 12U, 1024U - 70U,
-                     0x6f8fd8U, (x > 420 ? gone / 3U : gone) * (110U + row * 40U) >> 8, 0);
-            nj_light(x, foot - height, 10 + (int)row * 3, 0xbfd8ffU, (x > 420 ? gone / 3U : gone) * 150U >> 8);
-        }
-}
+#include "opening.h"
 
 /* ---- the frame ---- */
 
@@ -1300,12 +1147,11 @@ static void nj_compose(void) {
     nj_single = 0;
     if (nj_grid_view())
         ni_browser_wall(0, NH);
+    else if (nj_opening_at && opening) nj_towers(opening);
     else if (home || view == VIEW_ADD || view == VIEW_CHOICES)
         nj_qfill(0, 0, NW, NH, 0x030408U);
     else
         nj_ground(0x29223eU, 0x1d1e3bU, 0x9982c5U, t);
-    if (view == VIEW_SEARCH) nj_blocks(t, 72U);
-    if (nj_opening_at) nj_towers(opening);
     fb = (volatile u8 *)nj_back;
     if (view == VIEW_SEARCH) nj_search();
     else if (view == VIEW_ADD || view == VIEW_CHOICES) nj_options(t);
@@ -1322,7 +1168,6 @@ static void nj_compose(void) {
 }
 
 /* The grid without its chosen thing, kept while only that one moves. */
-static u32 nj_still[NW * NH] __attribute__((aligned(4096)));
 #define NJ_REACH 83                  /* how far the chosen one and its light go */
 
 /* A frame of the chosen thing alone: its patch from the kept grid, then it. */
