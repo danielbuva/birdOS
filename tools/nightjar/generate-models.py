@@ -1053,6 +1053,113 @@ def wired(name, loop, charts, parts, pose=None):
     return Model(name, loop, charts, parts, whole, fit=True)
 
 
+def pocket_screen(name):
+    """Four frames of a tiny original scene, stacked on one chart."""
+    def paint(d, w, h, rng):
+        for k in range(4):
+            def at(x, y):
+                return x * w / 40, (k + y / 24) * h / 4
+
+            def rect(x, y, width, height, ink):
+                d.rectangle((*at(x, y), *at(x + width, y + height)), fill=ink)
+
+            def poly(ink, *xy):
+                d.polygon([at(x, y) for x, y in xy], fill=ink)
+
+            def sun(x, y, r, ink):
+                d.ellipse((*at(x-r, y-r), *at(x+r, y+r)), fill=ink)
+
+            bob = (0, 1, 0, -1)[k]
+            paper, ink = "#fff9de", "#142340"
+            if name == "gba":                       # a road in the sunset
+                rect(0, 0, 40, 24, "#fa746b")
+                rect(0, 6, 40, 8, "#ffac52")
+                sun(24, 7, 5, "#fff38c")
+                poly("#7d477e", (0, 3), (12, 10), (20, 12), (35, 6), (40, 7), (40, 17), (0, 17))
+                rect(0, 12, 40, 12, "#4a896f")
+                poly(paper, (17, 11), (23, 11), (40, 24), (0, 24))
+                poly("#454165", (18, 11), (22, 11), (37, 24), (3, 24))
+                rect(19, 13+k*2, 2, 3, paper)
+                x = 20 + 4*bob
+                rect(x-6, 19, 12, 4, ink)
+                rect(x-4, 15, 8, 4, "#ff453e")
+                rect(x-3, 16, 6, 2, "#99e7fb")
+                rect(x-6, 18, 12, 3, "#ed2536")
+                for sign in (-1, 1):
+                    rect(x+4*sign-1, 19, 2, 1, "#ffe352")
+            elif name == "gbc":                    # reef
+                rect(0, 0, 40, 24, "#27b7ce")
+                rect(0, 8, 40, 16, "#1a89be")
+                rect(0, 17, 40, 7, "#124c85")
+                for x in range(0, 40, 6):
+                    rect(x, 19+x%5, 6, 5-x%5, "#48c2a5")
+                for x, y in ((2, 15), (5, 17), (32, 16), (35, 13)):
+                    rect(x+bob, y, 2, 7, "#80df96")
+                y = 11 + bob
+                poly("#ff7434", (8, y-4), (16, y), (8, y+4))
+                rect(14, y-4, 11, 8, "#ff8421")
+                rect(12, y-2, 15, 4, "#ffba3d")
+                rect(17, y-4, 2, 8, paper)
+                rect(23, y-2, 2, 2, ink)
+                for x in (28, 32):
+                    sun(x, 2 + (x-k*2)%8, 1.4, "#b7f2ef")
+            elif name == "gamegear":               # a biplane over clouds
+                rect(0, 0, 40, 24, "#1775c9")
+                rect(0, 12, 40, 12, "#45b6eb")
+                for i in range(4):
+                    x = 13*i - k*3
+                    rect(x-3, 20, 14, 4, paper)
+                    rect(x, 17, 7, 5, paper)
+                    rect(x+2, 4+i%3, 6, 1, "#b4edff")
+                y = 12 + 2*bob
+                rect(0, y+1, 12, 1, paper)
+                rect(11, y-3, 3, 4, "#ff4436")
+                rect(11, y, 15, 3, "#e02826")
+                rect(16, y-4, 7, 2, "#ffbb2b")
+                rect(17, y-2, 2, 6, "#ffb034")
+                rect(15, y+3, 8, 1, "#ffbb2b")
+                rect(24, y-1, 3, 3, ink)
+                rect(27, y-2, 1, 7, paper)
+            elif name == "psp":                    # a ringed planet and a passing ship
+                rect(0, 0, 40, 24, "#191448")
+                for i in range(12):
+                    rect((i*17 - 2*k) % 40, (i*13) % 23, 1, 1, paper)
+                sun(27, 9, 7, "#8354ba")
+                sun(28, 8, 6, "#ed9b72")
+                poly("#ffeac0", (14, 15), (39, 3), (32, 9), (24, 12))
+                x, y = 10 + 2*k, 16 + bob
+                rect(0, y+1, x+2, 1, "#42efff")
+                poly("#bbdef8", (x-3, y-4), (x+8, y+1), (x-4, y+3), (x, y))
+                rect(x+1, y-1, 3, 2, "#1f73d6")
+            elif name == "nds":                    # a keep above a river
+                rect(0, 0, 40, 24, "#73d5fa")
+                for x in (5, 22, 34):
+                    rect(x-k*2, x%3+2, 8, 2, paper)
+                poly("#649b66", (0, 10), (18, 14), (35, 7), (40, 10), (40, 24), (0, 24))
+                rect(0, 16, 40, 8, "#b1d752")
+                poly("#1e9acf", (19, 16), (21, 16), (28, 24), (10, 24))
+                rect(12, 10, 16, 6, "#ecd6a4")
+                for x in (13, 26):
+                    rect(x-2, 8, 5, 8, paper)
+                    poly("#cf4c3a", (x-4, 9), (x, 4), (x+4, 9))
+                rect(18, 12, 4, 4, ink)
+                for x in (2, 8, 33, 39):
+                    poly("#117442", (x-4, 19), (x, 8+x%4), (x+4, 19))
+            elif name == "arduboy":                # two colors on the OLED
+                rect(0, 0, 40, 24, "#090d18")
+                for x in (4, 15, 26):
+                    rect(x, 16, 8, 2, paper)
+                y = (9, 4, 9, 12)[k]
+                rect(7+5*k, y, 5, 4, paper)
+            else:                                   # handset
+                rect(0, 0, 40, 24, "#213c6e")
+                for i in range(6):
+                    n = 2 + (i*5 + k*4) % 16
+                    rect(3+6*i, 20-n, 4, n, "#79e8ac" if i < 4 else "#faf59c")
+
+    return Chart((12, 16, 24), 36, 96, paint)
+
+
 def handheld_model(name, loop, outline, thick, body, front, side=None):
     charts = {"front": flat(body, outline, front, 1.15), "side": Chart(side or shade(body, .86), 8, 8),
               "back": Chart(shade(body, .92), 8, 8)}
@@ -1067,35 +1174,10 @@ def handheld_model(name, loop, outline, thick, body, front, side=None):
     if name not in screens:
         return Model(name, loop, charts, parts, lambda part, t: still(), fit=True)
 
-    def landscape(d, w, h, rng):
-        night = name in ("psp", "arduboy")
-        for k in range(4):
-            y = k*h/4
-            if name == "arduboy":
-                d.rectangle((0, y, w, y+h/4), fill=(5, 9, 16))
-                for j in range(3):
-                    x = w*(.13+.26*j)
-                    d.rectangle((x, y+.145*h, x+.18*w, y+.16*h), fill=(236, 240, 250))
-                x = .17*w+k*.18*w
-                high = y+h*(.14-.06*(k%2))
-                d.rectangle((x, high-h*.047, x+w*.10, high), fill=(236, 240, 250))
-                continue
-            sky = (14, 24, 66) if night else (68, 146, 207)
-            d.rectangle((0, y, w, y+h/4), fill=sky)
-            d.ellipse((.67*w, y+.028*h, .81*w, y+.085*h), fill=(255, 228, 144))
-            for j in range(3):
-                x = w*(.35*j-.045*k)
-                d.polygon([(x-.35*w, y+.19*h), (x+.08*w, y+.083*h), (x+.43*w, y+.19*h)],
-                          fill=(65, 91, 151) if night else (69, 144, 128))
-            d.rectangle((0, y+.18*h, w, y+.25*h), fill=(37, 72, 76))
-            d.rectangle((0, y+.18*h, w, y+.195*h), fill=(146, 202, 92))
-            high = y+h*(.18-.066*(k%2))
-            d.rectangle((w*.27, high-h*.057, w*.39, high), fill=(255, 115, 53))
-            d.rectangle((w*.31, high-h*.055, w*.41, high-h*.035), fill=(255, 245, 216))
     w, h, y = screens[name]
-    charts["view"] = Chart((12, 16, 24), 38, 80, landscape)
+    charts["view"] = pocket_screen(name)
     parts.append(Part("screen", quad(w, h, "view"), at=(0, y, thick+.3), screen=True))
-    return Model(name, loop, charts, parts, lambda part, t: still(), lambda k: (0, (k % 4)*20), fit=True)
+    return Model(name, loop, charts, parts, lambda part, t: still(), lambda k: (0, (k % 4)*24), fit=True)
 
 
 def gbc():
@@ -1216,18 +1298,20 @@ def nds():
 
     def inner(d, at, box_, disc_, line_):
         box_(-28, -23, 28, 19, black, 2)
-        box_(-25, -20, 25, 16, (90, 150, 220))
-        box_(-25, 4, 25, 16, (90, 180, 80))
-        box_(-12, -8, -2, 4, (240, 200, 70))
+        box_(-25, -20, 25, 16, (73, 137, 188))
         for x in (-37, 37):
             for k in range(9):
                 disc_(x - 4 + (k % 3) * 4, -10 + (k // 3) * 4.4, 1.3, dark)
 
     def keys(d, at, box_, disc_, line_):
         box_(-24, -19, 24, 17, black, 2)
-        box_(-21, -16, 21, 14, (80, 120, 170))
-        for k in range(3):
-            box_(-16 + k * 12, -10, -8 + k * 12, -2, (230, 232, 244))
+        box_(-21, -16, 21, 14, (156, 203, 112))
+        for x, y in [(-15, -5), (-14, 6), (12, 7)]:
+            disc_(x, y, 5, (51, 129, 91))
+        for p, q in [((-2, -16), (2, -8)), ((2, -8), (-6, -2)), ((-6, -2), (9, 14))]:
+            line_(*p, *q, (37, 141, 207), 5)
+        disc_(7, -4, 4, (255, 244, 200))
+        disc_(7, -4, 2.5, (211, 76, 36))
         cross(box_, -35, -6, 8.4, 3, black)
         for x, y in ((35, -12), (40, -6), (35, 0), (30, -6)):
             disc_(x, y, 3.3, black)
@@ -1237,8 +1321,9 @@ def nds():
     def outer(d, at, box_, disc_, line_):
         letters(d, at, -12, -2, 24, 4, dark, (.3, .22, .48))
 
-    charts = {"inner": flat(shade(silver, .95), lid, inner, 1.1), "outer": flat(silver, lid, outer, .6),
-              "keys": flat(silver, deck, keys, 1.1), "edge": Chart(shade(silver, .82), 8, 8),
+    charts = {"inner": flat(shade(silver, .95), lid, inner), "outer": flat(silver, lid, outer, .5),
+              "view": pocket_screen("nds"),
+              "keys": flat(silver, deck, keys), "edge": Chart(shade(silver, .82), 8, 8),
               "base": Chart(shade(silver, .7), 8, 8)}
     top = []
     for ring, chart, *uv in extrude(lid, -2.6, 2.6, "inner", "edge"):
@@ -1246,6 +1331,7 @@ def nds():
             chart = "outer"
         top.append((ring, chart, *uv))
     parts = [Part("lid", top, at=(0, -22, -22)),
+             Part("lid", quad(25, 18, "view"), at=(0, -24, -19.2), screen=True),
              Part("base", lying(deck, 9, 19, "keys", "edge"), at=(0, 0, 8)),
              Part("hinge", box(27, 5, 5, 2, {k: "edge" for k in
                                              ("front", "back", "left", "right", "top", "bottom", "edge")}), at=(0, 8, -21))]
@@ -1256,7 +1342,7 @@ def nds():
             return about((0, 8, -22), rot("x", -.245 * shut))
         return still()
 
-    return Model("nds", 3400, charts, parts, pose, fit=True)
+    return Model("nds", 3400, charts, parts, pose, lambda k: (0, (k % 4)*24), fit=True)
 
 
 def snes():
@@ -2117,7 +2203,8 @@ def gamewatch():
         if chart == "edge" and all(p[2] == -2.6 for p in ring):
             chart = "outer"
         top.append((ring, chart, *uv))
-    parts = [Part("lid", top, at=(0, -22, -22)), Part("base", lying(lid, 9, 19, "keys", "edge"), at=(0, 0, 8)),
+    parts = [Part("lid", top, at=(0, -22, -22)),
+             Part("lid", quad(25, 18, "view"), at=(0, -24, -19.2), screen=True), Part("base", lying(lid, 9, 19, "keys", "edge"), at=(0, 0, 8)),
              Part("hinge", box(27, 5, 5, 2, every("edge")), at=(0, 8, -21))]
 
     def pose(part, t):
