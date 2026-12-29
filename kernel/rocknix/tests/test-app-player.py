@@ -364,6 +364,54 @@ int main(void)
         subprocess.run([CC, "-O1", "-D_GNU_SOURCE", f"-I{PLAYER}", source, "-o", self.tmp / "order"], check=True)
         self.assertEqual(subprocess.check_output([self.tmp / "order"], text=True), "ok\n")
 
+    def test_sound_service(self):
+        """A fallback sees the same ready socket as PID 1, including a late start."""
+        table = (ROOT / "tools/system/bird-init.h").read_text()
+        audio = table.split('.name = "pipewire"', 1)[1].split("},\n", 1)[0]
+        ready = audio.split('.ready_path = "', 1)[1].split('"', 1)[0]
+        player = (PLAYER / "bird-play.c").read_text()
+        wait = player[player.index("static void sound_service("):player.index("static int other(")]
+        source = self.tmp / "sound-ready.c"
+        source.write_text(r"""
+#include <assert.h>
+#include <string.h>
+#include <unistd.h>
+static int ended, attempts, waits, after;
+static int available(const char *name, int mode)
+{
+    assert(mode == F_OK);
+    attempts++;
+    return strcmp(name, EXPECTED) || waits < after;
+}
+static int pause_for(unsigned usec)
+{
+    assert(usec == 20000 && ++waits <= 150);
+    return 0;
+}
+#define access available
+#define usleep pause_for
+""" + wait + r"""
+int main(void)
+{
+    sound_service();
+    assert(attempts == 1 && !waits);
+    after = 5;
+    sound_service();
+    assert(waits == 5 && attempts == 7);
+    waits = 0;
+    after = 1000;
+    sound_service();
+    assert(waits == 150);
+    waits = 0;
+    ended = 1;
+    sound_service();
+    assert(!waits);
+}
+""")
+        exe = self.tmp / "sound-ready"
+        subprocess.run([CC, "-O1", "-Wall", "-Werror", f'-DEXPECTED="{ready}"', source, "-o", exe], check=True)
+        subprocess.run([exe], check=True, timeout=2)
+
     def test_becomes_retroarch(self):
         """What it can't do goes to RetroArch with the same words, and nothing was written."""
         self.system("global.rewind=1\n")
