@@ -152,9 +152,9 @@ def check(tmp, look):
     if look != "plain":
         return look
 
-    # Settings > Applications has Downloads only while the runner lists a job, and the top bar a
+    # Tools has Downloads only while the runner lists a job, and the top bar a
     # mark only while one runs, filled by quarters.
-    page = "600 .\n600 u\n600 l\n900 a\n" + "200 d\n" * 6 + "400 a\n600 p page\n"
+    page = "600 .\n" + "200 d\n" * 4 + "900 a\n600 p page\n"
     screens = {name: go(f"jobs-{name}", page, closing=None, jobs=said)["at"]("page") for name, said in (
         ("none", None), ("ready", "update\tready\t100\n"), ("waiting", "update\twaiting\t60\n"),
         ("early", "update\trunning\t10\n"), ("late", "update\trunning\t60\n"))}

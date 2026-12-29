@@ -46,6 +46,7 @@ MAX_ROWS = 9
 MAX_APPS = 64      # rows that installed apps and themes bring, on top of the fixed ones
 MAX_NODES = 128    # behind the roots: one bit each in the launcher's mask of hidden rows
 MAX_TEXT = 18      # what a row shows without scrolling
+MAX_NARROW = 29    # "NAME: VALUE" of a row drawn whole in narrower letters
 MAX_PAGE_TEXT = 14  # what the name down the side has room for
 MAX_NOTE = 60      # the note under the list, in two lines of NOTE_LINE
 NOTE_LINE = 30
@@ -450,7 +451,7 @@ def fit(order: list[Node], settings: dict[str, Setting], words: dict[str, str], 
         if node.target == "second-card":
             for k, word in words.items():
                 label = f"{node.label}: {'9999 ' if k == 'card-files' else ''}{word}"
-                if k.startswith("card-") and not k.endswith("-note") and columns(label) > MAX_TEXT:
+                if k.startswith("card-") and not k.endswith("-note") and columns(label) > MAX_NARROW:
                     stop(f"row does not fit: {label}")
         if node.kind != "setting":
             continue
@@ -461,7 +462,7 @@ def fit(order: list[Node], settings: dict[str, Setting], words: dict[str, str], 
         elif name == "passthrough":
             choices = [words["on"], words["off"]]
         for label in choices:
-            if columns(f"{node.label}: {label}") > MAX_TEXT:
+            if columns(f"{node.label}: {label}") > MAX_NARROW:
                 stop(f"row does not fit: {node.label}: {label}")
 
 

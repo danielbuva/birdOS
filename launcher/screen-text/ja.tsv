@@ -1072,7 +1072,7 @@ DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	DRASTICメニュー：ステート
 NEXT 	次： 
 STAY 	継続 
 NOT CHECKED BY A NATIVE SPEAKER YET	まだ読者の確認がありません
-ADD IT IN SETTINGS > APPLICATIONS	設定のアプリで追加してください
+ADD IT IN SETTINGS > GAMES > EMULATORS	設定, ゲーム, エミュレーター
 Shall I find pictures for new games, whenever Wi-Fi is on?	Wi-Fiがオンの時、新しいゲームの画像を取得しようか？
 PICTURES FOR YOUR GAMES	ゲームの画像
 Get pictures for new	新しいゲームの画像を
@@ -1212,3 +1212,4 @@ ADD	追加
 SECOND NUMBER	数字2
 THIRD NUMBER	数字3
 FOURTH NUMBER	数字4
+TOOLS	ツール

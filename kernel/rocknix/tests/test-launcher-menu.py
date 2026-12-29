@@ -48,7 +48,7 @@ assert "tools.clock" in ids and "tools.web" not in ids
 
 
 # The store itself is a fixed row that opens by address, like an installed app.
-store = text.replace("applications.store\tAPP STORE\tlater", "applications.store\tAPP STORE\topen\tapp:store")
+store = text.replace("applications.store\tAPP STORE\tlater\t", "applications.store\tAPP STORE\topen\tapp:store")
 nodes = {n.id: n for n in menu.live(*menu.parse(store)[:2])}
 assert nodes["manage.applications.store"].app == "app:store"
 assert "ACTION_OPEN_APP" in menu.header(list(nodes.values()), settings, words, {}).split("APP STORE", 1)[1].split("\n")[0]
@@ -75,7 +75,7 @@ refused("open\tsleep", "open\tnap", "unknown action")
 refused("open\tsleep", "open\tapp:My App", "bad app")
 refused("power\tshutdown", "power\t", "has one")
 refused("menu-dim\tword\tON\tD11", "menu-dim\tword\tON\tD 11", "not one short word")
-refused("menu-dim\tword\tON", "menu-dim\tword\tEVERY MINUTE", "row does not fit")
+refused("menu-dim\tword\tON", "menu-dim\tword\tEVERY SINGLE MIN", "row does not fit")
 refused("THE SCREEN DOESN'T DIM IN THE MENU", "THE SCREEN DOESN'T DIM IN THE MENU FOR AS LONG AS IT IS OPEN AND EVEN LONGER", "note does not fit")
 refused("setting\tmenu-dim", "setting\tcharge-limit", "exactly one row")
 
@@ -132,9 +132,8 @@ def wrong(old, new, reason):
 wrong("QUIT\tSALIR\n", "", "nothing for 'QUIT'")
 wrong("QUIT\tSALIR", "QUIT\tSalir", "letters the menu has")
 wrong("QUIT\tSALIR", "QUIT\tSALIR DE AQU\u00cd YA", "longer than 14")
-wrong("CHARGE LIMIT\tCARGA M\u00c1X.", "CHARGE LIMIT\tL\u00cdMITE DE CARGA", "row does not fit")
+wrong("CHARGE LIMIT\tCARGA M\u00c1X.", "CHARGE LIMIT\tL\u00cdMITE DE CARGA YA MISMO", "longer than 18")
 wrong("NONE\tNO HAY", "NONE\tNO HAY NINGUNA", "longer than 12")
-wrong("FILES\tTÍTULOS", "FILES\tARCHIVOS", "row does not fit")
 wrong("PAGE\tPASAR", "PAGE\tP\u00c1GINA", "no room for a mark")
 wrong("PAGE\tPASAR", "PAGE\tPASAR\nNO SUCH ROW\tNADA", "the menu has no")
 print("ok - the menu tree is current and refuses rows that would not fit")

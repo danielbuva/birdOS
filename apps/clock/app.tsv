@@ -9,7 +9,5 @@ source	https://github.com/danielbuva/birdOS
 start	screen	bin/clock
 row	tools	CLOCK	clock
 row	tools	CALENDAR	calendar
-row	tools	STOPWATCH	stopwatch
-row	tools	TIMER	timer
 needs	sound
 on	waiting	waiting	bin/clock-wait

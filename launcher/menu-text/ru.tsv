@@ -6,26 +6,24 @@ HOME	ГЛАВНАЯ
 SETTINGS	НАСТРОЙКИ
 SCREEN & SOUND	ЭКРАН И ЗВУК
 CONTROLS	УПРАВЛЕНИЕ
-POWER & SLEEP	ПИТАНИЕ И СОН
 GAMES	ИГРЫ
-APPLICATIONS	ПРИЛОЖЕНИЯ
 PROFILES	ПРОФИЛИ
 DIM THE MENU	ТУСКЛОЕ МЕНЮ
 MENU BACKGROUND	ФОН МЕНЮ
-PLUG TURNS ON	ОТ СЕТИ
+AUTO POWER ON	АВТОСТАРТ
 GAME LANGUAGE	ЯЗЫК ИГР
 EMULATORS	ЭМУЛЯТОРЫ
 DOWNLOADS	ЗАГРУЗКИ
-SOFTWARE UPDATE	ОБНОВЛЕНИЕ
+UPDATER	ОБНОВЛЕНИЕ
 MENU LOCK	БЛОКИРОВКА
 VIDEO	ВИДЕО
 SHOWS ART, THEN A SHORT VIDEO	КАРТИНКА, ПОТОМ ВИДЕО
 VIBRATION	ВИБРАЦИЯ
 RAM RESERVE	РЕЗЕРВ ОЗУ
 ABOUT	СВЕДЕНИЯ
-IDLE SLEEP	АВТОСОН
+AUTO SLEEP	АВТОСОН
 LOAD EARLY	ЗАРАНЕЕ
-TEST BUTTONS	ТЕСТ КНОПОК
+INPUT TESTER	ТЕСТ КНОПОК
 REPORT A PROBLEM	ОТЧЕТ О СБОЕ
 PLAY	ИГРАТЬ
 LISTEN	СЛУШАТЬ
@@ -51,7 +49,7 @@ INSTALLED	УСТАНОВЛЕНО
 PORTMASTER	PORTMASTER
 SAVES	СОХРАНЕНИЯ
 RECENT LIST	ИСТОРИЯ
-HOME TILES	БЛОКИ
+EDIT HOME TILES	ИЗМЕНИТЬ БЛОКИ
 PICTURES	КАРТИНКИ
 WI-FI	WI-FI
 BLUETOOTH	BLUETOOTH
@@ -62,10 +60,10 @@ BYPASS CHARGE	ПИТАНИЕ USB
 POWER LIGHT	ИНДИКАТОР
 BATTERY LIGHT	СИГНАЛ АКБ
 POWER	РЕЖИМ
-OFF AFTER	АВТОВЫКЛ
+AUTO SHUTDOWN	АВТОВЫКЛ
 RESUME GAME	ПРОДОЛЖАТЬ
 STORAGE	ПАМЯТЬ
-CARD 2	SD 2
+TF SLOT 2	TF 2
 LICENSES	ЛИЦЕНЗИИ
 #
 # The values of the settings
@@ -75,7 +73,7 @@ LICENSES	ЛИЦЕНЗИИ
 ON	ВКЛ
 OFF	ВЫКЛ
 BALANCED	БАЛАНС
-PERFORMANCE	МОЩНОСТЬ
+PERFORMANCE MODE	РЕЖИМ
 SAVER	ЭКОНОМ
 5 MIN	5 МИН
 10 MIN	10 МИН
@@ -115,7 +113,7 @@ BATTERY LOW. PLUG IN	БАТАРЕЯ РАЗРЯЖЕНА. ЗАРЯДИТЕ
 AUTO SLEEP IS OFF	МЕНЮ НЕ ЗАСЫПАЕТ
 SLEEPS AFTER THIS LONG WHEN UNPLUGGED	СПИТ В ПРОСТОЕ БЕЗ КАБЕЛЯ
 SAVES AND TURNS OFF AFTER THIS LONG ASLEEP	СОН, ПОТОМ СОХРАНИТ И ВЫКЛ
-IF YOU TURN OFF DURING A GAME, IT REOPENS NEXT TIME	ВЕРНЕТ ВАС В ИГРУ
+NEXT BOOT RESUMES THE GAME YOU SHUT DOWN ON	ПРИ ВКЛЮЧЕНИИ ВЕРНЁТСЯ ИГРА
 LAST	ВСЕГДА
 OPENS YOUR LAST GAME WHEN YOU TURN THE HANDHELD ON	СРАЗУ В ПОСЛЕДНЮЮ
 ALWAYS STARTS IN THE MENU	СТАРТ С МЕНЮ
@@ -251,13 +249,13 @@ KEEP PLAYING	НЕ СТОПАТЬ
 LISTEN KEEPS PLAYING AFTER YOU LEAVE	МУЗЫКА ИГРАЕТ И ПОСЛЕ ВЫХОДА
 LISTEN STOPS WHEN YOU LEAVE	ПРИ ВЫХОДЕ МУЗЫКА СТИХАЕТ
 LID AUDIO	ЗВУК ЗАКР.
-VIDEO WINDOW	ОКНО ВИДЕО
-PLAY A VIDEO OVER A GAME, FROM THE IN-GAME MENU	ВИДЕО ПОВЕРХ ИГРЫ ИЗ МЕНЮ ИГРЫ
-GAMES HAVE NO VIDEO WINDOW	В ИГРАХ НЕТ ОКНА ВИДЕО
+PICTURE-IN-PICTURE	PIP
+PICTURE-IN-PICTURE VIDEO, FROM THE IN-GAME MENU	КАРТИНКА В КАРТИНКЕ ИЗ МЕНЮ ИГРЫ
+NO PICTURE-IN-PICTURE IN GAMES	В ИГРАХ НЕТ КАРТИНКИ В КАРТИНКЕ
 KEEPS PLAYING AUDIO WHEN THE LID IS CLOSED	ИГРАЕТ И ЗАКРЫТЫМ
 THE HANDHELD SLEEPS AND YOUR AUDIO IS PAUSED	СОН, ЗВУК НА ПАУЗЕ
 GAMES LOAD WHEN YOU PRESS A	ИГРА ГРУЗИТСЯ ПОСЛЕ A
-GAMES LOAD FASTER, BUT USE MORE BATTERY	БЫСТРЕЕ, НО РАСХОД БОЛЬШЕ
+LOADS GAMES AS YOU BROWSE. USES MORE BATTERY	ГРУЗИТ ПРИ ПРОСМОТРЕ. ТРАТИТ ЗАРЯД
 DS 3D	3D В DS
 DS SIZE	КАК НА DS
 3D AT THE DS'S ORIGINAL RESOLUTION	ЧЁТКОСТЬ КАК НА DS
@@ -327,8 +325,8 @@ COPIED YOUR SAVES FROM %	СОХРАНЕНИЯ СКОПИРОВАНЫ С %
 LEFT AND RIGHT CHANGE IT	МЕНЯЕТСЯ ВЛЕВО И ВПРАВО
 NOTIFICATIONS	УВЕДОМЛЕНИЯ
 UPDATES, DOWNLOADS AND MORE	ОБНОВЛЕНИЯ, ЗАГРУЗКИ И ДР.
-ONLY WARNINGS STILL SHOW	ТОЛЬКО ПРЕДУПРЕЖДЕНИЯ
-WELCOME	ПРИВЕТСТВИЕ
+WARNINGS WILL STILL SHOW	ПРЕДУПРЕЖДЕНИЯ ОСТАНУТСЯ
+REPLAY INTRO	ПОВТОР ВСТУПЛЕНИЯ
 LAYOUT	МАКЕТ
 THEME	ТЕМА
 FIRST	ПЕРВАЯ
@@ -348,3 +346,4 @@ GOES ON WHERE YOU	ПРОДОЛЖАЕТ ТАМ, ГДЕ
 STOPPED PLAYING	ВЫ ОСТАНОВИЛИСЬ
 YOUR LAST POSITION IS	ПОСЛЕДНЕЕ МЕСТО
 THEN IN THE GAME'S MENU	БУДЕТ В МЕНЮ ИГРЫ
+PERFORMANCE	МОЩНОСТЬ

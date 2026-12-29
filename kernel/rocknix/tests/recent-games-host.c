@@ -387,7 +387,7 @@ static void value_marked(void) {
            "no chevrons around the value");
 }
 static void on_page(void) {
-    expect(view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_GAMES, "not back on the page it was opened from");
+    expect(view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_APPEARANCE, "not back on the page it was opened from");
 }
 static void on_hardware(void) {
     expect(view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_CONTROLS, "not back on the page of the app");
@@ -407,7 +407,7 @@ static void compacted(void) {
 }
 static void stays_quiet(void) { expect(wakeups <= 1, "the idle menu woke up"); }
 static void at_recent_row(void) {
-    (void)go_to_menu_page(MENU_NODE_MANAGE_GAMES, MENU_NODE_MANAGE_GAMES_RECENT);
+    (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_GAMES_RECENT);
 }
 static void at_tester(void) {
     (void)go_to_menu_page(MENU_NODE_MANAGE_CONTROLS, MENU_NODE_MANAGE_CONTROLS_TESTER);
@@ -1137,7 +1137,7 @@ static void music_gone(void) { expect(view == VIEW_MENU && !menu_page && !select
                                       "an emptied Create did not leave Home without it"); }
 static void no_apps(void) {
     expect(menu_node_count == MENU_NODE_COUNT, "a row without an app");
-    expect(menu_node[MENU_NODE_TOOLS].count == 1U && !menu_node_leads_somewhere(MENU_NODE_CREATE) &&
+    expect(menu_node[MENU_NODE_TOOLS].count == 2U && !menu_node_leads_somewhere(MENU_NODE_CREATE) &&
                !menu_node_leads_somewhere(MENU_NODE_CREATE_MUSIC), "a page without anything on it");
     expect(view == VIEW_MENU && !menu_page && menu_row_count == MENU_TILES - 1U &&
                menu_row[4] == MENU_NODE_TOOLS && menu_row[5] == MENU_NODE_RECENT, "Home shows Create without an app");

@@ -5328,7 +5328,7 @@ static int run_setting_row_tests(void) {
     (void)press_row(GAMES, POWER, "saver");
     ok &= check(fake_rename_calls == 0 && fake_unlink_calls >= 1 &&
                     !captured("saver") && !captured("performance") &&
-                    !strcmp(row_text(), "POWER  BALANCED"),
+                    !strcmp(row_text(), "PERFORMANCE MODE  BALANCED"),
                 "Power did not go back to balanced by removing its file");
     (void)press_row(GAMES, POWER, "turbo");
     ok &= check(captured("performance"),
@@ -5339,15 +5339,15 @@ static int run_setting_row_tests(void) {
     open_test_page(SLEEP, AUTO);
     reset_fake_file(FAKE_FD, "", 0);
     (void)read_page_settings();
-    ok &= check(!strcmp(row_text(), BIRD_RELEASE_BUILD ? "IDLE SLEEP  10 MIN" : "IDLE SLEEP  OFF"),
+    ok &= check(!strcmp(row_text(), BIRD_RELEASE_BUILD ? "AUTO SLEEP  10 MIN" : "AUTO SLEEP  OFF"),
                 "Auto sleep did not start as its kind of build does");
     (void)press_row(SLEEP, AUTO, "30");
     ok &= check(captured("0") && !fake_unlink_calls &&
                     strstr(fake_rename_new_path, "auto-sleep") != 0 &&
-                    !strcmp(row_text(), "IDLE SLEEP  OFF"),
+                    !strcmp(row_text(), "AUTO SLEEP  OFF"),
                 "Auto sleep off was not written down");
     (void)press_row(SLEEP, AUTO, "0");
-    ok &= check(captured("5") && !strcmp(row_text(), "IDLE SLEEP  5 MIN"),
+    ok &= check(captured("5") && !strcmp(row_text(), "AUTO SLEEP  5 MIN"),
                 "a chosen off was not read as off");
 
     /* Left and right step through the values, both ways. */
@@ -5570,8 +5570,8 @@ static int run_card_menu_tests(void) {
         ok &= check(menu_row[row] != MENU_NODE_MANAGE_NETWORK,
                     "a page with nothing in it is still listed");
     open_test_page(MENU_NODE_MANAGE_GAMES, 0U);
-    ok &= check(menu_row_count == 7U &&
-                    selected_node() == MENU_NODE_MANAGE_GAMES_POWER,
+    ok &= check(menu_row_count == 8U &&
+                    selected_node() == MENU_NODE_MANAGE_APPLICATIONS_EMULATORS,
                 "Saves without Import saves is still listed");
     own_title = -ENOENT;
     ok &= check(hidden_by(0) == ROW(MANAGE_GAMES_START) &&
@@ -6015,13 +6015,13 @@ static int run_card_menu_tests(void) {
     /* The second slot: what the card there holds, or why nothing shows. */
     {
         static const struct { const char *file, *row, *note; } said[] = {
-            { "", "CARD 2  NONE", "INSERT A CARD WITH GAMES" },
-            { "reading\n", "CARD 2  READING", "ITS GAMES WILL APPEAR SOON" },
-            { "files 1234\n", "CARD 2  1234 FILES", "LISTED WITH CARD 1'S FILES" },
-            { "some 7\n", "CARD 2  7 FILES", "SOME SKIPPED. SEE REPORT.TXT" },
-            { "format\n", "CARD 2  UNREADABLE", "NEEDS EXFAT, FAT32 OR EXT4" },
-            { "a word of a later build\n", "CARD 2  NONE", "INSERT A CARD WITH GAMES" },
-            { "files 123456789\n", "CARD 2  FILES", "LISTED WITH CARD 1'S FILES" },
+            { "", "TF SLOT 2  NONE", "INSERT A CARD WITH GAMES" },
+            { "reading\n", "TF SLOT 2  READING", "ITS GAMES WILL APPEAR SOON" },
+            { "files 1234\n", "TF SLOT 2  1234 FILES", "LISTED WITH CARD 1'S FILES" },
+            { "some 7\n", "TF SLOT 2  7 FILES", "SOME SKIPPED. SEE REPORT.TXT" },
+            { "format\n", "TF SLOT 2  UNREADABLE", "NEEDS EXFAT, FAT32 OR EXT4" },
+            { "a word of a later build\n", "TF SLOT 2  NONE", "INSERT A CARD WITH GAMES" },
+            { "files 123456789\n", "TF SLOT 2  FILES", "LISTED WITH CARD 1'S FILES" },
         };
         int storage = storage_dir_fd, watch = catalog_watch_fd;
         _Alignas(8) char bytes[sizeof(struct inotify_event) + 16U] = {0};

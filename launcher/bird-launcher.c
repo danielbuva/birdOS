@@ -4955,6 +4955,9 @@ static void draw_text(int x, int y, const char *text, int scale, u32 value) {
     }
 }
 
+/* How wide the letters of the row being drawn are: narrower for a long one. */
+static int text_scale_x = MENU_ITEM_SCALE_X;
+
 static void draw_text_limited(int x, int y, const char *text, int scale, u32 value, u32 limit) {
     while (*text && limit) {
         draw_character(x, y, *text++, scale, value);
@@ -4970,8 +4973,8 @@ static void draw_item_text_limited(int x, int y, const char *text,
     while (*text && limit) {
         char c = *text++;
         draw_character_scaled(x, y, cut && limit <= 2U ? '.' : c,
-                              MENU_ITEM_SCALE_X, MENU_ITEM_SCALE_Y, value);
-        x += 6 * MENU_ITEM_SCALE_X;
+                              text_scale_x, MENU_ITEM_SCALE_Y, value);
+        x += 6 * text_scale_x;
         limit--;
     }
 }
@@ -4990,9 +4993,9 @@ static void draw_item_text_window(int x, int y, const char *text,
         if (!offset && source >= length) break;
         source %= cycle;
         character = source < length ? text[source] : ' ';
-        draw_character_scaled(x, y, character, MENU_ITEM_SCALE_X,
+        draw_character_scaled(x, y, character, text_scale_x,
                               MENU_ITEM_SCALE_Y, value);
-        x += 6 * MENU_ITEM_SCALE_X;
+        x += 6 * text_scale_x;
     }
 }
 
@@ -5618,8 +5621,9 @@ struct row_value {
 };
 
 /* 0: this row has no value. Pages and lists never do, and cost one look. */
-static __attribute__((noinline, minsize)) int row_value_of(const char *name,
-                                                           struct row_value *value) {
+static __attribute__((noinline, minsize)) int row_value_within(const char *name,
+                                                               struct row_value *value,
+                                                               u32 limit, u32 gap) {
     u32 label = 0U;
     if (!name) return 0;
     while (name[label] && (name[label] != ' ' || name[label + 1U] != ' ')) label++;
@@ -5627,14 +5631,40 @@ static __attribute__((noinline, minsize)) int row_value_of(const char *name,
     value->text = name + label + 2U;
     value->length = (u32)string_length(value->text);
     value->room = value->length;
-    if (label + 2U + value->length > MENU_LIST_TEXT_LIMIT) {
-        value->room = label + 2U + VALUE_LETTERS_LEAST < MENU_LIST_TEXT_LIMIT
-                          ? MENU_LIST_TEXT_LIMIT - 2U - label : VALUE_LETTERS_LEAST;
+    if (label + gap + value->length > limit) {
+        value->room = label + gap + VALUE_LETTERS_LEAST < limit
+                          ? limit - gap - label : VALUE_LETTERS_LEAST;
         if (value->room > value->length) value->room = value->length;
-        if (label > MENU_LIST_TEXT_LIMIT - 1U - value->room)
-            label = MENU_LIST_TEXT_LIMIT - 1U - value->room;
+        if (label > limit - 1U - value->room)
+            label = limit - 1U - value->room;
     }
     value->label = label;
+    return 1;
+}
+
+/* What a look asks: its own rows hold MENU_LIST_TEXT_LIMIT letters. */
+static int row_value_of(const char *name, struct row_value *value) {
+    return row_value_within(name, value, MENU_LIST_TEXT_LIMIT, 2U);
+}
+
+/* The menu's own rows: a name and value too long for them are drawn in narrower
+ * letters, whole, rather than cut. */
+#define NARROW_SCALE_X 2
+#define NARROW_LETTERS 28U
+#define NARROW_LEFT (MENU_TEXT_X - 4)
+static int menu_row_value(const char *name, struct row_value *value, int *left, int *right) {
+    if (!row_value_within(name, value, MENU_LIST_TEXT_LIMIT, 2U)) return 0;
+    *left = MENU_TEXT_X;
+    *right = MENU_VALUE_RIGHT;
+    text_scale_x = MENU_ITEM_SCALE_X;
+    /* Only where the usual letters would cut the name or the value. */
+    u32 whole = (u32)string_length(value->text), name_letters = (u32)(value->text - name) - 2U;
+    if (name_letters + 2U + whole > MENU_LIST_TEXT_LIMIT) {
+        (void)row_value_within(name, value, NARROW_LETTERS, 1U);
+        *left = NARROW_LEFT;
+        *right = NARROW_LEFT + (int)NARROW_LETTERS * 6 * NARROW_SCALE_X;
+        text_scale_x = NARROW_SCALE_X;
+    }
     return 1;
 }
 
@@ -5670,6 +5700,8 @@ static __attribute__((noinline, minsize)) u32 served_letters(u32 node) {
     return width < 6 * MENU_ITEM_SCALE_X ? 1U : (u32)(width / (6 * MENU_ITEM_SCALE_X));
 }
 
+static int scroll_scale_x = MENU_ITEM_SCALE_X;
+
 /* What moves when it is too long: the value of a row that has one. */
 static const char *current_selected_text(void) {
     u32 item = item_on_row(selection);
@@ -5682,9 +5714,13 @@ static const char *current_selected_text(void) {
         scroll_letters = served_letters(item & ITEM_INDEX);
         return name;
     }
-    if (row_may_have_value(item) && row_value_of(name, &value)) {
+    int left, right;
+    scroll_scale_x = MENU_ITEM_SCALE_X;
+    if (row_may_have_value(item) && menu_row_value(name, &value, &left, &right)) {
         scroll_letters = value.room;
-        scroll_x = MENU_VALUE_RIGHT - (int)value.room * 6 * MENU_ITEM_SCALE_X;
+        scroll_scale_x = text_scale_x;
+        text_scale_x = MENU_ITEM_SCALE_X;
+        scroll_x = right - (int)value.room * 6 * scroll_scale_x;
         return value.text;
     }
     return name;
@@ -5762,18 +5798,21 @@ static __attribute__((noinline, minsize)) int draw_row_value(
     u32 item, const char *name, int y, int is_selected, u32 tone,
     const struct launcher_palette *palette) {
     struct row_value value;
-    int from;
-    if (!row_value_of(name, &value)) return 0;
-    draw_item_text_window(MENU_TEXT_X, y, name, value.label, 0U, tone, value.label);
-    from = MENU_VALUE_RIGHT - (int)value.room * 6 * MENU_ITEM_SCALE_X;
+    int from, left, right, scale;
+    /* Binding the moving text measures the row too, so it comes first. */
     if (is_selected) bind_selected_text_scroll(current_selected_text());
+    if (!menu_row_value(name, &value, &left, &right)) return 0;
+    scale = text_scale_x;
+    draw_item_text_window(left, y, name, value.label, 0U, tone, value.label);
+    from = right - (int)value.room * 6 * scale;
     if (is_selected && selected_text_scroll.offset)
         draw_item_text_window(from, y, value.text, value.length,
                               selected_text_scroll.offset, tone, value.room);
     else
         draw_item_text_limited(from, y, value.text, tone, value.room);
+    text_scale_x = MENU_ITEM_SCALE_X;
     if (node_changes_here(item & ITEM_INDEX))
-        draw_chevrons(from, MENU_VALUE_RIGHT + 3, y, is_selected ? palette->ink : palette->muted);
+        draw_chevrons(from, right + 3, y, is_selected ? palette->ink : palette->muted);
     return 1;
 }
 
@@ -6576,11 +6615,13 @@ static void draw_selected_text_scroll(const char *text,
     int y = MENU_CONTENT_Y + 5 +
             (int)(selection - viewport_first(view, selection)) *
                 MENU_ROW_SPACING;
-    rectangle(scroll_x, y, (int)scroll_letters * 6 * MENU_ITEM_SCALE_X,
+    rectangle(scroll_x, y, (int)scroll_letters * 6 * scroll_scale_x,
               MENU_TEXT_WINDOW_H, palette->selected);
+    text_scale_x = scroll_scale_x;
     draw_item_text_window(scroll_x, y, text,
                           selected_text_scroll.length,
                           selected_text_scroll.offset, palette->ink, scroll_letters);
+    text_scale_x = MENU_ITEM_SCALE_X;
 }
 
 static int service_selected_text_scroll(void) {
@@ -7257,9 +7298,7 @@ static __attribute__((noinline, minsize)) const char *selected_note(void) {
     }
     /* Said where the themes and the apps are, while some are left out. */
     if (app_rows_left && (menu_page == MENU_NODE_MANAGE_APPEARANCE_THEMES ||
-                          menu_page == MENU_NODE_MANAGE_APPLICATIONS ||
-                          selected_node() == MENU_NODE_MANAGE_APPEARANCE_THEMES ||
-                          selected_node() == MENU_NODE_MANAGE_APPLICATIONS))
+                          selected_node() == MENU_NODE_MANAGE_APPEARANCE_THEMES))
         return menu_word[WORD_APPS_LEFT];
     /* A card that was read and holds no game: Play says where games go. */
     if (!catalog.system_count && catalog_load_result - 1U < 2U && /* same, adopted */

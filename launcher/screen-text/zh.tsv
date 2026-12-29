@@ -1072,7 +1072,7 @@ DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	DRASTIC菜单：即时存档、屏
 NEXT 	接着： 
 STAY 	保持 
 NOT CHECKED BY A NATIVE SPEAKER YET	尚未经母语读者检查
-ADD IT IN SETTINGS > APPLICATIONS	请在设置的应用中添加
+ADD IT IN SETTINGS > GAMES > EMULATORS	设置, 游戏, 模拟器
 Shall I find pictures for new games, whenever Wi-Fi is on?	开着 Wi-Fi 时，要自动找新游戏的图片吗？
 PICTURES FOR YOUR GAMES	游戏图片
 Get pictures for new	要自动获取
@@ -1212,3 +1212,4 @@ ADD	添加
 SECOND NUMBER	第2位
 THIRD NUMBER	第3位
 FOURTH NUMBER	第4位
+TOOLS	工具
