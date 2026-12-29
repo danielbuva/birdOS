@@ -495,13 +495,27 @@
     }
     testKey = m ? m[2] : birdBuild.stored(TESTERS) || "";
   }
+  // The bytes of an answer. got() hears how many have arrived while they do, and can end it by throwing.
+  function received(r, got) {
+    if (!got || !r.body) return r.arrayBuffer();
+    const reader = r.body.getReader(), chunks = [];
+    let n = 0;
+    const next = step => {
+      if (step.done) return new Blob(chunks).arrayBuffer();
+      chunks.push(step.value);
+      n += step.value.byteLength;
+      try { got(n); } catch (e) { reader.cancel(); throw e; }
+      return reader.read().then(next);
+    };
+    return reader.read().then(next);
+  }
   // One file of testers/: 12 bytes of nonce, then AES-256-GCM, tied to the file's name.
-  function unlock(name) {
+  function unlock(name, got) {
     crypt = crypt || Promise.resolve().then(() => crypto.subtle.importKey("raw",
       Uint8Array.from(atob(testKey.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)), "AES-GCM", false, ["decrypt"]));
     const gone = e => { e.final = true; throw e; };
     return fetch("testers/" + name).then(r => {
-      if (r.ok) return r.arrayBuffer();
+      if (r.ok) return received(r, got);
       const e = new Error("A file couldn\u2019t be downloaded (" + r.status + ").");
       e.final = r.status < 500 && r.status !== 429;
       throw e;
@@ -582,8 +596,8 @@
           h("details", null, h("summary", null, "Open the download"), ...opener("source " + r[1], Number(r[2]), b.piece, r[0].split("/").pop())))))));
     }).catch(() => { box.textContent = "The list of sources can\u2019t be downloaded right now."; });
   }
-  const card = name => B.testing ? unlock(name) : fetch("card/" + name).then(r => {
-    if (r.ok) return r.arrayBuffer();
+  const card = (name, got) => B.testing ? unlock(name, got) : fetch("card/" + name).then(r => {
+    if (r.ok) return received(r, got);
     const e = new Error("A file couldn\u2019t be downloaded (" + r.status + ").");
     e.final = r.status < 500 && r.status !== 429;
     throw e;
@@ -623,7 +637,13 @@
   // A dropped connection or a busy server gets two more tries.
   function getPart(file, tries) {
     if (job.cancelled) return Promise.reject(new Error("cancelled"));
-    return card(file).catch(e => {
+    // Parts come one at a time, so this is the one in flight. A new try starts from nothing.
+    job.part = 0;
+    return card(file, n => {
+      if (job.cancelled) throw new Error("cancelled");
+      job.part = n;
+      drawJob();
+    }).catch(e => {
       if (e.final || tries < 1 || job.cancelled) throw e;
       return new Promise(ok => setTimeout(ok, 1000 * (3 - tries))).then(() => getPart(file, tries - 1));
     });
@@ -638,13 +658,13 @@
     // A tester's card says where later builds are; every other card leaves the room blank.
     if (image.testers) texts.testers = B.testing ? channel : "";
     const chosen = packs.concat(apps.map(id => "app:" + id), image.languages ? [...S.langs].map(c => "lang:" + c) : []);
-    return birdCompose.compose(image, chosen, texts, file => getPart(file, 2), (done, total) => { job.done = done; job.total = total; drawJob(); });
+    return birdCompose.compose(image, chosen, texts, file => getPart(file, 2), (done, total) => { job.done = done; job.part = 0; job.total = total; drawJob(); });
   }
   const keepOpen = e => { e.preventDefault(); e.returnValue = ""; };
   function makeCard() {
     if (!B.real() || cannot() || job.state === "making") return;
     if (job.url) URL.revokeObjectURL(job.url);
-    Object.assign(job, { state: "making", done: 0, total: B.total().file, of: B.text(), url: "", cancelled: false });
+    Object.assign(job, { state: "making", done: 0, part: 0, total: B.total().file, of: B.text(), url: "", cancelled: false });
     window.addEventListener("beforeunload", keepOpen);
     drawBuild();
     compose().then(blob => {
@@ -659,8 +679,12 @@
   }
   function drawJob() {
     $("progress").hidden = job.state !== "making";
-    $("progress").value = job.total ? job.done / job.total : 0;
-    if (job.state === "making") $("build-fine").textContent = size(job.done) + " of " + size(job.total) + ". Keep this page open.";
+    // What is checked and joined, and what has arrived of the next part.
+    const got = Math.min(job.done + (job.part || 0), job.total);
+    $("progress").value = job.total ? got / job.total : 0;
+    // In whole MB however big the file is: in GB to one place it would stand still for a long time.
+    const text = (got >= 1e6 ? Math.round(got / 1e6) + " MB" : size(got)) + " of " + size(job.total) + ". Keep this page open.";
+    if (job.state === "making" && $("build-fine").textContent !== text) $("build-fine").textContent = text;
   }
 
   const room = () => B.room(Number($("card-size").value));
