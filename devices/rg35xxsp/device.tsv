@@ -1,6 +1,6 @@
 device.model	string	Anbernic RG35XX SP
 dtb.compatible	string	anbernic,rg35xx-sp
-panel.compatible	string	anbernic,rg35xx-plus-panel
+panel.compatible	string	anbernic,rg35xx-sp-v2-panel
 framebuffer.width	u32	640
 framebuffer.stride	u32	2560
 framebuffer.mapping_bytes	u32	1228800

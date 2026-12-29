@@ -15,4 +15,8 @@ A 640x480 screen is as high as ours, so the default menu is the middle of the 72
 
 | Folder | State |
 | --- | --- |
-| `rg35xxsp` | First pass. The default menu draws at 640x480 on a computer. No device tree for birdOS, no card build, never on a handheld. Not done: looks, apps, the pages of other programs, Scraper pictures for the narrower panel. |
+| `rg35xxsp` | First pass. The default menu draws at 640x480 on a computer, and `tools/device/tree.sh` builds its device tree. No kernel or card build, never started. Not done: looks, apps, the pages of other programs, Scraper pictures for the narrower panel. |
+
+The RG35XX SP comes with two different panels. The tree and panel file for the second one
+(`rg35xx-sp-v2-panel`) have the timings of the stock system on the unit that was read:
+24 MHz, 720 x 560 total. The first one's are 800 x 500.
