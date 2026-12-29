@@ -306,7 +306,7 @@ static void ni_draw(struct ni_slot *s) {
 
 /* Sweep across the front, easing through the change of direction.
  * A lid opens in view and the label stays readable throughout the turn. */
-static void ni_turn_into(struct ni_slot *s, int side, float size, u32 age, u32 *out) {
+static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
     u32 yaw = NI_REST_YAW + age * 1024U / 4600U, pitch = NI_PITCH;
     u32 pose = age * 2U + (s->seed & 4095U);
     if (s->thing.mesh || s->game) {
@@ -333,11 +333,7 @@ static void ni_turn_into(struct ni_slot *s, int side, float size, u32 age, u32 *
         }
         pose = age;
     }
-    ns_render(&s->thing, out, side, 2, size, yaw, pitch, pose);
-}
-
-static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
-    ni_turn_into(s, side, size, age, ni_front);
+    ns_render(&s->thing, ni_front, side, 2, size, yaw, pitch, pose);
 }
 
 /* A game's small picture, cropped to its printed label. */

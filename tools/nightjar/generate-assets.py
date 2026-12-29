@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "launcher/nightjar/assets.generated.h"
-SIZES = (("BIG", 29), ("MID", 22), ("SMALL", 17))
+SIZES = (("BIG", 29), ("MID", 22), ("SMALL", 18))
 CODES = list(range(32, 127)) + list(range(160, 256))
 
 

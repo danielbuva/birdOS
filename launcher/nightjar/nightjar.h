@@ -1105,8 +1105,8 @@ static void nj_options(u32 t) {
         else {
             ni_screen(one, t);
             ni_turn(one, NI_CHOSEN, nj_home_size(one), since);
-            nj_rim(ni_front);
-            ni_put(ni_front, NI_CHOSEN, x - NI_CHOSEN / 2, y - NI_CHOSEN / 2, 256U);
+            int lift = nj_rim(ni_front, one->kind == NS_K_BLACK16);
+            ni_put(ni_front, NI_CHOSEN, x - NI_CHOSEN / 2, y - NI_CHOSEN / 2 + lift, 256U);
         }
     }
     nj_title_center(x, 376, nj_title(item, title, sizeof(title)), 306, NJ_WHITE, 256U);

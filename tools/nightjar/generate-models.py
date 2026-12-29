@@ -534,7 +534,7 @@ def home_size(poses, name):
     """Fit the sweep in the 148 px sprite and inside the orbit of lights.
 
     Stored beside the poses so no bounding box is needed while drawing.
-    Cover the extremes of pitch in ni_turn_into, including the opening lid.
+    Cover the extremes of pitch in ni_turn, including the opening lid.
     """
     game = name not in FOLDERS and name != "arcade"
     low, high, lean = (-56, 28, -31) if name.startswith("#") else (-46, 58, -30 if game else -60)
