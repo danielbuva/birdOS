@@ -28,10 +28,10 @@
 #define NJ_MOVE_MS 180U
 #define FBIO_WAIT_VSYNC 0x40044620UL
 
-#define NJ_CYAN 0x6fe3ffU
-#define NJ_YELLOW 0xf2e28cU
+#define NJ_CYAN 0x62ceffU
+#define NJ_YELLOW 0xf3ed84U
 #define NJ_WHITE 0xf4f6fbU
-#define NJ_GREY 0x8d93a6U
+#define NJ_GREY 0xa2a8b6U
 
 static u32 nj_back[NW * NH] __attribute__((aligned(4096)));
 static int nj_still_ok;               /* the kept grid is up to date */
@@ -381,12 +381,12 @@ static void nj_blocks(u32 t, u32 share) {
 struct nj_font {
     const struct nj_glyph *glyphs;
     const u8 *bits;
-    int ascent, old_scale;
+    int middle, old_scale;
 };
 
-static const struct nj_font nj_big = {nj_big_glyphs, nj_big_bits, NJ_BIG_ASCENT, 3};
-static const struct nj_font nj_mid = {nj_mid_glyphs, nj_mid_bits, NJ_MID_ASCENT, 2};
-static const struct nj_font nj_small = {nj_small_glyphs, nj_small_bits, NJ_SMALL_ASCENT, 2};
+static const struct nj_font nj_big = {nj_big_glyphs, nj_big_bits, NJ_BIG_MIDDLE, 3};
+static const struct nj_font nj_mid = {nj_mid_glyphs, nj_mid_bits, NJ_MID_MIDDLE, 2};
+static const struct nj_font nj_small = {nj_small_glyphs, nj_small_bits, NJ_SMALL_MIDDLE, 2};
 
 /* A text in another language than English is in the menu's own codes, which
  * only its own letters know. */
@@ -428,23 +428,13 @@ static int nj_width(const struct nj_font *font, const char *text) {
     return width;
 }
 
-static void nj_letter(const struct nj_font *font, const struct nj_glyph *g, int x, int y,
-                      u32 tone, u32 alpha) {
-    const u8 *bits = font->bits + g->at;
-    for (int row = 0; row < g->height; row++)
-        for (int column = 0; column < g->width; column++) {
-            u32 a = bits[row * g->width + column];
-            if (a) nj_dot(x + column, y + row, tone, (a + 1U) * alpha >> 8);
-        }
-}
-
 /* Draws from x, the middle of the letters at y. Returns where it ended; cuts
  * with three dots what would pass limit. */
 static int nj_text(const struct nj_font *font, int x, int y, const char *text,
                    u32 tone, u32 alpha, int limit) {
-    int top = y - font->ascent * 55 / 100 - 2;
+    int top = y - font->middle;
     int end = x + limit, pen = x, cut;
-    if (!alpha) return x;
+    if (!alpha || limit <= 0) return x;
     if (nj_coded(text)) {
         u32 fits = (u32)(limit / (6 * font->old_scale));
         if (y < 8 || y > NH - 12) return x;
@@ -454,12 +444,27 @@ static int nj_text(const struct nj_font *font, int x, int y, const char *text,
     }
     text = look_said(text);
     cut = nj_width(font, text) > limit;
-    if (cut) end -= 3 * font->glyphs['.' - 32].advance;
+    if (cut) {
+        end -= 3 * font->glyphs['.' - 32].advance;
+        if (end < x) return x;
+    }
+    u32 color[16], opacity[16];
+    u32 edge = tone == NJ_CYAN && view == VIEW_MENU && !menu_page ? 0x0b466aU : 0x050911U;
+    for (u32 i = 1; i < 16U; i++) {
+        color[i] = i <= 5U ? edge : nj_mix(edge, tone, (i - 5U) * 256U / 10U);
+        opacity[i] = i <= 4U ? alpha * i * 54U >> 8 : alpha;
+    }
     while (*text) {
         const struct nj_glyph *g = nj_next_glyph(font, &text);
         if (pen + g->advance > end) break;
-        nj_letter(font, g, pen + g->left + 1, top + g->top + 2, 0U, alpha * 150U >> 8);
-        nj_letter(font, g, pen + g->left, top + g->top, tone, alpha);
+        const u8 *bits = font->bits + g->at;
+        int at = 0;
+        for (int row = 0; row < g->height; row++)
+            for (int column = 0; column < g->width; column++, at++) {
+                u32 level = bits[at >> 1] >> (at % 2 * 4) & 15U;
+                if (level) nj_dot(pen + g->left + column, top + g->top + row,
+                                  color[level], opacity[level]);
+            }
         pen += g->advance;
     }
     if (cut) pen = nj_text(font, pen, y, "...", tone, alpha, limit);
@@ -623,8 +628,9 @@ static void nj_status(void) {
     char text[16];
     u32 length = 0U;
     int x = 692;
+    u32 color = nj_grid_view() ? 0xd4d9dfU : 0xb6bbc9U;
     if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
-        u32 tone = charging_state == 1 ? 0x8ee08eU : NJ_GREY;
+        u32 tone = charging_state == 1 ? 0x8ee08eU : color;
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
@@ -634,7 +640,7 @@ static void nj_status(void) {
         nj_light(x, 28, 7, tone, 256U);
         x -= 20;
     }
-    x = draw_bar_smooth(nightjar_mark_put, x + 6, 19, NJ_GREY, BAR_REGULAR) - 16;
+    x = draw_bar_smooth(nightjar_mark_put, x + 6, 19, color, BAR_REGULAR) - 16;
     if (!nj_files_ready || !bar_clock()) return;
     (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&clock, 0, 0, 0, 0);
     struct nj_date now = nj_date_of((long)clock.sec + nj_offset((long)clock.sec));
@@ -650,51 +656,106 @@ static void nj_status(void) {
     }
     text[length] = 0;
     x -= nj_width(&nj_small, text);
-    (void)nj_text(&nj_small, x, 28, text, NJ_GREY, 256U, 120);
+    (void)nj_text(&nj_small, x, 28, text, color, 256U, 120);
 }
 
+static void nj_slab(int x0, int y0, int x1, int y1, int r, u32 tone);
 static void nj_key_dot(int x, int y, int w, int h, u32 tone) { for (int row = y; row < y + h; row++)
         for (int column = x; column < x + w; column++) nj_dot(column, row, tone, 256U); }
-static int nj_hint(int x, const char *button, const char *word) {
-    char title[48];
-    const char *name = nj_case(word, title, sizeof(title), 1);
-    int large = nj_grid_view() && pending_launch.kind == PENDING_LAUNCH_NONE && nj_width(&nj_mid, name) <= 118;
-    const struct nj_font *font = large ? &nj_mid : &nj_small;
-    int width = nj_width(font, name);
-    x -= width;
-    (void)nj_text(font, x, 458, name, NJ_WHITE, 256U, width + 4);
-    x -= 22;
-    nj_light(x + 3, 458, 15, 0x081222U, 242U);
-    width = nj_width(font, button);
-    (void)nj_text(font, x + 3 - width / 2, 458, bird_key_mark(button), bird_key_fill(button, NJ_CYAN), 256U, width + 4);
-    bird_key_over(button, x + 3, 458, 22, NJ_WHITE, nj_key_dot);
-    return x - 24;
+/* A dark cap, with the letter or mark of the chosen button layout. */
+static void nj_key(int cx, int cy, const char *button) {
+    u32 fill = bird_key_fill(button, 0x0b1020U);
+    u32 hue = *button == 'A' ? 0x98baffU : *button == 'B' ? 0xff8d85U :
+              *button == 'Y' ? 0x76eaceU : 0xf4b9e6U;
+    u32 ink = bird_key_ink(button, hue);
+    for (int y = -13; y <= 13; y++)
+        for (int x = -13; x <= 13; x++) {
+            int d = x * x + y * y;
+            if (d >= 182) continue;
+            u32 c = d < 138 ? fill : nj_mix(fill, y < 0 ? 0xf2faffU : 0U, y < 0 ? 66U : 154U);
+            nj_dot(cx + x, cy + y, c, d <= 156 ? 256U : (u32)(182 - d) * 9U);
+        }
+    const char *mark = bird_key_mark(button);
+    int width = nj_width(&nj_mid, mark);
+    if (width) (void)nj_text(&nj_mid, cx - width / 2, cy + 1, mark, ink, 256U, 26);
+    else bird_key_over(button, cx, cy, 24, ink, nj_key_dot);
 }
 
-/* What the buttons do, bottom right, and what is queued, bottom left. */
+struct nj_hint { const char *button, *label; char text[48]; int width; };
+
+static int nj_start_hint(void) {
+    return view == VIEW_SYSTEMS && selected_note() == menu_word[WORD_OPTIONS_HINT] &&
+           string_starts_with(menu_word[WORD_OPTIONS_HINT], "START: ") &&
+           pending_launch.kind == PENDING_LAUNCH_NONE;
+}
+
 static void nj_footer(void) {
+    struct nj_hint hint[4];
     const char *action = selected_action();
-    int x = 700;
+    int home = view == VIEW_MENU && !menu_page;
+    int pending = pending_launch.kind != PENDING_LAUNCH_NONE;
+    int n = 0;
     if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
-        x = nj_hint(x, "B", menu_word[WORD_KEEP]);
-        x = nj_hint(x, "A", menu_word[WORD_REPLACE]);
+        hint[n++] = (struct nj_hint){.button = "A", .label = menu_word[WORD_REPLACE]};
+        hint[n++] = (struct nj_hint){.button = "B", .label = menu_word[WORD_KEEP]};
     } else {
-        if (random_scope() != RANDOM_NONE) x = nj_hint(x, "X", menu_word[WORD_RANDOM]);
-        if (selected_can_be_favorite())
-            x = nj_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
-        if (action) x = nj_hint(x, "A", action);
-        if (view != VIEW_MENU || menu_page)
-            x = nj_hint(x, "B", menu_word[view == VIEW_SEARCH && search_length &&
-                                            selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
+        int random = random_scope() != RANDOM_NONE;
+        if (action) hint[n++] = (struct nj_hint){.button = "A", .label = action};
+        if (!home) hint[n++] = (struct nj_hint){.button = "B", .label = menu_word[view == VIEW_SEARCH && search_length &&
+                                                   selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]};
+        if (selected_can_be_favorite() || selected_can_go_home())
+            hint[n++] = (struct nj_hint){.button = "Y", .label = menu_word[home || on_collection_row() ? WORD_EDIT : WORD_ADD_TO]};
+        if (random) hint[n++] = (struct nj_hint){.button = "X", .label = menu_word[WORD_RANDOM]};
     }
-    if (pending_launch.kind != PENDING_LAUNCH_NONE && x > 158) {
+    for (int i = 0; i < n; i++)
+        hint[i].label = nj_case(hint[i].label, hint[i].text, sizeof(hint[i].text), 1);
+    const struct nj_font *font = &nj_mid;
+    int gap = n > 3 ? 36 : 52, span = 0;
+    int start = nj_start_hint();
+    char detail[64];
+    const char *options = start ? nj_case(menu_word[WORD_OPTIONS_HINT] + 7, detail, sizeof(detail), 1) : "";
+    int extra = start ? 64 + nj_width(&nj_small, options) : 0;
+    if (start) gap = 20;
+    for (;;) {
+        span = 0;
+        for (int i = 0; i < n; i++) {
+            hint[i].width = nj_width(font, hint[i].label);
+            span += 33 + hint[i].width + (i ? gap : 0);
+        }
+        if (span + extra + (start ? gap : 0) <= (pending ? 488 : 666) || font == &nj_small) break;
+        font = &nj_small;
+        gap = 18;
+    }
+    if (span > 654) {
+        int room = (654 + gap) / n - gap - 33;
+        span = 0;
+        for (int i = 0; i < n; i++) {
+            if (hint[i].width > room) hint[i].width = room;
+            span += 33 + hint[i].width + (i ? gap : 0);
+        }
+    }
+    int include = start && span + extra + gap <= 672;
+    int x = pending ? 690 - span : (NW - span - (include ? extra + gap : 0)) / 2;
+    if (pending && x > 150) {
         char title[48];
         const char *head = nj_case(menu_word[pending_replacement == PENDING_REPLACEMENT_CONFIRM
                                                  ? WORD_REPLACE : WORD_QUEUED], title, sizeof(title), 0);
-        int end = nj_text(&nj_small, 28, 458, head, NJ_YELLOW, 240U, 120);
-        int room = x - end - 10;
-        if (room >= 36)
-            (void)nj_text(&nj_small, end + 10, 458, pending_launch_name(&pending_launch), NJ_WHITE, 220U, room);
+        int end = nj_text(&nj_small, 28, 449, head, NJ_YELLOW, 240U, 120);
+        if (x - end >= 62)
+            (void)nj_text(&nj_small, end + 10, 449, pending_launch_name(&pending_launch),
+                          NJ_WHITE, 220U, x - end - 26);
+    }
+    for (int i = 0; i < n; i++) {
+        nj_key(x + 13, 449, hint[i].button);
+        (void)nj_text(font, x + 33, 449, hint[i].label, NJ_WHITE, 256U, hint[i].width);
+        x += hint[i].width + 33 + gap;
+    }
+    if (start) {
+        int y = include ? 449 : 420;
+        if (!include) x = (NW - extra) / 2;
+        nj_slab(x, y - 11, x + 57, y + 12, 11, 0x0b1020U);
+        (void)nj_text(&nj_small, x + 8, y, "Start", 0xd2d7e8U, 256U, 52);
+        (void)nj_text(&nj_small, x + 64, y, options, NJ_WHITE, 256U, 360);
     }
 }
 
@@ -827,7 +888,7 @@ static void nj_page(u32 t) {
     const char *note = selected_note();
     if (note) {
         char words[96];
-        (void)nj_text(&nj_small, 300, 428, nj_case(note, words, sizeof(words), 1), NJ_YELLOW,
+        (void)nj_text(&nj_small, 300, 416, nj_case(note, words, sizeof(words), 1), NJ_YELLOW,
                       220U, 400);
     }
 }
@@ -835,7 +896,6 @@ static void nj_page(u32 t) {
 /* ---- the browser: a grid of things, as on a memory card ---- */
 
 static void nj_qfill(int x, int y, int w, int h, u32 tone);
-static void nj_slab(int x0, int y0, int x1, int y1, int r, u32 tone);
 
 #include "solid.h"
 #include "models.h"
@@ -843,8 +903,8 @@ static void nj_slab(int x0, int y0, int x1, int y1, int r, u32 tone);
 
 #define NJ_ROWS 3U
 #define NJ_COLUMNS 5U
-#define NJ_GRID_TOP 92               /* the rows of the screen the things move in */
-#define NJ_GRID_END 424
+#define NJ_GRID_TOP 87               /* the rows of the screen the things move in */
+#define NJ_GRID_END 411
 
 static u32 ni_turn_t, ni_turn_item = ~0U; /* when the chosen one began to turn */
 static u32 ni_left_item = ~0U, ni_left_at; /* the one just left */
@@ -877,7 +937,7 @@ static void ni_wall(int y0, int y1, u32 tl, u32 tr, u32 bl, u32 br) {
 }
 
 static void ni_browser_wall(int y0, int y1) {
-    ni_wall(y0, y1, 0xa6bdcaU, 0x344242U, 0x6a8296U, 0x101317U);
+    ni_wall(y0, y1, 0xb2c8d8U, 0x485048U, 0x8098b4U, 0x151417U);
 }
 
 /* A small memory card, drawn flat beside the page's name. */
@@ -923,8 +983,8 @@ static void ni_name(int x, int y, const char *name, u32 tone) {
             first[i] = ' ';
         }
     }
-    ni_text_right(&nj_mid, x, y, first, tone, 360);
-    if (cut) ni_text_right(&nj_mid, x, y + 26, name + cut + 1U, tone, 360);
+    ni_text_right(&nj_mid, x, cut ? y - 7 : y, first, tone, 340);
+    if (cut) ni_text_right(&nj_mid, x, y + 17, name + cut + 1U, tone, 340);
 }
 
 /* The things themselves: what moves. */
@@ -956,9 +1016,9 @@ static void ni_grid(u32 t, u64 now, int what) {
                 if ((u32)chosen != pass) continue;
                 u32 item = item_on_row(i);
                 struct ni_slot *s = ni_for(item);
-                int cx = 104 + (int)column * 128, cy = 153 + (int)(row - nj_at.first) * 104;
+                int cx = 128 + (int)column * 116, cy = 147 + (int)(row - nj_at.first) * 104;
                 cx = 360 + ((cx - 360) * (int)(128U + fan / 2U) >> 8);
-                cy = 257 + ((cy - 257) * (int)(128U + fan / 2U) >> 8);
+                cy = 251 + ((cy - 251) * (int)(128U + fan / 2U) >> 8);
                 u32 share = (row_is_muted(i) ? 110U : 256U) * (64U + fan * 3U / 4U) >> 8;
                 int fresh = 0;
                 if (chosen && ni_turn_item != item) {
@@ -1011,23 +1071,27 @@ static void nj_browser(u32 t, u64 now) {
         in = nj_name(open_name, words, sizeof(words));
     else
         in = nj_case(menu_node_label(view_node()), words, sizeof(words), 0);
-    ni_card_mark(30, 28);
-    ni_text(&nj_mid, 66, 34, in, 0xf2f2eeU, 300);
+    ni_card_mark(36, 26);
+    ni_text(&nj_mid, 74, 32, in, 0xf2f2eeU, 300);
     ni_grid(t, now, NI_ALL);
     if (!count) return;
     u32 length = append_number(place, 0U, selection + 1U);
     place[length++] = ' ', place[length++] = '/', place[length++] = ' ';
     length = append_number(place, length, count);
     place[length] = 0;
-    ni_text(&nj_small, 66, 60, place, 0xf4f5f6U, 200);
+    ni_text(&nj_small, 74, 56, place, 0xf4f5f6U, 200);
 
     u32 item = item_on_row(selection);
-    ni_name(694, 60, nj_title(item, title, sizeof(title)), 0xdce45aU);
+    ni_name(689, 57, nj_title(item, title, sizeof(title)), 0xe9ef7bU);
 
     const char *under = selected_note();
     struct look_lines told;
-    if (under)
-        ni_text(&nj_small, 40, 434, nj_case(under, words, sizeof(words), 1), 0xffffffU, 640);
+    if (nj_start_hint()) return;
+    if (under) {
+        const char *note = nj_case(under, words, sizeof(words), 1);
+        int w = nj_width(&nj_small, note);
+        ni_text(&nj_small, w > 640 ? 40 : 360 - w / 2, 420, note, NJ_WHITE, 640);
+    }
     else if (view != VIEW_ADD && look_lines(&told, in_small)) {
         u32 n = 0U;
         for (const char *p = told.who; *p && n < sizeof(title) - 1U; p++) title[n++] = *p;
@@ -1036,10 +1100,10 @@ static void nj_browser(u32 t, u64 now) {
         title[n] = 0;
         int width = nj_width(&nj_small, title);
         if (width > 640) width = 640;
-        ni_text(&nj_small, 360 - width / 2, 434, title, 0xe6e8e2U, width + 4);
+        ni_text(&nj_small, 360 - width / 2, 420, title, 0xe6e8e2U, width + 4);
     } else if (item < ITEM_MEDIA && view != VIEW_GAMES) {
         const char *system = nj_title(ITEM_SYSTEM | catalog_entry_system(item), words, sizeof(words));
-        ni_text(&nj_small, 360 - nj_width(&nj_small, system) / 2, 434, system, 0xe6e8e2U, 640);
+        ni_text(&nj_small, 360 - nj_width(&nj_small, system) / 2, 420, system, 0xe6e8e2U, 640);
     }
 }
 
@@ -1279,8 +1343,8 @@ static void nj_compose_chosen(void) {
         nj_still_ok = 1;
         return;
     }
-    int cx = 104 + (int)(selection % NJ_COLUMNS) * 128;
-    int cy = 153 + (int)(selection / NJ_COLUMNS - nj_at.first) * 104;
+    int cx = 128 + (int)(selection % NJ_COLUMNS) * 116;
+    int cy = 147 + (int)(selection / NJ_COLUMNS - nj_at.first) * 104;
     int x0 = (cx - NJ_REACH) & ~1, x1 = (cx + NJ_REACH + 2) & ~1;
     int y0 = cy + 4 - NJ_REACH, y1 = cy + 4 + NJ_REACH;
     if (y0 < NJ_GRID_TOP) y0 = NJ_GRID_TOP;

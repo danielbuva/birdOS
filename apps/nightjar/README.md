@@ -85,7 +85,7 @@ instruction counts divided by 15 gives the average above.
 
 ## Credits and limits
 
-The letters use Jura under the [SIL Open Font License](../../tools/nightjar/Jura-OFL.txt).
+The letters use Inter under the [SIL Open Font License](../../tools/wheelbird/Inter-OFL.txt).
 The [theme](../../launcher/nightjar) shares the time zone table with xmbird. Menu sounds follow the
 system setting. They have not been checked on a handheld.
 
