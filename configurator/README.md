@@ -129,10 +129,20 @@ page never reads GitHub's latest release, so publishing one announces nothing.
 
 ### Later builds
 
-[publish-update.py](publish-update.py) puts a newer signed update behind the testers' link. It refuses unless a test
-record and a handheld record both name that exact file. The first build testers get, and one that names other
-bootloaders, need the owner's own yes, and a release build never goes this way. It writes encrypted files into a
-folder and uploads nothing. **Handhelds don't look there yet.**
+[publish-update.py](publish-update.py) puts a newer signed update on the testers' channel
+([how a handheld gets it](../docs/ONE_BUILD_UPDATE.md#a-testers-channel)). Its files are encrypted release files of
+`testers-updates`; the page copies only the list of builds and of sources. It refuses unless all of this holds:
+
+| It needs | As |
+| --- | --- |
+| A test record of exactly that update file | `{"record": "tests", "sha256", "commit", "what_changed", "release_sh", "github_run", "starts_and_first_press", "update_from_testers_build", "changed": {"updater_filesystem_or_start", "kernel_fast_start_or_late_code"}}`. A true under `changed` also needs `power_cut_cases` or `failure_cases` |
+| A handheld record of the same file | `{"record": "handheld", "sha256", "unit", "from_build", "five_starts", "power_off", "game_save", "sound", "wifi", "lid", "changed": {"kernel_or_card_speed"}}`. A true under `changed` also needs `restarts_50` and `compare_1gb`. `from_build` is the build testers have |
+| The complete sources of that commit | [source-bundle.py](../tools/system/source-bundle.py)'s folder, without `MISSING.txt`. Only files testers don't have yet go up |
+| The themes and languages the update lists | `--looks`, the folder they were built in |
+
+The first build testers get, and one that names other bootloaders, need the owner's own yes (`--owner-said-yes`).
+A release build never goes this way. `--upload` sends the files and builds the page again; it never makes the
+release itself.
 
 ## Home tiles and menu rows
 

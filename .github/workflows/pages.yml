@@ -85,6 +85,11 @@ jobs:
           set -eu
           mkdir site/testers
           gh release download "$TESTERS" --repo "$GITHUB_REPOSITORY" --dir site/testers
+          # Later builds (configurator/publish-update.py) stay on their own release; the page only lists them.
+          if gh release view testers-updates --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -qx builds; then
+            gh release download testers-updates --repo "$GITHUB_REPOSITORY" --dir site/testers \
+              --pattern builds --pattern 'manifest-*'
+          fi
       # Consoles of a release build look here when someone asks them to
       # (docs/ONE_BUILD_UPDATE.md, "Over Wi-Fi"). It names the update file. "languages" beside it lists the
       # language files of that release (docs/LANGUAGES.md).

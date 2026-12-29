@@ -510,7 +510,78 @@
   function testBuild() {
     takeKey();
     if (!testKey) return Promise.resolve(null);
-    return unlock("build").then(buf => JSON.parse(new TextDecoder().decode(buf))).catch(e => { testFailed = !!e.final; return null; });
+    return unlock("build").then(buf => JSON.parse(new TextDecoder().decode(buf)))
+      .then(build => updates().then(u => { channel = "bird-testers 1 " + UPDATES + " " + u.word; return build; }))
+      .catch(e => { testFailed = !!e.final; return null; });
+  }
+  // Later builds (publish-update.py). A tester's card holds a second key, made from the link's: it opens
+  // updates and nothing else. The handheld reads the channel from its room on the card (wireless.py).
+  const UPDATES = "https://github.com/danielbuva/birdOS/releases/download/testers-updates";
+  let channel = "", derived = null;
+  const bytesOf = text => new TextEncoder().encode(text);
+  function updates() {
+    const hmac = (raw, text) => crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
+      .then(k => crypto.subtle.sign("HMAC", k, bytesOf(text)));
+    derived = derived || hmac(Uint8Array.from(atob(testKey.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)), "birdOS testers updates")
+      .then(raw => crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]).then(key => ({
+        key: key,
+        word: btoa(String.fromCharCode.apply(null, new Uint8Array(raw))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
+        source: sha => hmac(raw, sha).then(mac => "source-" + Array.from(new Uint8Array(mac), b => b.toString(16).padStart(2, "0")).join("").slice(0, 32))
+      })));
+    return derived;
+  }
+  const openPiece = (key, name, buf) => crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12), additionalData: bytesOf(name) }, key, buf.slice(12));
+  const openSmall = name => fetch("testers/" + name, { cache: "no-store" }).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(buf => updates().then(u => openPiece(u.key, name, buf))).then(buf => new TextDecoder().decode(buf));
+  // A downloaded file, piece by piece: each one knows its number and how many there are.
+  async function openBig(file, what, size, piece) {
+    const count = Math.ceil(size / piece), out = [], u = await updates();
+    if (file.size !== size + 28 * count) throw new Error("size");
+    for (let n = 0; n < count; n++) {
+      const buf = await file.slice(n * (piece + 28), (n + 1) * (piece + 28)).arrayBuffer();
+      out.push(new Blob([await openPiece(u.key, what + " " + n + " " + count, buf)]));
+    }
+    return new Blob(out);
+  }
+  // Takes the file that was downloaded and offers the real one to save.
+  function opener(what, size, piece, name) {
+    const out = h("p", { class: "acts", role: "status" });
+    const input = h("input", { type: "file", "aria-label": "The downloaded file", onchange: () => {
+      const file = input.files[0];
+      if (!file) return;
+      out.textContent = "Opening it\u2026";
+      openBig(file, what, size, piece).then(
+        blob => out.replaceChildren(h("a", { class: "btn", href: URL.createObjectURL(blob), download: name }, "Save " + name)),
+        () => { out.textContent = "That file is damaged, incomplete or another one. Download it again."; });
+    } });
+    return [h("p", null, "Then choose the downloaded file here:"), input, out];
+  }
+  function drawUpdates() {
+    const box = $("updates");
+    if (!B.testing) { box.replaceChildren(h("p", null, "This page is for testers. Open your testers\u2019 link first.")); return; }
+    box.replaceChildren(h("p", null, "Looking\u2026"));
+    openSmall("builds").then(JSON.parse).then(builds => {
+      const b = builds[0], link = h("a", { class: "btn", href: UPDATES + "/update-" + b.build }, "Download the update");
+      const files = h("div");
+      box.replaceChildren(
+        h("p", null, "Your handheld can get updates itself: Settings > System > Software update. To copy one by hand instead, follow these steps."),
+        h("p", { class: "acts" }, link),
+        ...opener("update " + b.build, b.bytes, b.piece, "birdOS-" + b.release + ".birdupdate"),
+        h("p", null, "Copy the saved file to the top of the BIRD-DATA drive. Put the card back and open Software update."),
+        h("h2", null, "What changed"),
+        h("ul", null, builds.map(x => h("li", null, x.release + ": " + x.line))),
+        h("details", { ontoggle: e => { if (e.target.open && !files.firstChild) drawSources(files, b); } }, h("summary", null, "Source code of this build"), files));
+    }).catch(() => box.replaceChildren(h("p", null, "There\u2019s no newer build yet.")));
+  }
+  function drawSources(box, b) {
+    box.textContent = "Looking\u2026";
+    Promise.all([openSmall("manifest-" + b.build), updates()]).then(([text, u]) => {
+      const rows = text.trim().split("\n").slice(1).map(line => line.split("\t")).filter(r => r[1]);
+      return Promise.all(rows.map(r => u.source(r[1]))).then(names => box.replaceChildren(
+        h("p", { class: "fine" }, "A file that hasn\u2019t changed since your first card isn\u2019t repeated here."),
+        h("ul", null, rows.map((r, i) => h("li", null, h("a", { href: UPDATES + "/" + names[i] }, r[0]), " ",
+          h("details", null, h("summary", null, "Open the download"), ...opener("source " + r[1], Number(r[2]), b.piece, r[0].split("/").pop())))))));
+    }).catch(() => { box.textContent = "The list of sources can\u2019t be downloaded right now."; });
   }
   const card = name => B.testing ? unlock(name) : fetch("card/" + name).then(r => {
     if (r.ok) return r.arrayBuffer();
@@ -565,6 +636,8 @@
     if (image.apps) texts.list = birdCompose.apps(image, apps);
     Object.entries(B.words()).forEach(([file, word]) => { if (image[file]) texts[file] = word; });
     if (image.look) texts.look = apps.includes(S.look) ? S.look : "";
+    // A tester's card says where later builds are; every other card leaves the room blank.
+    if (image.testers) texts.testers = B.testing ? channel : "";
     const chosen = packs.concat(apps.map(id => "app:" + id), image.languages ? [...S.langs].map(c => "lang:" + c) : []);
     return birdCompose.compose(image, chosen, texts, file => getPart(file, 2), (done, total) => { job.done = done; job.total = total; drawJob(); });
   }
@@ -809,6 +882,7 @@
     add.onchange = () => { if (add.value) set(mine.concat(add.value)); };
   }
   const PAGE = {
+    updates: drawUpdates,
     "q-update": drawUpdate,
     themes: drawThemes,
     theme: drawTheme,
@@ -1046,7 +1120,7 @@
     if (B.testing || testFailed) {
       const leave = h("button", { type: "button", class: "linkish", onclick: () => { birdBuild.stored(TESTERS, null); location.reload(); } }, "Leave test mode");
       $("soon").replaceChildren(h("p", null, B.testing ? "Development build " + B.testing + " for testers. Expect faults. Please don\u2019t share your link. " : "This test link doesn\u2019t work any more. ", leave,
-        B.testing ? [" \u00B7 ", sourceButton()] : []));
+        B.testing ? [" \u00B7 ", h("a", { href: "#updates" }, "Updates"), " \u00B7 ", sourceButton()] : []));
       $("soon").setAttribute("aria-label", "Development build");
       $("soon").hidden = false;
     }

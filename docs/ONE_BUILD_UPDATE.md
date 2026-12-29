@@ -444,6 +444,23 @@ mount --bind /run/wireless.py $f
 - **UW3** The lid closed during the download: it goes on. Out of range and back: it goes on. The radio is off once it has ended.
 - **UW4** A wrong clock and the first start of Wi-Fi after power-on: `https` works once the clock is set.
 
+### A testers' channel
+
+*For the build after 38. Host tests only, on no handheld, and nothing is published.*
+
+A few testers get development builds as they are made, over the same path as above.
+
+- **The card says so.** `Bird/state/testers` is 512 bytes on BIRD-DATA, blank on every other card. The page fills it for
+  a card made from a testers' link: `bird-testers 1`, the folder to look in and a key. With it the console looks there
+  and nowhere else. Updates then offers `X  LEAVE TESTERS' UPDATES`, which blanks it.
+- **Everything there is encrypted** (AES-256-GCM, [unlock.py](../kernel/rocknix/provision/unlock.py) through the system's
+  libcrypto). A big file is in 8 MB pieces, each tied to its number and their count. Nothing of a piece is used before
+  its tag is right, a broken download goes on at a whole piece, and the finished file's signature is checked as ever.
+- **The key opens updates only.** It is made from the link's key and can't be turned back into it.
+- **Publishing** is [publish-update.py](../configurator/publish-update.py) ([the configurator's README](../configurator/README.md#later-builds)).
+- **By hand,** and for a card whose build doesn't look yet: the page's Updates has the file to download, opens it in
+  the browser and saves the `.birdupdate` for BIRD-DATA.
+
 ### Supported loaders
 
 `LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py) lists the loaders

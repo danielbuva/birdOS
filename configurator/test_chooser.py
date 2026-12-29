@@ -5,6 +5,7 @@ One look, LIVE, runs on the page here as all do online (tools/look-web, needs cl
 import base64
 import gzip
 import hashlib
+import hmac
 import importlib.util
 import json
 import os
@@ -750,6 +751,53 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator('section[data-step="games"]')).to_be_visible()
         self.open("#make-apps")
         expect(self.page.locator('section[data-step="prefs"]')).to_be_visible()
+
+    def test_a_testers_card_names_the_channel_and_no_other_card_does(self):
+        def room(plan):
+            at = plan["raw"]
+            body = b" " * 511 + b"\n"
+            self.files["card/channel"] = body
+            plan["parts"].append(dict(file="channel", bytes=len(body), raw=len(body), at=at,
+                                      sha256=hashlib.sha256(body).hexdigest()))
+            plan.update(raw=at + 512, testers=[at, 512])
+
+        _, _, key = self.encrypted_card(change=room)
+        self.open("#testers=" + key)
+        self.step("ready")
+        link = base64.urlsafe_b64decode(key + "=")
+        theirs = hmac.new(link, b"birdOS testers updates", hashlib.sha256).digest()
+        word = base64.urlsafe_b64encode(theirs).decode().rstrip("=")
+        out = gzip.decompress(self.make())[-512:]
+        self.assertEqual(out.split(), [b"bird-testers", b"1",
+                         b"https://github.com/danielbuva/birdOS/releases/download/testers-updates", word.encode()])
+        self.assertEqual((len(out), out[-1:]), (512, b"\n"))
+        self.assertNotIn(key.encode(), out)
+
+    def test_testers_turn_a_downloaded_file_into_the_update_file(self):
+        _, _, key = self.encrypted_card()
+        theirs = hmac.new(base64.urlsafe_b64decode(key + "="), b"birdOS testers updates", hashlib.sha256).digest()
+        step = runpy.run_path(str(ROOT / "configurator/publish-update.py"))
+        update = os.urandom(2500)
+        build = dict(build=40, release="v0.1.0-dev.2-i0000000", line="Faster start", piece=1000, bytes=len(update))
+        sealed = [step["seal"](theirs, f"update 40 {n} 3", update[n * 1000:(n + 1) * 1000]) for n in range(3)]
+        self.files["testers/builds"] = step["seal"](theirs, "builds", json.dumps([build]).encode())
+        self.open("#testers=" + key)
+        expect(self.page.locator("#soon")).to_contain_text("Development build")
+        self.page.locator("#soon").get_by_role("link", name="Updates").click()
+        box = self.page.locator("#updates")
+        expect(box).to_contain_text("v0.1.0-dev.2-i0000000: Faster start")
+        expect(box.get_by_role("link", name="Download the update")).to_have_attribute(
+            "href", "https://github.com/danielbuva/birdOS/releases/download/testers-updates/update-40")
+        chooser = box.get_by_label("The downloaded file").first
+        whole = b"".join(sealed)
+        for body in (whole[:100] + bytes([whole[100] ^ 1]) + whole[101:], sealed[1] + sealed[0] + sealed[2], whole[:-5]):
+            chooser.set_input_files(files=[dict(name="update-40", mimeType="application/octet-stream", buffer=body)])
+            expect(box).to_contain_text("damaged, incomplete or another one")
+            chooser.set_input_files(files=[])
+        chooser.set_input_files(files=[dict(name="update-40", mimeType="application/octet-stream", buffer=whole)])
+        with self.page.expect_download() as event:
+            box.get_by_role("link", name="Save birdOS-v0.1.0-dev.2-i0000000.birdupdate").click()
+        self.assertEqual(event.value.path().read_bytes(), update)
 
     def test_testers_theme_is_in_the_very_first_start(self):
         made = {"head": os.urandom(600_000), "look-night": b"night" * 40}
