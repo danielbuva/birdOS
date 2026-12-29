@@ -6067,6 +6067,7 @@ __attribute__((noinline, minsize)) static struct pending_launch_state launch_of_
     } else if (item < ITEM_SYSTEM && (menu_node[index].kind == MENU_KIND_OPEN ||
                index == MENU_NODE_MANAGE_SYSTEM_ABOUT) &&
                index != MENU_NODE_MANAGE_APPEARANCE_TILES && /* the menu's own */
+               index != MENU_NODE_MANAGE_APPEARANCE_RESET &&
                !page_name(index) &&
                !node_changes_here(index)) {
         launch.kind = PENDING_LAUNCH_TOOL;
