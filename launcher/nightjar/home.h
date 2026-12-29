@@ -8,8 +8,8 @@ static struct ni_slot *nj_single;
  * around it. Sample the same curve a little earlier for each fading tail. */
 static void nj_orbit(int cx, int cy, u32 t, int around) {
     u32 bank = t / 25U, spin = t / 6U;
-    int pitch = (around ? 83 : 107) + (nj_sin(t / 17U) * (around ? 20 : 73) >> 14);
-    int radius = around ? 116 : 92;
+    int pitch = (around ? 76 : 80) + (nj_sin(t / 17U) * (around ? 18 : 32) >> 14);
+    int radius = around ? 116 : 94;
     int ca = nj_cos(bank), sa = nj_sin(bank), cp = nj_cos((u32)pitch), sp = nj_sin((u32)pitch);
     for (int step = 14; step >= 0; step--) {
         for (u32 i = 0; i < 8U; i++) {
@@ -96,30 +96,33 @@ static void nj_home(u32 t, u64 now) {
     int missing = pinned && nj_unresolved(item) && nj_files_ready && !tile_waits(selection);
     int custom = pinned;
     for (u32 i = 0; !custom && i < count; i++) custom = menu_row[i] >= HOME_TILE_FIRST;
-    int cx = custom ? 176 : 257, label = custom ? 512 : 451;
+    int cx = custom ? 176 : 248, label = custom ? 512 : 469;
     u32 age = (u32)(now - nj_at.moved);
     int offset = 0;
     if (age < NJ_MOVE_MS) {
         int left = (int)(NJ_MOVE_MS - age);
         offset = nj_at.direction * 46 * left * left / (int)(NJ_MOVE_MS * NJ_MOVE_MS);
     }
-    if (pinned) nj_light(cx, 231, 98, 0x243e71U, 121U);
-    nj_orbit(cx, 231, t, pinned);
-    if (missing) {
-        nj_center(&nj_big, cx, 231, "?", NJ_YELLOW, 256U, 64);
-    } else if (pinned && nj_files_ready && !nj_unresolved(item)) {
+    nj_light(cx, 231, custom ? 111 : 88, 0x243e71U, 124U);
+    nj_orbit(cx, 231, t, custom);
+    if (nj_files_ready && (missing || !nj_unresolved(item))) {
         ni_stamp++;
         nj_single = ni_for(item);
-        if (nj_single->fine) {
+        if (nj_single->fine && (nj_single->thing.mesh || pinned)) {
             int bob = nj_sin(t / 2U) * 3 >> 14;
+            u32 share = custom ? 256U : 209U;
             if (age <= NJ_FRAME_MS) {
-                ni_put(nj_single->sprite, NI_CELL, cx - NI_CELL / 2, 231 - NI_CELL / 2, 256U);
+                ni_put(nj_single->sprite, NI_CELL, cx - NI_CELL / 2, 231 - NI_CELL / 2, share);
             } else {
+                float size = custom ? 124.0f : 96.0f;
+                if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY && nj_single->kind == NS_K_CDBOX)
+                    size = 138.0f;
+                if (age < NJ_MOVE_MS) size *= .87f + .13f * (float)age / NJ_MOVE_MS;
                 ni_screen(nj_single, t);
-                ni_turn(nj_single, NI_CHOSEN, 128.0f, age);
-                ni_put(ni_front, NI_CHOSEN, cx - NI_CHOSEN / 2, 231 - NI_CHOSEN / 2 + bob, 256U);
+                ni_turn(nj_single, NI_CHOSEN, size, age);
+                ni_put(ni_front, NI_CHOSEN, cx - NI_CHOSEN / 2, 231 - NI_CHOSEN / 2 + bob, share);
             }
-        }
+        } else if (missing) nj_center(&nj_big, cx, 231, "?", NJ_YELLOW, 256U, 64);
     }
     /* The center stays in reach even when Home holds all eighteen tiles. */
     int reach = custom ? 3 : 2;

@@ -2332,6 +2332,313 @@ def media():
     yield phone()
 
 
+# ---- Home objects ----
+
+# All of the miniatures share brushed silver, dark blue enamel and ice blue
+# glass. Large details are painted on their surfaces at their final size.
+SILVER = (183, 205, 234)
+PEARL = (237, 244, 255)
+STEEL = (93, 127, 181)
+NAVY = (28, 49, 87)
+INK = (10, 19, 43)
+AQUA = (85, 218, 255)
+GOLD = (250, 186, 80)
+
+
+def materials(**more):
+    colors = dict(silver=SILVER, pearl=PEARL, steel=STEEL, navy=NAVY, ink=INK, aqua=AQUA, gold=GOLD)
+    return {**{k: Chart(v) for k, v in colors.items()}, **more}
+
+
+def miniature(name, charts, parts, pose=None, loop=4000):
+    return Model("#" + name, loop, charts, parts, pose or (lambda part, t: still()))
+
+
+def home_pad():
+    half = [(0, -22), (12, -22), (22, -26), (36, -26), (43, -21), (49, -9), (55, 17),
+            (54, 27), (49, 33), (42, 34), (36, 30), (24, 14), (17, 17), (10, 16), (4, 12), (0, 12)]
+    outline = half + [(-x, y) for x, y in half[-2:0:-1]]
+
+    def pad(d, at, rect, dot, line):
+        for sign in (-1, 1):
+            a = sign * 30
+            line(a, 4, sign * 46, 28, (167, 201, 237), 12)
+            line(a, 5, sign * 46, 28, NAVY, 7)
+            for i in range(4):
+                x, y = sign * (42 + i), 16 + i * 3
+                line(x - 2, y, x + 2, y, STEEL, .9)
+            dot(a, -6, 16, STEEL)
+            dot(a, -7, 15, INK)
+            dot(a, -7, 13, NAVY)
+            x = sign * 16
+            dot(x, 8, 10, SILVER)
+            dot(x, 7, 9, INK)
+            dot(x, 6, 7, STEEL)
+            dot(x, 6.8, 6, (47, 63, 89))
+            dot(x, 6, 4, NAVY)
+        cross(rect, -30, -6, 10, 3.6, INK)
+        cross(rect, -30, -7.5, 10, 3.1, SILVER)
+        for i, color in enumerate(((232, 88, 98), (99, 218, 155), AQUA, GOLD)):
+            x, y = 30 + wave(i / 4 + .25) * 8, -7 + wave(i / 4) * 8
+            dot(x, y, 4.8, INK)
+            dot(x, y - .75, 3.8, color)
+            dot(x - 1, y - 2.2, 1, PEARL)
+        rect(-12, -21, 12, -7, NAVY, 4)
+        rect(-8, -17, 8, -14, AQUA, 1.4)
+        for x in (-8, 2):
+            rect(x, -3, x + 6, 0, INK, 1.5)
+
+    parts = [Part("pad", extrude(outline, -8, 7, "face", "steel"))]
+    for x in (-30, 30):
+        parts.append(Part("trigger", box(11, 3, 5, 1.6, every("navy")), at=(x, -26, -1)))
+    return miniature("play", materials(face=flat(PEARL, outline, pad, 1.12)), parts)
+
+
+def home_headphones():
+    def arc(radius, i):
+        angle = math.pi * (.97 - .94 * i / 12)
+        return radius * math.cos(angle), -radius * math.sin(angle) + 2
+    arch = [arc(47, i) for i in range(13)] + [arc(38, i) for i in range(12, -1, -1)]
+    inlay = [arc(44, i) for i in range(13)] + [arc(42, i) for i in range(12, -1, -1)]
+    parts = [Part("band", extrude(arch, -6, 6, "silver", "navy")),
+             Part("trim", extrude(inlay, 6, 6.4, "aqua", "navy"))]
+    for sign in (-1, 1):
+        parts.append(Part("join", box(6, 10, 6, 2, every("steel")), at=(42 * sign, 2, 0)))
+        for x, r, thick, c in [(44, 18, 5, "silver"), (38, 19, 2, "aqua"),
+                                (30, 21, 6, "steel")]:
+            parts.append(Part("cup", cylinder(r, thick, 10, c, "pad" if x == 30 else c, axis="x"),
+                              at=(x * sign, 22 - (x - 36) * .28, 0),
+                              turn=(("z", -.042 * sign), ("y", .076 * sign)), smooth=True))
+    def pads(d, at, rect, dot, line):
+        for r, color in [(19, NAVY), (15, STEEL), (13, INK), (9, NAVY), (7, STEEL), (6, INK)]:
+            dot(0, 0, r, color)
+        dot(0, 0, 3, AQUA)
+    return miniature("listen", materials(pad=board(21, 21, pads, STEEL)), parts)
+
+
+def home_book():
+    def paper(d, at, rect, dot, line):
+        rect(-17, -26, 17, -22, STEEL, .5)
+        rect(-17, -18, 17, 0, (76, 158, 212))
+        dot(6, -12, 4, (255, 209, 110))
+        d.polygon([at(-17, 0), at(-7, -13), at(3, -5), at(10, -9), at(17, 0)], fill=NAVY)
+        for i in range(5):
+            line(-17, 6 + i * 4, 16 if i < 4 else 6, 6 + i * 4, (83, 96, 122), 1.6)
+
+    def page(d, at, rect, dot, line):
+        for i in range(12):
+            line(-15, -24 + i * 4, 15 if i % 4 < 3 else 4, -24 + i * 4, STEEL, 1.3)
+
+    charts = materials(paper=board(22, 32, paper, PEARL), page=board(22, 32, page, (255, 239, 201)))
+    parts = []
+    for sign in (-1, 1):
+        turn = (("y", -sign * .045),)
+        parts.append(Part("board", box(26, 37, 3, 1, every("steel")), at=(sign * 24, 0, -6), turn=turn))
+        parts.append(Part("block", box(24, 34, 5, 1, dict(every("silver"), front="paper" if sign == 1 else "page")),
+                          at=(sign * 23, 0, 2), turn=turn))
+    parts.append(Part("ribbon", box(3, 10, 1, .6, every("gold")), at=(-11, 32, 7)))
+    parts.append(Part("leaf", box(22, 32, .45, .2, dict(every("pearl"), front="page", back="paper")),
+                      at=(22, 0, 8), turn=(("y", -.04),)))
+
+    def pose(part, t):
+        if part == "leaf":
+            return about((0, 0, 2), rot("y", -.42 * pulse(t, .08, .82) ** 2))
+        return still()
+    return miniature("read", charts, parts, pose, 4850)
+
+
+def home_film():
+    def stripes(d, at, rect, dot, line):
+        for x in range(-40, 46, 18):
+            line(x + 4, -6, x - 4, 6, PEARL, 7)
+        dot(-38, 0, 3, STEEL)
+        dot(-38, 0, 1.2, PEARL)
+
+    def sunset(d, at, rect, dot, line):
+        rect(-36, -18, 36, 17, (37, 85, 147))
+        rect(-36, -6, 36, 17, (244, 146, 115))
+        dot(4, 0, 11, (255, 223, 144))
+        for i in range(4):
+            line(-36, 4 + i * 4, 36, 4 + i * 4, (126, 104, 159), 2.4)
+        for sign in (-1, 1):
+            x = sign * 36
+            d.polygon([at(x, -11), at(x * .71, 2), at(x * .24, 14), at(x * .20, 17), at(x, 17)], fill=INK)
+            for y in range(-20, 22, 7):
+                rect(sign * 40 - 2, y, sign * 40 + 2, y + 4, SILVER, .6)
+
+    charts = materials(bars=board(46, 6, stripes, INK), film=board(46, 25, sunset, NAVY))
+    parts = [Part("body", box(46, 25, 6, 1, dict(every("steel"), front="film")), at=(0, 14, 0)),
+             Part("rim", box(46, 6, 6, .6, dict(every("ink"), front="bars")), at=(0, -17, 0)),
+             Part("clap", box(46, 6, 6, .6, dict(every("silver"), front="bars")), at=(0, -29, 0))]
+
+    def pose(part, t):
+        if part == "clap":
+            return about((-39, -24, 0), rot("z", -.043 * pulse(t, .1, .53)))
+        return still()
+    return miniature("watch", charts, parts, pose, 3300)
+
+def home_paint():
+    shape = [(-40, -17), (-33, -28), (-16, -37), (9, -39), (29, -33), (43, -20), (47, -2),
+             (44, 20), (33, 33), (19, 35), (10, 31), (5, 21), (0, 18), (-11, 23), (-20, 29),
+             (-32, 26), (-41, 17), (-46, 1)]
+
+    def paints(d, at, rect, dot, line):
+        for x, y, c in ((-29, 3, (255, 83, 78)), (-20, -17, (255, 174, 69)), (2, -24, (255, 224, 88)),
+                        (24, -15, (79, 226, 145)), (31, 7, AQUA), (21, 23, (110, 90, 232))):
+            dot(x + 1, y + 2, 8, (155, 95, 55))
+            dot(x, y, 8, c)
+            dot(x - 2, y - 3, 2, PEARL)
+        dot(-19, 13, 7, (129, 77, 53))
+        dot(-19, 14, 5, INK)
+
+    parts = [Part("palette", extrude(shape, -6, 0, "paints", "gold")),
+             Part("brush", cylinder(3, 34, 7, "navy", "ink", 5), at=(0, 12, 6)),
+             Part("brush", cylinder(6, 7, 7, "silver", "silver", 4), at=(0, -23, 6)),
+             Part("brush", cylinder(1, 9, 7, "aqua", "aqua", 6), at=(0, -39, 6))]
+
+    def pose(part, t):
+        return about((0, 0, 6), rot("z", .092 + .034 * wave(t))) if part == "brush" else still()
+    return miniature("create", materials(paints=flat((231, 167, 99), shape, paints)), parts, pose)
+
+
+def home_tools():
+    spanner = [(0, -20), (-7, -20), (-13, -30), (-8, -44), (-18, -39), (-23, -30),
+               (-23, -20), (-18, -12), (-10, -7), (-9, 32), (-13, 39), (-11, 47), (-5, 51),
+               (5, 51), (11, 47), (13, 39), (9, 32), (9, -7), (15, -15), (18, -26), (13, -36), (7, -23)]
+
+    def chrome(d, at, rect, dot, line):
+        rect(-6, -8, 5, 31, STEEL, 4)
+        rect(-4, -6, 5, 29, SILVER, 4)
+        line(-7, 1, -7, 29, PEARL, 2)
+        dot(0, 40, 7.5, STEEL)
+        dot(0, 41, 6, INK)
+        line(-21, -26, -18, -17, PEARL, 2)
+        line(-18, -17, -10, -10, PEARL, 2)
+    parts = [Part("key", extrude(spanner, 1, 10, "metal", "steel"), turn=(("z", .12),))]
+    for y, half, r, cap, c in [(-17, 25, 4, 4, "silver"), (-44, 4, 6, 4, "steel"),
+                               (10, 4, 12, 12, "navy"), (28, 16, 10, 12, "gold"), (46, 4, 12, 9, "navy")]:
+        parts.append(Part("driver", cylinder(r, half, 8, c, c, cap), at=(0, y, -12)))
+
+    def pose(part, t):
+        return about((0, 0, -12), rot("z", -.12 - .04 * wave(t))) if part == "driver" else still()
+    return miniature("tools", materials(metal=flat(PEARL, spanner, chrome)), parts, pose)
+
+
+def home_clock():
+    def dial(d, at, rect, dot, line):
+        for r, c in [(43, NAVY), (40, STEEL), (38, SILVER), (35, PEARL)]:
+            dot(0, 0, r, c)
+        for i in range(12):
+            x, y = wave(i / 12), -wave(i / 12 + .25)
+            line(32*x, 32*y, 26*x, 26*y, NAVY, 3.8 if i % 3 == 0 else 2.2)
+        line(0, 0, -16, -12, NAVY, 5)
+        line(0, 0, 15, -20, INK, 4)
+        dot(0, 0, 4, GOLD)
+
+    parts = [Part("case", cylinder(44, 9, 24, "steel", "dial", axis="z")),
+             Part("stem", box(7, 5, 4, 1, every("gold")), at=(0, -46, 0)),
+             Part("hand", box(1.1, 20, 1, 0.5, every("red")), at=(0, -11, 11)),
+             Part("pin", cylinder(3, 1, 8, "ink", "ink", axis="z"), at=(0, 0, 13))]
+
+    def pose(part, t):
+        return (rot("z", t), (0, 0, 0)) if part == "hand" else still()
+    return miniature("recent", materials(red=Chart((227, 77, 53)), dial=board(44, 44, dial, SILVER)), parts, pose, 6100)
+
+
+def home_settings():
+    def face(d, at, rect, dot, line):
+        rect(-38, -30, 38, 30, NAVY, 3)
+        for x in (-24, 0, 24):
+            rect(x-2, -23, x+2, 23, INK, 1.5)
+            for i in range(-4, 5):
+                line(x+4, i*5, x+(11 if i == 0 else 8), i*5, STEEL, 1.5)
+        for x in (-40, 40):
+            for y in (-33, 33):
+                dot(x, y, 2, PEARL)
+
+    charts = materials(face=board(44, 37, face, STEEL))
+    parts = [Part("deck", box(46, 39, 9, 2, dict(every("silver"), front="face")))]
+    for i, x in enumerate((-24, 0, 24)):
+        parts.append(Part(str(i), box(8, 7, 4, 1.4, dict(every("steel"), front="silver")), at=(x, 0, 13)))
+        parts.append(Part(str(i), box(8, 1.6, 1, .3, every("aqua" if i != 1 else "gold")), at=(x, 0, 18)))
+
+    def pose(part, t):
+        if part and part.isdigit():
+            return np.eye(3), (0, 16 * wave(t, 1, int(part) * .35 - .19), 0)
+        return still()
+    return miniature("settings", charts, parts, pose, 5400)
+
+
+def home_power():
+    def button(d, at, rect, dot, line):
+        dot(0, 0, 35, (101, 36, 50))
+        dot(-1, -1, 33, (210, 60, 60))
+        dot(-2, -3, 30, (239, 80, 72))
+        d.arc((*at(-19, -17), *at(19, 21)), -50, 230, fill=PEARL, width=24)
+        rect(-3, -23, 3, 2, PEARL, 2)
+    parts = [Part("case", cylinder(45, 9, 24, "steel", "silver", axis="z")),
+             Part("recess", cylinder(40, 1, 24, "navy", "ink", axis="z"), at=(0, 0, 10)),
+             Part("cap", cylinder(35, 5, 24, "red", "key", axis="z"), at=(0, 0, 16))]
+
+    def pose(part, t):
+        return (np.eye(3), (0, 0, -6 * pulse(t, .36, .25))) if part == "cap" else still()
+    return miniature("quit", materials(red=Chart((155, 43, 61)), key=board(35, 35, button, NAVY)), parts, pose)
+
+
+def home_icon(name):
+    def face(d, at, rect, dot, line):
+        rect(-34, -28, 34, 26, INK, 2)
+        if name == "missing":
+            rect(-31, -25, 31, 23, NAVY, 2)
+            d.arc((*at(-12, -21), *at(12, 0)), 180, 420, fill=GOLD, width=23)
+            line(8, -3, 0, 3, GOLD, 5)
+            rect(-3, 3, 3, 8, GOLD, 1)
+            dot(0, 16, 3.8, GOLD)
+        elif name == "app":
+            for y in (-12, 10):
+                for x in (-12, 12):
+                    rect(x-9, y-9, x+9, y+9, AQUA if x*y < 0 else SILVER, 3)
+        else:
+            rect(-31, -25, 31, 23, (71, 157, 206))
+            dot(14, -12, 7, (255, 227, 130))
+            d.polygon([at(-31, 12), at(-17, -10), at(-7, -3), at(3, -9), at(29, 20), at(-31, 20)], fill=STEEL)
+            d.polygon([at(-31, 5), at(-11, 13), at(8, 5), at(31, 13), at(31, 23), at(-31, 23)], fill=(74, 182, 145))
+        for x in range(-24, 29, 7):
+            rect(x, 32, x+4, 40, GOLD)
+    outline = [(-39, -37), (-31, -45), (31, -45), (39, -37), (39, 41), (-39, 41)]
+    parts = [Part("case", extrude(outline, -8, 6, "face", "navy"))]
+    if name == "scraper":
+        def lens(d, at, rect, dot, line):
+            dot(0, 0, 21, NAVY)
+            dot(0, 0, 18, AQUA)
+            dot(0, 0, 15, (43, 109, 168))
+            dot(-5, -6, 5, PEARL)
+            dot(1, -10, 2, SILVER)
+        lens_chart = board(21, 21, lens, SILVER)
+        parts += [Part("glass", cylinder(21, 3, 16, "silver", "lens", axis="z"), at=(6, 4, 12)),
+                  Part("glass", box(5, 16, 3, 1, every("steel")), at=(29, 27, 12), turn=(("z", -.125),))]
+    else:
+        lens_chart = Chart(NAVY)
+
+    def pose(part, t):
+        return (np.eye(3), (10*wave(t), 5*wave(t, 2), 0)) if part == "glass" else still()
+    return miniature(name, materials(face=flat(STEEL, outline, face), lens=lens_chart), parts, pose)
+
+
+def home_objects():
+    yield home_pad()
+    yield home_headphones()
+    yield home_book()
+    yield home_film()
+    yield home_paint()
+    yield home_tools()
+    yield home_clock()
+    yield home_settings()
+    yield home_power()
+    for name in ("scraper", "app", "missing"):
+        yield home_icon(name)
+
+
 # which folders wear which model
 FOLDERS = {
     "phone": ("J2ME",),
@@ -2356,11 +2663,11 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     np.random.seed(1)
     blobs, atlases, names = [], [], []
-    for model in itertools.chain((make() for make in MODELS), media()):
+    for model in itertools.chain((make() for make in MODELS), media(), home_objects()):
         blob, atlas = model.build()
         blobs.append(blob + b"\0" * (-len(blob) % 4))
         atlases.append(atlas)
-        names.append(FOLDERS.get(model.name, ("@" + model.name,)))
+        names.append((model.name,) if model.name.startswith("#") else FOLDERS.get(model.name, ("@" + model.name,)))
     # "NJM4", how many names, then each folder's name with where its model is
     rows = [(folder, k) for k, folders in enumerate(names) for folder in folders]
     at, places = 8 + 20 * len(rows), []

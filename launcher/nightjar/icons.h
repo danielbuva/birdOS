@@ -162,6 +162,22 @@ static u32 ni_pad_of(const char *name) {
     return 0U;
 }
 
+/* Home tiles also appear on the Edit page. A missing tile keeps its
+ * identity until a card with that game, app or system comes back. */
+static const char *ni_menu_model(u32 index) {
+    static const char *const roots[MENU_ROOTS + 1U] = {
+        [MENU_NODE_PLAY] = "#play", [MENU_NODE_LISTEN] = "#listen",
+        [MENU_NODE_READ] = "#read", [MENU_NODE_WATCH] = "#watch",
+        [MENU_NODE_CREATE] = "#create", [MENU_NODE_TOOLS] = "#tools",
+        [MENU_NODE_RECENT] = "#recent", [MENU_NODE_MANAGE] = "#settings",
+        [MENU_NODE_QUIT] = "#quit",
+    };
+    if (index && index <= MENU_ROOTS) return roots[index];
+    if (index >= HOME_TILE_FIRST && index < HOME_TILE_FIRST + HOME_MAX) return "#missing";
+    if (menu_node[index].app && string_equal(menu_node[index].app, "app:scraper")) return "#scraper";
+    return "#app";
+}
+
 /* What a row is, and everything painted on it. */
 static void ni_make(struct ni_slot *s, u32 item) {
     u32 index = item & ITEM_INDEX;
@@ -201,6 +217,7 @@ static void ni_make(struct ni_slot *s, u32 item) {
     } else if (item < ITEM_SYSTEM) {
         s->seed = index * 2654435761U + 7U;
         s->kind = NS_K_APP;
+        s->model = ni_menu_model(index);
         s->own = 0xc0000000U | nj_tint(index);
         ns_label(s->tex[0], s->seed, nj_tint(index));
     } else if (item < ITEM_CATEGORY) {
@@ -279,7 +296,7 @@ static void ni_draw(struct ni_slot *s) {
     }
     ni_screen(s, 0U);
     ns_still = 1;
-    ns_render(&s->thing, s->sprite, NI_CELL, 2, 94.0f, NI_REST_YAW, s->game && s->kind != NS_K_CAB_GAME ? 994U : NI_PITCH, 0U);
+    ns_render(&s->thing, s->sprite, NI_CELL, 2, 94.0f, NI_REST_YAW, s->kind == NS_K_APP ? 1004U : s->game && s->kind != NS_K_CAB_GAME ? 994U : NI_PITCH, 0U);
     ns_still = 0;
     s->fine = 1U;
 }
@@ -306,6 +323,10 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
         if (s->game && s->kind == NS_K_CASE) {
             yaw = NI_REST_YAW + (u32)((16384 - nj_cos(age % 4200U * 1024U / 4200U)) * 13 >> 14);
             pitch = 994U;
+        }
+        if (s->kind == NS_K_APP) {
+            yaw = (u32)(-33 + ((16384 - nj_cos(angle)) * 32 >> 14));
+            pitch = (u32)(-20 + (nj_sin(angle) * 6 >> 14));
         }
         pose = age;
     }

@@ -8,10 +8,11 @@
 
 static void check_model(const char *name, u32 kind) {
     struct ni_slot *s = &ni_slot[0];
+    s->model = name;
     s->thing.mesh = ni_model(name);
     assert(s->thing.mesh);
     s->game = name[0] == '@';
-    s->kind = kind;
+    s->kind = name[0] == '#' ? NS_K_APP : kind;
     s->thing.tex[0] = s->tex[0];
     for (u32 i = 0; i < NS_TEX * NS_TEX; i++) s->tex[0][i] = 0xff00ffU;
     for (u32 t = 0; t < 5200U; t += 97U) {
@@ -85,10 +86,12 @@ int main(int argc, char **argv) {
         assert(ni_model(sys->name) && ni_model(ni_medium(sys)));
     }
     for (u32 i = 0; i < ni_model_count; i++) {
+        assert(ni_read_model(i));
         if (!ni_at[i]) continue; /* another name for a model already checked */
         char name[13] = {0};
         memcpy(name, ni_heads + 2U + 5U * i, 12);
-        u32 kind = 0;
+        const struct ns_system *sys = ni_system_of(name);
+        u32 kind = sys ? sys->machine : 0U;
         for (u32 k = 0; k < sizeof(ns_systems) / sizeof(ns_systems[0]); k++)
             if (string_equal(ni_medium(&ns_systems[k]), name)) kind = ns_systems[k].medium;
         check_model(name, kind);
