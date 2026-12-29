@@ -3,7 +3,10 @@
 
 The patches are written here by small encoders that use every record kind. The
 xdelta ones come from the real xdelta3, and are skipped where it is missing."""
+import contextlib
+import hashlib
 import importlib.util
+import mmap
 import pathlib
 import random
 import shutil
@@ -11,9 +14,12 @@ import struct
 import subprocess
 import sys
 import tempfile
+import tracemalloc
+import types
 import unittest
 import zipfile
 import zlib
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.dont_write_bytecode = True
@@ -120,6 +126,48 @@ def ppf3(before, changes, checked=True):
     for offset, data in changes:
         out.extend(struct.pack("<QB", offset, len(data)) + data)
     return bytes(out)
+
+
+class BpsMemory(unittest.TestCase):
+    def test_large_source_records_have_bounded_heap(self):
+        # Real BPS decoder and mmap writes, with an anonymous output mapping:
+        # no filesystem timing/RSS claim, only Python allocation and byte parity.
+        size = 16 << 20
+        half = size // 2
+        original = (bytes(range(251)) * (size // 251 + 1))[:size]
+        expected = original[:half] + original[32:32 + half]
+        body = b"BPS1" + beat(size) + beat(size) + beat(0)
+        body += beat((half - 1) << 2)                # SourceRead
+        body += beat((half - 1) << 2 | 2) + beat(64)  # SourceCopy from 32
+        patch = sealed(body, original, expected)
+        expected_hash = hashlib.sha256(expected).digest()
+
+        class Destination:
+            def truncate(self, length):
+                if length != size:
+                    raise AssertionError(length)
+
+            def fileno(self):
+                return -1
+
+        @contextlib.contextmanager
+        def observe(fd, length):
+            self.assertEqual((fd, length), (-1, size))
+            with mmap.mmap(fd, length) as output:
+                yield output
+                self.assertEqual(hashlib.sha256(output).digest(), expected_hash)
+
+        with mmap.mmap(-1, size) as source:
+            source[:] = original
+            with mock.patch.object(PATCH, "mmap", types.SimpleNamespace(mmap=observe)):
+                tracemalloc.start()
+                try:
+                    self.assertTrue(PATCH.bps(patch, source, Destination(), PATCH.nothing))
+                    peak = tracemalloc.get_traced_memory()[1]
+                finally:
+                    tracemalloc.stop()
+            self.assertEqual(hashlib.sha256(source).digest(), hashlib.sha256(original).digest())
+        self.assertLess(peak, 2 << 20, f"BPS source record heap peak: {peak} bytes")
 
 
 class Formats(unittest.TestCase):
