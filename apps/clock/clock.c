@@ -812,7 +812,7 @@ static void month_draw(int month, const struct tm *today)
         snprintf(text, sizeof(text), "%d", day);
         kit_text(x + 45 - kit_text_width(text, 3) / 2, y + 6, 3, now ? KIT_BACK : KIT_TEXT, text);
     }
-    kit_help("ARROWS MOVE   A TODAY   Y WEEK   B BACK");
+    kit_help("DPADV YEAR   DPADH MONTH   A TODAY   Y WEEK   B BACK");
 }
 
 static void calendar(void)
