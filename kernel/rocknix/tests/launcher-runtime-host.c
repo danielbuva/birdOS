@@ -4916,6 +4916,10 @@ static int run_navigation_batch_tests(void) {
     action = handle_batched_input_event(&batch, &event);
     ok &= check(action == ACTION_NONE && view == VIEW_ADD && !is_favorite(0U),
                 "Y did not open the Add to page");
+    event.code = BTN_DPAD_DOWN;
+    action = handle_batched_input_event(&batch, &event);
+    finish_navigation_batch(&batch);
+    ok &= check(action == ACTION_NONE && selection == 1U, "Favorites is after New collection");
     event.code = BTN_EAST;
     action = handle_batched_input_event(&batch, &event);
     ok &= check(action == ACTION_NONE && view == VIEW_GAMES && is_favorite(0U),
@@ -6097,11 +6101,17 @@ static int run_card_menu_tests(void) {
     return ok;
 }
 
-/* Y opens "Add to" with Favorites first, so Y then A marks. */
+/* Y opens "Add to"; choose Favorites by identity, but keep Home-only Move first. */
 static void mark_favorite(void) {
     struct input_event event = { .type = EV_KEY, .code = BTN_NORTH, .value = 1 };
     (void)handle_event(&event);
     if (view != VIEW_ADD) return;
+    if (add_listable) {
+        for (u32 row=0U; row<add_rows() && add_item_on_row(selection)!=(ITEM_NODE|MENU_NODE_FAVORITES);row++) {
+            event.code = BTN_DPAD_DOWN;
+            (void)handle_event(&event);
+        }
+    }
     event.code = BTN_EAST;
     (void)handle_event(&event);
 }

@@ -1240,7 +1240,7 @@ static void installed_apps(void) {
     snprintf(text + used, sizeof(text) - used, "end\t%u\n", lines);
     put(APPS, text);
     RUN(ACTION_OPEN_APP, {5000, rows_in_place}, {6000, at_tools}, {6001, on_clock}, {6002, press_y},
-        {6002, press_a}, {6003, favorite_clock}, {6004, press_down}, {6005, on_timer}, {6006, press_a});
+        {6002, press_down}, {6002, press_a}, {6003, favorite_clock}, {6004, press_down}, {6005, on_timer}, {6006, press_a});
     expect(holds("bird-launch-request", "clock/timer\n") && find("bird-launch-request", 0)->size == 12U,
            "the request does not say which app");
     expect(holds("favorites.txt", "app:clock\n") && holds(LOG, "app:clock/timer\n"), "not saved by address");
@@ -1546,7 +1546,7 @@ static void one_left(void) {
     shot("removed");
 }
 static void marked(void) {
-    expect(view == VIEW_COLLECTION && is_favorite(games[2]), "Y then A did not mark a favorite");
+    expect(view == VIEW_COLLECTION && is_favorite(games[2]), "Y, Down, A did not mark a favorite");
 }
 static void added(void) {
     expect(view == VIEW_GAMES, "adding did not go back to the list");
@@ -1560,7 +1560,7 @@ static void unticked(void) {
     expect(view == VIEW_GAMES && !is_finished(games[3]), "the tick stayed");
 }
 static void on_new_row(void) {
-    expect(view == VIEW_ADD && selection == add_rows() - 2U, "not on New collection");
+    expect(view == VIEW_ADD && selection == 0U && add_item_on_row(0U) == ITEM_NEW_COLLECTION, "not on New collection");
     shot("add-to-new");
 }
 static void on_the_game(void) {
@@ -1693,8 +1693,8 @@ static void collections(void) {
     snprintf(text, sizeof(text), "%s\n%s\n/storage/roms/GB/Gone.gb\n", a, b);
     put("RPG.txt", text);
     RUN(0, {6000, on_collections_row}, {6001, press_a}, {6002, in_names}, {6003, press_a}, {6004, in_rpg},
-        {6005, press_y}, {6006, add_page_in_rpg}, {6007, press_down}, {6007, press_down}, {6008, press_a}, {6009, one_left},
-        {6010, press_y}, {6011, press_a}, {6012, marked}, {6013, press_b}, {6014, in_names},
+        {6005, press_y}, {6006, add_page_in_rpg}, {6007, press_down}, {6007, press_down}, {6007, press_down}, {6008, press_a}, {6009, one_left},
+        {6010, press_y}, {6011, press_down}, {6011, press_a}, {6012, marked}, {6013, press_b}, {6014, in_names},
         {6015, press_b}, {6016, done});
     snprintf(text, sizeof(text), "%s\n/storage/roms/GB/Gone.gb\n", b);
     expect(holds("RPG.txt", text), "removing lost another line");
@@ -1703,13 +1703,12 @@ static void collections(void) {
 
     restart();
     start_row = 1;
-    RUN(0, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6002, press_down}, {6003, press_a}, {6004, added}, {6005, done});
+    RUN(0, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6002, press_down}, {6002, press_down}, {6003, press_a}, {6004, added}, {6005, done});
     snprintf(text, sizeof(text), "%s\n/storage/roms/GB/Gone.gb\n%s\n", b, a);
     expect(holds("RPG.txt", text), "a game was not added at the end");
 
     start_row = 3;
-    RUN(ACTION_COLLECTIONS, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6002, press_down}, {6003, press_down},
-        {6004, on_new_row}, {6005, press_a});
+    RUN(ACTION_COLLECTIONS, {6000, at_game}, {6001, press_y}, {6002, on_new_row}, {6003, press_a});
     snprintf(text, sizeof(text), "new\n%s\n", catalog_entry_path(games[3]));
     expect(holds("bird-launch-request", text), "the keyboard was not asked for a new one");
     RUN(0, {5000, on_the_game}, {5001, done});
@@ -1722,11 +1721,11 @@ static void collections(void) {
     scenario = "a finished game";
     restart();
     start_row = 3;
-    RUN(0, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6003, press_a}, {6004, ticked}, {6005, done});
+    RUN(0, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6002, press_down}, {6003, press_a}, {6004, ticked}, {6005, done});
     snprintf(text, sizeof(text), "%s\n", catalog_entry_path(games[3]));
     expect(holds("Finished.txt", text), "the finished game was not written");
     restart();
-    RUN(0, {6000, at_game}, {6001, ticked}, {6002, press_y}, {6003, press_down}, {6004, press_a},
+    RUN(0, {6000, at_game}, {6001, ticked}, {6002, press_y}, {6003, press_down}, {6003, press_down}, {6004, press_a},
         {6005, unticked}, {6006, done});
     expect(!find("Finished.txt", 0), "an empty list was kept");
 

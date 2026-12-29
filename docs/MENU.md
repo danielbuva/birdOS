@@ -579,7 +579,7 @@ A playlist is a [collection](COLLECTIONS.md) of songs.
 **Recent** ([its page](RECENT_GAMES.md)): opening a game, song, book, film or app puts it
 first. It is never there twice. Moving through menus and changing settings don't count.
 
-**Favorites:** Y opens "Add to", where Favorites is the first row and [collections](COLLECTIONS.md) follow. It takes a game, song, book, film, album,
+**Favorites:** Y opens "Add to", where New Collection comes first, then Favorites and existing [collections](COLLECTIONS.md). It takes a game, song, book, film, album,
 system, app or page. Not on the roots, and under Settings and Quit only on the
 input tester. Places come first in the order they were added, then games in library
 order. Up to 128 places, any number of games. B from something opened there leads back to it.
