@@ -1212,3 +1212,12 @@ ADD	追加
 SECOND NUMBER	数字2
 THIRD NUMBER	数字3
 FOURTH NUMBER	数字4
+CREATE NEW PROFILE	新しいプロフィール
+RESTORE %s	%s を復元
+MORE PROFILES	他のプロフィール
+PREVIOUS PROFILES	前のプロフィール
+KID MODE	子どもモード
+A SELECT   X EDIT   B BACK	A 選ぶ   X 編集   B 戻る
+A SELECT   B BACK	A 選ぶ   B 戻る
+EDIT	編集
+Saves stay on the card. You can restore this profile later.	セーブはカードに残ります。プロフィールは後で復元できます。

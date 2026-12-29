@@ -74,6 +74,8 @@ static bool grab_wanted, grabbed;
 static bool paged;
 static struct kit_event page_wait(int limit_ms);
 static int page_box(const char *title, const char *text, const char *const *items, int count, int first);
+static int page_box_rows(const char *title, const char *text, const char *note, struct kit_list *list,
+                         const char *help);
 static void page_text(const char *text);
 static void page_clear(void);
 static void page_line(int which, const char *text);
@@ -1632,6 +1634,29 @@ bool kit_confirm(const char *title, const char *text, const char *yes, const cha
 void kit_message(const char *title, const char *text)
 {
     box_ask(title, text, "OK", NULL);
+}
+
+int kit_choose_rows(const char *title, const char *note, struct kit_list *list)
+{
+    const char *help = "A SELECT   B BACK";
+#ifdef KIT_PAGE
+    if (paged)
+        return page_box_rows(title, NULL, note, list, help);
+#endif
+    kit_page(title);
+    kit_list_draw(list);
+    if (note)
+        kit_text_wrap(50, 300, 620, 2, KIT_QUIET, words_of(note));
+    kit_help(help);
+    for (;;) {
+        struct kit_event e = kit_wait_press(-1);
+        if (kit_list_event(list, e))
+            continue;
+        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
+            return -1;
+        if (e.type == KIT_PRESS && e.code == KIT_A)
+            return list->selected;
+    }
 }
 
 int kit_choose(const char *title, const char *const *items, int count)

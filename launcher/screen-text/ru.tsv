@@ -1212,3 +1212,12 @@ ADD	ДОБАВИТЬ
 SECOND NUMBER	ЦИФРА 2
 THIRD NUMBER	ЦИФРА 3
 FOURTH NUMBER	ЦИФРА 4
+CREATE NEW PROFILE	СОЗДАТЬ ПРОФИЛЬ
+RESTORE %s	ВОССТАНОВИТЬ %s
+MORE PROFILES	ЕЩЕ ПРОФИЛИ
+PREVIOUS PROFILES	ПРЕДЫДУЩИЕ ПРОФИЛИ
+KID MODE	ДЕТСКИЙ РЕЖИМ
+A SELECT   X EDIT   B BACK	A ВЫБРАТЬ   X ПРАВКА   B НАЗАД
+A SELECT   B BACK	A ВЫБРАТЬ   B НАЗАД
+EDIT	ПРАВКА
+Saves stay on the card. You can restore this profile later.	Сохранения остаются на карте. Профиль можно восстановить позже.

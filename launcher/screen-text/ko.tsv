@@ -1212,3 +1212,12 @@ ADD	추가
 SECOND NUMBER	숫자 2
 THIRD NUMBER	숫자 3
 FOURTH NUMBER	숫자 4
+CREATE NEW PROFILE	새 프로필 만들기
+RESTORE %s	%s 복원
+MORE PROFILES	더 많은 프로필
+PREVIOUS PROFILES	이전 프로필
+KID MODE	어린이 모드
+A SELECT   X EDIT   B BACK	A 선택   X 편집   B 뒤로
+A SELECT   B BACK	A 선택   B 뒤로
+EDIT	편집
+Saves stay on the card. You can restore this profile later.	저장 파일은 카드에 남습니다. 나중에 프로필을 복원할 수 있습니다.

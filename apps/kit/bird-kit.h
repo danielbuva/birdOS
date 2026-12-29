@@ -210,6 +210,8 @@ void kit_log_free(struct kit_log *log);
 bool kit_confirm(const char *title, const char *text, const char *yes, const char *no);
 void kit_message(const char *title, const char *text);
 int kit_choose(const char *title, const char *const *items, int count); /* -1: B */
+/* A short choice page with values and an optional note below the rows. */
+int kit_choose_rows(const char *title, const char *note, struct kit_list *list);
 
 /* The pad keyboard. text holds the start and the answer, size its room in bytes.
  * False: the person left with B on an empty line or with SELECT. */
