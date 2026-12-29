@@ -17,47 +17,55 @@ waxbill waxwing weaver wheelbird xmbird
 # and child processes have been checked. See docs/CLOUD_HOST_RUNNER.md.
 PARALLEL = {"test_chooser.py", "test_configurator.py", "test_selection.py"}
 PARALLEL.update(f"test-{name}.py" for name in """
-a53-core-model a53-cycles a53-gpu-reads a53-kept a53-variants a53 alpha-parts american-english
-app-backup app-battery app-brattoi app-calculator app-kit app-moonlight app-photos app-picture
-app-playtime app-screen app-shortcuts app-store app-terminal apps arcade-games
-arm64-fixed-xor-transform battery-empty battery-end battery-rest beside bird-audio bird-bench
-bird-bluetooth bird-boot bird-card-sync bird-chime bird-frame bird-gain bird-grow
-bird-initcall-profile bird-input bird-library-index bird-music bird-nav-latency bird-pace
-bird-panel bird-part bird-parts-ahead bird-patch bird-phone bird-picture bird-pip bird-plane
-bird-radio bird-readahead bird-reads bird-recap bird-refresh bird-rescue bird-return-latency
-bird-second-card bird-stats bird-tv bird-udev bird-waits bird-zoom boot-order-inventory
-build-beside build-version button-layout card-line card-map card-parts card-pause card-request
-card-stuck card-whole cart-theme cfw-bench changed-steps check-recipe-apps check-recipe-console
-check-recipe-cores check-recipe cloud-inputs codec-rate copy-ahead core-memory-guest core-pixels
-core-stress data-preservation delivery desktop-migration disc-fast doc-links dos-save dpad-stick
-drastic-copy drastic-menu dsperate-host dw-uart-fixed-type-transform early-cuts early-fatseal
-early-press early-tables early-tools early-warm emulators-screen exact-cores exfat-rename-host
-fat-cut-check fat-fsinfo-proof fetch-cart-labels file-transfer-page file-transfer files
-filesystem-normal-guest-host fit-root-timestamp-patch fixed-controller-profile fixed-xor-decoder
-folder-first frame-power frame-tools frontend-tree game-menu game-notes game-patches
-gaming-inventory genesis-pgo-host go-back guest-diagnostics guide h700-pll-search h700-reclock
-h700-retime handheld hdmi-off-dtb hdmi-route host-socket-probe host-systemd-fixture
-host-wait idle-attribution import-os-saves import-screen input-scan-time joypad-irq-transform
-kept-names kernel-bird-init-fragment kernel-debug-options kernel-names kiosk-menu launch-split
-launch-views launcher-action-trace launcher-catalog launcher-menu launcher-state-controls
-launcher-state-fsck launcher-state-recent launcher-theme library-order light-race load-map
-look-names look-sounds looks-trial memory-start-bird-boot memory-start-trial mesa-counted mesa-few
-mesa-index-diag-host mesa-repairs mgba-fast migration-card migration-image migration-knulli
-migration-mixed-card migration-volume-inventory mpv-dim native-early-init native-replay new-unit
-offline-build offline-transaction offline only-a53-kernel open-everything opt-check panel-timing
-patches-job plane-address play-trace played playlog playtime port-notice port-ready portmaster-network-wait
-portmaster-provider-manifest provision psp-ready quail3d ram-retention recipe-mounts refresh-look
-release-inputs release-launcher-headers release-launcher release-license-inventory
-release-pack-assets release-verify relocate retention retired-imports retroarch-local-commands
-rom-facts saturn-sound save-adoption save-carry save-count save-guest-contract save-queue save-room
-scope-collect scraper screen-name screen-words selection shell-asserts sleep-trial small-tree smaller-kernel
-song-launch sound-late source-archives source-bundle source-offer-plan source-release-inventory
-start-code start-cost start-order start-part start-picture state-formats state-slots
-stock-root-compat-log-prune stock-root-storage-policy sunxi-mmc-deferred-wifi-transform sync-cards
-sync-dav sync-engine sync-screens syncthing-app system-trial systemd-users tailscale-app themes
-thermal-cooling-dtb tv-out two-lines uboot-boot0-dram uboot-check uboot-dram-probe uboot-fel
-uboot-fixed-xor-kernel-transform uboot-flash uboot-frame uboot-mmc uboot-sdlat uboot-spl
-unit-logins update-path update-selected-step va39-config video-decoder warbler-deck wireless
+a53 a53-core-model a53-cycles a53-gpu-reads a53-kept a53-variants achievements ahead-rule ahead-screen
+alpha-parts american-english app-backup app-battery app-brattoi app-browser app-calculator app-clock
+app-cleanup app-games app-kit app-moonlight app-photos app-picture app-player app-playtime app-remote-access
+app-remote-access-crowd app-screen app-settle app-shortcuts app-start app-store app-terminal app-welcome
+apps arcade-games arm64-fixed-xor-transform battery-empty battery-end battery-rest bench-biglist
+bench-cards bench-graphs bench-kit bench-results beside bird-audio bird-bench bird-bluetooth bird-boot
+bird-card-sync bird-chime bird-dev bird-frame bird-gain bird-grow bird-init bird-initcall-profile
+bird-input bird-library-index bird-music bird-nav-latency bird-pace bird-panel bird-part
+bird-parts-ahead bird-patch bird-phone bird-picture bird-pip bird-plane bird-radio bird-readahead
+bird-reads bird-ready bird-recap bird-refresh bird-rescue bird-return-latency bird-second-card
+bird-standby-awake bird-standby-deep bird-standby-perf bird-stats bird-tv bird-udev bird-update
+bird-waits bird-zoom black-limit boot-order-inventory boot-terminals brotli-patch build-beside
+build-version button-layout card-line card-map card-parts card-pause card-request card-stuck card-whole
+cart-theme cfw-bench changed-steps charge-picture charger-start check-recipe check-recipe-apps
+check-recipe-console check-recipe-cores clip clock-zones closing-game cloud-inputs codec-rate
+collections-recent-screen converter copy-ahead core-memory-guest core-pixels core-recipe core-stress
+cpu-volts data-preservation delivery desktop-migration disc-fast doc-links dos-save dpad-stick
+drastic-copy drastic-first drastic-menu drastic-slot dsperate-host dw-uart-fixed-type-transform
+early-ahead early-cuts early-fatseal early-press early-tables early-tools early-warm emulators-screen
+exact-cores exfat-rename-host exit-chord fat-cut-check fat-fsinfo-proof fetch-cart-labels file-transfer
+file-transfer-page files files-save filesystem-normal-guest-host film-times first-game first-press-late
+fit-root-timestamp-patch fixed-controller-profile fixed-xor-decoder folder-first frame-power frame-tools
+frontend-tree game-menu game-notes game-patches game-switch gaming-inventory genesis-pgo-host go-back
+guest-diagnostics guide h700-pll-search h700-reclock h700-retime hand-over handheld hang-guard
+hdmi-off-dtb hdmi-route host-beside host-socket-probe host-systemd-fixture host-wait idle-attribution
+idle-power import-os-saves import-screen input-scan-time installer-build joypad-irq-transform kept-names
+kernel-bird-init-fragment kernel-debug-options kernel-names kiosk-menu launch-split launch-views
+launcher-action-trace launcher-catalog launcher-date launcher-menu launcher-state-controls
+launcher-state-fsck launcher-state-recent launcher-theme layout-cursor library-order light-race load-map
+look-film look-fixtures look-names look-sounds looks-trial memory-start-bird-boot memory-start-trial
+memory-trial menu-first mesa-counted mesa-few mesa-index-diag-host mesa-repairs mgba-fast migration-card
+migration-image migration-knulli migration-mixed-card migration-volume-inventory mpv-dim
+native-early-init native-replay netplay new-unit no-systemd offline offline-build offline-transaction
+only-a53-kernel open-everything opt-check other-lists other-saves packed panel-timing patches-job
+plane-address played players playlimit playlog playtime playtime-card playtime-memory port-notice
+port-ready portmaster-network-wait portmaster-provider-manifest provision psp-ready quail3d
+ram-retention recipe-mounts refresh-look release-inputs release-launcher release-launcher-headers
+release-license-inventory release-pack-assets release-verify relocate retention retired-imports
+retroarch-local-commands return-row rom-facts saturn-sound save-adoption save-carry save-count
+save-guest-contract save-queue save-room scope-collect scraper scraper-library scraper-title-table
+screen-name screen-words second-card-saves selection shell-asserts shutdown-open-game sleep-trial
+small-tree smaller-kernel song-launch sound-late source-archives source-bundle source-offer-plan
+source-release-inventory start-code start-cost start-order start-part start-picture state-formats
+state-slots stock-root-compat-log-prune stock-root-storage-policy storage-seed sum-check
+sunxi-mmc-deferred-wifi-transform sync-cards sync-dav sync-engine sync-screens syncthing-app
+system-trial systemd-users tailscale-app terminal-font themes thermal-cooling-dtb tv-out two-lines
+uboot-boot0-dram uboot-check uboot-cpu-idle uboot-dram-known uboot-dram-probe uboot-fel
+uboot-fixed-xor-kernel-transform uboot-flash uboot-frame uboot-lpddr3 uboot-mmc uboot-sdlat uboot-sleep
+uboot-spl unit-logins update-path update-selected-step va39-config video-decoder volume-later warbler-deck wireless play-trace
 """.split())
 PARALLEL.update(f"test-{name}.sh" for name in """
 albatross amber app-lines application-contract artbook avocet bellbird bird-click bird-kiosk bird-local-binary
