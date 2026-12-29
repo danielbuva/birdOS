@@ -8,7 +8,7 @@ to install, no version to match and no dependency between packages. An app for t
 opens the panel directly, like the menu and the Wi-Fi screen do, so there is no
 compositor to start.
 
-State: tested on a computer and as an ARM program in an emulator. **On no handheld yet.**
+[Measuring an app](../../tools/apps/timing/README.md) covers the first picture, the first button that works and the return to the menu.
 
 ```c
 #include "bird-kit.h"
