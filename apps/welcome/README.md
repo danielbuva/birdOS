@@ -75,8 +75,8 @@ every start. Nothing is half set, and Wi-Fi is its own screen.
   slows the beat and reaches out its feet, and the wings are shut as they touch. A real one beats about 20 times a
   second ([Tobalske & Dial 2000](https://cob.silverchair.com/jeb/article-pdf/2608202/jexbio_203_21_3319.pdf)), which
   would only flicker here, so it is eight. On a perch the wings stay shut.
-  Once it has landed and done what the line asks, it turns to the person and stares, only blinking:
-  one wake of the processor a blink.
+  Once it has landed and done what the line asks, it turns to face the person and stares: body and eyes still,
+  blinking, the tuft flopping now and then.
 - **The quail** is `quail3d.h`, big blocks. `quail.h` is the flat one, made by `quail.py`.
 - **Cost:** only while the welcome is on screen. An ordinary start reads none of it.
 
