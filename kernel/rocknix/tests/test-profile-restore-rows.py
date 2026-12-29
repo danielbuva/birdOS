@@ -125,6 +125,23 @@ bool __wrap_kit_ask(const char *title,const char *hint,char *text,size_t size,in
     expected[str(names.relative_to(card))]=initial.replace(b"removed",b"player")+b"4\tSample C\tplayer\n"
     assert snapshot(card)==expected
     assert not now.exists() and not ask.exists()
+    # A removed child comes back in Kid mode, and the file keeps that across a save.
+    after=names.read_bytes()
+    # Profiles 4 and 5 keep their folders from above.
+    rest=b"4\tSample D\tplayer\n5\tSample C\tplayer\n"
+    names.write_bytes(b"1\tSample A\tplayer\n3\tSample B\tremoved\tkid\n"+rest)
+    app=start()
+    try:
+        f=frame(app)
+        for _ in range(5): app.press("down");f=frame(app,f)
+        app.press("a")
+        assert wait_for(lambda:names.read_bytes()==b"1\tSample A\tplayer\n3\tSample B\tkid\n"+rest),names.read_bytes()
+        f=frame(app,f)
+        app.press("b")
+    finally:
+        assert app.end()==0
+    assert not now.exists() and not ask.exists()
+    names.write_bytes(after)
     # Every locale can preview both restore and edit/remove without a write.
     # Make one active and one removed non-first profile for the preview.
     names.write_bytes(b"1\tSample A\tplayer\n3\tSample B\tplayer\n4\tSample C\tremoved\n")

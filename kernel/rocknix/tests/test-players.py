@@ -321,7 +321,7 @@ f = open(sys.argv[1], "w"); fcntl.lockf(f, fcntl.LOCK_EX); print("on", flush=Tru
 
     # Removing hides the name and keeps the saves; the number never comes back.
     card.screen("down", "x", "down", "down", "a", "down", "a", "b")  # the question starts on KEEP
-    check(names.read_text().splitlines()[1].endswith("\tremoved"), names.read_text())
+    check(names.read_text().splitlines()[1].endswith("\tremoved\tkid"), names.read_text())
     check((card.card/"Bird/players/2/Saves/two.srm").exists(), "removing deleted saves")
     card.screen("down", "down", "a", shot="again")
     card.screen("down", "down", "a", "a", "a", "start", "b")
