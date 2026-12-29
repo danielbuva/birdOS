@@ -16,15 +16,19 @@ tools/cloud/bootstrap.sh doctor    # what this VM can and cannot run, and why
 With root on Debian or Ubuntu, setup installs clang, lld, the ASan runtime,
 SquashFS, e2fsprogs, dosfstools, cpio, zstd, lz4, QEMU (system and user)
 and Docker, starts `dockerd` and registers qemu-user for arm64 and armhf
-containers. Without root it installs only the pinned Python modules and
-Chromium under the user. Put the other tools in `$HOME` and on `PATH`.
+containers. Without root it skips package-manager and Docker setup, installs the pinned
+Python modules and Chromium under the user, and still attempts to place the
+pinned U-Boot source and ROCKNIX test inputs. These can involve large downloads;
+setup is not an offline or read-only check. For rootless compiler and QEMU
+experiments, see the [verified toolchain](rootless-toolkit/README.md), which is
+not a substitute for the canonical Buildroot builder.
 
 Doctor checks every host in the source locks, plus Buildroot's mirror, the
 builder image's Ubuntu snapshot, Docker Hub and Playwright's browser CDN.
 
 | Missing | What it blocks |
 | --- | --- |
-| Docker daemon and arm64/armhf containers | Every `tools/system/build.sh` stage: the Buildroot SDKs, applications, cores, SYSTEM and STORAGE. So `boot-test`, update guests and `trial.sh compose` too, which read those outputs |
+| Docker daemon and arm64/armhf containers | The canonical Buildroot SDKs, applications, cores, SYSTEM and STORAGE build stages, including their container-based fetch steps. So `boot-test`, update guests and `trial.sh compose` too. The offline `build.sh check` of an already populated source cache and the selection-plan helpers do not require Docker. |
 | Source hosts | Fetching. Later stages run offline |
 | qemu-system-aarch64 | Guest boots of a kernel and early archive |
 | Test inputs, U-Boot source | 12 host tests that used to need the Mac's `kernel/work` |
@@ -37,7 +41,7 @@ slower (not measured).
 These work without Docker, given a cross toolchain such as Debian's
 `gcc-aarch64-linux-gnu` unpacked under `$HOME`:
 
-- `./run-host-tests.sh` in full.
+- `./run-host-tests.sh`, with explicit skips for missing test inputs, tools or facilities. A rootless run alone is not full coverage.
 - Linux 7.0.11 from `tools/system/boot.sources` with the tier-one config,
   for kernel configuration and size experiments.
 - The early archive (musl, BusyBox, `fsck.fat`), TF-A and U-Boot, from the

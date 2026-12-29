@@ -73,7 +73,15 @@ if not compiler:
     sys.exit(77)
 with tempfile.TemporaryDirectory() as folder:
     program = Path(folder) / "layout"
-    subprocess.run([compiler, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", ROOT / "launcher",
+    san = ["-fsanitize=undefined", "-fno-sanitize-recover=undefined"]
+    probe = Path(folder) / "probe"
+    built = subprocess.run([compiler, *san, "-x", "c", "-", "-o", probe],
+                           input=b"int main(void) { return 0; }\n",
+                           capture_output=True, timeout=60)
+    if built.returncode or subprocess.run([probe], capture_output=True, timeout=30).returncode:
+        print("NOTE: UBSan unavailable; running the ordinary layout checks")
+        san = []
+    subprocess.run([compiler, "-std=gnu11", "-Wall", "-Wextra", "-Werror", *san, "-I", ROOT / "launcher",
                     "-x", "c", "-", "-o", program], input=CODE, text=True, check=True)
     subprocess.run([program], check=True)
 print("ok - the menu's button choices match bird-layout.h, and every layout is whole")

@@ -559,7 +559,7 @@ the child’s thread names and user CPU ticks in `/proc` every 50 ms.
 For each name it takes the largest observed increase on a single
 thread. A worker must reach two ticks to count. The check expects
 geometry alone in `geometry`, band 0 alone in `pool1`, and geometry
-and bands 0–2 in `pool3`. This requires a runner that forwards thread
+and bands 0–2 in `pool3`. This requires a runner that passes on thread
 names and a long enough sample. These ticks only establish that a
 worker ran. All performance estimates use the A53 model separately.
 

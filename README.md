@@ -42,8 +42,12 @@ Where a page names handhelds A, B and C, they are our three test units.
 
 ```sh
 ./run-host-tests.sh              # host tests
-tools/system/build.sh check      # independent system, see its README
+tools/system/build.sh check      # check an already populated source cache
 ```
+
+For a fresh checkout, read [source composition](tools/system/README.md) and
+[cloud build prerequisites](tools/cloud/README.md) first. The source check
+does not fetch inputs or build SYSTEM.
 
 Read the
 [development workflow](DEV_WORKFLOW.md) before touching a device. A failed
