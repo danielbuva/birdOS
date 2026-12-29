@@ -1,10 +1,12 @@
 /* Waits for the next alarm or timer, for as long as the clock is not open.
  *
- * Static and tiny, with no heap of its own: it sleeps on one or two kernel timers and
- * wakes for nothing else. At the time it becomes "bin/clock ring". birdOS starts it
- * (docs/APPS.md, "on waiting") while $HOME/waiting exists, and ends it before the clock
- * opens. The *_ALARM clocks also wake a handheld that sleeps deeply, should birdOS do that. */
+ * Static, with no heap of its own. It sleeps on kernel timers and wakes for
+ * nothing else. At the time it becomes "bin/clock ring". birdOS starts it
+ * while $HOME/waiting exists (docs/APPS.md, "on waiting") and ends it before
+ * the clock opens. The *_ALARM clocks can also wake a handheld from deep sleep. */
 #define _GNU_SOURCE
+#include "clock-events.h"
+#include <sys/stat.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -18,25 +20,46 @@
 
 #define DAY 86400
 
-static int64_t number(const char **at)
+static int read_events(const char *path, struct clock_data *data)
 {
-    int64_t n = 0;
-    while (**at == ' ')
-        ++*at;
-    while (**at >= '0' && **at <= '9' && n < INT64_MAX / 20)
-        n = n * 10 + *(*at)++ - '0';
-    return n;
+    struct stat st;
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0)
+        return errno == ENOENT ? 0 : -1;
+    if (fstat(fd, &st) || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return -1;
+    }
+    /* What the app writes fits in one read. Keep its line and file
+     * limits here too, without a heap or a second read of a short file. */
+    char block[1024], line[256];
+    size_t used = 0;
+    off_t left = st.st_size < (1 << 20) ? st.st_size : (1 << 20);
+    while (left > 0) {
+        ssize_t n = read(fd, block, left < (off_t)sizeof(block) ? (size_t)left : sizeof(block));
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0) {
+            close(fd);
+            return -1;
+        }
+        left -= n;
+        for (ssize_t i = 0; i < n; i++) {
+            if (block[i] == '\n') {
+                if (used < sizeof(line)) {
+                    line[used] = 0;
+                    clock_event(data, line);
+                }
+                used = 0;
+            } else if (block[i] && used + 1 < sizeof(line))
+                line[used++] = block[i];
+            else
+                used = sizeof(line);
+        }
+    }
+    return close(fd);
 }
 
-static ssize_t get(const char *path, char *buffer, size_t size)
-{
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    ssize_t n = fd < 0 ? -1 : read(fd, buffer, size - 1);
-    if (fd >= 0)
-        close(fd);
-    buffer[n > 0 ? n : 0] = 0;
-    return n;
-}
 
 static int arm(int wakes, int plain, int64_t ms)
 {
@@ -65,33 +88,32 @@ static int64_t now(int clock)
 
 int main(int argc, char **argv)
 {
-    char path[512], text[512], boot[64];
+    char path[512];
     const char *home = getenv("HOME"), *run = getenv("KIT_RUN"), *app = getenv("BIRD_APP");
-    (void)argc;
-    (void)argv;
     if (!home || strlen(home) > 400 || (run && strlen(run) > 400) || (app && strlen(app) > 400))
         return 2;
-    strcat(strcpy(path, home), "/waiting");
-    if (get(path, text, sizeof(text)) < 12 || strncmp(text, "bird-wait 1\n", 12))
-        return 0;
-    get("/proc/sys/kernel/random/boot_id", boot, sizeof(boot));
-    boot[strcspn(boot, "\n")] = 0;
+    /* The hook only needs the presence of waiting. Its times may be stale
+     * or incomplete. Read the same times the clock will use when it rings. */
+    strcat(strcpy(path, home), "/clock.tsv");
+    struct clock_data data = { 0 };
+    if (read_events(path, &data))
+        return 1;
 
-    int64_t real = 0, since = 0;
-    for (const char *line = text; line; line = strchr(line, '\n'), line = line ? line + 1 : NULL) {
-        const char *at = line + 5;
-        if (!strncmp(line, "real ", 5))
-            real = number(&at) * 1000;
-        else if (!strncmp(line, "boot ", 5)) {
-            size_t n = strcspn(at, " \n");
-            int same = n == strlen(boot) && !strncmp(at, boot, n);
-            at += n;
-            int64_t end = number(&at), date = number(&at) * 1000;
-            if (same)
-                since = end;
-            else if (!real || date < real)      /* it was restarted: go by the clock */
-                real = date;
+    int64_t real = earliest_alarm(&data) * 1000, since = 0;
+    if (data.timer == TIMER_RUNS) {
+        char boot[64] = "";
+        int fd = open("/proc/sys/kernel/random/boot_id", O_RDONLY | O_CLOEXEC);
+        if (fd >= 0) {
+            ssize_t n = read(fd, boot, sizeof(boot) - 1);
+            close(fd);
+            if (n <= 0)
+                return 1;
+            boot[strcspn(boot, "\n")] = 0;
         }
+        if (!strcmp(boot, data.boot))
+            since = data.end_boot ? data.end_boot : 1;
+        else if (!real || data.end * 1000 < real)
+            real = data.end ? data.end * 1000 : 1;
     }
     if (!real && !since)
         return 0;
@@ -99,13 +121,13 @@ int main(int argc, char **argv)
     /* A lock keeps standby from switching off, from a day before the time. It goes on
      * into the ringing, and the kernel drops it however this ends. */
     strcat(strcpy(path, run ? run : "/run/bird"), "/stay-on");
-    int lock = open(path, O_RDWR | O_CREAT | O_NOFOLLOW, 0600);
+    int lock = argc == 2 ? atoi(argv[1]) : open(path, O_RDWR | O_CREAT | O_NOFOLLOW, 0600);
     int64_t left = since ? since - now(CLOCK_BOOTTIME) : INT64_MAX;
     if (real && real - now(CLOCK_REALTIME) < left)
         left = real - now(CLOCK_REALTIME);
     int soon = left <= DAY * 1000LL;
-    if (soon && lock >= 0)
-        flock(lock, LOCK_SH);
+    if (lock >= 0 && (soon || argc == 2))
+        flock(lock, soon ? LOCK_SH : LOCK_UN);
 
     struct pollfd timer[3] = {
         { real ? arm(CLOCK_REALTIME_ALARM, CLOCK_REALTIME, real) : -1, POLLIN, 0 },
@@ -130,6 +152,16 @@ int main(int argc, char **argv)
         strcat(strcpy(path, app), "/bin/clock");
     else
         strcpy(path, "bin/clock");
-    execl(path, path, "ring", (char *)NULL);
+    /* Carry the same open file through ringing and back. A fresh one each
+     * time would keep every earlier lock until the last alarm ended. */
+    char digits[12] = { 0 };
+    char *held = digits + sizeof(digits) - 1;
+    if (lock >= 0) {
+        unsigned value = lock;
+        do {
+            *--held = '0' + value % 10;
+        } while ((value /= 10));
+    }
+    execl(path, path, "ring", lock >= 0 ? held : NULL, (char *)NULL);
     return 127;
 }

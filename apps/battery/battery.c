@@ -130,8 +130,8 @@ static void list_games(void)
 
 static void line(int y, const char *name, const char *text)
 {
-    kit_text(40, y, 2, KIT_QUIET, name);
-    kit_text(40, y + 24, 3, KIT_TEXT, text);
+    kit_text(50, y, 2, KIT_QUIET, name);
+    kit_text(50, y + 28, 3, KIT_TEXT, text);
 }
 
 static void draw_now(void)
@@ -141,20 +141,20 @@ static void draw_now(void)
         kit_text_center(200, 3, KIT_TEXT, "CAN'T READ THE BATTERY");
         return;
     }
-    snprintf(text, sizeof(text), "%d%%%s", percent, cable ? " PLUGGED IN" : "");
-    line(70, "NOW", text);
+    snprintf(text, sizeof(text), "%d%%%s", percent, cable ? kit_word(" PLUGGED IN") : "");
+    line(82, "NOW", text);
     history_range(text, sizeof(text), history.games, percent);
-    line(140, "PLAY TIME LEFT", text);
+    line(152, "PLAY TIME LEFT", text);
     history_range(text, sizeof(text), history.menu, percent);
-    line(210, "TIME LEFT IN MENU AND APPS", text);
+    line(222, "TIME LEFT IN MENU AND APPS", text);
     if (history.asleep.seconds >= 3600) {
         int lost = history.asleep.percent < 0 ? 0 : history.asleep.percent;
         snprintf(text, sizeof(text), kit_word("%d%% IN %ld H"), lost, history.asleep.seconds / 3600);
     } else {
         snprintf(text, sizeof(text), "NOT ENOUGH DATA YET");
     }
-    line(280, "USED IN SLEEP MODE", text);
-    kit_text_wrap(40, 350, 640, 2, KIT_QUIET,
+    line(292, "USED IN SLEEP MODE", text);
+    kit_text_wrap(50, 364, 640, 2, KIT_QUIET,
                   "ESTIMATED FROM HOW FAST THE BATTERY DRAINED RECENTLY. THIS HANDHELD CAN'T MEASURE ITS POWER USE.");
 }
 
