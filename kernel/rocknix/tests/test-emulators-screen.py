@@ -100,7 +100,7 @@ with tempfile.TemporaryDirectory() as directory:
 
     # Added again, then deleted with its saves: its own folders only, of everybody.
     asked, shown = run(tmp, data, release, "row\t0", "x\t0", "yes")
-    assert asked == ["add arcade"] and "Arcade\tNOT ADDED" in shown and "Arcade\tTO BE ADDED" in shown, shown
+    assert asked == ["add arcade"] and "Arcade\tNOT INSTALLED" in shown and "Arcade\tSELECTED" in shown, shown
     asked, _ = run(tmp, data, release, "row\t0", "yes", "row\t1")
     assert asked == ["delete arcade"]
     assert not list(data.glob("**/fbneo_p2*"))
@@ -246,7 +246,7 @@ def real(directory, button, *, erase=False, interrupt=False):
                 expect(app, "answer")
                 gate.write(b".")
                 expect(app, "picture\tSAVE FILES KEPT")
-        press(app, button, "Arcade\tNOT ADDED" if button == "a" else "Arcade\tON CARD")
+        press(app, button, "Arcade\tNOT INSTALLED" if button == "a" else "Arcade\tON CARD")
         app.press("b", settle=0)
         process_wait(app.process, "B to close the emulator list", seconds=5)
     finally:

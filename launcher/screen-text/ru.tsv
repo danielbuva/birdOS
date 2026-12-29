@@ -1222,3 +1222,5 @@ A SELECT   B CANCEL	A ВЫБРАТЬ   B ОТМЕНА
 A SELECT   B LATER	A ВЫБРАТЬ   B ПОЗЖЕ
 A SELECT   X ADD #   B BACK	A ВЫБРАТЬ   X ДОБАВИТЬ #   B НАЗАД
 DPADV YEAR   DPADH MONTH   A TODAY   Y WEEK   B BACK	DPADV ГОД   DPADH МЕСЯЦ   A СЕГОДНЯ   Y НЕДЕЛЯ   B НАЗАД
+NOT INSTALLED	НЕ УСТАНОВЛЕНО
+SELECTED	ВЫБРАНО
