@@ -478,13 +478,21 @@ class Bench:
         """What a failed start wrote: the reason on BIRD, and the watchdog's record on either partition."""
         done = subprocess.run(["mtype", "-i", f"{image}@@{BOOT_AT}", "::bird-loader-failure.txt"], capture_output=True,
                               env=dict(os.environ, MTOOLS_SKIP_CHECK="1"))
-        body, records = image.read_bytes(), []
-        # On a fresh card the record is one piece.
-        for found in re.finditer(rb"schema=bird-early-storage-watchdog-v1\n", body):
-            end = body.find(b"capture=complete", found.start(), found.start()+MIB)
-            if end > 0:
-                records.append(body[found.start():end])
-        return (done.stdout + b"".join(records[-1:])).decode(errors="replace")
+        return (done.stdout + last_watchdog(image)).decode(errors="replace")
+
+
+def last_watchdog(image):
+    """On a fresh card the record is one piece. Keep only the last complete one."""
+    mark = b"schema=bird-early-storage-watchdog-v1\n"
+    # Two guests can finish at once. Each image can be a GiB.
+    with image.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as card:
+        limit = len(card)
+        while (at := card.rfind(mark, 0, limit)) >= 0:
+            end = card.find(b"capture=complete", at, min(limit, at+MIB))
+            if end >= 0:
+                return card[at:end]
+            limit = at
+    return b""
 
 
 def shrink(image):

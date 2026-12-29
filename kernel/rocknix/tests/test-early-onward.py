@@ -87,6 +87,15 @@ def archive_files(program, script):
 
 with tempfile.TemporaryDirectory() as folder:
     work = Path(folder)
+    log = work/"watchdog"
+    mark = b"schema=bird-early-storage-watchdog-v1\n"
+    done = b"capture=complete\n"
+    log.write_bytes(mark+b"unfinished\n")
+    assert not guest["last_watchdog"](log)
+    log.write_bytes(mark+b"first\n"+done+mark+b"last\n"+done+mark+b"unfinished\n")
+    assert guest["last_watchdog"](log) == mark+b"last\n"
+    log.write_bytes(mark+b"kept\n"+done+mark+bytes(1 << 20)+done)
+    assert guest["last_watchdog"](log) == mark+b"kept\n"
     # The damaged-release cases compare all of the ext4 image, beyond its superblock too.
     raw = bytearray(1 << 17)
     raw[1080:1082] = b"\x53\xef"
