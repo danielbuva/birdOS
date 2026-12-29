@@ -21,6 +21,13 @@ static void check_model(const char *name, u32 kind) {
         ns_print_disc(s->tex[1], s->tex[0]);
         assert(s->tex[1][32 * NS_TEX + 32] == 0x232536U);
     }
+    ni_draw(s);
+    for (int y = 0; y < NI_CELL; y++)
+        for (int x = 0; x < NI_CELL; x++)
+            if (s->sprite[y * NI_CELL + x]) {
+                assert(y >= NI_CELL / 2 - 45 && y < NI_CELL / 2 + 45);
+                assert(x >= NI_CELL / 2 - 53 && x < NI_CELL / 2 + 53);
+            }
     for (u32 t = 0; t < 5200U; t += 97U) {
         int side = nj_home_side(s);
         assert(s->thing.mesh[10] && side <= NI_LARGE);
@@ -38,7 +45,7 @@ static void check_model(const char *name, u32 kind) {
                 assert(!ni_front[i * NI_CELL] && !ni_front[i * NI_CELL + far]);
             }
         }
-        ni_turn(s, NI_CHOSEN, 113.0f, t);
+        ni_turn(s, NI_CHOSEN, 107.0f, t);
         u32 pixels = 0, ink = 0;
         for (int y = 0; y < NI_CHOSEN; y++) {
             int first = -1, last = -1, printed = 0;
@@ -46,9 +53,10 @@ static void check_model(const char *name, u32 kind) {
                 u32 p = ni_front[y * NI_CHOSEN + x];
                 if (!p) continue;
                 assert(x && y && x < NI_CHOSEN - 1 && y < NI_CHOSEN - 1);
-                /* A resting neighbor reaches 45 pixels toward this row.
-                 * Leave clearance for three pixels of vertical motion. */
-                assert(y >= NI_CHOSEN / 2 - 55 && y < NI_CHOSEN / 2 + 55);
+                /* At most 52 pixels up or down, plus three of lift,
+                 * beside a resting neighbor of at most 45. */
+                assert(y >= NI_CHOSEN / 2 - 52 && y < NI_CHOSEN / 2 + 52);
+                assert(x >= NI_CHOSEN / 2 - 65 && x < NI_CHOSEN / 2 + 65);
                 pixels++;
                 if ((p & 255U) > 160U && (p >> 16 & 255U) > 160U && (p >> 8 & 255U) < 60U) {
                     if (first < 0) first = x;
@@ -99,11 +107,11 @@ static void check_rows(void) {
     memcpy(nj_still, nj_back, sizeof(nj_still));
     for (int i = 0; i < NI_CHOSEN * NI_CHOSEN; i++) ni_front[i] = 0xff36b4ceU;
     for (int row = 0; row < 3; row++) {
-        int y = 147 + row * NJ_GRID_STEP;
-        nj_light_rows(128, y + 4, 82, 0xfffaf0U, 232U, 1);
-        ni_shade(ni_front, NI_CHOSEN, 131 - NI_CHOSEN / 2, y - NI_CHOSEN / 2 + 8, 126U);
-        ni_grid_sprite(ni_front, NI_CHOSEN, 128, y - 3, 256U);
-        assert(nj_back[y * NW + 128] == 0x36b4ceU);
+        int x = nj_grid_x((u32)(row * 2)), y = 147 + row * NJ_GRID_STEP;
+        nj_light_rows(x, y + 4, 82, 0x65caffU, 232U, NJ_FOCUS);
+        ni_shade(ni_front, NI_CHOSEN, x + 3 - NI_CHOSEN / 2, y - NI_CHOSEN / 2 + 8, 126U);
+        ni_grid_sprite(ni_front, NI_CHOSEN, x, y - 3, 256U);
+        assert(nj_back[y * NW + x] == 0x36b4ceU);
     }
     nj_restore(0, NJ_GRID_TOP, NW, NJ_GRID_END);
     assert(!memcmp(nj_still, nj_back, sizeof(nj_still)));

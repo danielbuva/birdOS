@@ -83,13 +83,18 @@ static u32 nj_hash(const char *text) {
 #define NJ_GRID_END 409
 #define NJ_GRID_STEP 102
 
+enum { NJ_SOFT, NJ_GRID_LIGHT, NJ_FOCUS };
+
 static void nj_light_rows(int cx, int cy, int radius, u32 tone, u32 power, int grid) {
     int square = radius * radius;
     if (radius <= 0) return;
+    if (power > 256U) power = 256U;
     u32 step = 65536U * 256U / (u32)square;
     int extent = 0;
     for (int y = cy - radius; y <= cy + radius; y++) {
         if ((u32)y >= NH) continue;
+        /* A wider white core shows around the edge of a game case, even
+         * when the brightest point is hidden by the object. */
         u32 strength = power;
         if (grid) {
             int distance = y < (NJ_GRID_TOP + NJ_GRID_END) / 2 ? y - NJ_GRID_TOP : NJ_GRID_END - 1 - y;
@@ -111,6 +116,7 @@ static void nj_light_rows(int cx, int cy, int radius, u32 tone, u32 power, int g
         for (; x + 4 <= end; x += 4, dx += 4U) {
             nj_four fall = (((u32)square - (dx * dx + (u32)dy2)) * step) >> 16;
             fall = (fall * fall) >> 8;
+            if (grid == NJ_FOCUS) fall = (fall * (512U - fall)) >> 8;
             nj_four share = fall * strength >> 8, keep = 256U - share;
             nj_four under = *(const nj_four *)(out + x);
             nj_four rb = ((under & 0xff00ffU) * keep + (tone & 0xff00ffU) * share) >> 8 & 0xff00ffU;
@@ -121,13 +127,14 @@ static void nj_light_rows(int cx, int cy, int radius, u32 tone, u32 power, int g
             int d = (x - cx) * (x - cx) + dy2;
             u32 fall = (u32)(square - d) * step >> 16;
             fall = fall * fall >> 8;
+            if (grid == NJ_FOCUS) fall = (fall * (512U - fall)) >> 8;
             out[x] = nj_mix(out[x], tone, fall * strength >> 8);
         }
     }
 }
 
 static void nj_light(int cx, int cy, int radius, u32 tone, u32 strength) {
-    nj_light_rows(cx, cy, radius, tone, strength, 0);
+    nj_light_rows(cx, cy, radius, tone, strength, NJ_SOFT);
 }
 
 /* A filled convex shape, its edges smoothed: four lines a row, x in 1/16. */
@@ -812,6 +819,7 @@ static int nj_grid_view(void) {
 }
 
 static u32 nj_columns(void) { return NJ_COLUMNS; }
+static int nj_grid_x(u32 column) { return (int)(column + 1U) * (NW / (int)(NJ_COLUMNS + 1U)); }
 
 /* The wall behind: four corners' colours run into each other, with a grain of
  * one step so that the slow change shows no bands. */
@@ -833,7 +841,7 @@ static void ni_wall(int y0, int y1, u32 tl, u32 tr, u32 bl, u32 br) {
 }
 
 static void ni_browser_wall(int y0, int y1) {
-    ni_wall(y0, y1, 0xb2c8d8U, 0x485048U, 0x8098b4U, 0x151417U);
+    ni_wall(y0, y1, 0xa1bfd6U, 0x313632U, 0x7291a9U, 0x020407U);
 }
 
 /* A small memory card, drawn flat beside the page's name. */
@@ -916,7 +924,7 @@ static void ni_grid(u32 t, u64 now, int what) {
                 if ((u32)chosen != pass) continue;
                 u32 item = item_on_row(i);
                 struct ni_slot *s = ni_for(item);
-                int cx = 128 + (int)column * 116, cy = 147 + (int)(row - nj_at.first) * NJ_GRID_STEP;
+                int cx = nj_grid_x(column), cy = 147 + (int)(row - nj_at.first) * NJ_GRID_STEP;
                 cx = 360 + ((cx - 360) * (int)(128U + fan / 2U) >> 8);
                 cy = 249 + ((cy - 249) * (int)(128U + fan / 2U) >> 8);
                 u32 share = (row_is_muted(i) ? 110U : 256U) * (64U + fan * 3U / 4U) >> 8;
@@ -932,21 +940,22 @@ static void ni_grid(u32 t, u64 now, int what) {
                     if (!s->fine && s->model_due) fresh = 1;
                     if (!fresh) {
                         ni_screen(s, t * 2U);
-                        ni_turn(s, NI_CHOSEN, 98.0f + (float)(grown * 15U >> 8) +
-                                (float)(nj_sin(grown * 2U) * 5 >> 14), age);
+                        ni_turn(s, NI_CHOSEN, 93.0f + (float)(grown * 14U >> 8) +
+                                (float)(nj_sin(grown * 2U) * 3 >> 14), age);
                     }
                     /* Keep the glow behind the shell, including on the brightest frames. */
-                    u32 strength = (u32)(204 + (nj_sin(t / 2U) * 28 >> 14));
-                    nj_light_rows(cx, cy + 4, 82, 0xfffaf0U, strength * grown >> 8, 1);
-                    nj_light_rows(cx, cy + 4, 52, 0xffffffU, 174U * grown >> 8, 1);
+                    u32 strength = (u32)(216 + (nj_sin(t / 2U) * 30 >> 14));
+                    u32 focus = 160U + (grown * 3U >> 3);
+                    nj_light_rows(cx, cy + 4, 82, 0x65caffU, strength * focus >> 8, NJ_FOCUS);
+                    nj_light_rows(cx, cy + 4, 74, 0xffffffU, focus, NJ_FOCUS);
                     if (!fresh) ni_shade(ni_front, NI_CHOSEN, cx - NI_CHOSEN / 2 + 3,
-                                         cy - NI_CHOSEN / 2 + bob + 5, 126U * share >> 8);
+                                         cy - NI_CHOSEN / 2 + bob + 3, 106U * share >> 8);
                     if (fresh) ni_grid_sprite(s->sprite, NI_CELL, cx, cy, share);
                     else ni_grid_sprite(ni_front, NI_CHOSEN, cx, cy + bob, share);
                 } else {
                     if (item == ni_left_item && t - ni_left_at < NJ_BACK_MS) /* its light goes out */
                         nj_light_rows(cx, cy + 4, 70, 0xfff8e8U,
-                                      190U * (NJ_BACK_MS - (t - ni_left_at)) / NJ_BACK_MS, 1);
+                                      190U * (NJ_BACK_MS - (t - ni_left_at)) / NJ_BACK_MS, NJ_GRID_LIGHT);
                     ni_grid_sprite(s->sprite, NI_CELL, cx, cy, share);
                 }
                 if (view != VIEW_FAVORITES && is_item_favorite(item)) {
@@ -1353,7 +1362,7 @@ static void nj_compose_chosen(void) {
         nj_saved = NJ_GRID;
         return;
     }
-    int cx = 128 + (int)(selection % NJ_COLUMNS) * 116;
+    int cx = nj_grid_x(selection % NJ_COLUMNS);
     int cy = 147 + (int)(selection / NJ_COLUMNS - nj_at.first) * NJ_GRID_STEP;
     int x0 = (cx - NJ_REACH) & ~7, x1 = (cx + NJ_REACH + 8) & ~7;
     int y0 = cy + 4 - NJ_REACH, y1 = cy + 4 + NJ_REACH;
