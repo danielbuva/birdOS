@@ -127,6 +127,7 @@ only what the task needs:
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
 | Independent system recipes | [tools/system](tools/system/README.md) |
+| Building on another computer, signing with your own key, installing that build | [BUILDING](docs/BUILDING.md) |
 | Loader, memory map, handoff to Linux | [boot contract](docs/BOOT_CONTRACT.md), [uboot-fast](kernel/uboot-fast/README.md), [bird-boot](kernel/bird-boot/README.md) (experiment), [LPDDR3 units](docs/LPDDR3.md) |
 | The candidate loader path by path: what runs, what never does, where each failure ends | [LOADER_PATHS](docs/LOADER_PATHS.md) |
 | The last loader before it is locked: every idea, in or out, and what deep sleep costs a start | [LOADER_LOCK](docs/LOADER_LOCK.md) |

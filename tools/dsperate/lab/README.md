@@ -178,6 +178,19 @@ those stages. Keep the same training recipe across both sides of a
 comparison. Changing which drivers train the core can change the
 compiler's inlining decisions even for an unchanged function.
 
+The [patch list](../../../docs/DSPERATE.md) gives the definition for
+each change. Use the same definitions for the whole C++ build. Some
+affect the layout of a renderer or the choice of kernel.
+
+* Turning off `span-runs` also removes its depth setup, strict depth
+  test and reciprocal correction. To measure any one of those, leave
+  the row loop enabled.
+* Turning off `palette-lanes` also prevents the combined modulation
+  lookup. Turning off `tex5-block` bypasses the four-row selector read.
+* The switches restore the earlier algorithms. The geometry handoff,
+  bin lifetime, unfetched row and atomic display register safeguards
+  stay active. For the original code use `THROUGH=state-arrays`.
+
 ### One test link per switch
 
 For repeated comparisons of individual switches, set `LINK_CHECKS=1`
@@ -437,6 +450,26 @@ individual VRAM reads. It crosses 16 KiB boundaries and wraps the
 address space with overlapping banks, single banks and unmapped
 ranges. Disconnecting both banks must zero the old bytes, invalidate
 a live texture once and hit the new entry on the next picture.
+
+[texture_capacity](texture_capacity.cpp) checks a 64 × 128 map
+with holes in grid cells 17 and 63. Two banks contribute different
+bits of each selector. Move the combined palette to one bank, then
+unmap both. Keeping the same bytes must preserve the cache version.
+The test then fills the 1 MiB optional view budget with 32 different
+128 × 128 maps. Map 33 must still sample correctly from the original
+words, with no eviction. Clearing the cache must restore the budget.
+
+```sh
+ninja -C "$out/new/build" texture_capacity
+DS_TEXCACHE_VERIFY=1 qemu-aarch64 "$out/new/build/tests/texture_capacity"
+```
+
+These checks passed on the profiled control, the trial with packed
+reads and the trial with row lookups in registers. In separate runs,
+`--fault=overlap`, `--fault=equal`, `--fault=grid` and `--fault=fallback`
+each failed with exit 1. The packed trials also failed with
+`--fault=packed` and `--fault=limit`. Those last two return 77 for a
+build without packed reads.
 Two separate faults filled an empty range with ones or treated every
 null direct pointer as an empty range. Both failed the byte check.
 
@@ -518,6 +551,17 @@ and requires at least one picture with multiple nonempty bins.
 A binary that ignores the bin setting fails this check even when the
 picture hashes match. For a native run omit
 `--qemu`. Compare builds with the same target and compiler.
+
+On Linux with QEMU user mode, add `--check-threads` to confirm the
+geometry and band workers run during `render3d_scenes`. A pool may
+create three threads and give work only to the first. The check reads
+the child’s thread names and user CPU ticks in `/proc` every 50 ms.
+For each name it takes the largest observed increase on a single
+thread. A worker must reach two ticks to count. The check expects
+geometry alone in `geometry`, band 0 alone in `pool1`, and geometry
+and bands 0–2 in `pool3`. This requires a runner that forwards thread
+names and a long enough sample. These ticks only establish that a
+worker ran. All performance estimates use the A53 model separately.
 
 Add `--extra` to check the kernel tests, the geometry thread test,
 list order and vertex values, the texture cases, both 2D engines and the display register
@@ -675,6 +719,34 @@ Expect 1,792 lists and 827,392 matching pointers. Set
 list of 64. The test must report a difference at position 0 and exit
 2. Exit 3 means it missed the fault.
 
+## Compare saved geometry
+
+Changing the in-memory polygon layout must preserve the saved lists
+and the 3D plane. [list_state.cpp](list_state.cpp) draws eight generated
+pictures, writes just the GPU's chunks to memory, restores them into
+another machine and compares the chunks byte for byte after saving
+again. It also writes the original chunks to standard output for
+comparison between builds. Use the same runner and libraries throughout.
+
+```sh
+for version in control series; do
+    b="$out/$version-pgo/build"
+    ninja -C "$b" list_state footprint
+    qemu-aarch64 "$b/tests/footprint"
+    for cores in 1 4; do
+        DS_GX_THREAD=0 DS_HOST_CORES=$cores qemu-aarch64 "$b/tests/list_state" \
+            > "$out/$version.$cores.gpu"
+        cmp "$out/control.1.gpu" "$out/$version.$cores.gpu"
+    done
+done
+```
+
+With seed 128233, the control wrote 4,625,522 bytes, SHA-256
+`7a8ba3594834ad87ab094d6826f4fd50a59a0256095c1b32091ced36c8e1c10b`.
+Passing `--fault` to the program flips one W bit in a restored polygon.
+It must exit 1 on the first short picture. The program opens no state
+file and writes nothing into the emulator's save directory.
+
 ## Check every field of a line
 
 The standalone [fixed_cases](fixed_cases.cpp) test compares two edge
@@ -716,6 +788,15 @@ With `DS_LAB_SEGMENT_FAULT=1`, trial zero caught the last right-hand
 texture coordinate changing from −32,768 to −32,767 on row 28. Expect
 exit 2 for the mismatch and 3 for a missed fault.
 
+The same command first checks a separate 17-row polygon, one row
+at a time. On row 9 the left perspective numerator wraps at 32 bits
+and the right denominator is zero. The two S coordinates must be 30
+and −30,000. Set `DS_LAB_REQUIRE_FIXED=1` to require the direct sides
+on that polygon. `DS_LAB_WRAP_FAULT=1` substitutes 271, the result
+of using a wider numerator. Expect exit 2 with `wrapped edge y=9`.
+The fault was caught with both optimizations, with segments disabled
+and with both disabled.
+
 ## Check depth and interpolation
 
 [span_cases](span_cases.cpp) tests 32,768 batches with widths 1–256.
@@ -730,6 +811,14 @@ directions of quotient rounding, a proposal of 256, a factor just
 below 256 and a shifted numerator above the signed 32-bit limit.
 When the block path is present these cases must use it. W = 65,535
 and 65,533 at opposite ends still pass the combined range check.
+
+To check the first visible coordinate, the test also hides all but
+one dot on rows of widths 2 through 256 with equal W at both ends.
+It checks the interval and S at the actual batch offset for W of
+1, 4,096, 4,097 and 65,535. At width 18, after nine hidden dots,
+W of 4,096 gives S of 256 while W of 4,097 gives 254. Adding one
+to the truncated step for width 18 failed at W of 1 with S of 256
+instead of 254. These 1,020 cases precede the randomized rows.
 
 Run `node tools/dsperate/lab/span_math.js` separately for the
 [depth products and quotient bounds](RESULTS.md#depth-and-quotient-checks).
@@ -1009,6 +1098,36 @@ are outside the markers. A device can distribute those bins differently,
 share cache lines and run the threads simultaneously. Use the sum to
 compare processor work. Measure elapsed time and deadlines on the device.
 
+Add `--fit` to the `workers` command to estimate cycles per submitted
+polygon line and per dot. A separate inline `drawing` run from the
+same build supplies the line and dot totals. It checks the four
+picture hashes before taking the difference of the counters at
+pictures 4 and 1. The left sides of the two equations are now sums
+over three workers on pictures 2–4. A line repeated at a bin boundary
+adds cycles, but counts once in the input. The two coefficients
+include setup and other work correlated with line or dot count.
+Use the [grid](#separate-the-costs-of-polygons-lines-dots-and-hidden-layers)
+to vary the number of polygons independently.
+
+Both `workers` and `pool` report the full cycles the
+[model](../../a53/cycles.c) assigns to waits in the three workers.
+
+| Group | Counters in the model |
+| --- | --- |
+| Load | `load_miss`, including waits for stores feeding a load |
+| Fetch | `taken_branch`, `wrong_guess` and `icache` |
+| Dependency | `address`, `interlock` and `simd` |
+| Port/unit | `port` and `unit` |
+| Remaining | Total minus the four groups, including issue and unpaired instructions |
+
+These are delays that held up issue. A cache miss or a wrong
+prediction need not appear as a separate delay. Lost pairing slots
+already affect the total, so adding the `alone_*` counts again
+would overstate the cost. Repeat small differences. In a repeat
+of two builds in both compiler modes, the largest movement in
+the eight worker sums was 0.021% or less. The executable hashes,
+cuts, input counts and all picture hashes matched.
+
 To include the caller's share, use the same builds and run
 
 ```sh
@@ -1028,6 +1147,31 @@ between runs.
 Set `DS_LAB_WORKER_FAULT=1` when invoking `workers 2 short 0` directly
 with `DS_GX_THREAD=0 DS_HOST_CORES=3 DS_R3D_BANDS=3`. It omits bin 0.
 Expect exit 1 and a mismatch at (0,0).
+
+### Replay sloping polygons on the three workers
+
+`mixed_workers` uses the [mixed shapes](mixed.h) and the seed and
+hash of `varied_cost`. Use the same two versions as for `workers`,
+including `TRAIN_POOL=1` for the profiled builds. Link after training.
+The reader checks all nine bin boundaries for each picture and every
+worker against the other builds. It measures pictures 2–9. The
+generated lists have different lengths and include off-screen
+vertices. The calibrated line and dot fit does not apply here.
+
+```sh
+for version in control-pool pool; do
+    for mode in plain pgo; do
+        ninja -C "$out/$version-$mode/build" mixed_workers varied_cost
+    done
+done
+python3 -B "$lab/table.py" --plugin "$out/cycles.so" mixed_workers "$out/control-pool" "$out/pool"
+```
+
+As an independent check, run `varied_cost 9 short` inline and
+`mixed_workers 9 short 0` with the three-worker settings above.
+The first five fields of each worker result must match the inline
+line. Repeat for long. Setting `DS_LAB_WORKER_FAULT=1` for
+`mixed_workers 2 short 0` must fail at pixel (0,0) in each build.
 
 ## Measure on the handheld
 

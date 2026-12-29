@@ -263,6 +263,41 @@ the wrapped 32-bit multiply against the exact integer quotient.
 Truncating the reciprocal failed at height 3, omitting the sign mask
 at height 2 and reversing the Z step at height 1.
 
+The same script checks the nine-bit perspective factor. For every
+height 1–255 and offset 0 through the height, it takes both parities
+of the first W on either side of every possible 32-bit numerator
+wrap. Six choices of the other W exercise the rounding bit and the
+low and high limits. There were 331,328 wrap boundaries, 9,136,092
+comparisons and 102,510 zero divisors. Dividing before wrapping
+gave 512 instead of 56 at height and offset 9 with W of 2,097,150
+and 0. Ignoring the parity correction or changing the result at
+a zero divisor failed at height 1. These compare arithmetic formulas.
+The compiled row check uses [segment_cases](segment_cases.cpp).
+
+### Edge segments on sloping polygons
+
+A separate rollback in a combined trial shows why the input matters.
+Both PGO builds trained on 150 outputs including real submissions,
+without the mixed scenes. The numbers are sums over three workers.
+The [mixed replay](README.md#replay-sloping-polygons-on-the-three-workers)
+uses pictures 2–9. The calibrated one uses 2–4. The trial includes
+experimental texture and blend paths that were subsequently dropped.
+
+| List | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Calibrated short | 10,033,117 | 10,025,177 | 0.08% | 9,919,744 | 10,053,495 | −1.35% |
+| Calibrated long | 5,385,183 | 5,354,459 | 0.57% | 5,347,210 | 5,342,339 | 0.09% |
+| Mixed short | 14,858,478 | 13,751,441 | 7.45% | 15,364,923 | 14,153,313 | 7.89% |
+| Mixed long | 6,959,891 | 6,619,126 | 4.90% | 7,378,532 | 6,996,648 | 5.18% |
+
+All eight mixed pictures improved on each list in each compiler
+mode. The profiled gains ranged from 6.52% to 9.60% short and
+3.96% to 7.15% long. The calibrated short loss also held across
+eight extra pictures with profiles. The short calibration overwhelmingly
+uses two fixed sides. More of the mixed polygons change edges partway
+down the picture. The workers matched the inline hashes and the test
+caught skipping bin 0 in all four builds.
+
 ## Resolving dots
 
 These rows add one change at a time to the original through span-runs.
@@ -641,3 +676,188 @@ Journal entries remain 12 bytes. No new allocation, BSS or writable
 data. Linked `drawing` text changed −4,200 / +3,936 bytes. Flipping
 bit 8 at replay changed the mixed write hash from `ba69e74b60d7f1ad`
 to `eeb214573523a9ad`.
+
+## Choosing both layers for effects
+
+[dual-select](../dual-select.patch) orders at most four backgrounds
+and four sprite priorities from back to front. Equal priorities
+keep BG3 through BG0 followed by OBJ. The NEON kernel holds the
+winning colors and table IDs in registers across all layers for
+16 pixels at a time. Only a layer that wins the window, priority
+and transparency tests pushes the old top into second place. The
+second layer starts absent. The top starts at the backdrop. The
+existing flat and fade paths still select only the top layer.
+
+The comparison follows [backdrop-3d](#a-single-layer-over-the-backdrop)
+in a separate 2D build. The two PGO builds each trained on 94
+outputs. Both predate the protection for an unfetched split row.
+
+| Screen pairs | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 19,953,345 | 18,887,170 | 5.34% | 20,547,696 | 19,315,151 | 6.00% |
+| 8 | 39,723,387 | 37,591,461 | 5.37% | 40,932,038 | 38,480,713 | 5.99% |
+| 12 | 59,527,155 | 56,322,362 | 5.38% | 61,351,743 | 57,668,259 | 6.00% |
+
+No new layer buffers, writable data or BSS. Linked `drawing` text
+changed −1,960 / −1,672 bytes. The existing list of eight descriptors
+takes 192 bytes on AArch64. In the linked binaries the unwind data
+give stack frames of 880 / 688 bytes for `select_in_order` and
+320 / 304 for the previous `select_top_only`. These are individual
+frames, not peak thread usage.
+
+The kernel test compares both layers and both ID arrays against
+repeated scalar selections on 600 random lines of zero to eight
+layers, alternating windows on and off. Giving the second layer
+the incoming ID instead of the previous top ID failed the pixel
+comparison in `test_gpu`.
+
+## Packed reads of compressed maps
+
+[packed5](../packed5.patch) preserves the original 32-bit decoded
+words, key, validity checks and eviction budget. AArch64 workers
+can also read RGB555 and a one-bit alpha from a second view.
+Compressed alpha can only be 0 or 31. Palette bit 15 remains in
+the original words. The new sampler takes only the low 15 bits for
+color. Each four-row strip is stored by column, so 8 × 4 texels
+fit in 64 bytes. Wrap, flip and clamp each axis before forming the
+address.
+
+This trial uses the block decoder, row reads and transparency
+grid. Each profiled build trained on 150 outputs.
+[texture_cost](texture_cost.cpp) uses format 5 here. Compare the
+mean of one first use and three reuses. Creating the additional
+view can **cost time in the first picture**. With profiles the
+savings on one more short picture or two more long pictures cover
+that first-use cost for this workload. Check cache turnover before
+extrapolating to a game.
+
+| Window | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First short | 24,268,471 | 23,766,123 | 2.07% | 21,876,259 | 22,014,014 | −0.63% |
+| First long | 16,834,207 | 17,071,586 | −1.41% | 15,081,386 | 15,780,290 | −4.63% |
+| Reuse short | 16,066,653 | 14,669,907 | 8.69% | 15,294,471 | 14,195,113 | 7.19% |
+| Reuse long | 8,490,338 | 7,807,574 | 8.04% | 8,348,743 | 7,788,625 | 6.71% |
+| Mean short | 18,117,107 | 16,943,961 | 6.48% | 16,939,918 | 16,149,838 | 4.66% |
+| Mean long | 10,576,306 | 10,123,577 | 4.28% | 10,031,904 | 9,786,541 | 2.45% |
+
+Each entry grows from 184 to 192 bytes on AArch64. The cache
+object stays at 96. The additional images cost two bytes per
+texel, with an independent 1 MiB cap per cache excluding allocator
+overhead. Skip maps smaller than 1,024 texels. If the allocation
+fails or would exceed the cap, sample the existing words.
+Redecoding refreshes the view. The linked packed sampler frame
+is 2,176 bytes with and without profiles. The corresponding
+`gatherN_impl<5,0,0>` frame was 256 / 320 bytes. These sizes
+exclude callees. Linked `texture_cost` text changed +15,469 /
++13,469 bytes. Data grew by 16 bytes in each. BSS was unchanged.
+
+Repeating the third row in place of the fourth failed the color
+and alpha comparison in [texture_cases](texture_cases.cpp). The
+[existing wrap case](README.md#check-compressed-textures) is why
+entries and even apparently redundant keys must survive the
+change.
+
+## Transparency while reading selectors
+
+[tex5-holes](../tex5-holes.patch) takes advantage of the selector
+encoding. Only selector 3 in modes 0 and 1 makes a transparent
+dot. AND the selector word with a copy shifted right by one.
+Check the even bits. For power-of-two dimensions of at least 32, a 4 × 4
+block belongs to just one cell of the 8 × 8 grid. Set that bit if
+needed. On smaller maps or with the block decoder disabled the
+existing full scan still sets the grid.
+
+The comparison switches this calculation in a combined trial with
+the optional compressed sampling view. Each PGO build trained on
+its own 150 outputs. The window includes both decoding and
+drawing. The scan runs only when an entry needs decoding. The mean
+gives equal weight to the first picture and each of three reuses.
+
+| Window | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First short | 28,355,078 | 23,766,123 | 16.18% | 23,844,708 | 22,014,014 | 7.68% |
+| First long | 21,655,596 | 17,071,586 | 21.17% | 17,560,644 | 15,780,290 | 10.14% |
+| Reuse short | 14,675,882 | 14,669,907 | 0.04% | 14,217,449 | 14,195,113 | 0.16% |
+| Reuse long | 7,810,194 | 7,807,574 | 0.03% | 7,765,316 | 7,788,625 | −0.30% |
+| Mean short | 18,095,681 | 16,943,961 | 6.36% | 16,624,264 | 16,149,838 | 2.85% |
+| Mean long | 11,271,545 | 10,123,577 | 10.18% | 10,214,148 | 9,786,541 | 4.19% |
+
+Linked `texture_cost` text changed +4,432 / +8,160 bytes. Data and
+BSS were unchanged. The 64-bit grid already lives in each cache
+entry. Its running value and two shift counts are local to the
+decode. Its stack frame stayed at 272 bytes plain and grew from
+304 to 320 with profiles. Flipping bit zero failed the grid check in
+[texture_cases](texture_cases.cpp).
+
+## Looking up a full row in registers
+
+[tex5-table](../tex5-table.patch) uses the four colors prepared by
+[tex5-block](#one-palette-per-compressed-block). Keep all 16 bytes
+in one register. Shift the selector byte to put the four indices
+in bits 2–3 of separate groups of lanes. Insert byte numbers 0–3,
+then use one NEON table lookup to write a complete row. A block
+takes four lookups. All bits, including the unused palette bit,
+reach the regular decoder output. The shortcut also requires
+`tex5-rows`.
+
+The two builds start from the same trial with the compressed
+sampling view and transparency grid enabled. Each profiled build
+trained on 150 outputs. These are cycles for drawing one picture
+with format 5. The mean weights the first picture once and the
+three reuses once each.
+
+| Window | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First short | 23,766,123 | 22,862,711 | 3.80% | 22,014,014 | 21,314,818 | 3.18% |
+| First long | 17,071,586 | 16,194,846 | 5.14% | 15,780,290 | 15,051,911 | 4.62% |
+| Reuse short | 14,669,907 | 14,638,389 | 0.21% | 14,195,113 | 14,193,331 | 0.01% |
+| Reuse long | 7,807,574 | 7,803,174 | 0.06% | 7,788,625 | 7,763,885 | 0.32% |
+| Mean short | 16,943,961 | 16,694,470 | 1.47% | 16,149,838 | 15,973,703 | 1.09% |
+| Mean long | 10,123,577 | 9,901,092 | 2.20% | 9,786,541 | 9,585,892 | 2.05% |
+
+Linked `texture_cost` text changed −8,656 / +88 bytes. Data and
+BSS were unchanged. No per-entry allocation or new grid. The
+decoder frame changed from 272 to 192 bytes plain and 320 to 304
+profiled. Forcing every index to color zero must fail the
+decoded-word comparison in [texture_cases](texture_cases.cpp).
+
+## Starting vertex reads earlier
+
+[early-rgb](../early-rgb.patch) starts the three or four vertex
+color loads in [shade-vertices](../shade-vertices.patch) before
+the independent material and texture work. Two empty assembly
+statements constrain the order seen by GCC. They issue no
+prefetch, barrier or wait. Other vertex counts keep the original
+order. The first three or four vertices come from the same
+immutable drawing list.
+
+The control and change use the same combined trial, each with its
+own 150-output training run for the PGO columns. The main cost is
+the sum of the three [worker
+replays](README.md#count-the-three-workers), pictures 2–4. The
+caller plus the most expensive worker is calculated per picture.
+Mixed uses pictures 2–9 inline.
+
+| Window | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Workers short | 10,025,177 | 9,609,953 | 4.14% | 10,053,495 | 9,630,034 | 4.21% |
+| Workers long | 5,354,459 | 5,245,991 | 2.03% | 5,342,339 | 5,236,541 | 1.98% |
+| Caller + busiest short | 4,370,873 | 4,216,927 | 3.52% | 4,374,562 | 4,216,668 | 3.61% |
+| Caller + busiest long | 2,268,120 | 2,228,178 | 1.76% | 2,251,197 | 2,212,485 | 1.72% |
+| Inline short | 8,940,584 | 8,941,931 | −0.02% | 8,727,997 | 8,530,954 | 2.26% |
+| Inline long | 4,841,998 | 4,841,025 | 0.02% | 4,794,277 | 4,733,401 | 1.27% |
+| Mixed short | 25,260,883 | 25,172,188 | 0.35% | 23,461,543 | 23,307,021 | 0.66% |
+| Mixed long | 9,248,033 | 9,256,730 | −0.09% | 9,033,878 | 9,005,428 | 0.31% |
+
+On pictures 5–12 all eight sums fell for both shapes in both
+builds. Mean savings were 4.17% and 2.04% plain, 4.30% and 1.94%
+with profiles. Inline results depend on the link. Check the
+compiler's scheduling again after changing the profile or
+toolchain.
+
+Linked `workers` text changed +248 / −4,472 bytes. Data and BSS
+were unchanged. Four live vectors take 64 bytes in registers. The
+linked `setup_shade` frame grew from 80 to 160 bytes plain and
+stayed at 80 with profiles. There is no new buffer. The
+[fault](faults.py) supplies the first vertex color to the other
+three comparisons too.

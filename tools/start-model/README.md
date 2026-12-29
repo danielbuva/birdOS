@@ -14,6 +14,7 @@ A side check like [kernel-split/model](../kernel-split/model): no birdOS build o
 | `theme.blood` | A theme the person converted: which start, and which crash, takes it out |
 | `switch.blood` | Another menu chosen on the handheld, without a restart: which menu comes back, and what the next start shows |
 | `ahead.blood` | The reader ahead (off): which program has a partition open or for itself while `/init` checks, mounts, fills the card or offers it |
+| `pulled.blood` | The card pulled while the handheld switches off |
 | `cards.blood` | A card going in and out of the second slot: the kernel's report, `bird-dev watch`, PID 1's restart, `bird-second-card.py`, the index, a game chosen meanwhile |
 | `replay.py`, `replay.blood` | Follows recorded starts, see [below](#compared-with-real-starts) |
 | `*_tests.blood`, `run.blood` | The checks, and the planted mistakes that must be found |
@@ -136,6 +137,13 @@ command now waits for the old supervisor to end. **It does restart for ever:** t
 1 s after a minute of running, and there is no count and no message. In a pause there is no menu. A held power button
 still switches off, because `bird-fixed-controls` is a service of its own and asks PID 1 (read from the code, not in the
 model).
+
+### The card pulled while it switches off
+
+The light goes out at the press, and a person may pull the card while saves are still written. At any moment before the menu would be back, with a power off that goes through or is refused:
+**the handheld ends off, or the menu goes on with its card in** (71 states). It needs all four rules: somebody looks after the card from the press on, looks again once all programs are ended,
+the menu waits as long as the last look, and 0.3 s pass between the disk's end and the power off. Assumed: Linux notices a pulled card within the last look's 3 s. When a save is refused with the card
+already pulled, the menu shows for a moment before the handheld goes off.
 
 ### Swapping the second card
 

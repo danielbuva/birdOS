@@ -1,0 +1,74 @@
+diff --git a/src/core/gpu/texcache.cpp b/src/core/gpu/texcache.cpp
+--- a/src/core/gpu/texcache.cpp
++++ b/src/core/gpu/texcache.cpp
+@@ -205,6 +205,10 @@
+   e.nsrc = 0;
+   auto src = [&](u32 addr, u32 len, bool palette) { e.src[e.nsrc++] = Source{addr, len, palette}; };
+
++#if !defined(DS_NO_TEX5_HOLES) && !defined(DS_NO_TEX5_BLOCK)
++  bool has_grid = false;
++  u64 grid = 0;
++#endif
+   switch (e.fmt) {
+   case 1:   // A3I5
+     for (u32 i = 0; i < n; ++i) { const u8 px = tex8(base + i); out[i] = pack(pal16((texpal << 4) + ((px & 0x1F) << 1)), ((px >> 3) & 0x1C) + (px >> 6)); }
+@@ -235,6 +239,13 @@
+     // Base is in eight-byte units, so none of its four rows wraps to
+     // another slot, even at the end of texture VRAM.
+     if (!((base | w | h) & 3) && w <= 1024 && h <= 1024) {
++#ifndef DS_NO_TEX5_HOLES
++      // A 4x4 block is inside a single alpha-grid cell on these sizes.
++      // Smaller dimensions still use the general scan after decoding.
++      has_grid = w >= 32 && h >= 32 && !(w & (w - 1)) && !(h & (h - 1));
++      const unsigned xs = has_grid ? __builtin_ctz(w) - 3 : 10;
++      const unsigned ys = has_grid ? __builtin_ctz(h) - 3 : 10;
++#endif
+       for (u32 t = 0; t < h; t += 4) for (u32 s = 0; s < w; s += 4) {
+         const u32 addr = (base + (t >> 2) * w + s) & 0x7FFFF;
+         const u32 slot1 = 0x20000 + ((addr & 0x1FFFC) >> 1) + (addr >= 0x40000 ? 0x10000 : 0);
+@@ -262,16 +273,33 @@
+           else for (u32 y = 0; y < 4; ++y) rows[y] = vm.read8(tv, a + y);
+         }
+ #endif
++#ifndef DS_NO_TEX5_HOLES
++#ifndef DS_NO_TEX5_ROWS
++        u32 indices;
++        std::memcpy(&indices, rows, sizeof indices);
++        u32 threes = indices & (indices >> 1);
++#else
++        u32 threes = 0;
++#endif
++#endif
+         for (u32 y = 0; y < 4; ++y) {
+ #ifndef DS_NO_TEX5_ROWS
+           const u32 b = rows[y];
+ #else
+           const u32 b = (addr >= 0x20000 && addr < 0x40000) ? 0 : tex8(addr + y);
+ #endif
++#if !defined(DS_NO_TEX5_HOLES) && defined(DS_NO_TEX5_ROWS)
++          threes |= b & (b >> 1);
++#endif
+           u32* row = out + (t + y) * w + s;
+           row[0] = palette[b & 3]; row[1] = palette[(b >> 2) & 3];
+           row[2] = palette[(b >> 4) & 3]; row[3] = palette[b >> 6];
+         }
++#ifndef DS_NO_TEX5_HOLES
++        // Only selector 3 in modes 0 or 1 can make a transparent texel.
++        const u64 hole = (mode < 2) & ((threes & 0x55555555u) != 0);
++        grid |= hole << ((s >> xs) + 8 * (t >> ys));
++#endif
+       }
+     } else
+ #endif
+@@ -324,7 +352,11 @@
+ #if DSPERATE_PACKED5
+   if (e.packed5) pack5(out, e.packed5.get(), w, h);
+ #endif
++#if !defined(DS_NO_TEX5_HOLES) && !defined(DS_NO_TEX5_BLOCK)
++  e.alpha_grid = has_grid ? grid : alpha_grid_of(out, e.width, e.height);
++#else
+   e.alpha_grid = alpha_grid_of(out, e.width, e.height);
++#endif
+   e.transparent = e.alpha_grid != 0;
+   if (e.fmt == 1 || e.fmt == 6) { e.grid31 = alpha_grid_of(out, e.width, e.height, 31, 31); e.grid_part = alpha_grid_of(out, e.width, e.height, 1, 30); }
+   else { e.grid31 = ~u64{0}; e.grid_part = 0; }
