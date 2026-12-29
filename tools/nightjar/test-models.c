@@ -18,7 +18,7 @@ static void check_model(const char *name, u32 kind) {
     s->thing.tex[0] = s->tex[0];
     s->thing.tex[1] = s->tex[1];
     for (u32 i = 0; i < NS_TEX * NS_TEX; i++) s->tex[0][i] = 0xff00ffU;
-    if (kind == NS_K_CASE) {
+    if (kind == NS_K_CASE || kind == NS_K_SHELL) {
         ns_platter(s->tex[1]);
         ns_print_disc(s->tex[1], s->tex[0], 1);
         assert(s->tex[1][32 * NS_TEX + 32] == 0x232536U);
@@ -120,6 +120,32 @@ static void check_banner(void) {
     s->banner[line] = 0x606060U;
     ni_sharpen(s->banner);
     assert(s->banner[line] == 0x505050U && s->banner[line - 1] == 0x848484U);
+}
+
+/* A portrait jacket has a red title area above its blue artwork.
+ * Both the thumbnail, read before the model, and a close-up must
+ * keep the top of the picture. The spinning disc has its own ink. */
+static void check_sleeve(void) {
+    struct ni_slot *s = &ni_slot[0];
+    struct art_entry art = {.kind = 'B'};
+    s->model = "@pocket";
+    s->kind = NS_K_SHELL;
+    s->game = 1;
+    s->thing.tex[1] = s->tex[1];
+    for (u32 step = 1U; step <= 4U; step *= 4U) {
+        u32 w = 36U * step, h = 60U * step;
+        s->model_due = step == 1U;
+        s->thing.mesh = s->model_due ? 0 : ni_model(s->model);
+        memset(picture_blocks, 0, art_bytes(w, h));
+        for (u32 i = 0; i < art_bytes(w, h); i += 8U)
+            if (i < art_bytes(w, h) / 5U) picture_blocks[i + 1] = 0xf8;
+            else picture_blocks[i] = 0x1f;
+        ni_label(s, &art, w, h);
+        assert(!s->thing.wide && s->tex[0][32] == 0xff0000U);
+        assert(s->tex[0][32 * NS_TEX + 32] == 0x0000ffU);
+        ni_draw(s);
+        assert(s->thing.mesh && s->tex[1][32 * NS_TEX + 32] == 0x232536U);
+    }
 }
 
 /* Changing the hour must renew the dial. A partial frame must erase all
@@ -341,6 +367,7 @@ int main(int argc, char **argv) {
     assert(!strcmp(nj_case("RAMP", label, sizeof(label), 0), "Ramp"));
     check_prints();
     check_banner();
+    check_sleeve();
     check_slot();
     check_ink();
     check_rows();

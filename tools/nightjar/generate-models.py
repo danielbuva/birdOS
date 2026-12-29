@@ -2356,8 +2356,8 @@ def cartridge(name, outline, paper, color, depth=6):
                 for y in range(-24, 16, 8):
                     line(39.5*side, y, 49*side, y, ink, 2.2)
                     line(39.5*side, y+2, 49*side, y+2, rim, 1)
-            rect(-45, 21, 45, 28, ink, 2)
-            rect(-44, 22, 44, 27, color, 2)
+            rect(-45, 25, 45, 31, ink, 2)
+            rect(-44, 26, 44, 30, color, 2)
         elif name in ("arch", "round"):
             for sign in (-1, 1):
                 for x in range(36, 48, 3):
@@ -2460,27 +2460,32 @@ def jewel():
 
 
 def pocket_disc():
-    outline = rounded(-46, -44, 46, 44, (44, 44, 8, 8), 5)
+    """A portrait sleeve slides aside, leaving the disc turning in its shell."""
+    outline = rounded(-34, -33, 34, 33, (32, 32, 6, 6), 4)
 
     def front(d, at, rect, dot, line):
-        dot(0, -1, 42, (88, 95, 112))
-        dot(0, -1, 40, (214, 220, 230))
-        rect(-40, 33, -31, 39, (72, 82, 98), 2)
-        rect(31, 33, 40, 39, (72, 82, 98), 2)
+        dot(0, -1, 31.5, (88, 95, 112))
+        dot(0, -1, 30, (214, 220, 230))
+        rect(-30, 24, -23, 29, (72, 82, 98), 2)
+        rect(23, 24, 30, 29, (72, 82, 98), 2)
 
-    charts = {"case": flat((242, 242, 236), outline, front), "rim": Chart((150, 158, 172)),
-              "hub": Chart((64, 68, 74)), "ring": Chart((230, 232, 242))}
-    parts = [Part("body", extrude(outline, -4, 4, "case", "rim")),
-             Part("record", cylinder(37, .5, 24, "rim", "@cover", axis="z", under="@cover"), at=(0, -1, 5)),
-             Part("hub", cylinder(10, .5, 12, "ring", "ring", axis="z"), at=(0, -1, 6)),
-             Part("hub", cylinder(7, .5, 12, "hub", "hub", axis="z"), at=(0, -1, 7))]
+    charts = {"case": flat((242, 242, 236), outline, front),
+              "rim": Chart((150, 158, 172)), "glass": Chart((229, 233, 246), gloss=.8),
+              "inset": Chart((46, 56, 79))}
+    parts = [Part("shell", extrude(outline, -4, 4, "case", "rim"), at=(17, 8, -5)),
+             Part("record", cylinder(28, .45, 20, "rim", "rim", axis="z", under="@disc"), at=(17, 7, 0)),
+             Part("sleeve", box(30, 49, 3, .85, dict(every("glass"), front="inset")), at=(-15, 0, 6)),
+             label(28, 47, -15, 0, 9.3, "sleeve")]
 
     def pose(part, t):
+        open_by = min(1., pulse(t, .04, .92) ** 2 * 1.56)
+        if part == "sleeve":
+            return about((-15, 0, 6), rot("z", -.014 * open_by), (-10 * open_by, -open_by, 0))
         if part == "record":
-            turn = min(1., max(0., (t-.15) / .7))
-            return about((0, -1, 5), rot("z", turn * turn * (3 - 2 * turn)))
+            turn = min(1., max(0., (t - .19) / .62))
+            return about((17, 7, 0), rot("z", turn * turn * (3 - 2 * turn)))
         return still()
-    return Model("pocket", 3600, charts, parts, pose)
+    return Model("pocket", 3800, charts, parts, pose)
 
 
 def arcade_game():
@@ -2567,8 +2572,8 @@ def media():
                                  (-47, -18), (-53, -18)], (41, 20.5, 4.5), (84, 88, 99))
     yield cartridge("tall", [(-39, -51), (39, -51), (39, 35), (34, 35), (34, 51),
                               (-34, 51), (-34, 35), (-39, 35)], (20, 30, -13), (140, 145, 155))
-    yield cartridge("wide", [(-53, -32), (53, -32), (53, 19), (48, 19), (48, 34),
-                              (-48, 34), (-48, 19), (-53, 19)], (37, 23, -5), (193, 194, 202), 8)
+    yield cartridge("wide", [(-53, -35), (53, -35), (53, 19), (48, 19), (48, 35),
+                              (-48, 35), (-48, 19), (-53, 19)], (37, 26, -5), (193, 194, 202), 8)
     yield cartridge("round", rounded(-51, -33, 51, 34, (18, 18, 3, 3), 3), (33, 26, 0), black, 8)
     yield cartridge("arch", [(-52, -20), (-49, -25), (-32, -32), (-14, -35), (14, -35), (32, -32),
                               (49, -25), (52, -20), (52, 34), (41, 34), (41, 29), (34, 29), (34, 34),

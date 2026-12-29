@@ -316,16 +316,25 @@ static u32 ni_plastic(const struct ni_slot *s) {
     return tint;
 }
 
+/* A closed sleeve and an open case both show the record as well
+ * as the cover. Keep separate textures without another picture read. */
+static int ni_disc(const struct ni_slot *s) {
+    return s->kind == NS_K_CASE || s->kind == NS_K_SHELL;
+}
+
+static void ni_record(struct ni_slot *s) {
+    if (s->kind == NS_K_SHELL && !s->thing.mesh) return;
+    ns_platter(s->tex[1]);
+    if (s->thing.mesh) ns_print_disc(s->tex[1], s->tex[0], s->kind == NS_K_CASE && s->art_kind == 'B');
+}
+
 /* Paint only the surfaces that the renderer will use. The file has
  * its own paint for every console and every Home miniature. */
 static void ni_paint(struct ni_slot *s) {
     if (s->game) {
         if (!s->art_kind) ns_label(s->tex[0], s->seed, nj_tint(s->seed));
         if (s->thing.mesh && s->kind != NS_K_CAB_GAME) s->thing.shell = ni_plastic(s);
-        if (s->kind == NS_K_CASE) {
-            ns_platter(s->tex[1]);
-            if (s->thing.mesh) ns_print_disc(s->tex[1], s->tex[0], s->art_kind == 'B');
-        }
+        if (ni_disc(s)) ni_record(s);
     } else if (!s->thing.mesh) {
         if (s->kind == NS_K_CLAM) ns_label(s->tex[1], s->seed, nj_tint(s->seed));
         else if (s->kind == NS_K_CAB) ns_label(s->tex[1], s->seed, s->own & 0xffffffU);
@@ -447,11 +456,15 @@ static void ni_label(struct ni_slot *s, const struct art_entry *entry, u32 w, u3
     u32 want_w, want_h;
     art_draw(ns_colour, w, picture_blocks, w, h);
     s->art_kind = entry && entry->kind == 'B' ? 'B' : 1U;
-    static const u8 shape[][2] = {{34, 28}, {37, 23}, {20, 30}, {33, 26}, {36, 34}, {39, 38},
+    static const u8 shape[][2] = {{34, 28}, {37, 26}, {20, 30}, {33, 26}, {36, 34}, {39, 38},
                                   {1, 1}, {35, 24}, {20, 19}};
     u32 kind = s->kind - NS_K_CART_SMALL;
     want_w = shape[kind][0], want_h = shape[kind][1];
     int advance = string_equal(s->model, "@advance"), arch = string_equal(s->model, "@arch");
+    /* The thumbnail can arrive before its model. The small disc in
+     * the fallback drawing uses a square, the sleeve a portrait. */
+    if (s->kind == NS_K_SHELL && (s->thing.mesh || (s->model_due && ni_model_count)))
+        want_w = 28U, want_h = 47U;
     if (advance) want_w = 40U, want_h = 20U;
     if (arch) want_w = 33U, want_h = 23U;
     /* Use the title end of a box for wide labels. Leave personal art alone. */
@@ -469,13 +482,12 @@ static void ni_label(struct ni_slot *s, const struct art_entry *entry, u32 w, u3
         if (arch && w > h) right = w / 5U;
         if (string_equal(s->model, "@wide") && w * 10U >= h * 13U) {
             right = w * 20U / 100U;
-            want_h = 25U;
             high = 1;
         }
     }
     /* A cartridge has no printed disc. Its label can use that space
      * for the close-up once the full picture has arrived. */
-    s->thing.wide = s->thing.mesh && w > art_small(ART_WIDTH) && s->kind != NS_K_CASE;
+    s->thing.wide = s->thing.mesh && w > art_small(ART_WIDTH) && !ni_disc(s);
     u32 *tex = s->thing.wide ? s->banner : s->tex[0];
     s->thing.tex[0] = tex;
     ns_picture(tex, ns_colour + left, w, w - left - right, h, want_w, want_h, high, s->thing.wide);
@@ -511,10 +523,7 @@ static void ni_detail(struct ni_slot *s) {
     }
     ni_have = 0U;
     ni_label(s, entry, entry->width, entry->height);
-    if (s->kind == NS_K_CASE && s->thing.mesh) {
-        ns_platter(s->tex[1]);
-        ns_print_disc(s->tex[1], s->tex[0], s->art_kind == 'B');
-    }
+    if (s->thing.mesh && ni_disc(s)) ni_record(s);
 }
 
 /* A sprite over the screen being made, its cover already in its colours. */
