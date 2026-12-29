@@ -760,7 +760,8 @@ static bool run(const char *title, const char *const argv[])
     int64_t began = kit_now();
     while (work.pid > 0) {
         /* A quick job shows nothing at all: no flicker for a rename. */
-        if (kit_now() - began > 300) {
+        int64_t elapsed = kit_now() - began;
+        if (elapsed > 300) {
             if (!shown) {
                 kit_page(title);
                 kit_help("B STOP");
@@ -776,8 +777,10 @@ static bool run(const char *title, const char *const argv[])
         if (work.question[0]) {
             answer();
             shown = false;
+            elapsed = kit_now() - began;
         }
-        struct kit_event e = kit_wait(shown ? -1 : 100);
+        /* One deadline until the progress page, then wait for events. */
+        struct kit_event e = kit_wait(shown ? -1 : (elapsed > 300 ? 0 : (int)(301 - elapsed)));
         if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B)) {
             stopped = true;
             kill(work.pid, SIGTERM);
