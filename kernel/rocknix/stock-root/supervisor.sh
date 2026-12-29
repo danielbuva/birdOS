@@ -1641,12 +1641,13 @@ run_players() {
 	return 0
 }
 
-# Settings > System > About > Licenses: the notices of what the image holds.
+# Settings > System > About: what this device is, read when the screen opens.
 run_about() {
 	"$LICENSES" --about || printf 'device information screen failed; returning to launcher\n'
 	return 0
 }
 
+# About > Licenses: the notices of what the image holds.
 run_licenses() {
 	"$LICENSES" || printf 'bird licenses screen failed; returning to launcher\n'
 	return 0
