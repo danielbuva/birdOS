@@ -112,7 +112,7 @@ def entries(name, first, size, folder):
             b"".join(b"\xc1\0" + x for x in parts))
 
 
-def exfat(root=5):
+def exfat(root=5, release_count=1):
     body = bytearray(HEAP*512 + COUNT*CLUSTER)
     boot = bytearray(512)
     boot[:11] = b"\xeb\x76\x90EXFAT   "
@@ -131,8 +131,10 @@ def exfat(root=5):
     put(22, entries("state", 30, CLUSTER, True) + entries("Runtime", 31, CLUSTER, True) + entries("namespace-v1.tsv", 32, 53, False) +
         entries("themes", 34, CLUSTER, True) + entries("log", 35, CLUSTER, True))
     put(23, entries("PortMaster", 36, CLUSTER, True) + entries("runtime", 37, CLUSTER, True))
-    put(31, entries("v0.1.0-a-release-with-a-long-name", 40, CLUSTER, True))
-    put(40, entries("ROCKNIX-SYSTEM", 50, 400000, False))
+    releases = ["v0.1.0-a-release-with-a-long-name", "v0.0.9-older-release", "another-release"][:release_count]
+    put(31, b"".join(entries(name, 40+i, CLUSTER, True) for i, name in enumerate(releases)))
+    for i in range(release_count):
+        put(40+i, entries("ROCKNIX-SYSTEM", 50+i, 400000, False))
     return bytes(body)
 
 
@@ -201,6 +203,22 @@ assert (release / "KERNEL").stat().st_ino not in {x[1] for x in seen}
 last = max(i for i, x in enumerate(seen) if x[1] in places)
 assert {n for n in (20, 22, 23, 30, 31, 35, 37, 40) for x in seen[last:] if x[:3] == ("ask", two, heap(n))} == {20, 30, 35}
 assert not any(x[:3] == ("ask", two, heap(n)) for n in (20, 30, 35) for x in seen[:last])
+# Independently runnable positive-only request counts for ordinary release directories.
+# Use the same synthetic images, native binaries and existing observer above.
+if sys.argv[1:] == ["--ordinary-release-counts"]:
+    for count in (1, 2, 3):
+        contents = exfat(release_count=count)
+        data.write_bytes(contents)
+        mark = tmp / f"mark-count-{count}"
+        observed = watch(tmp / "ahead", mark, release, bird, data)
+        actual = [(where, size) for what, inode, where, size in observed
+                  if what == "ask" and inode == data.stat().st_ino and heap(40) <= where < heap(43)]
+        assert actual == [(heap(n), CLUSTER) for n in range(40, 40+count)], actual
+        assert mark.read_bytes() == b"" and data.read_bytes() == contents and bird.read_bytes() == before[0]
+        print(f"positive releases={count}: {len(actual)} requests, {sum(size for _, size in actual)} hint bytes")
+    shutil.rmtree(tmp)
+    sys.exit(0)
+
 assert [x for x in seen if x[1] in (one, two)] == [x for x in watch(tmp / "ahead", tmp / "mark5", tmp / "no-release", bird, data) if x[1] in (one, two)]
 # For a kernel that reads the map of free space later: the same, without the map.
 run("cc", *WARN, "-DMAP_LATER=1", ROOT / "tools/system/early-ahead.c", "-o", tmp / "ahead-later")
