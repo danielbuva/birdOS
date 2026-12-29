@@ -449,10 +449,12 @@ static int nj_text(const struct nj_font *font, int x, int y, const char *text,
         if (end < x) return x;
     }
     u32 color[16], opacity[16];
-    u32 edge = tone == NJ_CYAN && view == VIEW_MENU && !menu_page ? 0x0b466aU : 0x050911U;
+    int black = (view == VIEW_MENU && !menu_page) || view == VIEW_ADD || view == VIEW_CHOICES;
+    u32 edge = black && tone == NJ_CYAN ? 0x09334cU : 0x050911U;
     for (u32 i = 1; i < 16U; i++) {
         color[i] = i <= 5U ? edge : nj_mix(edge, tone, (i - 5U) * 256U / 10U);
-        opacity[i] = i <= 4U ? alpha * i * 54U >> 8 : alpha;
+        opacity[i] = i <= 4U ? alpha * i * (black ? 12U : 54U) >> 8 : alpha;
+        if (black && i > 5U && i < 15U) color[i] = nj_mix(edge, tone, (i - 5U) * (i - 3U) * 256U / 120U);
     }
     while (*text) {
         const struct nj_glyph *g = nj_next_glyph(font, &text);
@@ -523,8 +525,12 @@ static const char *nj_name(const char *name, char *out, u32 size) {
             if (c != 'I' && c != 'V' && c != 'X') roman = 0;
             end++;
         }
+        int lower = word > 1U && end < length && out[word - 2U] != '-' &&
+                    (string_starts_with(out + word, "OF ") || string_starts_with(out + word, "THE ") ||
+                     string_starts_with(out + word, "AND ") || string_starts_with(out + word, "IN ") ||
+                     string_starts_with(out + word, "TO ") || string_starts_with(out + word, "A "));
         if (!roman)
-            for (u32 i = word + 1U; i < end; i++)
+            for (u32 i = word + (lower ? 0U : 1U); i < end; i++)
                 if (out[i] >= 'A' && out[i] <= 'Z' && out[i - 1U] != '-' && out[i - 1U] != '(')
                     out[i] = (char)(out[i] + 32);
         word = end + 1U;
@@ -1074,58 +1080,81 @@ static void nj_bar(int x, int y, int width, int height, u32 share) {
         for (int column = x; column < x + width; column++) nj_dot(column, row, NJ_CYAN, share);
 }
 
-/* "Add to", and a game's emulator and power. */
+/* A check stays beside each collection this item belongs to. */
+static void nj_check(int x, int y) {
+    struct nj_point tick[] = {{-104, -4}, {-76, -32}, {-32, 12}, {-32, 72},
+                              {-32, 12}, {82, -102}, {110, -74}, {-32, 72}};
+    nj_light(x, y, 18, 0xb8942aU, 86U);
+    for (u32 i = 0; i < 8U; i++) tick[i].x += x * 16, tick[i].y += y * 16;
+    nj_shape(tick, 4, NJ_YELLOW, 256U);
+    nj_shape(tick + 4, 4, NJ_YELLOW, 256U);
+}
+
+/* "Add to", Home's Edit and a game's emulator and power. */
 static void nj_options(u32 t) {
-    char title[96], words[96];
+    char title[128], words[96], head[64];
     u32 item = view == VIEW_ADD ? add_item : choices.item;
     ni_stamp++;
-    struct ni_slot *one = ni_for(item);
-    nj_single = one;
-    u64 since = boot_ms() - nj_at.changed;
-    int first_frame = since <= NJ_FRAME_MS && one->fine;
-    if (one->fine && !first_frame) {
-        ni_screen(one, t);
-        ni_turn(one, NI_LARGE, 176.0f, (u32)since);
+    struct ni_slot *one = nj_single = ni_for(item);
+    u32 since = (u32)(boot_ms() - nj_at.changed);
+    int x = 178, y = 204;
+    nj_light(x, y, 119, 0x274780U, 150U);
+    nj_orbit(x, y, t, 1);
+    if (one->fine) {
+        if (since <= NJ_FRAME_MS) ni_put(one->sprite, NI_CELL, x - NI_CELL / 2, y - NI_CELL / 2, 256U);
+        else {
+            ni_screen(one, t);
+            ni_turn(one, NI_CHOSEN, 124.0f, since);
+            nj_rim(ni_front);
+            ni_put(ni_front, NI_CHOSEN, x - NI_CHOSEN / 2, y - NI_CHOSEN / 2, 256U);
+        }
     }
-    int there = since >= NJ_FAN_MS ? 256 : (int)(since * 256U / NJ_FAN_MS);
-    there = 256 - ((256 - there) * (256 - there) >> 8);
-    int x = 360 + ((150 - 360) * there >> 8), y = 253 + ((200 - 253) * there >> 8);
-    nj_light(x, y + 4, 100, 0xffffffU, 60U);
-    if (first_frame) ni_put(one->sprite, NI_CELL, x - NI_CELL / 2, y - NI_CELL / 2, 256U);
-    else if (one->fine) ni_put(ni_front, NI_LARGE, x - NI_LARGE / 2, y - NI_LARGE / 2, 256U);
-    const char *name = nj_title(item, title, sizeof(title));
-    nj_title_center(150, 325, name, 262, NJ_YELLOW, 256U);
+    nj_title_center(x, 376, nj_title(item, title, sizeof(title)), 306, NJ_WHITE, 256U);
     if (view == VIEW_ADD) {
-        u32 count = add_rows(), first = selection > 7U ? selection - 7U : 0U;
-        char head[32];
-        (void)nj_text(&nj_small, 340, 84, nj_word(add_tile < HOME_MAX ? WORD_EDIT : WORD_ADD_TO, head, sizeof(head)), NJ_YELLOW, 256U, 200);
-        for (u32 i = first; i < count && i < first + 8U; i++) {
-            int y = 122 + (int)(i - first) * 38, chosen = i == selection;
-            if (chosen) nj_light(322, y, 7, 0xffffffU, 256U);
-            (void)nj_text(&nj_mid, 340, y, nj_title(item_on_row(i), words, sizeof(words)),
-                          chosen ? NJ_CYAN : NJ_GREY, 256U, 300);
-            if (add_row_is_member(i)) nj_light(668, y, 8, NJ_YELLOW, 256U);
+        u32 count = add_rows(), visible = count < 7U ? count : 7U;
+        u32 first = selection > 3U ? selection - 3U : 0U;
+        if (first > count - visible) first = count - visible;
+        int top = 248 - ((int)visible - 1) * 21;
+        nj_center(&nj_mid, 510, top - 55, nj_word(add_tile < HOME_MAX ? WORD_EDIT : WORD_ADD_TO,
+                                                  head, sizeof(head)), NJ_YELLOW, 256U, 300);
+        for (u32 i = first; i < first + visible; i++) {
+            int row = top + (int)(i - first) * 42, chosen = i == selection;
+            const char *name = nj_title(item_on_row(i), words, sizeof(words));
+            const struct nj_font *font = chosen && nj_width(&nj_big, name) <= 300 ? &nj_big : &nj_mid;
+            int width = nj_width(font, name);
+            if (width > 300) width = 300;
+            if (chosen) {
+                nj_light(488, row, 38, 0x08548cU, 68U);
+                nj_light(532, row, 38, 0x08548cU, 68U);
+            }
+            nj_center(font, 510, row, name, chosen ? NJ_CYAN : NJ_GREY, 256U, 300);
+            if (add_row_is_member(i)) nj_check(530 + width / 2, row);
+        }
+        if (count > visible) {
+            char index[20];
+            u32 n = append_number(index, 0, selection + 1U);
+            n = append_text(index, n, " / ");
+            n = append_number(index, n, count);
+            index[n] = 0;
+            nj_center(&nj_small, 510, 410, index, NJ_GREY, 236U, 150);
         }
         return;
     }
     for (u32 row = 0U; row < current_count(); row++) {
-        char head[32];
         const char *value = nj_case(row ? choices_power_text() : choices_core_text(),
                                     words, sizeof(words), 0);
-        int y = 176 + (int)row * 96;
+        int mid = 183 + (int)row * 108;
         int fixed = !row && !choices.emulators, chosen = row == selection;
-        (void)nj_text(&nj_small, 340, y - 36,
-                      nj_word(row ? WORD_POWER : WORD_EMULATOR, head, sizeof(head)), NJ_GREY,
-                      256U, 260);
-        (void)nj_text(&nj_mid, 366, y, value, chosen ? NJ_CYAN : NJ_WHITE, fixed ? 100U : 256U, 280);
+        nj_center(&nj_mid, 510, mid - 36, nj_word(row ? WORD_POWER : WORD_EMULATOR, head, sizeof(head)),
+                  NJ_YELLOW, 256U, 268);
+        nj_center(&nj_mid, 510, mid, value, chosen ? NJ_CYAN : NJ_WHITE, fixed ? 150U : 256U, 280);
         if (chosen && !fixed) {
-            (void)nj_text(&nj_mid, 340, y, "<", NJ_CYAN, 256U, 20);
-            (void)nj_text(&nj_mid, 676, y, ">", NJ_CYAN, 256U, 20);
+            nj_center(&nj_mid, 349, mid, "<", NJ_CYAN, 256U, 20);
+            nj_center(&nj_mid, 671, mid, ">", NJ_CYAN, 256U, 20);
         }
     }
     const char *note = choices_note();
-    if (note)
-        (void)nj_text(&nj_small, 340, 340, nj_case(note, words, sizeof(words), 1), NJ_YELLOW, 220U, 350);
+    if (note) nj_center(&nj_small, 510, 373, nj_case(note, words, sizeof(words), 1), NJ_GREY, 256U, 350);
 }
 
 /* Search: what was typed, four finds and the keys. */
@@ -1259,14 +1288,7 @@ static void nj_compose(void) {
     nj_single = 0;
     if (nj_grid_view())
         ni_browser_wall(0, NH);
-    else if (view == VIEW_ADD || view == VIEW_CHOICES) {
-        /* Each thing's own page has its own four colours. */
-        u32 tint = nj_tint(nj_hash(view == VIEW_ADD ? "add" : "choose") ^
-                           (view == VIEW_ADD ? add_item : choices.item) * 2654435761U >> 7);
-        u32 two = nj_tint((view == VIEW_ADD ? add_item : choices.item) * 40503U + 3U);
-        ni_wall(0, NH, nj_mix(tint, 0U, 90U), nj_mix(two, 0U, 100U), nj_mix(tint, 0x101040U, 180U),
-                nj_mix(two, 0U, 190U));
-    } else if (home)
+    else if (home || view == VIEW_ADD || view == VIEW_CHOICES)
         nj_qfill(0, 0, NW, NH, 0x030408U);
     else
         nj_ground(0x29223eU, 0x1d1e3bU, 0x9982c5U, t);
