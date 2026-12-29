@@ -78,6 +78,27 @@ To compare a position saved by one core and reopened by another, make an empty
 successful save or load and says when a core refused one. Remove the file before
 timing an opening. Reading all those bytes takes time.
 
+## Does Box64 reuse the right code?
+
+From the host with clang and ld.lld on PATH, run
+`python3 ports/box-cache.py make samples`. Copy the three files and the script to
+a fresh folder in `/run/bird-lab` on the handheld. In there, with the covers on,
+run `bash ../quiet.sh python3 -B box-cache.py try .`. The test also runs on an
+ARM64 Linux host with `--box PATH/TO/box64`. It keeps the home and the cache
+in its own temporary directory. Only use the three programs you just built.
+
+The programs do arithmetic and print four bytes. They have enough code to
+pass Box64's minimum for writing a cache. One update changes a single operand
+and the answer. Another changes the file length. The check uses one path
+throughout. It checks the answer and Box64's report of whether it loaded a
+cache, including when going back to an earlier version.
+
+Mode 0 ignores the cache, 1 can write it and 2 only reads it. The times
+include starting and leaving the program. The first group starts with an empty
+cache directory every time. The second has a cache available. Both run without
+logging. The results describe translation and reuse in isolation. To see what
+a person gains in a port, time the whole opening.
+
 ## Loading a heavy scene and proving it loaded
 
 Play to the scene once and leave: RetroArch saves the position by itself. The first
