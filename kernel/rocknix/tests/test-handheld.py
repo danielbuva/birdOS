@@ -63,10 +63,24 @@ def add_update(boot, trust, along=None):
     (boot/".complete").write_text(u.record(boot/"deploy-manifest.tsv")[1]+"\n")
 
 
+REAL_WORD = u.Word  # The tests put the next one in its place.
+
+
 class Word:
     """The RTC word and the watchdog. The loader's steps are bird-boot's trial_step()."""
     def __init__(self):
-        self.value, self.stopped = 0, 0
+        self.value, self.stopped, self.form = 0, 0, 0
+
+    def try_whole(self, release):
+        """The updater's own code on a word of this test."""
+        real = REAL_WORD("/nowhere")
+
+        def access(value=None, offset=real.OFFSET):
+            assert offset == real.FORM and self.value != u.TRIAL_ARMED, "after the trial's word"
+            self.form = self.form if value is None else value
+            return self.form
+        real.access = access
+        real.try_whole(release)
 
     def get(self):
         return self.value
@@ -227,6 +241,47 @@ class Handheld(built.BuildFixture):
                 # With the word gone nothing says whether it was ever tried.
                 self.assertEqual("THE OTHER VERSION DID NOT START" in card.console.shown[0], bool(word))
                 self.assertFalse((self.data/h.NOT_STARTED).exists())
+
+    def test_a_second_try_takes_the_whole_kernel_and_a_third_is_not_offered(self):
+        self.tried()
+        self.assertEqual(self.word.form, 0)  # The first try writes nothing.
+        self.word.value = u.TRIAL_FAILED
+        self.settle("v1")
+        self.word.form = u.form_name("v1") | 0x31
+        card = self.card(True, running="v1")  # Try it again.
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(h.said_note(card), h.RESTART, card.console.shown)
+        self.assertEqual((self.word.value, self.word.form), (u.TRIAL_ARMED, u.form_name("v2") | 0x51))
+        self.word.value = u.TRIAL_FAILED
+        self.settle("v1")
+        self.assertEqual(h.failed_tries(self.card(running="v1"), "v2"), 2)
+        card = self.card(running="v1")  # Told, not asked.
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(h.said_note(card), 0)
+        self.assertIn("THE OTHER VERSION DID NOT START", card.console.shown[0])
+        self.assertEqual((self.selects(), self.word.value), (("v1", "v1"), 0))
+        self.assertFalse((self.data/h.NOT_STARTED).exists())
+        # The person installs the same one once more, and it starts: nothing is left of it.
+        shutil.rmtree(self.root/"bundle-v2")
+        self.copy("v2", 2, 1)
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertEqual(self.word.form & 0xff, 0x51)
+        self.word.value = u.TRIAL_TRIED
+        self.settle("v2")
+        self.assertFalse((self.data/h.FAILED_TRIES).exists())
+
+    def test_the_word_for_a_second_try(self):
+        self.assertEqual(u.form_name("v0.0.0-check") | 0x50, 0x13254a50)  # The example that START's side holds too.
+        for state, wanted in {0: 0x50, 1: 0x50, 0x50: 0x50, 0x30: 0x51, 0x31: 0x51, 0x51: 0x51}.items():
+            word = Word()
+            word.form = u.form_name("v1") | state
+            word.try_whole("v2")
+            self.assertEqual(word.form, u.form_name("v2") | wanted)
+        for state in set(range(256)) - {0, 1, 0x30, 0x31, 0x50, 0x51}:  # On the whole one already, or unknown.
+            word = Word()
+            word.form = kept = u.form_name("v1") | state
+            word.try_whole("v2")
+            self.assertEqual(word.form, kept)
 
     def test_a_try_that_ends_in_the_old_build_stops_the_watchdog(self):
         self.tried()  # U-Boot started the old build with the word still at tried.

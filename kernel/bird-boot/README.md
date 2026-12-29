@@ -341,7 +341,7 @@ value of `bird_release=` in the selector, with its lowest byte cut off. The lowe
 - **Another build keeps the caution and counts anew.** What failed may lie in the handheld, so a build that finds another one's name begins at the last column's state, and `START` takes what stands there. After its first start that ends well
   or doesn't, the word has its own name. So a new build has its own ten slow starts and its own one try, and going back to an older build costs no failed start. A handheld that once needed the whole one isn't asked for 1.8 V again.
 - **During a new build's try nobody writes the word.** The new one isn't selected yet, and if it fails or the power goes, the old one finds its word as it left it. In that try `START` starts the whole one also at `40`.
-- **An update that is simply selected** needs nothing more, and today every update is: no build arms a try yet (`FALLBACK_LOADERS` in offline.py is empty), so nobody writes `50` and `51`.
+- **An update that is simply selected** needs nothing more. Builds up to 38 select every update so. From 41 on the updater arms a try (`FALLBACK_LOADERS` in offline.py).
 - **The updater writes only for a second try,** when a handheld at `00`, `01`, `30` or `31` failed the first: `50` from the first two, `51` from the others, with the new build's name, before it arms the try. Where the word already says
   "whole", the new build follows it by itself. If the try ends well, the new build finds its own name there. If it failed or never began, the old build finds another's, starts whole once, and writes its own `00` or `30` when applications are ready.
 - **A spare build** always starts whole and leaves the word alone.
