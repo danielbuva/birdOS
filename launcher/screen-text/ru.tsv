@@ -1212,3 +1212,28 @@ ADD	ДОБАВИТЬ
 SECOND NUMBER	ЦИФРА 2
 THIRD NUMBER	ЦИФРА 3
 FOURTH NUMBER	ЦИФРА 4
+ABOUT	СВЕДЕНИЯ
+MODEL	МОДЕЛЬ
+VERSION	ВЕРСИЯ
+KERNEL VERSION	ВЕРСИЯ ЯДРА
+PROCESSOR	ПРОЦЕССОР
+GRAPHICS	ГРАФИКА
+MEMORY	ПАМЯТЬ
+RAM RESERVE	РЕЗЕРВ ОЗУ
+SCREEN SIZE	РАЗМЕР ЭКРАНА
+TF SLOT 1	СЛОТ TF 1
+TF SLOT 2	СЛОТ TF 2
+TF SLOT 1 DATA FREE	TF 1 СВОБОДНО ДЛЯ ДАННЫХ
+TF SLOT 2 DATA FREE	TF 2 СВОБОДНО ДЛЯ ДАННЫХ
+BATTERY LEVEL	ЗАРЯД АККУМУЛЯТОРА
+BATTERY HEALTH	СОСТОЯНИЕ БАТАРЕИ
+BATTERY TEMPERATURE	ТЕМПЕРАТУРА БАТАРЕИ
+WI-FI IP ADDRESS	IP-АДРЕС WI-FI
+WI-FI MAC ADDRESS	MAC-АДРЕС WI-FI
+BLUETOOTH ADDRESS	АДРЕС BLUETOOTH
+SERIAL NUMBER	СЕРИЙНЫЙ НОМЕР
+UPTIME	ВРЕМЯ РАБОТЫ
+Good	НОРМА
+Hot	ГОРЯЧАЯ
+Cold	ХОЛОДНАЯ
+Dead	НЕИСПРАВНА

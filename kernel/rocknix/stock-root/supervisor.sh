@@ -1631,6 +1631,11 @@ run_players() {
 }
 
 # Settings > System > About > Licenses: the notices of what the image holds.
+run_about() {
+	"$LICENSES" --about || printf 'device information screen failed; returning to launcher\n'
+	return 0
+}
+
 run_licenses() {
 	"$LICENSES" || printf 'bird licenses screen failed; returning to launcher\n'
 	return 0
@@ -1987,6 +1992,7 @@ dispatch_handoff_action() {
 		22) consume_handoff_action && run_sleep ;;
 		23) consume_handoff_action && run_app ;;
 		24) consume_handoff_action && run_licenses ;;
+		32) consume_handoff_action && run_about ;;
 		25) consume_handoff_action && run_together ;;
 		26) consume_handoff_action && run_collection_name ;;
 		27) consume_handoff_action && run_players ;;
@@ -2006,7 +2012,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -2656,6 +2662,7 @@ while :; do
 		22) run_sleep ;;
 		23) run_app ;;
 		24) run_licenses ;;
+		32) run_about ;;
 		25) run_together ;;
 		26) run_collection_name ;;
 		27) run_players ;;
