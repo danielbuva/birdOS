@@ -81,27 +81,33 @@ static void rest(long microseconds)
     long time[2] = { 0, microseconds * 1000 };
     call(SYS_nanosleep, (long)time, 0, 0, 0, 0);
 }
-/* What is at PATH, links followed: FILE, FOLDER, another kind, or 0 for nothing. */
+/* Only ENOENT means missing. If the card can't answer, leave the decision to the script. */
 static u32 kind(const char *path, u64 *size)
 {
     u64 about[16];          /* struct stat: mode is a u32 at 16, size at 48 */
-    if (call(SYS_newfstatat, HERE, (long)path, (long)about, 0, 0) < 0)
-        return 0;
+    long found = call(SYS_newfstatat, HERE, (long)path, (long)about, 0, 0);
+    if (found < 0)
+        return found == -2 ? 0 : ~0u;
     if (size)
         *size = about[6];
     return (u32)about[2] & 0170000;
 }
-static int there(const char *path) { return kind(path, 0) != 0; }
-/* The first bytes of a small file, with a zero behind them. -1 if there are MOST or more. */
+/* The script also clears a log that is a dangling symlink. */
+static int absent(const char *path)
+{
+    u64 about[16];
+    return call(SYS_newfstatat, HERE, (long)path, (long)about, 0x100 /* AT_SYMLINK_NOFOLLOW */, 0) == -2;
+}
+/* A whole small file, with a zero behind it. -1 on a read error or if there are MOST or more bytes. */
 static long content(const char *path, char *to, long most)
 {
-    long n = 0, got, fd = open(path, 0);
+    long n = 0, got = 0, fd = open(path, 0);
     if (fd < 0)
         return -1;
     while (n < most && (got = call(SYS_read, fd, (long)(to + n), most - n, 0, 0)) > 0)
         n += got;
     close(fd);
-    if (n == most)
+    if (got < 0 || n == most)
         return -1;
     to[n] = 0;
     return n;
@@ -231,7 +237,8 @@ static int join(char *to, u64 room, const char *a, const char *b, const char *c)
 static int know(void)
 {
     char *at = facts, *fields[4];
-    if (content(FACTS, facts, sizeof facts) <= 0)
+    long bytes = content(FACTS, facts, sizeof facts);
+    if (bytes <= 0)
         return 0;
     for (release = at; *at && *at != '\n'; at++) {}
     if (!*at || at == release)
@@ -248,7 +255,8 @@ static int know(void)
             return 0;
         layouts[n] = (struct layout){ fields[0], fields[1], fields[2], fields[3] };
     }
-    return join(root, sizeof root, "/flash/bird-releases/", release, "") && join(named, sizeof named, "bird_release=", release, "");
+    return at == facts + bytes && layouts[0].hook &&
+           join(root, sizeof root, "/flash/bird-releases/", release, "") && join(named, sizeof named, "bird_release=", release, "");
 }
 
 #ifdef ONWARD_TEST        /* Test builds only: bird.onward=N makes the check with that number say no. */
@@ -317,12 +325,12 @@ static int empty(const char *path)
     long n, at, fd = open(path, O_DIRECTORY);
     int none = 1;
     if (fd < 0)
-        return !there(path);
+        return fd == -2 && absent(path);
     while (none && (n = call(SYS_getdents64, fd, (long)names, sizeof names, 0, 0)) > 0)
         for (at = 0; at < n; at += *(unsigned short *)(names + at + 16))
             none &= names[at + 19] == '.';
     close(fd);
-    return none;
+    return none && n == 0;
 }
 
 /* The data partition, SYSTEM and /storage, in a process beside the release check. 0, or the number of the check that said no. */
@@ -365,7 +373,7 @@ static int data_line(void)
     static const char *const special[] = { "/storage/.please_resize_me", "/storage/.cache/reset_oe",
                                            "/storage/.cache/reset_xbmc", "/storage/init.log", "/dev/init.log" };
     for (u32 i = 0; i < sizeof special / sizeof *special; i++)
-        if (there(special[i]))
+        if (!absent(special[i]))
             return 14;
     return ordinary(14, empty("/storage/.update") && empty("/storage/.restore") && kind("/storage/bird-data/Bird", 0) == FOLDER) ? 0 : 14;
 }
@@ -474,14 +482,14 @@ static int look(void)
     /* The shell reads its scripts for about 10 ms before it gets here. */
     ahead = start(ahead_words, -1);
     keys = start(keys_words, -1);
-    size = 0;
-    if (!ordinary(1, words() && (!kind("/device.init", &size) || !size) && !there("/platform_init") && !there("/etc/modules") &&
+    u32 init = kind("/device.init", &size);
+    if (!ordinary(1, words() && (!init || (init == FILE && !size)) && absent("/platform_init") && absent("/etc/modules") &&
                      kind(RUN "bird-storage-ready", 0) == PIPE))
         return 1;
     mark("bird-init step=load_modules");
     mark("bird-init step=check_disks");
     /* As long as bird-wait-tf1 waits for the card. */
-    for (i = 0; i < 5100 && !there(RUN "ahead"); i++)
+    for (i = 0; i < 5100 && kind(RUN "ahead", 0) != FILE; i++)
         rest(100);
     if (!ordinary(2, i < 5100 && bird_label_is(BIRD, "BIRD")))
         return 2;
@@ -498,7 +506,7 @@ static int look(void)
     i = (u32)ended(keys);
     keys = 0;
     /* 10: the gamepad is there, and L2 and R2 are not held. */
-    if (!ordinary(5, i == 10 && !there("/flash/bird-card-mode") && !there("/flash/bird-grow") && !there("/flash/post-sysroot.sh")))
+    if (!ordinary(5, i == 10 && absent("/flash/bird-card-mode") && absent("/flash/bird-grow") && absent("/flash/post-sysroot.sh")))
         return 5;
     mark("bird-init step=release_loader");
     if (!ordinary(6, join(path, sizeof path, root, "/.complete", "") && kind(path, &size) == FILE && size &&

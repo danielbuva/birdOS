@@ -103,10 +103,64 @@ int main(int argc, char **argv)
     said = subprocess.run([work/"know", work/"facts"], check=True, capture_output=True, text=True).stdout
     assert said == f"v9-test\n/flash/bird-releases/v9-test\nbird_release=v9-test\n{first}\n{second}\n", said
     whole = (work/"facts").read_bytes()
-    for bad in (b"", b"v9-test", b"\n", whole[:-1], whole[:-30], whole.replace(b"\t", b" ", 1), whole.replace(b"/dev/mmcblk0p6", b""),
+    for bad in (b"", b"v9-test", b"v9-test\n", b"\n", whole+b"\0", whole+b"\0short", whole[:-1], whole[:-30],
+                whole.replace(b"\t", b" ", 1), whole.replace(b"/dev/mmcblk0p6", b""),
                 b"v"*90 + whole, b"v9\n" + (first+"\n").encode()*9, b"v9-test\n" + b"a\tb\tc\td\n"*9, b"v9-test\n"*300):
         (work/"facts").write_bytes(bad)
         assert subprocess.run([work/"know", work/"facts"], capture_output=True).returncode == 1, bad[:60]
+
+    # A read may fail after returning what looks like the last byte or directory entry.
+    # Feed the real checks a short read and an error, or the same read and EOF.
+    (work/"reads.c").write_text("""#include <assert.h>
+""" + source[source.index("typedef unsigned int u32;"):source.index("static long call(")] + """
+static long file, lookup, end, step;
+static long call(long op, long a, long b, long c, long d, long e)
+{
+    (void)a; (void)d; (void)e;
+    switch (op) {
+    case SYS_openat: return file;
+    case SYS_close: return 0;
+    case SYS_newfstatat:
+        if (!lookup)
+            ((u64 *)c)[2] = FILE;
+        return lookup;
+    case SYS_read:
+        if (step++) return end;
+        *(char *)b = 'x';
+        return 1;
+    case SYS_getdents64:
+        if (step++) return end;
+        *(unsigned short *)(b + 16) = 24;
+        *(char *)(b + 19) = '.';
+        return 24;
+    default: return -1;
+    }
+}
+""" + source[source.index("static long open("):source.index("static void rest(")] +
+        source[source.index("static u32 kind("):source.index("static int put(")] +
+        source[source.index("static int empty("):source.index("/* The data partition, SYSTEM")] + """
+int main(void)
+{
+    char buf[16];
+    file = 5;
+    for (end = -5; end <= 0; end += 5) {
+        step = 0;
+        assert(content("state", buf, sizeof buf) == (end ? -1 : 1));
+        step = 0;
+        assert(empty(".update") == !end);
+    }
+    file = lookup = -2;
+    assert(!kind("missing", 0) && absent("missing") && empty("missing"));
+    lookup = 0;
+    assert(!absent("link") && !empty("link"));
+    file = lookup = -5;
+    assert(kind("error", 0) && kind("error", 0) != FILE && !absent("error") && !empty("error"));
+    return 0;
+}
+""")
+    subprocess.run([shutil.which("clang") or "cc", "-O2", "-Wall", "-Wextra", "-Werror",
+                    work/"reads.c", "-o", work/"reads"], check=True)
+    subprocess.run([work/"reads"], check=True)
     if not shutil.which("aarch64-linux-gnu-gcc"):
         print("skip - early-onward.c was not compiled: no aarch64-linux-gnu-gcc")
         raise SystemExit
