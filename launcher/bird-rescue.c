@@ -981,9 +981,13 @@ static const struct file *start_of(const struct build *b) { return boot_file(b, 
 static int revised_of(const struct build *b) { return boot_file(b, STARTS[1]) ? 1 : boot_file(b, STARTS[2]) ? 2 : 0; }
 static int select_build(const struct build *b) {
     char root[PATH_BYTES], from[PATH_BYTES], to[PATH_BYTES], scratch[PATH_BYTES];
-    const struct file *f = start_of(b);
-    if (!f) return 0;
+    /* The signed pair was checked together. This also covers dropping a
+     * theme, where the archive alone used to be checked on the card. */
+    const struct file *f = start_of(b), *tree = boot_file(b, TREES[unit]);
+    if (!f || !tree) return 0;
     join(root, flash, "/bird-releases/", b->release, "/");
+    join(from, root, tree->name, 0, 0);
+    if (!matches(from, tree->size, tree->digest)) return 0;
     join(from, root, f->name, 0, 0);
     join(to, flash, "/" SELECTOR, 0, 0);
     join(scratch, flash, "/extlinux/" SCRATCH, 0, 0);
