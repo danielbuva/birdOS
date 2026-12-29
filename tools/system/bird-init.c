@@ -30,6 +30,7 @@
 #include <sys/random.h>
 #include <sys/reboot.h>
 #include <sys/resource.h>
+#include <sys/mman.h>
 #include <sys/signalfd.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -139,10 +140,15 @@ static long long shutdown_limit;
 #ifndef SECOND_DEVICE
 #define SECOND_DEVICE "/dev/mmcblk1"
 #endif
+enum { FIRST_CARD, SECOND_CARD };
 static long long card_asked;    /* looked at */
 static long long card_started;  /* the power off */
 static long long card_away;     /* being put away: from here on something is asked of it */
 static int shutdown_how;
+/* From supervisor.sh, whose own shell can send a signal without starting a
+ * program: a power off or restart begins, or was refused. Plain numbers, as C
+ * libraries count SIGRTMIN differently. */
+enum { LEAVING_OFF = 50, LEAVING_RESTART, STAYING };
 static int epfd, sigfd, timerfd, ctlfd, logfd = -1;
 static long long boot_ns;
 
@@ -721,6 +727,101 @@ static void save_oops(void)
     free(log);
 }
 
+/* Each step of the way out with the kernel's own time (docs/POWER_OFF.md).
+ * Below the console's level, so it costs one write to memory. */
+static void off_mark(const char *step)
+{
+    char line[96];
+    snprintf(line, sizeof line, "<6>bird-init: off: %s\n", step);
+    if (pid1)
+        write_file("/dev/kmsg", line);
+}
+
+/* The light goes out at the press, while saves and settings are still being
+ * written, so a person may pull the card before the end. What was mounted from it
+ * only gives errors then, and the program that asks for the power off can't even
+ * be started: the supervisor took that for a refusal and brought the menu back
+ * from memory, over whatever card was put in next. Without the card nothing is
+ * left to wait for, so the handheld goes off, or restarts, there and then. */
+static bool first_card_there(void)
+{
+    static const char *const cards[] = { CARDS };
+    char name[64];
+    snprintf(name, sizeof name, "/sys/block/%s", cards[FIRST_CARD]);
+    return !access(name, F_OK);
+}
+
+/* Is it what we run from? The guests of some tests have other disks. */
+static bool runs_from_card(void)
+{
+    static const char *const cards[] = { CARDS };
+    char line[1024], dev[32];
+    bool found = false;
+    snprintf(dev, sizeof dev, " /dev/%s", cards[FIRST_CARD]);
+    FILE *f = fopen("/proc/self/mountinfo", "re");
+    while (f && !found && fgets(line, sizeof line, f))
+        found = strstr(line, dev);
+    if (f)
+        fclose(f);
+    return found;
+}
+
+/* Its disk goes first and the rest of the card some milliseconds later. A power
+ * off in between meets half a card and stops the kernel (mmc_sd_suspend, seen in
+ * the emulator), which then restarts instead. */
+#ifndef CARD_GONE_MS
+#define CARD_GONE_MS 300
+#endif
+static void leave_without_card(int how)
+{
+    off_mark("the card was pulled, nothing left to write");
+    usleep(CARD_GONE_MS * 1000);
+    reboot(how);
+}
+
+/* A process of its own, since PID 1 must never wait for a card. All of its
+ * code is in memory before it looks, as the card is where more would come from. */
+#ifndef CARD_LAST_LOOK_MS
+#define CARD_LAST_LOOK_MS 3000
+#endif
+static pid_t card_watcher;
+static volatile sig_atomic_t refused;
+static void on_refused(int sig) { (void)sig; refused = 1; }
+
+static void watch_card(int how)
+{
+    if (!pid1 || !runs_from_card())
+        return;
+    if (card_watcher > 0)
+        kill(card_watcher, SIGKILL);  /* From a request that was refused. */
+    card_watcher = fork();
+    if (card_watcher)
+        return;
+    sigset_t none;
+    sigemptyset(&none);
+    signal(SIGUSR1, on_refused);
+    sigprocmask(SIG_SETMASK, &none, NULL);
+    (void)mlockall(MCL_CURRENT);
+    for (long long until = 0; !until || now() < until; usleep(50000)) {
+        if (!first_card_there())
+            leave_without_card(how);
+        if (refused && !until)
+            until = now() + CARD_LAST_LOOK_MS * MS;
+    }
+    /* Stays until the next request or the end, so its number is never another's. */
+    signal(SIGUSR1, SIG_IGN);
+    for (;;)
+        pause();
+}
+
+/* The request was refused, and the menu goes on. A pulled card is such a refusal
+ * too: reads fail at once, but Linux takes the card away only a moment later. */
+static void unwatch_card(void)
+{
+    if (card_watcher > 0)
+        kill(card_watcher, SIGUSR1);
+}
+
 /* Reverse table order: the menu stops before the services it uses. */
 static void begin_shutdown(int how)
 {
@@ -729,6 +830,7 @@ static void begin_shutdown(int how)
     shutting_down = true;
     shutdown_how = how;
     say("shutdown %s", how == RB_POWER_OFF ? "poweroff" : "reboot");
+    watch_card(how);
     save_oops();
     card_asked = card_started = now();
     shutdown_limit = card_started + SHUTDOWN_LIMIT_MS * MS;
@@ -740,7 +842,6 @@ static void begin_shutdown(int how)
 /* Why the wait for a card should end, or NULL. Each has its own clocks, so a
  * stuck second one doesn't end the wait for the first. Looks once a second at
  * most, so an ordinary power off never does. */
-enum { FIRST_CARD, SECOND_CARD };
 static const char *card_stuck(int which)
 {
     static const char *const cards[] = { CARDS };
@@ -804,11 +905,14 @@ static const char *card_stuck(int which)
 static bool all_ended(int ms)
 {
     long long end = now() + ms * MS, left;
+    bool card = pid1 && runs_from_card();
     sigset_t child;
     sigemptyset(&child);
     sigaddset(&child, SIGCHLD);
     for (;;) {
         pid_t pid;
+        if (card && !first_card_there())
+            leave_without_card(shutdown_how);  /* The watcher got its TERM too. */
         while ((pid = waitpid(-1, NULL, WNOHANG | __WALL)) > 0)
             ;
         if (pid < 0 && errno == ECHILD)
@@ -820,16 +924,6 @@ static bool all_ended(int ms)
         struct timespec wait = { .tv_nsec = left };
         sigtimedwait(&child, NULL, &wait);
     }
-}
-
-/* Each step of the way out with the kernel's own time (docs/POWER_OFF.md).
- * Below the console's level, so it costs one write to memory. */
-static void off_mark(const char *step)
-{
-    char line[96];
-    snprintf(line, sizeof line, "<6>bird-init: off: %s\n", step);
-    if (pid1)
-        write_file("/dev/kmsg", line);
 }
 
 /* An app's package, a port's runtime and a pack lie on the data partition and
@@ -1191,6 +1285,9 @@ static void finish_shutdown(void)
     kill(-1, SIGKILL);
     all_ended(SHUTDOWN_KILL_MS);
     off_mark("all ended");
+    card_watcher = 0;
+    bool card = runs_from_card();
+    watch_card(shutdown_how);  /* Again for what follows. */
     pid_t panel = panel_sleep();
 
     /* The saves' card first: a stuck second one can't hold them up. */
@@ -1200,6 +1297,8 @@ static void finish_shutdown(void)
     off_mark("card put away, on to the kernel");
     if (panel)
         done &= panel_asleep(panel);
+    if (card && !first_card_there())
+        leave_without_card(shutdown_how);
     if (done)
         reboot(shutdown_how);  /* The usual end. */
     /* The kernel's own way out also stops the card first and may never return.
@@ -2136,6 +2235,8 @@ int main(int argc, char **argv)
     sigaddset(&mask, SIGUSR2);  /* poweroff */
     sigaddset(&mask, SIGPWR);   /* poweroff */
     sigaddset(&mask, SIGHUP);
+    for (int sig = LEAVING_OFF; sig <= STAYING; sig++)
+        sigaddset(&mask, sig);
     sigprocmask(SIG_BLOCK, &mask, NULL);
     if (pid1)
         reboot(RB_DISABLE_CAD);
@@ -2169,6 +2270,10 @@ int main(int argc, char **argv)
                         begin_shutdown(RB_AUTOBOOT);
                     else if (si.ssi_signo == SIGUSR1 || si.ssi_signo == SIGUSR2 || si.ssi_signo == SIGPWR)
                         begin_shutdown(RB_POWER_OFF);
+                    else if (si.ssi_signo == LEAVING_OFF || si.ssi_signo == LEAVING_RESTART)
+                        watch_card(si.ssi_signo == LEAVING_OFF ? RB_POWER_OFF : RB_AUTOBOOT);
+                    else if (si.ssi_signo == STAYING && !shutting_down)
+                        unwatch_card();
                 }
                 reap();
             } else if (fd == timerfd) {

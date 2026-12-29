@@ -1,6 +1,6 @@
 # The memory card at 1.8 V
 
-**State: an experiment, off, in no build. It has run on one handheld. This page says what the emulator has shown.** The switch is `card_1v8` in
+**State: the switch by Linux described first is an experiment, off, in no build. Build 38 uses the [switch before Linux](#before-linux) instead.** The switch is `card_1v8` in
 [kernel.sh](../tools/system/kernel.sh). With it on, a start is as before, and Linux changes the card's voltage only when a
 program writes to `/sys/block/mmcblk0/signal_1v8`. No program in birdOS does yet.
 
@@ -81,7 +81,7 @@ Why not a file with each card's point: it would have to know the card and the ha
 
 ## Before Linux
 
-**An experiment, off, in no build.** `CARD18=1` puts [faster.c](../kernel/bird-boot/faster.c) into `START`, the part of `bird-boot` that comes with each build. So this needs no new loader.
+**On in build 38, which has been signed for tests and is installed on no handheld yet** (2026-12-28). `CARD18=1` puts [faster.c](../kernel/bird-boot/faster.c) into `START`, the part of `bird-boot` that comes with each build. So this needs no new loader.
 A build then asks for it with `bird.card18=100` or `=150` in its selector. The switch comes right before the kernel, whose place on the card is looked up first.
 
 - **Never after a start that didn't end,** and only when the first stage has told the card's address.

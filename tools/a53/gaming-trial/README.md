@@ -20,7 +20,9 @@ top of `pace2.py`: use your own files under those names.
    `press-sound` in [AUDIO_SESSION](../../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit).
    `play-trace` and `kiosk-latency` are in the folder above.
 2. Copy this folder, the helpers and the trial builds (`fix/`, below) to `/run/bird-lab`.
-3. `bash shadow.sh on` lays memory copies over saves, positions, settings and logs, so the trial leaves the card's alone.
+3. **Always, whatever the game is:** `bash shadow.sh on` lays memory copies over all saves, states, memory cards, lists and settings, by every path
+   that leads to them, also where DraStic writes beside its games. Games show through and can't be written. The trial's own games go into `ROMS/NDS`
+   or `ROMS/PSP` after it, then they never reach the card. A folder of another tested program: `shadow.sh on ports/NAME`.
    **Tell the unit's owner first**: what they play meanwhile is kept in memory only. Then `bash lab.sh on`. It puts `wrap` over `/usr/bin/retroarch` with a bind mount.
    `wrap` preloads the helper named in `mode` and reads `env`, where a script can set
    `BIN` (another RetroArch, named `retroarch`) and `LIBGL_DRIVERS_PATH` (a folder with a driver).
@@ -28,8 +30,10 @@ top of `pace2.py`: use your own files under those names.
 5. Run scripts detached, `(setsid bash X >/dev/null 2>&1 &)`, so they finish without the
    link. `touch /run/bird-lab/stop` ends most of them after the current launch.
    Never kill RetroArch: it is saving.
-6. Copy the results off and check them on the host, then `bash lab.sh off`, `bash shadow.sh off`. It unmounts everything, puts the
-   Dreamcast memory cards back and prints the clocks.
+6. Copy the results off and check them on the host, then `bash lab.sh off`, `bash shadow.sh off`. The first unmounts its own, puts the
+   Dreamcast memory cards back and prints the clocks. The second names what changed in memory and compares the whole card with how it was before: it
+   ends with 3 when something got past the covers. `bash shadow.sh drop ZZTEST` then deletes the copies, and refuses while a save changed in them that
+   isn't one of the named: a person may have played it.
    A restart undoes the mounts too, but not the cards.
 
 | In `fix/` | What it is |

@@ -34,7 +34,9 @@ along-later adds the two to a card that has the new build already.
 
 wifi-install gets the update from a page that the guest only pretends to have
 (the guest does the background job's work between two visits to Updates),
-installs it, and after a cut goes on with nothing but A in Updates.
+installs it, and after a cut goes on with nothing but A in Updates. With --testers the card is a
+tester's (docs/ONE_BUILD_UPDATE.md): the page is encrypted, the first download breaks off inside a
+piece, the second brings a changed byte, and the third is right.
 
 The try- cases have a loader that gives a new build one try (docs/LOADER_SAFETY.md) and an
 updater that knows it: installing, the start that keeps it, one that failed, keeping, going
@@ -91,6 +93,7 @@ cached. Neither is tried. Needs fsck.fat and what check-update-guest.py needs.
 import argparse
 import contextlib
 from array import array
+import base64
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import functools
 import gzip
@@ -117,6 +120,8 @@ rescue_guest = update_guest.rescue_guest
 u, run, MIB = rescue_guest.u, rescue_guest.run, rescue_guest.MIB
 rescue, card_map = rescue_guest.rescue, importlib.import_module("card_map")
 handheld = importlib.import_module("handheld")
+sys.path.append(str(update_guest.ROOT/"kernel/rocknix/tests"))
+from seal import seal  # noqa: E402
 themes = importlib.import_module("themes")
 FAT_AT, FAT_SIZE = rescue_guest.FAT_AT, rescue_guest.FAT_SIZE
 DATA_AT = FAT_AT + FAT_SIZE
@@ -185,6 +190,8 @@ number=$(sed -n "s/^app\t$2\t\\([0-9]*\\)\t.*/\\1/p" /storage/bird-data/Bird/app
 echo "/link/themes/$2-$number/bin/menu"
 """
 THEMES = "plain-1", "plain-2", "other-7", f"{themes.OWN_APP}-3"
+TESTERS_KEY = bytes(range(32))
+PIECE = 1 << 20  # Of an encrypted update, for the small builds here.
 DIGITS = b"2071\n"  # What the look "plain" keeps on the card for its first picture.
 # Wi-Fi and curl for WIFI: the page is a folder in the guest.
 PHONE = """#!/bin/sh
@@ -196,6 +203,14 @@ start=0
 while [ $# -gt 0 ]; do case $1 in -C) start=$2 ;; --url) url=$2 ;; esac; shift; done
 page=/link/page/${url##*/}
 [ -f $page ] || { printf 404 >&2; exit 22; }
+case $page in *.sealed)
+	half=$(($(wc -c <$page)/2))
+	if [ ! -e /broke ]; then
+		: >/broke; tail -c +$((start+1)) $page | head -c $half; printf 200 >&2; exit 18
+	elif [ ! -e /lied ]; then
+		: >/lied; tail -c +$((start+1)) $page | head -c 1000; printf X; tail -c +$((start+1002)) $page; printf 200 >&2; exit 0
+	fi ;;
+esac
 tail -c +$((start+1)) $page
 printf 200 >&2
 """
@@ -308,7 +323,7 @@ class Dress:
             listed = [*listed, ["file", wireless.NEWEST, "644", *map(str, u.record(boot/wireless.NEWEST))]]
             source = (boot/"update/wireless.py").read_bytes()
             assert b"\nSTEP = 4 << 20" in source
-            replace(boot, "update/wireless.py", source.replace(b"\nSTEP = 4 << 20", b"\nSTEP = 1 << 20"))
+            replace(boot, "update/wireless.py", source.replace(b"\nSTEP = 4 << 20", b"\nSTEP = 1 << 20").replace(b"\nPIECE = 8 << 20", b"\nPIECE = %d" % PIECE))
         if (boot/"bird").is_dir():  # As many names as a real build has there, over many sectors.
             for source in sorted((update_guest.ROOT/"kernel/rocknix/stock-root").iterdir()):
                 if source.suffix != ".c" and not (boot/"bird"/source.name).exists():
@@ -410,12 +425,28 @@ def give_themes(guest, work):
     guest.archive()
 
 
-def give_page(guest, work, new):
+def testers_page(page, file, number):
+    """The same page as a tester's card finds it."""
+    whole = (page/file).read_bytes()
+    count = -(-len(whole)//PIECE)
+    assert count > 3, "too small to break off between two pieces"
+    wireless.announce(page/file, f"https://birdos.test/t/{file}.sealed", page/"plain")
+    (page/(file+".sealed")).write_bytes(b"".join(
+        seal(TESTERS_KEY, f"update {number} {n} {count}", whole[n*PIECE:(n+1)*PIECE]) for n in range(count)))
+    (page/"newest").write_bytes(seal(TESTERS_KEY, "newest", (page/"plain").read_bytes()))
+    for name in (file, "plain"):
+        (page/name).unlink()
+
+
+def give_page(guest, work, new, testers=False):
     """Wi-Fi, and a page that has this build as the newest one."""
     page = guest.root/"link/page"
     page.mkdir()
     handheld.pack(work/new, page/(new+handheld.SUFFIX))
-    wireless.announce(page/(new+handheld.SUFFIX), f"https://birdos.test/{new}{handheld.SUFFIX}", page/"newest")
+    if testers:
+        testers_page(page, new+handheld.SUFFIX, json.loads((work/new/"build.json").read_bytes())["build"])
+    else:
+        wireless.announce(page/(new+handheld.SUFFIX), f"https://birdos.test/{new}{handheld.SUFFIX}", page/"newest")
     for path, body in ((wireless.PHONE, PHONE), (wireless.CURL, CURL)):
         (guest.root/path[1:]).write_text(body)
         (guest.root/path[1:]).chmod(0o755)
@@ -1287,6 +1318,7 @@ def main():
     parser.add_argument("--loader", type=Path)
     parser.add_argument("--pack", choices=("old", "new", "both"))
     parser.add_argument("--since", metavar="COMMIT")
+    parser.add_argument("--testers", action="store_true")
     parser.add_argument("--other", choices=("panel2", "rgsp"))
     parser.add_argument("--new", type=Path)
     parser.add_argument("--old", type=Path)
@@ -1300,6 +1332,8 @@ def main():
         parser.error("--shuffle is for the small builds: real ones have too many writes between two flushes")
     if options.new and (options.pack or options.since):
         parser.error("--pack and --since are for the small builds")
+    if options.testers and (options.new or options.since):
+        parser.error("--testers is for the small builds of this checkout")
     if options.other:
         if options.new or options.since or options.start:
             parser.error("--other is for the small builds of this checkout, without --start")
@@ -1329,6 +1363,9 @@ def main():
         made = {} if options.new or options.since else make_themes(work, both, data)
         for name in ("incoming", "log"):  # As every card has them after its first update.
             (data/"Bird"/name).mkdir()
+        if options.testers:
+            words = "bird-testers 1 https://birdos.test/t " + base64.urlsafe_b64encode(TESTERS_KEY).decode().rstrip("=")
+            rescue_guest.put(data, wireless.CHANNEL, words.encode().ljust(511)+b"\n")
         intact = update_guest.expected(tree)
         after = work/"after"
         shutil.copytree(tree, after)
@@ -1342,7 +1379,7 @@ def main():
         if made:
             give_themes(guest, work)
         if not options.new and not options.since:
-            give_page(guest, work, new)
+            give_page(guest, work, new, options.testers)
         if options.new:
             # The updater is NEW's own, as on a handheld. Its card has no loader. A Keep that
             # was cut is done again as over USB, with the files of this checkout.
