@@ -20,7 +20,7 @@ from try_app import App  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 CC = os.environ.get("CC", "clang")
-FLAGS = ["-std=gnu17", "-O1", "-g", "-Wall", "-Wextra", "-Werror", f"-I{ROOT}/tools/phone", f"-I{ROOT}/apps/kit"]
+FLAGS = ["-std=gnu17", "-O0", "-g", "-Wall", "-Wextra", "-Werror", f"-I{ROOT}/tools/phone", f"-I{ROOT}/apps/kit"]
 KIT = [f"{ROOT}/apps/kit/bird-kit.c", f"{ROOT}/apps/kit/qrcodegen.c"]
 passed = 0
 
@@ -163,7 +163,7 @@ def without_phone(temporary, source):
     program = temporary / "alone"
     compile_(source, program, *KIT, f'-DBIRD_PHONE="{temporary}/no-such-program"')
     app = App([str(program)])
-    time.sleep(0.5)
+    app.settle(0.5)
     app.press("a")
     check("without bird-phone, A closes the message and the app", app.end() == 0)
 
