@@ -591,7 +591,7 @@ class Screens(T.Base):
         self.assertEqual((two.data/"Bird/players/3"/STATE).read_bytes(), b"state")
         self.assertEqual(self.theirs(two, "2").read_bytes(), save(2))
         self.assertEqual(self.folder("3", two), mine)
-        self.person(("BACK UP NOW", row(4)), ("PLAYERS", "ok"), ("BACK UP NOW", "back"))
+        self.person(("BACK UP NOW", row(4)), ("PROFILES", "ok"), ("BACK UP NOW", "back"))
 
     def test_a_fresh_card_gets_a_player_back(self):
         self.players(self.one, ("2", "SARA", "kid"), ("guest", "GUEST", "guest"))

@@ -885,26 +885,26 @@ PLAYING	プレイ中
 CHILD	子ども
 UP TO 16 LETTERS	16文字まで
 NEW PLAYER	新しい人
-PLAYER LIMIT REACHED	空きがありません
-Seven players and a guest can share this handheld.	本体はプレイヤー7人とゲストで共有できます。
+PROFILE LIMIT REACHED	空きがありません
+This handheld has room for seven profiles and a guest.	本体は7つのプロフィールとゲストで共有できます。
 %s AGAIN	%sもう一度
 WHO IS PLAYING?	誰が遊びますか？
-This card has reached its player limit.	このカードはプレイヤーが多すぎました。
+This card has reached its profile limit.	このカードはプロフィールが多すぎました。
 NOT A CHILD	子どもではない
 THIS IS A CHILD	子どもです
 NAME	名前
-Choosing this player locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.	この人を選ぶとメニューがロックされ、お気に入りだけ表示します。L1 L2 R1 R2を押しながらSELECTで解除。
+Choosing this profile locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.	このプロフィールを選ぶとメニューがロックされ、お気に入りだけ表示します。L1 L2 R1 R2を押しながらSELECTで解除。
 CURRENTLY PLAYING	まだプレイ中
-Switch to another player first.	先に別の人を選んでください。
-REMOVE THIS PLAYER?	このプレイヤーを削除？
+Switch to another profile first.	先に別のプロフィールを選んでください。
+REMOVE THIS PROFILE?	このプロフィールを削除？
 The player is removed from the list. Their saves stay on the card, and ADD A PLAYER restores both.	一覧から名前が消えます。セーブは残り、プレイヤー追加で戻せます。
 START FRESH	最初から
 KEEP THE LAST SAVES	前のセーブを残す
 START FRESH?	最初から始める？
-This deletes the last guest's saves. Other players' saves aren't affected.	前のゲストのセーブを削除します。他の人のセーブは消えません。
+This deletes the last guest's saves. Other profiles' saves aren't affected.	前のゲストのセーブを削除します。他の人のセーブは消えません。
 The last guest's saves could not be deleted.	前のゲストのセーブを削除できません。
-PLAYERS	プレイヤー
-EACH PLAYER HAS SEPARATE SAVES AND LISTS	一人ずつのセーブとリスト
+PROFILES	プロフィール
+EACH PROFILE HAS SEPARATE SAVES AND LISTS	プロフィールごとのセーブとリスト
 CHOOSE WHO IS PLAYING	遊ぶ人を選ぶ
 A PLAY   X CHANGE   B BACK	A 遊ぶ   X 変更   B 戻る
 CAN'T PLAY THIS SONG	この曲は再生できません

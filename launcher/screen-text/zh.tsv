@@ -885,26 +885,26 @@ PLAYING	游玩中
 CHILD	儿童
 UP TO 16 LETTERS	最多16个字母
 NEW PLAYER	新玩家
-PLAYER LIMIT REACHED	没有位置了
-Seven players and a guest can share this handheld.	本机最多七位玩家加一位访客共用。
+PROFILE LIMIT REACHED	没有位置了
+This handheld has room for seven profiles and a guest.	本机最多七个用户档案加一位访客共用。
 %s AGAIN	%s 再次
 WHO IS PLAYING?	谁在玩？
-This card has reached its player limit.	此卡的玩家太多了。
+This card has reached its profile limit.	此卡的用户档案太多了。
 NOT A CHILD	不是儿童
 THIS IS A CHILD	这是儿童
 NAME	名字
-Choosing this player locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.	选此玩家时菜单锁定，只显示其收藏。按住L1 L2 R1 R2再按SELECT解锁。
+Choosing this profile locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.	选此用户档案时菜单锁定，只显示其收藏。按住L1 L2 R1 R2再按SELECT解锁。
 CURRENTLY PLAYING	仍在游玩
-Switch to another player first.	请先选择别人。
-REMOVE THIS PLAYER?	移除此玩家？
+Switch to another profile first.	请先选择别的用户档案。
+REMOVE THIS PROFILE?	移除此用户档案？
 The player is removed from the list. Their saves stay on the card, and ADD A PLAYER restores both.	名字从列表移除，存档仍在卡上，用添加玩家可找回。
 START FRESH	重新开始
 KEEP THE LAST SAVES	保留上次存档
 START FRESH?	重新开始？
-This deletes the last guest's saves. Other players' saves aren't affected.	将删除上一位访客的存档。其他人的存档不受影响。
+This deletes the last guest's saves. Other profiles' saves aren't affected.	将删除上一位访客的存档。其他人的存档不受影响。
 The last guest's saves could not be deleted.	上一位访客的存档删除失败。
-PLAYERS	玩家
-EACH PLAYER HAS SEPARATE SAVES AND LISTS	每人有自己的存档和列表
+PROFILES	用户档案
+EACH PROFILE HAS SEPARATE SAVES AND LISTS	每个用户档案有自己的存档和列表
 CHOOSE WHO IS PLAYING	选择谁在玩
 A PLAY   X CHANGE   B BACK	A 开始玩   X 更改   B 返回
 CAN'T PLAY THIS SONG	无法播放此曲

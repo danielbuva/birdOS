@@ -21,7 +21,7 @@ CHECK THE PASSWORD, OR MOVE CLOSER TO THE ROUTER
 CHILD
 CHOOSE
 CHOOSE WHO IS PLAYING
-Choosing this player locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.
+Choosing this profile locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.
 CODE
 CONNECT
 CONNECTED
@@ -47,7 +47,7 @@ DEVICE FORGOTTEN
 DISCONNECT
 DISCONNECTING
 Disconnecting...
-EACH PLAYER HAS SEPARATE SAVES AND LISTS
+EACH PROFILE HAS SEPARATE SAVES AND LISTS
 ENTER THE CODE ON THE OTHER HANDHELD
 FAILED
 FIRST NUMBER
@@ -115,12 +115,12 @@ PASSWORD FOR
 PLAY
 PLAYER %.9s
 PLAYER 1
-PLAYER LIMIT REACHED
+PROFILE LIMIT REACHED
 PLAYING
 PRESS X AGAIN TO FORGET IT
 PUT A CONTROLLER IN PAIRING MODE
 REMOVE
-REMOVE THIS PLAYER?
+REMOVE THIS PROFILE?
 RENAME
 SAVED NETWORKS ARE KEPT
 SAVING THE LAST GAME
@@ -129,7 +129,7 @@ SEARCH FAILED
 SEARCHING...
 SECOND NUMBER
 SEE BIRD/LOG/NETWORK-LATEST.LOG FOR DETAILS
-Seven players and a guest can share this handheld.
+This handheld has room for seven profiles and a guest.
 SIGNAL: FAIR
 SIGNAL: STRONG
 SIGNAL: WEAK
@@ -139,7 +139,7 @@ START THE GAME
 Starting...
 STOP
 STOPPING...
-Switch to another player first.
+Switch to another profile first.
 The card doesn't have room for a game's last save. Free up space and try again. If that doesn't help, open that game again and quit it.
 The game didn't start on the other handheld.
 The last guest's saves could not be deleted.
@@ -150,8 +150,8 @@ THE PASSWORD MUST BE ENTERED AGAIN
 The player is removed from the list. Their saves stay on the card, and ADD A PLAYER restores both.
 THIRD NUMBER
 THIS CAN TAKE OVER A MINUTE
-This card has reached its player limit.
-This deletes the last guest's saves. Other players' saves aren't affected.
+This card has reached its profile limit.
+This deletes the last guest's saves. Other profiles' saves aren't affected.
 This game can't be played together.
 THIS IS A CHILD
 THIS KIND OF SIGN-IN ISN'T SUPPORTED YET

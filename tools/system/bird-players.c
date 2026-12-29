@@ -702,7 +702,7 @@ static bool room_for_person(void)
 {
     if (row_count <= MOST)
         return true;
-    kit_message("PLAYER LIMIT REACHED", "Seven players and a guest can share this handheld.");
+    kit_message("PROFILE LIMIT REACHED", "This handheld has room for seven profiles and a guest.");
     return false;
 }
 
@@ -714,7 +714,7 @@ static int add(void)
     new_id(id);
     struct person *p = person(id, name, PLAYER);
     if (!p) {
-        kit_message("PLAYER LIMIT REACHED", "This card has reached its player limit.");
+        kit_message("PROFILE LIMIT REACHED", "This card has reached its profile limit.");
         return -1;
     }
     return keep_person(p);
@@ -758,7 +758,7 @@ static bool confirm_remove(void)
 {
     const char *note = "Saves stay on the card. You can restore this profile later.";
     struct kit_list list = { .count = 2, .label = remove_label, .rows = 2 };
-    return kit_choose_rows("REMOVE THIS PLAYER?", note, &list) == 1;
+    return kit_choose_rows("REMOVE THIS PROFILE?", note, &list) == 1;
 }
 
 static void more(struct person *p)
@@ -771,12 +771,12 @@ static void more(struct person *p)
         if (hand_over("rename", p->id) || !ask_name("NAME", p->name))
             return;
     } else if (at == 1) {
-        if (p->kind != KID && !kit_confirm("KID MODE", "Choosing this player locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.", "YES", "NO"))
+        if (p->kind != KID && !kit_confirm("KID MODE", "Choosing this profile locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.", "YES", "NO"))
             return;
         p->kind = p->kind == KID ? PLAYER : KID;
     } else if (at == 2) {
         if (!strcmp(p->id, now)) {
-            kit_message("CURRENTLY PLAYING", "Switch to another player first.");
+            kit_message("CURRENTLY PLAYING", "Switch to another profile first.");
             return;
         }
         if (!confirm_remove())
@@ -800,7 +800,7 @@ static bool choose(struct person *p)
         static const char *const choices[] = { "START FRESH", "KEEP THE LAST SAVES" };
         if (!access(PLAYERS GUEST "/Saves", F_OK)) {
             int at = kit_choose("GUEST", choices, 2);
-            if (at < 0 || (!at && !kit_confirm("START FRESH?", "This deletes the last guest's saves. Other players' saves aren't affected.", "DELETE", "BACK")))
+            if (at < 0 || (!at && !kit_confirm("START FRESH?", "This deletes the last guest's saves. Other profiles' saves aren't affected.", "DELETE", "BACK")))
                 return false;
             if (!at && !guest_fresh()) {
                 kit_message("NOT CHANGED", "The last guest's saves could not be deleted.");
@@ -879,9 +879,9 @@ static int screen(bool page)
         list.count = item_count();
         if (list.selected >= list.count)
             list.selected = list.count - 1;
-        kit_page("PLAYERS");
+        kit_page("PROFILES");
         kit_list_draw(&list);
-        kit_status(*now ? "EACH PLAYER HAS SEPARATE SAVES AND LISTS" : "CHOOSE WHO IS PLAYING");
+        kit_status(*now ? "EACH PROFILE HAS SEPARATE SAVES AND LISTS" : "CHOOSE WHO IS PLAYING");
         kit_help("A SELECT   X EDIT   B BACK");
         if (page)
             kit_page_words(word);

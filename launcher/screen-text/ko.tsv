@@ -885,26 +885,26 @@ PLAYING	플레이 중
 CHILD	어린이
 UP TO 16 LETTERS	최대 16자
 NEW PLAYER	새 사람
-PLAYER LIMIT REACHED	자리가 없음
-Seven players and a guest can share this handheld.	플레이어 7명과 손님이 함께 쓸 수 있습니다.
+PROFILE LIMIT REACHED	자리가 없음
+This handheld has room for seven profiles and a guest.	프로필 7개와 손님이 함께 쓸 수 있습니다.
 %s AGAIN	%s 다시
 WHO IS PLAYING?	누가 하나요?
-This card has reached its player limit.	이 카드는 플레이어가 너무 많았습니다.
+This card has reached its profile limit.	이 카드는 프로필이 너무 많았습니다.
 NOT A CHILD	어린이 아님
 THIS IS A CHILD	어린이임
 NAME	이름
-Choosing this player locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.	이 플레이어를 고르면 메뉴가 잠기고 즐겨찾기만 보입니다. L1 L2 R1 R2를 누른 채 SELECT로 해제.
+Choosing this profile locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.	이 프로필을 고르면 메뉴가 잠기고 즐겨찾기만 보입니다. L1 L2 R1 R2를 누른 채 SELECT로 해제.
 CURRENTLY PLAYING	아직 플레이 중
-Switch to another player first.	먼저 다른 사람을 고르세요.
-REMOVE THIS PLAYER?	이 플레이어를 삭제할까요?
+Switch to another profile first.	먼저 다른 프로필을 고르세요.
+REMOVE THIS PROFILE?	이 프로필을 삭제할까요?
 The player is removed from the list. Their saves stay on the card, and ADD A PLAYER restores both.	이름은 목록에서 빠집니다. 세이브는 남고 플레이어 추가로 되돌립니다.
 START FRESH	새로 시작
 KEEP THE LAST SAVES	지난 세이브 유지
 START FRESH?	새로 시작할까요?
-This deletes the last guest's saves. Other players' saves aren't affected.	지난 손님의 세이브를 지웁니다. 다른 세이브는 그대로입니다.
+This deletes the last guest's saves. Other profiles' saves aren't affected.	지난 손님의 세이브를 지웁니다. 다른 세이브는 그대로입니다.
 The last guest's saves could not be deleted.	지난 손님의 세이브를 지우지 못했습니다.
-PLAYERS	플레이어
-EACH PLAYER HAS SEPARATE SAVES AND LISTS	각자 자기 세이브와 목록
+PROFILES	프로필
+EACH PROFILE HAS SEPARATE SAVES AND LISTS	프로필마다 자기 세이브와 목록
 CHOOSE WHO IS PLAYING	누가 할지 고르기
 A PLAY   X CHANGE   B BACK	A 플레이   X 변경   B 뒤로
 CAN'T PLAY THIS SONG	이 곡은 재생할 수 없음

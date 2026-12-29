@@ -12,6 +12,10 @@ Nothing playful and nothing clever. A line that tries to charm reads as a riddle
 
 ## Rules
 
+**First, use the established name for every label.** Take the name that phones,
+consoles, computers (Windows, macOS, Linux desktops) and RetroArch already use
+for the thing, and never a variant of our own. Lay settings out the way they do.
+
 1. **Use whole, ordinary sentences.** Drop words only where a person would in
    speech. "B stop, keeps what is done" is not speech.
 2. **Use the words other handhelds and consoles use.** Save, quit, snooze,

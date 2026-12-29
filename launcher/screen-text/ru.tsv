@@ -885,26 +885,26 @@ PLAYING	ИГРАЕТ
 CHILD	РЕБЕНОК
 UP TO 16 LETTERS	ДО 16 БУКВ
 NEW PLAYER	КТО-ТО НОВЫЙ
-PLAYER LIMIT REACHED	МЕСТА НЕТ
-Seven players and a guest can share this handheld.	СЕМЬ ИГРОКОВ И ГОСТЬ МОГУТ ДЕЛИТЬ КОНСОЛЬ.
+PROFILE LIMIT REACHED	МЕСТА НЕТ
+This handheld has room for seven profiles and a guest.	СЕМЬ ПРОФИЛЕЙ И ГОСТЬ МОГУТ ДЕЛИТЬ КОНСОЛЬ.
 %s AGAIN	СНОВА %s
 WHO IS PLAYING?	КТО ИГРАЕТ?
-This card has reached its player limit.	НА КАРТЕ БЫЛО СЛИШКОМ МНОГО ИГРОКОВ.
+This card has reached its profile limit.	НА КАРТЕ БЫЛО СЛИШКОМ МНОГО ПРОФИЛЕЙ.
 NOT A CHILD	НЕ РЕБЕНОК
 THIS IS A CHILD	ЭТО РЕБЕНОК
 NAME	ИМЯ
-Choosing this player locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.	С ЭТИМ ИГРОКОМ МЕНЮ ЗАПИРАЕТСЯ И ВИДНО ТОЛЬКО ЕГО ИЗБРАННОЕ. ДЕРЖИТЕ L1 L2 R1 R2 И НАЖМИТЕ SELECT.
+Choosing this profile locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.	С ЭТИМ ПРОФИЛЕМ МЕНЮ ЗАПИРАЕТСЯ И ВИДНО ТОЛЬКО ЕГО ИЗБРАННОЕ. ДЕРЖИТЕ L1 L2 R1 R2 И НАЖМИТЕ SELECT.
 CURRENTLY PLAYING	ЕЩЕ ИГРАЕТ
-Switch to another player first.	СНАЧАЛА ВЫБЕРИТЕ ДРУГОГО.
-REMOVE THIS PLAYER?	УБРАТЬ ЭТОГО ИГРОКА?
+Switch to another profile first.	СНАЧАЛА ВЫБЕРИТЕ ДРУГОЙ ПРОФИЛЬ.
+REMOVE THIS PROFILE?	УБРАТЬ ЭТОТ ПРОФИЛЬ?
 The player is removed from the list. Their saves stay on the card, and ADD A PLAYER restores both.	ИМЯ УЙДЕТ ИЗ СПИСКА. СОХРАНЕНИЯ ОСТАНУТСЯ, А ДОБАВИТЬ ИГРОКА ВЕРНЕТ ВСЕ.
 START FRESH	НАЧАТЬ ЗАНОВО
 KEEP THE LAST SAVES	ОСТАВИТЬ ПРОШЛЫЕ
 START FRESH?	НАЧАТЬ ЗАНОВО?
-This deletes the last guest's saves. Other players' saves aren't affected.	УДАЛИТСЯ ТО, ЧТО СОХРАНИЛ ПРОШЛЫЙ ГОСТЬ. ЧУЖИЕ СОХРАНЕНИЯ НЕ ТРОНУТ.
+This deletes the last guest's saves. Other profiles' saves aren't affected.	УДАЛИТСЯ ТО, ЧТО СОХРАНИЛ ПРОШЛЫЙ ГОСТЬ. ЧУЖИЕ СОХРАНЕНИЯ НЕ ТРОНУТ.
 The last guest's saves could not be deleted.	СОХРАНЕНИЯ ПРОШЛОГО ГОСТЯ НЕ УДАЛИЛИСЬ.
-PLAYERS	ИГРОКИ
-EACH PLAYER HAS SEPARATE SAVES AND LISTS	У КАЖДОГО СВОИ СОХРАНЕНИЯ И СПИСКИ
+PROFILES	ПРОФИЛИ
+EACH PROFILE HAS SEPARATE SAVES AND LISTS	У КАЖДОГО ПРОФИЛЯ СВОИ СОХРАНЕНИЯ И СПИСКИ
 CHOOSE WHO IS PLAYING	ВЫБРАТЬ, КТО ИГРАЕТ
 A PLAY   X CHANGE   B BACK	A ИГРАТЬ   X ИЗМЕНИТЬ   B НАЗАД
 CAN'T PLAY THIS SONG	ЭТУ ПЕСНЮ НЕ СЫГРАТЬ

@@ -161,7 +161,7 @@ class Backup(App):
             self.online()
             others = self.work(lambda note: sync_people.strangers(self.top/"birdOS/players", self.people()))
             if not others:
-                self.screen.message("PLAYERS", "Everyone on this card is on this handheld too.")
+                self.screen.message("PROFILES", "Everyone on this card is on this handheld too.")
                 return
             got = self.screen.list("WHO COMES BACK?", [(p.name, sync_screen.day(when)) for p, when in others], 0,
                                    "A BRING BACK   B BACK")
