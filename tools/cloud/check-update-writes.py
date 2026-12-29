@@ -1413,7 +1413,8 @@ def main():
         kept = update_guest.expected(after)
         installed = {**kept, **{k: v for k, v in intact.items() if f"/{old}/" in k or f"/{old}.build" in k}}
 
-        guest = update_guest.Guest(work, kernel, python, busybox, modules, link=(work/new, public))
+        # Real builds come over the older one's updater, which knows no try. The tries have cases of their own (TRY).
+        guest = update_guest.Guest(work, kernel, python, busybox, modules, link=(work/new, public, not options.new))
         if made:
             give_themes(guest, work)
         if not options.new and not options.since:
