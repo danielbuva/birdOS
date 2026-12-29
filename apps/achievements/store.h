@@ -107,7 +107,7 @@ static char *bc_read_lines(const char *path, size_t max)
 {
     size_t length = 0;
     char *text = bc_read(path, max, &length);
-    for (char *zero = text; zero && (zero = memchr(zero, 0, length - (zero - text)));)
+    for (char *zero = text; zero && (zero = (char *)memchr(zero, 0, length - (zero - text)));)
         *zero++ = '?';
     return text;
 }
