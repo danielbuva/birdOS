@@ -2,17 +2,20 @@
 """Do START and Linux move the word about the two kernels as forms.blood does?
 
 form_take() of boot.c and clear_unfinished() of bird-unfinished.h run on this computer for every state, name, battery and end
-of a start, and have to say what takes() and tells() say.
+of a start, and have to say what takes() and tells() say. So does the updater's Word.try_whole() for whole_try().
 
     python3 -B forms.py      needs blood in PATH, and a C compiler
 """
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
+sys.path.insert(0, str(REPO / "kernel/rocknix/provision"))
+import offline  # noqa: E402
 HARNESS = r'''
 #include <stdbool.h>
 #include <stdint.h>
@@ -92,6 +95,25 @@ def real():
         return rows(subprocess.run([work / "forms", work], check=True, stdout=subprocess.PIPE, text=True).stdout)
 
 
+class Chip(offline.Word):
+    def __init__(self, word):
+        self.word = word
+
+    def access(self, value=None, offset=offline.Word.OFFSET):
+        assert offset == self.FORM
+        self.word = self.word if value is None else value
+        return self.word
+
+
+def second_try(at):
+    """The word that the updater leaves before the second try of build b."""
+    state, whose = map(int, at.split("/"))
+    names = [offline.form_name("a"), offline.form_name("b"), 0x12345600]
+    chip = Chip(names[whose] | state)
+    chip.try_whole("b")
+    return f" {chip.word & 255}/{names.index(chip.word & ~255)}"
+
+
 def rows(said):
     return dict(re.findall(r"word (\d+/\d)((?: \S+)+)", said))
 
@@ -99,7 +121,8 @@ def rows(said):
 def main():
     said = subprocess.run(["blood", "test", "--show-output", "-k", "forms answers"], cwd=HERE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True).stdout
-    model, code = rows(said), real()
+    model = rows(said)
+    code = {at: line + second_try(at) for at, line in real().items()}
     assert len(code) == 66 and model.keys() == code.keys(), said[-2000:]
     odd = [(at, model[at], code[at]) for at in code if model[at].split() != code[at].split()]
     for at, one, other in odd:

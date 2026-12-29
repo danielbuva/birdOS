@@ -130,8 +130,8 @@ MODELS = {
         "tools/system/late-archive.patch": ("a", ""),
         "firmware/bird-uboot-flash.sh": ("a", ""),
         "docs/LOADER_LOCK.md": ("h", ["The agreement"]),
-        PROVISION + "offline.py": ("p", "stay_on"),
-        PROVISION + "handheld.py": ("p", "settle_trial"),
+        PROVISION + "offline.py": ("p", "stay_on form_name try_whole"),
+        PROVISION + "handheld.py": ("p", "settle_trial failed_tries arming"),
     },
     "tools/parts-model": {
         SYSTEM + "bird-part.h": ("f", "mount_archive part_mount part_ready"),
