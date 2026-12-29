@@ -1,8 +1,9 @@
 # Isolated changes for AArch64
 
-All changes are **off**. Each switch in [enable.sh](enable.sh) applies
-its patch to an extracted, provider-patched source tree. The birdOS
-recipe never calls this script. See [the handheld profile](PROFILE.md)
+All changes start **off in the lab control**. The birdOS recipe
+uses [the joined patch](../system/psp-speed.patch). [prepare.sh](prepare.sh)
+reverses it in a disposable tree. [enable.sh](enable.sh) applies
+the selected patches there. See [the handheld profile](PROFILE.md)
 for priorities and the [README](README.md) for the pinned setup, tests
 and remaining device measurements.
 
@@ -21,7 +22,8 @@ uninstrumented build. A command with no switches leaves the tree alone.
 
 To check patch selection without building, run
 `python3 -B "$lab/check-patches.py" reference` **before** applying
-anything to the prepared tree. It uses temporary copies and compares
+anything to the prepared tree. It checks the full set against
+the joined patch byte for byte, then uses temporary copies to compare
 the results of applying each pair and the full set in both orders,
 with and without probes. Add `--layout` to check the generated linker
 script as well, with `CXX` set as in [WINDOWS.md](WINDOWS.md).

@@ -18,7 +18,7 @@ def check_headers(build):
     source = Path(roots[0])
     # prepare.sh copies these into the source tree. Ninja does not know
     # that updating the repository invalidates the copies.
-    names = ("save", "close", "psp", "psp-job", "psp-write", "psp-resume", "pick")
+    names = ("save", "close", "psp", "psp-job", "psp-frames", "psp-write", "psp-resume", "pick")
     headers = {f"bird-{n}.h": ROOT / "tools/system" / f"bird-{n}.h" for n in names}
     headers["bird-cheevos.h"] = ROOT / "apps/achievements/emulator/bird-cheevos.h"
     headers["bird-cheevos-store.h"] = ROOT / "apps/achievements/store.h"

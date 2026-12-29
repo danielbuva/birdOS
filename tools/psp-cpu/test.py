@@ -6,6 +6,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 import json
 import runpy
+import shlex
 import struct
 import subprocess
 import sys
@@ -601,6 +602,20 @@ class Readers(unittest.TestCase):
                 self.assertNotEqual(check.returncode, 0)
                 self.assertIn(failure, check.stderr)
 
+    def test_provider_recipe(self):
+        # Keep the order of every patch and copied header in the provider.
+        # Only the lab reverses the joined patch to form its off control.
+        lab = CONFIG.parent
+        recipe = (lab.parent / "system/providers.sh").read_text().splitlines()
+        steps = []
+        for line in recipe[recipe.index("    cd ppsspp") + 1:]:
+            if not line.strip().startswith(("cp ", "git apply ")):
+                break
+            steps.append(shlex.split(line.replace("/recipe/", "$recipe/").replace("$CHEEVOS", "$ach")))
+        prepare = (lab / "prepare.sh").read_text().splitlines()
+        actual = [shlex.split(line) for line in prepare if line.startswith(("cp ", "git apply "))]
+        self.assertEqual(actual, steps + [["git", "apply", "--reverse", "$recipe/psp-speed.patch"]])
+
     def test_build_headers(self):
         verify = runpy.run_path(str(CONFIG.with_name("check-build.py")))["check_headers"]
         root = CONFIG.resolve().parents[2]
@@ -610,7 +625,7 @@ class Readers(unittest.TestCase):
             tree.mkdir()
             cache = build / "CMakeCache.txt"
             cache.write_text("CMAKE_HOME_DIRECTORY:INTERNAL=" + str(tree) + "\n")
-            for name in ("save", "close", "psp", "psp-job", "psp-write", "psp-resume", "pick"):
+            for name in ("save", "close", "psp", "psp-job", "psp-frames", "psp-write", "psp-resume", "pick"):
                 path = tree / f"bird-{name}.h"
                 path.write_bytes((root / "tools/system" / path.name).read_bytes())
             ach = root / "apps/achievements"

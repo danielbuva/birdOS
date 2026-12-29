@@ -1,4 +1,4 @@
-# Work per thread with the merged provider
+# Work per thread at birdOS revision `f40c4cd67`
 
 Use the [capture builds](CURRENT.md#reproduce-the-builds) for
 these counts. Each pair compares **control → all 27 switches**.

@@ -1,6 +1,6 @@
 # Paired measurements without source probes
 
-The [merged 27-switch build](CURRENT.md) used fewer ARM64
+The [27-switch build at `f40c4cd67`](CURRENT.md) used fewer ARM64
 instructions on all 16 GLES inputs than its matched control.
 For pictures 2–16, mean host CPU time fell on eight inputs
 and the worst sample fell on eight. The largest later GLES

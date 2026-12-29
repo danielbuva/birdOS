@@ -1,16 +1,22 @@
-# Checks against the merged birdOS provider
+# Matched checks at birdOS revision `f40c4cd67`
 
 The control and candidate use the provider from `f40c4cd67`,
 merged in `b89ccd283`. The control has no performance changes.
-The candidate has 27. Nothing enables these switches in birdOS.
+The candidate has 27. The [current provider](../system/providers.sh)
+includes the combined changes through [psp-speed.patch](../system/psp-speed.patch).
+The numbers below describe the matched comparison before that
+integration. See [which build was measured](README.md#which-build-was-measured).
 
 ## Reproduce the builds
 
 Use the [toolchain and release archive](README.md#build-the-control)
 for PPSSPP 2.0.2. The archive SHA-256 is
 `e3d26045861453796908c3319fef7e2ffd55ebe8af269b8dfc903f1206849462`.
-[prepare.sh](prepare.sh) applies four patches and copies nine
-headers. Start from an empty tree for each configuration. We
+To reproduce these exact inputs use the repository at `1ce70c46a`,
+which contains the lab with that provider. Its [preparation script](https://github.com/danielbuva/birdOS/blob/1ce70c46a/tools/psp-cpu/prepare.sh)
+applied four patches and copied nine headers. With the current
+[prepare.sh](prepare.sh), the commands compare the newer provider.
+Start from an empty tree for each configuration. We
 compared the complete prepared trees before applying the lab
 switches. This also checks files that the lab patches never touch.
 

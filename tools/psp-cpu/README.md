@@ -1,122 +1,91 @@
 # PPSSPP CPU experiments
 
-Offline only. Nothing here runs in the provider recipe. The control starts from
-the SHA-256 in [providers.sources](../system/providers.sources) and applies the
-four patches and copied headers in [provider order](../system/providers.sh).
-Use the release archive of 2.0.2, which includes pspautotests and the
-submodules. The [original A53 review](https://github.com/danielbuva/birdOS/blob/510c327e234c813034cad600ded38c7af32bc674/docs/PPSSPP_2_0_2_A53_REVIEW.md)
-is archived in Git history.
-These loads test correctness and work counts. Their frequencies are
-artificial, so they cannot determine priorities for the handheld.
+The [birdOS provider](../system/providers.sh) applies the 27 changes
+together as [psp-speed.patch](../system/psp-speed.patch), added in
+`0a3ad32e1`. The scripts here run on a computer. They keep the
+individual changes available for comparisons without adding a
+runtime setting or measurement code to birdOS.
+
+[Prepare a control](#build-the-control) from the pinned PPSSPP 2.0.2
+archive. The lab follows the provider's patch and header order,
+then reverses **only** `psp-speed.patch` in that disposable tree.
+All lab switches start off. Use [enable.sh](enable.sh) there to
+apply one change or [the full set](CURRENT.md#reproduce-the-builds).
+Never apply the individual patches on top of the joined patch.
+[check-patches.py](check-patches.py) checks that all 27 together
+reproduce the provider's 22 changed files byte for byte.
 
 ## Current results
 
-The [merged provider check](CURRENT.md) uses clean control and
-27-switch ARM64 builds. Both passed the 12 native checks and
-matched 13 RGBA screenshots. The same 14 upstream comparisons
-and three additional branch comparisons failed on both builds.
-All performance changes remain off.
+**Isolated handheld trial.** The [emulator contract](../../docs/EMULATORS.md)
+records the separate 2026-12-28 trial on three scenes. Processor
+time per picture fell 2.9–8.8% on the emulation thread and
+8.0–16.4% on the drawing thread. One scene went from 35 to 41
+pictures per second. The trial ran separately from the installed
+program. This lab neither deploys a build nor verifies what is
+installed.
 
-The [merged builds](CURRENT.md#full-byte-comparison) matched
+**Computer checks.** The [matched builds](CURRENT.md) used the
+provider at `f40c4cd67`. The control and all 27 changes matched
 **40,176,933,376 bytes on 576 pictures** across 20 homebrew ELFs.
-All 20 in-process and 720 external faults were detected. See
-[work by thread](THREADS.md) for translated code, the compiler,
-vertex work, draw setup and sound. Picture 1 is separate.
-These are computer measurements under QEMU.
+All 20 in-process and 720 external faults were detected. Both
+passed 12 native checks and matched 13 RGBA screenshots. The
+same 14 upstream comparisons and three additional branch
+comparisons failed on both. [Thread counts](THREADS.md) separate
+translated code, compilation, vertex work, draw setup and sound.
+Picture 1 is reported separately.
 
-In [paired runs without the source probes](PAIRED.md#all-27-switches)
-mean and peak instruction counts fell on all 16 GLES inputs
-after picture 1. Mean host CPU time fell on eight. The worst
-sample fell on eight. On Direct, mean instructions fell 14.4%
-but the peak CPU time rose from 65.94 to 102.79 ms. On Packed,
-the [slowest later picture](PAIRED.md#slowest-host-cpu-samples)
-rose from 149.35 to 381.27 ms on picture 12. Even the
-[same-executable controls](PAIRED.md#repeating-the-control)
-showed large timing variation. There is no measured A53 speedup.
+On Direct, [direct decoding](CURRENT.md#what-disappeared-from-flush)
+eliminated 396 large copies totaling 25,520,508 bytes. Mapping
+alone left them intact. Across four weighted inputs the two
+changes wrote [71,339,112 vertex bytes directly to GL](CURRENT.md#writing-vertices-into-gl-memory).
+Producer accesses fell 58.9%. Overlapping writes added 15,824,152
+bytes of stores to mappings compared with mapping alone. A failed
+map can use local storage. If GL reports lost contents on unmap,
+that submission cannot be recovered.
 
-The [merged copy trace](CURRENT.md#what-disappeared-from-flush)
-shows why the two upload switches are separate. Mapping alone
-left all 396 large copies in place on Direct. Direct decoding
-removed all 396, totaling 25,520,508 bytes.
-
-On four weighted inputs [direct decoding and mapping](CURRENT.md#writing-vertices-into-gl-memory)
-wrote 71,339,112 vertex bytes straight into GL memory. Producer
-accesses fell 58.9%, but the sum of store widths into the mapping
-rose by 15,824,152 bytes compared with mapping alone. A failed
-map can fall back locally. If GL reports lost contents at unmap,
-that submission cannot be recovered. Keep both switches off
-pending driver measurements.
+In [paired QEMU runs](PAIRED.md#all-27-switches), mean and peak
+instruction counts fell on all 16 GLES inputs after picture 1.
+Mean host CPU time fell on eight. The worst sample fell on eight.
+Direct used 14.4% fewer instructions per later picture, but peak
+host CPU rose from 65.94 to 102.79 ms. Packed's [slowest later
+sample](PAIRED.md#slowest-host-cpu-samples) rose from 149.35 to
+381.27 ms on picture 12. [Unchanged executables](PAIRED.md#repeating-the-control)
+also showed large variation. These host clocks and instruction
+counts cannot predict Cortex-A53 time.
 
 ## Which build was measured
 
-The measurements through `3df4cc33a` used the PPSSPP 2.0.2 tree
-prepared before the merge. The four provider patches matched. One
-of the nine copied headers, `bird-save.h`, still had its contents
-from before `e09b44cd6`. Three objects include that header. Even
-when a load makes no saves, the executable layout can affect
-[generated code](BLOCKS.md#when-a-different-link-changes-translated-calls).
-Keep the earlier pairs together as historical results.
+The [matched results](CURRENT.md), [thread counts](THREADS.md) and
+[paired tables](PAIRED.md) identify one source revision. Later
+provider updates added four more patches besides the joined speed
+patch and changed the copied headers. The lab now checks all ten
+headers in the source directory named by CMake. After a provider
+update, extract a fresh tree, configure again and run
+[check-build.py](check-build.py) before comparing binaries.
 
-Run [check-build.py](check-build.py) after configuration and before
-building. It checks all nine headers in the source tree named by
-CMake. A fresh extraction is needed after a provider update.
-The host test flips one bit in each copy and removes one header.
-The check rejected all ten faults and the actual older tree.
+**Integration check at `9c7e150cd`.** We verified the full set
+against the joined patch and checked all 351 pairs in both orders
+with and without probes. The reader rejected a one-bit edit and a
+missing file. We matched the build sources to a fresh extraction,
+reused unchanged objects and rebuilt the two ARM64 test executables.
+On QEMU all 12 unit tests passed, including 240,300 vertex formats
+and 2,000 CPU cases each for IR and JIT. All 13 RGBA images matched
+the earlier control and all 13 alpha faults were caught. The 60/74
+and 5/8 suite results matched its full comparison output. The
+full memory comparison and timing tables remain specific to
+`f40c4cd67`.
 
 ## Earlier results
 
-These are the original single-switch and combined measurements.
-The [earlier full comparison](INTEGRATION.md#with-projection-after-clipping)
-also matched 40,176,933,376 bytes. Use the [current measurements](#current-results)
-for the merged tree.
-
-* On the [large skinned strips](STREAMS.md#both-switches-together),
-  `--decode` removed 396 large emulation-thread copies totaling
-  25,520,508 bytes. With `--mapped` as well, GL accepted 23,543,676
-  vertex bytes through mappings. These are two stages of the same
-  stream. Index uploads stayed local. [Tracing producer accesses](STREAMS.md#count-producer-reads-and-writes)
-  showed 82,253,748 → 31,192,756 bytes across the temporary and
-  vertex buffers. Mapping alone left this count unchanged. On the
-  [four weighted inputs](STREAMS.md#stores-to-driver-memory), direct
-  decoding increased stores to mapped memory by 15,824,152 bytes.
-  See the [merged control pairs](PAIRED.md#weighted-vertex-uploads)
-  for isolated CPU measurements. Check the cost of overlapping
-  stores on hardware before considering enablement.
-* [`--vertexstep`](STRIDES.md#measured-on-gles) folds two pointer
-  additions into the generated ARM64 vertex loop. On the large
-  direct strips, vertex instructions fell from 20,674,242 to
-  19,341,846 on pictures 2–16. The SDK sample kept the original
-  loop. Some singleton counts and host time peaks increased.
-* [`--rects`](RECTANGLES.md#cost-of-the-single-switch) writes
-  screen-space rectangles into the final GLES vertex buffer. On
-  `--sprites` it removed 136 copies totaling 22,282,240 bytes.
-  With `--mapped` as well, 20,316,160 of those bytes went straight
-  into mappings. The later mean instruction count fell 13.7% with
-  `--rects` alone. The worst host CPU sample increased.
-* [`--project`](PROJECTION.md) reserves the final range for
-  triangles after clipping. It removed 336 copies totaling
-  1,906,560 bytes on `geometry`. The later emulation-thread
-  instruction count fell only 0.2%. It also used 23,456 more
-  stores to the final vertex buffer. An [unrelated link
-  effect](BLOCKS.md#when-a-different-link-changes-translated-calls)
-  explained the apparent block savings on vector and SDK skin.
-* [Straight GE copies](COPIES.md#straight-ge-transfers) still moved
-  every byte. Their inclusive emulation-thread count on pictures
-  2–16 went from 1,254,029 to 986,429 instructions. Check the
-  first-picture regression on the software renderer separately.
-* [Generated ARM64 code](BLOCKS.md) covers linked entries, indirect
-  exits, syscall register transfers and the cost of recompilation.
-  On 1,024 call targets `--entry` alone reduced taken downcount
-  branches from 136,105 to 62,053 on pictures 2–16.
-  The [23rd experiment](BLOCKS.md#indirect-exits-with-time-left),
-  `--timeout` alone, reduced the same count to 74,056. It changed
-  branch direction without saving instructions, and added work
-  during translation. The two results have the same baseline.
-  The [24th experiment](BLOCKS.md#fall-through-after-a-system-call),
-  `--dispatch`, removed 31,361 unconditional branches and the same
-  number of fixed instructions in that interval on its own. The
-  [24 switches together](INTEGRATION.md#with-the-dispatcher-change)
-  saved 316,304 block and fixed instructions on the same input.
+The detailed experiment notes preserve the individual controls,
+failed approaches, methods and counts. Measurements through
+`3df4cc33a` used a tree with the four matching patches but one
+older header, `bird-save.h` from before `e09b44cd6`. Even unused
+code can affect [link placement](BLOCKS.md#when-a-different-link-changes-translated-calls).
+Keep those pairs together. The subsequent comparison at `f40c4cd67`
+corrected the header. The [original A53 review](https://github.com/danielbuva/birdOS/blob/510c327e234c813034cad600ded38c7af32bc674/docs/PPSSPP_2_0_2_A53_REVIEW.md)
+is in Git history.
 
 ## How the work was chosen
 
@@ -150,7 +119,7 @@ The [mixed SAS control](COUNTS.md#mixed-sas-voices) uses the current
 default, with 16 compressed and 16 PCM voices in `sas`. All nine other
 ELFs, including the 32-voice compressed test, reproduce byte for byte.
 
-**No handheld speedup has been measured.** These are executed AArch64
+**Computer baseline.** These are executed AArch64
 instructions in PPSSPP under QEMU and host CPU milliseconds on the
 emulation thread. Instruction counts have no fixed conversion to A53
 cycles. The softpipe render thread is excluded from every total.
@@ -474,9 +443,9 @@ the distribution across repeated runs. Check input-to-display latency,
 audio underruns and throttling. A change that saves instructions can
 still cost cycles or delay a picture on an in-order A53.
 
-Use the normal birdOS SDL build and its own link order. For a test
-build only, apply one file in [patches](patches) after the provider
-patches and before compiling. Leave the [measurement patches](profile)
+Use the normal birdOS SDL build and its own link order. In a
+disposable comparison tree, start from the control described above
+and apply one file in [patches](patches). Leave the [measurement patches](profile)
 out of the timed build. Alternate the order of control and candidate
 runs and take an unchanged pair to estimate run-to-run variation.
 Keep the actual GL queue, driver and depth thread separate in device
@@ -505,9 +474,10 @@ mkdir -p kernel/work/psp-cpu
 cd kernel/work/psp-cpu
 curl -fLO "$(awk '$2=="ppsspp-2.0.2.tar.xz"{print $3}' "$lab/../system/providers.sources")"
 "$lab/prepare.sh" ppsspp-2.0.2.tar.xz base
+python3 -B "$lab/check-patches.py" base
 "$lab/configure.sh" base build -DCMAKE_TOOLCHAIN_FILE="$lab/cross.cmake"
 python3 -B "$lab/check-build.py" build
-ninja -C build PPSSPPHeadless PPSSPPUnitTest
+ninja -C build -j1 PPSSPPHeadless PPSSPPUnitTest
 ```
 
 The example toolchain assumes Debian multiarch. For a private sysroot,

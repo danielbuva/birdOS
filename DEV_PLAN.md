@@ -189,6 +189,13 @@ Use paired or alternating runs. Keep outliers. Separate warm counters, Linux
 markers, isolated experiments and physical observations. Host results alone
 cannot establish device latency. Monitor every affected transition.
 
+For [PPSSPP](tools/psp-cpu/README.md), compare the provider with and
+without its joined CPU patch using the same inputs. Check pictures, PCM
+and machine state byte for byte. Report translation on picture 1 separately
+and keep the slowest later picture. The isolated trial reduced processor
+time on both threads. Check the integrated build for long frames and
+driver waits on the same scenes before attributing that gain to it.
+
 Use the metric definitions below. Establish margins from control variation and
 instrument resolution. Screen with 20 boots, require at least 60 for boot
 promotion, 100 events per UI scenario and repeated cold/warm provider runs

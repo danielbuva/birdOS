@@ -27,6 +27,24 @@ def apply(source, options, paths):
                 for p in root.rglob("*") if p.is_file()}
 
 
+def check_provider(source, combined):
+    """Restore the provider patch independently and compare every modified byte."""
+    patch = LAB.parent / "system/psp-speed.patch"
+    changed = {name for name, data in combined.items() if (source / name).read_bytes() != data}
+    if changed != targets(patch):
+        raise ValueError("lab and provider modify different files")
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        for name in changed:
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_bytes((source / name).read_bytes())
+        subprocess.run(["git", "apply", patch], cwd=root, check=True)
+        for name in changed:
+            if (root / name).read_bytes() != combined[name]:
+                raise ValueError(f"lab and provider differ in {name}")
+    print(f"All switches reproduce psp-speed.patch in {len(changed)} files")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="output of prepare.sh, before enable.sh")
@@ -55,6 +73,7 @@ def main():
             raise ValueError(f"order matters for {options}")
 
     check(())
+    check_provider(args.source, check(names))
     for scope in ((), probes):
         for name in names:
             check(scope + (name,))
