@@ -260,13 +260,14 @@ def ups(patch, source, file, pause) -> bool:
         stop = patch.find(b"\0", at, end)
         if stop < 0:
             raise Refused(DAMAGED)
-        change = patch[at:stop]
-        room = max(0, min(len(change), target_size - done))
-        if room:
-            old = out.read(done, room).ljust(room, b"\0")
-            mixed = int.from_bytes(old, "big") ^ int.from_bytes(change[:room], "big")
-            out.write(done, mixed.to_bytes(room, "big"))
-        done += len(change) + 1
+        length = stop - at
+        room = max(0, min(length, target_size - done))
+        for copied in range(0, room, STEP):
+            amount = min(STEP, room - copied)
+            old = out.read(done + copied, amount).ljust(amount, b"\0")
+            mixed = int.from_bytes(old, "big") ^ int.from_bytes(patch[at + copied:at + copied + amount], "big")
+            out.write(done + copied, mixed.to_bytes(amount, "big"))
+        done += length + 1
         at = stop + 1
         count += 1
         if not count % 4096:
