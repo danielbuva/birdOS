@@ -300,6 +300,7 @@ class Themes(console.Handheld):
         for nth in range(1, 200):
             if look:
                 asked.write_bytes(look)
+                (self.data/t.WELCOME_TRIES).unlink(missing_ok=True)
             shutil.rmtree(self.flash)
             shutil.copytree(saved, self.flash)
             sys.stdout.flush()
@@ -398,6 +399,36 @@ class Themes(console.Handheld):
         self.first_program()
         self.assertIsNone(t.renew(self.flash, self.data, "v1", self.root/"run"))
         self.assertEqual(self.started(), ("plain", "1"))
+
+    def test_a_theme_that_keeps_failing_is_given_up(self):
+        self.theme()
+        self.first_program()
+        finish = lambda: t.finish_welcome(self.flash, self.data, "v1", self.root/"run")
+        with patch.object(t, "use", side_effect=ValueError("no room")):
+            for tried in (1, 2, 3):
+                with self.assertRaisesRegex(ValueError, "no room"):
+                    finish()
+                self.assertEqual((self.data/t.WELCOME_TRIES).read_bytes(), f"{tried}\n".encode())
+                self.assertTrue(t.welcoming(self.flash) and (self.data/t.CHOSEN_LOOK).exists())
+            finish()  # Our menu, and nothing left to try.
+        self.assertIsNone(self.started())
+        self.assertFalse((self.data/t.CHOSEN_LOOK).exists() or (self.data/t.WELCOME_TRIES).exists())
+        t.use(self.flash, self.data, "v1", "plain", self.root/"run")  # The theme can still be chosen.
+
+        # Our menu cannot be written either: the start is left as it is, and says so.
+        t.leave(self.flash, self.data, "v1", self.root/"run")
+        self.first_program()
+        with patch.object(t, "use", side_effect=ValueError("no room")), \
+                patch.object(t, "leave", side_effect=ValueError("damaged selector")) as left:
+            for _ in range(4):
+                with self.assertRaises(ValueError):
+                    finish()
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                finish()
+                finish()
+        self.assertEqual(left.call_count, 1)
+        self.assertIn("stays in the start", said.getvalue())
+        self.assertTrue(t.welcoming(self.flash))
 
     def test_power_cuts_while_the_first_program_is_replaced(self):
         self.theme()
@@ -1003,34 +1034,6 @@ class Themes(console.Handheld):
         return SimpleNamespace(flash=self.flash, data=self.data, running="v1", work=self.root/"run",
                                volume=None, disk=None, charged=charged,
                                change=lambda act, *args: act(self.flash, self.data, *args))
-
-    def test_a_new_card_says_welcome_until_its_menu_took_the_mark(self):
-        signed = t.start_archive(self.flash/"bird-releases/v1"/t.ARCHIVE)
-        follow = lambda: t.follow_home(self.flash, self.data, "v1", self.root/"run")
-        mark = self.data/t.WELCOME
-        put(self.data, t.WELCOME, b"1\n")
-        self.assertEqual(t.home_note(self.data), b"-welcome\n")
-        self.assertTrue(follow())
-        self.assertEqual((self.started()[0], t.built_home(self.flash)), (t.HOME, b"-welcome\n"))
-        # Beside a chosen Home and the roots that lead nowhere, and in an added theme's start.
-        put(self.data, t.HOME_SETTING, b"games")
-        put(self.data, t.HOME_QUIET, b"create recent\n")
-        self.assertEqual(t.home_note(self.data), b"games\n-create recent welcome\n")
-        self.theme()
-        self.use()
-        self.assertEqual(t.built_home(self.flash), b"games\n-create recent welcome\n")
-        t.leave(self.flash, self.data, "v1", self.root/"run")
-        # A power cut after the menu took the mark leaves the word in the start;
-        # the next rewrite takes it out, and a new card goes back to the signed file.
-        mark.unlink()
-        self.assertEqual(t.built_home(self.flash), b"games\n-create recent welcome\n")
-        self.assertTrue(follow())
-        self.assertEqual(t.built_home(self.flash), b"games\n-create recent\n")
-        (self.data/t.HOME_SETTING).unlink()
-        (self.data/t.HOME_QUIET).unlink()
-        self.assertTrue(follow())
-        self.assertIsNone(self.started())
-        self.assertEqual(t.start_archive(self.flash/"bird-releases/v1"/t.ARCHIVE), signed)
 
     def test_a_menu_that_stops_loses_the_note(self):
         put(self.data, t.HOME_SETTING, b"games")

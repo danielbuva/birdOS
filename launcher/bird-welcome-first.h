@@ -52,6 +52,10 @@ void *memcpy(void *to, const void *from, size_t count) {
 }
 #endif
 
+static volatile u8 *welcome_screen; /* the panel, while fb is welcome_image */
+static u64 welcome_deadline_ms;
+static u8 welcome_image[RG34XX_FB_STRIDE * RG34XX_FB_HEIGHT] __attribute__((aligned(16)));
+
 /* He is drawn here, and what changed goes to the panel: fb is the held menu's. */
 static uint32_t welcome_canvas[KIT_W * KIT_H];
 static uint32_t *kit_canvas(void) { return welcome_canvas; }
@@ -63,6 +67,38 @@ static void kit_changed(int x, int y, int w, int h) {
     }
 }
 
+/* His screen is one plain colour, with the menu drawn aside into memory; no button does
+ * anything. The menu reaches the panel only if the card is not ready after a few seconds. */
+#define WELCOME_BACK 0xff0a0e14U /* BIRD_LOOK_OURS.back (apps/kit/bird-look.h) */
+#define WELCOME_HOLD_MS 3000U
+
+static __attribute__((noinline, minsize)) void welcome_hold(void) {
+    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) return;
+    rectangle(0, 0, RG34XX_FB_WIDTH, RG34XX_FB_HEIGHT, WELCOME_BACK);
+    welcome_screen = fb;
+    fb = welcome_image;
+    welcome_deadline_ms = boot_ms() + WELCOME_HOLD_MS;
+}
+
+/* Top of every turn of the event loop, while plain. He leaves by an exit
+ * (welcome_turn): this is only for a card that never comes. */
+static __attribute__((noinline, minsize)) void welcome_check(void) {
+    const volatile u32 *from = (const volatile u32 *)welcome_image;
+    volatile u32 *to = (volatile u32 *)welcome_screen;
+    if (storage_ready || boot_ms() < welcome_deadline_ms) return;
+    for (u32 i = 0U; i < sizeof(welcome_image) / 4U; i++) to[i] = from[i];
+    fb = welcome_screen;
+    welcome_screen = 0;
+    log_text("welcome_hold_ended boot_ms=");
+    log_number(boot_ms());
+    log_text("\n");
+}
+
+static __attribute__((noinline, minsize)) u64 welcome_timeout(u64 timeout_ms) {
+    u64 now = boot_ms(), left = now < welcome_deadline_ms ? welcome_deadline_ms - now : 0U;
+    return left < timeout_ms ? left : timeout_ms;
+}
+
 #define QUAIL_BARE
 #include "../apps/welcome/quail3d.h"
 
@@ -71,6 +107,9 @@ static void kit_changed(int x, int y, int w, int h) {
 #define WELCOME_PERCH_Y 236
 /* Tells the welcome that he is sitting there already (supervisor.sh run_welcome). */
 #define WELCOME_LANDED "/run/bird/welcome-landed"
+/* This start began with the welcome's program: the supervisor writes the start anew at
+ * power off, also where no theme was chosen. */
+#define WELCOME_STARTED "/run/bird/welcome-start"
 #define WELCOME_LOOK MENU_DIM_SETTING_DIRECTORY "/start-look"
 #define WELCOME_ON 13 /* the exit that only asks for the next menu */
 
@@ -98,6 +137,8 @@ static __attribute__((noinline, minsize)) void welcome_name_next(void) {
            ((look[length] >= 'a' && look[length] <= 'z') || (look[length] >= '0' && look[length] <= '9') ||
             look[length] == '-'))
         length++;
+    fd = fixed_create(WELCOME_STARTED, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd >= 0) sys_close((int)fd);
     fd = fixed_create(FIRST_FRAME_MARKER, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd < 0) return;
     if (length) {

@@ -227,10 +227,11 @@ def split(image, out, name, pack_directory, choices, tiles, apps=None, languages
         require(any(":" not in p for p in packs), "no packs")
 
         # The program a new card starts with (apps/welcome/start) is no theme to
-        # offer and no app to add: it stays in the image as it is.
+        # offer and no app to add. Its package only makes the first start here, so
+        # no card gets it: it is left out as a pack nobody chose is.
         welcome = None
         if "welcome" in facts:
-            welcome = packs.pop("app:welcome"), facts.pop("welcome")
+            welcome = packs["app:welcome"], facts.pop("welcome")
         first, pieces, ranges = first_look(f, data, name, facts, packs, tiles, welcome) if apps else (None, {}, [])
 
         # Fixed points: every edited cluster and every pack stands alone.
@@ -275,12 +276,15 @@ def split(image, out, name, pack_directory, choices, tiles, apps=None, languages
                 first["files"][key] = dict(file=f"first-{key}.gz", bytes=len(body), raw=len(raw),
                                            sha256=hashlib.sha256(body).hexdigest())
     places = {k: dict(bytes=p["bytes"], entries=p["entries"], bits=p["bits"]) for k, p in packs.items()}
+    unused = {"app:welcome": places.pop("app:welcome")} if welcome else {}
     plan = dict(schema=1, name=name, raw=total, **rooms, parts=parts,
                 packs={k: p for k, p in places.items() if ":" not in k})
     if apps:
         plan["apps"] = {k: places["app:" + k] | fact for k, fact in facts.items()}
     if first:
         plan["first"] = first
+    if unused:
+        plan["unused"] = unused
     if languages:
         plan["languages"] = {k[5:]: v for k, v in places.items() if k.startswith("lang:")}
     (out/"card.json").write_text(json.dumps(plan, separators=(",", ":"))+"\n")

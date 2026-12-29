@@ -84,6 +84,9 @@ CHOSEN_LOOK = f"{STATE}/start-look"
 # welcome's quail in (launcher/bird-welcome-first.h). It is nobody's choice: the
 # menu it hands over to is CHOSEN_LOOK's, and that is written in its place.
 WELCOME_START = "welcome"
+# The tries at putting something in its place, so far. After HOME_TRIES with the
+# theme our menu is tried once, and after that the start is left as it is.
+WELCOME_TRIES = f"{STATE}/welcome-tries"
 STAGED = f"{STATE}/{PICTURE}-new.rgb"  # What the Photos app leaves: the screen as RGB.
 WALL = "opt/bird/launcher-base.xrgb"
 # The note of the person's Home in the start archive. With our own menu it is
@@ -104,9 +107,6 @@ HOME_TRIES = 3  # Then only a change of Home asks again.
 # The tiles our menu has without a file, so a card that holds just these has no
 # note: nothing is written for it (test-themes.py keeps this in step).
 HOME_USUAL = b"play listen read watch create tools recent manage quit".split()
-# A new card's mark (image.py), until its first menu takes it. While it is there
-# the note's last line also says "welcome", and the start shows no menu first.
-WELCOME = f"{STATE}/welcome"
 HOME_WORK = "bird-home"  # Beside the updater's work folder, /run/bird-update.
 SWITCH = 11  # The exit that asks the supervisor for another menu now.
 LATER = 3  # `write` beside a game: nothing written, to be asked again.
@@ -558,12 +558,6 @@ def home_note(data, release=None):
     quiet = read(HOME_QUIET)
     if QUIET_LINE.fullmatch(quiet) and len(note or b"")+len(quiet) < HOME_LIMIT:
         note = (note or b"")+b"-"+quiet
-    if (data/WELCOME).is_file() and len(note or b"") < HOME_LIMIT - 16:
-        last = (note or b"").split(b"\n")[-2:-1]
-        if last and last[0].startswith(b"-"):
-            note = note[:-1]+b" welcome\n"
-        else:
-            note = (note or b"")+b"-welcome\n"
     if not note or release and read(HOME_REFUSED) == f"{release}\n".encode()+note:
         return None
     return note
@@ -698,19 +692,34 @@ def welcoming(flash):
 def finish_welcome(flash, data, release, work, **mounting):
     """Put the card's theme, or our menu, where the first program is. What
     CHOSEN_LOOK says stays until the start holds it: until then that program
-    reads it to start the theme from the card."""
+    reads it to start the theme from the card. A theme that fails HOME_TRIES
+    times is given up for our menu, and stays choosable. If our menu cannot be
+    written either, the start stays as it is. The callers check the battery
+    first, so waiting for a charge counts for nothing."""
     if not welcoming(flash):
         u.tidy(flash)  # A cut may have left the first program's file behind.
         return
     look = ""
     if os.path.lexists(data/CHOSEN_LOOK):
         look = u.regular(data/CHOSEN_LOOK).read_bytes()[:64].decode("ascii", "replace").strip()
-    if look and installed(data, look):
+    tries = data/WELCOME_TRIES
+    tried = 0
+    if tries.is_file():
+        text = tries.read_bytes().strip()
+        tried = int(text) if text.isdigit() else HOME_TRIES  # Damaged: the last.
+    if tried > HOME_TRIES:
+        print("bird theme: the welcome's program stays in the start: nothing could replace it", flush=True)
+        return
+    with tries.open("wb") as f:  # Before: a try that is cut or killed counts.
+        f.write(f"{tried+1}\n".encode())
+        f.flush()
+        os.fsync(f.fileno())
+    if look and tried < HOME_TRIES and installed(data, look):
         use(flash, data, release, look, work, **mounting)
     else:
         leave(flash, data, release, work)
-    if os.path.lexists(data/CHOSEN_LOOK):
-        u.erase([data/CHOSEN_LOOK])
+    # The count first: a cut between leaves the word, which start_look() erases.
+    u.erase([p for p in (tries, data/CHOSEN_LOOK) if os.path.lexists(p)])
 
 
 def to_renew(flash, data):
@@ -1139,6 +1148,8 @@ def start_look(card):
             check_loader(card.disk)
             card.change(finish_welcome, card.running, card.work)
         return
+    if not os.path.lexists(pending):
+        return
     theme = u.regular(pending).read_bytes()[:64].decode("ascii", "replace").strip()
     # A theme or picture chosen on the handheld wins over the card's.
     if theme and not chosen_theme(card.flash) and installed(card.data, theme):
@@ -1149,8 +1160,8 @@ def start_look(card):
         check_loader(card.disk)
         card.change(use, card.running, theme, card.work)
         print(f"bird theme: {theme} from the next start on", flush=True)
-    elif os.path.lexists(pending):
-        u.erase([pending])
+    else:  # Also what a cut left of finish_welcome().
+        u.erase([p for p in (card.data/WELCOME_TRIES, pending) if os.path.lexists(p)])
 
 
 def run(card, argv):

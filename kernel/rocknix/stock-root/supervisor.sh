@@ -923,6 +923,8 @@ close_game() {
 # that stopped answering: whoever waits for that one is stuck too.
 THEMES=${BIRD_THEMES:-/flash/bird-releases/$RELEASE_ID/update/themes.py}
 START_LOOK=${BIRD_START_LOOK:-/storage/bird-data/Bird/state/start-look}
+# The launcher says that this start began with the welcome's program.
+WELCOME_STARTED=${BIRD_WELCOME_STARTED:-/run/bird/welcome-start}
 HOME_RETRY=${BIRD_HOME_RETRY:-/storage/bird-data/Bird/state/home-retry}
 HOME_QUIET=${BIRD_HOME_QUIET:-/storage/bird-data/Bird/state/home-quiet}
 HOME_SEEN=${BIRD_HOME_SEEN:-/run/bird/home-quiet}
@@ -1005,7 +1007,7 @@ use_start_look() {
 	local look=
 	[ -z "$CARD_GIVEN_UP" ] && [ ! -e "$CARD_SILENT" ] || return 0
 	{ read -r look <"$START_LOOK"; } 2>/dev/null || :
-	[ -n "$look" ] || return 0
+	[ -n "$look" ] || [ -e "$WELCOME_STARTED" ] || return 0
 	card_work 120 python3 -B "$THEMES" start || :
 }
 

@@ -4,7 +4,8 @@
 usage: card-themes.py [--number N] OUT APPS_KEY BUILD_KEY [ID ...]
 
 A theme is an app in apps/ with a menu line in its app.tsv. Without an ID, all of
-them but the ones HELD says why not. A look is made for one build's menu, so a
+them but the ones HELD says why not, and the program a new card starts with in place
+of its theme (apps/welcome/start), which is packed as a theme is. A look is made for one build's menu, so a
 release gives all of them its own number: then the ones in an update are always
 newer than the ones on a card. APPS_KEY is the private half of the build's apps.pub and BUILD_KEY the
 build's own key, as for app.py pack. OUT is new and gets ID-NUMBER.birdapp
@@ -25,10 +26,13 @@ import names as check
 HELD = {"artbook": "its art may not be passed on (apps/artbook/README.md)",
         "phoebe": "waits for dani and the painter (apps/phoebe/README.md)"}
 APPS = Path(__file__).resolve().parents[2]/"apps"
+# Where a package is built from, when not apps/ID.
+FOLDERS = {"welcome": APPS/"welcome/start"}
 
 
 def themes(ids=()):
     found = {p.parent.name: tool.parse(p.read_text()) for p in sorted(APPS.glob("*/app.tsv"))}
+    found.update({name: tool.parse((folder/"app.tsv").read_text()) for name, folder in FOLDERS.items()})
     found = {name: a for name, a in found.items() if "menu" in a}
     missing = set(ids) - set(found)
     if missing:
@@ -49,7 +53,7 @@ def main():
     def make(name):
         with tempfile.TemporaryDirectory(prefix="birdtheme-") as tmp:
             folder = Path(tmp)/name
-            subprocess.run(["sh", APPS/name/"build.sh", folder], check=True)
+            subprocess.run(["sh", FOLDERS.get(name, APPS/name)/"build.sh", folder], check=True)
             number = args.number or wanted[name]["number"]
             listed = folder/"app.tsv"
             listed.write_text(re.sub(r"(?m)^number\t.*$", f"number\t{number}", listed.read_text()))

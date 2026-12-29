@@ -29,6 +29,8 @@ var birdCompose = (function () {
     var all = Object.assign({}, plan.packs);
     Object.keys(plan.apps || {}).forEach(function (id) { all["app:" + id] = plan.apps[id]; });
     Object.keys(plan.languages || {}).forEach(function (id) { all["lang:" + id] = plan.languages[id]; });
+    // In the image to make the card from, on no card (card_parts.py).
+    Object.assign(all, plan.unused);
     return all;
   }
 

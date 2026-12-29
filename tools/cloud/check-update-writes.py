@@ -180,7 +180,8 @@ import themes
 from handheld import Card
 step, _, theme = sys.argv[1].partition("-")
 card = Card()
-why = card.change({"use": themes.use, "renew": themes.renew, "leave": themes.leave}[step], card.running,
+why = card.change({"use": themes.use, "renew": themes.renew, "leave": themes.leave,
+                   "welcome": themes.finish_welcome}[step], card.running,
                   *[theme] * (step == "use"), card.work)
 if why:
     sys.exit(why)
@@ -189,7 +190,8 @@ SCOPE = """#!/bin/sh
 number=$(sed -n "s/^app\t$2\t\\([0-9]*\\)\t.*/\\1/p" /storage/bird-data/Bird/apps/installed.tsv)
 echo "/link/themes/$2-$number/bin/menu"
 """
-THEMES = "plain-1", "plain-2", "other-7", f"{themes.OWN_APP}-3"
+# The program a new card starts with is a package as a theme is (apps/welcome/start).
+THEMES = "plain-1", "plain-2", "other-7", f"{themes.WELCOME_START}-1", f"{themes.OWN_APP}-3"
 TESTERS_KEY = bytes(range(32))
 PIECE = 1 << 20  # Of an encrypted update, for the small builds here.
 DIGITS = b"2071\n"  # What the look "plain" keeps on the card for its first picture.
@@ -451,6 +453,20 @@ def give_page(guest, work, new, testers=False):
         (guest.root/path[1:]).write_text(body)
         (guest.root/path[1:]).chmod(0o755)
     guest.archive()
+
+
+def finish(work, tree):
+    """What the next power off does on a new card that still has its welcome."""
+    themes.finish_welcome(tree/"boot", tree/"data", u.selected(tree/"boot"/u.SELECTOR), work/f"run-{os.getpid()}",
+                          folder=lambda name: work/"themes"/f"{name}-{themes.installed(tree/'data', name)}")
+
+
+def finish_again(work, tree):
+    """As themes.py start after a power cut: the rest of it, or its word erased."""
+    if themes.welcoming(tree/"boot"):
+        finish(work, tree)
+    else:
+        u.erase([p for p in (tree/"data"/themes.WELCOME_TRIES, tree/"data"/themes.CHOSEN_LOOK) if os.path.lexists(p)])
 
 
 def choose(work, tree, theme):
@@ -876,7 +892,7 @@ def look(job, shuffle=None):
         # Installing or choosing it can be a file on its way to its folder. Otherwise what is
         # deleted: the old build, or a theme's archive. recover() sees that the next step gives the space back.
         # So is the file that a repair writes, when the writes were stored in another order.
-        moving = "install|along|keep|choose|change|renew|leave|own|digits|theme-go-back" + "|repair"*bool(shuffle)
+        moving = "install|along|keep|choose|change|renew|leave|own|digits|welcome|theme-go-back" + "|repair"*bool(shuffle)
         if lost > LOST and not re.search(moving, name):
             return f"{lost} bytes lost"
         if name in TRY:
@@ -1118,7 +1134,9 @@ def recover(card, fat, root, work, builds, name, want, large, theme):
             u.accept_build(flash, data, public)
             shutil.rmtree(data/"Bird/incoming", ignore_errors=True)
             clear_offers(data)
-        if theme:
+        if name.startswith("theme-welcome"):
+            finish_again(work, root)
+        elif theme:
             choose(work, root, theme)
     except (OSError, ValueError) as error:
         return f"{type(error).__name__}: {error}"
@@ -1428,6 +1446,7 @@ def main():
                      "theme-choose": {"theme-change", "theme-leave", "theme-rescue", "theme-install", "theme-keep",
                                       "theme-go-back", "theme-own", "theme-own-install", "theme-digits"},
                      "theme-own": {"theme-own-install"},
+                     "theme-welcome": {"theme-welcome-ours"},
                      "theme-install": {"theme-keep", "theme-go-back"},
                      "try-install": TRY.keys() - {"try-install", *(name for name in TRY if "theme" in name)},
                      "try-start": {"try-keep", "try-go-back", "try-keep-old", "try-install-usb", "try-rescue-go-back",
@@ -1598,6 +1617,21 @@ def main():
             shown = update_guest.expected(digits)
             case("theme-digits", before, link("theme-use-plain"), (old,), one("+plain-1"), shown, "plain")
             again_with["theme-digits"] = ["theme-use-plain"], shown
+            # A new card starts with the welcome's program (apps/welcome/start), and the power off after it
+            # puts the card's theme there, or our menu where none was chosen.
+            welcome = themes.WELCOME_START
+            for name, look, label in (("theme-welcome", "plain", "+plain-1"), ("theme-welcome-ours", "", "")):
+                copy, _ = themed(name+"-new", tree, welcome, (f"{welcome}-1", "plain-1", "other-7"))
+                write_apps(copy/"data", "plain-1", "other-7")
+                rescue_guest.put(copy/"data", themes.CHOSEN_LOOK, look.encode().ljust(32, b"\0"))
+                rescue_guest.put(copy/"data", themes.WELCOME, b"1\n")
+                done = work/f"done-{name}"
+                shutil.copytree(copy, done)
+                finish(work, done)
+                want = update_guest.expected(done)
+                case(name, guest.card(name+"-card", copy), link("theme-welcome"), (old,), one(f"+{welcome}-1", label),
+                     want, look or None)
+                again_with[name] = ["theme-welcome"], want
             _, final = themed("final", kept_tree, "plain")
             two = case("theme-install", chosen, link("install"), both, ("v1+plain-1", "v2", "v2+plain-1"), final, "plain")
             again_with["theme-install"] = ["install", "theme-use-plain"], {**installed, **start_files(final)}

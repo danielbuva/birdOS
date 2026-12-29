@@ -839,6 +839,10 @@ Every start boots the archive that the card's own selector names. It covers goin
 a removal of the theme, a damaged archive, a theme file the person converted (tried first, left for good after a crash), a look's digits, and power cuts
 while choosing. About eight minutes. PYTHON_ROOT must not share symbolic links with ROOT (`cp -rL`).
 
+`check-welcome-guest.py` starts a new card as the page writes it
+([the welcome](../../apps/welcome/README.md)): the welcome, then the chosen theme with nothing of ours between, the theme
+written into the start afterwards, and power lost in the welcome. Same arguments.
+
 ## PPSSPP's speed limiter
 
 `check-psp-limiter.py PPSSPP-TREE` runs the tree's own `DoFrameTiming` with seven made-up games, some of which flip twice for one

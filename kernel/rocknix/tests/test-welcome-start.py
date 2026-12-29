@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""A new card's start, with the real menu on a computer (tools/look/film.c): one plain screen until
-the welcome is asked for, the menu when there is none to open, and no change for any other card."""
+"""The program a new card starts with in place of its theme (launcher/bird-welcome-first.h), run on a
+computer (tools/look/film.c): he flies in, then the welcome, then the theme, and never our menu.
+The ordinary menu program has none of it."""
 import os
 from pathlib import Path
 import shutil
@@ -28,43 +29,13 @@ assert not int(words[116 // 64].strip().rstrip("UL"), 16) >> (116 % 64) & 1, "th
 assert '#define POWER_NODE "/dev/input/event0"' in (ROOT / "kernel/rocknix/stock-root/bird-fixed-controls.c").read_text()
 assert '#define BIRD_DEVICE_INPUT_NODE "/dev/input/event4"' in contract
 
-with tempfile.TemporaryDirectory() as tmp:
-    tmp = Path(tmp)
-    film = tmp / "film"
-    subprocess.run([CC, "-std=gnu11", "-O1", "-w", "-DFILM_PLAIN", *(f'-D{k}="{v}"' for k, v in PATHS.items()),
-                    "-o", film, ROOT / "tools/look/film.c"], check=True)
+# One mechanism: none of the welcome program is part of the ordinary menu program, whose start
+# never holds its menu back.
+code = subprocess.run([CC, "-std=gnu11", "-E", "-w", *(f'-D{k}="{v}"' for k, v in PATHS.items()),
+                       ROOT / "tools/look/film.c"], check=True, capture_output=True, text=True).stdout
+for word in ("welcome_screen", "welcome_hold", "welcome_image", "welcome_fly", "welcome_asked"):
+    assert word not in code, f"the ordinary menu program has {word}"
 
-    def start(name, mark, note, script):
-        """One plain screen (True) or a menu, for every frame; what the menu said; the mark left."""
-        card = tmp / name
-        demo.make_card(card / "storage")
-        demo.make_handheld(card)
-        state = card / "storage/bird-data/Bird/state"
-        if mark:
-            (state / "welcome").write_text("1\n")
-        if note:
-            (card / "opt/bird/theme").mkdir(parents=True)
-            (card / "opt/bird/theme/home").write_text(note)
-        (tmp / "script").write_text(script)
-        done = subprocess.run([film, card, tmp / "script"], capture_output=True, check=True)
-        data = done.stdout
-        plain = [len(set(memoryview(data[at:at + FRAME]).cast("I"))) == 1 for at in range(0, len(data), FRAME)]
-        assert plain, name
-        return plain, done.stderr.decode(errors="replace"), (state / "welcome").exists()
-
-    # The card is ready after 300 ms. Buttons pressed before that change nothing.
-    plain, said, left = start("new", True, "-welcome\n", "100 d\n100 a\n200 H\n900 .\n")
-    assert all(plain) and "manage-system-welcome" in said and not left, (plain, said, left)
-    # A power cut after the menu took the mark, before the start was rewritten.
-    plain, said, left = start("cut", False, "-welcome\n", "300 H\n900 .\n")
-    assert plain[0] and not plain[-1] and "manage-system-welcome" not in said, (plain, said)
-    # A card that never gets ready.
-    plain, said, left = start("slow", True, "-welcome\n", "3600 .\n100 .\n")
-    assert plain[0] and not plain[-1] and left, (plain, said, left)
-    # Any other card: its menu from the first frame.
-    plain, said, left = start("usual", False, "games\n-create\n", "300 H\n600 .\n")
-    assert not any(plain), plain
-# The program a new card starts with in place of its theme (launcher/bird-welcome-first.h).
 with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
     film = tmp / "film"
@@ -113,4 +84,4 @@ with tempfile.TemporaryDirectory() as tmp:
     frames, left, mark = first("slow", True, "xmbird", "3600 .\n100 .\n")
     assert frames[-1][0] != 0xff0a0e14 or len(set(frames[-1])) > 1, "no menu came"
     assert mark and "bird-launch-action" not in left, left
-print("ok - a new card shows one plain screen, then the welcome; any other card its menu at once")
+print("ok - a new card sees him fly in, then the welcome; the ordinary menu program has none of it")

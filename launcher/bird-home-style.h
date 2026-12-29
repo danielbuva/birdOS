@@ -49,13 +49,10 @@ static __attribute__((noinline, minsize)) u32 home_style_add(char *text, u32 len
     return length;
 }
 
-static u8 welcome_asked; /* the note is a new card's: its start stays plain (bird-launcher.c) */
-
 /* What the start archive was made with (themes.py home), for the first picture,
  * before the card can say: the word "games" or "systems", or else the person's
  * own tiles as the card keeps them. Last a line "-create recent", the roots that
- * lead nowhere, or only the "-". The word "welcome" among them is no root: a
- * welcome is still to open, and no menu is shown before it. */
+ * lead nowhere, or only the "-". */
 #define HOME_BUILT "/opt/bird/theme/home"
 static __attribute__((noinline, minsize)) int built_home_note(void) {
     char text[2];
@@ -76,7 +73,6 @@ static __attribute__((noinline, minsize)) long take_quiet_roots(char *text, long
     while (*at) {
         u32 length = 0U;
         while ((u8)at[length] > ' ') length++;
-        if (line_is(at, length, "welcome")) welcome_asked = 1U;
         for (u32 root = 1U; root <= MENU_ROOTS; root++)
             if (line_is(at, length, menu_node[root].key + 5)) home_quiet |= 1U << root;
         at += length;

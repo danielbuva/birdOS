@@ -16,31 +16,25 @@ says birdOS. It takes the colors of the look in use.
 
 - A new card's image carries `Bird/state/welcome` (`image.py`, a signed build). A card that had a system
   before never gets one, so an update shows nothing.
-- **No menu first.** The new card's [Home note](../../docs/MENU.md#home-in-the-first-picture) in the start carries
-  the word `welcome`. That start's first picture is one plain screen in the welcome's color, with the menu drawn
-  into memory behind it, and buttons do nothing. The menu reaches the screen instead when there is no welcome to
-  open (no mark, a locked menu, the request fails) or the card is not ready after 3 seconds. Power and volume work as ever: `bird-fixed-controls` reads them,
-  not the menu.
-- The menu of a start, once the card is ready, takes that file and asks for the welcome as it asks for any app.
-  Behind a menu that is on the screen, with someone at the buttons, the file stays for a later start.
+- The menu of a start, once the card is ready and after its own first picture, takes that file and asks for the
+  welcome as it asks for any app. With someone at the buttons, or the menu locked, the file stays for a later start.
 - `run_welcome` in the supervisor runs it and brings the menu back. Exit 1 puts the file back. Around it, on a card
   with Wi-Fi, it does what `run_wifi` does: background jobs are stopped and the last network stop waited for, and
   the network is stopped behind the menu only if the Wi-Fi screen was opened (it stays on if it was joined).
 - **Again:** Settings > System > Welcome plays the talk once more, without the language list (Language has its own
   row) and without a mark left behind.
 - **Cost on every other card:** one `openat` that finds nothing, once a start, after the menu takes buttons
-  (`launcher-runtime-host.c` counts it). No later menu looks. The plain screen reads no file of its own: the word
-  comes with the note the start reads anyway.
-- **The word goes** with the mark: `themes.py home` writes it only while `Bird/state/welcome` is there, so the rewrite
-  after the first menu takes it out of the start. After a power cut before that, the next start is plain until the
-  card is ready, then shows the menu, and the rewrite is tried again.
+  (`launcher-runtime-host.c` counts it). No later menu looks.
 
 ### He flies in as the first picture (a card made on the page)
 
 The page can start a new card with a program of its own in the chosen theme's place, the way
 it starts it with a theme (`first_start.py`). It is the menu with its picture held back
 (`launcher/bird-welcome-first.h`, one compile switch): it takes the card over as the menu
-does, and meanwhile draws him flying in with `quail3d.h`.
+does, and meanwhile draws him flying in with `quail3d.h`. The screen is one plain color in
+the welcome's, buttons do nothing, and the menu reaches the panel only if the card is not
+ready after 3 seconds. None of this is part of the ordinary menu program. A build without
+the package on the card shows its menu, then the welcome.
 
 - **With the mark:** once he has landed it opens the welcome, which starts with him sitting
   (`--landed`; `/run/bird/welcome-landed` tells the supervisor).
@@ -50,15 +44,19 @@ does, and meanwhile draws him flying in with `quail3d.h`.
   the card.
 - **The theme takes its place** in the start the first time a menu stays up (`themes.py home`),
   or at a power off or restart (`themes.py start`). `start-look` stays until that worked. The
-  archive is the one choosing the theme writes.
-- **The package** is `apps/welcome/start` (`build.sh OUT`, then `app.py pack` with the build's
-  key, as a theme). It goes into the image with `image.py --apps`; `card_parts.py` offers it
-  neither as a theme nor as an app. A card without the mark, or an image without the package,
-  starts as before.
+  archive is the one choosing the theme writes. Where no theme was chosen, our menu takes its
+  place. After 3 tries that failed, our menu is written and the theme stays choosable. If
+  that fails too, the start is left as it is and the log says so. A low battery is not a try.
+- **The package** is `apps/welcome/start`. `card-themes.py` packs it with the themes and
+  `release.sh` stops without it. It goes into the image with `image.py --apps`. No card made
+  on the page gets the file, and it is offered neither as a theme nor as an app. A card
+  without the mark, or an image without the package, starts as before.
 
 Check: `test-welcome-start.py` (the program), `test-themes.py` (the theme takes its place,
-with a power cut at every write), `test-card-parts.py` (what the page writes). Not run on an
-emulated board or a handheld.
+with a power cut at every write), `test-card-parts.py` (what the page writes). On an emulated
+ARM64 board: `tools/cloud/check-welcome-guest.py` (welcome, then the theme, through the real
+supervisor) and `tools/cloud/check-update-writes.py --only theme-welcome` (a power cut after
+every write of the card). Not run on a handheld.
 
 ```sh
 welcome [--language] [--language-file FILE] [--child] [--has PART,PART] [--wifi-screen COMMAND]

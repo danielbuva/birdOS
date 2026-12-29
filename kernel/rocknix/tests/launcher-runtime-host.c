@@ -493,63 +493,6 @@ static u64 host_catalog_string_hash(const char *value) {
     return hash;
 }
 
-/* A new card's start: one plain screen until the welcome takes over. */
-static int run_welcome_hold_tests(void) {
-    static u8 panel[RG34XX_FB_STRIDE * RG34XX_FB_HEIGHT] __attribute__((aligned(16)));
-    const u32 *shown = (const u32 *)panel;
-    char note[64];
-    int ok = 1;
-    setup_test_framebuffer(1U, panel);
-    welcome_asked = 0U;
-    strcpy(note, "games\n-create recent\n");
-    (void)take_quiet_roots(note, (long)strlen(note));
-    ok &= check(!welcome_asked, "an ordinary card's note held its menu back");
-    strcpy(note, "games\n-create welcome\n");
-    ok &= check(take_quiet_roots(note, (long)strlen(note)) == 6 && welcome_asked &&
-                    (home_quiet & (1U << MENU_NODE_CREATE)),
-                "the word welcome was not read beside the roots");
-    welcome_asked = 0U;
-    strcpy(note, "-welcome\n");
-    ok &= check(take_quiet_roots(note, (long)strlen(note)) == 0 && welcome_asked,
-                "a new card's note was not read");
-
-    fake_now_ms = 1000;
-    storage_ready = 0;
-    welcome_due = 0U;
-    welcome_hold();
-    ok &= check(welcome_screen == panel && fb == welcome_image &&
-                    shown[0] == WELCOME_BACK && shown[sizeof(panel) / 4U - 1U] == WELCOME_BACK,
-                "the screen is not plain while the menu is drawn aside");
-    rectangle(0, 0, 8, 8, 0xffffffffU);
-    ok &= check(shown[0] == WELCOME_BACK, "the menu reached the screen");
-    ok &= check(welcome_timeout((u64)-1) == WELCOME_HOLD_MS, "no wake for the menu");
-    welcome_check();
-    ok &= check(welcome_screen != 0, "given up before the card was looked at");
-    storage_ready = 1;
-    welcome_due = 1U;
-    welcome_check();
-    ok &= check(welcome_screen != 0 && shown[0] == WELCOME_BACK, "the menu showed before the welcome");
-    /* No mark, a locked menu or a request that failed: nothing is due. */
-    welcome_due = 0U;
-    welcome_check();
-    ok &= check(!welcome_screen && fb == panel && shown[0] == 0xffffffffU,
-                "with no welcome to open the menu did not come");
-    /* A card that never gets ready. */
-    storage_ready = 0;
-    welcome_hold();
-    rectangle(0, 0, 8, 8, 0xff123456U);
-    fake_now_ms += WELCOME_HOLD_MS - 1;
-    welcome_check();
-    ok &= check(welcome_screen != 0, "given up too soon");
-    fake_now_ms += 1;
-    ok &= check(welcome_timeout((u64)-1) == 0U, "the deadline is waited past");
-    welcome_check();
-    ok &= check(!welcome_screen && shown[0] == 0xff123456U, "a slow card left the screen plain");
-    welcome_asked = 0U;
-    home_quiet = 0U;
-    return ok;
-}
-
 static int run_phase7_catalog_and_favorites_tests(void) {
     char favorites_file[1024];
     char expected_file[8192];
@@ -8779,7 +8722,6 @@ int main(void) {
     ok &= run_phase7_catalog_and_favorites_tests();
     ok &= run_fixed_input_open_tests();
     ok &= run_phase5_startup_tests();
-    ok &= run_welcome_hold_tests();
     ok &= run_phase6_background_tests();
     ok &= run_full_render_golden_tests();
     ok &= run_selected_text_scroll_tests();
