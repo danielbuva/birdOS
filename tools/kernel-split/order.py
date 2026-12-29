@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Link a kernel with its never-run functions last and weigh what is left in front.
 
-    order.py [--middle[=KB]] TREE OUT NAME...    NAME is one of the fronts below
+    order.py [--middle[=KB] [--middle-tables]] TREE OUT NAME...    NAME is one of the fronts below
 
 TREE is a kernel built with KCFLAGS=-ffunction-sections and without names
 (nameless=1). It is only read. OUT/NAME gets the linker script, the kernel, its
@@ -32,6 +32,7 @@ to unpack the rest.
 
 --middle gives timed a middle part, for START's second core: what a start runs before Linux takes that core. With KB so much of what
 comes next goes with it, texts and tables too. That core has about 11 ms, and Linux waits for it.
+--middle-tables also gives it read-only data first used by that code.
 
 The functions in front that Linux never patches stand together, from bird_fixed to bird_fixed_end:
 split.py packs the late code against them, and Linux unpacks it with what it has there.
@@ -229,9 +230,9 @@ def early_pools(place, sizes, pools):
     return keep
 
 
-def with_tables(place, readers, writable, protected):
+def with_tables(place, readers, writable, protected, later=frozenset()):
     """Propagate registration time through pointers, even a cycle of them."""
-    data = set(readers) - protected
+    data = set(readers) - protected - later
     # Start only at a real reader. A cycle with no known user stays in front.
     turns = dict(place)
     todo = data
@@ -247,12 +248,26 @@ def with_tables(place, readers, writable, protected):
     # naming a writable object several pointers away, or an unrooted cycle.
     data &= turns.keys()
     while True:
-        allowed = place.keys() | data
+        allowed = place.keys() | data | later
         alien = {i for i in data if not readers[i] <= allowed}
         if not alien:
             break
         data -= alien
     return {**place, **{i: (*turns[i], i) for i in data - writable}}
+
+
+def middle_tables(ahead, later, readers, sizes, protected):
+    """Bring a table with its first reader in the middle part. The sections
+    already placed in later blocks may share it but cannot move it here.
+    Leave the first two pieces of code together and their tables in front.
+    """
+    start, used = {}, 0
+    for n, i in enumerate(ahead):
+        if used >= 64 << 10:
+            start[i] = (n,)
+        used += sizes[i]
+    place = with_tables(start, readers, set(), protected, later)
+    return ahead[:len(ahead) - len(start)] + sorted(place, key=place.get)
 
 
 def middle_part(candidates, matches, soon):
@@ -317,7 +332,7 @@ def longer(ahead, late, sizes, room):
     return ahead + late, []
 
 
-def fronts(tree, obj, middle=None):
+def fronts(tree, obj, middle=None, tables_in_middle=False):
     """The sections of ordinary functions, and for every front the ones that come late. With MIDDLE, a number of bytes, the last of
     these fronts leaves its middle part out too. That is at least all that runs before the other cores."""
     whole, missed, soon, unit = ([base(x) for x in (HERE / entry).read_text().splitlines() if x in (MAPS, ARRIVES, OWN, MOUNT, STORAGE, ITSELF) or x and x[0] != '#']
@@ -503,7 +518,7 @@ def fronts(tree, obj, middle=None):
             return next((key[i] for i in reversed(order) if place[i] < first), None)
 
         driven = end((2,))
-        return spread([key[i] for i in order], driven), end((0, storage)), driven
+        return spread([key[i] for i in order], driven), end((0, storage)), driven, set(place)
 
     # Not what brings it in, an entry from user space, or what an exception goes through
     starts_early = {i for i in code if START.fullmatch(section[i])}
@@ -519,8 +534,14 @@ def fronts(tree, obj, middle=None):
     apart_too = {name: ahead if name == 'timed' else [] for name in late}
 
     def lists(name, some):
-        order, soon_end, driven = arrive(some)
-        first = [key[i] for i in apart_too[name]]
+        order, soon_end, driven, placed = arrive(some)
+        parts = apart_too[name]
+        if parts and tables_in_middle:
+            leave = protected | writable | {i for i in readers if UNREAD.fullmatch(section[i])}
+            parts = middle_tables(parts, placed, readers, sizes, leave)
+            added = set(parts) - set(apart_too[name])
+            print(f'middle data: {len(added)} sections, {sum(sections[i]["sh_size"] for i in added)} bytes')
+        first = [key[i] for i in parts]
         if first and middle:
             first, order = longer(first, order, {key[i]: s['sh_size'] for i, s in enumerate(sections) if i in key}, middle)
         return ([key[i] for i in sorted((plain - some - set(apart_too[name])) & patched)],
@@ -677,12 +698,17 @@ def link(tree, obj, out, name, patched, fixed, late, soon, before, files, ahead)
 def main():
     asked = [x for x in sys.argv[1:] if re.fullmatch(r'--middle(=\d+)?', x)]
     middle = int(asked[0].partition('=')[2] or 0) << 10 if asked else None
+    tables = '--middle-tables' in sys.argv[1:]
+    if tables:
+        if middle is None:
+            raise SystemExit('--middle-tables needs --middle')
+        asked.append('--middle-tables')
     tree, out, *wanted = (x for x in sys.argv[1:] if x not in asked)
     tree, out = Path(tree).resolve(), Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         obj = separate(tree, Path(tmp))
-        lists = fronts(tree, obj, middle)
+        lists = fronts(tree, obj, middle, tables)
         with ThreadPoolExecutor(4) as pool:
             for line in pool.map(lambda name: link(tree, obj, out, name, *lists[name]), wanted):
                 print(line, flush=True)

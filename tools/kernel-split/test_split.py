@@ -219,6 +219,25 @@ class Order(unittest.TestCase):
         self.assertEqual(order['middle_part'](set(names), names, soon), [4, 3])
         self.assertEqual(order['middle_part']({3, 5}, names, soon), [3])
 
+    def test_middle_tables(self):
+        move = self.order()['middle_tables']
+        sizes = {1: 65532, 2: 12, 3: 4, 4: 4}
+        # 6 is code in a later block, 9 is a table already there.
+        # The first piece of code and an outside reader both pin data.
+        readers = {7: {2, 3}, 8: {3, 4, 6, 9}, 9: {6}, 10: {8, 11},
+                   11: {10}, 12: {4}, 13: {3, 5}, 14: {13}, 15: {6},
+                   16: {3, 15}, 17: {18}, 18: {17}}
+        def part(*keep):
+            return move(list(sizes), {6, 9}, readers, sizes, set(keep))
+
+        self.assertEqual(part(), [1, 2, 3, 8, 10, 11, 4, 12])
+        self.assertEqual(part(8), [1, 2, 3, 4, 12])
+        self.assertEqual(part(11), [1, 2, 3, 8, 4, 12])
+        readers[8].add(1)
+        self.assertEqual(part(), [1, 2, 3, 4, 12])
+        sizes[1] = 1
+        self.assertEqual(part(), [1, 2, 3, 4])
+
     def test_more_of_the_middle_part(self):
         order = self.order()
         # Whole functions in their order, until the next one doesn't fit

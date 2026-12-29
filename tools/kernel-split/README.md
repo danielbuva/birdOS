@@ -99,6 +99,18 @@ finished kernel with 34 instructions put in place of others, for a fault that ma
 **The middle part.** With `--middle`, `order.py` leaves out what a start runs between Linux's own maps and its other cores too, and `split.py` writes it to `middle`
 for the front of the archive's file ([docs/KERNEL_SPLIT.md](../../docs/KERNEL_SPLIT.md#while-linux-starts)). `middle.py FILE` says what such a file holds.
 
+Two experiments are off in the kernel recipe.
+
+- `middle_tables` passes `--middle-tables` to the linker tool. It can move a
+  read-only table with its first reader after the first 64 KiB of middle
+  code. Every other reader must already be in the middle or later. Early,
+  writable and unaccounted references keep the table in front. Run
+  `audit-settled.py` on the resulting link before using it.
+- `first_blocks_ready` gives each of the first two independently packed
+  blocks a completion. The worker can wait for it only if the block is in
+  the prefix checked before the driver starts. A core that faults on the
+  block can still unpack it immediately. See the [ordering check](model/README.md#waking-the-first-two-workers).
+
 **The list of a new kernel.** Start it once in the emulator with a whole card and the plugin, and add what is printed until nothing is:
 
 ```sh
