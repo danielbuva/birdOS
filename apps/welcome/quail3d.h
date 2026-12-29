@@ -336,7 +336,7 @@ static void q_lines(int64_t now)
     float around = 0.46f, k = QUAIL_SCALE / QUAIL_PIXEL;
     float facet = 2 * QUAIL_PI / QUAIL_SIDES, off = around - facet * floorf(around / facet + 0.5f);
     float r = q_radius(72) * cosf(QUAIL_PI / QUAIL_SIDES) * Q_CORNER / cosf(off);
-    bool shut = now >= q.blink && now < q.blink + 130 && (q.size.at < 1.1f || q.staring);
+    bool shut = now >= q.blink && now < q.blink + 130 && q.size.at < 1.1f;
     for (int hand = -1; hand <= 1; hand += 2) {
         float side = hand * sinf(around) * r, front = cosf(around) * r;
         struct q_point at = q_place(side, 72, front);
@@ -500,7 +500,7 @@ static void quail_do(enum quail_move move, int x, int y, int64_t now)
     }
 }
 
-/* When it has done what it was asked, it looks straight out, wide-eyed, and holds it. */
+/* When it has done what it was asked, it looks straight out and holds it. */
 static int64_t q_stare_from(void)
 {
     return q.begun + (q.move == QUAIL_POINT || q.move == QUAIL_SURPRISED ? 1700 : q.move == QUAIL_IDLE ? 350 : 1000);
@@ -513,7 +513,7 @@ static void q_stare(void)
     q_face(0.09f);      /* a hair off head on, where the lines of the facets stay clean */
     q.twist.to = 0.8f;  /* the curl shows from the side: head on it is a stub */
     q.pitch.to = 0;
-    q.size.to = 1.9f;       /* very big eyes, a glint in each */
+    q.size.to = 1;          /* his usual eyes */
     q_feel(F_REST);
 }
 
