@@ -12,6 +12,7 @@ interrupted run is resumed by running it again. See docs/DATA_V1.md.
 import argparse
 import contextlib
 from dataclasses import dataclass, field
+import errno
 import importlib.util
 import json
 import os
@@ -116,7 +117,10 @@ def read_routes(path):
 def mega_drive_memory(game):
     """Does the cartridge say that it has plain battery memory? One with a memory chip, which
     each emulator stores in its own way, or a game that can't be read doesn't."""
+    import lzma
+    import struct
     import zipfile
+    import zlib
 
     try:
         if game.suffix.lower() == ".zip":
@@ -129,7 +133,7 @@ def mega_drive_memory(game):
                 head = rom.read(0x200)
         else:
             return False
-    except (OSError, ValueError, RuntimeError, NotImplementedError, zipfile.BadZipFile):
+    except (OSError, ValueError, RuntimeError, EOFError, zipfile.BadZipFile, zlib.error, lzma.LZMAError, struct.error):
         return False
     return len(head) == 0x200 and head[0x100:0x104] == b"SEGA" and head[0x1B0:0x1B2] == b"RA" and head[0x1B2] != 0xE8
 
@@ -188,6 +192,10 @@ def detect(root):
     return kinds[0]
 
 
+def unread(error):
+    return f"can't be read: {getattr(error, 'strerror', None) or error}"
+
+
 def scan(root, kind, report):
     """Return Found battery saves. Count states and other files for the report."""
     found = []
@@ -217,7 +225,12 @@ def scan(root, kind, report):
             if kind != "rocknix":
                 report.other.append(str(path))
             continue
-        if path.stat().st_size == 0:
+        try:
+            size = path.stat().st_size
+        except OSError as error:
+            report.add("review", path, unread(error))
+            continue
+        if size == 0:
             report.add("skipped", path, "empty file")
             continue
         found.append(Found(path, parts[0], path.name[:-len(suffix)], suffix,
@@ -233,8 +246,12 @@ def read_config(path):
     systems, games = {}, {}
     if path is None or not path.is_file():
         return systems, games
-    for line in path.read_text(errors="replace").splitlines():
+    with path.open("rb") as file:
+        text = file.read(1 << 20).decode(errors="replace")      # such settings take some kilobytes
+    for line in text.splitlines():
         line = line.strip()
+        if len(line) > 1000:
+            continue
         if m := re.fullmatch(r'([A-Za-z0-9_-]+)\["(.+)"\]\.core=(\S+)', line):
             games[(m[1].lower(), nfc(m[2]))] = m[3]
         elif m := re.fullmatch(r"([A-Za-z0-9_-]+)\.core=(\S+)", line):
@@ -305,7 +322,7 @@ class Library:
                         table.setdefault(nfc(path.stem), []).append(rel)
             try:
                 roots = json.loads(self.second.read_text())["roots"]
-            except (OSError, ValueError):
+            except (OSError, ValueError, KeyError, TypeError):
                 roots = []
             for root, directory, _, place, only in roots:
                 if (root, directory) != ("ROMS", folder):
@@ -391,7 +408,13 @@ def plan(data, sources, routes, *, source_cores=None, config=None, index=None):
                 said = (games.get((item.system.lower(), nfc(rom)))
                         or source_cores.get(item.system.lower()) or systems.get(item.system.lower()))
             ours = said is not None and canonical(said) == canonical(dest_core)
-            if not ours and not readable(folder, item.suffix, item.source, library.file(title)):
+            try:
+                digest(item.source)         # read before anything is planned with it: one bad file is left alone
+                fits = ours or readable(folder, item.suffix, item.source, library.file(title))
+            except OSError as error:
+                report.add("review", item.source, unread(error))
+                continue
+            if not fits:
                 if said is None:
                     report.add("review", item.source,
                                f"the old card doesn't record which {item.system} core wrote it; "
@@ -414,10 +437,15 @@ def plan(data, sources, routes, *, source_cores=None, config=None, index=None):
         source, sha = files[0], sums[files[0]]
         for extra in files[1:]:
             report.add("done", extra, "same save as another file on the old card", dest)
-        target = safe(data, dest)
-        clash = existing(data, dest, sha)
-        if target.exists() and not blank(target):
-            if target.is_file() and digest(target) == sha:
+        try:
+            target = safe(data, dest)
+            clash = existing(data, dest, sha)
+            here = target.exists() and not blank(target) and (digest(target) if target.is_file() else True)
+        except (OSError, ValueError) as error:
+            report.add("conflict", source, f"this handheld's card, {unread(error)}", dest)
+            continue
+        if here:
+            if here == sha:
                 report.add("done", source, "already on this handheld's card", dest)
             else:
                 report.add("conflict", source, "this handheld's card already has a different save for this game", dest)
@@ -480,12 +508,21 @@ def apply(data, imports, report, checkpoint=lambda: None, run=None):
     need = sum(src.stat().st_size for src, _, _ in imports)
     free = shutil.disk_usage(data).free
     check(need + (8 << 20) <= free, f"not enough space on this handheld's card: {need} bytes needed")
-    done = []
+    done, trouble = [], None
     for source, sha, dest in imports:
         profile(data)
         with saves_still(run):
-            if apply_one(data, source, sha, dest, report, checkpoint):
-                done.append(dest)
+            try:
+                if apply_one(data, source, sha, dest, report, checkpoint):
+                    done.append(dest)
+            except (OSError, ValueError) as error:
+                # Stopped, or a full card, where no other one would fit either.
+                if isinstance(error, InterruptedError) or getattr(error, "errno", None) in (errno.ENOSPC, errno.EROFS):
+                    raise
+                trouble = trouble or error
+                report.add("conflict", source, f"not copied: {getattr(error, 'strerror', None) or error}", dest)
+    if trouble and not done:
+        raise trouble                       # not one of them: that is no bad file
     return done
 
 
