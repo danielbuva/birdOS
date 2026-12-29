@@ -74,6 +74,8 @@ static void test_play(void)
             bird_zoom_word(&screen.zoom, how);
         } else if (!strcmp(word, "plug")) {     /* something came half a second ago */
             play.look_at = 1;
+        } else if (!strcmp(word, "size")) {
+            printf("width %u\n", play_frame.width);
         } else if (!strcmp(word, "shot")) {     /* the last picture as the panel gets it, in turn */
             static struct picture at[2];
             static unsigned turn;

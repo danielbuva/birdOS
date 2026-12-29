@@ -9,7 +9,8 @@ usage: check-player.py --retroarch FILE --cores FOLDER [--run "qemu-aarch64 -L .
 --open-all needs every core supported by the player. It starts each with its
 own small program, with no RetroArch to fall back to, and checks for pictures
 and a state. For PlayStation, a new start also has to read the memory card
-from the last one. The longer comparison below uses the six counting games.
+from the last one. Two more SNES programs check the SA-1, wide pictures and
+MSU-1 files. The longer comparison below uses the six counting games.
 
 FILE is birdOS's RetroArch with its null drivers (for snes9x its null video driver must
 say that it draws, RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, or that run never ends), FOLDER holds *_libretro.so for the
@@ -353,6 +354,35 @@ def check_open(card):
     good(f"opened, pictures drawn: {drew[1]}, automatic state")
 
 
+def check_snes(make):
+    """One run, then another from its automatic state, changing width in both."""
+    import snes_extra
+    for sa1 in (True, False):
+        card = make()
+        snes_extra.write(card.game, sa1)
+        last = mark = None
+        for _ in range(2):
+            card.player("run 32", "size", "run 64", "size", "run 144", writer=False)
+            assert re.findall(r"^width (\d+)$", card.log, re.M) == ["256", "512"], card.log
+            count, starts = card.count()
+            # The first few pictures initialize battery memory. The second run
+            # must resume the counter at once, without another power-on.
+            assert starts == 1, (starts, card.log)
+            if last is None:
+                assert 224 <= count <= 240, count
+            else:
+                assert count == last + 240, (last, count)
+            last = count
+            saved = rom.plain(card.srm.read_bytes())[32:35]
+            if sa1:
+                assert saved[2] == 0x5a and saved[:2] != mark, saved
+                mark = saved[:2]
+            else:
+                # 'S' from S-MSU1, playing and repeating, last byte of the data file
+                assert saved[0] == ord("S") and saved[1] & 0x30 == 0x30 and saved[2] == (count - 1) % 256, saved
+        good(("SA-1 counter" if sa1 else "MSU-1 data and track") + ", both widths across a resume")
+
+
 def check_card(card):
     """A new process and no state each time. Only the memory card carries the count."""
     before = None
@@ -427,6 +457,8 @@ def main():
                 check_card(make())
             elif ask.open_all:
                 check_open(make())
+                if core == "snes9x":
+                    check_snes(make)
             else:
                 for check in CHECKS:
                     check(make)
