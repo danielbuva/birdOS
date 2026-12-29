@@ -346,6 +346,12 @@ The clock with time zones, the smooth letters and the icons are in xmbird's file
 **Keep:** read nothing from the card between storage ready and applications ready (step 3 under
 [Adding one](#adding-one)), no libraries, no thread, no timer at rest, the default programs unchanged.
 
+[Nightjar](../apps/nightjar/README.md#build-and-check) shows how a look can supply large artwork
+outside the early program. Its card overlay and mounted package carry the same model file. A
+card maker must place the overlay on BIRD-DATA for use before the package mounts. The look
+remains usable without the file. Even after the animation hold expires, wait for the
+applications marker before reading artwork.
+
 ```sh
 sh tools/look/build.sh NAME /tmp/out                 # both programs; add -DLOOK_ANIMATE_AFTER_APPS for the other variant
 python3 -B tools/look/demo.py NAME /tmp/out          # film it on a computer with tools/NAME/tour.txt

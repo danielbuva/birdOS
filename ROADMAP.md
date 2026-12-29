@@ -65,6 +65,8 @@ are on the handhelds, but most have not been opened there.
 - **Quick switching between games** with two taps on Menu.
 - **Games first or consoles first:** choose what Home starts with, in any theme.
 - **More themes**, and a theme editor on the website.
+  [Nightjar](apps/nightjar/README.md) shows animated Home tiles and game
+  covers on cartridges and opening cases. It has run on a computer only.
 - **Our own volume and brightness bar** in the menu and in games.
 - **A welcome** when you start a new card.
 - **Box art that arrives by itself** when Wi-Fi is on.
