@@ -705,6 +705,15 @@ done
     printf '#!/bin/sh\ncat\n' >"$stub/shasum"
     printf '#!/bin/sh\nexit 0\n' >"$stub/docker"
     chmod +x "$stub/"*
+    # Every archive is there, empty: one that is missing stops the recipe.
+    export BIRD_SOURCE_DIR=$stub/downloads
+    for list in =sources providers/=providers.sources x86/=x86.lock providers/compat/=compat.lock; do
+        awk -v into="${list%%=*}" '!/^#/ {print into $2}' "$dir/${list#*=}"
+    done |
+        while read -r file; do
+            mkdir -p "$BIRD_SOURCE_DIR/$(dirname "$file")"
+            : >"$BIRD_SOURCE_DIR/$file"
+        done
     for mode in native-apps providers; do
         PATH="$stub:$PATH" "$dir/build.sh" "$mode" | awk '$2 ~ /^providers\/[^\/]*$/ {print $2}' >"$stub/$mode"
     done
