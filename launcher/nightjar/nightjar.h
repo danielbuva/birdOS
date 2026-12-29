@@ -505,18 +505,22 @@ static void nj_status(void) {
     int x = 692;
     u32 color = nj_grid_view() ? 0xd4d9dfU : 0xb6bbc9U;
     if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
-        u32 tone = charging_state == 1 ? 0x8ee08eU : color;
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        x -= nj_width(&nj_small, text);
-        (void)nj_text(&nj_small, x, 28, text, tone, 256U, 60);
-        x -= 34;
-        nj_slab(x - 1, 20, x + 26, 36, 4, 0x101423U);
-        nj_slab(x, 21, x + 23, 35, 3, tone);
-        nj_qfill(x + 23, 25, 2, 6, tone);
-        nj_slab(x + 2, 23, x + 21, 33, 1, 0x101423U);
-        nj_qfill(x + 3, 24, (battery_percent * 17 + 50) / 100, 8, tone);
+        u32 tone = charging_state == 1 ? 0x8ee08eU : bar_battery_low() ? 0xff9287U : color;
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            x -= nj_width(&nj_small, text);
+            (void)nj_text(&nj_small, x, 28, text, tone, 256U, 60);
+        }
+        if (bar_battery_icon()) {
+            x -= bar_battery_percent() ? 34 : 25;
+            nj_slab(x - 1, 20, x + 26, 36, 4, 0x101423U);
+            nj_slab(x, 21, x + 23, 35, 3, tone);
+            nj_qfill(x + 23, 25, 2, 6, tone);
+            nj_slab(x + 2, 23, x + 21, 33, 1, 0x101423U);
+            nj_qfill(x + 3, 24, (battery_percent * 17 + 50) / 100, 8, tone);
+        }
         x -= 13;
     }
     x = draw_bar_smooth(nightjar_mark_put, x + 6, 19, color, BAR_REGULAR) - 16;
@@ -656,19 +660,24 @@ static void nj_footer(void) {
 #include "glass.h"
 
 /* The page's own name, and the pages above it, top left. */
-static void nj_trail(u32 node, int extra, const char *last) {
-    u32 chain[6], deep = 0U;
-    for (u32 at = node; at && deep < 6U; at = menu_parent(at)) chain[deep++] = at;
-    int x = 28;
-    while (deep) {
-        char words[64];
-        u32 at = chain[--deep];
-        const char *name = nj_case(menu_node_label(at), words, sizeof(words), 0);
-        int final = !deep && !extra;
-        x = nj_text(&nj_small, x, 28, name, final ? NJ_YELLOW : NJ_GREY, 256U, 200);
-        if (!final) x = nj_text(&nj_small, x + 8, 28, "/", NJ_GREY, 160U, 20) + 8;
+/* Keep the nearest parents, leaving space for every mark and a 12-hour clock. */
+static void nj_trail(u32 node) {
+    const char *names[6];
+    char words[6][64];
+    u32 deep = 0U;
+    int x = 28, room = 412 - x;
+    for (u32 at = node; at && deep < 6U; at = menu_parent(at)) {
+        names[deep] = nj_case(menu_node_label(at), words[deep], sizeof(words[deep]), 0);
+        int width = nj_width(&nj_small, names[deep]);
+        if (deep && width > room) break;
+        room -= width + 16 + nj_width(&nj_small, "/");
+        deep++;
     }
-    if (extra) (void)nj_text(&nj_small, x, 28, last, NJ_YELLOW, 256U, 260);
+    while (deep) {
+        deep--;
+        x = nj_text(&nj_small, x, 28, names[deep], deep ? NJ_GREY : NJ_YELLOW, 256U, 412 - x);
+        if (deep) x = nj_text(&nj_small, x + 8, 28, "/", NJ_GREY, 160U, 20) + 8;
+    }
 }
 
 static const char *nj_row_value(u32 item, const char **name) {
@@ -700,7 +709,7 @@ static void nj_page(u32 t) {
     const char *page = nj_case(menu_node_label(menu_page), caption, sizeof(caption), 0);
     nj_center(nj_width(&nj_big, page) <= 395 ? &nj_big : &nj_mid, middle,
               top - 49, page, NJ_YELLOW, 256U, 402);
-    if (menu_parent(menu_page)) nj_trail(menu_parent(menu_page), 0, "");
+    if (menu_parent(menu_page)) nj_trail(menu_parent(menu_page));
     if (first) nj_wedge(middle + 191, top - 22, 0, -1, NJ_GREY);
     if (first + shown < count)
         nj_wedge(middle + 191, top + ((int)shown - 1) * gap + (adjustable ? 44 : 21), 0, 1, NJ_GREY);
@@ -1040,7 +1049,7 @@ static void nj_search(void) {
     char text[SEARCH_MAX + 8U];
     u32 length = 0U;
     u32 first = selection == SEARCH_KEYS ? 0U : selection / SEARCH_ROWS * SEARCH_ROWS;
-    nj_trail(view_node(), 0, "");
+    nj_trail(view_node());
     while (length < search_length) text[length] = search_query[length], length++;
     text[length] = 0;
     if (length) {
