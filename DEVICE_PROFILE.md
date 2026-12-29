@@ -146,7 +146,10 @@ never enters offline boot. The currently accepted provider is the official
 are never trusted as provider code: every Port and KOReader execution uses a
 fresh tmpfs `PYTHONPYCACHEPREFIX` and disables bytecode writes. PortMaster
 itself keeps its compiled files in `/storage/.cache/portmaster-pycache`, on the
-system's own partition, and starts them afresh after a power cut. Shutdown
+system's own partition, and starts them afresh after a power cut. A card with none
+takes the ones the system carries, where they match its source
+(`tools/system/portmaster-usercustomize.py`). PortMaster's splash is left out: it
+made PortMaster wait until it had gone. Shutdown
 from the birdOS menu follows the normal [shutdown path](ACTIVE_PATH.md#boot-and-runtime-sequence).
 
 PortMaster draws without waiting for Wi-Fi. When the card has its port lists, an
@@ -156,6 +159,11 @@ PortMaster ask when the player wants. A download waits for Wi-Fi, and Select +
 Start ends that wait. Leaving while Wi-Fi connects ends the whole attempt, so the
 menu never waits for it
 ([the hook](tools/system/portmaster-sitecustomize.py)).
+The port pictures (100 MB on a card's first opening online, then the parts that
+changed) download behind PortMaster's screen and not before it. A port shows its
+picture once it has arrived, an install holds the download back, and what has
+arrived is kept when PortMaster is closed
+([the hook](tools/system/portmaster-usercustomize.py)).
 
 A port gets a mouse from gptokeyb or a plugged-in one (bird-kiosk, from build 28).
 Nothing for it exists until such a device does. No cursor of our own is drawn:
