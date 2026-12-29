@@ -19,7 +19,8 @@ the system's time-zone rules and audio library under it.
 - **It rings in a game, in the menu and with the lid closed.** The game goes on and shows one line. A volume key stops it, and
   for an alarm volume up means nine more minutes. Opening the lid stops it too.
 - **It switches a turned-off handheld on** 15 seconds before an alarm or timer is due, then rings. The handheld stays on
-  afterwards. Tried only in part, see [switched off](#switched-off). Whatever was missed is shown on the clock's page.
+  afterwards. If the chip
+  can't be set, the alarm page says it won't ring when turned off. Tried only in part, see [switched off](#switched-off). Whatever was missed is shown on the clock's page.
 - **X on the clock page leaves only the time**, in the middle of the screen. Any button brings the page back and does
   nothing else. Alarms and timers ring as usual.
 - Eight alarms, once or on chosen days, by the city's own time, across summer time and trips.

@@ -408,6 +408,17 @@ class Clock(unittest.TestCase):
         self.assertEqual(self.start(self.build / "bin/clock-wait").wait(5), 0)
         self.assertEqual(self.chip.read_text(), "0\n")
 
+    def test_the_page_says_when_it_cannot_switch_on(self):
+        self.data("zone\tUTC")
+        lines = []
+        for chip in (self.chip, self.home / "no-chip"):
+            app = App([str(self.build / "bin/clock"), "alarm"], env={**self.env, "CLOCK_WAKEALARM": str(chip)})
+            time.sleep(0.4)
+            lines.append(app.pixels()[400 * 720 * 4:426 * 720 * 4])
+            app.press("b")
+            self.assertEqual(app.end(), 0)
+        self.assertNotEqual(*lines)
+
     def test_the_app_ends_the_waiting(self):
         self.soon(3600)
         waiter = self.start(self.build / "bin/clock-wait")

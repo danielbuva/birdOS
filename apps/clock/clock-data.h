@@ -45,6 +45,7 @@ void clock_load(struct clock_data *data);
 /* Also writes $HOME/waiting, or removes it when nothing is to ring. */
 bool clock_save(const struct clock_data *data);
 unsigned long clock_saved_as(void);     /* changes when anyone saves */
+bool clock_wakes(void);                 /* false: nothing can switch the handheld on */
 void clock_zone(const char *zone);      /* for localtime() and mktime() */
 
 int64_t clock_now(void);                /* Unix time */

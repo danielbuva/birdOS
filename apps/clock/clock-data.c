@@ -137,6 +137,13 @@ static int64_t earliest_alarm(const struct clock_data *data)
     return next;
 }
 
+static bool refused;            /* the chip didn't take the last time */
+
+bool clock_wakes(void)
+{
+    return !refused && !access(wake_path(), W_OK);
+}
+
 bool clock_save(const struct clock_data *data)
 {
     char text[2048], path[512];
@@ -162,7 +169,7 @@ bool clock_save(const struct clock_data *data)
     int64_t alarm = earliest_alarm(data);
     if (!alarm && data->timer != TIMER_RUNS) {
         unlink(home("waiting", path, sizeof(path)));
-        wake_set(0);
+        refused = !wake_set(0);
         return ok;
     }
     n = snprintf(text, sizeof(text), "bird-wait 1\n");
@@ -172,7 +179,7 @@ bool clock_save(const struct clock_data *data)
         ADD("boot %s %" PRId64 " %" PRId64 "\n", data->boot, data->end_boot, data->end);
 #undef ADD
     ok = replace("waiting", text) && ok;
-    wake_set(clock_next(data));
+    refused = !wake_set(clock_next(data));
     return ok;
 }
 
