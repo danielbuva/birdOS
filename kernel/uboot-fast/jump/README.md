@@ -1567,6 +1567,11 @@ sample in `OUT/sample.json`. Run the hang test as
 `--hang --append "rdinit=/none panic=0"`: the kernel then stops before anything
 is mounted, so the watchdog's hard restart cannot damage a partition.
 
+When the selector or the added words name a panel, the trial checks it against
+the single SPI panel in the device tree and puts the archive last on the trial
+volume. Use the same START and `--archive-last` without the panel word to
+measure what reading the kernel first changes at the same file positions.
+
 It writes that image to the data partition and nothing to BIRD or the loader area.
 
 The trial checks the kernel log, the card speed that START reported and the

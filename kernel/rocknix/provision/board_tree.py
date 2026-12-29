@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Read the board tree as written by dtc, after the overlays and the HDMI choice."""
+import re
 import struct
 
 BEGIN, END, PROP, NOP, LAST = 1, 2, 3, 4, 9
@@ -88,3 +89,15 @@ def panel(blob):
     if not found:
         raise ValueError("missing panel")
     return found
+
+
+def named(selector):
+    """The optional panel word, exactly once on the APPEND line or absent."""
+    words = [word for word in selector.split() if word.partition(b"=")[0] == b"bird.panel"]
+    if not words:
+        return None
+    lines = re.findall(rb"(?mi)^[ \t]*APPEND[ \t]+([^\r\n]*)", selector)
+    if (len(words) != 1 or len(lines) != 1 or words[0] not in lines[0].split(b" ")
+            or words[0] not in (b"bird.panel=original", b"bird.panel=revised")):
+        raise ValueError("expected one bird.panel word on the APPEND line")
+    return words[0].split(b"=")[1]

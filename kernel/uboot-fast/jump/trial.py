@@ -9,6 +9,7 @@
   --middle FILE   and with this middle part of it in front of the archive
   --fast FILE     both kernels of another build: FILE is its FAST, which --late and --middle belong to, and --kernel the whole one
   --append TEXT   add kernel arguments, after the ones in the selector. With bird.panel=original the archive lies last
+  --archive-last  give the trial the same file order without naming a panel
   --start FILE    put a START beside the kernel, for a bird-boot in two parts
   --whole         of a build with both kernels start the whole one. It needs --start, and PAYLOAD and START that know both
   --spare FILE    and a second build in a folder of its own, named by a spare.conf: the same kernel, archive and tree with this START
@@ -62,6 +63,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "kernel/rocknix/provision"))
+import board_tree
 import offline
 LBA = b"bird_fat_lba=11111111"
 UBOOT = b"bird_uboot_at=22222222"    # only in bird-boot's lab form
@@ -139,7 +141,8 @@ def stays_on(archive):
         record("bird-early.sh", ours, 0o100755) + record("TRAILER!!!"), mtime=0)
 
 
-def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spare=None, fed=False, late=None, middle=b"", fast=None):
+def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spare=None, fed=False, late=None, middle=b"", fast=None,
+          archive_last=False):
     """A one-piece FAT volume with what the loader reads. Nothing else uses it.
     fed: Linux finds the watchdog and feeds it, as in every ordinary start.
     Returns the release, its bytes and the sector in it where the U-Boot lies."""
@@ -200,13 +203,14 @@ def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spar
         inside = b"".join(row(name, put(data)[0], len(data)) for name, data in [*build, (b"START      ", spare)])
         rows += row(b"SPARE      ", put(inside.ljust(1024, b"\0"))[0], 0, 0x10)
         build.append((b"SPARE   CON", conf("/SPARE", " bird.spare=1")))
-    named = re.search(r"\bbird\.panel=(\w+)", extra)
-    tree = dict(build)[b"BOARD   DTB"]
-    panels = {"original": b"anbernic,rg34xx-sp-panel\0", "revised": b"anbernic,rg34xx-sp-v2-panel\0"}
-    if named and (named[1] not in panels or panels[named[1]] not in tree):
-        raise SystemExit("bird.panel= names another panel than the device tree")
+    try:
+        named = board_tree.named(conf(""))
+        if named and named != board_tree.panel(dict(build)[b"BOARD   DTB"]):
+            raise ValueError("bird.panel= names another panel than the device tree")
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
     files = [*build, (b"TRIAL   CON", conf("")), *([(b"START      ", start)] if start else [])]
-    if "bird.panel=" in extra:
+    if named or archive_last:
         # The archive's chain fills several pieces of the FAT. With it last all others share the first one,
         # which has the root's, and START reads the kernel without a look at the FAT.
         files.sort(key=lambda file: file[0].startswith(b"INITRD"))
@@ -642,6 +646,7 @@ def main():
                         help="with --way-back and --start: who has to start the card's own build. START, U-Boot because START is bad, "
                              "START of --spare, or the card's own loader after the watchdog")
     parser.add_argument("--append", default="", help="kernel arguments added after the selector's")
+    parser.add_argument("--archive-last", action="store_true", help="put the archive last, as with a named panel")
     parser.add_argument("--linux-dog", action="store_true", help="leave the watchdog to Linux, as in an ordinary start")
     parser.add_argument("--keep", action="store_true", help="leave the trial's file on the card, the caller takes it away")
     parser.add_argument("--sample", action="store_true", help="keep bird-bench's boot sample")
@@ -659,6 +664,8 @@ def main():
     elif payload.count(LBA) != 1 or b"bird-harness-watchdog-kept" not in payload:
         raise SystemExit("not a trial payload")
     own = args.installed or args.way_back is not None
+    if args.archive_last and own:
+        raise SystemExit("--archive-last is for a trial image")
     if own and (args.installed and args.way_back or args.hang or args.kernel or args.fast or args.initrd or args.late or args.middle or args.append and not args.start):
         raise SystemExit("--installed and --way-back start the card's own build as it is")
     if (args.ends != "start" or args.spare) and not (args.way_back and args.start) or (args.ends == "spare") != bool(args.spare):
@@ -679,7 +686,7 @@ def main():
                                     args.start.read_bytes() if args.start else None,
                                     args.spare.read_bytes() if args.spare else None, own or args.linux_dog,
                                     args.late.read_bytes() if args.late else None, args.middle.read_bytes() if args.middle else b"",
-                                    args.fast.read_bytes() if args.fast else None)
+                                    args.fast.read_bytes() if args.fast else None, archive_last=args.archive_last)
     stops = "rdinit=/none" in args.append.split()
     if stops and not args.hang:
         raise SystemExit("rdinit=/none never answers: it is for --hang")

@@ -140,6 +140,40 @@ with tempfile.TemporaryDirectory() as folder:
     else:
         raise AssertionError("FAST was taken with the late code of another")
 
+    # One comparison changes just the panel word, keeping START and the entire
+    # FAT layout. Check the arguments that actually reach START, including
+    # those inherited from the card.
+    (boot / "FAST").unlink()
+    tree = runpy.run_path(str(TRIAL["ROOT"] / "tools/system/small_tree.py"))
+    root = tree["Node"](b"")
+    node = tree["Node"](b"panel@0")
+    node.props = [(b"compatible", b"anbernic,rg34xx-sp-panel\0panel-mipi-dpi-spi\0"),
+                  (b"label", b"anbernic,rg34xx-sp-v2-panel\0")]
+    root.children.append(node)
+    (boot / "dtb.img").write_bytes(tree["write"](root, bytes(16), 0))
+    selector = boot / "extlinux/extlinux.conf"
+    plain = selector.read_text().strip()
+    named = "bird.panel=original"
+    control = "bird.control=000000"
+    trial = TRIAL["image"]
+    same = trial(boot, extra=control, start=b"the start", fed=True, archive_last=True)[1]
+    first = trial(boot, extra=named, start=b"the start", fed=True)[1]
+    assert first != same and first.replace(named.encode(), control.encode()) == same
+    assert first.index(b"the start") < first.index(b"\x1f\x8barchive")
+    assert trial(boot, extra=control, start=b"the start", fed=True)[1] != same
+    selector.write_text(plain + " " + named + "\n")
+    assert trial(boot, start=b"the start", fed=True)[1] == first
+    for inherited, extra in ((named, named), (named, "bird.panel=revised"), ("bird.panel=revised", ""),
+                             ("", named + "-other"), ("", "bird.panel="), ("", "bird.panel=revised")):
+        selector.write_text(plain + " " + inherited + "\n")
+        try:
+            trial(boot, extra=extra, fed=True)
+        except SystemExit as error:
+            assert "bird.panel" in str(error)
+        else:
+            raise AssertionError((inherited, extra))
+print("ok - the named panel agrees with the tree and the comparison puts every file in the same place")
+
 # --whole: the clock chip's word names this build's whole kernel only as long as the trial runs, also one that fails.
 clock, writes = {"word": 0x12345600}, []
 
