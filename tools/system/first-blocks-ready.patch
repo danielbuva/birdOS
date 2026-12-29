@@ -1,0 +1,37 @@
+SPDX-License-Identifier: GPL-2.0-only
+Linux 7.0.11 with the split kernel. Wake each of the first two unpackers
+when its own block has passed the check. These blocks can be unpacked
+independently. Leave demand reads, all later checks and priorities alone.
+
+--- a/arch/arm64/mm/bird-late.c
++++ b/arch/arm64/mm/bird-late.c
+@@ -1354,4 +1354,8 @@
+ static atomic_t fillers = ATOMIC_INIT(FILLERS);
+ static DECLARE_COMPLETION(filled);
++/* Each of the first blocks has exactly one worker. It may get here
++ * either side of the check. Nobody with a fault waits on these.
++ */
++static struct completion first_ready[ALONE];
+ 
+ /* Who needs a block before its turn unpacks it, and that core has better things to do. */
+@@ -1363,4 +1367,6 @@
+ 	test_fill();
+ 	while ((i = atomic_fetch_inc(&next)) < table.blocks) {
++		if (i < ALONE && i < driver && !test_bit_acquire(i, done))
++			wait_for_completion(&first_ready[i]);
+ 		/* One does this, and all that comes now needs it. */
+ 		if (i >= ALONE && !atomic_xchg(&learner, 1))
+@@ -1668,4 +1674,6 @@
+ 			record_time(&came[i]);
+ 			smp_store_release(&checked_blocks, ++i);
++			if (i <= ALONE)
++				complete(&first_ready[i - 1]);
+ 		} else
+ 			usleep_range(100, 200);
+@@ -1754,4 +1762,6 @@
+ 		panic("bird-late: no file for the second archive");
+ 	trail_start();
++	for (i = 0; i < ALONE; i++)
++		init_completion(&first_ready[i]);
+ 	task[0] = kthread_create(bird_late_background, NULL, "bird-late");
+ 	for (i = 0; i < FILLERS; i++)

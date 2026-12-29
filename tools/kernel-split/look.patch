@@ -36,14 +36,12 @@ switch on. waits.py reads it.
  	WRITE_ONCE(serving[core], false);
  	return first & 1;
  }
-@@ -1669,6 +1673,7 @@
+@@ -1669,4 +1673,5 @@
  			bird_late_restart("it did not arrive in time");
  		if (i < first && (i < table.archive.behind || archive_checked()) && checked(i)) {
  			record_time(&came[i]);
 +			bird_look('t', block_start(i), i);
  			smp_store_release(&checked_blocks, ++i);
- 		} else
- 			usleep_range(100, 200);
 --- a/block/blk-core.c
 +++ b/block/blk-core.c
 @@ -17,6 +17,7 @@

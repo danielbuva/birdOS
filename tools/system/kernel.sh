@@ -412,6 +412,13 @@ if [ "$start_reads_first" = 1 ]; then
     [ "$kernel_split$card_1v8$card_kept" = 111 ]
     recipe_patch "$recipe/start-reads-first.patch" -p1 --fuzz=0
 fi
+# Wake each unpacker when its first block passes the check. Only the two
+# independent blocks use this signal. Off.
+first_blocks_ready=0
+if [ "$first_blocks_ready" = 1 ]; then
+    [ "$kernel_split" = 1 ]
+    recipe_patch "$recipe/first-blocks-ready.patch" -p1 --fuzz=0
+fi
 # A new state of the processor is told to each core in turn, and the start waits for the answer. That thread goes first now.
 # Same page, up to 3 ms (estimate). Off until a handheld has tried it.
 notices_first=0

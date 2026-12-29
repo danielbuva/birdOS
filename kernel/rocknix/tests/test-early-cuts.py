@@ -37,6 +37,7 @@ BESIDE = {
     "free-range": "", "probe-later": "files-later", "idle-looks": "boot-waits",
     "devices-beside": "records-beside",
     "start-reads-first": "files-ahead",
+    "first-blocks-ready": "start-reads-first",
 }
 for name, before in BESIDE.items():
     switch = "inputs_beside" if name == "input-numbers" else name.replace("-", "_")
@@ -68,6 +69,15 @@ assert "\tregister_reboot_notifier(&before_end);\n \ttest_rest();\n+\tyield_card
 assert "INITIAL_JIFFIES + msecs_to_jiffies(125)" in patch
 assert "+\tif (time_before(at, until))\n+\t\twait_for_completion_timeout(&read_early, until - at);" in patch
 assert "\tWRITE_ONCE(hurry, true);\n+\tcomplete(&read_early);\n \treturn !bird_late_itself()" in patch
+
+# The checker publishes a verified prefix before it wakes that block's
+# unpacker. A request on another core can still do the work itself.
+patch = (ROOT / "tools/system/first-blocks-ready.patch").read_text()
+assert "init_completion(&first_ready[i]);\n \ttask[0] = kthread_create" in patch
+assert "atomic_fetch_inc(&next)" in patch and "i < ALONE && i < driver && !test_bit_acquire(i, done)" in patch
+assert patch.count("wait_for_completion(&first_ready[i]);") == 1
+assert ("smp_store_release(&checked_blocks, ++i);\n+\t\t\tif (i <= ALONE)\n"
+        "+\t\t\t\tcomplete(&first_ready[i - 1]);") in patch
 
 # A device can go before its link to the tree is made, with a class and without one. Else Linux would follow a pointer to nothing.
 patch = (ROOT / "tools/system/tree-later.patch").read_text()
