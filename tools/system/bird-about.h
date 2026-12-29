@@ -159,7 +159,8 @@ static void about_collect(struct about_snapshot *s, const char *root, about_free
     char buf[8192], value[64]; uint64_t n, full, design;
     if (about_read(root,"/proc/device-tree/model",value,sizeof(value))) {
         about_add(s,"MODEL",value);
-        if (!strcmp(value,"Anbernic RG SP")) {
+        /* The RG34XX-SP and its revised screen (two device trees, one handheld). */
+        if (!strcmp(value,"Anbernic RG34XX-SP") || !strcmp(value,"Anbernic RG SP")) {
             about_add(s,"PROCESSOR","H700 / Cortex-A53");
             about_add(s,"GRAPHICS","Mali-G31");
             about_add(s,"SCREEN SIZE","3.4 in / 720 x 480");

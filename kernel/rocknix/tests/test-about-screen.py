@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(prefix="bird-about-") as tmp:
         p.write_bytes(value.encode() if isinstance(value, str) else value)
 
     for path, value in {
-        "proc/device-tree/model": b"Anbernic RG SP\0",
+        "proc/device-tree/model": b"Anbernic RG34XX-SP\0",
         "proc/device-tree/serial-number": b"SAMPLE-001\0",
         "usr/lib/os-release": "VERSION_ID=0.1.0\n",
         "proc/sys/kernel/osrelease": "7.0.0-example\n",
@@ -77,7 +77,17 @@ int main(int argc,char **argv)
     assert(argc==3); struct about_rows a={0};
     about_collect(&a.snapshot,argv[1],free_fixture);
     assert(a.snapshot.count==20);
-    assert(!strcmp(fact(&a.snapshot,"MODEL"),"Anbernic RG SP"));
+    assert(!strcmp(fact(&a.snapshot,"MODEL"),"Anbernic RG34XX-SP"));
+    assert(fact(&a.snapshot,"PROCESSOR") && fact(&a.snapshot,"GRAPHICS") && fact(&a.snapshot,"SCREEN SIZE"));
+    {   /* A handheld without a serial number has no line for one. */
+        char serial[512];
+        snprintf(serial,sizeof(serial),"%s/proc/device-tree/serial-number",argv[1]);
+        FILE *f=fopen(serial,"w"); assert(f); fputc(0,f); fclose(f);
+        struct about_snapshot without={0};
+        about_collect(&without,argv[1],free_fixture);
+        assert(without.count==19 && !fact(&without,"SERIAL NUMBER"));
+        f=fopen(serial,"w"); assert(f); fwrite("SAMPLE-001",1,11,f); fclose(f);
+    }
     assert(!strcmp(fact(&a.snapshot,"TF SLOT 1 DATA FREE"),"12.0 GiB"));
     assert(!strcmp(fact(&a.snapshot,"TF SLOT 2 DATA FREE"),"24.0 GiB"));
     assert(!strcmp(fact(&a.snapshot,"BATTERY HEALTH"),"90%"));
