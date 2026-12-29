@@ -9,7 +9,6 @@ on:
       - "configurator/**"
       - "firmware/assets/bird-launcher-backdrop.png"
       - "generate-launcher-*.py"
-      - "tools/system/VERSION"
       - "tools/system/credits.txt"
       - "tools/system/alpha-parts.py"
       - "launcher/**"
@@ -56,6 +55,7 @@ jobs:
           o = json.load(open("configurator/options.json"))["offer"]
           print("download=" + str(o["download"] is not None).lower())
           print("release=" + (o["download"] or {}).get("release", ""))
+          print("testers=" + (o.get("testers") or ""))
           ' >> "$GITHUB_OUTPUT"
       - name: Check the configurator catalog
         run: |
@@ -74,6 +74,21 @@ jobs:
           gh release download '${{ steps.offer.outputs.release }}' --repo "$GITHUB_REPOSITORY" \
             --dir site/card --pattern card.json --pattern '[0-9]*.gz' --pattern '[0-9]*.bin'
           python3 configurator/check-card.py site/card
+      # A build for a few testers, encrypted before it was uploaded (configurator/testers.py).
+      - name: Copy the testers' files onto the site
+        if: steps.offer.outputs.testers != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTERS: ${{ steps.offer.outputs.testers }}
+        run: |
+          set -eu
+          mkdir site/testers
+          gh release download "$TESTERS" --repo "$GITHUB_REPOSITORY" --dir site/testers
+          # Later builds (configurator/publish-update.py) stay on their own release; the page only lists them.
+          if gh release view update-files --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -qx builds; then
+            gh release download update-files --repo "$GITHUB_REPOSITORY" --dir site/testers \
+              --pattern builds --pattern 'manifest-*'
+          fi
       # Consoles of a release build look here when someone asks them to
       # (docs/ONE_BUILD_UPDATE.md, "Over Wi-Fi"). It names the update file. "languages" beside it lists the
       # language files of that release (docs/LANGUAGES.md).
