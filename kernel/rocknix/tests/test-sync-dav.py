@@ -266,7 +266,7 @@ class Cloud(Base):
         S.SHARED = self.top/"shared"
 
     def person(self, *answers):
-        who = P.Person(*answers)
+        who = P.Person(self, *answers)
         app = cloud_app.Cloud(who, self.home)
         try:
             app.main()

@@ -47,11 +47,11 @@ class Http:
     only reach the address the person entered."""
 
     def __init__(self, origin, token=None, timeout=20, basic=None):
+        self.link = None
         self.origin, self.token, self.timeout = origin.rstrip("/"), token, timeout
         self.basic = basic          # base64 of name:password
         self.cookies = {}           # a session saves Nextcloud checking the password each time
         self.at = urlsplit(self.origin)
-        self.link = None
 
     def open(self):
         kind = http.client.HTTPSConnection if self.at.scheme == "https" else http.client.HTTPConnection
@@ -62,6 +62,11 @@ class Http:
         if self.link:
             self.link.close()
         self.link = None
+
+    def __del__(self):
+        # Some stores live for just one comparison. Keep the connection for that
+        # whole comparison, then release it when the store goes away.
+        self.close()
 
     def sign(self):
         if self.basic:

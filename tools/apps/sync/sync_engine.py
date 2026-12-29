@@ -8,6 +8,7 @@ both sides last agreed on. Clocks never decide, because a handheld's clock
 can be wrong. Dates are only shown.
 """
 from dataclasses import dataclass, field
+import errno
 import fcntl
 import json
 import os
@@ -51,6 +52,15 @@ RUN = Path("/run/bird")
 OWN = re.compile(r"(.+)(@[0-9a-f]{8})")
 
 SEND, FETCH, ASK, SAME, REST = "send", "fetch", "ask", "same", "rest"
+
+
+# What one bad file gives. Anything else, such as a full or a pulled card, is for the whole run.
+ONE_FILE = (errno.EIO, errno.EISDIR, errno.ENOTDIR, errno.EACCES, errno.EPERM, errno.EEXIST, errno.ENAMETOOLONG)
+
+
+def wrong(error):
+    """For the person, about one save."""
+    return "The card can't read it." if isinstance(error, OSError) else str(error)
 
 
 class Busy(Exception):
@@ -225,6 +235,10 @@ def decide(here, there, base, other_core=False, older=False):
 
 
 # ---- the card ----
+def texts(value):
+    return isinstance(value, list) and all(isinstance(text, str) for text in value)
+
+
 def sync_dir(path):
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -247,21 +261,62 @@ def write_new(path, data, when=None, mode=0o644):
         os.close(fd)
 
 
-def write_state(path, value):
-    """Settings and records live on ext4, where a rename replaces in one step."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+def write_record(path, data):
+    """The app holds its lock. A rename on ext4 publishes the whole file."""
     tmp = path.with_name("." + path.name + ".new")
-    write_new(tmp, json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode(), mode=0o600)
+    write_new(tmp, data, mode=0o600)
     os.replace(tmp, path)
     sync_dir(path.parent)
 
 
-def read_state(path, default):
+def write_state(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_record(path, json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode())
+
+
+def put_aside(path, data):
+    """What a damaged record held, once, beside the one that will replace it."""
+    if not data:
+        return
+    aside = path.with_name(path.name + ".damaged")
     try:
-        value = json.loads(path.read_text())
-    except (OSError, ValueError):
+        aside.lstat()
+    except FileNotFoundError:
+        write_record(aside, data)
+
+
+def read_state(path, default, damaged=put_aside, good=lambda value: True):
+    """A record, or `default` without one and for a damaged one. OSError for one
+    that is there and can't be read: whoever went on would write over it."""
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
         return default
-    return value if default is None or isinstance(value, type(default)) else default
+    try:
+        value = json.loads(data.decode("utf-8-sig"))
+        # JSON accepts a lone escaped surrogate, which would stop the next
+        # write of the whole record. A complete pair is one valid character.
+        if b"\\ud" in data or b"\\uD" in data:
+            json.dumps(value, ensure_ascii=False).encode()
+        if (default is None or isinstance(value, type(default))) and good(value):
+            return value
+    except (ValueError, RecursionError):
+        pass
+    damaged(path, data)
+    return default
+
+
+def read_cache(path, default, good=lambda value: True):
+    """The same for what a server or the card can tell again: any trouble means none."""
+    try:
+        return read_state(path, default, lambda path, data: None, good)
+    except OSError:
+        return default
+
+
+def dicts(*names):
+    """For read_state: these parts, if there are any, are {text: ...}."""
+    return lambda value: all(isinstance(value.get(name, {}), dict) for name in names)
 
 
 def playing(run=RUN, own=()):
@@ -317,7 +372,13 @@ class Card:
         if self._titles is None:
             self._titles = {}
             try:
-                lines = (self.data/"Bird/library/inventory.tsv").read_text().split("\n")[1:]
+                *lines, last = (self.data/"Bird/library/inventory.tsv").read_text().split("\n")
+                # A damaged one would make games without a save's place of those it lacks: then the card is read.
+                header = "section\tcategory\tdisplay_name\trelative_path\tlauncher\tcore"
+                if last or not lines or lines[0] != header or any(line.count("\t") != 5 or "\0" in line for line in lines[1:]):
+                    lines = []
+                else:
+                    lines = lines[1:]
             except (OSError, ValueError):
                 lines = []
             for line in lines:
@@ -444,7 +505,8 @@ class Card:
     def psp_games(self):
         """{game on the card: its disc's code}. Each file is opened once."""
         if self._games is None:
-            old, new = read_state(self.home/"psp-games.json", {}), {}
+            old, new = read_cache(self.home/"psp-games.json", {}, lambda value: all(
+                isinstance(row, list) and len(row) == 3 for row in value.values())), {}
             for title in (t for found in self.titles("PSP").values() for t in found):
                 known = old.get(title)
                 try:
@@ -608,6 +670,15 @@ class Card:
             item.here, item.when, item.size = digest(item.suffix, data), when, len(data)
         return item
 
+    def seen(self, title, suffix):
+        """The save as look() has it. None for one that can't be read, which is
+        said, and which nothing goes over: the others go on."""
+        try:
+            return self.look(self.item(title, suffix))
+        except (OSError, ValueError) as error:
+            self.trouble[title] = wrong(error)
+            return None
+
     def saved(self):
         """Every game with a battery file, in the folders birdOS uses today, one for
         each emulator that has one. Saves/.cores is a note and no emulator."""
@@ -628,27 +699,30 @@ class Card:
                             name = next(n for n in (*REGIONS, "") if not n or (path.parent/n).is_file())
                         if path.name != name:
                             continue
-                        yield self.look(self.item(title, before + kind))
+                        if item := self.seen(title, before + kind):
+                            yield item
 
     def others(self, folder):
         if self.shut(folder):
             return
         suffix, titles = OTHERS[folder][0], []
-        if folder == "NDS":
-            top = self.data/self.at("ROMS/NDS")
-            for path in sorted(top.iterdir()) if top.is_dir() else ():
-                if path.name.endswith(suffix) and path.name[0] != "." and path.is_file():
-                    stem = path.name.removesuffix(suffix)
-                    titles.append(self.find(folder, stem) or f"NDS/{stem}.nds")
-        elif folder == "PSP":
-            titles = [f"PSP/{code}" for code in self.folders()]
-        else:
-            titles = self.vmu_titles()
+        try:
+            if folder == "NDS":
+                top = self.data/self.at("ROMS/NDS")
+                for path in sorted(top.iterdir()) if top.is_dir() else ():
+                    if path.name.endswith(suffix) and path.name[0] != "." and path.is_file():
+                        stem = path.name.removesuffix(suffix)
+                        titles.append(self.find(folder, stem) or f"NDS/{stem}.nds")
+            elif folder == "PSP":
+                titles = [f"PSP/{code}" for code in self.folders()]
+            else:
+                titles = self.vmu_titles()
+        except OSError as error:
+            self.trouble[folder] = wrong(error)     # nothing of this system is sent or fetched then
+            return
         for title in titles:
-            try:
-                yield self.look(self.item(title, suffix))
-            except ValueError as error:
-                self.trouble[title] = str(error)
+            if item := self.seen(title, suffix):
+                yield item
 
     def read(self, item, clock=False):
         """(bytes or None, date) of the save, or of the clock beside it."""
@@ -814,6 +888,8 @@ class Card:
             ios.check(folders and all("PARAM.SFO" in files for files in folders.values()), "not a PSP save")
             # A folder only this handheld has stays, and goes along next time.
             old, _ = self.tree(item.name)
+            for folder in folders:
+                self.keep_odd(item, folder, old)
             old = {f: {n.partition("/")[2]: d for n, (d, _) in old.items() if n.startswith(f + "/")} for f in folders}
             return [(f"{self.at(PSP_SAVES)}/{f}", files, when) for f, files in sorted(folders.items())
                     if {n: d for n, (d, _) in files.items()} != old[f]]
@@ -831,6 +907,22 @@ class Card:
                     self.keep(item, CD, old, old_when, "here")
             return [(f"{item.path.rpartition('/')[0]}/{name}", data, when) for name in REGIONS]
         return [(item.path, data, when)]
+
+    def keep_odd(self, item, folder, known):
+        """A folder in the place of a save that doesn't say it is one: its PARAM.SFO may be
+        damaged, and the rest somebody's last progress. It is kept as an older save."""
+        there = ios.safe(self.data, f"{self.at(PSP_SAVES)}/{folder}")
+        if not there.is_dir() or any(name.startswith(folder + "/") for name in known):
+            return
+        files, room = {}, LARGEST
+        for part in sorted(there.iterdir()):
+            if not part.is_symlink() and part.is_file():
+                info = part.stat()
+                room -= info.st_size
+                ios.check(room >= 0, "the saves of this game are too big")
+                files[f"{folder}/{part.name}"] = (part.read_bytes(), info.st_mtime)
+        if files:
+            self.keep(item, item.suffix, cards.pack(files), max(when for _, when in files.values()), "here")
 
     def whole(self, item):
         try:
@@ -995,7 +1087,7 @@ class Card:
             n += 1
         place.mkdir()
         told = self.journal.with_name("unfinished.json")
-        write_state(told, read_state(told, []) + [place.relative_to(self.data).as_posix()])
+        write_state(told, read_state(told, [], good=texts) + [place.relative_to(self.data).as_posix()])
         for path in paths:
             os.rename(path, place/path.name)
         at = place
@@ -1011,7 +1103,7 @@ class Card:
 
     def begun(self, journal):
         """What a note says, or None if it can't be read."""
-        note = read_state(journal, None)
+        note = read_state(journal, None, lambda path, data: None)      # unfinished() keeps a damaged one
         try:
             ios.check(isinstance(note, list) and note, "bad note")
             for name, dest, new, before, *_ in note:
@@ -1069,7 +1161,7 @@ class Result:
 
 def agreed(home, item):
     """What this game's save was when both sides last had the same, or None."""
-    return read_state(home/"agreed.json", {}).get("saves", {}).get(item.title + "|" + item.suffix)
+    return read_state(home/"agreed.json", {}, good=dicts("saves", "past")).get("saves", {}).get(item.title + "|" + item.suffix)
 
 
 class Sync:
@@ -1077,7 +1169,8 @@ class Sync:
         self.card, self.store, self.home = card, store, home
         self.path = home/"agreed.json"
         # {"GBA/Game.gba|.srm": MD5}. It belongs to one server and one sign-in.
-        record = read_state(self.path, {})
+        record = read_state(self.path, {}, good=lambda value: dicts("saves", "past")(value) and
+                            texts(list(value.get("saves", {}).values())) and all(map(texts, value.get("past", {}).values())))
         self.base = record.get("saves", {}) if record.get("server") == store.identity else {}
         # Those before it. One that turns up again comes from an older copy.
         self.past = record.get("past", {}) if self.base else {}
@@ -1132,12 +1225,8 @@ class Sync:
             for title in titles:
                 if not self.card.shut(title.split("/")[0]):
                     for suffix in self.card.slots(title):
-                        try:
-                            item = self.card.look(self.card.item(title, suffix))
-                        except ValueError as error:
-                            self.card.trouble[title] = str(error)
-                            continue
-                        if item.here:
+                        item = self.card.seen(title, suffix)
+                        if item and item.here:
                             items[title, suffix] = item
         note("compare")
         for item in self.store.attach(self.card, items, titles):
@@ -1183,7 +1272,7 @@ class Sync:
         for what, why in self.card.trouble.items():
             if why:
                 result.failed.append((Item(what if "/" in what else f"{what}/{what}", "", "", ""), why))
-        work = [i for i in items if i.action in (SEND, FETCH)]
+        work, bad = [i for i in items if i.action in (SEND, FETCH)], None
         for item in items:
             if item.action == ASK:
                 result.asked.append(item)
@@ -1211,6 +1300,13 @@ class Sync:
                     result.failed.append((item, "it changed meanwhile, sync again"))
             except (ValueError, Busy) as error:
                 result.failed.append((item, str(error) or "a game is open"))
+            except OSError as error:
+                if error.errno not in ONE_FILE:
+                    raise
+                bad = error
+                result.failed.append((item, "The card gave an error for it."))
+        if bad and bad.errno == errno.EIO and not (result.sent or result.fetched or result.same):
+            raise bad               # not one worked: that is the card
         # All of them, not only what came just now: a run may have been cut.
         for title in sorted({item.title for item in items if item.other}):
             if title not in self.card.trouble:

@@ -30,9 +30,11 @@ esac
 class Person(S.Screen):
     """Answers each question from a list. A tuple is (what is asked, answer)."""
 
-    def __init__(self, *answers):
+    def __init__(self, case, *answers):
         self.answers, self.pages = list(answers), []
         self.out, self.typed = os.pipe()
+        case.addCleanup(os.close, self.out)
+        case.addCleanup(os.close, self.typed)
         self.waiting = b""
         self.process = self
 
@@ -91,7 +93,7 @@ class Screens(T.Server):
         if signed_in:
             engine_state = {"origin": self.lab.address, "token": "secret", "device": "one", "after": True, **state}
             T.engine.write_state(self.home/"sign-in.json", engine_state)
-        who = Person(*answers)
+        who = Person(self, *answers)
         app = romm_app.Romm(who, self.home)
         try:
             app.main()
@@ -102,6 +104,64 @@ class Screens(T.Server):
 
     def state(self):
         return json.loads((self.home/"sign-in.json").read_text())
+
+    def test_releasing_wifi(self):
+        who = Person(self)
+        app = S.App(who, self.home)
+        self.addCleanup(app.offline)
+        (self.home/"no-wifi").touch()
+        with self.assertRaises(S.Trouble):
+            app.online()
+        failed = app.wifi
+        (self.home/"no-wifi").unlink()
+        for _ in range(3):
+            app.online()
+            self.assertTrue(failed.stdin.closed and failed.stdout.closed)
+            phone = app.wifi
+            app.online()
+            self.assertIs(app.wifi, phone)
+            app.offline()
+            self.assertIsNone(app.wifi)
+            self.assertTrue(phone.stdin.closed and phone.stdout.closed)
+            self.assertEqual(phone.returncode, 0)
+
+    def test_leaving_screen(self):
+        program = self.home/"ask"
+        program.write_text("#!/bin/sh\nexec cat >/dev/null\n")
+        program.chmod(0o700)
+        screens = []
+
+        class Leave(S.App):
+            def main(self):
+                screens.append(self.screen)
+                self.online()
+                raise S.Left
+
+        self.assertEqual(S.start(Leave, program), 0)
+        screen, = screens
+        self.addCleanup(screen.close)
+        self.assertTrue(screen.process.stdin.closed and screen.process.stdout.closed)
+        self.assertEqual(screen.process.returncode, 0)
+
+    def test_cancel_join(self):
+        # A keeper can still be shutting down. The helper is waiting for the lock
+        # and cannot yet see the closed pipe.
+        Path(S.PHONE).write_text("#!/bin/sh\nexec sleep 5\n")
+        who = Person(self, ("Joining Wi-Fi", "back"))
+        app = S.App(who, self.home)
+        released = []
+
+        def release():
+            released.append(app.wifi)
+            S.App.offline(app)
+
+        app.offline = release
+        with self.assertRaises(S.Stopped):
+            app.online()
+        phone, = released
+        self.assertTrue(phone.stdin.closed and phone.stdout.closed)
+        self.assertIsNotNone(phone.returncode)
+        self.assertNotEqual(phone.returncode, 0)
 
     def wifi(self):
         try:
