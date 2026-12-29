@@ -426,10 +426,15 @@ def check_gain():
                 change("wake", b, stdin=receipt, status=1)
                 assert inspect(two) == (b, 100, "yes")
             with state.open("rb") as receipt:
+                # Without a usable setting the sound comes back at 50, as in bird-volume.sh.
                 for setting in ("", "-1", "101", "7.5", "20=30", "40\x00", "x"):
                     SYSTEM_CFG.write_text(f"audio.volume={setting}\n")
-                    change("wake", b, stdin=receipt, status=1)
-                    assert inspect(two) == (b, 100, "yes")
+                    before = SYSTEM_CFG.read_bytes()
+                    change("wake", b, stdin=receipt)
+                    assert inspect(two) == (b, 50, "no")
+                    assert SYSTEM_CFG.read_bytes() == before
+                    pulse("set-sink-mute", two, "1")
+                    pulse("set-sink-volume", two, "100%")
                 SYSTEM_CFG.write_text("audio.volume=30\nsystem.audio.volume=35\n")
                 # Another output is in use by now: only the one standby muted is released.
                 assert select(one) == a
