@@ -267,6 +267,7 @@ UP OR DOWN TURNS A DAY ON OR OFF	上下で曜日のオンオフ
 DELETE	削除
 Delete this alarm?	このアラームを削除？
 RINGS WITH LID CLOSED, NOT WHEN TURNED OFF	閉じていても鳴ります。電源オフでは鳴りません
+RINGS WITH LID CLOSED AND WHEN TURNED OFF	閉じていても電源オフでも鳴ります
 A NEW   L1 R1 CLOCK, TIMER   B BACK	A 新規   L1 R1 時計、タイマー   B 戻る
 A ON, OFF   X CHANGE   B BACK	A 入切   X 変更   B 戻る
 HOURS, MINUTES, SECONDS	時、分、秒

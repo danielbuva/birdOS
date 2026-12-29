@@ -18,7 +18,9 @@ the system's time-zone rules and audio library under it.
 
 - **It rings in a game, in the menu and with the lid closed.** The game goes on and shows one line. A volume key stops it, and
   for an alarm volume up means nine more minutes. Opening the lid stops it too.
-- **It can't ring when the handheld is off**, and the alarm page says so. Whatever was missed is shown on the clock's page.
+- **It switches a turned-off handheld on** 15 seconds before an alarm or timer is due, then rings. The handheld stays on
+  afterward. If the chip
+  can't be set, the alarm page says it won't ring when turned off. Tried only in part, see [switched off](#switched-off). Whatever was missed is shown on the clock's page.
 - **X on the clock page leaves only the time**, in the middle of the screen. Any button brings the page back and does
   nothing else. Alarms and timers ring as usual.
 - Eight alarms, once or on chosen days, by the city's own time, across summer time and trips.
@@ -38,7 +40,7 @@ rings for two minutes.
 | --- | --- |
 | Nothing is set | Nothing: no process, no file that is read at start |
 | A stopwatch runs | Nothing: it is a start time in `/run/bird/clock-stopwatch` |
-| An alarm or timer waits | One static process sleeps on kernel timers. It wakes to ring or to take the standby lock a day before an alarm |
+| An alarm or timer waits | Nothing at a start or a power off. One static process sleeps on kernel timers. It wakes to ring or to take the standby lock a day before an alarm |
 | It rings | One process, the audio library loaded only then |
 
 ## How it works
@@ -58,6 +60,8 @@ during standby, the app refreshes the list when it checks that alarm.
 - birdOS starts `clock-wait` through the hook `on waiting` whenever that file exists and the app itself can't run: after it
   ends, after a restart, and while standby has it frozen. At the time it becomes `clock ring`, and afterward itself again.
   Both use the same open standby lock. If the next alarm is more than a day away, the helper releases the lock.
+- The clock chip has one alarm. `wake.h` sets it to the next time, 15 seconds early, whenever the clock saves and whenever
+  `clock-wait` begins, and clears it when nothing is left. Nothing is added to a start or a power off.
 - A timer counts on the clock that nobody can set. After a restart its end as a date is used.
 - **Asleep:** standby mutes the speaker, so ringing unmutes it and mutes it again if the lid is still closed.
 - **Staying asleep:** standby switches off after 15 minutes. While something is due within a day, `clock-wait` holds a shared lock on
@@ -65,9 +69,18 @@ during standby, the app refreshes the list when it checks that alarm.
   `bird-standby.c`, on main since build 16 was frozen, so in the build after it.
 - More than 10 minutes late counts as missed, for example after the handheld was off.
 
-**Waking a switched-off handheld works:** with the chip's alarm set 60 seconds ahead (`/sys/class/rtc/rtc0/wakealarm`) and an ordinary power off, the
-handheld came on by itself, twice of two on one unit, on the cable. Not tried: on the battery alone, and hours ahead. The app doesn't use it yet, and until
-it does nothing promises an alarm while the handheld is off.
+## Switched off
+
+With the chip's alarm set 60 seconds ahead and an ordinary power off, the handheld came on by itself, twice of two on one
+unit, on the cable. Not tried: on the battery alone, hours ahead, with the lid closed, or with this code.
+
+- The loader does not look at why the handheld started, so a start by alarm goes to Linux like any other.
+- Linux's driver (`rtc-sun6i`) clears the alarm and its wake switch at every start. That is why `clock-wait` sets it again,
+  and why one alarm can't start the handheld twice.
+- Deep sleep, which no build has turned on, clears the chip's alarm after each wake. It has to put it back first
+  ([deep sleep](../../docs/DEEP_SLEEP.md)).
+- With players, the chip holds the time the clock saved or waited for last.
+- With RESUME GAME on LAST, a start by alarm opens the last game, like any start.
 
 `zones.h` is made by `zones.py` from tzdata's `zone1970.tab`.
 
@@ -76,7 +89,8 @@ it does nothing promises an alarm while the handheld is off.
 - **K1** The clock opens and all four pages work. Time from A in the menu to the first picture.
 - **K2** Start a one-minute timer, then a game with RetroArch, then a port: the sound is over the game, the line is readable, and the volume key
   stops it without changing the volume. Again in the menu.
-- **K3** Done with the cable in (above). Open: the same without the cable, and with the alarm eight hours ahead.
+- **K3** Set an alarm in the app, switch off and leave it: it starts by itself and rings on time. With the cable out, then
+  with the lid closed, then eight hours ahead. After each, switch off again: it stays off.
 - **K4** With the standby change: a 20-minute timer, lid closed. It rings, and opening the lid stops it. Battery level before and after eight
   hours asleep with an alarm set, unplugged.
 - **K5** Set the date, switch off, wait a minute, start without Wi-Fi: is it still right?

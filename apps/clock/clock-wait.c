@@ -6,6 +6,7 @@
  * the clock opens. The *_ALARM clocks can also wake a handheld from deep sleep. */
 #define _GNU_SOURCE
 #include "clock-events.h"
+#include "wake.h"
 #include <sys/stat.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -125,6 +126,7 @@ int main(int argc, char **argv)
     int64_t left = since ? since - now(CLOCK_BOOTTIME) : INT64_MAX;
     if (real && real - now(CLOCK_REALTIME) < left)
         left = real - now(CLOCK_REALTIME);
+    wake_set(left);                     /* this start cleared the chip's alarm */
     int soon = left <= DAY * 1000LL;
     if (lock >= 0 && (soon || argc == 2))
         flock(lock, soon ? LOCK_SH : LOCK_UN);
