@@ -10,6 +10,13 @@ Buildroot's legal-info (sources, applied patches, notices), the kernel's final
 configuration, MANIFEST.tsv and README.md. Anything that should be there and
 isn't ends in MISSING.txt and a nonzero exit: such a bundle must not be offered.
 Nothing is uploaded. --fetch only downloads locked inputs from their own pages.
+
+After making two complete local bundles, optionally distribute fewer bytes:
+
+    python3 -B tools/system/source-bundle.py DIFF --difference EARLIER CURRENT
+    python3 -B tools/system/source-bundle.py FULL --reconstruct EARLIER DIFF
+
+These work on the bundle directories, without fetching or changing either input.
 """
 import argparse
 import base64
@@ -492,6 +499,120 @@ def make(out, repo=ROOT, commit="HEAD", inputs=None, fetch=False, legal=(), cach
     return bundle
 
 
+MANIFEST_HEADER = "file\tsha256\tbytes\tlicense\torigin"
+BUNDLE_METADATA = {"README.md", "MANIFEST.tsv"}
+DIFFERENCE_METADATA = {"BASE.sha256", "REUSED.tsv"}
+
+
+def read_bundle(directory):
+    """Read the existing manifest, keeping the exact target metadata bytes."""
+    if (directory/"MISSING.txt").exists():
+        raise ValueError(f"{directory}: source bundle is incomplete")
+    manifest = (directory/"MANIFEST.tsv").read_bytes()
+    readme = (directory/"README.md").read_bytes()
+    header, *lines = manifest.decode().splitlines()
+    if header != MANIFEST_HEADER:
+        raise ValueError(f"{directory}: unknown manifest format")
+    files, seen = {}, set()
+    for line in lines:
+        name, digest, size, license_, _ = line.split("\t")
+        leaf = Path(name)
+        if (not name or leaf.is_absolute() or ".." in leaf.parts or
+                leaf.as_posix() != name or name in seen or
+                name in BUNDLE_METADATA | DIFFERENCE_METADATA | {"MISSING.txt"}):
+            raise ValueError(f"{directory}: invalid manifest file name")
+        seen.add(name)
+        if digest == size == "-" and license_ == "not included":
+            continue
+        if not re.fullmatch(r"[0-9a-f]{64}", digest) or not size.isdecimal():
+            raise ValueError(f"{directory}: invalid manifest digest or byte count")
+        files[name] = (digest, int(size))
+    return manifest, readme, files
+
+
+def check_bundle_files(directory, files, metadata=BUNDLE_METADATA):
+    """All named files must be present with their exact manifest bytes."""
+    present = {p.relative_to(directory).as_posix() for p in directory.rglob("*")
+               if p.is_file()}
+    if present != set(files) | metadata:
+        raise ValueError(f"{directory}: files do not match the manifest")
+    for name, (digest, size) in files.items():
+        path = directory/name
+        if not path.resolve().is_relative_to(directory.resolve()):
+            raise ValueError(f"{directory}: not a bundle file")
+        if path.stat().st_size != size or not held(path, digest):
+            raise ValueError(f"{directory}: {name} does not match the manifest")
+
+
+def reused_files(earlier, current):
+    return {name: entry for name, entry in current.items() if earlier.get(name) == entry}
+
+
+def reuse_list(files):
+    # An unchanged name is read from the same path in the earlier bundle.
+    return ("file\tsha256\tbytes\tbase-file\n" + "".join(
+        f"{name}\t{digest}\t{size}\t{name}\n"
+        for name, (digest, size) in sorted(files.items()))).encode()
+
+
+def base_identity(manifest, readme):
+    return "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
+                   for name, data in (("MANIFEST.tsv", manifest), ("README.md", readme))).encode()
+
+
+def write_bundle_copy(out, manifest, readme, files, origins, extra, inputs):
+    """Create a new directory only after checking every copied payload."""
+    if out.exists():
+        raise ValueError(f"{out}: output already exists")
+    # No writes inside either input bundle.
+    if any(out.resolve().is_relative_to(origin.resolve())
+           for origin in inputs):
+        raise ValueError(f"{out}: output must be separate from the inputs")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out.parent) as scratch:
+        stage = Path(scratch)/"bundle"
+        stage.mkdir()
+        for name in sorted(files):
+            dst = stage/name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(origins[name]/name, dst)
+        (stage/"MANIFEST.tsv").write_bytes(manifest)
+        (stage/"README.md").write_bytes(readme)
+        for name, data in extra.items():
+            (stage/name).write_bytes(data)
+        check_bundle_files(stage, files, BUNDLE_METADATA | set(extra))
+        stage.rename(out)
+
+
+def difference(out, earlier, current):
+    """Offer only changed files, bound to the earlier full manifest."""
+    base, base_readme, old = read_bundle(earlier)
+    manifest, readme, new = read_bundle(current)
+    check_bundle_files(earlier, old)
+    check_bundle_files(current, new)
+    reused = reused_files(old, new)
+    changed = {name: entry for name, entry in new.items() if name not in reused}
+    extra = {"BASE.sha256": base_identity(base, base_readme), "REUSED.tsv": reuse_list(reused)}
+    write_bundle_copy(out, manifest, readme, changed, dict.fromkeys(changed, current),
+                      extra, (earlier, current))
+
+
+def reconstruct(out, earlier, delta):
+    """Rebuild the exact full target; the earlier bundle is never modified."""
+    base, base_readme, old = read_bundle(earlier)
+    manifest, readme, new = read_bundle(delta)
+    check_bundle_files(earlier, old)
+    if (delta/"BASE.sha256").read_bytes() != base_identity(base, base_readme):
+        raise ValueError("difference needs the exact earlier manifest and README")
+    reused = reused_files(old, new)
+    if (delta/"REUSED.tsv").read_bytes() != reuse_list(reused):
+        raise ValueError("difference reuse list does not match both manifests")
+    changed = {name: entry for name, entry in new.items() if name not in reused}
+    check_bundle_files(delta, changed, BUNDLE_METADATA | DIFFERENCE_METADATA)
+    write_bundle_copy(out, manifest, readme, new,
+                      {name: earlier if name in reused else delta for name in new}, {}, (earlier, delta))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("out", type=Path)
@@ -506,7 +627,21 @@ def main():
     parser.add_argument("--app", action="append", default=[], help="an app offered with this build")
     parser.add_argument("--ubuntu", action="append", default=[], metavar="APP=FILE",
                         help="LICENSES/ubuntu-sources.txt of an app built from Ubuntu libraries")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--difference", nargs=2, metavar=("EARLIER", "CURRENT"), type=Path,
+                       help="offer a difference between two complete bundle directories")
+    modes.add_argument("--reconstruct", nargs=2, metavar=("EARLIER", "DIFF"), type=Path,
+                       help="restore a full source bundle into a new directory")
     args = parser.parse_args()
+    if args.difference or args.reconstruct:
+        try:
+            if args.difference:
+                difference(args.out, *args.difference)
+            else:
+                reconstruct(args.out, *args.reconstruct)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        return 0
     if args.out.exists():
         parser.error("OUT already exists")
     legal = dict(item.split("=", 1) for item in args.legal_info)
