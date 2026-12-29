@@ -6,7 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
-import time
+from host_wait import process_read, process_wait
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "apps/kit"))
@@ -14,6 +14,8 @@ import try_app
 
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument("--shots", type=Path)
+ap.add_argument("--first-frame-delay-ms", type=int, default=0, choices=(0, 300),
+                help="test fixture only: demonstrate a delayed first draw")
 args = ap.parse_args()
 with tempfile.TemporaryDirectory(prefix="bird-about-") as tmp:
     folder = Path(tmp)
@@ -72,6 +74,11 @@ static const char *fact(struct about_snapshot *s,const char *key)
     for (int i=0;i<s->count;i++) if (!strcmp(s->facts[i].key,key)) return s->facts[i].value;
     return NULL;
 }
+static void shown(void)
+{
+    fputs("frame\n",stderr);
+    fflush(stderr);
+}
 int main(int argc,char **argv)
 {
     assert(argc==3); struct about_rows a={0};
@@ -101,6 +108,8 @@ int main(int argc,char **argv)
         const char *name=about_label(&a,row), *value=about_value(&a,row);
         assert(kit_text_width(name,2)+(value?kit_text_width(value,2)+12:0)<=596);
     }
+    kit_on_show(shown);
+    if (getenv("BIRD_ABOUT_TEST_DELAY")) usleep(300000);
     about_screen(argv[1],argv[2],free_fixture);
     kit_close();
     return 0;
@@ -131,26 +140,33 @@ int main(int argc,char **argv)
                               if line and not line.startswith("#"))
             assert keys<=translations.keys()
             assert all(c in glyphs for k in keys for c in translations[k] if ord(c)>=0x3000), lang
-        app = try_app.App([str(binary),str(card),str(notices)],env={
-            "KIT_WORDS":str(words),"KIT_LANGUAGE":"" if lang=="en" else lang,"KIT_LOOK":str(folder/"no-look")})
-        time.sleep(.15)
-        assert app.process.poll() is None, lang
-        first = app.pixels()
+        env = {"KIT_WORDS":str(words),"KIT_LANGUAGE":"" if lang=="en" else lang,
+               "KIT_LOOK":str(folder/"no-look"), "KIT_LAYOUT":str(folder/"layout"),
+               "KIT_LAYOUT_STYLE":str(folder/"style"), "KIT_CONTROLS":str(folder/"controls")}
+        if args.first_frame_delay_ms:
+            env["BIRD_ABOUT_TEST_DELAY"] = "1"
+        app = try_app.App([str(binary),str(card),str(notices)],env=env,stderr=subprocess.PIPE)
+        def frame(what, button=None):
+            if button:
+                app.press(button,settle=0)
+            line = process_read(app.process,app.process.stderr.readline,
+                                f"{lang}: {what} complete frame",seconds=10)
+            assert line==b"frame\n" and app.process.poll() is None,(lang,what,line)
+            return app.pixels()
+        first = frame("About")
+        assert first != bytes(try_app.W*try_app.H*4), lang
         if args.shots:
             args.shots.mkdir(parents=True,exist_ok=True)
             app.shot(args.shots / f"{lang}-about.png")
-        app.press("up",settle=.15) # wraps to final licenses
+        before = frame("bottom","up") # wraps to final licenses
         if args.shots: app.shot(args.shots / f"{lang}-bottom.png")
-        before = app.pixels()
         assert before != first
-        app.press("a",settle=.15)
-        assert app.pixels()!=before
-        app.press("a",settle=.15)
-        app.press("b",settle=.15)
-        app.press("b",settle=.15)
-        assert app.pixels()==before, lang
-        app.press("down",settle=.15)
-        assert app.pixels()==first, lang
-        app.press("b",settle=.15)
+        assert frame("licenses","a") != before
+        frame("license notice","a")
+        frame("licenses return","b")
+        assert frame("About return","b")==before, lang
+        assert frame("top","down")==first, lang
+        app.press("b",settle=0)
+        assert process_wait(app.process,f"{lang}: Back",seconds=10)==0,lang
         assert app.end()==0,lang
     print("PASS: ten native About/scroll/license round trips with original fixture")
