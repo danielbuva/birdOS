@@ -1,0 +1,1252 @@
+diff --git a/src/core/gpu/content_hash.h b/src/core/gpu/content_hash.h
+new file mode 100644
+index 0000000..ada861a
+--- /dev/null
++++ b/src/core/gpu/content_hash.h
+@@ -0,0 +1,94 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// DSperate - Nintendo DS emulator. Copyright (C) 2026 DSperate contributors.
++#pragma once
++#include "core/types.h"
++
++#include <array>
++#include <cstddef>
++#include <cstring>
++
++#if defined(__aarch64__)
++#include <arm_neon.h>
++#endif
++
++namespace ds::gpu {
++
++constexpr std::array<u64, 128> content_hash_key() {
++  std::array<u64, 128> k{};
++  u64 s = 0;
++  for (u64& v : k) { s += 0x9E3779B97F4A7C15ull; u64 z = s; z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull; z = (z ^ (z >> 27)) * 0x94D049BB133111EBull; v = z ^ (z >> 31); }
++  return k;
++}
++
++// 64 bits for whether bytes are the ones seen before (Gpu's kept screens). The accumulator is the one
++// of XXH3 (Yann Collet, BSD-2-Clause, by its published description): 64 bytes a step, each word also
++// added to its neighbour, stirred every 1 KB. Not that hash's value, and not for files.
++class ContentHash {
++public:
++  void add(const void* data, size_t len) {
++    const u8* p = static_cast<const u8*>(data);
++    len_ += len;
++    while (len >= 64) {
++      size_t n = 16 - step_;
++      if (n > len / 64) n = len / 64;
++      steps(p, n);
++      p += n * 64; len -= n * 64;
++      if ((step_ += static_cast<u32>(n)) == 16) { step_ = 0; stir(); }
++    }
++    if (len) {   // the length goes in at the end, so a tail and its padding are not one
++      alignas(16) u8 tail[64] = {};
++      std::memcpy(tail, p, len);
++      steps(tail, 1);
++      if (++step_ == 16) { step_ = 0; stir(); }
++    }
++  }
++  template <class T> void value(const T& v) { static_assert(sizeof(T) <= 64); add(&v, sizeof v); }
++
++  u64 done() const {
++    u64 h = len_ * 0x9E3779B185EBCA87ull;
++    for (int i = 0; i < 8; ++i) { h = mix(h ^ acc_[i] ^ kKey[i + 3]) + acc_[i]; }
++    return mix(h);
++  }
++
++  static void steps_ref(u64* acc, const u8* p, const u64* key, size_t n) {
++    for (; n; --n, p += 64, key += 8)
++      for (int i = 0; i < 8; ++i) {
++        u64 v; std::memcpy(&v, p + 8 * i, 8);
++        const u64 k = v ^ key[i];
++        acc[i ^ 1] += v;
++        acc[i] += (k & 0xFFFFFFFFu) * (k >> 32);
++      }
++  }
++
++private:
++  static constexpr u64 mix(u64 h) {
++    h ^= h >> 33; h *= 0xC2B2AE3D27D4EB4Full; h ^= h >> 29; h *= 0x165667B19E3779F9ull; h ^= h >> 32;
++    return h;
++  }
++  alignas(16) static constexpr std::array<u64, 128> kKey = content_hash_key();
++
++  void steps(const u8* p, size_t n) {
++#if defined(__aarch64__)
++    const u64* key = kKey.data() + step_ * 8;
++    uint64x2_t a[4] = {vld1q_u64(acc_), vld1q_u64(acc_ + 2), vld1q_u64(acc_ + 4), vld1q_u64(acc_ + 6)};
++    for (; n; --n, p += 64, key += 8) {
++      __builtin_prefetch(p + 256);
++      for (int i = 0; i < 4; ++i) {
++        const uint64x2_t v = vreinterpretq_u64_u8(vld1q_u8(p + 16 * i)), k = veorq_u64(v, vld1q_u64(key + 2 * i));
++        a[i] = vmlal_u32(vaddq_u64(a[i], vextq_u64(v, v, 1)), vmovn_u64(k), vshrn_n_u64(k, 32));
++      }
++    }
++    for (int i = 0; i < 4; ++i) vst1q_u64(acc_ + 2 * i, a[i]);
++#else
++    steps_ref(acc_, p, kKey.data() + step_ * 8, n);
++#endif
++  }
++  void stir() { for (int i = 0; i < 8; ++i) { u64 a = acc_[i]; a ^= a >> 47; a ^= kKey[i + 64]; acc_[i] = a * 0x9E3779B1u; } }
++
++  alignas(16) u64 acc_[8] = {0xC2B2AE3Dull, 0x9E3779B185EBCA87ull, 0xC2B2AE3D27D4EB4Full, 0x165667B19E3779F9ull,
++                             0x85EBCA77C2B2AE63ull, 0x85EBCA77ull, 0x27D4EB2F165667C5ull, 0x9E3779B1ull};
++  u64 len_ = 0;
++  u32 step_ = 0;
++};
++
++} // namespace ds::gpu
+diff --git a/src/core/gpu/engine2d.cpp b/src/core/gpu/engine2d.cpp
+index 3cf0db4..fc61761 100644
+--- a/src/core/gpu/engine2d.cpp
++++ b/src/core/gpu/engine2d.cpp
+@@ -144,6 +144,61 @@ void Engine2D::debug_outhash(u32 line) {
+   if (line == 191) { std::fprintf(stderr, "[outhash] eng%d frame %llu %016llx\n", num_, static_cast<unsigned long long>(nds_.frame_count), static_cast<unsigned long long>(h)); h = 0; }
+ }
+ 
++bool Engine2D::frame_key(ContentHash& h) const {
++  if (!regs_.frame_key(h)) return false;
++  // Line 0's sprites are drawn already, from what VRAM and OAM held then.
++  h.add(obj_attr_.data(), sizeof obj_attr_); h.add(obj_v_.data(), sizeof obj_v_);
++  h.add(obj_alpha_.data(), sizeof obj_alpha_); h.add(obj_win_.data(), sizeof obj_win_);
++  h.value(num_sprites_ | u32{obj_prio_mask_} << 16);
++  return true;
++}
++
++// Whole 16 KB blocks around what the backgrounds switched on can reach (their maps' and tiles' full size), and all of
++// the sprites' VRAM. DISPCNT and the backgrounds' control registers do not change within the frame (frame_key).
++bool Engine2D::vram_key(ContentHash& h) const {
++  const VramMap& vm = vram();
++  const auto blocks = [&](const VramView& v, u32 which) {
++    for (u32 b = 0; b < v.blocks(); ++b) {
++      if (!((which >> b) & 1u)) continue;
++      u32 same = 0;   // a small bank stands several times in its view
++      while (v.ptr[same] != v.ptr[b]) ++same;
++      if (v.ptr[b] && same < b && ((which >> same) & 1u)) h.value(same);
++      else if (v.ptr[b]) h.add(v.ptr[b], VramView::BLOCK);
++      else if (v.mask[b]) return false;
++      else h.value(b | 0x100u);   // nothing there: reads as zero
++    }
++    return true;
++  };
++  const u32 dc = regs_.dispcnt();
++  const int mode = dc & 7;
++  const VramView& bv = bg_vram();
++  u32 used = 0;
++  const auto reach = [&](u32 at, u32 len) {
++    const u32 n = bv.blocks();
++    if (!n) return;
++    for (u32 b = at / VramView::BLOCK; b <= (at + len - 1) / VramView::BLOCK; ++b) used |= 1u << (b & (n - 1));
++  };
++  for (u32 bg = 0; bg < 4; ++bg) {
++    if (!((dc >> (8 + bg)) & 1u)) continue;
++    const u32 cnt = regs_.bgcnt(bg), size = cnt >> 14;
++    if (mode == 6) { reach(0, VramView::BLOCK * 32); continue; }
++    if (bg == 0 && !num_ && (dc & 8)) continue;                 // the 3D layer
++    const bool extended = (bg == 2 && mode == 5) || (bg == 3 && mode >= 3 && mode <= 5);
++    if (extended && (cnt & 0x80)) { reach((cnt & 0x1F00) << 6, (size == 0 ? 0x4000u : 0x8000u << size) << ((cnt >> 2) & 1)); continue; }
++    reach(((cnt & 0x1F00) << 3) + (num_ ? 0 : (dc & 0x38000000) >> 11), 0x8000);
++    reach(((cnt & 0x003C) << 12) + (num_ ? 0 : (dc & 0x07000000) >> 8), 0x10000);
++  }
++  if (!blocks(bv, used)) return false;
++  if ((dc & (1u << 12)) && !blocks(obj_vram(), ~0u)) return false;
++  // Extended palettes: 32 KB of slots for the backgrounds, 8 KB for sprites (within one block).
++  if ((dc & (1u << 30)) && !blocks(num_ ? vm.bbg_extpal : vm.abg_extpal, ~0u)) return false;
++  if (dc & (1u << 31)) {
++    const VramView& v = num_ ? vm.bobj_extpal : vm.aobj_extpal;
++    if (v.ptr[0]) h.add(v.ptr[0], v.size); else if (v.mask[0]) return false; else h.value(0x200u);
++  }
++  return true;
++}
++
+ void Engine2D::render_line(u32 line) {
+   struct AtExit { Engine2D* e; u32 line; ~AtExit() { if (g_outhash_on) e->debug_outhash(line); } } at_exit{this, line};
+   cur_ = regs_.begin_line();
+diff --git a/src/core/gpu/engine2d.h b/src/core/gpu/engine2d.h
+index bc17e58..069d4a7 100644
+--- a/src/core/gpu/engine2d.h
++++ b/src/core/gpu/engine2d.h
+@@ -76,6 +76,10 @@ public:
+   void pre_draw(u32 line, bool frame_reset) { regs_.pre_draw(line, frame_reset); }   // HBlank, before drawing `line`
+   void render_sprites(u32 line);           // runs one line ahead
+   void render_line(u32 line);
++  // Before a run of all 192 lines, whether they would come out as an earlier such run's: `frame_key` is everything but
++  // VRAM (false: cannot be said), `vram_key` what of VRAM the lines may read (false: a block with two banks behind it).
++  bool frame_key(ContentHash& h) const;
++  bool vram_key(ContentHash& h) const;
+   void post_draw(bool frame_reset) { regs_.post_draw(frame_reset); }       // HBlank, after drawing
+ 
+   // Top byte non-zero for every drawn pixel (display capture's alpha).
+diff --git a/src/core/gpu/engine2d_regs.cpp b/src/core/gpu/engine2d_regs.cpp
+index f788a1e..4174f94 100644
+--- a/src/core/gpu/engine2d_regs.cpp
++++ b/src/core/gpu/engine2d_regs.cpp
+@@ -382,6 +382,30 @@ LineRegs Engine2DRegs::begin_line() {
+   return r;
+ }
+ 
++bool Engine2DRegs::frame_key(ContentHash& h) const {
++  const u32 n = jn_.load(std::memory_order_acquire);
++  for (size_t i = jpos_; i < n && journal_[i].stamp < SCREEN_H * 2; ++i) {
++    const JEntry& e = journal_[i];
++    if (e.kind == J_POWCNT || (e.kind == J_REG && e.addr < 0x10)) return false;
++    const u32 w[3] = {e.stamp | u32{e.kind} << 16 | u32{e.width} << 24, e.addr, e.value};
++    h.value(w);
++  }
++  h.add(pal_.data(), sizeof pal_);
++  h.add(oam_.data(), sizeof oam_);
++  // One word each, so that no padding is hashed.
++  const u32 v[] = {
++      enabled_, static_cast<u32>(screen_), master_bright_, dispcnt_, dispcnt_hist_[0], dispcnt_hist_[1], dispcnt_hist_[2],
++      layer_enable_, obj_enable_, forced_blank_, win0_active_, win1_active_, bldcnt_, bldalpha_, eva_, evb_, evy_,
++      bg_mosaic_w_, bg_mosaic_h_, obj_mosaic_w_, obj_mosaic_h_, bg_mosaic_y_, bg_mosaic_ymax_, obj_mosaic_y_,
++      bg_mosaic_latch_, obj_mosaic_latch_, bg_mosaic_line_, obj_mosaic_line_};
++  h.add(v, sizeof v);
++  const auto each = [&](const auto& a) { h.add(a.data(), sizeof a); };
++  each(bgcnt_); each(bghofs_); each(bgvofs_); each(pa_); each(pb_); each(pc_); each(pd_);
++  each(ref_x_); each(ref_y_); each(ref_x_int_); each(ref_y_int_); each(ref_x_reload_); each(ref_y_reload_);
++  each(win0_); each(win1_); each(wincnt_);
++  return true;
++}
++
+ void Engine2DRegs::debug_dump() const {
+   std::fprintf(stderr, "[eng%d] dispcnt %08x enabled %d layer_en %02x obj_en %d fb %d bgcnt %04x %04x %04x %04x hofs %u %u %u %u vofs %u %u %u %u wincnt %02x %02x %02x %02x bldcnt %04x eva %u evb %u evy %u mos %u %u\n",
+                num_, dispcnt_, enabled_, layer_enable_, obj_enable_, forced_blank_, bgcnt_[0], bgcnt_[1], bgcnt_[2], bgcnt_[3],
+diff --git a/src/core/gpu/engine2d_regs.h b/src/core/gpu/engine2d_regs.h
+index 7a44441..f10c365 100644
+--- a/src/core/gpu/engine2d_regs.h
++++ b/src/core/gpu/engine2d_regs.h
+@@ -2,6 +2,7 @@
+ // DSperate - Nintendo DS emulator. Copyright (C) 2026 DSperate contributors.
+ #pragma once
+ #include "core/gpu/line_regs.h"
++#include "core/gpu/content_hash.h"
+ #include "core/types.h"
+ 
+ #include <array>
+@@ -59,6 +60,7 @@ public:
+   u32  dispcnt() const { return __atomic_load_n(&dispcnt_, __ATOMIC_RELAXED); }
+   bool forced_blank() const { return forced_blank_; }
+   u32  bldcnt() const { return bldcnt_; }
++  u16  bgcnt(u32 bg) const { return bgcnt_[bg]; }
+   u32  eva() const { return eva_; }
+   u32  evb() const { return evb_; }
+   u32  evy() const { return evy_; }
+@@ -66,6 +68,10 @@ public:
+   const u16* oam() const { return oam_.data(); }
+   u32  pal_gen() const { return pal_gen_; }
+   u32  oam_geom_gen() const { return oam_geom_gen_; }
++  // Into `h`: all that decides these registers on the lines up to 191, before line 0's are taken (the state, and the
++  // journal's writes for those lines). False: something in the journal changes which picture this is or where it is
++  // read from (DISPCNT, a background's control, the screens' order), so nothing is to be said.
++  bool frame_key(ContentHash& h) const;
+   void debug_dump() const;
+ 
+ private:
+diff --git a/src/core/gpu/gpu.cpp b/src/core/gpu/gpu.cpp
+index 012a8d0..6076385 100644
+--- a/src/core/gpu/gpu.cpp
++++ b/src/core/gpu/gpu.cpp
+@@ -61,6 +61,7 @@ Gpu::Gpu(NDS& nds) : engine{Engine2D(nds, 0), Engine2D(nds, 1)}, nds_(nds) {
+   cap_follow_ = true;
+   cap_late_ok_ = !(std::getenv("DS_CAP_SYNC") && std::atoi(std::getenv("DS_CAP_SYNC")) != 0);
+   if (const char* r = std::getenv("DS_2D_REPEAT")) repeat_mode_ = std::atoi(r);
++  if (const char* r = std::getenv("DS_2D_KEEP")) keep_mode_ = std::atoi(r);
+   split_cap_ = !(std::getenv("DS_SPLIT3D_NOCAP") && std::atoi(std::getenv("DS_SPLIT3D_NOCAP")) != 0);   // debug: captured images shown again stay as they are
+   if (const char* e = std::getenv("DS_SPLIT3D")) {
+     split3d_verify_ = !std::strcmp(e, "verify");
+@@ -86,6 +87,10 @@ Gpu::~Gpu() {
+                  static_cast<unsigned long long>(split_miss_cpu_), static_cast<unsigned long long>(split_miss_mixed_));
+   if (stat && (cap_late_frames_ || cap_untagged_.load())) std::fprintf(stderr, "split3d: %u capture frames did not wait for their 3D frame (late capture), %u written again with it; %u captured lines with 3D had no tag\n", cap_late_frames_, cap_late_filled_, cap_untagged_.load());
+   if ((stat || repeat_mode_ == 2) && (rep_lines_ || rep_checked_)) std::fprintf(stderr, "repeat: %llu engine B lines not drawn (the screen's line of the frame before); verify: %llu checked, %llu differed\n", (unsigned long long)rep_lines_.load(), (unsigned long long)rep_checked_.load(), (unsigned long long)rep_bad_.load());
++  if (std::getenv("DS_2D_KEEP") && keep_mode_)
++    for (int s = 0; s < 2; ++s)
++      std::fprintf(stderr, "keep: screen %d: %llu pictures drawn in one run, %llu the same as the one before, %llu of them the third or later in a row; %llu times a screen was not drawn (both); verify: %llu differed on either screen\n",
++                   s, (unsigned long long)kept_[s].seen, (unsigned long long)kept_[s].same, (unsigned long long)kept_[s].long_same, (unsigned long long)kept_frames_.load(), (unsigned long long)kept_bad_.load());
+   if (stat && cap_frames_) std::fprintf(stderr, "split3d: %u capture frames, %u of them waiting for their 3D frame after a late capture was taken early (by a remap to textures or the ARM7 %u, a read %u, a DMA out %u)\n", cap_frames_, cap_backoff_frames_, cap_taken_remap_, cap_taken_read_, cap_taken_dma_);
+   if (stat && split_scrolled_) std::fprintf(stderr, "split3d: %llu split lines had BG0 scrolled\n", static_cast<unsigned long long>(split_scrolled_));
+   if (split_lines_ && stat) std::fprintf(stderr, "split3d: %llu lines split for the present, %llu frames merged on the CPU\n", static_cast<unsigned long long>(split_lines_), static_cast<unsigned long long>(split_resolved_));
+@@ -112,6 +117,7 @@ void Gpu::reset() {
+   fifo_.fill(0); fifo_rd_ = fifo_wr_ = 0; fifo_line_.fill(0); run_fifo_ = false;
+   for (Page& pg : pages_) for (auto& fb : pg.fb) fb.fill(0);
+   page_[0] = page_[1] = front_[0] = front_[1] = 0;
++  for (Kept& k : kept_) k.valid = false;
+   engine[0].reset(); engine[1].reset();
+   set_powcnt(nds_.io.powcnt1);
+   nds_.io.set_vcount(0);
+@@ -881,11 +887,10 @@ void Gpu::worker_job(void* self) {
+   Gpu& g = *static_cast<Gpu*>(self);
+   if (g.late_job_) { for (LateCap& lc : g.late_) if (lc.pending && lc.frame != g.late_job_seq_ && !lc.pre) g.late_lines(lc); return; }
+   if (g_worker_delay_us) { const auto t = std::chrono::steady_clock::now() + std::chrono::microseconds(g_worker_delay_us); while (std::chrono::steady_clock::now() < t) {} }
+-  for (int e = 0; e < 2; ++e)
+-    for (u32 l = g.job_first_[e]; l <= g.job_last_[e]; ++l) g.step_engine(e, l);
++  for (int e = 0; e < 2; ++e) g.run_lines(e, g.job_first_[e], g.job_last_[e]);
+   for (u32 i = 0; i < g.bscale_n_; ++i) {
+     const StashedLine& st = g.bscale_[i];
+-    g.emit_scaled(st.screen, st.line, st.px);
++    g.emit_scaled(1, st.screen, st.line, st.px);
+   }
+ }
+ 
+@@ -893,7 +898,7 @@ void Gpu::worker_b_job(void* self) {
+   Gpu& g = *static_cast<Gpu*>(self);
+   if (g.late_job_) { for (LateCap& lc : g.late_) if (lc.pending && lc.frame != g.late_job_seq_ && !lc.pre) g.late_lines(lc); return; }
+   if (g_worker_delay_us) { const auto t = std::chrono::steady_clock::now() + std::chrono::microseconds(g_worker_delay_us); while (std::chrono::steady_clock::now() < t) {} }
+-  for (u32 l = g.bjob_first_; l <= g.bjob_last_; ++l) g.step_engine(1, l);
++  g.run_lines(1, g.bjob_first_, g.bjob_last_);
+ }
+ 
+ void Gpu::join_worker(JoinSite site) {
+@@ -1046,8 +1051,8 @@ void Gpu::render_ranges(u32 af, u32 al, u32 bf, u32 bl) {
+     prof::add(prof::C_RR_LINES_HANDED, (a_handed ? a_len : 0) + (b_handed ? b_len : 0));
+     prof::add(prof::C_RR_LINES_INLINE, (a_has && !a_handed ? a_len : 0) + (b_has && !b_handed ? b_len : 0));
+   }
+-  if (a_has && !a_handed) for (u32 x = af; x <= al; ++x) step_engine(0, x);
+-  if (b_has && !b_handed) for (u32 x = bf; x <= bl; ++x) step_engine(1, x);
++  if (a_has && !a_handed) run_lines(0, af, al);
++  if (b_has && !b_handed) run_lines(1, bf, bl);
+   // A's deferred batch stays in flight until line 0; a lagged run until the
+   // next line. The last display line always joins.
+   if (!a_deferred_) {
+@@ -1131,6 +1136,89 @@ bool Gpu::repeat_line(int e, u32 line) {
+   return true;
+ }
+ 
++// ---- a screen that stands ----------------------------------------------------
++// Before a run of all 192 lines of an engine: whether everything they are drawn from is what the picture on its
++// screen was drawn from. Then no line is drawn and the screen keeps the page it has (settle_pages).
++// First the registers, palette, sprites and the frame's journal, 6 KB. Only when they repeat is VRAM read, and
++// less often while it is VRAM that keeps changing.
++bool Gpu::same_picture(int e) {
++  Engine2D& en = engine[e];
++  Kept& k = kept_[en.screen()];
++  whole_[e] = false;
++  if (!keep_mode_ || skip_frame_ || raw_active_ || split_cur_.track || (e == 1 && !screen_visible_[en.screen()])) return false;
++  const bool with3d = e == 0 && (en.dispcnt() & 8);
++  if (e == 0 && (capture_render_ || ((en.dispcnt() >> 16) & 3) != 1 || (with3d && ref3d_.gpu))) return false;
++  prof::Scope sc(prof::KEEP2D);
++  ContentHash h;
++  h.value(static_cast<u32>(e) | (screens_on_ ? 2u : 0u));
++  h.value(colour_lut_ && colour_cpu_ ? colour_lut_.get() : nullptr);
++  if (with3d) { const u64 v[2] = {ref3d_.drawn, nds_.gpu3d.layer_xpos(0)}; h.value(v); }
++  if (!en.frame_key(h)) return false;
++  whole_[e] = true;
++  const u64 regs = h.done();
++  const bool again = k.valid.load(std::memory_order_relaxed) && k.regs == regs;
++  const bool had_vram = again && k.has_vram;
++  k.regs = regs; k.has_vram = false;
++  if (!again) { k.wait = k.waits = 0; return false; }
++  if (k.wait) { --k.wait; return false; }
++  ContentHash v;
++  if (!en.vram_key(v)) return false;
++  const u64 vram = v.done();
++  const bool same = had_vram && k.vram == vram;
++  if (had_vram && !same) { k.waits = std::min<u32>(k.waits * 2 + 1, KEEP_WAIT_MAX); k.wait = k.waits; if (k.wait) return false; }
++  if (same) k.waits = 0;
++  k.vram = vram; k.has_vram = true;
++  return same;
++}
++
++u64& Gpu::on_target(int screen) {
++  Kept& k = kept_[screen];
++  if (!scaling()) return k.paged;
++  const ScaleTarget& t = scale_[screen];
++  if (!t.epoch) return no_target_ = 0;
++  Held* h = nullptr;
++  for (Held& x : k.held) if (x.t.px == t.px) h = &x;
++  if (!h) h = &k.held[k.next++ % std::size(k.held)];
++  if (h->t.all() != t.all()) *h = Held{t, 0};
++  return h->picture;
++}
++
++void Gpu::run_lines(int e, u32 first, u32 last) {
++  if (first > last) return;
++  const bool whole = first == 0 && last == SCREEN_H - 1;
++  const bool again = whole && same_picture(e);
++  const int sc = engine[e].screen();
++  if (whole_[e] && !again) kept_[sc].picture = ++pictures_[sc];
++  // Not only the picture of before, but the place it goes to holds it: the panel's buffers take turns.
++  const bool same = again && on_target(sc) == kept_[sc].picture;
++  if (same) kept_frames_.fetch_add(1, std::memory_order_relaxed);
++  if (whole_[e]) {
++    Kept& k = kept_[sc];
++    ++k.seen; k.run = again ? k.run + 1 : 0;
++    if (again) { ++k.same; if (k.run >= 2) ++k.long_same; }
++    k.was = k.sum; k.sum = 0;
++  }
++  if (keep_mode_ == 2 && scaling()) {   // verify: drawn all the same, and the lines compared
++    for (u32 l = first; l <= last; ++l) step_engine(e, l);
++    const Kept& k = kept_[sc];
++    if (again && k.sum != k.was && kept_bad_.fetch_add(1, std::memory_order_relaxed) < 16)
++      std::fprintf(stderr, "keep: frame %llu engine %c screen %d differs from the picture it is taken for\n", static_cast<unsigned long long>(nds_.frame_count), 'A' + e, sc);
++  } else if (same && keep_mode_ == 2) {   // verify: drawn all the same, and compared
++    const std::vector<u32> before(fp(sc).fb[sc].begin(), fp(sc).fb[sc].end());
++    for (u32 l = first; l <= last; ++l) step_engine(e, l);
++    if (std::memcmp(before.data(), wp(sc).fb[sc].data(), SCREEN_W * SCREEN_H * sizeof(u32)) && kept_bad_.fetch_add(1, std::memory_order_relaxed) < 16) {
++      u32 i = 0; while (before[i] == wp(sc).fb[sc][i]) ++i;
++      std::fprintf(stderr, "keep: frame %llu engine %c screen %d differs from line %u, x %u: %08x drawn, %08x kept\n", static_cast<unsigned long long>(nds_.frame_count), 'A' + e, sc, i / SCREEN_W, i % SCREEN_W, wp(sc).fb[sc][i], before[i]);
++    }
++  } else {
++    stands_[e] = same;
++    for (u32 l = first; l <= last; ++l) step_engine(e, l);
++    stands_[e] = false;
++  }
++  if (whole_[e]) { kept_[sc].valid.store(true, std::memory_order_relaxed); on_target(sc) = kept_[sc].picture; }
++  whole_[e] = false;
++}
++
+ // One engine's display line, in hardware order: pre-scanline writes, window
+ // edges, the line's own writes, latches, the line, its output, next line's sprites.
+ void Gpu::step_engine(int e, u32 line) {
+@@ -1143,7 +1231,7 @@ void Gpu::step_engine(int e, u32 line) {
+     en.pre_draw(line, false);
+   }
+   // Engine B on a hidden screen draws nothing; the line it comes back on re-renders its sprites.
+-  bool draw = !skip_frame_ && !(e == 1 && !screen_visible_[en.screen()]);
++  bool draw = !skip_frame_ && !stands_[e] && !(e == 1 && !screen_visible_[en.screen()]);
+   const bool repeat = draw && repeat_line(e, line);
+   // Verify: the line is drawn, and must come out as the page's line of the frame before.
+   alignas(16) u32 vfy_px[SCREEN_W], vfy_w[SCREEN_W]; u32 vfy_mb = 0; bool vfy_words = false;
+@@ -1259,8 +1347,9 @@ void Gpu::step_engine(int e, u32 line) {
+                    wx, wn && wx < SCREEN_W ? wn[wx] : 0u, wx < SCREEN_W ? vfy_w[wx] : 0u, wn ? wp(sc).split_mb[sc][line] : 0u, vfy_mb);
+     }
+   }
+-  // Sprites are rendered one line ahead of the backgrounds.
+-  if (draw && line < SCREEN_H - 1) {
++  // Sprites are rendered one line ahead of the backgrounds. The last line's also for a screen that stands: they stay
++  // while the engine is off, and are what its first line shows when it comes back on within a frame.
++  if ((draw && line < SCREEN_H - 1) || (stands_[e] && line == SCREEN_H - 2)) {
+     prof::Scope sc(prof::OBJ_DRAW, e == 0);
+     en.render_sprites(line + 1);
+   }
+@@ -1276,7 +1365,8 @@ void Gpu::output_engine(int e, u32 line) {
+   const int screen = en.screen();
+   const bool scaled = scaling();
+   u32* dst = scaled ? line_out_[e].data() : wp(screen).fb[screen].data() + line * SCREEN_W;
+-  if (!scaled) page_drawn_[e][screen][line >> 6] |= u64{1} << (line & 63);
++  if (!scaled) { page_drawn_[e][screen][line >> 6] |= u64{1} << (line & 63); }
++  if (keep_mode_ && !whole_[e]) kept_[screen].valid.store(false, std::memory_order_relaxed);   // so the next whole one has a new number
+   if (screens_on_) {
+     if (e == 0) {
+       const u32 mode = (en.dispcnt() >> 16) & 3;
+@@ -1293,12 +1383,16 @@ void Gpu::output_engine(int e, u32 line) {
+     ++raw_lines_[e];
+   }
+   if (colour_lut_ && colour_cpu_ && screens_on_) kern::active::colour_correct(*colour_lut_, dst);   // the panel's black stays black when the LCDs are off
++  if (keep_mode_ == 2 && whole_[e]) {
++    u64& h = kept_[screen].sum;
++    for (u32 i = 0; i < SCREEN_W; i += 2) { u64 w; std::memcpy(&w, dst + i, 8); h = (h ^ w) * 0xFF51AFD7ED558CCDull; h ^= h >> 29; }
++  }
+   if (scaled) {
+     if (e == 1 && bscale_defer_ && bscale_n_ < SCREEN_H) {
+       StashedLine& st = bscale_[bscale_n_++];
+       st.line = line; st.screen = screen;
+       std::memcpy(st.px, dst, sizeof st.px);
+-    } else emit_scaled(screen, line, dst);
++    } else emit_scaled(e, screen, line, dst);
+   }
+ }
+ 
+@@ -1417,15 +1511,15 @@ bool Gpu::build_cell_axis(u32 src_n, u32 cells, u32 cell_px, CellAxis& a) {
+ // One cell row: every cell's colour from its taps in the held lines, then the
+ // row of cells drawn as `cell_px` panel rows (the first the seam row when the
+ // grid is on) through the grid kernel with the cells' xrun.
+-void Gpu::emit_cells(int screen, u32 line, const u32* src) {
++void Gpu::emit_cells(int e, int screen, u32 line, const u32* src) {
+   const ScaleTarget& t = scale_[screen];
+   const CellMap& m = *t.cells;
+-  const u32 j = cell_row_[screen];
++  const u32 j = cell_row_[e];
+   if (j >= m.y.cells) return;
+   const u32 l0 = m.y.first[j], ln = m.y.n[j];
+-  std::memcpy(cell_lines_[screen][line % CELL_TAPS], src, SCREEN_W * sizeof(u32));
++  std::memcpy(cell_lines_[e][line % CELL_TAPS], src, SCREEN_W * sizeof(u32));
+   if (line + 1 < l0 + ln) return;
+-  auto held = [&](u32 v) { return cell_lines_[screen][(l0 + v) % CELL_TAPS]; };
++  auto held = [&](u32 v) { return cell_lines_[e][(l0 + v) % CELL_TAPS]; };
+   // The row is complete.
+   alignas(16) u32 cells[SCREEN_W];
+   const bool linear = t.blend == 2;
+@@ -1482,25 +1576,26 @@ void Gpu::emit_cells(int screen, u32 line, const u32* src) {
+   const size_t bytes = static_cast<size_t>(t.xrun[SCREEN_W]) * sizeof(u32);
+   const bool grid = t.grid < 256;
+   if (t.xrun[SCREEN_W] > SCALED_ROW_MAX) return;
+-  u32* row = row_scratch_[screen];
++  u32* row = row_scratch_[e];
+   if (grid) kern::active::scale_row_grid(cells, t.xrun, t.grid, 2, 1, false, row);
+   else      kern::active::scale_row(cells, t.xrun, row);
+   for (u32 y = y0 + (grid ? 1 : 0); y < y0 + P; ++y)
+     if (row_kept(t, y)) std::memcpy(row_at(t, y), row, bytes);
+   if (grid && row_kept(t, y0)) kern::active::scale_row_grid(cells, t.xrun, t.grid, 2, 1, true, row_at(t, y0));
+-  cell_row_[screen] = j + 1;
++  cell_row_[e] = j + 1;
+ }
+ 
+ void Gpu::scale_image(int screen, const u32* src) {
+   if (!scale_[screen].px) return;
+-  for (u32 line = 0; line < SCREEN_H; ++line) emit_scaled(screen, line, src + line * SCREEN_W);
++  if (keep_mode_) on_target(screen) = 0;
++  for (u32 line = 0; line < SCREEN_H; ++line) emit_scaled(screen, screen, line, src + line * SCREEN_W);
+ }
+ 
+ // Bilinear. Destination row y samples v = (y+0.5)*192/h - 0.5 in source
+ // lines; rows blending L-1 and L are written when L arrives. Rows above line
+ // 0's centre / below line 191's are that line alone (clamped). Source line L
+ // owns rows [ystart(L), ystart(L+1)); every row claimed exactly once.
+-void Gpu::emit_bilinear(int screen, u32 line, const u32* src) {
++void Gpu::emit_bilinear(int e, int screen, u32 line, const u32* src) {
+   const ScaleTarget& t = scale_[screen];
+   const u32 w = t.xrun[SCREEN_W];
+   if (w > SCALED_ROW_MAX || w == 0 || t.h == 0) return;
+@@ -1511,13 +1606,13 @@ void Gpu::emit_bilinear(int screen, u32 line, const u32* src) {
+     return std::min(h, k / 2);
+   };
+   // Widen this line; previous line's row kept if it is line-1.
+-  const bool have_prev = line > 0 && lin_prev_line_[screen] + 1 == line;
+-  const u32 cur = have_prev ? lin_cur_[screen] ^ 1u : 0u;
+-  u32* const hcur = lin_row_[screen][cur];
+-  const u32* const hprev = lin_row_[screen][cur ^ 1u];
++  const bool have_prev = line > 0 && lin_prev_line_[e] + 1 == line;
++  const u32 cur = have_prev ? lin_cur_[e] ^ 1u : 0u;
++  u32* const hcur = lin_row_[e][cur];
++  const u32* const hprev = lin_row_[e][cur ^ 1u];
+   kern::active::lerp_row_gather(src, t.lin_sx, t.lin_wx, w, hcur);
+-  lin_cur_[screen] = cur;
+-  lin_prev_line_[screen] = line;
++  lin_cur_[e] = cur;
++  lin_prev_line_[e] = line;
+   const size_t bytes = static_cast<size_t>(w) * sizeof(u32);
+   auto out_row = [&](u32 y) -> u32* { return row_kept(t, y) ? row_at(t, y) : nullptr; };   // null: cropped away
+   if (line == 0) {
+@@ -1543,12 +1638,14 @@ void Gpu::emit_bilinear(int screen, u32 line, const u32* src) {
+     for (u32 y = ystart(SCREEN_H); y < h; ++y) if (u32* o = out_row(y)) std::memcpy(o, hcur, bytes);
+ }
+ 
+-void Gpu::emit_scaled(int screen, u32 line, const u32* src) {
++void Gpu::emit_scaled(int e, int screen, u32 line, const u32* src) {
++  // The engines changed screens: the line kept for the row between two is the other screen's.
++  if (scaled_to_[e] != screen) { scaled_to_[e] = screen; seam_prev_line_[e] = lin_prev_line_[e] = ~0u; }
+   const ScaleTarget& t = scale_[screen];
+-  if (t.bilinear && t.lin_sx && t.lin_wx) { emit_bilinear(screen, line, src); return; }
++  if (t.bilinear && t.lin_sx && t.lin_wx) { emit_bilinear(e, screen, line, src); return; }
+   if (t.chunky && t.cells) {
+-    if (line == 0) cell_row_[screen] = 0;
+-    emit_cells(screen, line, src);
++    if (line == 0) cell_row_[e] = 0;
++    emit_cells(e, screen, line, src);
+     return;
+   }
+   u32 first = line, last = line;
+@@ -1558,9 +1655,9 @@ void Gpu::emit_scaled(int screen, u32 line, const u32* src) {
+     // here). Top-left draws from the even line; other modes resolve on the odd one.
+     if (t.chunky == 1) { if (line & 1) return; last = line + 1; }
+     else {
+-      if (!(line & 1)) { std::memcpy(chunk_even_[screen], src, sizeof block); return; }
++      if (!(line & 1)) { std::memcpy(chunk_even_[e], src, sizeof block); return; }
+       first = line - 1;
+-      const u32* up = chunk_even_[screen];
++      const u32* up = chunk_even_[e];
+       switch (t.chunky) {
+       case 2:  for (u32 s = 0; s < SCREEN_W; s += 2) block[s] = mean4(up[s], up[s + 1], src[s], src[s + 1]); break;
+       case 3:  for (u32 s = 0; s < SCREEN_W; s += 2) block[s] = mode4(up[s], up[s + 1], src[s], src[s + 1]); break;
+@@ -1580,7 +1677,7 @@ void Gpu::emit_scaled(int screen, u32 line, const u32* src) {
+   const bool stage = t.xrun[SCREEN_W] <= SCALED_ROW_MAX;
+   const bool cropped = t.y_lo != 0 || t.y_hi != t.h;
+   if (!stage && cropped) return;
+-  u32* row = stage ? row_scratch_[screen] : row_at(t, y0);
++  u32* row = stage ? row_scratch_[e] : row_at(t, y0);
+   const bool blend = t.blend && t.seam_w;   // --seam blend: box-filter seams stand in for the grid
+   if (blend && t.h >= SCREEN_H) {
+     // Box-filter seams: a straddling panel pixel/row is an area-weighted
+@@ -1597,17 +1694,17 @@ void Gpu::emit_scaled(int screen, u32 line, const u32* src) {
+     }
+     // Row above straddles the previous line and this one: boundary falls
+     // frac/192 down it, previous line owns that much, this line the rest.
+-    if (first > 0 && seam_prev_line_[screen] + 1 == first) {
++    if (first > 0 && seam_prev_line_[e] + 1 == first) {
+       const u32 tb = first * t.h;                    // this span's upper boundary
+       const u32 frac = tb % SCREEN_H;
+       if (frac) {
+         alignas(16) u32 mid[SCREEN_W];
+-        blend_rows(t, seam_prev_[screen], src, ((SCREEN_H - frac) * 256) / SCREEN_H, mid);   // weight of this line
++        blend_rows(t, seam_prev_[e], src, ((SCREEN_H - frac) * 256) / SCREEN_H, mid);   // weight of this line
+         if (row_kept(t, y0 - 1)) emit_row_straddle(t, mid, row_at(t, y0 - 1));
+       }
+     }
+-    std::memcpy(seam_prev_[screen], src, sizeof seam_prev_[screen]);
+-    seam_prev_line_[screen] = last;
++    std::memcpy(seam_prev_[e], src, sizeof seam_prev_[e]);
++    seam_prev_line_[e] = last;
+     return;
+   }
+   // Plain nearest: no grid, or seam blend on a view too small for its seams.
+@@ -1629,7 +1726,7 @@ void Gpu::emit_scaled(int screen, u32 line, const u32* src) {
+   const u32 pitch_x = black && w == 2 * SCREEN_W ? 2 : 1, pitch_y = black && t.h == 2 * SCREEN_H ? 2 : 1;
+   const bool seam = y1 - y0 >= std::max<u32>(2, min_rows) && first % pitch_y == 0;
+   const u32 yfirst = seam ? y0 + 1 : y0;
+-  row = stage ? row_scratch_[screen] : row_at(t, yfirst);
++  row = stage ? row_scratch_[e] : row_at(t, yfirst);
+   kern::active::scale_row_grid(src, t.xrun, t.grid, min_run, pitch_x, false, row);
+   for (u32 y = stage ? yfirst : yfirst + 1; y < y1; ++y)
+     if (row_kept(t, y)) std::memcpy(row_at(t, y), row, bytes);
+@@ -2198,6 +2295,7 @@ template <class S> void Gpu::sync_state(S& s) {
+   s.fields(line_, hblank_done_, frame_begun_, screens_on_, master_bright_g_, capcnt_, capture_on_, fifo_, fifo_rd_, fifo_wr_, fifo_line_, run_fifo_);
+   if constexpr (S::reading) {
+     page_[0] = page_[1] = front_[0] = front_[1] = 0;
++    for (Kept& k : kept_) k.valid = false;
+     if (line_ >= SCANLINES_PER_FRAME) { s.fail("scanline"); return; }
+     fifo_rd_ &= 0xF; fifo_wr_ &= 0xE;   // display FIFO positions: the write side steps by two
+   }
+diff --git a/src/core/gpu/gpu.h b/src/core/gpu/gpu.h
+index b18cd86..51a48d1 100644
+--- a/src/core/gpu/gpu.h
++++ b/src/core/gpu/gpu.h
+@@ -15,6 +15,7 @@
+ 
+ #include <array>
+ #include <memory>
++#include <tuple>
+ 
+ namespace ds { struct NDS; }
+ 
+@@ -172,6 +173,7 @@ public:
+   // keeps journal/latches/windows/lazy-2D bookkeeping running so it's exact
+   // once shown again. Engine A never skips. Set between frames only.
+   void set_screen_visible(int screen, bool on) { screen_visible_[screen] = on; }
++  u64 kept_frames() const { return kept_frames_.load(std::memory_order_relaxed); }   // times a screen stood and was not drawn
+ 
+   // Frameskip (frontend policy). A skipped frame runs unchanged, only
+   // omitting line rendering/output and the 3D raster feeding it. Decided one
+@@ -240,6 +242,10 @@ public:
+     const u8* lin_wx = nullptr;
+     // Rows of the rect, [y_lo, y_hi) (y_hi 0 = h: no crop); px points at row y_lo.
+     u32 y_lo = 0, y_hi = 0;
++    // What this rect of the buffer holds, as far as anybody but Gpu is concerned: a number that stays while nobody
++    // else writes there and the tables above say the same, and never comes back. 0: not known, all is drawn.
++    u64 epoch = 0;
++    auto all() const { return std::tie(px, pitch, h, xrun, grid, chunky, chunky_thresh, blend, seam_w, cells, bilinear, lin_sx, lin_wx, y_lo, y_hi, epoch); }
+   };
+   // Both screens or neither: pass a null `px` to go back to fb_.
+   void set_scale_target(int screen, const ScaleTarget& t) { scale_[screen] = t; if (scale_[screen].y_hi == 0) scale_[screen].y_hi = t.h; }
+@@ -335,6 +341,23 @@ private:
+   u32 a_n_[2][2] = {};
+   std::atomic<u64> rep_lines_{0}, rep_checked_{0}, rep_bad_{0};
+   bool repeat_line(int e, u32 line);
++  // A screen that stands (DS_2D_KEEP=0 off; 1 on, the default; 2 verify), same_picture(). Per screen, what its whole picture was
++  // drawn from; `valid` goes with the first line drawn any other way. whole_, stands_: the run under way.
++  // `picture` numbers it, and says what the front page (`paged`) and the frontend's buffers (`held`) hold: 0 none of these.
++  struct Held { ScaleTarget t; u64 picture = 0; };
++  struct Kept { std::atomic<bool> valid{false}; bool has_vram = false; u64 regs = 0, vram = 0; u32 wait = 0, waits = 0;
++                u64 picture = 0, paged = 0; Held held[4]; u32 next = 0; u64 sum = 0, was = 0;   // sum, was: verify, the lines' content
++                u32 run = 0; u64 seen = 0, same = 0, long_same = 0; };   // the counts printed under DS_2D_KEEP
++  static constexpr u32 KEEP_WAIT_MAX = 31;   // frames without a look at VRAM, after ever more changes there
++  int keep_mode_ = 1;
++  Kept kept_[2];
++  bool whole_[2] = {}, stands_[2] = {};
++  std::atomic<u64> kept_frames_{0}, kept_bad_{0};
++  bool same_picture(int e);
++  u64& on_target(int screen);   // which picture the target of this frame holds, to read or to set
++  u64 no_target_ = 0;           // for a target of which nothing is known
++  u64 pictures_[2] = {};
++  void run_lines(int e, u32 first, u32 last);
+   std::shared_ptr<const kern::ColourLut> colour_lut_;   // null: off
+   ColourProfile colour_ = ColourProfile::Off;
+   bool colour_cpu_ = true;
+@@ -344,20 +367,23 @@ private:
+   std::vector<u32> raw_fb_[2];
+   ScaleTarget scale_[2];
+   static constexpr u32 SCALED_ROW_MAX = 4096;
++  // What scaling keeps from line to line, for each engine: when they change screens half-way down, one's lines may still
++  // be on their way to a screen that the other already draws on.
++  int scaled_to_[2] = {-1, -1};
+   alignas(16) u32 chunk_even_[2][SCREEN_W];   // chunky: the even line, held until the odd one completes the block
+   alignas(16) u32 seam_prev_[2][SCREEN_W];    // blend: the previous source row, for the straddling row
+   u32 seam_prev_line_[2] = {~0u, ~0u};
+   // Cell chunky: last CELL_TAPS source lines, a ring by line number.
+   alignas(16) u32 cell_lines_[2][CELL_TAPS][SCREEN_W];
+   u32 cell_row_[2] = {0, 0};        // the cell row being gathered
+-  void emit_cells(int screen, u32 line, const u32* src);
++  void emit_cells(int e, int screen, u32 line, const u32* src);
+   void emit_row_straddle(const ScaleTarget& t, const u32* src, u32* dst);
+   // Bilinear: previous and current source lines widened horizontally, per
+   // screen; a destination row between them is a lerp of the pair.
+   alignas(16) u32 lin_row_[2][2][SCALED_ROW_MAX];
+   u32 lin_cur_[2] = {0, 0};              // which of lin_row_[screen] holds the current line
+   u32 lin_prev_line_[2] = {~0u, ~0u};
+-  void emit_bilinear(int screen, u32 line, const u32* src);
++  void emit_bilinear(int e, int screen, u32 line, const u32* src);
+   void blend_rows(const ScaleTarget& t, const u32* a, const u32* b, u32 w, u32* out);
+   // output_line writes here instead of fb_ when scaling; scale_row reads it back hot.
+   alignas(16) std::array<std::array<u32, SCREEN_W>, 2> line_out_{};
+@@ -620,7 +646,7 @@ private:
+   static void worker_job(void* self);
+ 
+   void output_engine(int e, u32 line);
+-  void emit_scaled(int screen, u32 line, const u32* src);
++  void emit_scaled(int e, int screen, u32 line, const u32* src);
+   void output_a(u32 line, u32* dst);
+   void output_b(u32* dst);
+   void capture(u32 line, const Pixel* composite = nullptr, const u32* words = nullptr);   // words: the line's split words to tag the capture with (set_split3d_present), or null   // composite: engine A's line when it is not Engine2D::output() (a split line, merged)
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+index 96080a5..ad45fc3 100644
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -400,6 +400,7 @@ public:
+ 
+ Renderer3D::Renderer3D(NDS& nds) : nds_(nds) { out_dst_ = out_[0].data(); reset(); }
+ Renderer3D::~Renderer3D() {
++  if (const char* e = std::getenv("DS_3D_AGAIN"); e && *e == '2' && (scenes_same_ || drawn_ > 1)) std::fprintf(stderr, "[3d] of %llu pictures drawn or shown again, %u had the list of the one before the last, %u were shown again\n", static_cast<unsigned long long>(drawn_ + scenes_kept_), scenes_same_, scenes_kept_);
+   if (gpu_job_) { { std::lock_guard<std::mutex> lk(gpu_job_->m); gpu_job_->quit = true; } gpu_job_->cv.notify_all(); if (gpu_job_->thread.joinable()) gpu_job_->thread.join(); }
+ }
+ 
+@@ -484,6 +485,7 @@ void Renderer3D::reset() {
+   stencil_.fill(0);
+   prev_shadow_mask_.fill(false);
+   display_ = 0; tex_drawn_good_ = false; gen_drawn_ = ~0u;
++  for (Scene& sc : scene_) sc.good = sc.tex_good = false;
+   out_dst_ = out_[0].data();
+   // The pool survives resets and R3DO loads. Keep its generation so the
+   // next dispatch publishes exactly the context a thief will consume.
+@@ -4222,6 +4224,63 @@ void Renderer3D::scene_textures(const Gpu3D& gx, std::vector<SceneTex>& out) {
+   }
+ }
+ 
++namespace {
++// Every field of the list that the raster reads, in drawing order; false for a scene that isn't worth it, or that
++// leaves something behind for the next one (shadows: prev_shadow_mask_).
++constexpr u32 SCENE_POLYS = 48;
++bool scene_words(const Gpu3D& gx, std::vector<u32>& out) {
++  const Polygon* const* polys = gx.render_polygons();
++  const u32 n = gx.render_polygon_count();
++  out.clear();
++  if (n > SCENE_POLYS) return false;
++  for (u32 i = 0; i < n; ++i) {
++    const Polygon& p = *polys[i];
++    if (p.shadow || p.shadow_mask) return false;
++    const u32 nv = std::min<u32>(p.nverts, 10);
++    const u32 head[] = {nv, p.attr, p.texparam, p.texpal, static_cast<u32>(p.wbuffer) | (static_cast<u32>(p.degenerate) << 1) | (static_cast<u32>(p.facing) << 2) | (static_cast<u32>(p.translucent) << 3),
++                        p.vtop, p.vbot, static_cast<u32>(p.ytop), static_cast<u32>(p.ybot), static_cast<u32>(p.xtop), static_cast<u32>(p.xbot)};
++    out.insert(out.end(), head, head + sizeof head / 4);
++    for (u32 v = 0; v < nv; ++v) {
++      const Vertex& x = gx.vertex(p.vtx[v]);
++      const u32 body[] = {static_cast<u32>(p.z[v]), static_cast<u32>(p.w[v]), static_cast<u32>(x.sx), static_cast<u32>(x.sy), static_cast<u32>(x.fcol[0]), static_cast<u32>(x.fcol[1]), static_cast<u32>(x.fcol[2]),
++                          (static_cast<u32>(x.tex[0]) & 0xFFFF) | (static_cast<u32>(x.tex[1]) << 16)};
++      out.insert(out.end(), body, body + sizeof body / 4);
++    }
++  }
++  return true;
++}
++bool same_state(const RenderState& a, const RenderState& b) {
++  return a.dispcnt == b.dispcnt && a.alpha_ref == b.alpha_ref && a.toon == b.toon && a.edge == b.edge && a.fog_color == b.fog_color && a.fog_offset == b.fog_offset &&
++         a.fog_shift == b.fog_shift && a.fog_density == b.fog_density && a.clear_attr1 == b.clear_attr1 && a.clear_attr2 == b.clear_attr2;
++}
++} // namespace
++
++// Is the scene that comes the one whose picture lies in the buffer about to be drawn into? Then that picture is shown.
++// Textures are only looked at once lists have come back a few times, and not for a while where they keep changing.
++bool Renderer3D::scene_again(const Gpu3D& gx) {
++  scene_new_.tex_good = false;
++  scene_new_.good = !gpu_on_ && !(rs_->dispcnt & (1u << 14)) && scene_words(gx, scene_new_.list);
++  if (!scene_new_.good) return false;
++  scene_new_.rs = *rs_; scene_new_.aa = aa_;
++  Scene& old = scene_[display_ ^ 1];
++  const bool same = old.good && old.aa == aa_ && same_state(old.rs, *rs_) && old.list == scene_new_.list;
++  if (same) { ++scenes_same_; if (scene_hits_ < 8) ++scene_hits_; } else if (scene_hits_) --scene_hits_;
++  if (scene_rest_) { --scene_rest_; return false; }
++  if (scene_hits_ < 2) return false;
++  scene_textures(gx, scene_new_.tex); scene_new_.tex_good = true;
++  if (!same || !old.tex_good) return false;
++  const bool tex = old.tex == scene_new_.tex;
++  if (!tex) { if (++scene_tex_miss_ >= 6) { scene_tex_miss_ = 0; scene_rest_ = 120; } return false; }
++  scene_tex_miss_ = 0; ++scenes_kept_;
++  display_ ^= 1; shown_ = old.drawn; pending_bands_ = 0;
++  return true;
++}
++void Renderer3D::scene_drawn(const Gpu3D&) {
++  shown_ = drawn_; scene_new_.drawn = drawn_;
++  std::swap(scene_[display_], scene_new_);
++  scene_new_.good = false;
++}
++
+ void Renderer3D::render(const Gpu3D& gx) {
+   // Before anything: the previous frame's bands read the texture cache and
+   // this object's state, and the identical-frame path below mutates the cache
+@@ -4287,10 +4346,14 @@ void Renderer3D::render(const Gpu3D& gx) {
+     scene_textures(gx, tex_now_); note = false; noted = true; tex_note_ = 16;
+     if (tex_drawn_good_ && tex_now_ == tex_drawn_) { prof::add(prof::C_R3D_FRAMES_KEPT, 1); return; }
+   }
+-  if (note) { scene_textures(gx, tex_now_); noted = true; --tex_note_; }
++  static const bool again = [] { const char* e = std::getenv("DS_3D_AGAIN"); return !e || *e != '0'; }();
++  if (again && rendered_once_ && !gpu_frame_ && scene_again(gx)) { aa_rendered_ = aa_; tex_drawn_ = scene_[display_].tex; tex_drawn_good_ = true; gen_drawn_ = vm_->generation(); prof::add(prof::C_R3D_FRAMES_KEPT, 1); return; }
++  if (note) --tex_note_;
++  if (!noted && scene_new_.good && scene_new_.tex_good) { tex_now_ = scene_new_.tex; noted = true; }
++  else if (note) { scene_textures(gx, tex_now_); noted = true; }
+   if (noted) std::swap(tex_drawn_, tex_now_);
+   tex_drawn_good_ = noted; gen_drawn_ = vm_->generation();
+-  rendered_once_ = true;
++  rendered_once_ = true; ++drawn_;
+   aa_rendered_ = aa_;
+   // Emulation thread only does what it must: resolve the (non-thread-safe)
+   // texture cache to plain pointers and count drawing polygons. Edge setup
+@@ -4357,7 +4420,7 @@ void Renderer3D::render(const Gpu3D& gx) {
+   // started over: the frame is laid out again from empty, as the stream path does, and goes to the CPU only if it
+   // overflows the arena alone.
+   gpu_arena_reset_ = false;
+-  if (gpu_on_ && (gpu_submit(gx, polys, npoly) || (gpu_arena_reset_ && gpu_submit(gx, polys, npoly)))) { gpu_frame_ = true; ++gpu_gen_; pending_bands_ = 0; return; }
++  if (gpu_on_ && (gpu_submit(gx, polys, npoly) || (gpu_arena_reset_ && gpu_submit(gx, polys, npoly)))) { gpu_frame_ = true; ++gpu_gen_; pending_bands_ = 0; shown_ = drawn_; return; }
+   gpu_frame_ = false;
+ #ifndef DS_NO_SHARED_BINS
+   use_schedule(*this);
+@@ -4401,14 +4464,14 @@ void Renderer3D::render(const Gpu3D& gx) {
+       }
+       r->render_band(bin_y_[b], bin_y_[b + 1], dst);
+     }
+-    display_ ^= 1; return;
++    display_ ^= 1; scene_drawn(gx); return;
+   }
+   if (nb == 0) {
+     pending_bands_ = 0;
+ #ifdef DS_NO_SHARED_BINS
+     build_edges();
+ #endif
+-    render_band(0, 192, dst); display_ ^= 1; return;
++    render_band(0, 192, dst); display_ ^= 1; scene_drawn(gx); return;
+   }
+ 
+   // Pool is never shrunk; only `nb` gets work, so the lag cut costs a
+@@ -4458,7 +4521,7 @@ void Renderer3D::render(const Gpu3D& gx) {
+     c.bin_y = bin_y_; c.nbins = nbins_; c.dst = dst; c.aa = aa_;
+   }
+   gen_ = pool_->dispatch(job_fn_, nb, nbins_);
+-  display_ ^= 1;
++  display_ ^= 1; scene_drawn(gx);
+ }
+ 
+ // How many bins to cut the frame into for `workers` threads.
+@@ -4536,7 +4599,7 @@ void Renderer3D::debug_dump(FILE* f) {
+ 
+ Renderer3D::FrameRef Renderer3D::frame_ref(bool allow_lag) const {
+   FrameRef f;
+-  f.gen = gen_;
++  f.gen = gen_; f.drawn = shown_;
+   if (gpu_frame_ && lean_ && lean_->has_frame()) {
+     // A GPU frame: no bands to wait for; the record (the newest the GPU has
+     // finished, or, allowed, the one before) is picked at the first line
+diff --git a/src/core/gpu/render3d.h b/src/core/gpu/render3d.h
+index 90eab1e..610a375 100644
+--- a/src/core/gpu/render3d.h
++++ b/src/core/gpu/render3d.h
+@@ -521,6 +521,7 @@ public:
+     mutable const u32* out = nullptr;
+     bool gpu = false, allow_lag = true;
+     u64 gen = 0;
++    u64 drawn = 0;     // which drawn picture this is: the same number, the same pixels (a frame kept from the one before)
+     u64 gpu_gen = 0;   // the GPU submit this frame was rendered with (Raster3D::frame_ready)
+     u32 nbins = 0;
+     std::array<s32, MAX_BINS + 1> bin_y{};
+@@ -540,7 +541,24 @@ private:
+   std::function<void(u32)> job_fn_;   // outlives the dispatch, unlike a local
+   u32 pending_bands_ = 0;             // bins in flight (0 = nothing running)
+   u64 gen_ = 0;                       // pool generation of the bands in flight
++  u64 drawn_ = 0;                     // FrameRef::drawn of the last picture drawn
++  u64 shown_ = 0;                     // ... of the picture in out_[display_]
+   struct SceneTex { u32 id, version; bool operator==(const SceneTex& o) const { return id == o.id && version == o.version; } };
++  // What each of the two buffers shows, for small scenes (scene_again()): a game that puts 3D on both screens hands
++  // over the two scenes in turn, so the one that comes is the one before the last, whose picture is still there.
++  struct Scene {
++    bool good = false, tex_good = false;   // the list is noted; so are its textures
++    bool aa = false;
++    u64 drawn = 0;
++    RenderState rs;
++    std::vector<u32> list;                 // scene_words()
++    std::vector<SceneTex> tex;
++  };
++  Scene scene_[2], scene_new_;
++  u32 scene_hits_ = 0, scene_tex_miss_ = 0, scene_rest_ = 0;
++  u32 scenes_same_ = 0, scenes_kept_ = 0;
++  bool scene_again(const Gpu3D& gx);
++  void scene_drawn(const Gpu3D& gx);       // after the buffers changed places
+   std::vector<SceneTex> tex_drawn_, tex_now_;   // the textures the last picture was drawn with, where they were noted
+   bool tex_drawn_good_ = false;
+   u32 tex_note_ = 0, gen_drawn_ = ~0u;   // pictures still to note them for; VramMap::generation() of the last picture drawn
+diff --git a/src/core/profile.cpp b/src/core/profile.cpp
+index 65e6b54..a2bf76f 100644
+--- a/src/core/profile.cpp
++++ b/src/core/profile.cpp
+@@ -33,7 +33,7 @@ inline bool of_which(Stage s) { return s == JIT_TX || s == JIT_TX_GEN || s == JI
+ 
+ const char* const names[COUNT] = {
+   "cpu arm9", "cpu arm7", "dma", "gx geometry (of which)", "gx geometry thread",
+-  "2d bg draw", "2d obj draw", "2d window", "2d select", "2d effects", "output", "capture",
++  "2d bg draw", "2d obj draw", "2d window", "2d select", "2d effects", "output", "capture", "2d kept?",
+   "3d clear", "3d spans", "3d final pass", "3d band wait", "spu",
+   "jit translate", "jit tx codegen", "jit tx install", "jit tx icache", "jit tx decode", "jit tx liveness", "jit tx emit", "jit tx finish",
+   "2d worker join (of which)",
+@@ -44,7 +44,7 @@ const char* const names[COUNT] = {
+ // Stable machine keys for DS_PROFILE_LINE; unlike `names`, must not change on rename.
+ const char* const stage_keys[COUNT] = {
+   "cpu9", "cpu7", "dma", "gx_geom", "gx_ahead",
+-  "bg_draw", "obj_draw", "window", "select", "effects", "output", "capture",
++  "bg_draw", "obj_draw", "window", "select", "effects", "output", "capture", "keep2d",
+   "r3d_clear", "r3d_spans", "r3d_final", "r3d_wait", "spu",
+   "jit_tx",
+   "w2d_join",
+diff --git a/src/core/profile.h b/src/core/profile.h
+index 8d0d6ff..d9d8cc6 100644
+--- a/src/core/profile.h
++++ b/src/core/profile.h
+@@ -13,7 +13,7 @@ enum Stage : u32 {
+   CPU9, CPU7, DMA,
+   GX_RUN,   // geometry command replay (Gpu3D::drain_all); "of which" of DMA/CPU9/GX_VBLANK
+   GX_AHEAD, // the same on the geometry thread, beside the emulation thread
+-  BG_DRAW, OBJ_DRAW, WINDOW, SELECT, EFFECTS, OUTPUT, CAPTURE,
++  BG_DRAW, OBJ_DRAW, WINDOW, SELECT, EFFECTS, OUTPUT, CAPTURE, KEEP2D,
+   R3D_CLEAR, R3D_SPANS, R3D_FINAL, R3D_WAIT, SPU,
+   JIT_TX,    // "of which": nests inside CPU9/CPU7, never add to wall time
+   JIT_TX_GEN, JIT_TX_INSTALL, JIT_TX_ICACHE,   // "of which" of JIT_TX: codegen, bookkeeping, the icache sync
+diff --git a/src/frontend/sdl/display.cpp b/src/frontend/sdl/display.cpp
+index 767f323..b4dd69a 100644
+--- a/src/frontend/sdl/display.cpp
++++ b/src/frontend/sdl/display.cpp
+@@ -423,6 +423,7 @@ bool Display::source_targets(Target out[SCREENS]) {
+ }
+ 
+ void Display::layout_views() {
++  for (u64& e : epoch_) e = 0;
+   if (disp_) { int cw = 0, ch = 0; natural_size(layout_, 1.0, cw, ch); disp_->set_canvas(cw, ch); }
+   int w = 0, h = 0;
+   if (!out_size(w, h)) return;
+@@ -810,6 +811,7 @@ void Display::build_source_scale() {
+ }
+ 
+ void Display::build_scale() {
++  for (u64& e : epoch_) e = 0;
+   if (!scaled_ || !win_ || disp_) return;   // the display-engine tier's tables are fixed at open()
+   if (out_) {
+     // No window surface to fetch on KMSDRM, and asking would build a renderer.
+@@ -1098,7 +1100,7 @@ void Display::take_frame(u32* px, u32 stride, int w, int h, int idx, Target out[
+   // Every buffer's margins are cleared once (tracked per index, not a
+   // frame count): a buffer can come back several frames running while
+   // another still holds the old layout until it's cycled back to.
+-  if (margins_dirty_) { out_clean_ = 0; margins_dirty_ = false; }
++  if (margins_dirty_) { out_clean_ = 0; margins_dirty_ = false; for (u64& e : epoch_) e = 0; }
+   const u32 bit = idx >= 0 && idx < 32 ? 1u << idx : 0u;
+   if (!(out_clean_ & bit)) { clear_margins(px, stride, w, h); out_clean_ |= bit; }
+   if (idx >= 0 && idx < kMaxBufs) {
+@@ -1107,6 +1109,11 @@ void Display::take_frame(u32* px, u32 stride, int w, int h, int idx, Target out[
+   }
+   canvas_drawn_ = SDL_Rect{0, 0, 0, 0};
+   targets(px, stride, w, h, out);
++  // An inset lies over a screen, and is itself drawn beside the buffer.
++  frame_idx_ = !rot_ && idx >= 0 && idx < kMaxBufs && std::all_of(views_, views_ + nviews_, [](const View& v) { return v.direct; }) ? idx : -1;
++  if (frame_idx_ < 0) return;
++  if (!epoch_[idx]) epoch_[idx] = ++epochs_;
++  for (int i = 0; i < nviews_; ++i) out[views_[i].screen].epoch = epoch_[idx];
+ }
+ 
+ // Insets go down before anything the frontend draws, so an overlay can't be
+@@ -1145,6 +1152,7 @@ bool Display::canvas(CanvasView& out) const {
+     return true;
+   }
+   if (!frame_px_) return false;
++  drawn_over();
+   out = CanvasView{frame_px_, frame_pitch_, frame_w_, frame_h_};
+   return true;
+ }
+diff --git a/src/frontend/sdl/display.h b/src/frontend/sdl/display.h
+index cde5113..3d1444d 100644
+--- a/src/frontend/sdl/display.h
++++ b/src/frontend/sdl/display.h
+@@ -81,8 +81,11 @@ public:
+   // `xrun_plain`: the nearest map before chunky rewrote it into pairs/cells.
+   // `y_lo`/`y_hi`: rect rows inside the buffer; only cropped under integer overscale.
+   // plain: this screen is scaled nearest with no picture effects (video.small_screen_fx off on the smaller view).
+-  struct Target { u32* px; u32 pitch; u32 h; const u16* xrun; const u8* seam_w; const u16* lin_sx; const u8* lin_wx; bool grid; const u16* xrun_plain; u32 y_lo = 0, y_hi = 0; bool plain = false; };
++  // epoch: Gpu::ScaleTarget's: the rect holds what the core left there, 0 where that cannot be said.
++  struct Target { u32* px; u32 pitch; u32 h; const u16* xrun; const u8* seam_w; const u16* lin_sx; const u8* lin_wx; bool grid; const u16* xrun_plain; u32 y_lo = 0, y_hi = 0; bool plain = false; u64 epoch = 0; };
+ 
++  // Something but the core has drawn into this frame's buffer: the next picture that goes there is drawn whole.
++  void drawn_over() const { if (frame_idx_ >= 0) epoch_[frame_idx_] = 0; }
+   bool scaling() const { return scaled_; }
+   // Leave GPU present for scanline scaling (dual-window: when the other window
+   // could not keep it, both must scale). False if this window was not presenting.
+@@ -349,6 +352,10 @@ private:
+   mutable bool      canvas_taken_ = false;   // canvas() was handed out this frame (the overlay tier)
+   SDL_Rect          canvas_drawn_{0, 0, 0, 0};
+   SDL_Rect          canvas_prev_[kMaxBufs] = {};
++  // Per buffer, since when only the core has written to the screens' rects; 0 once something else did or may have.
++  mutable u64       epoch_[kMaxBufs] = {};
++  mutable int       frame_idx_ = -1;      // the buffer of this frame
++  u64               epochs_ = 0;
+   void clear_rect(u32* px, u32 pitch, int w, int h, const SDL_Rect& r) const;
+   bool              out_frame_ = false;   // current begin_frame targeted the scanout tier
+   int               scaled_w_ = 0, scaled_h_ = 0;
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index 33035e7..8a343c1 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -2672,6 +2672,7 @@ sdl_ready:
+                                       static_cast<const ds::gpu::Gpu::CellMap*>((dual_window && display2.only_screen() == i ? display2 : display).cell_map(i)),
+                                       vs.linear && !at_source, target[i].lin_sx, target[i].lin_wx};
+       st.y_lo = target[i].y_lo; st.y_hi = target[i].y_hi;   // crop window (integer overscale)
++      st.epoch = target[i].epoch;
+       nds.gpu.set_scale_target(i, st);
+     }
+   };
+@@ -6000,11 +6001,22 @@ sdl_ready:
+         // Crosshair first, still in DS pixels. Must go down before
+         // finish_views(): a PiP-inset bottom screen's target is a side
+         // buffer finish_views() then copies into the canvas.
+-        if (cursor) draw_cursor(CursorDst{target[1].px, target[1].pitch, target[1].h, target[1].xrun}, input.stylus_x(), input.stylus_y(), cursor_size);
++        if (cursor) {
++          draw_cursor(CursorDst{target[1].px, target[1].pitch, target[1].h, target[1].xrun}, input.stylus_x(), input.stylus_y(), cursor_size);
++          display.drawn_over();
++          if (dual_window) display2.drawn_over();
++        }
+         display.finish_views();
+         if (dual_window) display2.finish_views();
+         ds::sdl::Display::CanvasView cv;
+-        if (display.canvas_capable() && display.canvas(cv)) {
++        // The canvas is asked for only when there is something to put on it: whoever takes it makes the next picture in
++        // this buffer be drawn whole (Display::drawn_over).
++        bool over = slot_osd || fps_field || menu_over_live || toast_on() || toast_last.w;
++#if DSPERATE_BIRDOS
++        over = over || bird_bar.left > 0;
++#endif
++        if (!over) {
++        } else if (display.canvas_capable() && display.canvas(cv)) {
+           const ds::sdl::Canvas c{cv.px, cv.pitch, cv.w, cv.h};
+           // Nothing repaints the letterbox, so each overlay must note what it covered.
+           const auto note = [&](const ds::sdl::Rect& r) { display.note_canvas_draw(r.x, r.y, r.w, r.h); };
+@@ -6026,6 +6038,7 @@ sdl_ready:
+             if (!toast_on()) toast_last = {};
+           }
+         } else if (target[osd_screen].px) {
++          display.drawn_over();
+           const auto tgt_canvas = [](const ds::sdl::Display::Target& t) {
+             return ds::sdl::Canvas{t.px, t.pitch, t.xrun ? static_cast<int>(t.xrun[ds::SCREEN_W]) : static_cast<int>(ds::SCREEN_W), static_cast<int>(t.h)};
+           };
+diff --git a/tests/again_scenes.cpp b/tests/again_scenes.cpp
+index b1ee58f..0a5a008 100644
+--- a/tests/again_scenes.cpp
++++ b/tests/again_scenes.cpp
+@@ -1,7 +1,7 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ // Two or three small 3D scenes shown in turn, as a game with 3D on both
+-// screens does, one hash a picture: the same with DS_3D_KEEP=0, which draws every
+-// picture.
++// screens does, one hash a picture: the same with DS_3D_AGAIN=0 and =1, and with
++// DS_3D_KEEP=0, which draws every picture.
+ //   again_scenes FIRST_SEED SEEDS
+ // Now and then a texel, a colour, a corner or a register changes, or a scene
+ // comes twice, or no new one comes.
+@@ -9,6 +9,7 @@
+ 
+ #include <cstdio>
+ #include <cstdlib>
++#include <map>
+ #include <vector>
+ 
+ using namespace ds;
+@@ -57,6 +58,7 @@ int main(int argc, char** argv) {
+       s.n = 1 + rnd(5); s.ctl = 1 | (rnd(2) << 2) | 8 | (rnd(2) << 4) | (rnd(2) << 5) | (rnd(2) << 7); s.persp = rnd(2); s.clear = word() & 0x3F1F7FFF; s.fog = word() & 0x1F7FFF;
+       for (u32 p = 0; p < s.n; ++p) s.q[p] = quad(p);
+     }
++    std::map<u64, u64> numbers;   // FrameRef::drawn: one number, one picture
+     const u32 turns = 2 + !rnd(3); u32 next = 0; const u32 busy = 6 + rnd(60); const bool stand = !rnd(3);   // stand: most pictures bring no new scene
+     const u32 texels = 0x06800000 + twist * 0x20000;   // the bank in slot 0
+     u32 back = 0; std::vector<u32> held;   // texels to put back, and when
+@@ -105,6 +107,7 @@ int main(int argc, char** argv) {
+       const auto r = nds.gpu3d.frame_ref(false);
+       u64 h = 1469598103934665603ull;
+       for (u32 y = 0; y < SCREEN_H; ++y) { const u32* l = nds.gpu3d.line(r, y); for (u32 i = 0; i < SCREEN_W; ++i) h = (h ^ l[i]) * 1099511628211ull; }
++      if (const auto [it, fresh] = numbers.emplace(r.drawn, h); !fresh && it->second != h) std::printf("number %llu stands for two pictures\n", static_cast<unsigned long long>(r.drawn));
+       std::printf("seed %u picture %u: %016llx\n", seed, frame, static_cast<unsigned long long>(h));
+     }
+   }
+diff --git a/tests/gpu_test.cpp b/tests/gpu_test.cpp
+index 039e938..b1de708 100644
+--- a/tests/gpu_test.cpp
++++ b/tests/gpu_test.cpp
+@@ -8,6 +8,7 @@
+ #include "core/gpu/vram_map.h"
+ 
+ #include <cstdio>
++#include <cstdlib>
+ #include <cstring>
+ #include <thread>
+ #include <vector>
+@@ -352,6 +353,155 @@ static void test_sprite_palette_in_flight(bool off_first) {   // off_first: the
+   CHECK_EQ(wrong, 0u);
+ }
+ 
++// A screen that stands is not drawn (Gpu::same_picture): two machines get the same random writes to registers, palette,
++// sprites, VRAM and its banks, in and between frames, often none at all; one keeps screens, the other draws them all.
++// A new scene every 40 frames, in it mostly one change at a time, some taken back for the next frame.
++// The stopping point and the copy of the frame (hand_frame) take turns too.
++static u64 kept_total = 0, kept_panel = 0;
++static void test_kept_screens(u32 seed, int frames) {
++  setenv("DS_2D_KEEP", "0", 1); NDS all; setenv("DS_2D_KEEP", std::getenv("TEST_KEEP") ? std::getenv("TEST_KEEP") : "1", 1); NDS keep; unsetenv("DS_2D_KEEP");
++  struct Write { u32 addr, width, value; };
++  struct MidWrite { u32 line; bool hblank; Write w; };
++  u32 r = seed * 2654435761u + 1;
++  const auto rnd = [&](u32 n) { r ^= r << 13; r ^= r >> 17; r ^= r << 5; return (r >> 3) % n; };
++  const auto put = [](NDS& n, const Write& w) { if (w.width == 32) n.bus.dma_write32(Cpu::ARM9, w.addr, w.value); else n.bus.dma_write16(Cpu::ARM9, w.addr, static_cast<u16>(w.value)); };
++  const auto any = [&]() -> Write {
++    const u32 eng = rnd(2) * 0x1000;
++    switch (rnd(13)) {
++    case 12: return {0x04000048 + eng + rnd(2) * 2, 16, rnd(0x10000)};
++    case 0: return {0x04000000 + eng, 32, 0x00010000u | rnd(6) | (rnd(4) ? 0x1F00u : rnd(0x20) << 8) | (rnd(2) ? 0 : rnd(8) << 13) | (rnd(2) ? 0x10u : 0) | rnd(4) << 30};
++    case 1: return {0x04000008 + eng + rnd(4) * 2, 16, rnd(4) | rnd(8) << 2 | rnd(4) << 6 | rnd(16) << 8 | rnd(8) << 13};
++    case 2: return {0x04000010 + eng + rnd(8) * 2, 16, rnd(512)};
++    case 3: return {0x04000020 + eng + rnd(8) * 4, 32, rnd(3) ? 0x100u : rnd(0x10000)};
++    case 4: return {0x04000040 + eng + rnd(4) * 2, 16, rnd(0x10000)};
++    case 5: return {0x0400004C + eng, 16, rnd(0x10000)};
++    case 6: return {0x04000050 + eng + rnd(3) * 2, 16, rnd(0x10000)};
++    case 7: return {0x0400006C + eng, 16, rnd(3) ? 0u : (rnd(3) << 14 | rnd(17))};
++    case 8: return {0x05000000 + rnd(2) * 0x400 + rnd(256) * 2, 16, rnd(0x8000)};
++    case 9: return {0x07000000 + rnd(2) * 0x400 + rnd(64) * 2, 16, rnd(0x10000)};
++    case 10: return {0x06000000 + rnd(2) * 0x200000 + rnd(0x8000) * 2, 16, rnd(0x10000)};
++    default: return {0x06400000 + rnd(2) * 0x200000 + rnd(0x2000) * 2, 16, rnd(0x10000)};
++    }
++  };
++  u8 bank_now[9] = {0x81, 0x82, 0x84, 0x84, 0x80, 0x80, 0x80, 0x82, 0x83};
++  const auto other = [&]() -> Write {   // the rare ones: banks and which engine has which screen
++    static const u8 vc[9][4] = {{0x81, 0x80, 0x83, 0x81}, {0x82, 0x80, 0x82, 0x89}, {0x84, 0x84, 0x80, 0x89}, {0x84, 0x84, 0x80, 0x84}, {0x80, 0x84, 0x82, 0x81}, {0x91, 0x85, 0x84, 0x91}, {0x91, 0x84, 0x92, 0x99}, {0x82, 0x82, 0x81, 0x82}, {0x83, 0x83, 0x82, 0x80}};
++    if (!rnd(3)) return {0x04000304, 16, rnd(2) << 15 | (rnd(4) ? 0x203u : 0x3u)};
++    const u32 b = rnd(9), at = b < 7 ? b : b + 1;
++    bank_now[b] = vc[b][rnd(4)];
++    return {0x04000240 + at, 8, bank_now[b]};
++  };
++  const auto put_any = [&](NDS& n, const Write& w) { if (w.width == 8) n.bus.write8(Cpu::ARM9, w.addr, static_cast<u8>(w.value)); else put(n, w); };
++  for (NDS* n : {&all, &keep}) {
++    static const u8 start[10] = {0x81, 0x82, 0x84, 0x84, 0x80, 0x80, 0x80, 0, 0x82, 0x83};
++    for (u32 i = 0; i < 10; ++i) if (i != 7) n->bus.write8(Cpu::ARM9, 0x04000240 + i, start[i]);
++    put(*n, {0x04000304, 16, 0x8203});
++    u32 x = seed + 7;
++    for (const u32 base : {0x06000000u, 0x06200000u, 0x06400000u, 0x06600000u})
++      for (u32 i = 0; i < 0x8000; i += 4) { x = x * 1664525 + 1013904223; put(*n, {base + i, 32, x & (x >> 7)}); }
++    for (u32 i = 0; i < 0x800; i += 2) { x = x * 1664525 + 1013904223; put(*n, {0x05000000 + i, 16, x >> 17}); put(*n, {0x07000000 + i, 16, x >> 16}); }
++    for (const u32 e : {0u, 0x1000u}) { put(*n, {0x04000000 + e, 32, 0x00011F00}); for (u32 b = 0; b < 4; ++b) put(*n, {0x04000008 + e + b * 2, 16, b | 4 | (b + 8) << 8}); }
++  }
++  std::vector<u32> shown[2][2];
++  // The panel's way for some frames: scaled lines straight into three buffers that take turns, 360x270 for each screen.
++  constexpr u32 PW = 720, PH = 270;
++  std::vector<u32> panel[2][3];
++  for (auto& m : panel) for (auto& b : m) b.assign(PW * PH, 0);
++  u16 xrun[2][257];
++  for (u32 i = 0; i <= 256; ++i) { xrun[0][i] = static_cast<u16>((i * 360 + 255) / 256); xrun[1][i] = static_cast<u16>(i * 360 / 256); }
++  u64 epoch[3] = {}, epochs = 0;
++  int buf = -1, turn = 0, wide = 0, grid = 256;
++  const std::vector<u32> picture(256 * 192, 0xFF102030);
++  for (NDS* n : {&all, &keep}) { n->gpu.begin_frame(); n->gpu.on_hblank(); }
++  // Many halfwords of one 16 KB block of a bank, through LCDC, as nothing else reaches the palettes' banks; the bank goes back where it was.
++  const auto scatter = [&](std::vector<Write>& list) {
++    static const u32 lcdc[9] = {0x06800000, 0x06820000, 0x06840000, 0x06860000, 0x06880000, 0x06890000, 0x06894000, 0x06898000, 0x068A0000};
++    static const u32 blocks[9] = {8, 8, 8, 8, 4, 1, 1, 2, 1};
++    const u32 b = rnd(9), reg = 0x04000240 + (b < 7 ? b : b + 1), at = lcdc[b] + rnd(blocks[b]) * 0x4000;
++    list.push_back({reg, 8, 0x80});
++    for (u32 i = 0; i < 400; ++i) list.push_back({at + rnd(0x2000) * 2, 16, rnd(0x10000)});
++    list.push_back({reg, 8, bank_now[b]});
++  };
++  std::vector<Write> undo;
++  u32 half = 0, half_at = 0;
++  std::vector<MidWrite> steady;   // what this scene writes every frame (a raster effect)
++  for (int f = 0; f < frames; ++f) {
++    std::vector<Write> before; std::vector<MidWrite> mid;
++    before.swap(undo);
++    if (f % 40 == 0) { for (u32 i = 0; i < 60; ++i) before.push_back(any()); for (u32 i = 0; i < 3; ++i) before.push_back(other()); }
++    if (!rnd(4)) scatter(before);
++    if (!rnd(12)) { const u32 at = 0x06000000 + rnd(2) * 0x200000 + (f & 4 ? 0x400000 : 0) + rnd(0x1000) * 4; const u32 old = all.bus.dma_read32(Cpu::ARM9, at); mid.push_back({rnd(192), rnd(2) != 0, {at, 32, ~old}}); undo.push_back({at, 32, old}); }
++    if (!rnd(12)) { steady.clear(); for (u32 i = rnd(6); i; --i) { Write w = any(); steady.push_back({rnd(192), rnd(2) != 0, w}); } }
++    if (!rnd(5)) before.push_back(any());
++    if (!rnd(16)) {   // a window that opens on a line of the blank that is over already: closed for one more picture, then open from line 0
++      const u32 eng = rnd(2) * 0x1000, w = rnd(2) * 2;
++      before.push_back({0x04000000 + eng, 32, 0x00011F00u | rnd(3) | 0x2000u << (w / 2)});
++      before.push_back({0x04000040 + eng + w, 16, rnd(0x10000)});
++      before.push_back({0x04000048 + eng, 16, rnd(0x10000)});
++      before.push_back({0x0400004A + eng, 16, rnd(0x10000)});
++      before.push_back({0x04000044 + eng + w, 16, (193 + rnd(6)) << 8 | rnd(192)});
++    }
++    if (!rnd(16)) {   // a bitmap in direct colour, whose second half alone changes
++      const u32 eng = rnd(2) * 0x1000, bg = 2 + rnd(2), size = rnd(2);
++      before.push_back({0x04000000 + eng, 32, 0x00010000u | (bg == 2 ? 5 : 3 + rnd(3)) | 0x100u << bg});
++      before.push_back({0x04000008 + eng + bg * 2, 16, 0x84u | size << 14});
++      for (u32 k = 0; k < 4; ++k) before.push_back({0x04000020 + eng + (bg - 2) * 16 + k * 2, 16, k % 3 ? 0u : 0x100u});
++      for (u32 k = 0; k < 2; ++k) before.push_back({0x04000028 + eng + (bg - 2) * 16 + k * 4, 32, 0});
++      half = 3 + rnd(5); half_at = 0x06000000 + eng * 0x200 + (size ? 0x10000 : 0x4000);
++    }
++    if (half && !--half) for (u32 i = 0; i < 300; ++i) before.push_back({half_at + rnd(half_at & 0x10000 ? 0x8000 : 0x2000) * 2, 16, 0x8000u | rnd(0x8000)});
++    if (!rnd(12)) { const Write w = any(); mid.push_back({rnd(192), rnd(2) != 0, w}); }
++    if (!rnd(30)) before.push_back(other());
++    if (!rnd(60)) mid.push_back({rnd(192), false, other()});
++    const bool vblank = (f / 40) & 1, hand = (f / 23) & 1;
++    // What the next picture goes to, set where the frontend sets it: when this one is ready.
++    const int now = buf;
++    const u64 kept_before = keep.gpu.kept_frames();
++    if ((f / 29) % 3) { buf = turn; turn = rnd(9) ? (turn + 1) % 3 : rnd(3); } else buf = -1;
++    if (!rnd(50)) { wide = rnd(2); for (u64& e : epoch) e = 0; }                      // another layout
++    if (!rnd(40)) grid = rnd(2) ? 256 : 128;                                          // an effect, which only the target says
++    bool spoil = false; u32 at = 0;
++    const bool menu = buf >= 0 && !rnd(12);
++    if (buf >= 0 && !rnd(12)) { spoil = true; at = rnd(PW * PH - 600); epoch[buf] = 0; }   // somebody else drew there
++    if (buf >= 0 && !epoch[buf] && rnd(4)) epoch[buf] = ++epochs;                         // or nothing is known of it
++    for (NDS* n : {&all, &keep}) {
++      n->set_stop_at_vblank(vblank);
++      for (u32 k = 1; k <= 263; ++k) {          // from the line after line 0 to the next line 0
++        const u32 line = k % 263;
++        n->gpu.on_scanline_start();
++        if (n->frame_ready) {
++          n->frame_ready = false;
++          if (hand) n->gpu.hand_frame();
++          const int m = n == &keep;
++          for (int s = 0; s < 2; ++s)
++            if (now < 0) shown[m][s].assign(n->gpu.framebuffer(s), n->gpu.framebuffer(s) + 256 * 192);
++            else if (s == 0) shown[m][0] = panel[m][now]; else shown[m][1].clear();
++          if (spoil) for (u32 i = 0; i < 600; ++i) panel[m][buf][at + i] = i;
++          for (int s = 0; s < 2; ++s) {
++            gpu::Gpu::ScaleTarget t;
++            if (buf >= 0) { t.px = panel[m][buf].data() + s * 360; t.pitch = PW; t.h = PH; t.xrun = xrun[wide]; t.grid = static_cast<u32>(grid); t.epoch = epoch[buf]; }
++            n->gpu.set_scale_target(s, t);
++          }
++          if (menu) for (int s = 0; s < 2; ++s) n->gpu.scale_image(s, picture.data());   // the frontend's own, through the core
++        }
++        for (int hblank = 0; hblank < 2; ++hblank) {
++          if (hblank) n->gpu.on_hblank();
++          else if (line == 200) for (const Write& w : before) put_any(*n, w);   // in the blank, as games do
++          for (const auto* list : {&steady, &mid}) for (const MidWrite& m : *list) if (m.line == line && m.hblank == (hblank != 0)) put_any(*n, m.w);
++        }
++      }
++    }
++    if (now >= 0) kept_panel += keep.gpu.kept_frames() - kept_before;
++    for (int s = 0; s < 2; ++s)
++      if (shown[0][s] != shown[1][s]) {
++        u32 i = 0; while (shown[0][s][i] == shown[1][s][i]) ++i;
++        if (now >= 0) std::fprintf(stderr, "panel buffer %d row %u column %u: ", now, i / PW, i % PW);
++        std::fprintf(stderr, "FAIL kept screens: seed %u frame %d screen %d line %u x %u\n", seed, f, s, i / 256, i % 256); ++failures; return;
++      }
++  }
++  kept_total += keep.gpu.kept_frames(); CHECK_EQ(all.gpu.kept_frames(), 0u);
++}
++
+ // The LCD grid on the scanline-scaled path at the RG DS's 2.5x (256x192 ->
+ // 640x480): every DS pixel's run is 2 or 3 wide/tall; the 3-runs (the ones
+ // the fractional part widened) have their first column/row dimmed by the
+@@ -674,9 +824,14 @@ static void test_3d_backdrop() {
+   }
+ }
+ 
+-int main() {
++int main(int argc, char** argv) {
+   test_3d_backdrop();
+   test_split3d();
++  if (argc > 2) { test_kept_screens(static_cast<u32>(std::atoi(argv[2])), 2000); return failures != 0; }
++  if (argc > 1) { for (int k = 0; k < std::atoi(argv[1]); ++k) test_kept_screens(static_cast<u32>(k + 100), 2000); }
++  else for (u32 k = 0; k < 4; ++k) test_kept_screens(k, 400);
++  CHECK(kept_total > 100); CHECK(kept_panel > 30);
++  std::printf("kept screens: %llu, %llu of them on the panel\n", static_cast<unsigned long long>(kept_total), static_cast<unsigned long long>(kept_panel));
+   test_vram_views();
+   test_text_bg_and_backdrop();
+   test_sprites_and_window();
