@@ -222,8 +222,9 @@ every state, name, battery and end of a start: 66 words, none differ.
   adds one at most.
 - **One start that is cut off never costs the fast kernel.** Two in a row do, at 1.8 V for good, at 3.3 V for ten starts.
 - **A second try that failed gives the old build its own word back,** after one start with the whole kernel.
-- **Found, small:** switched off in order during the one try, before applications are ready, the word stays "under way". The next start takes that for a failed try, and this build keeps the whole kernel for good, though
-  nothing failed. It takes two cut starts before it. With the try open again after such an end (`try_again`) two are no longer enough. Not repaired.
+- **Switching off in order during the fast try** before applications are ready opens the try again for this build.
+  Two cut starts can no longer leave it on the whole kernel for good. Three can. With this rule left out
+  (`try_again: false`), two cuts and an orderly stop suffice.
 
 Left out: "under way" not written first, another build that begins anew, and an old word that isn't given back are each found.
 

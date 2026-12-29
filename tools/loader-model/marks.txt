@@ -15,7 +15,7 @@ d7c7bcac4bdd57a0  kernel/bird-boot/choice.c
 dd119a39d644fd21  kernel/bird-boot/card.c:card_read_slowly
 81db2c59e4f730f6  kernel/bird-boot/pair.c
 c9232a9729262291  kernel/bird-boot/frames.c
-0280a64b3ddbd8dd  tools/system/bird-unfinished.h
+c2263194aa7afb17  tools/system/bird-unfinished.h
 eed84310f00a548e  kernel/bird-boot/unpack.c:unpack_begin
 d7b6ac4766e9c7c1  kernel/bird-boot/unpack.c:unpack
 79d796a72ba476a9  kernel/bird-boot/halves.h
