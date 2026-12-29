@@ -38,6 +38,7 @@ static int nj_still_ok;               /* the kept grid is up to date */
 static int nj_shown;                 /* a frame is on the screen */
 static u64 nj_input_ms, nj_next_ms, nj_last_ms;
 static u32 nj_clock_ms;              /* the animation's own clock, which rests with it */
+static int nj_files_ready;           /* saw the application marker, even on a slow start */
 static u64 nj_opening_at;            /* when the towers began; 0: not now */
 static int nj_opening_due;           /* a start: they rise once things may move */
 static struct {
@@ -48,7 +49,7 @@ static struct {
 
 static struct {
     char zone[64];
-    u8 known, twelve;
+    u8 twelve;
 } nj_time;
 
 /* ---- pixels ---- */
@@ -592,12 +593,10 @@ static long nj_offset(long utc) {
     return (summer ? rule->dst : rule->std) * 60L;
 }
 
-/* The Clock app's zone and its 12 or 24 hours, read when the card is there. */
+/* Read the Clock settings once, after applications are ready. */
 static void nj_read_clock(void) {
     char text[1024];
     long count;
-    if (nj_time.known || !storage_ready) return;
-    nj_time.known = 1;
     count = read_small_file(LIVE_STORAGE_ROOT "/.config/bird-apps/clock/clock.tsv", text,
                             sizeof(text));
     for (long at = 0; at < count;) {
@@ -636,7 +635,7 @@ static void nj_status(void) {
         x -= 20;
     }
     x = draw_bar_smooth(nightjar_mark_put, x + 6, 19, NJ_GREY, BAR_REGULAR) - 16;
-    if (!bar_clock()) return;
+    if (!nj_files_ready || !bar_clock()) return;
     (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&clock, 0, 0, 0, 0);
     struct nj_date now = nj_date_of((long)clock.sec + nj_offset((long)clock.sec));
     u32 hour = nj_time.twelve ? (now.hour % 12U ? now.hour % 12U : 12U) : now.hour;
@@ -968,6 +967,7 @@ static void ni_grid(u32 t, u64 now, int what) {
                 if (chosen) {
                     u32 age = t - ni_turn_t;
                     int bob = nj_sin(age * 2U / 3U) * 3 >> 14;
+                    if (!s->fine && s->model_due) fresh = 1;
                     if (!fresh) {
                         ni_screen(s, t * 2U);
                         ni_turn(s, NI_CHOSEN, 98.0f + (float)(grown * 15U >> 8) +
@@ -1331,7 +1331,6 @@ static struct ni_slot *ni_wanting(int art) {
  * handheld's, and the plain menu draws itself. */
 static int look_frame(void) {
     if (!look_screen()) return 0;
-    nj_read_clock();
     if (!nj_shown) nj_input_ms = boot_ms();
     nj_compose();
     nj_shown = 1;
@@ -1406,7 +1405,7 @@ static int nj_moving(void) {
 /* Work waiting: a picture to read or draw, the chosen game's words. */
 static int nj_waiting(void) {
     return nj_shown && !saver && !menu_dim_level && nj_grid_view() &&
-           (ni_wanting(0) || (look_may_animate() && (!ni_models_tried || ni_wanting(1) || look_about_due())));
+           (ni_wanting(0) || (nj_files_ready && (!ni_models_tried || ni_wanting(1) || look_about_due())));
 }
 
 static u64 look_poll_timeout(u64 timeout_ms) {
@@ -1423,7 +1422,18 @@ static u64 look_poll_timeout(u64 timeout_ms) {
 /* One frame, when it is due; before that, one piece of what waits. */
 static void look_service(void) {
     u64 now = boot_ms();
-    (void)look_hold_over(now);
+    /* A stalled start can release the animation hold without the marker.
+     * In that case check again only on a press, without a recurring timer. */
+    int released = look_hold_over(now);
+    if (!nj_files_ready && look_may_animate() && (released || nj_input_ms >= look_check_ms)) {
+        if (now < look_hold_end_ms) nj_files_ready = 1;
+        else {
+            long fd = fixed_open(LOOK_APPS_READY, O_RDONLY);
+            look_check_ms = now + 1U;
+            if (fd >= 0) sys_close((int)fd), nj_files_ready = 1;
+        }
+        if (nj_files_ready) nj_read_clock();
+    }
     if (nj_opening_due && look_may_animate()) {
         nj_opening_due = 0;
         nj_opening_at = now;
@@ -1431,16 +1441,27 @@ static void look_service(void) {
     }
     int moving = nj_moving(), alive = nj_alive(now);
     if (nj_waiting() && (!(moving || alive) || now < nj_next_ms)) {
-        if (look_may_animate() && !ni_models_tried) {
+        if (nj_files_ready && !ni_models_tried) {
             if (ni_load_models()) /* Keep the old pictures until their replacements are drawn. */
                 for (u32 i = 0U; i < NI_SLOTS; i++)
                     if (ni_slot[i].model_due) ni_slot[i].fine = 0U;
             return;
         }
-        struct ni_slot *s = look_may_animate() ? ni_wanting(1) : 0;
+        /* Finish the selected object before fetching the other covers. */
+        struct ni_slot *s = 0;
+        if (selection < current_count()) {
+            s = ni_for(item_on_row(selection));
+            if ((alive || moving) && !s->fine && !(nj_files_ready && s->art_due)) {
+                ni_draw(s);
+                nj_still_ok = 0;
+                return;
+            }
+            if (!nj_files_ready || !s->art_due) s = 0;
+        }
+        if (!s && nj_files_ready) s = ni_wanting(1);
         if (s) { /* one read, then its cover */
             (void)ni_read_art(s);
-        } else if (look_may_animate() && look_about_due()) {
+        } else if (nj_files_ready && look_about_due()) {
             look_read_about();
             nj_compose();
             return;
@@ -1449,7 +1470,7 @@ static void look_service(void) {
             nj_still_ok = 0;
         }
         /* Show it once nothing more waits, or the frame after will. */
-        if (!moving && !alive && !ni_wanting(0) && !(look_may_animate() && ni_wanting(1))) nj_compose_grid();
+        if (!moving && !alive && !ni_wanting(0) && !(nj_files_ready && ni_wanting(1))) nj_compose_grid();
         return;
     }
     if ((!moving && !alive) || now < nj_next_ms) return;

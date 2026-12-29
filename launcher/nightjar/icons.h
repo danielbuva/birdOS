@@ -289,7 +289,7 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
     u32 yaw = NI_REST_YAW + age * 1024U / 4600U, pitch = NI_PITCH;
     u32 pose = age * 2U + (s->seed & 4095U);
     if (s->thing.mesh || s->game) {
-        u32 period = s->game ? 3400U + s->seed % 700U : 4600U;
+        u32 period = s->game ? 3400U + s->seed % 700U : 4000U + s->seed % 1100U;
         u32 angle = age % period * 1024U / period;
         yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 52 >> 14);
         if (s->game && s->kind != NS_K_CAB_GAME) pitch = 994U;
