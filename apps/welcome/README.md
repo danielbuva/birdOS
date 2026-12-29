@@ -2,7 +2,8 @@
 
 A short talk with Tangi, the quail (said tan-jee). It says one thought at a time, its words typed straight on the
 background. It flies in from the top on beating wings, lands on a perch nobody sees near the top of the screen, and
-flies to another when the talk moves on. A goes on, also while it is in the air. Menu opens the menu's quick
+flies to another when the talk moves on. A while it is in the air puts it on its perch at once and shows all of
+the line; the next A goes on. Menu opens the menu's quick
 box over the talk (B or Menu closes it; its rows only move until the talk is over), and on "Press (M)" closing it
 goes on to what Tangi says about it. It asks whether to connect to
 Wi-Fi, only on a card set up with it, and on one that also has the Scraper app, whether pictures for new games should be

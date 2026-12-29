@@ -29,7 +29,8 @@ class Screen(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.work)
         self.roms = self.work / "roms"
         (self.roms / "GBA").mkdir(parents=True)
-        game = random.Random(1).randbytes(70000)
+        # A full read, then a complete word and seven trailing bytes.
+        game = random.Random(1).randbytes((1 << 18) + 15)
         self.game = self.roms / "GBA/Cave Quest (Japan).gba"
         self.game.write_bytes(game)
         line = [f"{zlib.crc32(game):08x}", str(len(game)), "GBA", "ENGLISH TRANSLATION",
@@ -79,8 +80,25 @@ class Screen(unittest.TestCase):
             archive.writestr("Cave Quest (Japan).gba", content)
         self.assertEqual(self.run_screen("b")[1][0], found)
         (self.roms / "GBA/Cave Quest (Japan).zip").unlink()
-        self.game.write_bytes(content[::-1])
+        self.game.write_bytes(content[:-1] + bytes([content[-1] ^ 1]))
         self.assertNotEqual(self.run_screen("b")[1][0], found)
+
+    def test_last_byte_of_a_nested_path(self):
+        def results():
+            status, screens = self.run_screen("b")
+            self.assertEqual(status, 0)
+            return screens[0]
+
+        found = results()
+        # Leave exactly one byte for the terminator in the path buffer.
+        room = 511 - len(os.fsencode(self.game)) - 2
+        first = "T" * (room // 2)
+        folder = self.game.parent / first / ("U" * (room - len(first)))
+        folder.mkdir(parents=True)
+        self.game.rename(folder / self.game.name)
+        self.assertEqual(results(), found)
+        folder.rename(folder.with_name(folder.name + "V"))
+        self.assertNotEqual(results(), found)
 
     def test_systems_in_file_order(self):
         first = self.index.read_text()
