@@ -3,7 +3,7 @@
 An experiment in making the start faster: load only the part of Linux that the menu needs, and bring the rest in
 afterward.
 
-**State, 2026-12-27: [version A](#version-a-as-built) starts cleanly [on A from memory](#on-a), and since then its first part is [much smaller](#the-smaller-first-part). With [its newest form](#the-cards-driver-before-the-last-byte) and [the archive in two](#the-archive-in-two) it is installed on C, our test unit, since 2026-12-28. What came after that has only run in the emulator. Off in every other build.** Below it are two studies on one page. First our review and the finer split the owner asked for,
+**State, 2026-12-27: [version A](#version-a-as-built) starts cleanly [on A from memory](#on-a), and since then its first part is [much smaller](#the-smaller-first-part). With [its newest form](#the-cards-driver-before-the-last-byte) and [the archive in two](#the-archive-in-two) it is installed on C, our test unit, since 2026-12-28. Build 38, signed for tests on 2026-12-28 and installed on no handheld yet, has the split kernel as `FAST` beside a whole one, `KERNEL`, which U-Boot can start when the fast one fails.** Below it are two studies on one page. First our review and the finer split the owner asked for,
 then [Codex's study](#codexs-study-whole-file-systems-as-modules) of moving whole file systems, on which it builds.
 
 ## Version A as built
