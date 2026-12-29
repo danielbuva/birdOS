@@ -83,8 +83,8 @@ so its first game mounts it, and a mounted part holds memory (below). The handhe
 
 ### Changing it on the handheld
 
-Settings > Applications > Emulators emulators ([emulators.py](../tools/system/emulators.py), host tests only, on
-no handheld) lists the big things only, each ON CARD or NOT ADDED: PSP, DS, arcade, ScummVM and its
+Settings > Games > Emulators ([emulators.py](../tools/system/emulators.py), host tests only, on
+no handheld) lists the big things only, each ON CARD or NOT INSTALLED: PSP, DS, arcade, ScummVM and its
 two data parts, PortMaster, 32-bit ports, Books, and the systems chosen one by one. The other small emulators have no row. Deleting asks
 first and says what stays; deleting PortMaster takes the 32-bit ports with it. It frees the part
 alone: the copy of PortMaster in the ports folder stays for the person's ports. For arcade and
@@ -239,7 +239,7 @@ When an update has `extra` parts the card never heard of, the question whether t
 VERSION", their names, "A INSTALL WITH THEM, X INSTALL WITHOUT THEM, B CANCEL". One press answers both, so nothing waits
 in the middle of an install. No answer for two minutes installs nothing and remembers nothing. Only X writes `-name`, so
 no later update asks again. Without room for them the screen says so and A installs. The card notes their names in
-`Bird/state/parts-not-asked`, and the next update asks. Settings > Applications > Emulators lists an emulator left out
+`Bird/state/parts-not-asked`, and the next update asks. Settings > Games > Emulators lists an emulator left out
 and adds it from the file the install kept.
 
 The screen is the new build's, run from the update file, so it holds from the install of the first build that has it. The

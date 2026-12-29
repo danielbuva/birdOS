@@ -214,7 +214,7 @@ screen sizes, not measured on a full card).
 
 ## Clips
 
-With **Settings > Appearance > Pictures** set to Video ([MENU](MENU.md#sounds-screensaver-and-clips)), opening the scraper also takes the
+With **Settings > Appearance > Box art** set to Video ([MENU](MENU.md#sounds-screensaver-and-clips)), opening the scraper also takes the
 videos already on the card apart (`clips.h`): `ROMS/<system>/videos` or `media/videos`, named like the game, with or
 without `-video`, as other systems' scrapers leave them. mpv writes the first 15 seconds as 12 pictures a second, at
 most 256x192, and they are stored as BC1 frames in `clips/<hash of the game's path>.clp`. That is about **4.4 MB a

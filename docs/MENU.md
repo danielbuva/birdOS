@@ -246,7 +246,7 @@ Siskin and Toucan show no status. Looks with a clock also have a row for it. A d
 
 ## Notifications
 
-Settings > System > Notifications, on by default. Off hides the notes that appear by themselves and only inform.
+Settings > Notifications, on by default. Off hides the notes that appear by themselves and only inform.
 It does not hide a warning that progress could be lost, or the answer to something you just pressed.
 
 | Note | Who draws it | Off |
@@ -410,7 +410,7 @@ again, so each look draws them in its own way, and Up and Down never wait for th
 
 ## Time left
 
-In build 20 and later, not yet checked on a handheld. **Settings > Power & sleep** starts with TIME LEFT, and the title bar of the
+In build 20 and later, not yet checked on a handheld. **Settings > Battery** starts with TIME LEFT, and the title bar of the
 [menu in a game](GAME_MENU.md) shows the same number beside the percent. `bird-powerstate` times each percent that goes
 by while awake and off the cable ([bird-timeleft.h](../launcher/bird-timeleft.h)) and writes whole minutes, to the
 nearest ten, to `/run/bird/battery-left`. It shows nothing until it has timed five percent, nothing on the cable, and
@@ -434,7 +434,7 @@ Favorites and Recent are the chosen player's. The row is not there in a locked m
 
 ## Game pictures
 
-Host-tested, and in build 20 and later. The check on a handheld is still owed (M4). Settings > Appearance > Pictures has five choices: beside, behind, in rows, off and video.
+Host-tested, and in build 20 and later. The check on a handheld is still owed (M4). Settings > Appearance > Box art has five choices: beside, behind, in rows, off and video.
 
 **Beside** is the default. Once the highlight has rested for 120 ms on a game that has a picture,
 the list slides to the left in 180 ms and a panel opens at its right with the picture, the name and what the
@@ -688,7 +688,7 @@ Home holds 2 to 18 tiles. A tile is a root, a system or a game. It starts as the
 - **Settings and Quit always have a tile.** Without them nobody could change it back or switch off.
 - **A root without a tile stays in reach.** Favorites and Collections are then the last rows of Play, any
   other root the last row of Settings.
-- **Settings > Appearance > Home tiles** goes to Home to arrange it ([Moving things](#moving-things)).
+- **Settings > Appearance > Edit home tiles** goes to Home to arrange it ([Moving things](#moving-things)).
 - `Bird/state/home-tiles`: root ids separated by spaces, as
   `play listen read watch favorites tools recent manage quit`. A system or game tile is a line of its own,
   its address, a tab and the name shown, as `system:SNES<tab>SNES`. A file that is damaged in any way,
@@ -704,7 +704,7 @@ Home holds 2 to 18 tiles. A tile is a root, a system or a game. It starts as the
 puts it back where it was. A strip over the bottom says so while it lasts, the held tile's name reads
 `> NAME <`, and no other button does anything.
 
-- **Home:** from Settings > Appearance > Home tiles (A picks up, B leaves), or Y on a tile and **Move**,
+- **Home:** from Settings > Appearance > Edit home tiles (A picks up, B leaves), or Y on a tile and **Move**,
   which picks it up at once and ends when it is put down.
 - **Favorites and a collection:** Y on a row and **Move**. Favorite games stay in library order, so only the
   places above them move.

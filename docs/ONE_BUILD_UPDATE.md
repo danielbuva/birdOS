@@ -11,7 +11,7 @@ the BIRD size stay the owner's deferred decisions.
 This page lists their options and does not choose.
 
 This page says **Tools > Update** for the update screen. In the current menu it is
-**Settings > System > Software update**.
+**Settings > System > Updater**.
 
 ## The design in short
 

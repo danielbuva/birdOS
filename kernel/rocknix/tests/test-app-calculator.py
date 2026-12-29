@@ -9,7 +9,14 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 APP = ROOT / "apps/calculator"
-CC = shutil.which(os.environ.get("CC", "clang"))
+
+def compiler():
+    if "CC" in os.environ:
+        return shutil.which(os.environ["CC"])
+    return shutil.which("clang") or shutil.which("gcc") or shutil.which("cc")
+
+
+CC = compiler()
 if not sys.platform.startswith("linux") or not CC:
     print("SKIP: the calculator needs Linux and a compiler")
     sys.exit(77)
