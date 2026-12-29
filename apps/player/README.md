@@ -138,14 +138,8 @@ our own: the save code, the pacing, the settings reader and RetroArch's formulas
 
 ```sh
 ./run-host-tests.sh app-player          # a made-up core: which games it takes, saves, becoming RetroArch
-tools/system/check-player.py --open-all --cores DIR                # a picture and a state with every core
 tools/system/check-player.py --retroarch RETROARCH --cores DIR     # both ways with RetroArch, one core in about 20 s
 apps/player/guest/run.py --kernel DIR --cores DIR CORE...           # the emulated machine, about 40 s each
 ```
-
-With `--open-all`, three fresh PlayStation starts have to read the same memory card.
-Two Super Nintendo programs switch between 256 and 512 pixels before and after
-resuming. One counts on the SA-1. The other reads a byte per frame from a file
-beside the game and loops a second of silence on the MSU-1.
 
 License: GPL-3.0-or-later, because it contains code that follows RetroArch's.
