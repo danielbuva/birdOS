@@ -241,7 +241,7 @@ class Chart:
         self.color, self.w, self.h, self.paint = color, w, h, paint
         self.gloss = gloss
 
-    def picture(self, rng):
+    def picture(self, rng, grain):
         w, h = self.w * BIG, self.h * BIG
         im = Image.new("RGB", (w, h), self.color)
         d = ImageDraw.Draw(im)
@@ -254,9 +254,11 @@ class Chart:
             d.rectangle((0, 0, w - 1, h - 1), outline=shade(self.color, 1.08), width=BIG)
         # grain, grime and a few scratches
         a = np.asarray(im, float)
-        noise = np.array(Image.effect_noise((max(1, w // 6), max(1, h // 6)), 42).resize((w, h), Image.BICUBIC), float)
-        fine = np.array(Image.effect_noise((w, h), 30), float)
-        a *= (1 + (noise[..., None] - 128) / 2600 + (fine[..., None] - 128) / 4000)
+        coarse = grain.normal(128, 42, (max(1, h//6), max(1, w//6)))
+        blur = Image.fromarray(np.clip(coarse, 0, 255).astype(np.uint8)).resize((w, h), Image.BICUBIC)
+        noise = np.asarray(blur, float) - 128
+        fine = grain.normal(0, 30, (h, w))
+        a *= 1 + noise[..., None] / 2600 + fine[..., None] / 4000
         im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
         d = ImageDraw.Draw(im)
         for _ in range(self.w * self.h // 900):
@@ -357,11 +359,12 @@ class Model:
 
     def build(self):
         rng = random.Random(self.name)
-        random.seed(self.name)
+        # Changing one picture must not repaint every model after it.
+        grain = np.random.default_rng(int.from_bytes(self.name.encode(), "little"))
         at = pack(self.charts)
         atlas = Image.new("RGB", (TEX, TALL), (40, 40, 44))
         for name, chart in self.charts.items():
-            im = jackets() if name == "prints" else chart.picture(rng)
+            im = jackets() if name == "prints" else chart.picture(rng, grain)
             x, y = at[name]
             # a border of its own colour, so a neighbour never bleeds in
             atlas.paste(im.resize((chart.w + 2, chart.h + 2)), (x - 1, y - 1))
@@ -3224,7 +3227,6 @@ MODELS = (gameboy, gbc, gba, gamegear, psp, nds, playstation, nes, snes, n64, me
 def main():
     out = pathlib.Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
-    np.random.seed(1)
     blobs, atlases, names = [], [], []
     for model in itertools.chain((make() for make in MODELS), media(), home_objects()):
         blob, atlas = model.build()
