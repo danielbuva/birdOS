@@ -332,7 +332,9 @@ cores_prepare_source() {
             recipe_patch "$recipe/easyrpg-beside.patch" -p1 --fuzz=0 ;;
         dosbox_pure)
             cp "$recipe/dos-save.h" "$recipe/bird-save.h" src/dos/
-            recipe_patch "$recipe/dosbox-saves.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/dosbox-saves.patch" -p1 --fuzz=0
+            # No line about a MIDI output nobody can set up over every game.
+            recipe_patch "$recipe/dosbox-midi.patch" -p1 --fuzz=0 ;;
         # The engine data is in the system, not on the card. Upstream's Makefile would
         # also clone its two dependencies, which the lock file already unpacked.
         scummvm)
