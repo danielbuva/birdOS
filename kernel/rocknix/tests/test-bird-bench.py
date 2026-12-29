@@ -812,6 +812,8 @@ class DeviceCollectorTests(unittest.TestCase):
                 self.assertEqual(sample["uboot_ticks"]["bird,spl-ticks"], marks.hex())
                 self.assertNotIn("panel_named", sample["uboot_ticks"])
                 (chosen / "bird,boot-loader").write_bytes(b"bird-boot 1\0")
+                (chosen / "bird,card-ticks").write_bytes(marks)
+                self.assertEqual(device["collect"](proc)["uboot_ticks"]["bird,card-ticks"], marks.hex())
                 self.assertFalse(device["collect"](proc)["uboot_ticks"]["panel_named"])
                 (proc / "cmdline").write_text("quiet bird_release=dev-current bird.panel=original\n")
                 self.assertTrue(device["collect"](proc)["uboot_ticks"]["panel_named"])
@@ -1500,6 +1502,21 @@ class UbootTickTests(unittest.TestCase):
         # A start after a failure ignores the word and takes the usual path.
         ticks[7] = ticks[6]
         self.assertEqual(parse(data(ticks))["uboot_file2_to_file3"], 0)
+
+    def test_card_setup_can_include_the_first_pieces(self):
+        parse = BENCH["parse_card_ticks"]
+        hz = 24_000_000
+        def steps(*ms):
+            return struct.pack(f">{len(ms)}Q", *(n * 24000 for n in ms)).hex()
+
+        marks = [5, 6, 7, 8, 9, 10, 11]
+        for valid in (marks, [5, 0, 0, 0, 0, 0, 11], [5, 6, 7, 8, 9, 0, 11, 4, 21, 8]):
+            self.assertEqual(parse(steps(*valid), hz, 2*24000, 20*24000),
+                             dict(uboot_choice_to_card=3, uboot_card_setup=6, uboot_card_to_kernel=9))
+        for bad in (None, "a"*111, "x"*112, steps(*marks, 13), steps(1, *marks[1:]),
+                    steps(0, *marks[1:]), steps(5, 6, 8, 7, 9, 10, 11), steps(*marks[:-1], 21)):
+            self.assertFalse(parse(bad, hz, 2*24000, 20*24000))
+        self.assertFalse(parse(steps(*marks), hz // 2, 2*24000, 20*24000))
 
     def test_payload_sizes_bind_to_this_manifest(self):
         with tempfile.TemporaryDirectory() as temp:

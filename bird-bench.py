@@ -586,7 +586,7 @@ def collect(proc):
     )
     uboot = {}
     for name in ("bird,boot-ticks", "bird,boot-file-bytes", "bird,boot-detail", "bird,spl-ticks",
-                 "bird,boot-loader"):
+                 "bird,boot-loader", "bird,card-ticks"):
         try:
             uboot[name] = (proc / "device-tree/chosen" / name).read_bytes().hex()
         except FileNotFoundError:
@@ -746,6 +746,26 @@ def parse_spl_ticks(encoded, frequency, init_f):
     return metrics
 
 
+def parse_card_ticks(encoded, frequency, choice, kernel):
+    """Three disjoint parts of the interval from choosing the build to reading the kernel.
+
+    START can use the first pieces of the kernel for the speed check.
+    The other three marks of a recording START are file events in their
+    own order, outside the seven card slots.
+    """
+    if (frequency != 24_000_000 or not isinstance(encoded, str)
+            or len(encoded) not in (7 * 16, 10 * 16) or not re.fullmatch("[0-9a-fA-F]+", encoded)):
+        return {}
+    ticks = struct.unpack(">7Q", bytes.fromhex(encoded[:112]))
+    begin, end = ticks[0], ticks[6]
+    present = [n for n in ticks if n]
+    if not 0 < choice < begin < end < kernel or any(a >= b for a, b in zip(present, present[1:])):
+        return {}
+    return {"uboot_choice_to_card": (begin - choice) * 1000 / frequency,
+            "uboot_card_setup": (end - begin) * 1000 / frequency,
+            "uboot_card_to_kernel": (kernel - end) * 1000 / frequency}
+
+
 def parse_uboot_ticks(raw, sizes=None):
     """Return pre-kernel milestones in ms from counter zero, or {} without them."""
     encoded = raw.get("bird,boot-ticks") if raw else None
@@ -769,6 +789,8 @@ def parse_uboot_ticks(raw, sizes=None):
     metrics = {name: tick * 1000 / frequency
                for name, tick in zip(UBOOT_TICK_SLOTS, ticks) if tick}
     metrics.update(parse_spl_ticks(raw.get("bird,spl-ticks"), frequency, ticks[0]))
+    if bird:
+        metrics.update(parse_card_ticks(raw.get("bird,card-ticks"), frequency, ticks[4], ticks[5]))
     # What falcon mode (SPL straight to Linux) would skip: U-Boot proper's own
     # start-up and the extlinux/FAT step before the first payload. The README's
     # rule: under about 150 ms, falcon is not worth its risk.

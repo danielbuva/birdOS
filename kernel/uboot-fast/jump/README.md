@@ -1587,6 +1587,12 @@ The table includes all rounds. When only some pairs took the same path through
 the FAT check, a separate line shows their median differences after the menu.
 Missing or repeated check marks count as unknown and enter only the full table.
 
+When every start recorded the card marks, three intervals divide the time
+from choosing the build to finishing the kernel read. They cover the work
+before asking the card, the card setup itself and the time left to finish
+the read. START can read part of the kernel during its speed check. Comparing
+only the last interval would miss those bytes.
+
 Use `--legacy` only with older samples taken without a clock pair. The time
 between the loader's last mark and the origin of Linux's boot clock is then
 unknown. These totals are lower bounds and cannot be pooled with paired clocks.

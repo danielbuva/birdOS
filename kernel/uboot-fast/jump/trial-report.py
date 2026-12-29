@@ -17,6 +17,8 @@ import struct
 trial = runpy.run_path(str(Path(__file__).with_name("trial.py")))
 bench = trial["benchmark"]()
 stages = ("jump", "menu", "storage", "schedule", "applications", "screen", "misses", "longest")
+card_intervals = {"to_card": "uboot_choice_to_card", "card_setup": "uboot_card_setup",
+                  "to_kernel": "uboot_card_to_kernel"}
 
 
 def require(ok, reason):
@@ -83,6 +85,12 @@ def read(folder, legacy):
                 for key in ("device_and_card", "trial_image")), "missing trial identity")
     else:
         require("boot_clock" not in s and "device_and_card" not in s, "clock pair in a legacy comparison")
+    # Older samples have this property only in the accompanying printout.
+    card = "bird,card-ticks"
+    if raw.get(card) is not None or re.search(r"^bird,card-ticks\b", text, re.M):
+        stamp = one(text, r"^bird,card-ticks ([0-9a-f]+)$", "card marks")
+        require(card not in raw or raw[card] == stamp, "different card marks")
+        raw = {**raw, card: stamp, "bird,boot-loader": loader}
     measured = bench["parse_uboot_ticks"](raw)
     entry = measured["uboot_init_f"]
     jump = measured["uboot_fdt_fixup"] - entry
@@ -106,6 +114,9 @@ def read(folder, legacy):
     identity = (s["release_id"], s["manifest_sha256"], s["kernel_release"], rate, s.get("device_and_card"))
     require(all(identity[:3]), "missing release identity")
     row = dict(zip(stages, values))
+    if raw.get(card) is not None:
+        require(all(key in measured for key in card_intervals.values()), "invalid card interval")
+        row.update({name: measured[key] for name, key in card_intervals.items()})
     row["check"] = fat_check(text)
     if "application_publish" in m:
         row["publish"] = origin + m["application_publish"]
@@ -144,11 +155,15 @@ def report(rows):
     print("Times in ms from bird-boot entry. Menu and storage use 1 ms steps, applications 10 ms.")
     if precise:
         print("Publish is the same application mark with the fraction kept by bird-ready.")
+    split = all("card_setup" in row for runs in rows.values() for row in runs.values())
+    if split:
+        print("The last three intervals divide the time from build choice to kernel read.")
+        print("Card setup includes any kernel data read during the speed check.")
     print("Screen is the mode-to-mixer interval. Misses are counts. Longest is a wait in ms.")
     print(f"Paired differences subtract {base} in the same round. They include rounding.")
     print("arm                 stage          min   median      p95      max   paired min   median      max")
     for arm, runs in rows.items():
-        for key in stages + (("publish",) if precise else ()):
+        for key in stages + (("publish",) if precise else ()) + (tuple(card_intervals) if split else ()):
             values = sorted(row[key] for row in runs.values())
             tail = values[math.ceil(.95 * len(values)) - 1]
             print(f"{arm:20}{key:13}{values[0]:8.2f}{median(values):9.2f}{tail:9.2f}{values[-1]:9.2f}", end="")

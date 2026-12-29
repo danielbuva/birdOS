@@ -25,6 +25,7 @@ def start(folder, number, menu, tree):
     now = (entry + 44 + 4000)*24000
     clock = bench["clock_measurement"](struct.pack("<QQqqQ", 24_000_000, now, 4, 0, now+48))
     loader = b"bird-boot 1\0".hex()
+    card = struct.pack(">7Q", *((entry+n)*24000 for n in (4, 5, 6, 7, 8, 9, 10))).hex()
     log = ("direct launcher start boot_ms=10\ninput /dev/input/event0 name=pad map=pad ready_boot_ms=11\n"
            f"first_frame_visible boot_ms={menu} input_ready=1\nstorage_ready boot_ms=120\n")
     app = "contract_revision=bird-application-v1\npublished_uptime=0.15\n"
@@ -37,6 +38,8 @@ def start(folder, number, menu, tree):
     if tree:
         held += "0000000000000002000000004bff20000000000000000003000000004bff3000"
     folder.mkdir()
+    if tree:  # Earlier collectors kept these only in the trial log.
+        sample["uboot_ticks"]["bird,card-ticks"] = card
     (folder/"good").touch()
     (folder/"sample.json").write_text(json.dumps(sample))
     (folder/"trial.txt").write_text(f"""Kernel command line: bird_release=v1 bird.trial=1 bird.card18=150
@@ -49,6 +52,7 @@ bird-late: the middle part: 300 KB
 0.011 boot-mark initial-schedule-done uptime_us=141000
 bird,boot-loader {loader}
 bird,boot-ticks {ticks}
+bird,card-ticks {card}
 bird,held-core {held}
 bird,card-mhz 00000096aabbccdd
 """)
@@ -71,6 +75,7 @@ with tempfile.TemporaryDirectory() as name:
     rows = report["collect"](root, arms, 3)
     assert round(rows["right"][1]["menu"], 3) == 105.001
     assert rows["left"][2]["jump"] == 35
+    assert rows["left"][2]["to_card"] == 2 and rows["right"][3]["to_kernel"] == 10
     with redirect_stdout(io.StringIO()) as answer:
         report["report"](rows)
     line, = [line for line in answer.getvalue().splitlines() if line.split()[:2] == ["right", "menu"]]
@@ -78,6 +83,7 @@ with tempfile.TemporaryDirectory() as name:
     # Old and new logs use the same contract. Never compare a precise
     # application time with a rounded one, even in one pair.
     assert "publish" not in answer.getvalue()
+    assert "card_setup" in answer.getvalue() and rows["left"][2]["card_setup"] == 6
     assert "unknown 3" in answer.getvalue() and "both full" not in answer.getvalue()
     full = "[    0.1] fsck: fsck.fat 4.2 (2021-01-31)\n"
     clean = "[    0.1] fsck: fsck.fat skipped: BIRD unchanged since its last clean check\n"
@@ -130,7 +136,8 @@ with tempfile.TemporaryDirectory() as name:
     for old, new, why in (("0 errors", "2 errors", "card"), ("4 CPUs", "3 CPUs", "CPU"),
                           ("4bff1000", "4bff2000", "CPU handoff"), ("bird,held-core ", "other ", "CPU handoff"),
                           ("00000096aa", "00000032aa", "card clock"), ("141000", "142000", "PID 1"),
-                          ("bird,boot-ticks ", "bird,boot-ticks aa", "loader marks")):
+                          ("bird,boot-ticks ", "bird,boot-ticks aa", "loader marks"),
+                          ("bird,card-ticks ", "bird,card-ticks aa", "card marks")):
         log.write_text(text.replace(old, new))
         refused(why)
     log.write_text(text)
