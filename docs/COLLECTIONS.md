@@ -5,9 +5,8 @@ Host-tested, on no unit (M9).
 
 ## In the menu
 
-- **Y is "Add to"** on everything Y could make a favorite. The page holds Favorites first, then each collection, then
-  New collection. `*` marks the ones that hold the row. A adds or takes out and goes back. Y then A is a favorite, as
-  quick as before. Y or B leaves without a change.
+- **Y is "Add to"** on everything Y could make a favorite. The page holds New Collection first, then Favorites and each existing collection.
+  `*` marks the ones that hold the row. A adds or takes out and goes back. Y, Down, A marks a favorite. Y or B leaves without a change.
 - **Play > Collections** lists them by name; A opens one. Rows are in the order they were added, up to 512; Y, **Move** changes it ([Moving things](MENU.md#moving-things)).
   Reading stops when all 512 rows are filled. **Add to** stops as soon as it finds the address.
   Editing still keeps the rest of the file, including lines beyond the last row the menu can show.
@@ -43,7 +42,7 @@ Both open on what is in them, without a level ALL in between (2026-12-28). Host-
 
 ## Finished
 
-A game's "Add to" page offers **Finished** right under Favorites, before any such collection exists (Y, down, A).
+A game's "Add to" page offers **Finished** right under Favorites, before any such collection exists (Y, down, down, A).
 It is an ordinary collection, so Play > Collections > Finished is the list of finished games, and X picks one
 at random. In every list of games a finished one carries a tick. The file is `Finished.txt` in every language and
 the menu shows the word in its own; a collection a person had already named Finished is the same one, whatever its

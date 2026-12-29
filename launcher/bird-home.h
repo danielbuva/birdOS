@@ -71,14 +71,18 @@ static __attribute__((noinline, minsize)) int write_home(const u8 *tile, u32 cou
     return 0;
 }
 
-/* The rows of the "Add to" page: Favorites, each collection, a new one, and
- * last the HOME row, so the other rows stay where they were and Y, Up, A is
- * Home. Opened on a tile, the Home rows come first. */
+/* The rows of "Add to": New collection first when the item can be listed,
+ * then Favorites and each collection. Home stays last (Y, Up, A) except
+ * on a tile, where the Home rows precede Favorites and the existing lists. */
 static u32 add_rows(void) {
     return add_heads + (add_listable ? collection_count + 2U : 0U);
 }
 
 static u32 add_item_on_row(u32 row) {
+    if (add_listable) {
+        if (!row) return ITEM_NEW_COLLECTION;
+        row--;
+    }
     if (add_tile < HOME_MAX) {
         if (row < add_heads) return ITEM_HOME | add_head[row];
         row -= add_heads;
@@ -86,8 +90,7 @@ static u32 add_item_on_row(u32 row) {
     if (add_listable) {
         if (!row) return ITEM_NODE | MENU_NODE_FAVORITES;
         if (row <= collection_count) return ITEM_COLLECTION | (row - 1U);
-        if (row == collection_count + 1U) return ITEM_NEW_COLLECTION;
-        row -= collection_count + 2U;
+        row -= collection_count + 1U;
     }
     return add_tile >= HOME_MAX && row < add_heads ? ITEM_HOME | add_head[row] : ITEM_NONE;
 }

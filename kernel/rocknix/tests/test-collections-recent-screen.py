@@ -181,7 +181,8 @@ def main():
             rows = route(case, str(view), keys)
             assert names(state(rows, opened, view, 1, 0)) == paths[case]
             state(rows, "key03", view, 1, 0)
-            assert (1, GROUP.upper()) in state(rows, "key04", ADD, 5)["rows"]
+            add = state(rows, "key04", ADD, 5)["rows"]
+            assert add[0] == (0, "NEW COLLECTION") and (1, GROUP.upper()) in add
             state(rows, "key06", view, 1, 0)
             state(rows, "key07", view, 1, 0)
         rows = route("one", "random-collection", "bax")
@@ -191,10 +192,10 @@ def main():
 
         # One ordinary add; reopening the same game offers Remove, not another
         # addition. The new collection contains exactly one line.
-        rows = route("one", "add", "baaydaydb", added=paths["one"][0])
-        assert (0, "FINISHED") in state(rows, "key04", ADD, 5, 1)["rows"]
-        assert (1, "FINISHED") in state(rows, "key07", ADD, 5, 1)["rows"]
-        state(rows, "key08", COLLECTION, 1, 0)
+        rows = route("one", "add", "baayddayddb", added=paths["one"][0])
+        assert (0, "FINISHED") in state(rows, "key05", ADD, 5, 2)["rows"]
+        assert (1, "FINISHED") in state(rows, "key09", ADD, 5, 2)["rows"]
+        state(rows, "key10", COLLECTION, 1, 0)
 
         # Duplicates in source lists show once. Recent is newest first; the
         # collection remains in addition order. Missing rows are not offered.
