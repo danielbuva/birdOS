@@ -99,6 +99,31 @@ cache directory every time. The second has a cache available. Both run without
 logging. The results describe translation and reuse in isolation. To see what
 a person gains in a port, time the whole opening.
 
+## Does a port keep running without sound?
+
+Some ports wait until SDL2 takes more samples. If the sound process ends,
+they can stop drawing too. The check in `ports/` plays silence on a private
+PipeWire server, stops that server and counts frames of sound the client
+takes. It never connects to the speaker. The installed server stays up.
+
+Build `ports/sound-clock.c` against the target SDL2 with
+`$CC -std=gnu11 -O2 -o sound-clock ports/sound-clock.c -lSDL2`. Use
+the same folder for that program, `ports/sound-loss.py` and
+`ports/silent.conf`. At the menu, under the covers, run
+`bash quiet.sh python3 -B sound-loss.py --unit`. Add `--sdl PATH`
+to use a trial library. On Linux with PipeWire and its tools installed,
+run `python3 -B sound-loss.py` in that folder.
+
+Each run starts with two active links to a silent sink. After one
+control, the server comes back after 50 or 2,000 ms or stays down
+(`delay` of −1). Check both the queue and callback interfaces.
+`empty` counts consecutive 100 ms intervals without a sample.
+`fraction` is the rate divided by the requested rate, `last` the
+same over the last 800 ms. The last interval matters because a client
+could stand still at the end. `first_ms` and `again_ms` include
+setting up ports, connecting both channels and seeing them active.
+Listen for breaks separately.
+
 ## Loading a heavy scene and proving it loaded
 
 Play to the scene once and leave: RetroArch saves the position by itself. The first
