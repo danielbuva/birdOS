@@ -45,6 +45,39 @@ top of `pace2.py`: use your own files under those names.
 
 `build.sh` makes both RetroArchs.
 
+## Time inside an ordinary core
+
+[`frame-clock.c`](frame-clock.c) measures a run of a libretro core in its usual player. It
+counts new pictures, requests to repeat a picture and runs that send no picture. It
+measures elapsed time, CPU time of the thread that calls `retro_run`, and how much of that
+CPU time the player spends inside the video callback. This leaves out work on other
+threads. A call from another thread or outside a run adds to `outside_total`. Check that
+number before interpreting the picture count.
+
+Use the same headers and libraries as the player. On the host, check the counters and
+the reading of a short or interrupted run with
+`python3 -B check-frame-clock.py PATH/TO/libretro.h`. With the SDK's compiler build
+`CC -O2 -fPIC -shared -o frame-clock.so frame-clock.c -ldl -lz`.
+
+With the covers on as above, work from `/run/bird-lab`. Put the core there as
+`frame-core.so` and mount `frame-clock.so` over the core the player opens. Keep a
+separate copy of the original file. A link to the mount point would open the clock
+again. The clock uses an empty file made by `python3 -B frame_clock.py create frame-clock`.
+Use a new one each time.
+
+1. Open the game. `python3 -B frame_clock.py progress frame-clock` gives the number
+   of complete runs so far. Leave before the file fills at 65,536 runs.
+2. After the game closes and the save finishes, take the mount back.
+3. `python3 -B frame_clock.py report frame-clock --skip 300 --runs 3200` measures
+   runs 301 to 3,500. The interval runs from the previous return to this return.
+   The first interval starts when the game finishes loading. Compare the same
+   section in the same game with both cores under the clock.
+
+To compare a position saved by one core and reopened by another, make an empty
+`frame-verify` file alongside the clock. The log gives the length and CRC-32 of each
+successful save or load and says when a core refused one. Remove the file before
+timing an opening. Reading all those bytes takes time.
+
 ## Loading a heavy scene and proving it loaded
 
 Play to the scene once and leave: RetroArch saves the position by itself. The first
