@@ -9,7 +9,10 @@ int bird_bor_open(const char *path, char *pack, size_t capacity);
 int bird_bor_mapper(void);
 enum bird_bor_file { BOR_GAME, BOR_SCORE, BOR_CONFIG, BOR_DEFAULT, BOR_KEYS,
                      BOR_SCRIPT, BOR_CUSTOM, BOR_FILES };
+/* Both return 0. The first: the card could not give the file back. The second: it
+ * could, and the engine can't use what is in it. */
 int bird_bor_protect(enum bird_bor_file type);
+int bird_bor_useless(enum bird_bor_file type);
 int bird_bor_error(const char *path);
 int bird_bor_status(int status);
 int bird_bor_read(enum bird_bor_file type, const char *path, void *data, size_t size,

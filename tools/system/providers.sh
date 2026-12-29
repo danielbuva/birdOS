@@ -171,7 +171,7 @@ done
     echo "a848d2a5b5fd0970bc3d35ce62b81daa6b5f2055483a4141997423d9c442c525  engine/Makefile" | sha256sum -c -
     cd engine
     git apply /recipe/openbor.patch
-    cp /recipe/bird-openbor.{c,h} /recipe/bird-save.h /recipe/bird-close.h .
+    cp /recipe/bird-openbor.{c,h} /recipe/bird-{save,close,aside}.h .
     printf '7144\nb8303cc\n' |bash version.sh
     make -j2 MAIN="openbor.o openborscript.o bird-openbor.o" BUILD_LINUX_aarch64=1 RPATH_LIBS= SDKPATH="$sdk" PREFIX="$prefix" CC="$CC"
     cp OpenBOR "$dest/bin/"

@@ -215,7 +215,7 @@ Only a handheld shows whether the words survive a power-off, whether a card that
 
 2026-12-29. A build can have a fast kernel beside the whole one, and [the clock chip's word](../../kernel/bird-boot/README.md#the-word) says which `START` takes. `forms.blood` runs whole chains of starts
 on handhelds where some of the kernels can't run, with starts that are cut off, other builds, a new build's two tries and a word that is lost. `forms.py` asks `form_take()` and `clear_unfinished()` for
-every state, name, battery and end of a start: 66 words, none differ.
+every state, name, battery and end of a start, and the updater what it writes before a second try: 66 words, none differ.
 
 - **Every start that fails is followed by one that runs,** as long as U-Boot can start the whole kernel. More fail in a row only when they are cut off.
 - **A kernel that can't run on a handheld is given up soon:** two failed starts without 1.8 V, three if the split kernel never runs, four if only U-Boot's start works. Each other build

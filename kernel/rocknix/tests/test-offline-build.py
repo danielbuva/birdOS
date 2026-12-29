@@ -1153,6 +1153,18 @@ class OneBuild(BuildFixture):
         self.assertEqual({k: v for k, v in after.items() if k.startswith(("boot/", "data/"))},
                          {k: v for k, v in before.items() if k.startswith(("boot/", "data/"))})
 
+    def test_over_usb_the_builds_in_between_may_be_left_out(self):
+        v4 = self.bundle("v4", 4, 3)
+        self.assertRaisesRegex(ValueError, "build skipped", u.install_build, self.flash, self.data, v4, self.pub)
+        self.assertEqual(self.active(), "v1")
+        u.install_build(self.flash, self.data, v4, self.pub, skip=True)
+        self.assertEqual(self.active(), "v4")
+        # Nothing else is let through.
+        self.assertRaisesRegex(ValueError, "older build", u.install_build,
+                               self.flash, self.data, self.bundle("v3", 3, 2), self.pub, skip=True)
+        u.revert_build(self.flash, self.data, self.pub)
+        self.assertEqual(self.active(), "v1")
+
     def test_a_card_keeps_the_start_file_of_its_screen(self):
         self.with_panel2()
         boot = u.paths(self.flash, self.data, "v1")[0]

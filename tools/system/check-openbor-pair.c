@@ -1,12 +1,16 @@
 /* OpenBOR's checkpoint is a level and its script. The game may end at every step
  * of writing them, and again while the next start puts things right: it finds the
  * old pair or the new one. So it does when a step fails and the game goes on.
+ * A pair that the engine can't use is replaced, and stays beside the new one.
  * test-source-system.sh runs it in an empty folder. */
 #define _GNU_SOURCE
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -26,6 +30,13 @@ static int sim_unlink(const char *a) { return step() ? -1 : unlink(a); }
 static int sim_link(const char *a, const char *b) { return step() ? -1 : link(a, b); }
 static int sim_symlink(const char *a, const char *b) { return step() ? -1 : symlink(a, b); }
 static int sim_fsync(int fd) { return step() ? -1 : fsync(fd); }
+static bool unread;
+static ssize_t sim_read(int fd, void *to, size_t n)
+{
+    errno = EIO;
+    return unread ? -1 : read(fd, to, n);
+}
+#define read sim_read
 #define rename sim_rename
 #define unlink sim_unlink
 #define link sim_link
@@ -86,6 +97,134 @@ static int process(int at, int bad, unsigned next)
     return WEXITSTATUS(status);
 }
 
+static bool is(const char *path, const void *want, size_t size)
+{
+    char have[64];
+    int fd = open(path, O_RDONLY);
+    bool same = fd >= 0 && read(fd, have, sizeof(have)) == (ssize_t)size && !memcmp(have, want, size);
+    if (fd >= 0)
+        close(fd);
+    return same;
+}
+
+static void put(const char *path, const void *data, size_t size)
+{
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    assert(fd >= 0 && write(fd, data, size) == (ssize_t)size && !close(fd));
+}
+
+/* The engine reads its level, can't use it, and saves at the next one. */
+static int again(int at, int bad)
+{
+    int status;
+    pid_t child = fork();
+    assert(child >= 0);
+    if (!child) {
+        unsigned level[2] = {9, 9};
+        *cut = at, *fails = bad;
+        if (!start() || bird_bor_read(BOR_GAME, levels, level, sizeof(level), 1))
+            _exit(4);
+        level[0] = 0, level[1] = 2;
+        bool ok = bird_bor_checkpoint(levels, level, sizeof(level), script, "2", 1), over = bad && *fails;
+        *cut = *fails = 0;
+        _exit(over ? 2 : ok ? pair() == 22 ? 0 : 5 : bird_bor_status(0) == 74 ? 1 : 6);
+    }
+    assert(waitpid(child, &status, 0) == child && WIFEXITED(status));
+    *cut = *fails = 0;
+    return WEXITSTATUS(status);
+}
+
+/* What was there before is somewhere, whatever happened. */
+static int useless(void)
+{
+    static const struct { char bytes[12]; unsigned size; } old[] = {
+        {"cut", 3}, {"seven..", 7}, {"\7\0\0\0abcd", 8}, {"another one", 11} };
+    static const char *const names[] = {"Saves/Pair.sav", "Saves/Pair.s07", "Saves/Pair.s03"};
+    int ways = 0;
+    for (int i = 0; i < 4; i++)
+        for (int fail = 0; fail < 2; fail++)
+            for (int at = 1, status = 9; status == 9 || status == 1; at++, ways++) {
+                char kept[2][40];
+                assert(at < 60);
+                assert(!system("rm -f Saves/Pair.s*"));
+                for (int n = 0; n < 3; n++) {
+                    put(names[n], old[(i + n) % 4].bytes, old[(i + n) % 4].size);
+                    snprintf(kept[0], sizeof(kept[0]), "%s.damaged", names[n]);
+                    if (i == 1)     /* the number is taken */
+                        put(kept[0], "earlier", 7);
+                }
+                status = fail ? again(0, at) : again(at, 0);
+                assert(status == 0 || status == 1 || status == 2 || status == 9);
+                assert(start());
+                for (int n = 0; n < 3; n++) {
+                    int o = (i + n) % 4;
+                    snprintf(kept[0], sizeof(kept[0]), "%s.damaged", names[n]);
+                    snprintf(kept[1], sizeof(kept[1]), "%s.damaged2", names[n]);
+                    if (!is(names[n], old[o].bytes, old[o].size) && !is(kept[i == 1], old[o].bytes, old[o].size)) {
+                        fprintf(stderr, "case %d, step %d%s: %s is gone\n", i, at, fail ? " failed" : "", names[n]);
+                        exit(1);
+                    }
+                    assert(i != 1 || is(kept[0], "earlier", 7));
+                }
+                assert(is(names[2], old[(i + 2) % 4].bytes, old[(i + 2) % 4].size));
+                /* A run after that gets through, and one copy is enough. */
+                if (status == 9) {
+                    int next = is(names[0], old[i].bytes, old[i].size) ? again(0, 0) : 0;
+                    assert(!next && (i == 1 || access("Saves/Pair.sav.damaged2", F_OK)) &&
+                           access("Saves/Pair.sav.damaged3", F_OK));
+                }
+            }
+    /* The card doesn't give it back: it may be a good one, and stays. */
+    assert(!system("rm -f Saves/Pair.s*"));
+    put(levels, "\0\0\0\0abcd", 8);
+    put(script, "1", 1);
+    pid_t child = fork();
+    int status;
+    if (!child) {
+        unsigned level[2];
+        unread = true;
+        int got = start() && bird_bor_read(BOR_GAME, levels, level, sizeof(level), 1);
+        unread = false;
+        _exit(got || bird_bor_checkpoint(levels, level, sizeof(level), script, "2", 1) || bird_bor_status(0) != 74);
+    }
+    assert(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && !WEXITSTATUS(status));
+    assert(is(levels, "\0\0\0\0abcd", 8) && is(script, "1", 1) && access("Saves/Pair.sav.damaged", F_OK));
+    assert(!system("rm -f Saves/Pair.s*"));
+    /* An earlier script can be the only member of its set left on the card. */
+    put("Saves/Pair.s03.damaged", "earlier", 7);
+    put(levels, "cut", 3);
+    put(script, "seven", 5);
+    put("Saves/Pair.s03", "three", 5);
+    assert(!again(0, 0) && pair() == 22);
+    assert(is("Saves/Pair.s03.damaged", "earlier", 7) &&
+           is("Saves/Pair.s03.damaged2", "three", 5) &&
+           is("Saves/Pair.s07.damaged2", "seven", 5) &&
+           is("Saves/Pair.sav.damaged2", "cut", 3));
+    assert(access("Saves/Pair.sav.damaged", F_OK) && access("Saves/Pair.s07.damaged", F_OK));
+    /* The copy's name may be visible after a refused directory sync.
+     * It only counts on a retry when the directory can be synced. */
+    put("Saves/Pair.hi", "score", 5);
+    *fails = 3;   /* sync the file, rename it, sync its folder */
+    assert(!bird_set_aside("Saves/Pair.hi") && is("Saves/Pair.hi.damaged", "score", 5));
+    *fails = 1;
+    assert(!bird_set_aside("Saves/Pair.hi") && !*fails);
+    assert(bird_set_aside("Saves/Pair.hi") && access("Saves/Pair.hi.damaged2", F_OK));
+    /* The longest title still has room for .controls, but no suffix. */
+    char name[sizeof("Saves/") + 255], kept[sizeof(name) + 16];
+    strcpy(name, "Saves/");
+    memset(name + 6, 'a', BIRD_BOR_STEM);
+    strcpy(name + 6 + BIRD_BOR_STEM, ".controls");
+    put(name, "cut", 3);
+    assert(bird_set_aside(name));
+    snprintf(kept, sizeof(kept), "Saves/.damaged/%s", name + 6);
+    assert(is(kept, "cut", 3));
+    put(name, "another", 7);
+    assert(bird_set_aside(name) && is(kept, "cut", 3));
+    snprintf(kept, sizeof(kept), "Saves/.damaged2/%s", name + 6);
+    assert(is(kept, "another", 7));
+    return ways;
+}
+
 int main(void)
 {
     unsigned char seed[320] = {0};
@@ -120,6 +259,7 @@ int main(void)
                 assert(!process(0, 0, 3) && pair() == 33);
                 assert(access("Saves/Pair.sav.old", F_OK) && access("Saves/Pair.s07.old", F_OK));
             }
+    ends += useless();
     printf("openbor pair: ok, %d ways\n", ends);
     return 0;
 }

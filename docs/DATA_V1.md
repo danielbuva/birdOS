@@ -114,7 +114,8 @@ checked replacement as birdArch. Unchanged sectors need no replacement.
 Keep the previous file through a failed update. A complete failed save
 can be retried with the next flush in the same process. Never replace a
 short read, broken link or concurrently replaced file. The shim can only
-protect writes the emulator submits. A complete save that the card refused
+protect writes the emulator submits. A `.dsv` without the end that DraStic writes, as a power cut can leave it, stays
+once as `NAME.dsv.damaged` before the first new save. A complete save that the card refused
 is also kept in RAM, as any other game's, so it outlives DraStic: the menu
 says so after the game, and a power off copies it to `Bird/unsaved`.
 Use disposable copies until the handheld checks.

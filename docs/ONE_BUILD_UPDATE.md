@@ -167,7 +167,12 @@ the bundle over USB. BIRD becomes writable only at a private mount for that
 one command; `/flash` and the running release's binds stay read-only. The
 signature check is Python, because the handheld has no `openssl` command. It
 stops below 20% battery, on a loader that is not [supported](#supported-loaders), and on an `accept`
-before the new build has run. It reports how many extents KERNEL has.
+before the new build has run. It reports how many extents KERNEL has. On a loader with the
+[fallback](LOADER_SAFETY.md) the new build gets one try, as on the handheld.
+
+`install-skipping` is `install` for a card whose build is older than the one a new build follows. That number says
+which updaters can check the new build, and here its own does. Everything else is asked as always.
+PUBLIC_KEY may hold the keys of both builds one after the other, when they were signed with different ones.
 
 Passed on a real read-only FAT volume in a Linux VM, including the clean
 volume flag afterward, and on A, B and C (record). A build that does not start
