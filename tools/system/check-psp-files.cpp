@@ -35,7 +35,14 @@ static bool step(const char *moving = nullptr) {
     errno = EIO;
     return true;
 }
-static ssize_t simWrite(int fd, const void *data, size_t n) { return step() ? -1 : write(fd, data, n); }
+static bool full;    // no room for one more byte
+static ssize_t simWrite(int fd, const void *data, size_t n) {
+    if (full) {
+        errno = ENOSPC;
+        return -1;
+    }
+    return step() ? -1 : write(fd, data, n);
+}
 static ssize_t simPwrite(int fd, const void *data, size_t n, off_t at) { return step() ? -1 : pwrite(fd, data, n, at); }
 static bool unreadable;
 static ssize_t simPread(int fd, void *data, size_t n, off_t at) {
@@ -229,9 +236,11 @@ int main() {
     assert(!BirdFinishSave(top));
     run->how = NONE;
     assert(!access(notePath.c_str(), F_OK));
-    // Interrupted between a synced copy and retiring the note. Reuse the copy.
-    assert(bird_save_copy(notePath.c_str(), lost.c_str(), nullptr));
+    // A card with no room for a copy of the note: it is kept all the same, and the next save works.
+    full = true;
     assert(BirdFinishSave(top) && !access(lost.c_str(), F_OK) && left(top) == 1);
+    full = false;
+    assert(save("after") && read()["PARAM.SFO"] == "after");
     std::string other(100, 'B');
     other[0] = 0;
     leave(other);
