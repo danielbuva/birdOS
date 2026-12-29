@@ -77,9 +77,10 @@ def read(folder, legacy):
     jump = measured["uboot_fdt_fixup"] - entry
     require(jump > 0, "invalid loader interval")
     origin = jump if legacy else offset(s, entry, jump)
-    ready = bench["parse_boot"](s["launcher_log"], s["application_contract"])
+    ready = bench["parse_boot"](s["launcher_log"], s["application_contract"], stamps=s.get("contract_stamps"))
     m = ready["metrics"]
     require(ready["valid"] and all(v == s["metrics"][k] for k, v in m.items()), "different menu marks")
+    require(m.get("application_publish") == s["metrics"].get("application_publish"), "different application stamp")
     schedule = int(one(text, r"^.* boot-mark initial-schedule-done uptime_us=(\d+)$", "PID 1 schedule")) / 1000
     if not legacy:
         require(schedule == s["native_init_ms"]["initial_schedule_done_boottime"], "different PID 1 schedule")
@@ -93,7 +94,10 @@ def read(folder, legacy):
               origin + m["application_ready"], 1000*(float(mixer[1])-float(panel[1])), int(misses), int(longest)/1000)
     identity = (s["release_id"], s["manifest_sha256"], s["kernel_release"], rate, s.get("device_and_card"))
     require(all(identity[:3]), "missing release identity")
-    return s["boot_id"], identity, s.get("trial_image"), dict(zip(stages, values))
+    row = dict(zip(stages, values))
+    if "application_publish" in m:
+        row["publish"] = origin + m["application_publish"]
+    return s["boot_id"], identity, s.get("trial_image"), row
 
 
 def collect(root, arms, rounds, legacy=False):
@@ -124,12 +128,15 @@ def collect(root, arms, rounds, legacy=False):
 
 def report(rows):
     base = next(iter(rows))
+    precise = all("publish" in row for runs in rows.values() for row in runs.values())
     print("Times in ms from bird-boot entry. Menu and storage use 1 ms steps, applications 10 ms.")
+    if precise:
+        print("Publish is the same application mark with the fraction kept by bird-ready.")
     print("Screen is the mode-to-mixer interval. Misses are counts. Longest is a wait in ms.")
     print(f"Paired differences subtract {base} in the same round. They include rounding.")
     print("arm                 stage          min   median      p95      max   paired min   median      max")
     for arm, runs in rows.items():
-        for key in stages:
+        for key in stages + (("publish",) if precise else ()):
             values = sorted(row[key] for row in runs.values())
             tail = values[math.ceil(.95 * len(values)) - 1]
             print(f"{arm:20}{key:13}{values[0]:8.2f}{median(values):9.2f}{tail:9.2f}{values[-1]:9.2f}", end="")

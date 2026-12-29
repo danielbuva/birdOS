@@ -450,6 +450,28 @@ ActiveEnterTimestampMonotonic=5760421"""
                        CONTRACT.replace("9.60", "9.6x"), CONTRACT.replace("9.60", "9.6")):
             self.assertEqual(parse(SAMPLE_LOG, marker), parse(SAMPLE_LOG))
 
+    def test_contract_clock_must_agree_with_the_file(self):
+        parse = BENCH["parse_boot"]
+        profile = "contract_revision=bird-profiles-v1\npublished_uptime=1.45\n"
+        precise = dict(prepare="1.450001", finish="9.609999")
+        self.assertEqual(parse(SAMPLE_LOG, CONTRACT, profile, precise)["metrics"],
+                         dict(EXPECTED, application_ready=9600, profile_ready=1450,
+                              profile_publish=1450.001, application_publish=9609.999))
+        for bad in ("9.610000", "9.599999", "9.60", "09.600000", "9.600001\n", 9, None):
+            self.assertEqual(parse(SAMPLE_LOG, CONTRACT, stamps={"finish": bad}), parse(SAMPLE_LOG, CONTRACT))
+        self.assertEqual(parse(SAMPLE_LOG, stamps=precise), parse(SAMPLE_LOG))
+        rows = [dict(kind="boot", boot_id=str(i), application_contract=CONTRACT,
+                     **parse(SAMPLE_LOG, CONTRACT, profile, stamps)) for i, stamps in enumerate((precise, None))]
+        for row in rows:
+            row["metrics"]["counter_minus_boottime"] = 45
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertFalse(BENCH["print_report"]([("a", rows), ("b", rows[:1])]))
+        self.assertIn("counter_to_application_publish [ms] n=1", out.getvalue())
+        self.assertNotIn("application_publish [ms] first=", out.getvalue())
+        self.assertNotIn("profile_publish [ms] first=", out.getvalue())
+        self.assertIn("application_ready [ms] first=", out.getvalue())
+
     def test_profile_readiness_is_optional_and_independent(self):
         parse = BENCH["parse_boot"]
         profile = "contract_revision=bird-profiles-v1\npublished_uptime=1.45\n"
@@ -797,6 +819,12 @@ class DeviceCollectorTests(unittest.TestCase):
                 self.assertIsNone(device["collect"](proc)["uboot_ticks"]["bird,spl-ticks"])
                 hook = TIMINGS[-2].replace("cpu-governor", "custom:personal script")
                 applied = "Bird boot volume applied uptime=4.76\n"
+                finish = "bird-ready finish uptime=9.600021\n"
+                for bad in (finish * 2, finish.rstrip(), finish.replace("9.600021", "9.60"), finish + "bird-ready finish uptime=x\n"):
+                    boot_log.write_text(bad)
+                    self.assertNotIn("contract_stamps", device["collect"](proc))
+                boot_log.write_text("bird-ready prepare uptime=1.455501\n" + finish)
+                self.assertEqual(device["collect"](proc)["contract_stamps"], dict(prepare="1.455501", finish="9.600021"))
                 for bad in (applied * 2, applied.rstrip(), applied.replace("4.76", "unknown")):
                     boot_log.write_text(bad)
                     self.assertNotIn("boot_volume_applied_ms", device["collect"](proc))

@@ -531,6 +531,7 @@ def collect(proc):
         try:
             with open(BOOT_LOG_PATH, encoding="utf-8", errors="replace") as source:
                 failures, timings, volumes = [], [], []
+                stamps = {"prepare": [], "finish": []}
                 for line in source:
                     if line.startswith("Bird autostart step failed: "):
                         failures.append(re.sub(r"custom:.*?( status=[0-9]+)?$", r"custom\1", line.rstrip()))
@@ -538,7 +539,16 @@ def collect(proc):
                         timings.append(line)
                     elif line.startswith("Bird boot volume applied"):
                         volumes.append(line)
+                    elif line.startswith("bird-ready "):
+                        stamp = re.fullmatch(r"bird-ready (prepare|finish) uptime=(.*)\n?", line)
+                        if stamp:
+                            stamps[stamp[1]].append(stamp[2] if line.endswith("\n") else "")
                 sample["failed_autostart_steps"] = failures
+                # Keep only a single, complete clock reading per contract.
+                precise = {k: v[0] for k, v in stamps.items()
+                           if len(v) == 1 and re.fullmatch(r"[0-9]{1,12}\.[0-9]{6}", v[0])}
+                if precise:
+                    sample["contract_stamps"] = precise
                 if len(volumes) == 1:
                     hit = re.fullmatch(r"Bird boot volume applied uptime=(\d{1,10})\.(\d{2})\n",
                                        volumes[0])
@@ -658,7 +668,7 @@ def collect_boot_clock(proc):
 '''
 
 
-def parse_boot(log, application_contract=None, profile_contract=None):
+def parse_boot(log, application_contract=None, profile_contract=None, stamps=None):
     # Remember the first line of each kind even when its fields are invalid.
     patterns = {
         "launcher_start": (r"^direct launcher start\b", r"^direct launcher start boot_ms=([0-9]+)$"),
@@ -687,7 +697,7 @@ def parse_boot(log, application_contract=None, profile_contract=None):
     metrics = {name: values[name] for name in BOOT_METRICS if name in values}
     if black is not None:
         metrics["black_usable"] = black
-    # 999-export reads /proc/uptime (centiseconds) just before publishing.
+    # 999-export and bird-ready publish whole centiseconds since boot.
     # Early samples can precede this independent, later readiness boundary.
     contract = re.fullmatch(
         r"contract_revision=bird-application-v1\npublished_uptime=([0-9]+)\.([0-9]{2})\n",
@@ -699,6 +709,13 @@ def parse_boot(log, application_contract=None, profile_contract=None):
         profile_contract or "")
     if profile:
         metrics["profile_ready"] = int(profile[1]) * 1000 + int(profile[2]) * 10
+    # bird-ready logs the same clock reading in microseconds. Keep the
+    # separate measurement only when it agrees with the published file.
+    for step, name, marker in (("prepare", "profile_publish", profile), ("finish", "application_publish", contract)):
+        value = stamps.get(step) if isinstance(stamps, dict) else None
+        if (marker and isinstance(value, str) and re.fullmatch(r"[0-9]{1,12}\.[0-9]{6}", value)
+                and value[:-4] == f"{marker[1]}.{marker[2]}"):
+            metrics[name] = int(value.replace(".", "")) / 1000
     return dict(metrics=metrics, valid=not missing, missing=missing)
 
 
@@ -829,7 +846,7 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None, *, execute=ru
     sample.update(schema_version=1, kind=kind, host_utc=datetime.now(timezone.utc).isoformat())
     if kind == "boot":
         sample.update(parse_boot(sample["launcher_log"], sample.get("application_contract"),
-                                 sample.get("profile_contract")))
+                                 sample.get("profile_contract"), sample.get("contract_stamps")))
         sample["metrics"].update(parse_uboot_ticks(sample.get("uboot_ticks"), sample.get("sysboot_sizes")))
         if "boot_volume_applied_ms" in sample:
             sample["metrics"]["boot_volume_applied"] = sample["boot_volume_applied_ms"]
@@ -1294,7 +1311,7 @@ def print_report(datasets, *, navigate_ms=None):
                 # Pair each readiness event with its own offset before
                 # summarizing. This also works for earlier --clock captures.
                 offset = values["counter_minus_boottime"]
-                for gate in ("storage_ready", "profile_ready", "application_ready"):
+                for gate in ("storage_ready", "profile_ready", "application_ready", "profile_publish", "application_publish"):
                     if gate in values:
                         values["counter_to_" + gate] = offset + values[gate]
             for name, value in values.items():
@@ -1330,7 +1347,7 @@ def print_report(datasets, *, navigate_ms=None):
                 for name in SD_METRICS:
                     summary.pop(("boot", None, name), None)
         for key in metrics:
-            optional = key[2] in ("boot_volume_applied", "profile_ready") or key[2].startswith(
+            optional = key[2] in ("boot_volume_applied", "profile_ready", "profile_publish", "application_publish") or key[2].startswith(
                 ("init_", "release_", "autostart_", "systemd_", "native_init_", "readiness_",
                  "counter_", "uboot_", "spl_", "falcon_"))
             if optional and len(metrics[key]) != len(valid):

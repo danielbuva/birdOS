@@ -74,6 +74,24 @@ with tempfile.TemporaryDirectory() as name:
         report["report"](rows)
     line, = [line for line in answer.getvalue().splitlines() if line.split()[:2] == ["right", "menu"]]
     assert line.split()[-3:] == ["-30.00", "1.00", "1.00"], line  # Difference of medians would be -20.
+    # Old and new logs use the same contract. Never compare a precise
+    # application time with a rounded one, even in one pair.
+    assert "publish" not in answer.getvalue()
+    for folder in root.glob("*-0?"):
+        path = folder/"sample.json"
+        current = json.loads(path.read_text())
+        current["contract_stamps"] = dict(finish="0.159876")
+        current["metrics"]["application_publish"] = 159.876
+        path.write_text(json.dumps(current))
+    fine = report["collect"](root, arms, 3)
+    assert abs(fine["left"][1]["publish"] - rows["left"][1]["applications"] - 9.876) < .00001
+    with redirect_stdout(io.StringIO()) as answer:
+        report["report"](fine)
+    assert "publish" in answer.getvalue()
+    del fine["left"][1]["publish"]
+    with redirect_stdout(io.StringIO()) as answer:
+        report["report"](fine)
+    assert "publish" not in answer.getvalue()
     refused("expected 4 starts", count=4)
     refused("legacy comparison", legacy=True)
     folder = root/"right-03"
@@ -83,6 +101,7 @@ with tempfile.TemporaryDirectory() as name:
                             ("helper_cpus", 2, "CPU handoff"),
                             ("device_and_card", "a"*64, "equipment"),
                             ("trial_image", "a"*64, "trial image"),
+                            ("contract_stamps", dict(finish="0.160000"), "application stamp"),
                             ("boot_clock", dict(original["boot_clock"], counter_window_ticks=1), "bad clock"),
                             ("failed_units", ["unit"], "unhealthy start")):
         sample.write_text(json.dumps({**original, key: value}))

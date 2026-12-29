@@ -397,12 +397,13 @@ static void publish(const char *name, const char *text)
 static void contract(const char *name, const char *revision)
 {
     char up[64], text[160];
-    ssize_t size = load("/proc/uptime", up, sizeof up - 1);
-    up[size > 0 ? size : 0] = 0;
-    up[strspn(up, "0123456789.")] = 0;
-    if (!*up)
-        scripts("/proc/uptime");
-    snprintf(text, sizeof text, "contract_revision=%s\npublished_uptime=%s\n", revision, up);
+    struct timespec t;
+    if (clock_gettime(CLOCK_BOOTTIME, &t))
+        scripts("boot clock");
+    /* Like the scripts, publish whole centiseconds. Keep the rest of the
+     * same reading in the log, so small changes in readiness can be seen. */
+    int n = snprintf(up, sizeof up, "%lld.%06ld", (long long)t.tv_sec, t.tv_nsec / 1000);
+    snprintf(text, sizeof text, "contract_revision=%s\npublished_uptime=%.*s\n", revision, n - 4, up);
     publish(name, text);
     note("bird-ready %s uptime=%s\n", prepare ? "prepare" : "finish", up);
 }
