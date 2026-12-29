@@ -1883,8 +1883,9 @@ def promote(flash, data, release):
 
 
 def install_build(flash, data, bundle, public, *, loader=None, add=(), checkpoint=lambda step: None,
-                  capacity=lambda path: shutil.disk_usage(path).free, arm=None):
-    """`arm`, only with a loader of FALLBACK_LOADERS, asks it for one try of the
+                  capacity=lambda path: shutil.disk_usage(path).free, arm=None, skip=False):
+    """`skip`, only over USB, passes over the builds in between: what a build may follow is
+    what the updater on the card can check, and over USB the new build's own does it. `arm`, only with a loader of FALLBACK_LOADERS, asks it for one try of the
     new build and leaves the selector (try_build). `add` names new parts that the person said yes to. The rest get a -name
     line like every part that is left out, so no one is asked again."""
     target = verify_build(bundle, public, loader)
@@ -1908,7 +1909,7 @@ def install_build(flash, data, bundle, public, *, loader=None, add=(), checkpoin
         return dict(action="already-active", release=target["release"])
     require(active["release"].lower() != target["release"].lower(), "release ID reused")
     require(target["build"] > active["build"], "older build: switch back instead")
-    require(active["build"] >= target["follows"], "build skipped: install the intermediate build first")
+    require(skip or active["build"] >= target["follows"], "build skipped: install the intermediate build first")
     others = [n for n in stored_builds(data) if n not in (active["release"], target["release"])]
     require(not others, "accept or switch back the previous update first")
     check_selector_scratch(flash)

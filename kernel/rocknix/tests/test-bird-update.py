@@ -64,10 +64,12 @@ def inside():
     # second, for which the build it runs was not signed.
     disk, loaders = work/"disk", [os.urandom(n) for n in u.LOADERS.values()]
     disk.write_bytes(bytes(8192)+loaders[1])
+    clock = work/"clock"
+    clock.write_bytes(bytes(4096))
     digests = {hashlib.sha256(x).hexdigest(): len(x) for x in loaders}
     import handheld
     handheld.card_map.look = lambda device: []  # There is no exFAT volume here.
-    for number, name in enumerate(("v1", "v2"), 1):
+    for number, name in ((1, "v1"), (2, "v2"), (4, "v4")):
         fixtures.fixture(work/name/"boot", work/name/"runtime", name, ["music"], kernel=os.urandom(3 << 20))
         u.LOADERS = digests if number > 1 else dict([next(iter(digests.items()))])
         u.sign_build(work/name, key, number, number-1)
@@ -96,16 +98,19 @@ def inside():
         power = work/"power"
         fixtures.put(power, "capacity", b"70\n")
 
-        def act(action, running, bundle="v2"):
+        def act(action, running, bundle="v2", tries=False):
             (work/"cmdline").write_text(f"quiet bird_release={running} panic=5\n")
             incoming = data/"Bird/incoming/update"
-            if action == "install":
+            if action.startswith("install"):
                 shutil.rmtree(incoming, ignore_errors=True)
                 shutil.copytree(work/bundle, incoming)
             # A child, because the real command also gets its own namespace.
             read, write = os.pipe()
             if not (pid := os.fork()):
                 os.dup2(write, 1)
+                if tries:  # A loader with the fallback, and a file for the clock chip's words.
+                    u.FALLBACK_LOADERS, u.Word.__init__.__defaults__ = digests.keys(), (str(clock),)
+                    u.Word.AT = 0
                 try:
                     tool.device(action, public, incoming, disk=disk, cmdline=work/"cmdline", power=power)
                     sys.stdout.flush()
@@ -147,6 +152,15 @@ def inside():
         code, out = act("accept", "v2")
         assert code == 0 and u.stored_builds(data) == ["v2"], out
         assert [p.name for p in (flash/"bird-releases").iterdir()] == ["v2"]
+        # Build 4 follows 3. Over USB it may come right after 2, and this loader gives it one try.
+        code, out = act("install", "v2", "v4")
+        assert code == 1 and "build skipped" in out, out
+        code, out = act("install-skipping", "v2", "v4", tries=True)
+        assert code == 0 and (out["release"], out["previous"], out["kernel_extents"]) == ("v4", "v2", 1), out
+        assert [u.selected(flash/name) for name in (u.SELECTOR, u.SECOND)] == ["v2", "v4"]
+        assert struct.unpack_from("<I", clock.read_bytes(), 0x11c) == (u.TRIAL_ARMED,)
+        code, out = act("revert", "v2")
+        assert code == 0 and u.selected(flash/u.SELECTOR) == u.selected(flash/u.SECOND) == "v2", out
         # A damaged bundle and an unknown loader change nothing.
         (work/"v2/boot/KERNEL").write_bytes(b"rot")
         code, out = act("install", "v2")
