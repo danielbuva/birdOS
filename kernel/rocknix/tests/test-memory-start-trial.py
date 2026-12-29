@@ -15,15 +15,16 @@ from types import SimpleNamespace
 TRIAL = runpy.run_path(str(Path(__file__).resolve().parents[2] / "uboot-fast/jump/trial.py"), run_name="trial")
 
 
-def feeder(tmp, uptime, lease=None):
-    """FEEDER with /proc, /run and the two programs in tmp, and time ten times as fast."""
-    text = TRIAL["FEEDER"]
-    for where in ("/proc/", "/run/", "/dev/kmsg", "/sys/class/watchdog"):
-        assert where in text, where
-        text = text.replace(where, f"{tmp}{where}")
-    (tmp / "proc/uptime").write_text(f"{uptime}.00 0.00\n")
+def on_host(tmp, text):
+    """Run the handheld's script against the simulated kernel and timer."""
+    text = re.sub(r"/(?:proc/|run/|dev/kmsg|sys/)", lambda match: f"{tmp}{match[0]}", text)
     env = {**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}"}
     return subprocess.run(["sh", "-c", text], env=env, capture_output=True, text=True, timeout=10)
+
+
+def feeder(tmp, uptime):
+    (tmp / "proc/uptime").write_text(f"{uptime}.00 0.00\n")
+    return on_host(tmp, TRIAL["FEEDER"])
 
 
 def program(tmp, name, text):
@@ -93,6 +94,10 @@ clock, writes = {"word": 0x12345600}, []
 
 
 def clock_chip(command, **_):
+    if command == TRIAL["CARD_CHECK"]:
+        if clock.get("fault"):
+            raise SystemExit("card error")
+        return ""
     for part in command.split(";"):
         words = part.split()
         if len(words) == 4:
@@ -114,6 +119,17 @@ for fails in (False, True):
         assert fails
     assert writes == [TRIAL["release_word"]("v1", 0x10), 0x12345600], writes
 
+writes.clear()
+clock["fault"] = True
+try:
+    with starts_whole("v1"):
+        pass
+except SystemExit as error:
+    assert str(error) == "card error", error
+else:
+    raise AssertionError("a card error after the trial went unnoticed")
+assert writes == [TRIAL["release_word"]("v1", 0x10)], writes
+
 # A start whose storage never comes waits for the timer. Switched off, nobody could be there to switch it on.
 root = Path(__file__).resolve().parents[3]
 record = runpy.run_path(str(root / "kernel/rocknix/trim/test-lean-initramfs.py"))["record"]
@@ -134,13 +150,19 @@ else:
 
 with tempfile.TemporaryDirectory() as name:
     tmp = Path(name)
-    for folder in ("proc/sys/kernel", "run/bird-data/Bird/lab", "dev", "sys/class"):
+    for folder in ("proc/sys/kernel", "proc/device-tree/chosen", "run/bird-data/Bird/lab", "dev", "sys/class", "sys/block/mmcblk0"):
         (tmp / folder).mkdir(parents=True)
     log, sysrq = tmp / "log", tmp / "proc/sysrq-trigger"
     log.write_text("")
     program(tmp, "devmem", f'[ $# = 2 ] && {{ cat {tmp}/timer; exit; }}\n'
+            f'[ "$3" = 0 ] && echo 0x00000000 >{tmp}/timer\n'
             f'case $1 in *b0) echo feed ;; *) echo "timer $3" ;; esac >>{log}\n')
     program(tmp, "systemctl", f'echo "$*" >>{log}\n')
+    program(tmp, "dmesg", f'cat {tmp}/messages\n')
+    cmd, messages = tmp / "proc/cmdline", tmp / "messages"
+    cmd.write_text("quiet bird.trial=1\n")
+    clean = "bird-late: Linux read on from sector 0x400, 81 parts, 0 errors, 0 blocks for a core that waited\n"
+    messages.write_text(clean)
     if not shutil.which("setsid"):
         # macOS has the system call but no setsid command. Start a new session
         # in the background child just as the handheld does.
@@ -180,7 +202,61 @@ os.execvp(sys.argv[1], sys.argv[1:])' "$@"
     assert lines[at + 1:] == ["feed", "timer 0xB1"], "the shutdown needs time, then the timer has to end it"
     assert "uptime 176, lease 175" in (tmp / "run/bird-data/Bird/lab/trial-ended").read_text()
     assert (tmp / "proc/sys/kernel/sysrq").read_text() == "1\n"
+
+    # An error that was retried successfully, a slow start or a later loss of speed
+    # must stop the run before a normal restart, even if the host loses the link.
+    held = tmp / "run/bird-trial-hold"
+    chosen = tmp / "proc/device-tree/chosen"
+    mode = tmp / "sys/block/mmcblk0/signal_1v8"
+    form = chosen / "bird,boot-form"
+    def check_card(good):
+        result = on_host(tmp, TRIAL["CARD_CHECK"])
+        assert result.returncode == (0 if good else 1) and held.exists() != good, result
+        if not good:
+            held.unlink()
+
+    for mhz, speed in ((100, "sdr50"), (150, "sdr104")):
+        cmd.write_text(f"quiet bird.card18={mhz} bird.trial=1\n")
+        form.write_bytes(b"fast\0")
+        rate = chosen / "bird,card-mhz"
+        rate.write_bytes(mhz.to_bytes(4, "big") + bytes(16))
+        mode.write_text(f"{speed} {mhz * 1000000} ready, pins at 1.8 V\n")
+        check_card(True)
+        for fault in ("", clean.replace("0 errors", "11 errors"), "mmc0: timeout", "mmcblk0: error -84",
+                      "mmc0: back from 1.8 V", "I/O error", "EXT4-fs error", "exFAT-fs corrupt", "SQUASHFS error"):
+            messages.write_text(fault)
+            check_card(False)
+        messages.write_text(clean)
+        mode.write_text("off 50000000 error\n")
+        check_card(False)
+        mode.write_text(f"{speed} {mhz * 1000000} ready\n")
+        rate.write_bytes((50).to_bytes(4, "big"))
+        check_card(False)
+        rate.unlink()
+        check_card(False)
+        assert on_host(tmp, TRIAL["UBOOT_CHECK"]).returncode == 0
+        form.write_bytes(b"whole\0")
+        check_card(True)
+
+    for lost in (False, True):
+        log.write_text("")
+        (tmp / "run/bird-trial-feeds").unlink()
+        (tmp / "run/bird-data/Bird/lab/trial-ended").unlink(missing_ok=True)
+        (tmp / "timer").write_text("0xB1\n")
+        messages.write_text(clean.replace("0 errors", "1 errors"))
+        assert feeder(tmp, 100).returncode == 0
+        assert until(lambda: log.read_text().count("feed") > 2)
+        if lost:
+            (tmp / "proc/uptime").write_text("146.00 0.00\n")
+        else:
+            assert on_host(tmp, TRIAL["CARD_CHECK"]).returncode == 1
+            messages.write_text(clean)  # The error could scroll out of the log.
+        assert until(lambda: "timer 0" in log.read_text()) and held.is_file()
+        time.sleep(0.15)
+        assert "reboot" not in log.read_text() and not (tmp / "run/bird-data/Bird/lab/trial-ended").exists()
+        held.unlink()
 print("ok - a lease that ends restarts in order, a hanging shutdown leaves the card read-only")
+print("ok - a card error blocks both the normal restart and the restart after a lost link")
 
 # --keep: the next trial with the same bytes reads the file that lies there and writes nothing. Any other bytes are written anew.
 card, calls = {}, []
@@ -221,6 +297,8 @@ unit = {}
 
 def answers(command, data=None, **_):
     unit["said"].append(command)
+    if command == TRIAL["CARD_CHECK"] and unit.get("fault"):
+        raise SystemExit("card error")
     build, line = ("v1", "bird.trial=1") if unit["runs"] == "trial" else ("v0", "")
     if "bird,boot-form" in command and "tr -d" in command:
         return unit["took"]
@@ -243,4 +321,14 @@ with tempfile.TemporaryDirectory() as folder:
         assert run_trial(args, b"", b"", "v1", "v0", kind) == (not good), (kind, took)
         assert unit["runs"] == "own" and "trial.img" in unit["said"][-1], "a trial that fails has to end in order too"
         assert (Path(folder) / "trial.txt").is_file()
+    unit.update(runs="own", took="fast", said=[], fault=True)
+    args.check = "exit 1"
+    run_trial.__globals__["subprocess"] = SimpleNamespace(run=lambda *_: SimpleNamespace(returncode=1))
+    try:
+        run_trial(args, b"", b"", "v1", "v0", "fast")
+    except SystemExit as error:
+        assert str(error) == "card error", error
+    else:
+        raise AssertionError("a card error allowed a restart")
+    assert unit["runs"] == "trial" and not any("rm -f" in c for c in unit["said"])
 print("ok - a trial of one kernel or of either of two ends in the card's own build")

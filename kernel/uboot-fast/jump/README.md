@@ -1563,6 +1563,18 @@ is mounted, so the watchdog's hard restart cannot damage a partition.
 
 It writes that image to the data partition and nothing to BIRD or the loader area.
 
+The trial checks the kernel log, the card speed that START reported and the
+driver's current mode before restarting. A card or file system error, an
+unreadable log or a fallback to a slower clock stops the trial. A deliberate
+start of the whole kernel or a handoff to U-Boot uses the lower speed by
+design. Both still check the log.
+
+The watchdog feeder makes the same check when its lease expires, even if
+the USB link is down. On failure it leaves a mark in memory at
+`/run/bird-trial-hold`, stops its timer and leaves the trial running. Keep
+the trial image and the clock words for diagnosis. A hang before the feeder
+starts can still cause a hardware reset.
+
 `--installed` and `--way-back` try [bird-boot](../../bird-boot/README.md#before-a-unit) in U-Boot's place.
 
 ## Safety

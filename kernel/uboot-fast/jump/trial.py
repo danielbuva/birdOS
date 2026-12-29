@@ -47,8 +47,9 @@ the working build. Nobody has to press a button.
 
 The timer's restart is hard, so it is only for a system that no longer runs.
 When this program stops answering, or takes too long, the handheld first
-restarts itself the normal way, with everything unmounted. A kernel that hangs
-after the card is mounted still ends in a hard restart.
+restarts itself the normal way, with everything unmounted. A reported card
+error stops both the normal restart and the restart at lease expiry. A kernel
+that hangs after the card is mounted still ends in a hard restart.
 
 Set BIRDJUMP_KO to the built module, and the unit for bird-usb.sh as usual.
 PAYLOAD comes from build.sh, see README.md, "Trying a build from memory".
@@ -213,9 +214,12 @@ def starts_whole(release):
     finally:
         try:
             wait("", 60)
+            ssh(CARD_CHECK)
             ssh(f"devmem {FORM} 32 {before}; [ $(($(devmem {FORM} 32))) = $(({before})) ]")
         except (SystemExit, subprocess.TimeoutExpired):
-            print(f"the clock chip still says to start {release}'s whole kernel. Once the unit answers: devmem {FORM} 32 {before}", file=sys.stderr)
+            print(f"Could not confirm the previous kernel choice. The original word at {FORM} was {before}. "
+                  "Check the card before recovery.", file=sys.stderr)
+            raise
 
 
 # Where the file lies on the card, read back from the card itself. exFAT can
@@ -279,6 +283,42 @@ sync; echo 1 >/sys/module/birdjump/parameters/armed
 systemctl --no-block start reboot.target
 """
 
+# Both ways out of a live trial must check the card, including when the Mac
+# has gone away. A failed read of late code can be retried successfully and
+# show up only in the final count. A slow card can mean START already gave up.
+# The whole kernel deliberately starts at the low speed.
+CARD_OK = r"""
+card_ok() {
+    [ ! -e /run/bird-trial-hold ] || return 1
+    log=$(dmesg) && [ -n "$log" ] || return 1
+    printf '%s\n' "$log" | grep -iE 'bird-late: Linux read on .* [1-9][0-9]* errors|mmc(blk)?0.*(error|timeout|back from 1\.8 V)|I/O error|(exfat|ext4|fat-fs|squashfs).*(error|corrupt)' >&2
+    [ "$?" = 1 ] || return 1
+    [ "$1" != uboot ] || return 0
+    words=$(cat /proc/cmdline) && [ -n "$words" ] || return 1
+    case " $words " in
+        *" bird.card18=150 "*) want=00000096; mode=sdr104 ;;
+        *" bird.card18=100 "*) want=00000064; mode=sdr50 ;;
+        *) return 0 ;;
+    esac
+    chosen=/proc/device-tree/chosen
+    if [ -f "$chosen/bird,boot-form" ] && [ "$(tr -d '\000' <"$chosen/bird,boot-form")" = whole ]; then
+        return 0
+    fi
+    got=$(od -An -N4 -tx1 "$chosen/bird,card-mhz" | tr -d ' \n')
+    [ "$got" = "$want" ] && grep -q "^$mode " /sys/block/mmcblk0/signal_1v8
+}
+"""
+
+CHECK = r"""
+if ! card_ok %s; then
+    : >/run/bird-trial-hold
+    echo "Card check failed. Leave the handheld running. Do not restart it." >&2
+    exit 1
+fi
+"""
+CARD_CHECK = CARD_OK + CHECK % "start"
+UBOOT_CHECK = CARD_OK + CHECK % "uboot"
+
 # Refuses when Linux's driver has the timer: then a hang would not restart.
 FEEDER = r"""[ -e /sys/class/watchdog/watchdog0 ] && exit 3
 [ $(($(devmem 0x030090b8 32) & 1)) = 1 ] || exit 4
@@ -287,14 +327,23 @@ cut -d. -f1 /proc/uptime | { read -r t; echo $((t + %d)) >/run/bird-trial.new; m
 [ -e /run/bird-trial-feeds ] && exit 0
 : >/run/bird-trial-feeds
 cat >/run/bird-trial-feed <<'EOF'
+%s
 feed() { devmem 0x030090b0 32 0x14af; sleep 2; }
 # Only a lease that was read and is over counts. Anything unclear keeps the last one.
 lease=$(($(cut -d. -f1 /proc/uptime) + %d))
 while
     now=$(cut -d. -f1 /proc/uptime); new=$(cat /run/bird-trial)
     case $new in ''|*[!0-9]*) ;; *) lease=$new ;; esac
-    [ -z "$now" ] || [ "$now" -lt "$lease" ]
+    [ ! -e /run/bird-trial-hold ] && { [ -z "$now" ] || [ "$now" -lt "$lease" ]; }
 do feed; done
+# Keep the evidence in memory. Stop our timer before leaving and keep
+# feeding it if we cannot confirm that it stopped. Nothing goes to the card.
+if ! card_ok; then
+    : >/run/bird-trial-hold
+    devmem 0x030090b8 32 0
+    until [ "$(devmem 0x030090b8 32)" = 0x00000000 ]; do feed; done
+    exit 1
+fi
 # Nobody renewed it. Restart in order; the shutdown ends this loop. The timer is stopped
 # for that, as main() does: with it running, C hung at the firmware's reset on 2026-12-26.
 echo "bird-trial: not renewed, uptime $now, lease $lease, restarting" | tee /dev/kmsg >>/run/bird-data/Bird/lab/trial-ended
@@ -307,7 +356,7 @@ devmem 0x030090b0 32 0x14af; devmem 0x030090b8 32 "$mode"
 echo 1 >/proc/sys/kernel/sysrq; echo s >/proc/sysrq-trigger; sleep 1; echo u >/proc/sysrq-trigger
 EOF
 setsid sh /run/bird-trial-feed </dev/null >/dev/null 2>&1 &
-""" % (FEED, FEED)
+""" % (FEED, CARD_OK, FEED)
 
 
 @contextlib.contextmanager
@@ -376,6 +425,7 @@ def uptime():
 
 
 def gate():
+    ssh(CARD_CHECK)
     battery, power, heat = ssh("cat /sys/class/power_supply/battery/capacity /sys/class/power_supply/axp20x-usb/online"
                                " /sys/class/thermal/thermal_zone0/temp").split()
     if int(battery) < 30 or power != "1" or int(heat) > 65000:
@@ -390,6 +440,8 @@ def jump(payload, module, before=""):
     for name, data in (("birdjump.ko", module), ("payload.bin", payload), ("start.sh", script.encode())):
         ssh(f"cat >/run/birdjump/{name}", data)
     working, ran = boot_id(), uptime()
+    # Writing the image itself can have cost the card its fast clock.
+    ssh(CARD_CHECK)
     # The restart can close the link before ssh reports: 255 is not a failure.
     done = subprocess.run([ROOT / "bird-usb.sh", "ssh", "sh /run/birdjump/start.sh"], capture_output=True, timeout=60)
     if done.returncode not in (0, 255):
@@ -435,6 +487,8 @@ def own_build(args, payload, module, selected):
         (args.out / f"{name}.txt").write_text(json.dumps(how) + "\n" + ssh("dmesg; cat /run/bird/log/init", check=False) + "\n")
         bench = runpy.run_path(str(ROOT / "bird-bench.py"), run_name="bench")
         (args.out / f"{name}.json").write_text(json.dumps(bench["collect_sample"]("boot")) + "\n")
+        # A deliberate handoff to U-Boot does not ask the card for a faster clock.
+        ssh(CARD_CHECK if how["loader"] else UBOOT_CHECK)
         print(f"{name}: {'ready' if fine else 'NOT READY'}, before it {state}", flush=True)
         good = good and fine
     last = boot_id()
@@ -504,6 +558,9 @@ def run_trial(args, payload, module, release, selected, kind):
                 # A check that ends in a restart: the working build is up, and must not be restarted once more.
                 if not good and wait("", 120) != trial:
                     raise SystemExit("the trial restarted")
+            # Even a failed --check normally restarts. Leave this boot and
+            # its trial file alone if the card was at fault.
+            ssh(CARD_CHECK)
         # The normal way out, so the data partition is unmounted.
         # The link can close before ssh reports; wait() below proves the restart.
         # The firmware's reset shortens the watchdog without reloading it, so with
@@ -515,6 +572,7 @@ def run_trial(args, payload, module, release, selected, kind):
         if trialled() or running() != selected:
             raise SystemExit("restarted into another build")
         print("trial passed" if good else "trial FAILED", f"and back in {selected}")
+    ssh(CARD_CHECK)
     left = ssh(f"cat {os.path.dirname(IMAGE)}/trial-ended 2>/dev/null; rm -f {os.path.dirname(IMAGE)}/trial-ended", check=False)
     if left:
         print(left)
@@ -607,10 +665,10 @@ def main():
     payload = payload.replace(LBA, b"bird_fat_lba=%08x" % lba)
     if args.way_back:
         payload = payload.replace(UBOOT, b"bird_uboot_at=%08x" % (lba + uboot_at))
-        try:
-            return own_build(args, payload, module, selected)
-        finally:
-            ssh(f"rm -f {IMAGE}; rmdir {os.path.dirname(IMAGE)} 2>/dev/null; sync", check=False)
+        status = own_build(args, payload, module, selected)
+        ssh(CARD_CHECK)
+        ssh(f"rm -f {IMAGE}; rmdir {os.path.dirname(IMAGE)} 2>/dev/null; sync", check=False)
+        return status
     with starts_whole(release) if args.whole else contextlib.nullcontext():
         return run_trial(args, payload, module, release, selected, ("whole" if args.whole else "fast") if both else None)
 
