@@ -211,7 +211,7 @@ def add(screen, release_dir, marked, here):
             failed.append(title)
     if failed:
         screen.tell("PART OF IT IS MISSING",
-                    f"{', '.join(failed)} is added, but not all of its data. Add what shows NOT ADDED.")
+                    f"{', '.join(failed)} is added, but not all of its data. Add what shows NOT INSTALLED.")
 
 
 def main(release_dir):
@@ -228,7 +228,7 @@ def main(release_dir):
                 return 0
             fields = []
             for name, title, on in found:
-                fields += [title, "ON CARD" if on else "TO BE ADDED" if name in chosen else "NOT ADDED"]
+                fields += [title, "ON CARD" if on else "SELECTED" if name in chosen else "NOT INSTALLED"]
             marked = [row for row in found if row[0] in chosen and not row[2]]
             foot = f"A CHOOSE   X ADD {len(marked)}   B BACK" if marked else "A CHOOSE   B BACK"
             answer = screen.answer("list", "ADD OR DELETE EMULATORS", foot, selected, *fields)
