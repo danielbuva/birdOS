@@ -306,3 +306,38 @@ decoders and detected all four injected errors. The
 including two rejections. The [transform comparison](PROJECTION.md)
 matched 6,144 draws, 216,154 vertices and 6,701 clipped triangles.
 The two build outputs matched before the deliberate corruptions.
+
+## Coverage of the paired runs
+
+We repeated the checks for the individual changes and
+combinations used by the [paired experiments](PAIRED.md).
+The 36 cases above are part of this set. Each row below gives
+the bytes checked **per build pair**, summed over its inputs
+and renderers. For example, mapping, decoding and both together
+are three comparisons of the same four weighted inputs.
+Each compares against off unless the row specifies a starting
+point.
+
+| Comparison | Build pairs | Cases per pair | Bytes per pair |
+|---|---:|---:|---:|
+| Map, decode, both, vertex step, add vertex step to both | 5 | 4 | 4,464,103,424 |
+| Direct rectangles | 1 | 7 | 7,812,176,512 |
+| Map and rectangles, add mapping to rectangles | 2 | 5 | 5,580,127,104 |
+| Project, project and map, add mapping to project | 3 | 1 | 1,116,025,728 |
+| Straight GE copy | 1 | 2 | 2,232,052,480 |
+| Timeout, dispatch, first 22, first 23 on the four call layouts | 4 | 4 | 4,464,104,960 |
+| First 24 | 1 | 32 | 35,712,834,560 |
+| First 26 and all 27 | 2 | 36 | 40,176,933,376 |
+
+All 19 build pairs matched over **162 cases**, or 2,592
+comparisons of pictures with their associated audio and state.
+The same ELFs appear in multiple cases. Across these
+comparisons `compare.py` checked 180,796,198,656 bytes and
+detected 60 planted changes on integer. There were 192 distinct
+audits of the plain executables. All 1,920 one-bit changes were
+detected. The same control audit can be used with multiple
+candidates. That reuse adds no new faults to the total.
+
+The [order checks](WINDOWS.md#reverse-the-first-timing-round)
+use the same binaries and audits. Reversing a pair or timing
+identical binaries adds samples without increasing this coverage.
