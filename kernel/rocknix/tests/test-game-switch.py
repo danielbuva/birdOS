@@ -3,6 +3,7 @@
 word that the game left behind ended well (docs/GAME_SWITCH.md). Uses real
 cgroup2 groups, so it needs root on Linux with a writable cgroup2."""
 import os
+import shutil
 import signal
 import socket
 import struct
@@ -167,7 +168,7 @@ with tempfile.TemporaryDirectory() as name:
         ready = tmp / "ready"
         ready.unlink(missing_ok=True)
         group.mkdir()
-        game = subprocess.Popen(["/bin/sh", "-c", f"trap '{on_term}' TERM; echo >{ready}; while :; do sleep .02; done"])
+        game = subprocess.Popen(["/bin/sh", "-c", f"trap '{on_term}' TERM; echo >{ready}; while :; do {pause} .02; done"])
         completed = False
         try:
             (group / "cgroup.procs").write_text(str(game.pid))
@@ -207,6 +208,11 @@ with tempfile.TemporaryDirectory() as name:
 
     def printed():
         return (tmp / "printed").read_text()
+
+    # On the handheld every small command is one program, coreutils, and no game (bird-ask.h).
+    # Where sleep is a program of its own it is now and then taken for one, and never leaves.
+    pause = Path(shutil.which("sleep")).resolve()
+    pause = "sleep" if pause.name in ("coreutils", "busybox") else shutil.copy(pause, tmp / "coreutils")
 
     TAP = ((SELECT, 0), (SELECT, 1))
     GO = (MENU, 0)

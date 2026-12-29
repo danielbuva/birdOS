@@ -120,7 +120,7 @@ static int page_row(const char *label, const char **id) {
     return 0;
 }
 
-static long page_message(char *to) {
+static long page_message(char *to, size_t size) {
     const char *said = page_script[press_next], *id = "";
     const char *directory = getenv("BIRD_WIFI_PAGES");
     int length = page_there.length;
@@ -142,7 +142,8 @@ static long page_message(char *to) {
         fprintf(stderr, "no row %s on %s\n", said + 2, page_seen[press_next - 1]);
         exit(1);
     }
-    return sprintf(to, "%c%s", said[0], id);
+    int n = snprintf(to, size, "%c%s", said[0], id);
+    return n >= 0 && (size_t)n < size ? n : -22;
 }
 
 static void shot(void) {
@@ -379,7 +380,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         return 1;
     }
     if (number == 63 && a0 == FD_INPUT && page_script)
-        return press_next < press_count ? page_message((char *)a1) : -22;
+        return press_next < press_count ? page_message((char *)a1, (size_t)a2) : -22;
     if (number == 63 && a0 == FD_INPUT) {
         struct input_event *event = (struct input_event *)a1;
         if (press_next >= press_count || (u64)a2 != sizeof(*event)) return -22;

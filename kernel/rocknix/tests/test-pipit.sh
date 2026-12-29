@@ -12,7 +12,7 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-pipit.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/pipit/build.sh" "$TMP/theme"
 grep -q pipit "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" pipit "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" pipit "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
 # The view it opens on is kept in the program: it must be what is drawn today.
 if command -v qemu-aarch64 >/dev/null; then
 	"$ROOT/tools/pipit/door.sh" "$TMP/door.h" 2>"$TMP/door.log" || { cat "$TMP/door.log"; echo "pipit: door.sh failed"; exit 1; }

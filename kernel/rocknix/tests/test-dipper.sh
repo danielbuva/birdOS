@@ -15,10 +15,8 @@ command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run";
 python3 -B "$ROOT/tools/look/demo.py" dipper "$TMP/out" >"$TMP/log"
 [ -s "$TMP/out/19-rows.png" ]
 BIRD_LOOK_FLAGS=-DDIPPER_WHOLE python3 -B "$ROOT/tools/look/demo.py" dipper "$TMP/whole" >"$TMP/log-whole"
-for film in out whole; do
-	ffmpeg -loglevel error -i "$TMP/$film/dipper.mp4" -f framemd5 - >"$TMP/$film.md5"
-done
-cmp "$TMP/out.md5" "$TMP/whole.md5" || { echo "a rectangle left something behind"; exit 1; }
+[ -s "$TMP/out/dipper.frames" ]
+cmp "$TMP/out/dipper.frames" "$TMP/whole/dipper.frames" || { echo "a rectangle left something behind"; exit 1; }
 # Left and Right walk the tiles as one list, round its ends, and the left stick
 # chooses the tile it points at. This card has seven tiles, as one without
 # PortMaster and without an app under Tools or Create; Quit is the last.

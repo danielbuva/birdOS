@@ -41,7 +41,10 @@ class Tree(unittest.TestCase):
             for name, text in dict(files).items():
                 path = pathlib.Path(card, name)
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(text)
+                if text is None:
+                    path.mkdir()
+                else:
+                    path.write_text(text)
             return subprocess.run([self.program, "--rows", card, hex(lists)], check=True, text=True,
                                   stdout=subprocess.PIPE).stdout.splitlines()
 
@@ -121,7 +124,7 @@ class Tree(unittest.TestCase):
         lock = "storage/bird-data/Bird/state/lock"
         rows = self.rows({lock: "kids"})
         self.assertEqual([r for r in rows if r[0] != " "], ["FAVORITES", "QUIT"])
-        for word in ("kiosk", "anything else"):
+        for word in ("kiosk", "anything else", "", None):
             rows = self.rows({lock: word})
             self.assertEqual([r for r in rows if r[0] != " "],
                              ["PLAY", "LISTEN", "READ", "WATCH", "RECENT", "QUIT"])

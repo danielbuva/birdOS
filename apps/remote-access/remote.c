@@ -80,7 +80,7 @@ static void on_signal(int sig)
 
 static bool locked(void)
 {
-    return !access(REMOTE_LOCK, F_OK);
+    return !access(REMOTE_LOCK, F_OK) || errno != ENOENT;
 }
 
 /* A save on its way out of a game that just closed must land first. */

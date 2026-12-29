@@ -45,7 +45,7 @@ def main():
 
         def gate(*steps):
             app = App([str(binary), "gate"], env=env)
-            time.sleep(0.5)
+            app.settle(0.5)
             for step in steps:
                 app.press(step)
             return app.end(2)

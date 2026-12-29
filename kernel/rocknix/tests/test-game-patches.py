@@ -43,7 +43,7 @@ class Screen(unittest.TestCase):
 
     def run_screen(self, *buttons, game=None, shots=()):
         app = App([str(PROGRAM), *([str(game)] if game else [])], env=self.env)
-        time.sleep(0.4)
+        app.settle(0.4)
         seen = [app.pixels()]
         for number, button in enumerate(buttons):
             app.press(button, settle=0.3)

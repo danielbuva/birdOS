@@ -5,9 +5,10 @@
 // from there. N 0: nothing happens. With HELD in the environment that file holds room on the card, and once it
 // has gone the card isn't full any more.
 #define BIRD_DOS_BIG 20000u
+#define BIRD_DOS_KEPT 30000u
 #define BIRD_DOS_HELD 3000u
 #define BIRD_DOS_PIECE 4096u
-static unsigned room;
+static unsigned long long room;
 #define BIRD_DOS_ROOM room
 static const char *held_file = "/nowhere/held", *given_file = "/nowhere/given";
 #define BIRD_SAVE_ROOM held_file
@@ -83,12 +84,15 @@ static uint32_t sum(const std::vector<unsigned char> &data)
 int main(int argc, char **argv)
 {
 	bird_dos_save save;
-	room = getenv("NO_ROOM") ? ~0u : 0;
+	room = getenv("NO_ROOM") ? 1ull << 60 : 0;
 	if (getenv("HELD"))
 		held_file = getenv("HELD");
 	how = strchr("krl", argv[2][0]) ? argv[2][0] : argv[2][1] == 'u' ? 'f' : 'e';
 	at = atoi(argv[3]);
-	save.Open(argv[1]);
+	uint32_t files = save.Open(argv[1]);
+	if (const char *seen = getenv("DOS_SEEN"))
+		if ((uint32_t)atoi(seen) != files || getenv("DOS_READ_FAILED"))
+			save.Incomplete();
 	if (argv[2][0] == 'o')     // as a start does
 		return 0;
 	int opened = looks, all = 0;

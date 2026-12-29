@@ -10,7 +10,7 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-bladebird.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/bladebird/build.sh" "$TMP/theme"
 grep -q bladebird "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" bladebird "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" bladebird "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" bladebird "$TMP/out" >"$TMP/log"
 grep -q 'menu left\|frame .* 15-recent' "$TMP/log"

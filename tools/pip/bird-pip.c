@@ -25,6 +25,7 @@
 
 #include "bird-kit.h"
 #include "bird-pip.h"
+#include "bird-write.h"
 
 #ifndef BIRD_PIP_PLACE
 #define BIRD_PIP_PLACE "/storage/bird-data/Bird/state/pip-window"
@@ -45,6 +46,7 @@ static mpv_render_context *render;
 static uint32_t rgb[BIRD_PIP_MAX_W * BIRD_PIP_MAX_H];
 static int picture_w = 16, picture_h = 9;
 static int size = 1, place_x = -1, place_y = -1;
+static bool moved, damaged_place, leave_place;
 static bool paused, lid_shut, stopped_for_cover;
 
 /* ---- The window ---- */
@@ -92,26 +94,53 @@ static void window_put(void)
 
 static void window_read(void)
 {
-    FILE *f = fopen(BIRD_PIP_PLACE, "re");
+    char text[16], usual[16];
+    struct stat st;
     int s, x, y;
-    if (!f)
+    int fd = open(BIRD_PIP_PLACE, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) {
+        leave_place = errno != ENOENT;
         return;
-    if (fscanf(f, "%d %d %d", &s, &x, &y) == 3 && s >= 0 && s < SIZES) {
-        size = s;
-        place_x = bound(x, EDGE, PANEL_W);
-        place_y = bound(y, EDGE, PANEL_H);
     }
-    fclose(f);
+    /* Never copy an unbounded file for a setting that fits in one line. */
+    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size > 4096) {
+        leave_place = true;
+        close(fd);
+        return;
+    }
+    off_t expected = st.st_size < (off_t)sizeof(text) ? st.st_size : (off_t)sizeof(text) - 1;
+    ssize_t n = read(fd, text, sizeof(text) - 1);
+    if (close(fd) || n < 0 || n != expected) {
+        leave_place = true;
+        return;
+    }
+    text[n] = 0;
+    if (sscanf(text, "%1d %3d %3d", &s, &x, &y) != 3 || s < 0 || s >= SIZES ||
+        x < EDGE || x > PANEL_W || y < EDGE || y > PANEL_H ||
+        snprintf(usual, sizeof(usual), "%d %d %d\n", s, x, y) != n || memcmp(text, usual, (size_t)n)) {
+        damaged_place = true;
+        return;
+    }
+    size = s;
+    place_x = x;
+    place_y = y;
 }
 
 static void window_write(void)
 {
-    FILE *f = fopen(BIRD_PIP_PLACE ".new", "we");
-    if (!f)
+    if (!moved || leave_place || (damaged_place && !bird_keep_damaged(BIRD_PIP_PLACE)))
         return;
-    fprintf(f, "%d %d %d\n", size, place_x, place_y);
-    if (!fclose(f))
-        rename(BIRD_PIP_PLACE ".new", BIRD_PIP_PLACE);
+    damaged_place = false;
+    char fresh[] = BIRD_PIP_PLACE ".new.XXXXXX", text[32];
+    int fd = mkstemp(fresh);
+    if (fd < 0)
+        return;
+    int n = snprintf(text, sizeof(text), "%d %d %d\n", size, place_x, place_y);
+    bool ok = n > 0 && n < (int)sizeof(text) && write(fd, text, (size_t)n) == n;
+    if (close(fd) || !ok || rename(fresh, BIRD_PIP_PLACE))
+        unlink(fresh);
+    else
+        moved = false;
 }
 
 /* ---- The picture ---- */
@@ -160,9 +189,12 @@ static void draw(void)
 static void resize(int to)
 {
     int w, h, old_w, old_h;
+    if (to < 0 || to >= SIZES)
+        return;
     window_size(&old_w, &old_h);
     bool right = place_x + old_w / 2 > PANEL_W / 2, low = place_y + old_h / 2 > PANEL_H / 2;
-    size = bound(to, 0, SIZES - 1);
+    size = to;
+    moved = true;
     window_size(&w, &h);
     /* The corner nearest the panel's edge stays where it is. */
     if (right)
@@ -344,18 +376,36 @@ static int push(int axis)
     return most;
 }
 
-/* A tick of the stick: slow with a small push, 12 pixels at the end. */
-static bool stick_move(void)
+static void forget_sticks(void)
+{
+    for (int i = 0; i < device_count; i++)
+        for (int axis = 0; axis < 2; axis++)
+            devices[i].value[axis] = (devices[i].low[axis] + devices[i].high[axis]) / 2;
+}
+
+/* Move at once, then once per tick. A button report or a video frame can wake
+ * the player at any time and must not make the window travel faster. */
+static int64_t stick_move(int64_t next)
 {
     int x = push(0), y = push(1), old_x = place_x, old_y = place_y;
     if (!x && !y)
-        return false;
+        return 0;
+    int64_t now = kit_now();
+    if (now < next)
+        return next;
+    /* The power button can put us to sleep without another stick report. */
+    if (lid_shut || !access(BIRD_PIP_ASLEEP, F_OK)) {
+        forget_sticks();
+        return 0;
+    }
     place_x += x * abs(x) * 12 / 65536 + (x > 0) - (x < 0);
     place_y += y * abs(y) * 12 / 65536 + (y > 0) - (y < 0);
     window_put();
-    if (old_x != place_x || old_y != place_y)
-        changed();
-    return true;
+    if (old_x == place_x && old_y == place_y)
+        return 0;
+    moved = true;
+    changed();
+    return now + TICK_MS;
 }
 
 static void command(const char *first, const char *second)
@@ -367,7 +417,7 @@ static void command(const char *first, const char *second)
 /* A press while the window has the buttons. False: close it. */
 static bool pressed(int code)
 {
-    int w, h;
+    int w, h, old_x = place_x, old_y = place_y;
     window_size(&w, &h);
     switch (code) {
     case BTN_DPAD_LEFT: place_x = EDGE; break;
@@ -397,6 +447,7 @@ static bool pressed(int code)
         return true;
     }
     window_put();
+    moved |= old_x != place_x || old_y != place_y;
     changed();
     return true;
 }
@@ -412,10 +463,13 @@ static bool device_read(struct device *d)
     bool stay = true, bag = !access(BIRD_PIP_ASLEEP, F_OK);
     while ((n = read(d->fd, e, sizeof(e))) > 0)
         for (i = 0; i < (size_t)n / sizeof(*e); i++) {
-            if (e[i].type == EV_ABS && (e[i].code == ABS_X || e[i].code == ABS_Y))
-                d->value[e[i].code == ABS_Y] = e[i].value;
-            else if (e[i].type == EV_SW && e[i].code == SW_LID) {
+            if (e[i].type == EV_ABS && (e[i].code == ABS_X || e[i].code == ABS_Y)) {
+                if (!bag && !lid_shut)
+                    d->value[e[i].code == ABS_Y] = e[i].value;
+            } else if (e[i].type == EV_SW && e[i].code == SW_LID) {
                 lid_shut = e[i].value;
+                if (lid_shut)
+                    forget_sticks();
                 pause_as_wanted();
             } else if (e[i].type == EV_KEY && e[i].code <= KEY_MAX) {
                 if (e[i].value)
@@ -423,7 +477,7 @@ static bool device_read(struct device *d)
                 else
                     down[e[i].code / 8] &= (uint8_t)~(1 << (e[i].code % 8));
                 /* Only presses made after the buttons became the window's. */
-                if (e[i].value == 1 && grabbed && !leaving_focus && !bag && !pressed(e[i].code))
+                if (e[i].value == 1 && grabbed && !leaving_focus && !bag && !lid_shut && !pressed(e[i].code))
                     stay = false;
             } else if (e[i].type == EV_SYN && e[i].code == SYN_DROPPED) {
                 /* Too many came to keep them all. A button that came up among them would
@@ -434,6 +488,9 @@ static bool device_read(struct device *d)
                     device_look(&devices[j]);
             }
         }
+    /* Looking again after a flood can bring back a push from the bag. */
+    if (bag || lid_shut)
+        forget_sticks();
     return stay;
 }
 
@@ -578,14 +635,16 @@ int main(int argc, char **argv)
     /* The game has the processor first. */
     setpriority(PRIO_PROCESS, 0, 5);
 
-    bool open = true, moving = false;
+    bool open = true;
+    int64_t next_move = 0;
     while (open) {
         struct pollfd files[2 + DEVICES] = { { wake, POLLIN, 0 }, { signals, POLLIN, 0 } };
         int i;
         for (i = 0; i < device_count; i++)
             files[2 + i] = (struct pollfd){ devices[i].fd, POLLIN, 0 };
         /* The game's program changes focus and covered without a sound. */
-        poll(files, (nfds_t)(2 + device_count), moving ? TICK_MS : 100);
+        int64_t wait = next_move ? next_move - kit_now() : 100;
+        poll(files, (nfds_t)(2 + device_count), wait > 0 ? (int)wait : 0);
         if (files[1].revents)
             break;
         for (i = 0; i < device_count; i++)
@@ -595,14 +654,14 @@ int main(int argc, char **argv)
             grab(true);
             leaving_focus = false;
         }
-        moving = shared->focus && grabbed && !leaving_focus && stick_move();
+        next_move = shared->focus && grabbed && !leaving_focus ? stick_move(next_move) : 0;
         /* Back to the game only with nothing held, or the game would keep it held. */
         if (grabbed && leaving_focus && !any_down()) {
             grab(false);
             leaving_focus = false;
-            window_write();
             shared->focus = 0;
             changed();
+            window_write();
         }
         if (!shared->focus && grabbed)
             grab(false);

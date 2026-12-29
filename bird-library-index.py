@@ -1579,7 +1579,7 @@ def scan_folders(paths: Paths, scanner: Scanner):
 BY_NAME = ("NDS", "OPENBOR")
 
 
-def same_names(paths: Paths, files: list[pathlib.Path], gate: ContentGate) -> None:
+def same_names(paths: Paths, files: list[pathlib.Path], gate: ContentGate, complete: bool) -> bool:
     """DS games of one file name in different folders would share one save. Bird/library/same-name
     lists those names, and at its first start each of the games gets a place of its own
     (bird-owner.h). Each file says where the games of its name lie, a line for each. Written
@@ -1597,6 +1597,7 @@ def same_names(paths: Paths, files: list[pathlib.Path], gate: ContentGate) -> No
     except OSError as error:        # none is taken away then, and each that is needed is written
         print(f"library index: same-name: {error}")
         listed = set()
+        complete = False
     wanted: dict[str, bytes] = {}
     for group in groups.values():
         if len(group) < 2:
@@ -1608,19 +1609,27 @@ def same_names(paths: Paths, files: list[pathlib.Path], gate: ContentGate) -> No
             if len({path.stat().st_size for path in group}) == 1 and len({fingerprint(path) for path in group}) == 1:
                 continue
         except OSError:
-            names &= listed         # it stays as it was
+            # Copies may share a save only after a successful comparison.
+            complete = False
         places = b"".join(sorted(os.fsencode(path.relative_to(paths.roms)) + b"\n" for path in group))
         wanted |= dict.fromkeys(names, places)
-    for name in sorted(listed - wanted.keys()):
-        (folder / name).unlink()
+    if complete:
+        for name in sorted(listed - wanted.keys()):
+            (folder / name).unlink()
     for name, places in sorted(wanted.items()):
-        if name not in listed or (folder / name).read_bytes() != places:
+        before = (folder / name).read_bytes() if name in listed else None
+        if not complete and before:
+            # Another folder may still hold one of the earlier games.
+            rows = set(before.split(b"\n")) | set(places.split(b"\n"))
+            places = b"".join(row + b"\n" for row in sorted(rows) if row)
+        if before != places:
             for place in (folder.parent, folder):
                 # A file in its place: a card's damage, as nothing makes one.
                 if place.is_file() and not os.path.lexists(f"{place}.damaged"):
                     os.rename(place, f"{place}.damaged")
             folder.mkdir(parents=True, exist_ok=True)
             CATALOG.write_atomic(folder / name, places)
+    return complete
 
 
 CART_SYSTEMS = ("GB", "GBC")
@@ -2473,13 +2482,14 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         print(f"dry run: {summary}")
         return 0
 
-    # A folder that can't be read could hold the other game of a name.
-    if files and not scanner.unread:
+    # Even an incomplete scan can publish two games that need separate saves.
+    names_complete = not scanner.unread
+    if files:
         one_each = {path.relative_to(paths.roms / name).as_posix().casefold(): path
                     for (root, directory, name), found in reversed(as_sources.items())
                     if (root, directory) == ("ROMS", "NDS") for path in found}
         one_each |= {path.relative_to(paths.roms / "NDS").as_posix().casefold(): path for path in files[0]["NDS"]}
-        same_names(paths, list(one_each.values()), gate)
+        names_complete = same_names(paths, list(one_each.values()), gate, names_complete)
     # Before the menu lists the games, so that nobody starts one over. A card with very many
     # saves doesn't hold the list up for longer than this.
     if finder and take_saves(finder, second, gate, time.monotonic() + 2):
@@ -2532,12 +2542,12 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
             seeded = apart("emulators for cartridges", cart_cores, paths, rows, gate, otherwise=False)
     if not failed and (
             changed or folders_changed or not same_second or pending != bool(state.get("lists_pending"))
-            or state.get("catalog_id") != new_id.hex() or bool(state.get("same_names")) == bool(scanner.unread)
+            or state.get("catalog_id") != new_id.hex() or bool(state.get("same_names")) != names_complete
             or state.get("cart_cores") != seeded):
         publish(paths.state, with_sum(json.dumps(
             {"version": STATE_VERSION, "schema": schema,
              "catalog_id": new_id.hex(), "dirs": scanner.new,
-             "second": second.state(), "same_names": not scanner.unread, "cart_cores": seeded,
+             "second": second.state(), "same_names": names_complete, "cart_cores": seeded,
              **({"folder_conflicts": conflicts} if as_sources or conflicts else {}),
              **({"lists_pending": True} if pending else {})},
             separators=(",", ":"),

@@ -184,7 +184,7 @@ static bool join_volume(void)
 
 /* Mirror saved_volume's last value per key and system/local/global
  * precedence. No first-use defaults: below 0 without a proper level. */
-static int saved_level(void)
+static int saved_level(bool waking)
 {
     FILE *f = fopen(ROOT "/storage/.config/system/configs/system.cfg", "re");
     if (!f)
@@ -195,8 +195,11 @@ static int saved_level(void)
     char *line = NULL;
     ssize_t n;
     while ((n = getline(&line, &size, f)) > 0) {
-        if (memchr(line, 0, n))
+        if (memchr(line, 0, n)) {
+            if (waking)
+                continue;
             break;
+        }
         if (line[n - 1] == '\n')
             line[--n] = 0;
         char *v = strchr(line, '=');
@@ -222,10 +225,13 @@ static int saved_level(void)
 
 /* The wake worker already has a bounded lifetime. Join any pending key
  * before reading its result, and hold the lock until process exit.
- * No writes on wake. */
+ * With no usable setting, restore 50 as bird-volume.sh does. No writes on wake. */
 static int wake_level(void)
 {
-    return join_volume() ? saved_level() : -1;
+    if (!join_volume())
+        return -1;
+    int level = saved_level(true);
+    return level < 0 ? 50 : level;
 }
 
 static bool apply(struct sink *s, int percent, const char *lease, bool boot)
@@ -325,7 +331,7 @@ static int codec_switch(int card, int interface, const char *name)
  * changes nothing, so it needs neither the lock nor the game's lease. */
 static bool in_order(void)
 {
-    int percent = saved_level(), card = open(ROOT "/dev/snd/controlC0", O_RDONLY | O_CLOEXEC);
+    int percent = saved_level(false), card = open(ROOT "/dev/snd/controlC0", O_RDONLY | O_CLOEXEC);
     if (percent < 0 || card < 0)
         return false;
     int jack = codec_switch(card, SNDRV_CTL_ELEM_IFACE_CARD, "Headphone Jack");

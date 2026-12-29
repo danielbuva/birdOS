@@ -369,24 +369,92 @@ session() {
 # The resume point comes back if the link left the save alone, also when the
 # power went or the game was killed. One that is newer than the link stays.
 resume_back() {
-	local copy save state file
 	[ -e "$RESUME" ] || return 0
-	{ IFS= read -r copy && IFS= read -r save && IFS= read -r state; } <"$RESUME" || { rm -f "$RESUME"; return; }
-	for file in "$state"/*.state.auto; do
-		[ ! -e "$file" ] || copy=
+	[ -f "$RESUME" ] && [ ! -L "$RESUME" ] || return 1
+	local copy= save= state= file title own=$CARD data=${CARD%/*} part core
+	if [ "$RESUME" != "$CARD/state/link-resume" ]; then
+		[[ $player =~ ^[a-z0-9]+$ ]] || return 1
+		own=$CARD/players/$player
+	fi
+	# Three paths, each with its line end. With a zero byte as the delimiter,
+	# read succeeds only on damage (a zero byte or a thirteenth KiB).
+	local LC_ALL=C note= lines=$'^([^\n]+)\n([^\n]+)\n([^\n]+)\n$'
+	if ! IFS= read -r -n 12289 -d '' note <"$RESUME" && [[ $note =~ $lines ]]; then
+		copy=${BASH_REMATCH[1]}
+		save=${BASH_REMATCH[2]}
+		state=${BASH_REMATCH[3]}
+	fi
+	# The paths to Saves and States always show the current player's files.
+	# Only the backup names the player. Check the entire title, including folders.
+	part=${copy#"$own/link-backup/"}
+	if [[ ${part%%/*} =~ ^kept-([2-9]|[1-9][0-9])$ ]]; then part=${part#*/}; fi
+	core=${part%%/*}
+	title=${part#*/}
+	if [[ $copy != "$own/link-backup/"* || ! $core =~ ^[a-zA-Z0-9_]+$ || $title != */* ||
+		/$title/ == *//* || /$title/ == */../* || /$title/ == */./* || $title == *[[:cntrl:]]* ||
+		( $save != "$data/Saves/$title" && $save != "$data/Saves/${core}_p2/$title" ) ||
+		( $state != "$data/States/$core/$title" && $state != "$data/States/${core}_p2_s"[12]"/$title" ) ]]; then
+		# A bad read may be temporary. Each broken record can name a
+		# different position, so keep them separately.
+		head -c 12289 "$RESUME" >/dev/null || return 1
+		local kept=$RESUME.damaged n=1
+		while [ -e "$kept" ] || [ -L "$kept" ]; do
+			(( ++n <= 99 )) || return 1
+			kept=$RESUME.damaged$n
+		done
+		mv -n "$RESUME" "$kept" && [ ! -e "$RESUME" ]
+		return
+	fi
+	# A missing folder or an incomplete listing says nothing about a trade.
+	# Check the command itself, since a glob can silently drop a file.
+	local aside=$copy.resume newer= old=0 current=0
+	local -a names parts=() points=()
+	mapfile -d '' -t names < <(find "$state/." "$copy/." "$save/." -maxdepth 1 \
+		\( -name '*.state.auto' -o -name '*.srm' \) -print0) || return 1
+	wait "$!" || return 1
+	for file in "${names[@]}"; do
+		[ -f "$file" ] || return 1
+		case $file in
+			"$state/."/*.state.auto) newer=yes ;;
+			"$copy/."/*.srm)
+				[ -f "$save/${file##*/}" ] || return 1
+				(( ++old ))
+				cmp -s "$file" "$save/${file##*/}" || {
+					[ "$?" = 1 ] || return 1
+					newer=yes
+				} ;;
+			"$save/."/*.srm) (( ++current )) ;;
+		esac
 	done
-	for file in "$save"/*.srm; do
-		[ -z "$copy" ] || [ ! -e "$file" ] || cmp -s "$file" "$copy/${file##*/}" || copy=
+	(( current >= old )) || return 1
+	# A first save also takes the place of the old resume point.
+	(( current == old )) || newer=yes
+	if [ -n "$newer" ]; then
+		# Losing this mark only keeps an extra copy.
+		if [ -d "$aside" ] && [ ! -L "$aside" ]; then mkdir "$aside/.settled" 2>/dev/null || :; fi
+		rm -f "$RESUME"
+		return
+	fi
+	[ ! -L "$aside" ] || return 1
+	mapfile -d '' -t names < <(find "$aside/." -maxdepth 1 -name '*.state.auto*' -print0) || return 1
+	wait "$!" || return 1
+	for file in "${names[@]}"; do
+		[ -f "$file" ] || return 1
+		case $file in
+			*.state.auto) points+=("$file") ;;
+			*) parts+=("$file") ;;
+		esac
 	done
 	# Copies, put in place whole: a cut can lose a file that is only renamed on exFAT.
 	# The state itself comes last, as a state that is there counts as newer.
-	for file in ${copy:+"$copy.resume"/*.auto?* "$copy.resume"/*.auto}; do
-		[ ! -e "$file" ] || { cp -p "$file" "$state/.bird-link" && sync &&
-			mv -f "$state/.bird-link" "$state/${file##*/}" && sync; } || return 1
+	for file in "${parts[@]}" "${points[@]}"; do
+		cp -p "$file" "$state/.bird-link" && sync &&
+			mv -f "$state/.bird-link" "$state/${file##*/}" && sync || return 1
 	done
 	rm -f "$state/.bird-link"
-	[ -z "$copy" ] || rm -rf "$copy.resume"
-	rm -f "$RESUME"
+	rm -f "$RESUME" || return 1
+	if (( ${#names[@]} )); then rm -- "${names[@]}" || return 1; fi
+	rmdir "$aside" 2>/dev/null || :
 }
 
 forget() { "$IWCTL" known-networks "$SSID" forget >/dev/null 2>&1 || :; }

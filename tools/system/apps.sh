@@ -106,11 +106,11 @@ apps_patch_frontend() {
     # A big position is packed and unpacked by three threads (docs/GAME_LAUNCH.md, A saved position).
     recipe_git_apply "$recipe/bird-unpack.patch"
     if (( soft_edge )); then recipe_git_apply "$recipe/sound-soft-edge.patch"; fi
-    cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" .
+    cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" "$recipe/bird-player.h" .
     cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
     cp "$cheevos/emulator/bird-cheevos.h" .
     cp "$cheevos/store.h" bird-cheevos-store.h
-    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-kept.h" "$recipe/bird-slots.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" "$recipe/bird-udev.h" "$recipe/bird-frame.h" "$recipe/bird-plane-find.h" "$recipe/bird-pip.h" "$recipe/bird-stats.h" "$recipe/bird-stats-choice.h" "$recipe/bird-recap.h" "$recipe/bird-song.h" "$recipe/bird-picture.h" "$recipe/start-order.awk" "$recipe/retroarch-start.txt" .
+    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-sha256.h" "$recipe/bird-kept.h" "$recipe/bird-slots.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" "$recipe/bird-udev.h" "$recipe/bird-frame.h" "$recipe/bird-plane-find.h" "$recipe/bird-pip.h" "$recipe/bird-stats.h" "$recipe/bird-stats-choice.h" "$recipe/bird-recap.h" "$recipe/bird-song.h" "$recipe/bird-picture.h" "$recipe/start-order.awk" "$recipe/retroarch-start.txt" .
     cp "${BIRD_LABEL:-$recipe/../../launcher/bird-label.h}" bird-label.h
     cp "${BIRD_WORDS:-$recipe/../../launcher/bird-words.h}" bird-words.h
     cp "$recipe/bird-level.h" "$recipe/bird-osd.h" "$recipe/bird-osd-words.h" .

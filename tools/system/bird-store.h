@@ -53,7 +53,8 @@ typedef unsigned long long u64;
 #define SAY_OLDER "A NEWER VERSION IS ALREADY ADDED"
 #define SAY_SAME "ALREADY ADDED"
 #define SAY_FULL "TOO MANY APPS AND THEMES. REMOVE SOME"
-#define SAY_NETWORK "THE CONNECTION WAS LOST"
+#define SAY_NETWORK "COULDN'T DOWNLOAD THE FILE"
+#define SAY_PARTIAL "PART OF THE FILE IS SAVED. TRY AGAIN."
 
 /* Called during long work. False stops it: the person pressed B. */
 typedef bool (*store_progress)(const char *what, u64 done, u64 total);
@@ -179,6 +180,11 @@ static bool store_folders(const char *path, mode_t mode)
 
 static u64 store_free(void)
 {
+#ifdef STORE_TEST
+    const char *space = getenv("STORE_FREE");
+    if (space)
+        return strtoull(space, NULL, 10);
+#endif
     struct statvfs v;
     return statvfs(DATA, &v) ? 0 : (u64)v.f_bavail * v.f_frsize;
 }
@@ -329,7 +335,17 @@ static bool store_name(const char *name, char id[APP_ID + 1], unsigned long *num
 
 /* ---- the list ---- */
 /* at, len: its lines, once it is in the list. */
-struct store_found { char id[APP_ID + 1]; unsigned long number; size_t at, len; int rank; };
+struct store_found { char id[APP_ID + 1]; unsigned long number; size_t at, len; int rank; bool read; };
+
+/* A row kept from the old list after a read error is no proof that
+ * its package can replace another copy. Package numbers start at 1. */
+static unsigned long store_confirmed(const struct store_found *found, size_t count, const char *id)
+{
+    for (size_t i = 0; i < count; i++)
+        if (found[i].len && found[i].read && !strcmp(found[i].id, id))
+            return found[i].number;
+    return 0;
+}
 
 static int store_order(const void *a, const void *b)
 {
@@ -380,6 +396,25 @@ static bool store_lines(const struct app_package *p, const struct store_app *a,
                 return false;
         }
     return true;
+}
+
+/* The lines that an app has in a list already. */
+static bool store_lines_of(const char *list, const char *id, char *out, size_t *used, int *lines, int *rows)
+{
+    size_t length = strlen(id);
+    bool there = false;
+    for (const char *at = list, *end; (end = strchr(at, '\n')); at = end + 1) {
+        char line[800];
+        const char *owner = memchr(at, '\t', (size_t)(end - at));
+        if (!owner || strncmp(owner + 1, id, length) || !strchr("\t/\n", owner[1 + length]) ||
+            (size_t)snprintf(line, sizeof(line), "%.*s", (int)(end + 1 - at), at) >= sizeof(line))
+            continue;
+        if (!store_put(out, used, lines, line))
+            return false;
+        *rows += !strncmp(line, "row\t", 4);
+        there = true;
+    }
+    return there;
 }
 
 static const char *store_write(const char *path, const char *text)
@@ -483,18 +518,25 @@ static const char *store_index(void)
     char path[512];
     if (!store_folders(APP_DIR, 0755))
         return SAY_CARD;
-    if (!app_list(old))
+    errno = 0;
+    if (!app_list(old)) {
+        if (errno && errno != ENOENT)   /* it is there, and is not made again without what it says */
+            return SAY_CARD;
         *old = 0;
+    }
     DIR *dir = opendir(APP_DIR);
     struct dirent *e;
     if (!dir)
         return SAY_CARD;
-    while ((e = readdir(dir)))
+    while ((errno = 0, e = readdir(dir)))
         if (count < sizeof(found) / sizeof(*found) && store_name(e->d_name, found[count].id, &found[count].number)) {
             found[count].len = 0;
             count++;
         }
+    bool unread = errno;
     closedir(dir);
+    if (unread)
+        return SAY_CARD;
     qsort(found, count, sizeof(*found), store_order);
     char chosen[APP_ID + 1];
     store_chosen(chosen);
@@ -511,25 +553,43 @@ static const char *store_index(void)
             if (found[i].rank != pass || !strcmp(found[i].id, done))
                 continue;  /* or older than one that is whole */
             app_file(path, sizeof(path), found[i].id, found[i].number);
+            errno = 0;
             int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-            if (fd < 0)
-                continue;
-            /* One the list already names was checked when it came. */
+            listed = listed && number == found[i].number;
+            /* One the list already names was checked when it came. While the card
+             * doesn't give it back, it stays in the list as it was. */
             const char *why = NULL;
-            if (listed && number == found[i].number) {
-                if (!app_read(fd, &p) || p.file_bytes != bytes || !store_about(&p, &a))
+            bool as_before = false;
+            if (fd < 0)
+                as_before = listed && errno != ENOENT;
+            else if (listed) {
+                if (!app_read(fd, &p)) {
+                    as_before = errno;
+                    why = SAY_DAMAGED;
+                } else if (p.file_bytes != bytes)       /* the package or the list is wrong */
+                    why = store_check(fd, &p, &a);
+                else if (!store_about(&p, &a))
                     why = SAY_DAMAGED;
             } else {
                 why = store_check(fd, &p, &a);
             }
-            close(fd);
+            if (fd >= 0)
+                close(fd);
+            else if (!as_before)
+                continue;
+            if (as_before) {
+                why = NULL;
+                strcpy(a.id, found[i].id);
+                a.number = number;
+            }
             if (why && !strcmp(why, SAY_STOPPED))
                 return why;
             if (why || strcmp(a.id, found[i].id) || a.number != found[i].number)
                 continue;
             size_t before = used;
             int lines_before = lines, rows_before = rows;
-            if (apps == APP_MOST || !store_lines(&p, &a, lines_text, &used, &lines, &rows)) {
+            if (apps == APP_MOST || !(as_before ? store_lines_of(old, a.id, lines_text, &used, &lines, &rows) :
+                                      store_lines(&p, &a, lines_text, &used, &lines, &rows))) {
                 used = before;
                 lines = lines_before;
                 rows = rows_before;
@@ -541,6 +601,7 @@ static const char *store_index(void)
             }
             found[i].at = before;
             found[i].len = used - before;
+            found[i].read = !as_before;
             apps++;
             done = found[i].id;
             if (!strcmp(full, done))
@@ -565,11 +626,9 @@ static const char *store_index(void)
         if (why)
             return why;
     }
-    /* Only now that the list names the newer one. */
+    /* Only now that the list names a readable newer one. */
     for (size_t i = 0; i < count; i++) {
-        unsigned long number;
-        uint64_t bytes;
-        if (app_find(text, found[i].id, &number, &bytes) && found[i].number < number) {
+        if (found[i].number < store_confirmed(found, count, found[i].id)) {
             store_unmount(found[i].id, found[i].number);
             app_file(path, sizeof(path), found[i].id, found[i].number);
             store_erase(path, false);
@@ -579,11 +638,9 @@ static const char *store_index(void)
     dir = opendir(APP_DIR);
     while (dir && (e = readdir(dir))) {
         struct store_found one;
-        unsigned long number;
-        uint64_t bytes;
         if (!strncmp(e->d_name, STORE_PARTIAL, sizeof(STORE_PARTIAL) - 1) &&
             store_name(e->d_name + sizeof(STORE_PARTIAL) - 1, one.id, &one.number) &&
-            app_find(text, one.id, &number, &bytes) && one.number <= number) {
+            one.number <= store_confirmed(found, count, one.id)) {
             snprintf(path, sizeof(path), APP_DIR "/%s", e->d_name);
             store_erase(path, false);
         }
@@ -788,10 +845,13 @@ static const char *store_curl(const char *url, const char *path, u64 bytes, cons
         else if (code == 23)
             return store_free() < STORE_MARGIN ? SAY_SPACE : SAY_CARD;
         else if (code == 22)
-            return "IT'S NOT AVAILABLE ANYMORE";
+            break;  /* The server refused this request. It may be temporary. */
         else if (code == 127)
             return "THIS CARD HAS NO WI-FI PART";
     }
+    /* Only a download with a known size can continue on the next try. */
+    if (bytes && !lstat(path, &st) && S_ISREG(st.st_mode) && st.st_size > 0 && (u64)st.st_size < bytes)
+        return SAY_PARTIAL;
     return SAY_NETWORK;
 }
 

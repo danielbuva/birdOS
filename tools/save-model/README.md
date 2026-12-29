@@ -50,13 +50,13 @@ older state in RAM win; a wait of over 15 s for an earlier state dropped the clo
 state on the card yet left the new one only in RAM. The model holds with the first two fixes, killed at any step, and finds
 both faults without them. The third is checked by check-commit.c alone.
 
-**A refused copy in RAM blocked every later state (fixed, in no build yet).** The card does not take a state, the game then saves by itself and is killed,
+**A refused copy in RAM blocked every later state (fixed).** The card does not take a state, the game then saves by itself and is killed,
 and the next start can't use the copy in RAM, which is older than that save. Nothing was on the card to move to a slot, and that counted as
 "must not be written over": from then until power off the game saved no state when it was left, only its own save. The recorder had this wrong
 too, so the runs hid it until the small player ran without that line. The copy now goes to a slot, and the next state is saved
 (`bird_state_refused()`). It is in RetroArch and in the small player.
 
-**Each further start copied it to one more slot (fixed, on a branch until build 20 is frozen).** The search began above the newest slot, and exFAT
+**Each further start copied it to one more slot (fixed).** The search began above the newest slot, and exFAT
 rounds a file's date down to 10 ms, so a copy from RAM never looked like the one on the card. That cost space, not a save. The test's card
 rounds dates now too. The model does not count slots.
 
@@ -320,6 +320,11 @@ ScummVM and EasyRPG emptied the slot and wrote it again. Repaired in source, tri
   and a new table behind its old end, with a synced note of where that was. A cut goes back to it. The note goes only when the file is surely gone,
   has another end, or was cut back and synced. After any other error it stays, and that session writes nothing. For a file that grows
   in place the exFAT driver needed a [repair](../cloud/README.md#exfat-append-check).
+  DOSBox reads the ZIP separately. The writer compares the number of files the game saw with the number in the table.
+  It checks each file's header before the first change. If either read missed a file, the writer keeps the old ZIP
+  as `.bird-N`. The same goes for a ZIP packed elsewhere. When adding to a ZIP over 32 MiB or with little room left,
+  the writer keeps the old bytes at the front instead. A 16-byte record before the new table gives their length.
+  Even after another start, a copy that removes unused space keeps those bytes (`test-dos-save.py`, `test-damaged-dos.py`).
 - `test-dos-save.py` and `test-beside.py` kill it, fill the card and fail one call, at every change to the card. The file always held the older
   saves or the new ones, whole, and the player was told ("Not saved. The card may be full.").
 

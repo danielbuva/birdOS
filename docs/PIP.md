@@ -6,7 +6,8 @@ and bird-pip build for the handheld's processor on a computer. Nothing here ran 
 ## Using it
 
 Open the [in-game menu](GAME_MENU.md) and choose **Video window**. It plays the video you watched last, from where
-you left it, with its subtitles. **Menu + A** gives the buttons to the video and the game waits.
+you left it, with its subtitles. If you [share the handheld](PLAYERS.md), the window chooses a video from your own
+Recent list. Everyone shares the place in the video. **Menu + A** gives the buttons to the video and the game waits.
 
 | Button | While the video has the buttons |
 | --- | --- |
@@ -65,10 +66,11 @@ Measured on builds made on a computer for the handheld's processor, not on a han
 | A game, each picture | One look at a variable. No file is looked for until a window was asked for |
 | Tapping Menu | Nothing new |
 | Menu + A with no window | One look for the window's file |
-| Opening the in-game menu | Two looks for the window's file. In a game that can have a window, also the setting, two program files and the end of the log of launches (at most 8 KB) |
+| Opening the in-game menu | Two looks for the window's file. In a game that can have a window, also the setting, two program files, the current player and the end of that player's log of launches (at most 8 KB) |
 | The full-screen video player | The same size as before; it doesn't use the new library |
 
 The sizes are from GCC 14 builds, stripped, compressed with zstd. libmpv was built without SDL2 and Wayland, which the
 real recipe turns on, so the real one may be a little larger.
 
-Tests: `test-bird-pip.py` (the real player with MPV's library) and `test-bird-frame.py`.
+Tests include `test-bird-pip-recent.py` (the two lists and damaged entries), `test-bird-pip.py` (the real player with
+MPV's library) and `test-bird-frame.py`.

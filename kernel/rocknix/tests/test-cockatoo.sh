@@ -12,7 +12,7 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-cockatoo.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/cockatoo/build.sh" "$TMP/theme"
 grep -q cockatoo "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" cockatoo "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" cockatoo "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
 [ -s "$TMP/theme/sounds/extra4.wav" ]
 if python3 -c "import PIL" 2>/dev/null; then
 	python3 -B "$ROOT/tools/cockatoo/generate-assets.py" --check

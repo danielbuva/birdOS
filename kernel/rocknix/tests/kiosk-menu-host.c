@@ -31,7 +31,7 @@ struct wl_event_source { int fd; };
 struct wlr_output { void *backend; };
 struct wlr_surface { void *resource; };
 struct wlr_seat { struct { struct wlr_surface *focused_surface; } keyboard_state; };
-struct pointer { int hidden; };
+struct pointer { int hidden, ready; };
 struct kiosk {
 	struct wlr_seat *seat;
 	struct pointer *pointer;
@@ -77,6 +77,10 @@ static bool bird_menu_plane_show(int x, int y, int w, int h) {
 static void bird_menu_plane_close(void) { plane_open = false; }
 
 static void pointer_hide(struct pointer *p) { p->hidden++; }
+static void pointer_ready(struct kiosk *k) {
+	assert(!k->menu_pid);
+	k->pointer->ready++;
+}
 
 #include "kiosk-menu.h"
 
@@ -160,6 +164,7 @@ int main(void) {
 	becomes(game, true);
 	game_menu_open(&k, false);      /* a second tap changes nothing */
 	assert(pointer.hidden == 1);         /* only by the tap that opened it */
+	assert(!pointer.ready);
 	heard(text, sizeof(text), "go\n");
 	assert(strstr(text, "game\t/storage/roms/psp/A Game.iso\nguide\n"));
 	assert(strstr(text, "paused\t"));
@@ -175,6 +180,7 @@ int main(void) {
 	game_menu_hear(k.menu.socket, 1, &k);
 	becomes(game, false);
 	assert(!k.menu_pid && !plane_open && bird_pick_new(emulator, &seen, id) && !strcmp(id, "load 2"));
+	assert(pointer.ready == 1);
 	assert(!bird_pick_new(emulator, &seen, id));
 
 	/* A menu that ends without a word, and one that sends nonsense. */
@@ -190,6 +196,7 @@ int main(void) {
 		game_menu_hear(k.menu.socket, 1, &k);
 		becomes(game, false);
 		assert(!k.menu_pid && !plane_open && !bird_pick_new(emulator, &seen, id));
+		assert(pointer.ready == i + 2);
 	}
 
 	/* DraStic has its own menu, a port has none. */

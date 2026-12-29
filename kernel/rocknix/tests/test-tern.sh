@@ -11,14 +11,11 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-tern.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/tern/build.sh" "$TMP/theme"
 grep -q tern "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" tern "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" tern "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" tern "$TMP/out" >"$TMP/log" 2>&1
 BIRD_LOOK_FLAGS=-DTERN_ALWAYS_WHOLE python3 -B "$ROOT/tools/look/demo.py" tern "$TMP/whole" >"$TMP/log2" 2>&1
 grep -q 'frame .* 21-typed' "$TMP/log"
-frames() { ffmpeg -loglevel error -i "$1" -f framemd5 - | grep -v '^#'; }
-frames "$TMP/out/tern.mp4" >"$TMP/a"
-frames "$TMP/whole/tern.mp4" >"$TMP/b"
-[ -s "$TMP/a" ]
-cmp "$TMP/a" "$TMP/b" || { echo "tern: a partial redraw left something behind"; exit 1; }
+[ -s "$TMP/out/tern.frames" ]
+cmp "$TMP/out/tern.frames" "$TMP/whole/tern.frames" || { echo "tern: a partial redraw left something behind"; exit 1; }
 echo "tern: ok"

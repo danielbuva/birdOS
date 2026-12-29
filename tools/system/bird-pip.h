@@ -19,6 +19,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "bird-player.h"
 
 #ifndef BIRD_PIP_FILE
 #define BIRD_PIP_FILE "/run/bird/pip"
@@ -28,9 +29,6 @@
 #endif
 #ifndef BIRD_PIP_PLAYER
 #define BIRD_PIP_PLAYER "/usr/bin/mpv"   /* absent: the video player was left out */
-#endif
-#ifndef BIRD_PIP_RECENT
-#define BIRD_PIP_RECENT "/storage/bird-data/Bird/state/recent.txt"
 #endif
 #ifndef BIRD_PIP_SETTING
 #define BIRD_PIP_SETTING "/storage/bird-data/Bird/state/pip"
@@ -116,29 +114,44 @@ static inline bool bird_pip_room(const char *content)
 /* The video watched last that is still there: the log of launches, newest last. */
 static inline bool bird_pip_last(char *path, size_t size)
 {
-    char text[8192 + 1], *line;
-    FILE *f = fopen(BIRD_PIP_RECENT, "re");
-    size_t n;
-    long end;
-    if (!f)
+    char text[8192 + 1], log[sizeof(PLAYER_ROOT "players//recent.txt") + PLAYER_ID];
+    struct stat st;
+    int fd = open(player_file(log, sizeof(log), "recent.txt"), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
+    if (fd < 0)
         return false;
-    if (fseek(f, 0, SEEK_END) || (end = ftell(f)) < 0 || fseek(f, end > 8192 ? end - 8192 : 0, SEEK_SET))
-        end = 0;
-    n = fread(text, 1, 8192, f);
-    fclose(f);
-    text[n] = 0;
-    while (n && text[n - 1] == '\n')
-        text[--n] = 0;
-    while (n) {
-        line = strrchr(text, '\n');
-        line = line ? line + 1 : text;
-        /* The first line of a tail may be half a path. */
-        if (*line == '/' && bird_pip_video(line) && !access(line, R_OK) && strlen(line) < size) {
-            memcpy(path, line, strlen(line) + 1);
-            return true;
+    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0) {
+        close(fd);
+        return false;
+    }
+    bool skipped = st.st_size > 8192;
+    size_t end = skipped ? 8192 : (size_t)st.st_size;
+    ssize_t n = pread(fd, text, end, st.st_size - (off_t)end);
+    close(fd);
+    if (n != (ssize_t)end)
+        return false;
+    /* Match Recent. A damaged line must not hide newer ones or turn part
+     * of a path into the name of a different video. */
+    while (end) {
+        size_t start = end, i;
+        while (start && text[start - 1] != '\n')
+            start--;
+        if (!start && skipped)
+            break;
+        if (end > start && text[end - 1] == '\r')
+            end--;
+        if (start < end && text[start] == '/' && end - start < size) {
+            char *line = text + start;
+            text[end] = 0;
+            for (i = start; i < end; i++)
+                if ((unsigned char)text[i] < 32 || text[i] == 127)
+                    break;
+            if (i == end && bird_pip_video(line) && !stat(line, &st) && S_ISREG(st.st_mode) &&
+                !access(line, R_OK)) {
+                memcpy(path, line, end - start + 1);
+                return true;
+            }
         }
-        n = line == text ? 0 : (size_t)(line - text) - 1;
-        text[n] = 0;
+        end = start ? start - 1 : 0;
     }
     return false;
 }
@@ -147,7 +160,7 @@ static inline bool bird_pip_last(char *path, size_t size)
 static inline bool bird_pip_offered(void)
 {
     char word[8] = "", path[2048];
-    int fd = open(BIRD_PIP_SETTING, O_RDONLY | O_CLOEXEC);
+    int fd = open(BIRD_PIP_SETTING, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
     ssize_t n = fd < 0 ? 0 : read(fd, word, sizeof(word) - 1);
     if (fd >= 0)
         close(fd);

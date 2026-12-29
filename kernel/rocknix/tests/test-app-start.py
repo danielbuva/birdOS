@@ -533,12 +533,14 @@ class Start(unittest.TestCase):
         self.assertFalse(self.waiting())
         subprocess.run([SCOPE, "pause"], check=True)
         self.assertTrue(until(self.waiting))
+        self.assertTrue(until(lambda: self.hooks().count("waiting") == 2))  # It is there before it has said so.
         subprocess.run([SCOPE, "resume"], check=True)
         self.assertFalse(self.waiting())
         # Another game leaves it alone.
         p.terminate()
         p.communicate(timeout=20)
         self.assertTrue(until(self.waiting))
+        self.assertTrue(until(lambda: self.hooks().count("waiting") == 3))
         self.run_app("log")
         self.assertTrue(self.waiting())
         self.assertEqual(self.hooks().count("waiting"), 3)

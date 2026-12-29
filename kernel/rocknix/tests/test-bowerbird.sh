@@ -12,7 +12,7 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-bowerbird.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/bowerbird/build.sh" "$TMP/theme"
 grep -q bowerbird "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" bowerbird "$TMP/still" -DBW_STEP_MS=0
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" bowerbird "$TMP/still" -DBW_STEP_MS=0
 cat >"$TMP/look.c" <<'END'
 #define BIRD_LOOK_READER 1
 #include <stdio.h>

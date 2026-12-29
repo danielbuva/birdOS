@@ -16,7 +16,7 @@ pgo = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pgo)
 
 with tempfile.TemporaryDirectory() as folder:
-    root = Path(folder)
+    root = Path(folder).resolve()  # The CLI resolves its inputs, including a symlink such as /var.
     prepared = root/'prepared'
     (prepared/'libretro').mkdir(parents=True)
     (prepared/'libretro/bird-options.h').write_text('ordinary fixture\n')

@@ -74,6 +74,7 @@ In the app's `HOME`, on ext4. Only the app replaces files, each as a new one, sy
 
 **A power cut** can only tear the last line of `queue`. The checksum shows it, and the next line starts fresh. An unlock leaves the
 queue only after the site took it and `done` is on the card. Handed in twice is fine: the site says it has it.
+**Damage** costs only the lines it hit. The first `queue` with a damaged or torn line stays as `queue.damaged` when it's written anew.
 **A full card**: rcheevos reports the problem and tries again while the game runs. If the game is left first, that one can be earned again.
 **Another account**: unlocks stay under the name that earned them until that person signs in again.
 

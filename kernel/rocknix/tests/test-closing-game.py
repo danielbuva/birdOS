@@ -98,7 +98,7 @@ def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True,
 
 def check(tmp, look):
     film = tmp/f"film-{look}"
-    subprocess.run(["clang", "-std=gnu11", "-O1", "-w", "-DFILM_PLAIN" if look == "plain" else f'-DBIRD_LOOK="{look}/look.h"',
+    subprocess.run(["clang", "-std=gnu11", "-O0", "-w", "-DFILM_PLAIN" if look == "plain" else f'-DBIRD_LOOK="{look}/look.h"',
                     "-o", film, ROOT/"tools/look/film.c"], check=True)
     go = lambda name, *rest, **more: run(tmp, film, f"{look}-{name}", *rest, **more)
     # Nothing closes: the game starts at the press.

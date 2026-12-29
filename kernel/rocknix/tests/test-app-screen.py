@@ -55,7 +55,7 @@ class Screen(unittest.TestCase):
 
     def run_app(self, *presses):
         app = App([str(self.app)], env=self.env)
-        time.sleep(0.3)
+        app.settle(0.3)
         for press in presses:
             app.press(press)
         time.sleep(0.2)
@@ -72,7 +72,7 @@ class Screen(unittest.TestCase):
     def test_missing_registers_show_an_error(self):
         def picture():
             app = App([str(self.app)], env=self.env)
-            time.sleep(0.3)
+            app.settle(0.3)
             pixels = app.pixels()
             app.press("b")
             self.assertEqual(app.end(), 0)

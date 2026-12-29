@@ -135,7 +135,7 @@ def screen(tmp: Path, mpv: Path, sound: bytes) -> None:
     sys.path.insert(0, str(ROOT / "apps" / "kit"))
     from try_app import App
 
-    app = tmp / "radio"
+    app = tmp / "radio-app"
     subprocess.run([shutil.which("clang") or shutil.which("gcc"), "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror",
                     f"-I{APP}", f"-I{ROOT / 'apps' / 'kit'}", f"-I{ROOT / 'launcher'}", APP / "app.c",
                     APP / "radio-data.c", APP / "radio-player.c", ROOT / "apps" / "kit" / "bird-kit.c",

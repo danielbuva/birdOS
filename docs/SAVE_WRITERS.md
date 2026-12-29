@@ -7,6 +7,9 @@ Add a line here with a new one. How a cut is survived is tried in [tools/save-mo
 
 ## Saves and states
 
+[When a game writes its battery save](../apps/player/README.md) depends on frames played as well as time.
+The [retry after a refused write](DATA_V1.md) also covers loading a slot and undoing a load.
+
 | Program | What it does | How | What it waits for |
 | --- | --- | --- | --- |
 | RetroArch, [bird-save.h](../tools/system/bird-save.h) and [bird-pair.h](../tools/system/bird-pair.h) | the game's save, its states and [what it keeps to go back to](DATA_V1.md#what-a-game-keeps-to-go-back-to) | beside. A routine copy isn't synced | an earlier writer of the same game |

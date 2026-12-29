@@ -2,18 +2,20 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Select host tests and report in discovery order, regardless of completion order."""
 from collections import deque
+from functools import partial
 import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
 
-from host_schedule import LONG, PARALLEL, TOUR_NAMES
-from host_test_deadline import run
+from host_schedule import ADDRESSES, DISK, FIRST, GREEDY, LONG, PARALLEL, SHARED, TOUR_NAMES, WAITING
+from host_test_deadline import IN_MEMORY, run
 
-TOURS = {f"test-{name}.sh" for name in TOUR_NAMES}
+TOURS = {f"test-{name}.sh" for name in TOUR_NAMES} | {"test-layout-cursor.py"}
 
 
 def discover(words):
@@ -23,14 +25,55 @@ def discover(words):
                 yield test
 
 
-def groups(tests, jobs):
+def groups(tests, jobs, first):
     if jobs == 1:
         yield 1, deque(tests)
     else:
-        independent = (t for t in tests if t.name in PARALLEL)
-        first = {name: i for i, name in enumerate(LONG)}
-        yield jobs, deque(sorted(independent, key=lambda t: first.get(t.name, len(first))))
-        yield 1, deque(t for t in tests if t.name not in PARALLEL)
+        beside = PARALLEL - (FIRST - first)
+        order = {name: i for i, name in enumerate(LONG)}
+        yield jobs, deque(sorted((t for t in tests if t.name in beside),
+                                 key=lambda t: order.get(t.name, len(order))))
+        yield 1, deque(t for t in tests if t.name not in beside)
+
+
+def room(test, active, jobs, network=()):
+    """Whether a test can start now. Four that mostly wait take one job between them,
+    but not beside one that takes the processors. Two that need the same thing of the whole
+    computer take turns. A network of its own is no longer the computer's."""
+    names = {other.name for other in active}
+    if any(test.name in users and names & users for users in (SHARED, ADDRESSES - set(network))):
+        return False
+    if any(test.name in one and names & other for one, other in ((GREEDY, WAITING), (WAITING, GREEDY))):
+        return False
+    waiting = len(names & WAITING) if jobs > 1 else 0
+    if waiting and test.name in WAITING:
+        return waiting < 4
+    return len(names) - waiting + (waiting > 0) < jobs
+
+
+def memory(tests):
+    """The tests whose folder is kept in memory, where this computer allows it. The updater's
+    and the card's tests flush the whole disk hundreds of times, and so waited for what every
+    other test had written. The folder keeps its name, and only its test sees what is there.
+    BIRD_TEST_DISK=1 keeps them all on the disk."""
+    if sys.platform != "linux" or os.geteuid() or os.environ.get("BIRD_TEST_DISK", "").strip():
+        return frozenset()
+    with open("/proc/meminfo") as told:
+        if next((int(line.split()[1]) for line in told if line.startswith("MemAvailable:")), 0) < 6 << 20:
+            return frozenset()
+    with tempfile.TemporaryDirectory(prefix="bird-memory.") as tmp:
+        if subprocess.run([*IN_MEMORY, "true"], env=dict(os.environ, TMPDIR=tmp), capture_output=True).returncode:
+            return frozenset()
+    return frozenset(test.name for test in tests) - DISK
+
+
+def networks():
+    """The tests that get a network of their own, where this user may make one."""
+    probe = [sys.executable, "-B", Path(__file__).with_name("host_network.py"), "true"]
+    if sys.platform != "linux" or os.geteuid() or not hasattr(os, "unshare") or \
+            subprocess.run(probe, capture_output=True).returncode:
+        return frozenset()
+    return ADDRESSES
 
 
 def report(tests, results, logs, start):
@@ -131,10 +174,14 @@ def main(words):
             child["BIRD_TEST_FIXTURES"] = fixtures
         return child
 
+    network = networks()
+    ahead = shutil.which("chrt") and not subprocess.run(["chrt", "-f", "1", "true"], capture_output=True).returncode
+    first = FIRST if ahead else frozenset()
     if int(jobs) > 1:
         print(f"Running reviewed host fixtures with up to {jobs} workers; all other tests serially.", flush=True)
     with tempfile.TemporaryDirectory(prefix="bird-fixtures.") as fixtures:
-        canceled = run(groups(tests, int(jobs)), int(deadline), logs, environment, finished)
+        canceled = run(groups(tests, int(jobs), first), int(deadline), logs, environment, finished,
+                       partial(room, network=network), network, first, memory(tests))
     if canceled:
         return canceled
     if times:

@@ -2,6 +2,7 @@
 """One watchdog for all host tests. Each test owns a process group and a scratch folder."""
 from contextlib import ExitStack
 import os
+from pathlib import Path
 import select
 import signal
 import subprocess
@@ -10,12 +11,27 @@ import tempfile
 import time
 
 
-def command(test):
+# Its own mounts, and its folder in memory. The others see neither.
+IN_MEMORY = ("unshare", "-m", "--propagation", "slave", "/bin/sh", "-c",
+             'mount -t tmpfs -o mode=700 bird-test "$TMPDIR" || exit 125; exec "$@"', "sh")
+
+
+def command(test, network=(), first=(), memory=()):
+    """network: the names that get one of their own (host_network.py).
+    first: those that go ahead of the others at the processor.
+    memory: those whose folder is kept in memory."""
     if test.suffix == ".py":
-        return "python3", test
-    with test.open("rb") as script:
-        shell = "/bin/sh" if script.readline().rstrip(b"\n") == b"#!/bin/sh" else "bash"
-    return shell, test
+        words = "python3", test
+    else:
+        with test.open("rb") as script:
+            words = "/bin/sh" if script.readline().rstrip(b"\n") == b"#!/bin/sh" else "bash", test
+    if test.name in network:
+        words = "python3", "-B", Path(__file__).with_name("host_network.py"), *words
+    if test.name in memory:
+        words = *IN_MEMORY, *words
+    if test.name in first:
+        words = "chrt", "-f", "1", *words
+    return words
 
 
 def terminate(child, name, log, seconds, canceled):
@@ -49,8 +65,10 @@ def kill(child, name, log):
         print(f"FAIL: timed out reaping test process {name}", file=log)
 
 
-def run(groups, seconds, logs, environment, finished):
-    """Wake on exit, cancellation or the nearest deadline. No per-test Python wrapper."""
+def run(groups, seconds, logs, environment, finished, room=lambda test, active, jobs: len(active) < jobs,
+        network=(), first=(), memory=()):
+    """Wake on exit, cancellation or the nearest deadline. No per-test Python wrapper.
+    A test starts once there is room for it beside those that are active."""
     canceled = 0
 
     def wake(signum, _frame):
@@ -72,14 +90,18 @@ def run(groups, seconds, logs, environment, finished):
         try:
             for jobs, pending in groups:
                 while pending or active:
-                    while pending and len(active) < jobs and not canceled:
-                        test = pending.popleft()
+                    while pending and not canceled:
+                        now = [test for test, _, _, _ in active.values()]
+                        test = next((test for test in pending if room(test, now, jobs)), None)
+                        if test is None:
+                            break
+                        pending.remove(test)
                         started = time.monotonic()
                         with ExitStack() as files:
                             log = files.enter_context((logs / (test.name + ".log")).open("w"))
                             try:
                                 tmp = files.enter_context(tempfile.TemporaryDirectory(prefix="bird-test."))
-                                child = subprocess.Popen(command(test), stdin=subprocess.DEVNULL, stdout=log,
+                                child = subprocess.Popen(command(test, network, first, memory), stdin=subprocess.DEVNULL, stdout=log,
                                                          stderr=subprocess.STDOUT, env=environment(test, tmp),
                                                          start_new_session=True)
                             except OSError as error:

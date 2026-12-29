@@ -48,6 +48,24 @@ def run(*command):
     subprocess.run([str(c) for c in command], check=True)
 
 
+SYNC = r"""
+#include <errno.h>
+#include <sys/stat.h>
+#include <unistd.h>
+int __real_fsync(int);
+int __wrap_fsync(int fd)
+{
+    struct stat info;
+    if (!fstat(fd, &info) && S_ISDIR(info.st_mode) &&
+        !access("/run/bird-data/Bird/state/player", F_OK) && !unlink("/run/bird/fail-choice-sync")) {
+        errno = EIO;
+        return -1;
+    }
+    return __real_fsync(fd);
+}
+"""
+
+
 class Card:
     """A handheld's folders, and its card once more at /run/bird-data."""
 
@@ -57,7 +75,8 @@ class Card:
                      "storage/.config", "storage/openbor/Saves", "proc", "dev"):
             (self.top/name).mkdir(parents=True)
         flags = ["-static", "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-DKIT_PAGE", "-DWRITER_SECONDS=3"]
-        run(CC, *flags, f"-I{ROOT/'apps/kit'}", f"-I{ROOT/'launcher'}", "-o", self.top/"usr/bin/bird-players",
+        (at/"sync.c").write_text(SYNC)
+        run(CC, *flags, at/"sync.c", "-Wl,--wrap=fsync", f"-I{ROOT/'apps/kit'}", f"-I{ROOT/'launcher'}", "-o", self.top/"usr/bin/bird-players",
             ROOT/"tools/system/bird-players.c", ROOT/"apps/kit/bird-kit.c", ROOT/"apps/kit/qrcodegen.c")
         (at/"scope.c").write_text(SCOPE)
         run(CC, "-static", "-o", self.top/"usr/bin/bird-scope", at/"scope.c")
@@ -106,7 +125,7 @@ class Card:
 
     def screen(self, *presses, shot=None):
         app = App(["chroot", str(self.top), "/usr/bin/bird-players"], env={"KIT_RUN": str(self.shared)})
-        time.sleep(0.25)
+        app.settle(0.25)
         for press in presses:
             app.press(press, settle=0.12)
         shots = os.environ.get("PLAYERS_SHOTS")
@@ -235,6 +254,12 @@ def screens(card):
 
     # Choosing: the menu starts anew, and the choice is on the card.
     resume.write_text("x")
+    # A lock file the card cannot look up is different from no lock.
+    lock.symlink_to(lock.name)
+    card.screen("down", "a", "a", "b")
+    check(card.choice() is None and not card.covered() and lock.is_symlink() and resume.exists(),
+          "a failed lock check changed the player")
+    lock.unlink()
     check(card.screen("down", "a") == 0, "the screen stayed")
     check(card.who() == card.choice() == "2\n" and not resume.exists(), "the second player was not chosen")
     card.screen(shot="playing")
@@ -301,6 +326,16 @@ f = open(sys.argv[1], "w"); fcntl.lockf(f, fcntl.LOCK_EX); print("on", flush=Tru
     check(lock.read_text().strip() == "kids" and card.choice() == "2\n", "a kid without the lock")
     card.screen("up", "a")
     check(lock.exists() and card.choice() is None, "choosing someone unlocked the menu")
+    lock.unlink()
+
+    # The choice is already visible when its directory fails to sync.
+    fail_sync = card.top/"run/bird/fail-choice-sync"
+    fail_sync.touch()
+    resume.write_text("old")
+    card.screen("down", "a", "a")
+    check(not fail_sync.exists() and card.who() == card.choice() == "2\n", "the choice was not recovered")
+    check(lock.read_text().strip() == "kids" and not resume.exists(), "the new player lost the kids lock or kept the old menu")
+    card.screen("up", "a")
     lock.unlink()
 
     # The guest, twice: going on keeps the saves, fresh deletes only the guest's.

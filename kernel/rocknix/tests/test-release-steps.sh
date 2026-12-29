@@ -7,11 +7,19 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/repo/tools/system" "$work/bin" "$work/keys"
 cp "$root/tools/system/release.sh" "$work/repo/tools/system/"
 touch "$work/keys/key.pem" "$work/keys/key.pub"
-printf '#!/bin/bash\necho "stage $1${BIRD_ALPHA_PARTS:+ parts}" >>"$CALLS"\n[[ $1 != "${FAIL:-}" ]]\n' >"$work/repo/tools/system/build.sh"
+cat >"$work/repo/tools/system/build.sh" <<'STUB'
+#!/bin/bash
+echo "stage $1${BIRD_ALPHA_PARTS:+ parts}" >>"$CALLS"
+[[ $1 != "${FAIL:-}" ]] || exit 1
+# boot-test leaves the folder where the parts are unpacked. BSD tar
+# checks the destination even when the test archive has no files.
+[[ $1 != boot-test ]] || mkdir -p "${BIRD_GUEST_DIR:?}"
+STUB
 printf '#!/bin/bash\necho "docker $1 $2" >>"$CALLS"\n[[ "$*" != *" tar cf - "* ]] || tar cf - -T /dev/null\n' >"$work/bin/docker"
 printf '#!/bin/bash\n[[ $1 != rev-parse ]] || echo "${COMMIT:-one}"\n[[ $1 != archive ]] || tar -C "%s" -cf - tools\n' "$work/repo" >"$work/bin/git"
 printf 'import os, sys\nprint(*sys.argv[1:], file=open(os.environ["CALLS"], "a"))\nsys.exit("STALE" in os.environ)\n' >"$work/repo/tools/system/changed-steps.py"
 chmod +x "$work/bin/"* "$work/repo/tools/system/build.sh"
+cp "$work/repo/tools/system/build.sh" "$work/build-plain"
 export PATH="$work/bin:$PATH" CALLS="$work/calls" BIRD_SOURCE_VOLUME=test-pair
 release() { : >"$CALLS"; bash "$work/repo/tools/system/release.sh" "$work/$1" 21 15 "$work/keys" "${@:2}" >"$work/said" 2>&1; }
 fail() { echo "FAIL: $*"; cat "$CALLS" "$work/said"; exit 1; }
@@ -183,7 +191,7 @@ grep -q '^stage providers$' "$CALLS" && ! grep -q '^stage \(port-libs\|reader\)$
 [[ -d $VOLUMES/test-pair/reader && -d $VOLUMES/test-pair/port-libs ]] || fail 'a kept part was cleared'
 [[ $(cat "$VOLUMES/test-pair/built/providers") = one ]] || fail 'the record of the step'
 cp "$work/docker-plain" "$work/bin/docker"; cp "$work/steps-plain" "$work/repo/tools/system/changed-steps.py"
-printf '#!/bin/bash\necho "stage $1${BIRD_ALPHA_PARTS:+ parts}" >>"$CALLS"\n[[ $1 != "${FAIL:-}" ]]\n' >"$work/repo/tools/system/build.sh"
+cp "$work/build-plain" "$work/repo/tools/system/build.sh"
 # Side by side: every step runs, and one that fails ends the run
 # after the others have finished.
 ( export BIRD_SIDE_BY_SIDE=1; release s boot dsperate ) || fail 'side by side'

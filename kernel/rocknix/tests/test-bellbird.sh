@@ -17,8 +17,8 @@ fi
 sh "$ROOT/apps/bellbird/build.sh" "$TMP/theme"
 grep -q bellbird "$TMP/theme/early/menu"
 [ -s "$TMP/theme/sounds/move.wav" ]
-sh "$ROOT/tools/look/build.sh" bellbird "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
-sh "$ROOT/tools/look/build.sh" bellbird "$TMP/still" -DBB_STILL
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" bellbird "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" bellbird "$TMP/still" -DBB_STILL
 command -v ffmpeg >/dev/null && python3 -c 'import PIL' 2>/dev/null ||
 	{ echo "skip - no ffmpeg or Pillow, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" bellbird "$TMP/out" >"$TMP/log"

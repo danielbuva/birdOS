@@ -22,6 +22,8 @@ screens, the launcher's separate game details reader and how a screen
 limit is chosen. `fold` follows a single boot's entry in the saved totals.
 [shorten.blood](shorten.blood) tries every order of one line written while the
 journal is shortened, without power cuts.
+An unreadable journal or a failed copy of a damaged one can stop shortening
+before this step. The [journal rules](../../docs/PLAYTIME.md) cover those cases.
 
 ## Questions
 

@@ -5,6 +5,7 @@ This is the exact foreground wording helper and renderer, not a WPE engine or
 starter integration test. It uses no network, site or browser process.
 """
 import argparse
+from functools import partial
 import os
 from pathlib import Path
 import shutil
@@ -16,7 +17,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 APP, KIT = ROOT / "apps/browser", ROOT / "apps/kit"
 sys.path.insert(0, str(KIT))
-from try_app import App  # noqa: E402
+from try_app import App, beside  # noqa: E402
 
 CC = shutil.which(os.environ["CC"]) if "CC" in os.environ else shutil.which("clang") or shutil.which("gcc")
 GUIDE = "Set up Wi-Fi in Settings > Network > Wi-Fi"
@@ -64,7 +65,7 @@ def capture(executable, args, env, picture=None):
             if any(pixels) and pixels == previous:
                 break
             previous = pixels
-            time.sleep(.08)
+            ui.settle(.08)
         else:
             raise AssertionError("timed out waiting for the native message box")
         assert ui.process.poll() is None
@@ -87,7 +88,6 @@ def main():
         return 77
     if args.pictures:
         args.pictures.mkdir(parents=True, exist_ok=True)
-    failures = total = 0
     with tempfile.TemporaryDirectory(prefix="bird-browser-network-") as tmp:
         folder = Path(tmp)
         subprocess.run([sys.executable, "-B", ROOT / "generate-launcher-menu.py", "--languages", folder / "languages"],
@@ -98,22 +98,16 @@ def main():
                         f"-I{ROOT / 'launcher'}", source, KIT / "bird-kit.c", KIT / "qrcodegen.c", "-o", executable],
                        check=True, timeout=180)
         languages = args.language or ["en", *sorted(p.stem for p in (folder / "languages").glob("*.birdlang"))]
-        for language in languages:
+
+        def compare(language, code, message, guide):
             env = {"KIT_LANGUAGE": language, "KIT_WORDS": str(folder / "languages")}
-            for code, message, guide in CASES:
-                total += 1
-                name = f"{language}-{code}"
-                try:
-                    expected = capture(executable, ["expected", message, guide], env)
-                    actual = capture(executable, [str(code), "", ""], env,
-                                     args.pictures / f"{name}.png" if args.pictures else None)
-                    assert actual == expected, f"{name}: wrong Wi-Fi message box"
-                    print(f"ok: {name}", flush=True)
-                except AssertionError as error:
-                    failures += 1
-                    print(f"FAIL: {error}", flush=True)
-    print(f"{total - failures} passed, {failures} failed")
-    return bool(failures)
+            expected = capture(executable, ["expected", message, guide], env)
+            actual = capture(executable, [str(code), "", ""], env,
+                             args.pictures / f"{language}-{code}.png" if args.pictures else None)
+            assert actual == expected, "wrong Wi-Fi message box"
+
+        return bool(beside({f"{language}-{code}": partial(compare, language, code, message, guide)
+                            for language in languages for code, message, guide in CASES}))
 
 
 if __name__ == "__main__":

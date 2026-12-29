@@ -125,7 +125,7 @@ struct node {
     struct spa_source *timer;       /* outputs and inputs: suspend */
     struct node *target;            /* streams */
     struct spa_list links;
-    uint32_t failures;
+    uint32_t failures;              /* streams count failed links, devices count failed starts */
     char wanted[256];               /* target.object metadata */
     struct spa_audio_info_raw format;   /* the ports we asked for */
     bool configured, synced, hdmi;
@@ -890,7 +890,7 @@ static int metadata_property(void *data, uint32_t subject, const char *key, cons
     if (key && !spa_streq(key, "target.object") && !spa_streq(key, "target.node"))
         return 0;
     spa_list_for_each(n, &impl->nodes, link) {
-        if (n->id != subject)
+        if (n->id != subject || (n->kind != PLAYBACK && n->kind != CAPTURE))
             continue;
         /* pactl move-sink-input writes target.node = -1 beside the serial. */
         if (key && spa_streq(key, "target.node") && value && spa_streq(value, "-1"))
@@ -1150,17 +1150,19 @@ static void place_stream(struct node *stream)
         stream->failures++;
     }
     struct node *target = choose_target(stream);
+    /* A stream that must stay put keeps its first output and its retry count. */
+    if (target != stream->target && stream->target && !stream->wanted[0] &&
+        flag(stream, PW_KEY_NODE_DONT_RECONNECT))
+        target = stream->target;
     /* Given up on this output, not on the next one. */
     if (target == stream->target && stream->failures > LINK_RETRIES)
         return;
     if (target != stream->target) {
-        /* A stream that must not move keeps its first output while it lives. */
-        if (stream->target && !stream->wanted[0] && flag(stream, PW_KEY_NODE_DONT_RECONNECT))
-            target = stream->target;
-        else
-            drop_links(stream);
+        drop_links(stream);
         stream->target = target;
         stream->failures = 0;
+        if (target)
+            target->failures = 0;
     }
     if (!target)
         return;
@@ -1244,12 +1246,27 @@ static void node_destroy(void *data)
     schedule(impl);
 }
 
+/* The small player can still hold the codec when the menu plays its first click.
+ * After a failed start, closing the device alone leaves existing streams silent.
+ * Reconnect the streams still waiting for this device. */
 static void suspend(void *data, uint64_t expirations)
 {
-    struct node *n = data;
+    struct node *n = data, *s;
     const struct pw_node_info *info = pw_impl_node_get_info(n->node);
-    if (info->state == PW_NODE_STATE_IDLE || info->state == PW_NODE_STATE_ERROR)
-        pw_impl_node_send_command(n->node, &SPA_NODE_COMMAND_INIT(SPA_NODE_COMMAND_Suspend));
+    bool failed = info->state == PW_NODE_STATE_ERROR;
+    if (!failed && info->state != PW_NODE_STATE_IDLE)
+        return;
+    pw_impl_node_send_command(n->node, &SPA_NODE_COMMAND_INIT(SPA_NODE_COMMAND_Suspend));
+    if (!failed || n->failures > BIRD_START_RETRIES)
+        return;
+    bool retry = false;
+    spa_list_for_each(s, &n->impl->nodes, link)
+        if (s->target == n && !spa_list_is_empty(&s->links)) {
+            drop_links(s);
+            retry = true;
+        }
+    if (retry)
+        schedule(n->impl);
 }
 
 static void node_state(void *data, enum pw_node_state old, enum pw_node_state state, const char *error)
@@ -1263,8 +1280,14 @@ static void node_state(void *data, enum pw_node_state old, enum pw_node_state st
     }
     if (!n->timer)
         return;
-    if (state == PW_NODE_STATE_IDLE || state == PW_NODE_STATE_ERROR)
+    if (state == PW_NODE_STATE_IDLE)
         after.tv_sec = SUSPEND_SECONDS;
+    if (state == PW_NODE_STATE_RUNNING)
+        n->failures = 0;
+    if (state == PW_NODE_STATE_ERROR) {
+        uint32_t ms = bird_retry_ms(&n->failures);
+        after = (struct timespec) { ms ? ms / 1000 : SUSPEND_SECONDS, ms % 1000 * 1000000L };
+    }
     pw_loop_update_timer(n->impl->loop, n->timer, &after, NULL, false);
 }
 

@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 STOCK = ROOT / "kernel/rocknix/stock-root"
-tmp = Path(tempfile.mkdtemp(prefix="bird-release-verify.", dir="/tmp"))
+tmp = Path(tempfile.mkdtemp(prefix="bird-release-verify."))
 native = tmp / "bird-release-verify"
 subprocess.run(["cc", "-O2", "-Wall", "-Wextra", "-Werror", "-DBIRD_RELEASE_VERIFY_HOST",
                 str(STOCK / "bird-release-verify.c"), "-o", str(native)], check=True)
@@ -45,15 +45,29 @@ def sha(path):
 
 
 def fixture(pack=False):
+    """The same release again, whatever the last case did to it."""
+    kept = tmp / f"whole-{pack}"
     for folder in (flash, data):
         shutil.rmtree(folder, ignore_errors=True)
+    (tmp / "cmdline").write_text("quiet bird_release=dev-current\n")
+    if not kept.exists():
+        lines = made(pack)
+        for folder in (flash, data):
+            shutil.copytree(folder, kept / folder.name)
+        (kept / "lines").write_text("\n".join(lines))
+    else:
+        for folder in (flash, data):
+            shutil.copytree(kept / folder.name, folder)
+    return (kept / "lines").read_text().split("\n")
+
+
+def made(pack):
     (release / "bird/sub").mkdir(parents=True)
     (flash / "bird").mkdir()
     (data / "Bird/runtime/dev-current").mkdir(parents=True)
     (data / "MUOS/runtime").mkdir(parents=True)
     (data / "Bird/runtime/dev-current/ROCKNIX-SYSTEM").touch()
     (data / "MUOS/runtime/ROCKNIX-STORAGE").touch()
-    (tmp / "cmdline").write_text("quiet bird_release=dev-current\n")
     shutil.copy(STOCK / "post-flash.sh", release / "post-flash.sh")
     (release / "mount-storage.sh").write_text("#!/bin/sh\n:\n")
     (flash / "mount-storage.sh").write_text("#!/bin/sh\n:\n")

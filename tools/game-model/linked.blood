@@ -5,7 +5,7 @@ namespace game
 
 /// What belongs to the player who is not playing now.
 @derive(Eq, Ord, Hash, Copy)
-pub struct Kept { pub newest: u8, pub save: u8, pub resume: u8, pub aside: u8, pub then: u8, pub traded: bool }
+pub struct Kept { pub newest: u8, pub save: u8, pub resume: u8, pub aside: u8, pub then: u8, pub traded: bool, pub unknown: bool }
 
 @derive(Eq, Ord, Hash, Copy)
 pub struct T {
@@ -20,6 +20,8 @@ pub struct T {
     pub save: u8,
     pub resume: u8,
     pub aside: u8,
+    /// At least one folder still holds a position with no usable record.
+    pub unknown: bool,
     /// The save when it was put aside.
     pub then: u8,
     /// Progress in memory on its way to the card: how far, and whether the card refused it.
@@ -37,7 +39,8 @@ pub struct T {
 }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum D { Alone, Ends, EndsSaved, Writes, Refuses, Retries, LinkOwn, LinkGuest, Saves, LinkEnds, PowerCut, CutAgain, SupervisorDies, Change }
+pub enum D { Alone, Ends, EndsSaved, Writes, Refuses, Retries, LinkOwn, LinkGuest, Saves, LinkEnds, PowerCut, CutAgain, SupervisorDies, Change,
+    LostRecord, OtherRecord, ReadError, Tidy }
 
 @derive(Copy)
 pub struct Linked {
@@ -53,6 +56,10 @@ pub struct Linked {
     pub apart: bool = true,
     /// A link doesn't start while a resume point still has to go back.
     pub looks: bool = true,
+    /// A folder without a known outcome stays. Another link takes a free folder.
+    pub keeps_unknown: bool = true,
+    pub checks_owner: bool = true,
+    pub retries_read: bool = true,
 }
 
 /// One is aside that belongs back.
@@ -105,15 +112,19 @@ impl verify.Named<D> for Linked {
             D.CutAgain => "the power goes, and what is aside can't go back yet (another cut, a card that refuses)",
             D.Change => "the other player is chosen",
             D.SupervisorDies => "the supervisor dies in the linked game",
+            D.LostRecord => "the record is lost or damaged during the link",
+            D.OtherRecord => "the other player's record turns up here",
+            D.ReadError => "the save could not be compared on leaving the link",
+            D.Tidy => "the save can be compared again",
         }
     }
 }
 
 impl verify.Model<T, D> for Linked {
     fn init(m: Self, mut out: Vec<T>) {
-        let other = Kept { newest: 1u8, save: 1u8, resume: 0u8, aside: 0u8, then: 0u8, traded: false }
+        let other = Kept { newest: 1u8, save: 1u8, resume: 0u8, aside: 0u8, then: 0u8, traded: false, unknown: false }
         out.push(T { other, who: 0u8, whose: 0u8, at: 0u8, newest: 1u8, save: 1u8, resume: 1u8, aside: 0u8, then: 0u8, claim: 0u8, refused: false, both: false,
-            stale: false, unsaved: false, traded: false, turns: 0u8, bad: 0u8 })
+            stale: false, unsaved: false, traded: false, unknown: false, turns: 0u8, bad: 0u8 })
     }
 
     fn actions(m: Self, s: T, mut out: Vec<D>) {
@@ -133,6 +144,14 @@ impl verify.Model<T, D> for Linked {
         }
         if s.claim != 0u8 && s.refused { out.push(D.Retries) }
         if s.at == 2u8 && !s.traded { out.push(D.Saves) }
+        if s.at == 2u8 && s.aside != 0u8 {
+            out.push(D.LostRecord)
+            if s.save == s.then { out.push(D.ReadError) }
+        }
+        if s.at == 0u8 && s.aside != 0u8 { out.push(D.Tidy) }
+        if s.at == 0u8 && s.resume == 0u8 && s.other.aside != 0u8 && s.save == s.other.then {
+            out.push(D.OtherRecord)
+        }
         if s.at == 2u8 || s.at == 3u8 {
             out.push(D.LinkEnds)
             out.push(D.SupervisorDies)
@@ -169,6 +188,7 @@ impl verify.Model<T, D> for Linked {
             D.LinkOwn => {
                 t.at = 2u8
                 t.turns = s.turns + 1u8
+                if s.unknown && !m.keeps_unknown { t.bad = 6u8 }
                 // Without the last progress: what is saved now stands beside it.
                 if s.claim != 0u8 { t.bad = 2u8 }
                 // One made since is newer, and stays instead.
@@ -195,6 +215,25 @@ impl verify.Model<T, D> for Linked {
                 t.at = 0u8
                 if s.at == 2u8 { t = back(t) }
             },
+            D.LostRecord => {
+                t.at = 0u8
+                t.unknown = true
+                t.aside = 0u8
+            },
+            D.ReadError => {
+                t.at = 0u8
+                if !m.retries_read {
+                    t.aside = 0u8
+                    t.bad = 7u8
+                }
+            },
+            D.Tidy => { t = back(s) },
+            D.OtherRecord => {
+                if !m.checks_owner {
+                    t.resume = s.other.aside
+                    t.bad = 5u8
+                }
+            },
             D.PowerCut | D.CutAgain => {
                 t.at = 0u8
                 t.turns = s.turns + 1u8
@@ -207,7 +246,8 @@ impl verify.Model<T, D> for Linked {
             D.Change => {
                 t.turns = s.turns + 1u8
                 t.stale = false
-                t.other = Kept { newest: s.newest, save: s.save, resume: s.resume, aside: s.aside, then: s.then, traded: s.traded }
+                t.other = Kept { newest: s.newest, save: s.save, resume: s.resume, aside: s.aside, then: s.then, traded: s.traded, unknown: s.unknown }
+                t.unknown = s.other.unknown
                 t.who = 1u8 - s.who
                 t.newest = s.other.newest
                 t.save = s.other.save
@@ -239,5 +279,7 @@ impl verify.Model<T, D> for Linked {
         if s.bad == 3u8 { broken.push(rule("saves-off", move "a game alone had its saves off")) }
         if s.bad == 4u8 { broken.push(rule("thrown-away", move "the only copy of a resume point is thrown away")) }
         if s.bad == 5u8 { broken.push(rule("stranger", move "a player gets the other's resume point")) }
+        if s.bad == 6u8 { broken.push(rule("lost-note", move "a link replaces a position whose record was lost")) }
+        if s.bad == 7u8 { broken.push(rule("retry", move "a read error ends recovery")) }
     }
 }

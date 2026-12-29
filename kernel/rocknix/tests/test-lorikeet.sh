@@ -11,8 +11,8 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-lorikeet.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/lorikeet/build.sh" "$TMP/theme"
 grep -q lorikeet "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" lorikeet "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
-sh "$ROOT/tools/look/build.sh" lorikeet "$TMP/cuts" -DLO_WIPE_MS=0U -DLO_PILL_MS=0U
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" lorikeet "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" lorikeet "$TMP/cuts" -DLO_WIPE_MS=0U -DLO_PILL_MS=0U
 # Every colour against the ink the program picks for it (lo_ink_on).
 python3 -B - "$ROOT/launcher/lorikeet" <<'END'
 import pathlib, re, sys

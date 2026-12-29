@@ -1036,16 +1036,23 @@ static bool last_game(char *line, size_t size)
     if (fd < 0)
         return false;
     off_t end = lseek(fd, 0, SEEK_END);
-    ssize_t n = end < 0 ? -1 : pread(fd, line, size - 1, end < (off_t)size ? 0 : end - (off_t)size + 1);
+    off_t at = end < (off_t)size ? 0 : end - (off_t)size + 1;
+    ssize_t n = end <= 0 ? -1 : pread(fd, line, (size_t)(end - at), at);
     close(fd);
+    /* Only the last line can name the running game. If the tail was
+     * lost, a line from an earlier session must not take its place. */
+    if (n <= 0 || n != end - at)
+        return false;
     while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r'))
         n--;
-    if (n <= 0)
+    ssize_t start = n;
+    while (start && line[start - 1] != '\n')
+        if ((unsigned char)line[--start] < 32 || line[start] == 127)
+            return false;
+    if (start == n || (!start && at))
         return false;
-    line[n] = 0;
-    char *start = strrchr(line, '\n');
-    start = start ? start + 1 : line;
-    memmove(line, start, strlen(start) + 1);
+    memmove(line, line + start, (size_t)(n - start));
+    line[n - start] = 0;
     if (strcmp(osd, "retroarch"))
         return !strncmp(line, "/storage/roms/PSP/", 18);
     return !strncmp(line, "/storage/roms/", 14) && strncmp(line, "/storage/roms/DOS/", 18);

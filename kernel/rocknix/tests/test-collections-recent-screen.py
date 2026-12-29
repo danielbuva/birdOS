@@ -15,8 +15,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 CC = os.environ.get("CC") or shutil.which("clang") or shutil.which("gcc")
-if not CC or sys.platform != "linux":
-    print("SKIP: the film runner needs a C compiler and Linux")
+if not CC or sys.platform not in ("linux", "darwin"):
+    print("SKIP: the film runner needs a C compiler on Linux or macOS")
     sys.exit(77)
 matrix = runpy.run_path(str(ROOT / "tools/cloud/theme-host-matrix.py"))
 HOME, GAMES, RECENT, COLLECTIONS, COLLECTION, ADD = 0, 3, 9, 10, 11, 12

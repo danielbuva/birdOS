@@ -7,13 +7,23 @@
 
 int main(void) {
 	struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+	/* Without xkb-data the context itself can fail. The short keymap
+	 * is self-contained, so still check that it compiles. */
+	if (!context)
+		context = xkb_context_new(XKB_CONTEXT_NO_DEFAULT_INCLUDES);
+	if (!context)
+		return 1;
 	struct xkb_keymap *few = xkb_keymap_new_from_string(context, few_keys,
 		XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
 	struct xkb_keymap *all = xkb_keymap_new_from_names(context, NULL,
 		XKB_KEYMAP_COMPILE_NO_FLAGS);
+	xkb_context_unref(context);
 	if (!few || !all) {
 		printf("%s keymap does not compile\n", few ? "full" : "short");
-		return few ? 77 : 1;	/* no xkb-data on this host */
+		int status = few ? 77 : 1;	/* no xkb-data on this host */
+		xkb_keymap_unref(few);
+		xkb_keymap_unref(all);
+		return status;
 	}
 	int keys = 0, wrong = 0;
 	for (xkb_keycode_t key = 9; key <= 255; key++) {
@@ -29,5 +39,7 @@ int main(void) {
 			wrong++;
 		}
 	}
+	xkb_keymap_unref(few);
+	xkb_keymap_unref(all);
 	return wrong || keys != 13;
 }

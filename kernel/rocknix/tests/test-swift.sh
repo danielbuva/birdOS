@@ -11,7 +11,7 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-swift.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/swift/build.sh" "$TMP/theme"
 grep -q swift "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" swift "$TMP/still" -DSW_STEP_MS=0
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" swift "$TMP/still" -DSW_STEP_MS=0
 cat >"$TMP/look.c" <<'END'
 #define BIRD_LOOK_READER 1
 #include <stdio.h>

@@ -18,8 +18,8 @@ python3 -B "$ROOT/tools/chorus/sounds.py" "$TMP/sounds"
 [ -s "$TMP/sounds/click.wav" ] && [ -s "$TMP/sounds/nightingale.wav" ] || false
 sh "$ROOT/apps/chorus/build.sh" "$TMP/theme"
 grep -q chorus "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" chorus "$TMP/still" -DCHORUS_MOTION=0
-sh "$ROOT/tools/look/build.sh" chorus "$TMP/later" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" chorus "$TMP/still" -DCHORUS_MOTION=0
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" chorus "$TMP/later" -DLOOK_ANIMATE_AFTER_APPS
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" chorus "$TMP/out" >"$TMP/log"
 grep -q 'menu left\|frame .* 12-value' "$TMP/log"

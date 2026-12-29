@@ -12,8 +12,8 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-owlet.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/owlet/build.sh" "$TMP/theme"
 grep -q owlet "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" owlet "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
-sh "$ROOT/tools/look/build.sh" owlet "$TMP/still" -DOWLET_REST_MS=0U
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" owlet "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" owlet "$TMP/still" -DOWLET_REST_MS=0U
 cat >"$TMP/look.c" <<'EOF'
 #define BIRD_LOOK_READER 1
 #include <stdio.h>

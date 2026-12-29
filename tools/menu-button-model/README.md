@@ -15,6 +15,8 @@ The double-tap switcher and Menu + Select need `/run/bird/game-switch`, absent b
 The examples follow the usual H700 bindings and a working game host. They stop at
 requests for things such as a save, a guide or another game. They leave out custom
 bindings, individual apps' responses, network play, themes' own layers and drawing.
+The examples take the lock as given. A failed lookup counts as locked in
+the [in-game menu](../../docs/MENU.md#locking-the-menu).
 
 Only read, not run beside the real code: the launcher's quick panel, the
 kit in an app, and the in-game menu with its cards. The names of the examples

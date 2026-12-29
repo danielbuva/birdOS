@@ -12,8 +12,8 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-treecreeper.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/treecreeper/build.sh" "$TMP/theme"
 grep -q treecreeper "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" treecreeper "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
-sh "$ROOT/tools/look/build.sh" treecreeper "$TMP/still" -DTC_GROW_MS=0U
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" treecreeper "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" treecreeper "$TMP/still" -DTC_GROW_MS=0U
 cat >"$TMP/look.c" <<'END'
 #define BIRD_LOOK_READER 1
 #include <stdio.h>

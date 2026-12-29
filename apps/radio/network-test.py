@@ -5,6 +5,7 @@ Only local stand-ins are used: bird-phone reports its existing status and
 curl reports a failed response. No station, directory, or Wi-Fi is contacted.
 """
 import argparse
+from functools import partial
 import os
 from pathlib import Path
 import shutil
@@ -15,7 +16,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "apps/kit"))
-from try_app import App  # noqa: E402
+from try_app import App, beside  # noqa: E402
 
 APP = ROOT / "apps/radio"
 KIT = ROOT / "apps/kit"
@@ -140,6 +141,7 @@ def reference(witness, env, footer, message, guide):
     expected = App([str(witness), footer, message, guide], env=env)
     try:
         wait_for(lambda: any(region(expected.pixels(), 400, 432)), "reference screen")
+        expected.settle(2)             # All of it, not only the footer's first pixels.
         target = expected.pixels()
         assert expected.process.poll() is None
         return target
@@ -234,7 +236,6 @@ def main():
         return 77
     if args.pictures:
         args.pictures.mkdir(parents=True, exist_ok=True)
-    failures = []
     with tempfile.TemporaryDirectory(prefix="bird-radio-network-") as tmp:
         folder = Path(tmp)
         subprocess.run([sys.executable, "-B", ROOT / "generate-launcher-menu.py",
@@ -242,23 +243,14 @@ def main():
         app, witness = build(folder)
         tools = local_tools(folder)
         languages = args.language or ["en", *sorted(p.stem for p in (folder / "languages").glob("*.birdlang"))]
+        cases = {}
         for language in languages:
             for status, footer, message, guide in CASES:
-                try:
-                    exercise(folder / f"{language}-{status}", app, witness, tools,
-                             language, status, footer, message, guide, args.pictures)
-                    print(f"ok: {language} / {status}", flush=True)
-                except AssertionError as error:
-                    failures.append(str(error))
-                    print(f"FAIL: {error}", flush=True)
-            try:
-                exercise_loss(folder / f"{language}-loss", app, witness, tools, language, args.pictures)
-                print(f"ok: {language} / lost and rejoined", flush=True)
-            except AssertionError as error:
-                failures.append(str(error))
-                print(f"FAIL: {language}: {error}", flush=True)
-        print(f"{len(languages) * (len(CASES) + 1) - len(failures)} passed, {len(failures)} failed")
-    return bool(failures)
+                cases[f"{language} / {status}"] = partial(exercise, folder / f"{language}-{status}", app, witness, tools,
+                                                          language, status, footer, message, guide, args.pictures)
+            cases[f"{language} / lost and rejoined"] = partial(exercise_loss, folder / f"{language}-loss", app, witness,
+                                                               tools, language, args.pictures)
+        return bool(beside(cases))
 
 
 if __name__ == "__main__":

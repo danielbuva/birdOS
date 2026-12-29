@@ -2,6 +2,7 @@
 /* Compiled into the two birdOS frontends. Keep this in configuration.c so
  * the normal libretro config/override/core option readers remain authoritative.
  * The pinned JELOS/ROCKNIX setsettings.sh is the compatibility oracle. */
+#include <errno.h>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -239,7 +240,7 @@ static bool bird_hotkey_config(config_file_t *conf)
    /* A locked handheld has no RetroArch menu: nothing in a game can change
     * a setting or delete a save. No button, key or combination opens it, and
     * the hold button's save, load and quit stay. */
-   bird_locked = !access(BIRD_LOCK, F_OK) || bird_song_session();
+   bird_locked = !access(BIRD_LOCK, F_OK) || errno != ENOENT || bird_song_session();
    if (bird_locked)
    {
       static const char *const menu[] = {

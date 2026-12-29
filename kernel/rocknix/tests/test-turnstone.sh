@@ -11,14 +11,11 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-turnstone.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/turnstone/build.sh" "$TMP/theme"
 grep -q turnstone "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" turnstone "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" turnstone "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" turnstone "$TMP/out" >"$TMP/log" 2>&1
 BIRD_LOOK_FLAGS=-DTURNSTONE_ALWAYS_WHOLE python3 -B "$ROOT/tools/look/demo.py" turnstone "$TMP/whole" >"$TMP/log2" 2>&1
 grep -q 'frame .* 11-back' "$TMP/log"
-frames() { ffmpeg -loglevel error -i "$1" -f framemd5 - | grep -v '^#'; }
-frames "$TMP/out/turnstone.mp4" >"$TMP/a"
-frames "$TMP/whole/turnstone.mp4" >"$TMP/b"
-[ -s "$TMP/a" ]
-cmp "$TMP/a" "$TMP/b" || { echo "turnstone: a partial redraw left something behind"; exit 1; }
+[ -s "$TMP/out/turnstone.frames" ]
+cmp "$TMP/out/turnstone.frames" "$TMP/whole/turnstone.frames" || { echo "turnstone: a partial redraw left something behind"; exit 1; }
 echo "turnstone: ok"

@@ -2434,7 +2434,7 @@ run_network_fixture() {
 		BIRD_JOURNALCTL_PROGRAM="$NETWORK_FIXTURE/bin/journalctl" \
 		BIRD_LS_PROGRAM=/bin/ls BIRD_HEAD_PROGRAM=/usr/bin/head \
 		BIRD_USLEEP_PROGRAM=/usr/bin/true \
-		"$NETWORK_SCRIPT" "$NETWORK_CASE_COMMAND" || NETWORK_CASE_STATUS=$?
+		bash "$NETWORK_SCRIPT" "$NETWORK_CASE_COMMAND" || NETWORK_CASE_STATUS=$?
 	[ "$NETWORK_CASE_STATUS" -eq "$NETWORK_EXPECTED_STATUS" ] || {
 		printf 'network fixture %s/%s status=%s expected=%s\n' \
 			"$NETWORK_CASE_MODE" "$NETWORK_CASE_COMMAND" \
@@ -2816,7 +2816,9 @@ start = source.index("find_port_libraries() {")
 end = source.index("\n}\n\npublish_runner_state() {", start) + 2
 prep = source.index("prepare_port_launch() {")
 prep_end = source.index("\n}\n", prep) + 2
-Path(sys.argv[2]).write_text(source[prep:prep_end] + "\n" + source[start:end] + "\n")
+checks = source.index("bios_any() {")
+checks_end = source.index("\n}\n", source.index("missing_disc_file() {")) + 2
+Path(sys.argv[2]).write_text(source[checks:checks_end] + "\n" + source[prep:prep_end] + "\n" + source[start:end] + "\n")
 PY
 bash -n "$RUN_SELECTED_BODY"
 cat >"$TMP/run-selected-network-harness.sh" <<'EOF'

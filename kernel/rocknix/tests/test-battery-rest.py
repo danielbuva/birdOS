@@ -26,8 +26,12 @@ def made_up(name, limit="1500000"):
     return rest.Board(root)
 
 
-def stopped(pid):
-    return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "T"
+def stopped(pid, wait=0):
+    """WAIT: on a busy computer it takes the signal a little later, and nothing here waits as the tool does."""
+    end = time.monotonic() + wait
+    while not (is_so := Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "T") and time.monotonic() < end:
+        time.sleep(0.005)
+    return is_so
 
 
 options = argparse.Namespace(points=3, step=8, rest=2, floor=25, load=0, drain_limit=5)
@@ -38,7 +42,7 @@ try:
 
     def sleep(_):
         limit = board.read(rest.USB + "input_current_limit")
-        seen.append((limit, board.read(rest.BATTERY + "charge_behaviour"), stopped(stand_in.pid)))
+        seen.append((limit, board.read(rest.BATTERY + "charge_behaviour"), stopped(stand_in.pid, 5)))
         if limit == "100000":
             board.write(rest.BATTERY + "capacity", str(int(board.read(rest.BATTERY + "capacity")) - 4))
 

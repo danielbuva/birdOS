@@ -154,5 +154,76 @@ with tempfile.TemporaryDirectory() as tmp:
     (folder / "Game.pure.zip").write_bytes(b"PK\3\4 half")
     assert not run(small).returncode and held(folder / "Game.pure.zip") == want(small)
     assert (folder / "Game.pure.zip.bird-1").read_bytes() == b"PK\3\4 half"
+    # Only the game's own read failed. Another file was then changed.
+    # Count the files, since directories can come from the paths too.
+    for seen, error in ((2, False), (1, False), (2, True), (0, True)):
+        shutil.rmtree(folder)
+        folder.mkdir()
+        archive = folder / "Game.pure.zip"
+        assert not run(small).returncode
+        original = archive.read_bytes()
+        files = {"SAVE1.DAT": (880, 9)}
+        os.environ["DOS_SEEN"] = str(seen)
+        if error:
+            os.environ["DOS_READ_FAILED"] = "1"
+        try:
+            assert not run(files).returncode and held(archive) == want(files)
+            aside = folder / "Game.pure.zip.bird-1"
+            if seen == 2 and not error:
+                assert not aside.exists()
+            else:
+                assert aside.read_bytes() == original
+                for n in range(1, 9):
+                    for child in folder.iterdir():
+                        child.unlink()
+                    archive.write_bytes(original)
+                    os.environ["AGAIN"] = "1"
+                    assert not run(files, "fail", n).returncode
+                    assert held(archive) == want(files) and aside.read_bytes() == original
+        finally:
+            for var in ("DOS_SEEN", "DOS_READ_FAILED", "AGAIN"):
+                os.environ.pop(var, None)
+    # A missing local header in a large archive or little room on the card.
+    # Once the game restarts, the new table looks healthy. Making room or
+    # tidying that archive must still keep every byte of the old one.
+    for payload in (4000, 32000):
+        shutil.rmtree(folder)
+        folder.mkdir()
+        archive = folder / "Game.pure.zip"
+        assert not run({"LEVEL": (payload, 21), **small}).returncode
+        damaged = b"!" + archive.read_bytes()[1:]
+        archive.write_bytes(damaged)
+        if payload == 4000:
+            os.environ["NO_ROOM"] = "1"
+        assert not run(small).returncode
+        os.environ.pop("NO_ROOM", None)
+        assert held(archive) == want(small)
+        assert archive.read_bytes().startswith(damaged)
+        for turn in range(16):
+            was = archive.read_bytes()
+            files = {"GAMES/": (0, 0), "GAMES/A": (0, 0), "SAVE1.DAT": (8000, turn)}
+            written = run(files)
+            assert not written.returncode and held(archive) == want(files)
+            assert any(f.read_bytes().startswith(damaged) for f in folder.iterdir()), (payload, turn)
+            if payload == 4000:
+                if turn > 1:
+                    break
+            elif archive.stat().st_size < len(was):
+                # Interrupt the rewrite which would otherwise discard the prefix.
+                assert archive.read_bytes().startswith(damaged)
+                old = want({**files, "SAVE1.DAT": (8000, turn - 1)})
+                for how in ("kill", "fail", "full"):
+                    for n in range(1, int(written.stderr.split()[0]) + 1):
+                        shutil.rmtree(folder)
+                        folder.mkdir()
+                        archive.write_bytes(was)
+                        run(files, how, n)
+                        assert not run({}, "open").returncode
+                        assert archive.read_bytes().startswith(damaged), (how, n)
+                        assert held(archive) in (old, want(files)), (how, n)
+                        total += 1
+                break
+        else:
+            raise AssertionError("the damaged archive was never compacted")
 print(f"PASS: {total} interrupted DOS saves, each old or new and whole, {blind} with a file that can't be read, "
       f"{taken} on a full card with the room that is held")

@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Parallel host tests use disposable files and private endpoints."""
 
-# The menu tours. Only these share the sample folders and covers that
-# tools/look/host_fixtures.py prepares once a run.
+# The menu tours, and other tests that film the menu. Only these share the sample
+# folders, covers and film programs that tools/look/host_fixtures.py prepares once a run.
 TOUR_NAMES = set("""
 albatross amber artbook avocet bellbird birdcube birdtext bladebird bowerbird bunting cardinal chorus
 cockatoo condor cormorant courser crossbill dipper duckling dunnock egret familiar fantail finch gannet
-goldcrest goshawk halcyon heron hummingbird jay jotter kestrel kingfisher lark lifelist linnet lookout
-lorikeet lovebird lyrebird magpie merlin nightingale nightjar nuthatch oriole owlet peacock phoebe
-pigeonholes pipit plover puffin raven roadrunner robin roller roost sandpiper shearwater shrike siskin
+goldcrest goshawk halcyon harrier heron home-covers hummingbird jay jotter kestrel kingfisher lark lifelist linnet lookout
+lorikeet lovebird lyrebird magpie merlin nightingale nightjar nuthatch oriole osprey owlet peacock phoebe
+pigeonholes pipit plover puffin raven roadrunner robin roller rook roost sandpiper shearwater shrike siskin
 skylark sparrow stopover swift tanager tern toucan treecreeper tumbler turnstone violetear wagtail warbler
 waxbill waxwing weaver wheelbird xmbird
 """.split())
 
 # List names, not patterns. Keep new tests alone until their files, sockets
 # and child processes have been checked. See docs/CLOUD_HOST_RUNNER.md.
-PARALLEL = {"test_selection.py"}
+PARALLEL = {"test_chooser.py", "test_configurator.py", "test_selection.py"}
 PARALLEL.update(f"test-{name}.py" for name in """
 a53-core-model a53-cycles a53-gpu-reads a53-kept a53-variants a53 alpha-parts american-english
 app-backup app-battery app-brattoi app-calculator app-kit app-moonlight app-photos app-picture
@@ -60,28 +60,86 @@ uboot-fixed-xor-kernel-transform uboot-flash uboot-frame uboot-mmc uboot-sdlat u
 unit-logins update-path update-selected-step va39-config video-decoder warbler-deck wireless
 """.split())
 PARALLEL.update(f"test-{name}.sh" for name in """
-albatross amber application-contract artbook avocet bellbird bird-click bird-local-binary
+albatross amber app-lines application-contract artbook avocet bellbird bird-click bird-kiosk bird-local-binary
 bird-network-wifi bird-usb-host birdcube birdtext bladebird bowerbird bunting canonical-namespace
-cardinal catalog-empty chorus cockatoo collection-screen-c condor core-options core-training
-cormorant courser crashlog-report crashlog crossbill dipper duckling dunnock
-early-initramfs-markers early-volume egret emergency-recovery extras familiar fantail finch
-fixed-control-exit-publication fixed-controls-c gannet goldcrest goshawk halcyon heron
-host-wait-shell hummingbird input-tester-c jay jotter kestrel kingfisher lark launcher-boot-frame
-launcher-runtime-c lifelist linnet lookout lorikeet lovebird lyrebird magpie menu-dim merlin
-missing-bios mpv-controls-c nightingale nightjar nuthatch oriole owlet peacock perf-modes phoebe
-pigeonholes pipit plover plumage post-flash-transactions powerstate puffin raven release-steps
-retroarch-build roadrunner robin roller roost sandpiper shearwater shrike siskin skylark
-source-system sparrow standby-amp standby-wifi stock-root-brightness stock-root-content-scope
-stock-root-fixed-autostart stock-root-fixed-housekeeping stock-root-fixed-performance
-stock-root-fixed-platform stock-root-fixed-setup stock-root-fixed-storage stock-root-fixed-sway
-stock-root-media-audio-policy stock-root-mount-storage stock-root-prepare-ports
-stock-root-rom-provider-map stock-root-save-config stock-root-stage5-snapshot
-stock-root-supervisor stock-root-suspend-policy stock-root-unit-ordering stock-root-usb stopover
-swift tanager tern toucan treecreeper tumbler turnstone uboot-panel violetear wagtail warbler
-waxbill waxwing weaver wheelbird wifi-screen-c xmbird
+cardinal catalog-empty chorus cockatoo collection-screen-c condor core-options core-training cormorant
+courser crashlog crashlog-report crossbill dipper duckling dunnock early-initramfs-markers early-volume
+egret emergency-recovery extras familiar fantail finch fixed-control-exit-publication fixed-controls-c
+gannet goldcrest goshawk halcyon harrier heron home-covers host-runner host-wait-shell hummingbird
+input-tester-c jay jotter kestrel kingfisher lark launcher-boot-frame launcher-runtime-c lifelist linnet
+lookout lorikeet lovebird lyrebird magpie menu-dim merlin missing-bios mpv-controls-c nightingale
+nightjar nuthatch oriole osprey owlet peacock perf-modes phoebe pigeonholes pipit plover plumage
+post-flash-transactions powerstate prebuild puffin raven release-steps repacked-source retroarch-build
+roadrunner robin roller rook roost sandpiper shearwater shrike siskin skylark source-system sparrow
+standby-amp standby-wifi stock-root-brightness stock-root-content-scope stock-root-fixed-autostart
+stock-root-fixed-housekeeping stock-root-fixed-performance stock-root-fixed-platform
+stock-root-fixed-setup stock-root-fixed-storage stock-root-fixed-sway stock-root-media-audio-policy
+stock-root-mount-storage stock-root-mpv-controls stock-root-prepare-ports stock-root-rom-provider-map
+stock-root-save-config stock-root-stage5-snapshot stock-root-supervisor stock-root-suspend-policy
+stock-root-unit-ordering stock-root-usb stopover swift tanager tern toucan treecreeper tumbler turnstone
+uboot-panel violetear volume-lock wagtail warbler waxbill waxwing weaver wheelbird wifi-screen-c xmbird
 """.split())
 
-# Start the longer tests early so neither worker waits for a long tail.
-LONG = """test-handheld.py test-release-verify.py test-offline-build.py test-bird-boot.py
-test-themes.py test-cart-theme.py test-desktop-migration.py test-delivery.py test-bird-rescue.py
-test-bird-local-binary.sh test-stock-root-usb.sh test-launcher-runtime-c.sh""".split()
+# Damaged files (tools/damaged): each case has its own folder and no other program.
+PARALLEL.update(f"test-damaged-{name}.py" for name in """
+achievements app-patches app-settings battery browser carry cartridges choices clock copying deck
+discs dos drastic files gamemenu guide library looks lyrebird menu menu-early menu-reads moonlight
+naming notes patches people photos picture player playscreens playtime psp radio readers scraper
+second-card settings sleep start sync system-readers theme-art theme-records tv
+""".split())
+PARALLEL.add("test-theme-page-waits.py")
+
+# These listen at, or send to, an address that a computer has once: the menu's and the
+# screen's abstract sockets, RetroArch's port 55355, and netplay's ports, which any other
+# connection may hold. test-app-remote-access.py reads the list of all connections. Each
+# gets a network of its own (host_network.py). Where that isn't possible, they take turns.
+ADDRESSES = set("""
+test-app-clock.py test-app-remote-access.py test-bird-kiosk.sh test-bird-library-index.py
+test-bird-standby-awake.py test-bird-standby-deep.py test-bird-standby-perf.py test-charger-start.py
+test-clip.py test-closing-game.py test-dsperate-host.py test-fixed-control-exit-publication.sh
+test-fixed-controls-c.sh test-game-switch.py test-netplay.py test-playlimit.py test-save-queue.py
+test-save-room.py test-scraper.py
+""".split())
+
+# These make system.slice among the computer's own control groups, and remove it: they
+# take turns.
+SHARED = set("""
+test-exit-chord.py test-game-switch.py test-menu-first.py test-shutdown-open-game.py
+""".split())
+
+# These mostly wait, for a timer or a program's time limit, and use about a third of a
+# processor at most. Four of them take one job between them (host_runner.room).
+WAITING = {f"test-{name}" for name in """
+app-clock.py app-picture.py app-remote-access-crowd.py app-settle.py app-start.py app-store.py
+app-welcome.py bird-dev.py bird-init.py bird-phone.py bird-standby-awake.py bird-stats.py black-limit.py
+charger-start.py codec-rate.py drastic-menu.py emulators-screen.py exit-chord.py first-game.py
+fixed-controls-c.sh frame-power.py game-menu.py game-notes.py game-switch.py guide.py light-race.py
+memory-trial.py menu-first.py netplay.py patches-job.py players.py playlimit.py refresh-look.py
+shutdown-open-game.py stock-root-mount-storage.sh stock-root-mpv-controls.sh stock-root-supervisor.sh
+sync-cards.py sync-dav.py sync-engine.py uboot-fel.py volume-later.py
+""".split()}
+
+# These measure what the clock says while they work. They go first at the processor,
+# as only root can ask for, and run alone where that isn't possible.
+FIRST = {"test-ahead-screen.py", "test-light-race.py"}
+
+# This one goes first and keeps three processors busy for half a minute. None of WAITING
+# runs beside it: their time limits would run out.
+GREEDY = {"test-ahead-screen.py"}
+
+# These need their folder on a disk (host_runner.py keeps the others' in memory):
+# a game that still writes to a file in memory is not taken for one that saves.
+DISK = {"test-exit-chord.py"}
+
+# Start the longer tests early so no worker waits for a long tail, and with them
+# those that share a job or take turns.
+LONG = [f"test-{name}" for name in """
+app-clock.py exit-chord.py game-menu.py bird-phone.py uboot-flash.py plumage.sh packed.py cart-theme.py
+changed-steps.py app-store.py achievements.py handheld.py release-verify.py offline-build.py
+migration-card.py bird-init.py stock-root-supervisor.sh charger-start.py app-start.py netplay.py
+core-recipe.py app-remote-access-crowd.py light-race.py sync-cards.py game-switch.py sync-engine.py
+guide.py codec-rate.py shutdown-open-game.py bird-standby-awake.py drastic-menu.py uboot-fel.py
+sync-dav.py frame-power.py ahead-screen.py scraper.py desktop-migration.py installer-build.py
+update-path.py source-system.sh save-adoption.py menu-first.py a53-kept.py app-kit.py
+update-selected-step.py bird-boot.py selection.py
+""".split()]

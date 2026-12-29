@@ -48,7 +48,7 @@ def main():
             for text in (normal, reference):
                 header.write_text(text)
                 exe = work / "film"
-                subprocess.run([os.environ.get("CC", "clang"), "-std=gnu11", "-O2", "-w",
+                subprocess.run([os.environ.get("CC", "clang"), "-std=gnu11", "-O0", "-w",
                                 '-DBIRD_LOOK="bunting/look.h"', f"-DINK_SW={width}",
                                 f"-DINK_SX={left}", "-o", str(exe), str(source)],
                                check=True, timeout=180)

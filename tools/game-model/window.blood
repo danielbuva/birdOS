@@ -21,6 +21,10 @@ pub struct Win {
     pub menu: bool,
     pub covered: bool,
     pub asleep: bool,
+    /// Lid switch, even before standby. A push can keep moving the window
+    /// once per tick without another input report.
+    pub shut: bool,
+    pub moving: bool,
     /// Pressed asleep, and not read yet. `flood`: more than the kernel keeps.
     pub presses: bool,
     pub flood: bool,
@@ -32,6 +36,7 @@ pub struct Win {
 @derive(Eq, Ord, Hash, Copy)
 pub enum V {
     Start, Crash, Focus, Back, CloseIt, Round, Menu, MenuFails, MenuRow, MenuCloses, Sleep, Press, Many, Wake, Reads, Saved,
+    Shut, Stick, Tick,
 }
 
 @derive(Copy)
@@ -43,6 +48,9 @@ pub struct Window {
     /// The video is told of a menu only once there is one.
     pub covers_late: bool = true,
     pub drops: bool = true,
+    pub checks_lid: bool = true,
+    pub clears_stick: bool = true,
+    pub checks_tick: bool = true,
     /// After too many events it asks the kernel what is held.
     pub looks_again: bool = true,
     /// The file goes before the place is saved.
@@ -54,6 +62,7 @@ pub fn gone(m: Window, s: Win) -> Win {
     t.player = NOBODY
     t.file = false
     t.focus = false
+    t.moving = false
     if m.sounds { t.muted = false }
     t
 }
@@ -64,6 +73,7 @@ pub fn closed(s: Win) -> Win {
     t.player = NOBODY
     t.file = false
     t.focus = false
+    t.moving = false
     t.muted = false
     t.ghost = false
     t.earlier = true
@@ -83,10 +93,13 @@ impl verify.Named<V> for Window {
             V.MenuFails => "the in-game menu can't open",
             V.MenuRow => "its row closes the window",
             V.MenuCloses => "the in-game menu closes",
-            V.Sleep => "the lid closes",
+            V.Sleep => "standby starts",
+            V.Shut => "the lid closes",
+            V.Stick => "the stick is pushed",
+            V.Tick => "the next step of a held stick",
             V.Press => "a button is pressed in the bag",
             V.Many => "more is pressed than the kernel keeps",
-            V.Wake => "the lid opens",
+            V.Wake => "the handheld is in use again",
             V.Reads => "the player reads what waits",
             V.Saved => "the earlier player has saved its place",
         }
@@ -96,17 +109,21 @@ impl verify.Named<V> for Window {
 impl verify.Model<Win, V> for Window {
     fn init(m: Self, mut out: Vec<Win>) {
         out.push(Win { player: NOBODY, file: false, earlier: false, focus: false, muted: false, menu: false, covered: false,
-            asleep: false, presses: false, flood: false, ghost: false, bad: 0u8 })
+            asleep: false, shut: false, moving: false, presses: false, flood: false, ghost: false, bad: 0u8 })
     }
 
     fn actions(m: Self, s: Win, mut out: Vec<V>) {
         if s.bad != 0u8 { return }
         if s.earlier { out.push(V.Saved) }
-        if s.asleep {
-            out.push(V.Wake)
+        if s.moving { out.push(V.Tick) }
+        if s.asleep || s.shut {
+            // Standby lasts through a tick. The lid alone can open immediately.
+            if !s.asleep || !s.moving { out.push(V.Wake) }
+            if !s.asleep { out.push(V.Sleep) }
             if s.focus && s.player == PLAYS {
                 out.push(V.Press)
                 out.push(V.Many)
+                out.push(V.Stick)
             }
             return
         }
@@ -126,6 +143,8 @@ impl verify.Model<Win, V> for Window {
         out.push(V.Round)
         if s.focus {
             if s.player == PLAYS {
+                out.push(V.Stick)
+                out.push(V.Shut)
                 out.push(V.Back)
                 out.push(V.CloseIt)
             }
@@ -148,9 +167,15 @@ impl verify.Model<Win, V> for Window {
                 // The menu closes with the choice.
                 t.menu = false
             },
-            V.Crash => { t.player = DEAD },
+            V.Crash => {
+                t.player = DEAD
+                t.moving = false
+            },
             V.Focus => { t.focus = true },
-            V.Back => { if s.ghost { t.bad = 5u8 } else { t.focus = false } },
+            V.Back => {
+                if s.ghost { t.bad = 5u8 } else { t.focus = false }
+                t.moving = false
+            },
             V.CloseIt => { t = closed(s) },
             V.Round => {
                 if s.player == DEAD {
@@ -175,12 +200,31 @@ impl verify.Model<Win, V> for Window {
                 t.covered = false
             },
             V.Sleep => { t.asleep = true },
-            V.Press => { t.presses = true },
+            V.Shut => {
+                t.shut = true
+                if m.clears_stick { t.moving = false }
+            },
+            V.Stick => {
+                if !s.shut && !s.asleep { t.moving = true }
+                if s.shut && !s.asleep && !m.checks_lid { t.bad = 7u8 }
+            },
+            V.Tick => {
+                if (s.shut || s.asleep) && !m.checks_tick { t.bad = 8u8 }
+                t.moving = false
+            },
+            V.Press => {
+                if s.shut && !s.asleep && !m.checks_lid { t.bad = 7u8 }
+                t.presses = true
+            },
             V.Many => {
                 t.presses = true
                 t.flood = true
             },
-            V.Wake => { t.asleep = false },
+            V.Wake => {
+                if s.moving { t.bad = 9u8 }
+                t.shut = false
+                t.asleep = false
+            },
             V.Reads => {
                 t.presses = false
                 t.flood = false
@@ -202,5 +246,8 @@ impl verify.Model<Win, V> for Window {
         if s.bad == 4u8 { broken.push(rule("window-bag", move "a button pressed asleep did something to the window")) }
         if s.bad == 5u8 { broken.push(rule("buttons", move "the game never gets the buttons back")) }
         if s.bad == 6u8 { broken.push(rule("unseen", move "a video plays that nobody can see or close")) }
+        if s.bad == 7u8 { broken.push(rule("lid", move "a press reaches the window behind the shut lid")) }
+        if s.bad == 8u8 { broken.push(rule("stick", move "the window keeps moving in standby")) }
+        if s.bad == 9u8 { broken.push(rule("held", move "the window moves again on the old push")) }
     }
 }

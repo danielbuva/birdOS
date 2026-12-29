@@ -16,6 +16,7 @@ REPO = Path(__file__).resolve().parents[3]
 SCRIPT = REPO / "firmware/bird-uboot-flash.sh"
 AT, AREA = 8192, 1 << 20
 CHECK = '[ -b "$DEV" ] || [ -c "$DEV" ] ||'
+FORGET = "/proc/sys/vm/drop_caches"
 DD = """#!/bin/sh
 case " $* " in *" of=$CARD "*) ;; *) exec {dd} "$@" ;; esac
 n=$(($(cat "$COUNT") + 1)); echo $n >"$COUNT"
@@ -106,11 +107,13 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         work = Path(work)
         text = SCRIPT.read_text()
-        assert text.count(CHECK) == 1
-        (work / "flash.sh").write_text(text.replace(CHECK, '[ -f "$DEV" ] ||'))
+        assert text.count(CHECK) == 1 and text.count(FORGET) == 2
+        # As root it would empty this computer's own file cache after every write, for every other program too.
+        (work / "flash.sh").write_text(text.replace(CHECK, '[ -f "$DEV" ] ||').replace(FORGET, str(work / "forget")))
+        (work / "forget").touch()
         # The files here are no real loaders: test-uboot-check.py has the real check.
-        (work / "bird-uboot-check.py").write_text("import sys\nif b'BROKEN' in open(sys.argv[1], 'rb').read():\n    sys.exit('broken: a test')\n")
         (work / "bin").mkdir()
+        (work / "bin/python3").write_text('#!/bin/sh\n[ "$1 ${2##*/}" = "-B bird-uboot-check.py" ] || exit 9\n! grep -aq BROKEN "$3" || { echo "broken: a test" >&2; exit 1; }\n')
         (work / "bin/dd").write_text(DD.format(dd=shutil.which("dd")))
         (work / "bin/id").write_text("#!/bin/sh\necho 0\n")
         (work / "bin/uname").write_text("#!/bin/sh\necho Linux\n")
@@ -145,6 +148,7 @@ def main():
         assert done.returncode == 0, done.stderr
         assert area == new + before[AT + len(new):AT + AREA]
         assert writes == 3
+        assert (work / "forget").read_text() == "3\n", "what was written is read back from the memory, not from the card"
         for cut in range(1, writes + 1):
             done, area, _ = run(cut)
             assert done.returncode != 0

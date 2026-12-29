@@ -11,14 +11,11 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-weaver.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/weaver/build.sh" "$TMP/theme"
 grep -q weaver "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" weaver "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" weaver "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" weaver "$TMP/out" >"$TMP/log" 2>&1
 BIRD_LOOK_FLAGS=-DWEAVER_ALWAYS_WHOLE python3 -B "$ROOT/tools/look/demo.py" weaver "$TMP/whole" >"$TMP/log2" 2>&1
 grep -q 'frame .* 16-typed' "$TMP/log"
-frames() { ffmpeg -loglevel error -i "$1" -f framemd5 - | grep -v '^#'; }
-frames "$TMP/out/weaver.mp4" >"$TMP/a"
-frames "$TMP/whole/weaver.mp4" >"$TMP/b"
-[ -s "$TMP/a" ]
-cmp "$TMP/a" "$TMP/b" || { echo "weaver: a partial redraw left something behind"; exit 1; }
+[ -s "$TMP/out/weaver.frames" ]
+cmp "$TMP/out/weaver.frames" "$TMP/whole/weaver.frames" || { echo "weaver: a partial redraw left something behind"; exit 1; }
 echo "weaver: ok"

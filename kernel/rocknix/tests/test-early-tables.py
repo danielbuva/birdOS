@@ -87,7 +87,7 @@ with tempfile.TemporaryDirectory() as directory:
         print("skip - no mksquashfs or zstd for a real image")
 
     if shutil.which("mke2fs") and shutil.which("debugfs"):
-        BLOCK, volume, tree = 4096, tmp / "STORAGE", tmp / "storage"
+        BLOCK, volume, tree = 4096, tmp / "STORAGE.img", tmp / "storage"
         text = (ROOT / "tools/system/early-warm.c").read_text()
 
         def names(table):

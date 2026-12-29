@@ -78,6 +78,7 @@ save's folder by the disc's code, so the copy can't be given its own place from 
 | Stop | The same row. What was half made is removed |
 | Power cut | It carries on at the next start from the last piece surely on the card. Nothing half made shows as a game |
 | Full card | Refused before writing; the CHD and the patch stay |
+| Damaged list of waiting jobs | Every whole line still counts. The file stays as `queue.damaged` when it's written anew |
 | Wrong version | Only known after unpacking. Refused with the sentence, and not offered again until the patch file changes |
 
 The time said is size times three (times two for a PSP iso) at 15 MB a second, **not measured on the handheld**: about

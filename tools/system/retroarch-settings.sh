@@ -9,6 +9,8 @@ bird_edit_settings() (
     [[ ! -L $input ]] || exit 1
     if [[ ! -f $input ]]; then
         [[ $1 == set ]] || exit 1
+        # Its folder still names a file that the card doesn't give back.
+        for out in "$input"*; do [[ $out != "$input" ]] || exit 1; done
         input=/usr/config/system/configs/system.cfg
     fi
     if [[ $1 == delete ]]; then
@@ -22,11 +24,18 @@ bird_edit_settings() (
     exec 8>"$out" || exit 1
     trap 'rm -f "$out"' EXIT
     trap 'exit 1' INT TERM
+    # Lines that are no settings go when sorted, and awk may end a line at a zero
+    # byte. One copy of the damaged file stays. The read finds such a byte.
+    if [[ ! -e $J_CONF.damaged ]] && { IFS= read -r -d '' _ <"$input" ||
+        { [[ $1 == sort ]] && LC_ALL=C grep -q '^[^a-z0-9]' "$input"; }; }; then
+        cp -p "$input" "$J_CONF.damaged" || { rm -f "$J_CONF.damaged"; exit 1; }
+    fi
+    # awk may take a read error for the end of the file. cat says so.
     if [[ $1 == sort ]]; then
-        LC_ALL=C awk '/^[a-z0-9]/' "$input" | sort >&8 || exit 1
+        cat "$input" | LC_ALL=C awk '/^[a-z0-9]/' | sort >&8 || exit 1
     else
         [[ $2 =~ ^[[:alnum:]] && $2 != *=* && $2 != *$'\n'* ]] || exit 1
-        BIRD_KEY=$2 awk 'index($0, ENVIRON["BIRD_KEY"] "=") != 1' "$input" >&8 || exit 1
+        cat "$input" | BIRD_KEY=$2 awk 'index($0, ENVIRON["BIRD_KEY"] "=") != 1' >&8 || exit 1
         if [[ $1 == set && ${3-} != default ]]; then
             printf '%s=%s\n' "$2" "${3-}" >&8 || exit 1
         fi

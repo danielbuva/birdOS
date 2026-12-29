@@ -300,6 +300,46 @@ printf '%s\\n' "$RAD_APPEND" "${{RAD_NET[*]:-}}" "$BIRD_PROVIDER_SAVES" "$BIRD_P
     check(apply("host", "netplay", "--host\n", played=f'[ ! -e "{auto}" ] || exit 7')[0] == 0,
           "the resume point was there during the link")
     check(auto.read_text() == "old", "an untouched save lost its resume point")
+    # Even a partial list can contain real names. Stop on its error
+    # instead of dropping a state whose name did not come through.
+    broken = at/"broken-list"
+    broken.mkdir()
+    program(broken/"find", 'printf "%s\\0" "$1/A.state.auto"\nexit 1\n')
+    original_path = link["PATH"]
+    link["PATH"] = f"{broken}:{original_path}"
+    check(apply("host", "cable", "", after=None)[0] == 9 and auto.read_text() == "old",
+          "an incomplete list moved the original")
+    link["PATH"] = original_path
+    # A failed comparison says nothing about a trade. The next tidy can try again.
+    check(apply("host", "cable", "", after=None)[0] == 0, "link before a read error")
+    record = data/"Bird/state/link-resume"
+    aside = data/"Bird/link-backup/nestopia/FC/A.nes.resume/A.state.auto"
+    program(broken/"find", f'case "$1" in *.resume/.) exit 1;; esac\nexec "{shutil.which("find")}" "$@"\n')
+    subprocess.run(["bash", LINK, "tidy"], env={**link, "PATH": f"{broken}:{original_path}"}, check=True)
+    check(record.exists() and not auto.exists() and aside.read_text() == "old", "a failed list ended recovery")
+    hidden = aside.parent.with_name("unavailable")
+    aside.parent.rename(hidden)
+    subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
+    check(record.exists() and not auto.exists(), "a missing folder ended recovery")
+    hidden.rename(aside.parent)
+    failing = at/"unreadable"
+    failing.mkdir()
+    program(failing/"cmp", "exit 2\n")
+    subprocess.run(["bash", LINK, "tidy"], env={**link, "PATH": f"{failing}:{link['PATH']}"}, check=True)
+    check(record.exists() and not auto.exists() and aside.read_text() == "old", "a failed comparison ended recovery")
+    subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
+    check(auto.read_text() == "old" and not record.exists(), "no retry after the card could be read")
+    check(apply("host", "cable", "", after=None)[0] == 0, "link before a missing save")
+    (save/"A.srm").unlink()
+    subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
+    check(record.exists() and not auto.exists() and aside.read_text() == "old", "a missing save looked unchanged")
+    (save/"A.srm").write_bytes(copy.read_bytes())
+    subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
+    check(auto.read_text() == "old" and not record.exists(), "no retry after the save came back")
+    (save/"A.srm").unlink()
+    check(apply("host", "cable", "", played=f'echo first >"{save}/A.srm"')[0] == 0 and
+          not record.exists() and not auto.exists(), "a resume point would undo the first save")
+    auto.write_text("old")
     check(apply("host", "cable", "", played=f'echo traded >"{save}/A.srm"')[0] == 0 and not auto.exists(),
           "a resume point would undo the trade")
     check((data/"Bird/link-backup/nestopia/FC/A.nes.resume/A.state.auto").read_text() == "old",
@@ -322,7 +362,6 @@ printf '%s\\n' "$RAD_APPEND" "${{RAD_NET[*]:-}}" "$BIRD_PROVIDER_SAVES" "$BIRD_P
           {"A.state.auto": "only copy", "A.state.auto.png": "picture"}, "a cut on the way back")
     (state/"A.state.auto.png").unlink()
     # A cut on the way out: both places have it, and it stays.
-    record = data/"Bird/state/link-resume"
     record.write_text(f"{data}/Bird/link-backup/nestopia/FC/A.nes\n{save}\n{state}\n")
     subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
     check(auto.read_text() == "only copy" and not record.exists(), "a cut on the way out")
@@ -349,6 +388,101 @@ printf '%s\\n' "$RAD_APPEND" "${{RAD_NET[*]:-}}" "$BIRD_PROVIDER_SAVES" "$BIRD_P
     who.write_text("2\n")
     subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
     check(auto.read_text() == "player 2", "player 2's resume point stayed away")
+
+    # Losing the record is not proof that an earlier session finished. Its
+    # resume point can be the only copy. Keep its save beside it, too.
+    record = data/"Bird/players/2/link-resume"
+    kept = []
+    for n, damage in enumerate(("cut", "missing", "zero")):
+        text = f"only copy {n}"
+        auto.write_text(text)
+        (save/"A.srm").write_text(text)
+        check(apply("host", "cable", "", after=None)[0] == 0, "link before damage")
+        old = pathlib.Path(record.read_text().splitlines()[0])
+        kept.append((old, text))
+        if damage == "missing":
+            record.unlink()
+        else:
+            record.write_bytes(record.read_bytes()[:13] if damage == "cut" else b"\0" * 16)
+        subprocess.run(["bash", LINK, "tidy"], env=link, check=True, timeout=5)
+        check(not auto.exists(), "a broken record restored a position")
+        (save/"A.srm").write_text("playing again")
+        check(apply("host", "cable", "")[0] == 0, "a damaged record prevented another link")
+        for prev, contents in kept:
+            point = prev.with_name("A.nes.resume")/"A.state.auto"
+            check(point.exists() and point.read_text() == contents, "another link lost the only resume point")
+            check((prev/"A.srm").read_text() == contents, "another link replaced the matching save")
+
+    # A real trade can replace the previous backup at the following link.
+    for n in range(2):
+        auto.write_text("earlier")
+        check(apply("host", "cable", "", after=None)[0] == 0, "link for a trade")
+        chosen = record.read_text().splitlines()[0]
+        if n:
+            check(chosen == earlier, "a trade left a backup at every link")
+        earlier = chosen
+        (save/"A.srm").write_text(f"trade {n}")
+        subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
+        check(not auto.exists(), "a trade brought the earlier state back")
+
+    # The same game and cartridge save can belong to two people. A misplaced
+    # record still must not bring the other person's saved position over.
+    auto.write_text("only for player 2")
+    check(apply("host", "cable", "", after=None)[0] == 0, "link before a player change")
+    original = record.read_bytes()
+    other = data/"Bird/players/3/link-resume"
+    other.parent.mkdir()
+    other.write_bytes(original)
+    who.write_text("3\n")
+    subprocess.run(["bash", LINK, "tidy"], env=link, check=True, timeout=5)
+    check(not auto.exists() and record.read_bytes() == original, "somebody else's record restored their position")
+    check(other.with_suffix(".damaged").read_bytes() == original, "the misplaced record was discarded")
+    who.write_text("2\n")
+    subprocess.run(["bash", LINK, "tidy"], env=link, check=True, timeout=5)
+    check(auto.read_text() == "only for player 2", "the right player lost their position")
+
+    # The provider puts a version on its state folder. Match every part of
+    # a nested title, even when two systems have the same folder and name.
+    who.unlink()
+    record = data/"Bird/state/link-resume"
+    title = "FC/Favorites/È [US].nes"
+    other_title = "GB/Favorites/È [US].nes"
+    provider_save = data/"Saves/nestopia_p2"/title
+    provider_state = data/"States/nestopia_p2_s1"/title
+    wrong_state = data/"States/nestopia_p2_s1"/other_title
+    backup = data/"Bird/link-backup/nestopia"/title
+    aside = backup.with_name(backup.name + ".resume")
+    for folder in (provider_save, provider_state, wrong_state, backup, aside):
+        folder.mkdir(parents=True)
+    (aside/"game.state.auto").write_text("nested")
+    for target in (wrong_state, provider_state):
+        record.write_text(f"{backup}\n{provider_save}\n{target}\n")
+        subprocess.run(["bash", LINK, "tidy"], env=link, check=True, timeout=5)
+        check(not list(wrong_state.iterdir()), "a matching folder and name in another system took the position")
+    check((provider_state/"game.state.auto").read_text() == "nested", "a nested game lost its position")
+
+    # A note that looks whole after removing a zero byte or dropping the end
+    # of the file is still damaged. Keep each note with the files it names.
+    (provider_state/"game.state.auto").unlink()
+    aside.mkdir()
+    (aside/"game.state.auto").write_text("torn")
+    whole = f"{backup}\n{provider_save}\n{provider_state}\n".encode()
+    for bad in (whole[:-1], whole + b"\n", whole[:12] + b"\0" + whole[12:],
+                whole + b"\0", whole + b"x" * 30000):
+        record.write_bytes(bad)
+        subprocess.run(["bash", LINK, "tidy"], env=link, check=True, timeout=5)
+        check(not list(provider_state.iterdir()), "a torn note restored a position")
+        check(not record.exists() and any(p.read_bytes() == bad for p in record.parent.glob("link-resume.damaged*")),
+              "a torn note was discarded")
+    os.mkfifo(record)
+    subprocess.run(["bash", LINK, "tidy"], env=link, check=True, timeout=5)
+    check(record.is_fifo() and (aside/"game.state.auto").read_text() == "torn", "a pipe changed recovery")
+    record.unlink()
+    record.write_bytes(whole)
+    (aside/"other").write_text("keep")
+    subprocess.run(["bash", LINK, "tidy"], env=link, check=True, timeout=5)
+    check((provider_state/"game.state.auto").read_text() == "torn" and (aside/"other").read_text() == "keep",
+          "retiring a restored state removed unrelated files")
 
 
 def guard(at):
@@ -562,7 +696,7 @@ def screen(at):
                                      "BIRD_LINK": str(helper), "BIRD_REQUEST": str(request),
                                      "BIRD_NETPLAY_DIR": str(folder), "BIRD_LINK_PORT": str(port),
                                      "BIRD_LINK_PEER": "127.0.0.1", "BIRD_LINK_STEADY_MS": "600"})
-        time.sleep(0.4)
+        app.settle(0.4)
         for press in presses:
             if callable(press):
                 press(app)

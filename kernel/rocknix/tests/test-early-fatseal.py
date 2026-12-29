@@ -57,6 +57,39 @@ def volume(name, *format_args):
     return image
 
 
+CHUNK = 1 << 16
+
+
+def parts(image):
+    """The whole volume: its length and every piece that is not empty, by place."""
+    found = {}
+    with image.open("rb") as f:
+        length = f.seek(0, os.SEEK_END)
+        at = 0
+        while at < length:
+            try:
+                at = f.seek(at, os.SEEK_DATA) // CHUNK * CHUNK
+            except OSError:  # nothing but holes from here
+                break
+            f.seek(at)
+            body = f.read(CHUNK)
+            if body.count(0) != len(body):
+                found[at] = body
+            at += len(body)
+    return length, found
+
+
+def restore(image, whole):
+    """The same bytes as when parts() read them. The empty ones cost no writing."""
+    length, found = whole
+    with image.open("r+b") as f:
+        f.truncate(0)
+        f.truncate(length)
+        for at, body in found.items():
+            f.seek(at)
+            f.write(body)
+
+
 def check(image, *args):
     """Run the gate as /init does. Returns (status, full checks run, output)."""
     calls.unlink(missing_ok=True)
@@ -65,8 +98,14 @@ def check(image, *args):
     return done.returncode, ran, done.stdout
 
 
+def piece(image, at, length):
+    with image.open("rb") as f:
+        f.seek(at)
+        return f.read(length)
+
+
 def layout(image):
-    boot = image.read_bytes()[:512]
+    boot = piece(image, 0, 512)
     reserved, = struct.unpack_from("<H", boot, 14)
     fat_sectors, = struct.unpack_from("<I", boot, 36)
     return reserved, fat_sectors, boot[13] * 512
@@ -82,7 +121,7 @@ def flip(image, offset, bit=1):
 
 def sealed(image):
     reserved = layout(image)[0]
-    return image.read_bytes()[(reserved - 1) * 512:reserved * 512]
+    return piece(image, (reserved - 1) * 512, 512)
 
 
 image = volume("bird.img")
@@ -98,10 +137,10 @@ tool("mcopy", "-n", "-i", image, "::KERNEL", tmp / "back")
 ok("files unharmed by the seal", (tmp / "back").read_bytes() == (tmp / "a").read_bytes())
 
 for _ in range(3):
-    before = image.read_bytes()
+    before = parts(image)
     status, ran, out = check(image)
     ok("unchanged volume skips the check", (status, ran) == (0, 0) and "fsck.fat skipped" in out)
-    ok("a skip writes nothing", image.read_bytes() == before)
+    ok("a skip writes nothing", parts(image) == before)
 
 status, ran, _ = check(image, "-n")
 ok("other argument lists go to fsck.fat", (status, ran) == (0, 1))
@@ -175,15 +214,15 @@ tool("fsck.fat", "-n", image)
 ok("folder without a cluster: skipped at the next", check(image)[:2] == (0, 0))
 
 # Known limit, stated in the source: the chain alone, where the table was empty.
-whole = image.read_bytes()
+whole = parts(image)
 lost_chain(80000)
 ok("lost chain in a free part of the table: not seen (documented)", check(image)[:2] == (0, 0))
-image.write_bytes(whole)
+restore(image, whole)
 
 
 def table_pages():
     """4 KiB pages of the first table that hold an entry, from the image itself."""
-    table = image.read_bytes()[reserved * 512:(reserved + fat_sectors) * 512]
+    table = piece(image, reserved * 512, fat_sectors * 512)
     return [n for n in range(-(-len(table) // 4096)) if any(table[n * 4096:n * 4096 + 4096])]
 
 
@@ -208,7 +247,7 @@ for target in (60000, 100000):
     ok("free part of the table", target * 4 // 4096 not in table_pages())
     reach_out(target)()
     ok("a chain that leaves the used part runs the full check", check(image, "-n")[1] == 1 and check(image)[1] >= 1)
-    image.write_bytes(whole)
+    restore(image, whole)
 ok("restored", check(image)[:2] == (0, 0))
 
 # Files far up the partition, as after several updates.
@@ -225,13 +264,13 @@ covered = [lambda: (0, (reserved - 1) * 512), lambda: (reserved * 512 + 4096 * r
 random.seed(20261222)
 missed = 0
 ok("sealed before the bit flips", check(image)[1] == 0)
-pristine = image.read_bytes()
+pristine = parts(image)
 for n in range(120):
     start, length = covered[n % 3]()
     offset, bit = start + random.randrange(length), 1 << random.randrange(8)
     flip(image, offset, bit)
     missed += check(image, "-n")[1] != 1 or not check(image)[1]
-    image.write_bytes(pristine)
+    restore(image, pristine)
 ok("120 single-bit changes each ran the full check", missed == 0)
 ok("restored volume is skipped", check(image)[:2] == (0, 0))
 
@@ -250,10 +289,10 @@ ok("damaged seal: replaced", check(image)[:2] == (0, 0))
 with image.open("r+b") as f:
     f.seek(seal_at)
     f.write(b"someone else's sector".ljust(512, b"\x07"))
-foreign = image.read_bytes()
+foreign = parts(image)
 for _ in range(2):
     ok("foreign sector: always the full check", check(image)[:2] == (0, 1))
-ok("foreign sector: left alone", image.read_bytes() == foreign)
+ok("foreign sector: left alone", parts(image) == foreign)
 
 # The checker's verdict is passed on and only a clean one is sealed.
 image = volume("bird.img")
@@ -271,10 +310,10 @@ ENV["EARLY_FATSEAL_FSCK"] = str(checker)
 
 # A layout this program does not know always gets the full check and no seal.
 other = volume("fat16.img", "-c", "8")
-before = other.read_bytes()
+before = parts(other)
 for _ in range(2):
     ok("FAT16: always the full check", check(other)[:2] == (0, 1))
-ok("FAT16: never written", other.read_bytes() == before)
+ok("FAT16: never written", parts(other) == before)
 ok("missing device: checker decides", check(tmp / "nothing")[1] == 1)
 
 # Known limit, stated in the source: the second table alone is not watched.

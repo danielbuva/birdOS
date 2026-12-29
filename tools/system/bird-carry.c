@@ -15,7 +15,21 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #include "play-files.h"
+#ifdef __aarch64__
+#include "bird-sha256.h"
+#else
 #include "bird-seal.h"
+static void bird_sha256(char *out, const uint8_t *data, size_t size)
+{
+    struct sha256 h;
+    uint8_t digest[32];
+    sha256_start(&h);
+    sha256_add(&h, data, size);
+    sha256_end(&h, digest);
+    for (int j = 0; j < 32; j++)
+        snprintf(out + 2 * j, 3, "%02x", digest[j]);
+}
+#endif
 #define BIRD_SAVE_RAW
 #include "bird-save.h"
 #pragma GCC diagnostic pop
@@ -82,7 +96,7 @@ static void read_game(const char *endings)
 {
     char member[ROOM];
     struct stat st;
-    int fd = open(rom, O_RDONLY | O_CLOEXEC);
+    int fd = open(rom, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     void *all = fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size > 22 && st.st_size <= PLAY_FILE_MOST ?
                 mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0) : MAP_FAILED;
     if (fd >= 0)
@@ -205,7 +219,7 @@ static int take_most(const char *dir, const char *leaf, struct part *to, int64_t
     struct stat st;
     int64_t size = 0;
     snprintf(path, sizeof(path), "%s/%s", dir, leaf);
-    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0)
         return errno == ENOENT || errno == ENOTDIR ? 0 : errno == ELOOP ? BROKEN : -1;
     if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size > most) {
@@ -553,7 +567,14 @@ static bool put(const char *path, const struct file *f)
     snprintf(dir, sizeof(dir), "%s", path);
     *strrchr(dir, '/') = 0;
     const char *staged = strncmp(path, STATES, sizeof(STATES) - 1) ? SAVES STAGED : STATES STAGED;
-    int fd = open(staged, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644);
+    int flags = O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW;
+    int fd = open(staged, flags, 0644);
+    if (fd < 0 && errno == EEXIST) {
+        /* Under the save lock, only a plain temporary file can be left from a cut. */
+        struct stat st;
+        if (!lstat(staged, &st) && S_ISREG(st.st_mode) && st.st_nlink == 1 && !unlink(staged))
+            fd = open(staged, flags, 0644);
+    }
     bool ok = fd >= 0;
     for (size_t at = 0; ok && at < f->size;) {
         ssize_t n = write(fd, f->data + at, f->size - at);
@@ -564,7 +585,7 @@ static bool put(const char *path, const struct file *f)
     if (fd >= 0 && close(fd))
         ok = false;
     ok = ok && !rename(staged, path) && sync_folder(dir);
-    if (!ok)
+    if (!ok && fd >= 0)
         unlink(staged);
     return ok;
 }
@@ -702,13 +723,7 @@ static int resume_knows_more(const struct side *s)
             if (!s->there)
                 more = !no_progress(&battery);
             else if (part.size != s->save.file.size || memcmp(data, s->save.file.data, part.size)) {
-                struct sha256 h;
-                uint8_t digest[32];
-                sha256_start(&h);
-                sha256_add(&h, s->save.file.data, s->save.file.size);
-                sha256_end(&h, digest);
-                for (int j = 0; j < 32; j++)
-                    snprintf(now + 2 * j, 3, "%02x", digest[j]);
+                bird_sha256(now, s->save.file.data, s->save.file.size);
                 more = !memcmp(now, part.old, 65);
             }
         }
@@ -765,6 +780,22 @@ static bool carry(const struct side *new, bool equal)
     return true;
 }
 
+/* A short read could hide the game in a path or the last few copies in a list.
+ * Paths fit a fixed buffer. For a list, allocate just the size on the card. */
+static ssize_t read_note(int fd, char **text, size_t room)
+{
+    struct stat st;
+    ssize_t n = -1;
+    if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size >= 0 && (uint64_t)st.st_size < room) {
+        if (!*text)
+            *text = malloc((size_t)st.st_size + 1);
+        if (*text && read_exactly(fd, *text, (size_t)st.st_size))
+            n = st.st_size;
+    }
+    close(fd);
+    return n;
+}
+
 /* A save of this game by this core that only RAM has. Another game's is no reason to
  * wait, nor is one whose later one is on the card. A claim that is gone meanwhile has
  * arrived. 1, 0, or -1 when one can't be read. */
@@ -791,11 +822,10 @@ static int on_its_way(const char *core)
             const char *dot = strrchr(in->d_name, '.');
             if (!dot || strcmp(dot, ".path"))
                 continue;
-            int fd = openat(dirfd(claim), in->d_name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-            ssize_t n = fd < 0 ? errno == ENOENT ? 0 : -1 : read(fd, text, sizeof(text) - 1);
-            failed |= n < 0;
-            if (fd >= 0)
-                close(fd);
+            int fd = openat(dirfd(claim), in->d_name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+            char *into = text;
+            ssize_t n = fd < 0 ? errno == ENOENT ? 0 : -1 : read_note(fd, &into, sizeof(text));
+            failed |= n < 0 || (fd >= 0 && (!n || memchr(text, 0, (size_t)n)));
             text[n > 0 ? n : 0] = 0;
             waiting = strstr(text, mark) && strstr(text, game_mark);
         }
@@ -933,11 +963,14 @@ static int who_had_it(const char *new, struct side *s, const char **who)
 
 /* ---- GBA: arqGBA opens mGBA's saved positions (arqgba-states.patch) ---- */
 
-/* A folder's .carried names what was copied into it, "size seconds nanoseconds name" a line:
+/* A folder's .carried names what was copied into it, "@sha256 size seconds name" a line:
  * such a file, still as it was copied, may be replaced by a newer one, and is no position of
  * the emulator whose folder it is. */
 #define CARRIED ".carried"
-#define MOST_CARRIED (64 << 10)   /* 999 positions with pictures and long names lose their line, no more */
+/* The base slot and 1 through 999, each with a picture. Both versions can be on the list. */
+#define POSITION_FILES (2 * 1000)
+#define RECORD_ROOM (NAME_MAX + 110)
+#define MOST_CARRIED (2 * POSITION_FILES * RECORD_ROOM)
 
 static bool states_of(const char *core, char dir[ROOM])
 {
@@ -947,37 +980,117 @@ static bool states_of(const char *core, char dir[ROOM])
     return false;
 }
 
-static void read_carried(const char *dir, char list[MOST_CARRIED])
+/* False when there is one that the card doesn't give back. Damage costs the lines it hit. */
+static bool read_carried(const char *dir, char **out)
 {
     char path[ROOM + sizeof(CARRIED) + 1];
+    *out = NULL;
     snprintf(path, sizeof(path), "%s/" CARRIED, dir);
-    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    ssize_t n = fd < 0 ? 0 : read(fd, list, MOST_CARRIED - 1);
-    if (fd >= 0)
-        close(fd);
-    list[n > 0 ? n : 0] = 0;
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0)
+        return bird_no_such(errno);
+    ssize_t n = read_note(fd, out, MOST_CARRIED);
+    char *list = *out;
+    if (n < 0) {
+        free(list);
+        *out = NULL;
+        return false;
+    }
+    /* A zero spoils its line. It can't end one record or start another. */
+    if (n > 0 && memchr(list, 0, (size_t)n)) {
+        char *start = list;
+        for (ssize_t i = 0; i < n; i++) {
+            if (list[i] == '\n')
+                start = list + i + 1;
+            else if (!list[i]) {
+                list[i] = '?';
+                *start = '?';
+            }
+        }
+    }
+    list[n] = 0;
+    return true;
+}
+
+/* Read a position only when its name, size and time match, or we need to copy it.
+ * The caller keeps the last source file so a single copy needs just one read. */
+static bool position_digest(const char *dir, const char *leaf, struct part *part, char digest[65])
+{
+    struct part scratch = {0};
+    struct part *p = part ? part : &scratch;
+    bool ok = take_most(dir, leaf, p, LARGEST_STATE) > 0;
+    if (ok)
+        bird_sha256(digest, p->file.data, p->file.size);
+    free(scratch.file.data);
+    return ok;
+}
+
+enum origin { OWN, COPIED, OLD_LIST, UNREADABLE, UNCHECKED };
+
+/* Compare exactly what we write. FAT and exFAT can round by up to two seconds. */
+static bool same_record(const char *info, const char *end, const char *leaf, size_t length, const struct stat *st)
+{
+    static const int offsets[] = { 0, -1, 1, -2, 2 };
+    if ((size_t)(end - info) <= length || *(end - length - 1) != ' ' || memcmp(end - length, leaf, length))
+        return false;
+    for (size_t i = 0; i < sizeof(offsets) / sizeof(*offsets); i++) {
+        char prefix[48];
+        long long seconds;
+        if (__builtin_add_overflow(st->st_mtim.tv_sec, offsets[i], &seconds))
+            continue;
+        int n = snprintf(prefix, sizeof(prefix), "%lld %lld ", (long long)st->st_size, seconds);
+        if (n > 0 && (size_t)n == (size_t)(end - info) - length && !memcmp(info, prefix, (size_t)n))
+            return true;
+    }
+    return false;
+}
+
+/* When no replacement is due, a single record can stay on the list without reading the
+ * file again. Only a check of the bytes can allow a replacement or skip the warning. */
+static enum origin origin_of(const char *list, const char *dir, const char *leaf, const struct stat *st,
+                             bool check, char digest[65])
+{
+    if (!list || !S_ISREG(st->st_mode) || st->st_size <= 0)
+        return OWN;
+    enum origin result = OWN;
+    size_t length = strlen(leaf);
+    const char *candidate = NULL;
+    *digest = 0;
+    for (const char *line = list; *line; ) {
+        const char *end = strchr(line, '\n');
+        if (!end)
+            break;
+        bool hashed = *line == '@' && end - line > 66 && line[65] == ' ';
+        if (same_record(hashed ? line + 66 : line, end, leaf, length, st)) {
+            if (!hashed)
+                result = OLD_LIST;
+            else if (!check && !candidate)
+                candidate = line + 1;
+            else {
+                if (!*digest && !position_digest(dir, leaf, NULL, digest))
+                    return UNREADABLE;
+                if (!memcmp(line + 1, digest, 64) || (candidate && !memcmp(candidate, digest, 64)))
+                    return COPIED;
+                candidate = NULL;
+                check = true;
+            }
+        }
+        line = end + 1;
+    }
+    if (candidate) {
+        memcpy(digest, candidate, 64);
+        digest[64] = 0;
+        return UNCHECKED;
+    }
+    return result;
 }
 
 static bool as_copied(const char *list, const char *dir, const char *leaf)
 {
-    char path[ROOM + NAME_MAX + 2];
+    char path[ROOM + NAME_MAX + 2], digest[65];
     struct stat st;
     snprintf(path, sizeof(path), "%s/%s", dir, leaf);
-    if (lstat(path, &st))
-        return false;
-    for (const char *line = list; *line; ) {
-        long long size, seconds;
-        int at = 0;
-        const char *end = strchr(line, '\n');
-        if (!end)
-            break;
-        /* FAT and exFAT keep a time to ten milliseconds or two seconds. */
-        if (sscanf(line, "%lld %lld %n", &size, &seconds, &at) == 2 && at && (size_t)(end - line - at) == strlen(leaf) &&
-            !memcmp(line + at, leaf, strlen(leaf)) && size == st.st_size && llabs(seconds - (long long)st.st_mtim.tv_sec) <= 2)
-            return true;
-        line = end + 1;
-    }
-    return false;
+    return list && *list && !lstat(path, &st) && origin_of(list, dir, leaf, &st, true, digest) == COPIED;
 }
 
 /* NAME.state, NAME.state1 and so on, with their pictures. Not the one a game resumes from by
@@ -993,15 +1106,35 @@ static bool position_file(const char *leaf)
     return !*rest || !strcmp(rest, ".png");
 }
 
-static void add_carried(char list[MOST_CARRIED], size_t *used, const struct stat *st, const char *leaf)
+/* The two offsets point into the new list. No separate copy of a title or hash per slot. */
+struct position_change { unsigned hash, name; };
+struct copy_list { char *text; size_t used, room; };
+
+static bool add_carried(struct copy_list *list, const struct stat *st, const char *leaf,
+                        const char *digest, struct position_change *change)
 {
-    int n = snprintf(list + *used, MOST_CARRIED - *used, "%lld %lld %s\n", (long long)st->st_size,
-                     (long long)st->st_mtim.tv_sec, leaf);
-    if (n <= 0 || (size_t)n >= MOST_CARRIED - *used) {
-        list[*used] = 0;
-        return;
+    if (list->room - list->used < RECORD_ROOM) {
+        size_t room = list->room ? 2 * list->room : 1024;
+        if (room > MOST_CARRIED)
+            room = MOST_CARRIED;
+        if (room == list->room)
+            return false;
+        char *text = realloc(list->text, room);
+        if (!text)
+            return false;
+        list->text = text;
+        list->room = room;
     }
-    *used += (size_t)n;
+    int n = snprintf(list->text + list->used, list->room - list->used, "@%s %lld %lld %s\n", digest,
+                     (long long)st->st_size, (long long)st->st_mtim.tv_sec, leaf);
+    if (n <= 0 || (size_t)n >= list->room - list->used)
+        return false;
+    if (change) {
+        change->hash = (unsigned)(list->used + 1);
+        change->name = (unsigned)(list->used + (size_t)n - 1 - strlen(leaf));
+    }
+    list->used += (size_t)n;
+    return true;
 }
 
 /* Copies what arqGBA doesn't have yet, or has only as an older copy. The originals are only
@@ -1010,56 +1143,93 @@ static void add_carried(char list[MOST_CARRIED], size_t *used, const struct stat
  * card can't say or won't take one. */
 static bool bring_positions(void)
 {
-    static char from[ROOM], to[ROOM], list[MOST_CARRIED], kept[MOST_CARRIED];
+    static char from[ROOM], to[ROOM];
+    static struct position_change changes[POSITION_FILES];
+    struct copy_list kept = {0};
+    char *list;
     if (!states_of("mgba", from) || !states_of("arq_gba", to))
         return false;
     int lock = hold();
     if (lock < 0)
         return false;
-    read_carried(to, list);
-    size_t used = 0;
+    if (!read_carried(to, &list)) {
+        close(lock);
+        return false;
+    }
+    size_t count = 0;
+    struct part source = {0};
     DIR *dir = opendir(from);
-    bool ok = dir || bird_no_such(errno), some = false, unread = false;
-    for (int copying = 0; ok && dir && copying < 2; copying++) {
-        for (struct dirent *e; ok && (e = bird_next(dir, &unread)); ) {
-            static struct part old;
-            char path[ROOM + NAME_MAX + 2];
-            struct stat st, there;
-            if (!position_file(e->d_name))
-                continue;
-            snprintf(path, sizeof(path), "%s/%s", from, e->d_name);
-            if (lstat(path, &st) || !S_ISREG(st.st_mode) || !st.st_size)
-                continue;       /* an empty one is no position */
-            snprintf(path, sizeof(path), "%s/%s", to, e->d_name);
-            bool absent = lstat(path, &there);
-            if (absent && !bird_no_such(errno)) {
+    bool ok = dir || bird_no_such(errno), upgrade = false, unread = false;
+    char path[ROOM + NAME_MAX + 2], digest[65];
+    for (struct dirent *e; ok && dir && (e = bird_next(dir, &unread)); ) {
+        const char *leaf = e->d_name;
+        struct stat st, there;
+        if (!position_file(leaf))
+            continue;
+        if (strchr(leaf, '\n') || fstatat(dirfd(dir), leaf, &st, AT_SYMLINK_NOFOLLOW)) {
+            ok = false;
+            break;
+        }
+        if (!S_ISREG(st.st_mode) || !st.st_size)
+            continue;
+        snprintf(path, sizeof(path), "%s/%s", to, leaf);
+        if (!lstat(path, &there)) {
+            bool replace = newer(st.st_mtim, there.st_mtim);
+            enum origin origin = origin_of(list, to, leaf, &there, replace, digest);
+            if (origin == UNREADABLE) {
                 ok = false;
                 break;
             }
-            bool copy = !absent && as_copied(list, to, e->d_name);
-            bool wanted = absent || (copy && newer(st.st_mtim, there.st_mtim));
-            if (copying) {
-                if (wanted)
-                    ok = take_most(from, e->d_name, &old, LARGEST_STATE) > 0 && put(path, &old.file);
+            if (origin == OLD_LIST && st.st_size == there.st_size) {
+                /* A list without hashes can only be upgraded while the two files still agree. */
+                char other[65];
+                if (!position_digest(from, leaf, NULL, other) || !position_digest(to, leaf, NULL, digest)) {
+                    ok = false;
+                    break;
+                }
+                if (!strcmp(other, digest)) {
+                    upgrade = true;
+                    ok = add_carried(&kept, &there, leaf, digest, NULL);
+                }
                 continue;
             }
-            some |= wanted;
-            if (copy)
-                add_carried(kept, &used, &there, e->d_name);
-            if (wanted)
-                add_carried(kept, &used, &st, e->d_name);
+            if (origin != COPIED && origin != UNCHECKED)
+                continue;
+            ok = add_carried(&kept, &there, leaf, digest, NULL);
+            if (!ok || !replace || origin != COPIED)
+                continue;
+        } else if (!bird_no_such(errno)) {
+            ok = false;
+            break;
         }
-        rewinddir(dir);
-        ok &= !unread;
-        if (!copying && some && ok) {
-            char path[ROOM + sizeof(CARRIED) + 1];
-            snprintf(path, sizeof(path), "%s/" CARRIED, to);
-            struct file f = { .data = (uint8_t *)kept, .size = used };
-            ok = put(path, &f);
-        }
+        ok = count < POSITION_FILES && position_digest(from, leaf, &source, digest) &&
+             add_carried(&kept, &st, leaf, digest, &changes[count]);
+        if (ok)
+            count++;
     }
     if (dir)
         closedir(dir);
+    free(list);
+    ok &= !unread;
+    if (ok && (count || upgrade)) {
+        snprintf(path, sizeof(path), "%s/" CARRIED, to);
+        struct file f = { .data = (uint8_t *)kept.text, .size = kept.used };
+        ok = put(path, &f);
+    }
+    /* The save lock spans both steps. Start with the file already in memory. Check each
+     * earlier one against its record when reading it back for the copy. */
+    while (ok && count) {
+        struct position_change change = changes[--count];
+        char *leaf = kept.text + change.name;
+        *strchr(leaf, '\n') = 0;
+        if (strcmp(source.leaf, leaf))
+            ok = position_digest(from, leaf, &source, digest) && !memcmp(digest, kept.text + change.hash, 64);
+        snprintf(path, sizeof(path), "%s/%s", to, leaf);
+        if (ok)
+            ok = put(path, &source.file);
+    }
+    free(source.file.data);
+    free(kept.text);
     close(lock);
     return ok;
 }
@@ -1072,14 +1242,15 @@ static const char *positions_of(const char *new, const char *last)
         if (!folder_is(rows[i].folder) || !strcmp(rows[i].core, new) || (last && strcmp(rows[i].core, last)) ||
             (size_t)snprintf(path, sizeof(path), STATES "%s/%s", rows[i].states, title) >= sizeof(path))
             continue;
-        static char list[MOST_CARRIED];
-        read_carried(path, list);
+        char *list;
+        read_carried(path, &list);
         DIR *dir = opendir(path);
         struct dirent *e = NULL;
         bool unread = !dir && !bird_no_such(errno);
         /* What was copied from the other one is its own position still. */
         while (dir && (e = bird_next(dir, &unread)) && (*e->d_name == '.' || as_copied(list, path, e->d_name)))
             ;
+        free(list);
         if (dir)
             closedir(dir);
         if (e || unread)

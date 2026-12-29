@@ -186,7 +186,7 @@ LOOKS = sys.argv[1:] or ["waxbill", "xmbird", "magpie", "pipit"]
 
 def build(tmp, look):
     film = tmp/f"film-{look}"
-    subprocess.run(["clang", "-std=gnu11", "-O1", "-w", "-DFILM_PLAIN" if look == "plain" else f'-DBIRD_LOOK="{look}/look.h"',
+    subprocess.run(["clang", "-std=gnu11", "-O0", "-w", "-DFILM_PLAIN" if look == "plain" else f'-DBIRD_LOOK="{look}/look.h"',
                     "-o", film, ROOT/"tools/look/film.c"], check=True)
     return film
 

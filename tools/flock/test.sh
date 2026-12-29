@@ -13,7 +13,7 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-$name.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/$name/build.sh" "$TMP/theme"
 grep -q "$name" "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" "$name" "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" "$name" "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
 if python3 -c 'import PIL' 2>/dev/null; then
 	python3 -B "$ROOT/tools/flock/fonts.py" --check "$name"
 	[ ! -f "$ROOT/tools/$name/parts.py" ] || python3 -B "$ROOT/tools/$name/parts.py" --check

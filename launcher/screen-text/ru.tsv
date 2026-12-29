@@ -221,7 +221,7 @@ OCTOBER	ОКТЯБРЬ
 NOVEMBER	НОЯБРЬ
 DECEMBER	ДЕКАБРЬ
 NOT SAVED	НЕ СОХРАНЕНО
-Couldn't write to the card. Alarms and timers will be lost when you exit.	НЕ УДАЛОСЬ ЗАПИСАТЬ НА КАРТУ. БУДИЛЬНИКИ И ТАЙМЕРЫ ПРОПАДУТ ПРИ ВЫХОДЕ.
+Couldn't save your changes. Open Clock again to check your alarms and timer.	НЕ УДАЛОСЬ СОХРАНИТЬ ИЗМЕНЕНИЯ. СНОВА ОТКРОЙТЕ ЧАСЫ И ПРОВЕРЬТЕ БУДИЛЬНИКИ И ТАЙМЕР.
 A SAVE   B CANCEL   ARROWS CHANGE	A СОХРАНИТЬ   B ОТМЕНА   СТРЕЛКИ МЕНЯЮТ
 AT %s	В %s
 A STOP   X SNOOZE 9 MINUTES	A СТОП   X ЕЩЕ РАЗ ЧЕРЕЗ 9 МИНУТ
@@ -877,6 +877,7 @@ PLAYER %.9s	ИГРОК %.9s
 A game's last save isn't on the card yet, and it's unclear whose it is. Restart the handheld to save it to the card.	ПОСЛЕДНЕЕ СОХРАНЕНИЕ ИГРЫ ЕЩЕ НЕ НА КАРТЕ, И НЕЯСНО, ЧЬЕ ОНО. ПЕРЕЗАПУСТИТЕ: ОНО УЦЕЛЕЕТ.
 The card doesn't have room for a game's last save. Free up space and try again. If that doesn't help, open that game again and quit it.	ПОСЛЕДНЕЕ СОХРАНЕНИЕ НЕ ПОМЕЩАЕТСЯ НА КАРТУ. ОСВОБОДИТЕ МЕСТО И ВЫБЕРИТЕ СНОВА. ЕСЛИ НЕ ПОМОЖЕТ, ЗАПУСТИТЕ ЭТУ ИГРУ ЕЩЕ РАЗ И ВЫЙДИТЕ.
 NOT CHANGED	НЕ ИЗМЕНЕНО
+Couldn't check the menu lock.	НЕ УДАЛОСЬ ПРОВЕРИТЬ БЛОКИРОВКУ МЕНЮ.
 Couldn't write to the card. It may be full.	КАРТА НЕ ПРИНЯЛА. ВОЗМОЖНО, ОНА ПОЛНА.
 GUEST	ГОСТЬ
 ADD A PLAYER	ДОБАВИТЬ ИГРОКА
@@ -930,13 +931,13 @@ NO CONNECTION	НЕТ СВЯЗИ
 %.1f MB	%.1f МБ
 %s OF %s	%s ИЗ %s
 CONNECTING	ПОДКЛЮЧЕНИЕ
- THE PARTIAL DOWNLOAD IS SAVED.	 УЖЕ ПОЛУЧЕННОЕ СОХРАНЕНО.
+PART OF THE FILE IS SAVED. TRY AGAIN.	ЧАСТЬ ФАЙЛА СОХРАНЕНА. ПОВТОРИТЕ ПОПЫТКУ.
 NEW VERSION %s, YOU HAVE %s	НОВАЯ ВЕРСИЯ %s, У ВАС %s
 VERSION %s	ВЕРСИЯ %s
 %s, AND A DOWNLOAD OF %s	%s И ЗАГРУЗКА %s
 %s, AND A DOWNLOAD OF %s TO %s	%s И ЗАГРУЗКА ОТ %s ДО %s
-%s FREE ON THE CARD%s	%s СВОБОДНО НА КАРТЕ%s
-, NOT ENOUGH	, НЕ ХВАТАЕТ
+%s FREE ON THE CARD	%s СВОБОДНО НА КАРТЕ
+FREE UP %llu MB. %s IS RESERVED FOR SAVES.	ОСВОБОДИТЕ %llu МБ. ДЛЯ СОХРАНЕНИЙ НУЖНО %s.
 IN THE MENU UNDER %s	В МЕНЮ: %s
 NEEDS WI-FI	НУЖЕН WI-FI
 RECOMMENDED: %s	ВОЗЬМИТЕ ЭТУ: %s
@@ -984,9 +985,8 @@ NOT SIGNED FOR THIS HANDHELD	НЕ ПОДПИСАН ДЛЯ ЭТОЙ СИСТЕМ�
 A NEWER VERSION IS ALREADY ADDED	УЖЕ СТОИТ БОЛЕЕ НОВЫЙ
 ALREADY ADDED	УЖЕ УСТАНОВЛЕНО
 TOO MANY APPS AND THEMES. REMOVE SOME	СЛИШКОМ МНОГО ПРОГРАММ И ТЕМ. УДАЛИТЕ ЧАСТЬ
-THE CONNECTION WAS LOST	СВЯЗЬ ПОТЕРЯНА
+COULDN'T DOWNLOAD THE FILE	НЕ УДАЛОСЬ СКАЧАТЬ ФАЙЛ
 TRYING AGAIN	ПРОБУЕМ СНОВА
-IT'S NOT AVAILABLE ANYMORE	ЭТОГО БОЛЬШЕ НЕТ
 THIS CARD HAS NO WI-FI PART	НА КАРТЕ НЕТ ЧАСТИ WI-FI
 DOWNLOADING	ЗАГРУЗКА
 Bluetooth: slower to connect, a bit more lag	BLUETOOTH: ДОЛЬШЕ ПОДКЛЮЧАТЬСЯ, ЧУТЬ БОЛЬШЕ ЛАГ
@@ -1212,3 +1212,13 @@ ADD	ДОБАВИТЬ
 SECOND NUMBER	ЦИФРА 2
 THIRD NUMBER	ЦИФРА 3
 FOURTH NUMBER	ЦИФРА 4
+CONTINUE WITHOUT THE SAVES?	ПРОДОЛЖИТЬ БЕЗ СОХРАНЕНИЙ?
+The saves stay with the old name and folder, so the game will start without them. If you move it back, the saves return.	СОХРАНЕНИЯ ОСТАНУТСЯ ПОД СТАРЫМ ИМЕНЕМ В ПРЕЖНЕЙ ПАПКЕ. ИГРА НАЧНЕТСЯ БЕЗ НИХ. ЕСЛИ ВЕРНУТЬ ИГРУ НА МЕСТО, ОНИ СНОВА ПОЯВЯТСЯ.
+USE THE EXISTING SAVES?	ИСПОЛЬЗОВАТЬ ЭТИ СОХРАНЕНИЯ?
+Saves with the new name already exist, and the game will use them. Do they belong to this game?	УЖЕ ЕСТЬ СОХРАНЕНИЯ С НОВЫМ ИМЕНЕМ. ИГРА БУДЕТ ИСПОЛЬЗОВАТЬ ИХ. ОНИ ОТ ЭТОЙ ИГРЫ?
+PC GAMES	ИГРЫ ДЛЯ ПК
+SAVE STATES CAN'T BE TRANSFERRED	СОСТОЯНИЯ НЕ ПЕРЕНОСЯТСЯ
+Save states from %s don't work in %s. They're kept, and you can use them again if you switch back.	СОСТОЯНИЯ ИЗ %s НЕ РАБОТАЮТ В %s. ОНИ СОХРАНЯТСЯ. ЧТОБЫ СНОВА ИХ ИСПОЛЬЗОВАТЬ, ВЕРНИТЕСЬ К ПРЕЖНЕМУ ЭМУЛЯТОРУ.
+VIDEO WINDOW	ОКНО ВИДЕО
+MENU + A MOVES IT. A HERE CLOSES IT	MENU + A ДВИГАТЬ. ЗДЕСЬ A ЗАКРЫТЬ
+PLAYS YOUR LAST VIDEO OVER THE GAME	ПОСЛЕДНЕЕ ВИДЕО ПОВЕРХ ИГРЫ

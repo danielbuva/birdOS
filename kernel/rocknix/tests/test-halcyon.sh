@@ -16,8 +16,8 @@ else
 fi
 sh "$ROOT/apps/halcyon/build.sh" "$TMP/theme"
 grep -q halcyon "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" halcyon "$TMP/still" -DHALCYON_MOTION=0
-sh "$ROOT/tools/look/build.sh" halcyon "$TMP/later" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" halcyon "$TMP/still" -DHALCYON_MOTION=0
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" halcyon "$TMP/later" -DLOOK_ANIMATE_AFTER_APPS
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" halcyon "$TMP/out" >"$TMP/log"
 grep -q 'frame .* 12-value' "$TMP/log"

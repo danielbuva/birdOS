@@ -53,8 +53,8 @@ for script in held quiet; do
 done
 ! grep -q 'menu left with 10' "$TMP/stale-held.log" || { echo "$name: a press on the old picture started a game"; exit 1; }
 for script in held quiet; do
-	ffmpeg -xerror -loglevel error -threads 1 -i "$TMP/stale-$script/$name.mp4" -f framemd5 - >"$TMP/$script.hashes"
-	awk '!/^#/ && NF { last=$NF } END { if (!last) exit 1; print last }' "$TMP/$script.hashes" >"$TMP/$script.last"
+	tail -n 1 "$TMP/stale-$script/$name.frames" >"$TMP/$script.last"
+	[ -s "$TMP/$script.last" ]
 done
 cmp "$TMP/held.last" "$TMP/quiet.last" || { echo "$name: a press on the old picture moved the menu"; exit 1; }
 echo "$name: ok"

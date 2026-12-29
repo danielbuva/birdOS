@@ -73,6 +73,14 @@ Ranked by what it could have cost.
   Faults 10 and 11 came from here. Copies with a fault planted on purpose were
   run first, and the checks were sharpened until each was caught. The first
   round had no such copies.
+- **Damage by the card, the C apps:** cut files, zeros, changed bytes and numbers,
+  a card that can't be read, is full or loses power midway. Over 100,000 cases, with
+  the memory checks on, and each also asked what was lost. The checks stay in the
+  repo: `tools/damaged/apps`, a few of each in `test-damaged-*.py`. Several faults were found
+  and fixed: a few ended the app, most lost lines that were still whole.
+  A file whose damage would be dropped now stays beside the new one, once, as
+  `NAME.damaged`. One that is there but can't be read is left alone, apart from
+  lists that are fetched again.
 - **Open ports:** in our own code only the sharing page, SSH, network play and
   the sync apps listen on Wi-Fi, each while it is switched on.
 - **Not read to the end:** the rest of the scraper, the compositor, the power

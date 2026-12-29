@@ -271,3 +271,67 @@ printf 'test\texit\tseconds\n' | cmp - cancel-times || {
     echo 'The canceled run left old times behind.' >&2
     exit 1
 }
+
+# What runs beside what. Each of these writes when it began and ended, and what it
+# got: its folder's file system, its network and its place at the processor.
+rm -f kernel/rocknix/tests/test-*
+cat >beside.py <<'PY'
+import json, os, pathlib, subprocess, sys, time
+begin = time.monotonic()
+kind = subprocess.run(["stat", "-f", "-c", "%T", os.environ["TMPDIR"]], capture_output=True, text=True).stdout.strip()
+time.sleep(.4)
+network, mounts = "/proc/self/ns/net", pathlib.Path("/proc/self/mountinfo")
+mounts = [line.split()[4] for line in mounts.read_text().splitlines() if " bird-test " in line and line.split()[4].startswith(os.getcwd())] if mounts.exists() else []
+pathlib.Path("ran", sys.argv[1]).write_text(json.dumps(dict(
+    begin=begin, end=time.monotonic(), kind=kind, mode=os.stat(os.environ["TMPDIR"]).st_mode & 0o777,
+    folder=os.environ["TMPDIR"], mounts=mounts, ahead=hasattr(os, "sched_getscheduler") and os.sched_getscheduler(0) == os.SCHED_FIFO, network=os.path.exists(network) and os.readlink(network))))
+PY
+for name in exit-chord game-switch menu-first guide netplay sync-cards sync-engine app-clock save-queue clip \
+    light-race ahead-screen packed handheld themes; do
+    echo "import subprocess, sys; sys.exit(subprocess.run([sys.executable, 'beside.py', 'test-$name.py']).returncode)" \
+        >"kernel/rocknix/tests/test-$name.py"
+done
+cat >judge.py <<'PY'
+import json, os, pathlib, shutil, subprocess, sys
+sys.path.insert(0, "kernel/rocknix/tests")
+from host_schedule import ADDRESSES, DISK, FIRST, GREEDY, SHARED, WAITING
+
+
+def may(*command):
+    return bool(shutil.which(command[0])) and not subprocess.run(command, capture_output=True).returncode
+
+
+jobs, disk = int(sys.argv[1]), sys.argv[2:] == ["disk"]
+ran = {file.name: json.loads(file.read_text()) for file in pathlib.Path("ran").iterdir()}
+assert len(ran) == 15, sorted(ran)
+root = sys.platform == "linux" and not os.geteuid()
+own = root and may("unshare", "-n", "true")
+memory = root and not disk and may("unshare", "-m", "--propagation", "slave", "mount", "-t", "tmpfs", "none", "/mnt")
+first = may("chrt", "-f", "1", "true")
+usual = subprocess.run(["stat", "-f", "-c", "%T", "."], capture_output=True, text=True).stdout.strip()
+for name, one in ran.items():
+    assert one["mode"] == 0o700, (name, one)
+    # Its own folder, and no other test's.
+    assert one["mounts"] == ([os.path.realpath(one["folder"])] if memory and name not in DISK else []), (name, one)
+    if root:
+        assert one["kind"] == ("tmpfs" if memory and name not in DISK else usual), (name, one)
+        assert (one["network"] != os.readlink("/proc/self/ns/net")) == (own and name in ADDRESSES), (name, one)
+    assert one["ahead"] == (first and name in FIRST), (name, one)
+most = waited = 0
+for at in [one["begin"] for one in ran.values()]:
+    now = {name for name, one in ran.items() if one["begin"] <= at < one["end"]}
+    waits = len(now & WAITING) if jobs > 1 else 0
+    most, waited = max(most, len(now) - waits + (waits > 0)), max(waited, waits)
+    assert most <= jobs and waited <= 4 and len(now & SHARED) < 2, now
+    assert own or len(now & ADDRESSES) < 2, now
+    assert not now & GREEDY or not now & WAITING, now
+    assert first or not now & FIRST or len(now) == 1, now
+assert most == jobs and (waited == 4 or jobs == 1), (most, waited)
+PY
+for run in "1" "2" "4" "4 disk"; do
+    rm -rf ran
+    mkdir ran
+    BIRD_TEST_JOBS=${run% disk} BIRD_TEST_DISK=${run#[124]} bash run-host-tests.sh >beside-result
+    # shellcheck disable=SC2086
+    python3 -B judge.py $run
+done

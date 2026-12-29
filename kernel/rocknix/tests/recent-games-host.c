@@ -1788,7 +1788,7 @@ static void haptics_at_top(void) {
     expect(!memcmp(find("haptics", 0)->data, "strong", 6), "Right did not stop at 10");
 }
 static void haptics_down_to_off(void) {
-    expect(haptic_fd < 0 && !find("haptics", 0)->size, "Left did not stop at off");
+    expect(haptic_fd < 0 && !find("haptics", 0), "Left did not stop at off, which keeps no file");
 }
 static void silent(void) { expect(!card->chimes[0] && !card->command[0], "a datagram without sounds"); }
 static void before_the_card(void) {

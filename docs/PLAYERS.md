@@ -25,6 +25,8 @@ unit ([what a unit must check](#on-a-handheld)).
   brings both back. Only the guest's saves can be deleted, by Start fresh, after a question.
 - **A kid:** X on a name marks it. Choosing that player turns the [Kids lock](MENU.md#locking-the-menu)
   on first. Choosing somebody never turns a lock off: that takes the buttons, and the code if there is one.
+  If the card reports a write error after the choice changes, the menu uses the player
+  it can read back. The Kids lock stays on unless the old player is back in place.
 - **[Backup](../apps/backup/README.md#several-players) covers everybody**, the guest and removed players too, each in a folder of
   their own on the second card.
 - **Sync with a server and achievements belong to the first player.** The sync apps read and write the card itself,

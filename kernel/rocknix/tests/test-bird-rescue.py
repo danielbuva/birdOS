@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """launcher/bird-rescue.c against offline.py on the same disposable cards."""
+import host_files
 import importlib
 import json
 import os
@@ -57,7 +58,7 @@ class Rescue(fixtures.BuildFixture):
         shutil.copytree(source or self.v1, self.incoming)
 
     def card(self):
-        return {k: v for k, v in u.inventory(self.root).items() if k.startswith(("boot/", "data/"))}
+        return {k: v for k, v in host_files.inventory(u, self.root).items() if k.startswith(("boot/", "data/"))}
 
     def refused(self, reason, *args, **env):
         before = self.card()
