@@ -110,7 +110,9 @@ has the link can read them, also when it was passed on. A new key and a new uplo
 stop an old link, but a card file already downloaded stays with whoever has it.
 `ARCHIVE` is the changed bootloader source, which its license gives everyone who
 gets the card. It is encrypted like the rest, and the page offers it at the top and
-beside the card file. The other source is in this repository.
+beside the card file. With `--source-apart` it is left out of `OUT`: whoever sends a
+tester the link sends the file with it, and the page names it beside the card file.
+The other source is in this repository.
 
 The installation guide follows birdOS Installer ([CONVERTER](../docs/CONVERTER.md)). Change both together. On a phone
 the last wizard step sends the build to the computer. Making the card shows its progress, asks before the page is

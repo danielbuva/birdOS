@@ -558,7 +558,6 @@
   }
   function drawUpdates() {
     const box = $("updates");
-    if (!B.testing) { box.replaceChildren(h("p", null, "This page is for testers. Open your testers\u2019 link first.")); return; }
     box.replaceChildren(h("p", null, "Looking\u2026"));
     openSmall("builds").then(JSON.parse).then(builds => {
       const b = builds[0], link = h("a", { class: "btn", href: UPDATES + "/update-" + b.build }, "Download the update");
@@ -591,7 +590,7 @@
   });
   const version = () => B.testing || B.offer.version;
   // The changed bootloader source, which its license gives everyone who gets the card.
-  let sourceName = "";
+  let sourceName = "", sourceApart = false;  // Apart: not online, whoever sends the link sends the file.
   function getSource(e) {
     const from = e.currentTarget, says = from.textContent;
     from.disabled = true;
@@ -734,7 +733,7 @@
       }
     }
     redraw($("build-acts"), acts);
-    if (B.testing) fine.push(" ", sourceButton());
+    if (B.testing) fine.push(" ", sourceApart ? "The bootloader\u2019s source is the file " + sourceName + ", sent to you with your link." : sourceButton());
     $("build-fine").replaceChildren(...fine);
     redraw($("test-how"), B.testing && !PHONE ? testHow() : []);
     drawJob();
@@ -1043,6 +1042,8 @@
       id = /&to=me\b/.test(hash) ? "make-ready" : "make-review";
       keep({ c: B.text() }, "#" + id);
     }
+    // The testers' pages are there only with their link.
+    if (!B.testing && (id === "testers" || id === "updates")) id = "";
     const asked = id;
     if (Object.hasOwn(OLD, id)) id = OLD[id];
     const kind = /^looks-([a-z]+)$/.exec(id), one = /^look-([a-z0-9-]+)$/.exec(id), its = /^license-([a-z0-9-]+)$/.exec(id);
@@ -1120,7 +1121,7 @@
     if (B.testing || testFailed) {
       const leave = h("button", { type: "button", class: "linkish", onclick: () => { birdBuild.stored(TESTERS, null); location.reload(); } }, "Leave test mode");
       $("soon").replaceChildren(h("p", null, B.testing ? "Development build " + B.testing + " for testers. Expect faults. Please don\u2019t share your link. " : "This test link doesn\u2019t work any more. ", leave,
-        B.testing ? [" \u00B7 ", h("a", { href: "#testers" }, "Testers\u2019 guide"), " \u00B7 ", h("a", { href: "#updates" }, "Updates"), " \u00B7 ", sourceButton()] : []));
+        B.testing ? [" \u00B7 ", h("a", { href: "#testers" }, "Testers\u2019 guide"), " \u00B7 ", h("a", { href: "#updates" }, "Updates"), ...(sourceApart ? [] : [" \u00B7 ", sourceButton()])] : []));
       $("soon").setAttribute("aria-label", "Development build");
       $("soon").hidden = false;
     }
@@ -1150,6 +1151,7 @@
       B.offer.download = { release: got[7].release, sha256: got[7].sha256 };
       B.testing = got[7].label;
       sourceName = got[7].source;
+      sourceApart = !!got[7].apart;
     }
     return B.real() ? getImage() : null;
   }).then(() => {

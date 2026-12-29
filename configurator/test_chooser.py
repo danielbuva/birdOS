@@ -141,7 +141,9 @@ class Chooser(unittest.TestCase):
             document.body.append(a); a.click(); a.remove() }""", name)
 
     def texts(self):
-        return self.page.locator("[data-page]").evaluate_all("e => e.map(a => a.dataset.page)")
+        # All that anyone can open: the testers' two pages are there only with their link.
+        return [n for n in self.page.locator("[data-page]").evaluate_all("e => e.map(a => a.dataset.page)")
+                if n not in ("testers", "updates")]
 
     VIEWS = ["setup", "make-start", "make-look", "make-games", "make-apps", "make-prefs", "make-review", "make-ready", "install",
              "install-keep-1", "install-keep-9", "install-fresh-7"]
@@ -296,7 +298,7 @@ class Chooser(unittest.TestCase):
             self.go(name)
             links |= set(self.page.locator('a[href^="#"]').evaluate_all("e => e.map(a => a.getAttribute('href').slice(1))"))
         self.assertGreater(len(links), 30)
-        for link in sorted(links):
+        for link in sorted(links - {"testers", "updates"}):  # Only the testers' own links lead there.
             with self.subTest(link):
                 self.go("ask")
                 self.sees("ask")
@@ -658,7 +660,7 @@ class Chooser(unittest.TestCase):
         self.offer.update(download=dict(release=plan["name"], sha256=hashlib.sha256(data).hexdigest()))
         return ids
 
-    def encrypted_card(self, apps=True, change=None):
+    def encrypted_card(self, apps=True, change=None, apart=False):
         """The made-up card of card() as configurator/testers.py leaves it, and the testers' key."""
         ids = self.card()
         plan = self.plan()
@@ -679,7 +681,7 @@ class Chooser(unittest.TestCase):
             key = tool["key_from"](Path(tmp) / "key")
             source = Path(tmp) / "loader.tar.xz"
             source.write_bytes(b"the changed loader")
-            tool["encrypt"](parts, out, key, source)
+            tool["encrypt"](parts, out, key, source, apart)
             with self.assertRaises(SystemExit):  # a key in the repository would be public
                 tool["key_from"](ROOT / "key")
             release = json.loads((parts / "card.json").read_text()) | {"name": "v0.1.0-alpha.1-i0000000"}
@@ -691,6 +693,10 @@ class Chooser(unittest.TestCase):
 
     def test_testers_get_the_development_build_with_their_link_and_nobody_else(self):
         ids, plan, key = self.encrypted_card()
+        # Without the link the testers' pages are not there.
+        for page in ("testers", "updates"):
+            self.open("#" + page)
+            expect(self.page.locator(f'article[data-page="{page}"]')).to_be_hidden()
         # Without the link the page is the public one, and asks for nothing.
         self.open("#make-ready")
         expect(self.page.locator("#soon")).to_contain_text("Coming soon.")
@@ -862,6 +868,15 @@ class Chooser(unittest.TestCase):
             self.page.locator("#install-next").click()
         expect(self.page.locator("#install-title")).to_have_text("Turn it on")
         expect(self.page.locator("#install-text")).not_to_contain_text("appears after")
+
+    def test_a_loader_source_sent_apart_is_named_and_not_put_online(self):
+        _, _, key = self.encrypted_card(apart=True)
+        self.assertNotIn("testers/source", self.files)
+        self.open("#testers=" + key)
+        expect(self.page.locator("#soon")).to_contain_text("Development build")
+        expect(self.page.get_by_role("button", name="Download the bootloader source")).to_have_count(0)
+        self.step("ready")
+        expect(self.page.locator("#build-fine")).to_contain_text("birdOS-0.1.0-dev.1-bootloader-source.tar.xz, sent to you with your link")
 
     def test_a_wrong_testers_link_says_so(self):
         self.encrypted_card()
