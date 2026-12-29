@@ -115,9 +115,6 @@ FAULTS = [
     Fault(34, "level-spans", "render3d", SPANS,
           'slope = (1u << 24) / n;',
           'slope = (1u << 24) / n + ($ && n == 18);'),
-    Fault(32, "polygon-pairs", "render3d", SCENES,
-          'sh.polyalpha = (p.attr >> 16) & 0x1F;',
-          'sh.polyalpha = (($ ? p.texparam : p.attr) >> 16) & 0x1F;'),
 ]
 
 HELPER = """#include <cstdlib>
