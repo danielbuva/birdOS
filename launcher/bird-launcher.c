@@ -5957,7 +5957,7 @@ static void draw_content(const struct launcher_palette *palette) {
     draw_content_rows(palette, 0U, MENU_PAGE_ROWS);
 }
 
-static u32 button_layout; /* a row of bird_layouts (docs/BUTTONS.md) */
+static u32 button_layout; /* the effective legacy or independent layout identity */
 #include "bird-key.h"
 
 static void key_dot(int x, int y, int w, int h, u32 tone) { rectangle(x, y, w, h, tone); }
@@ -5998,7 +5998,7 @@ static void draw_face_button(int x, int y, char button,
     char mark = bird_key_letter(name);
     u32 fill = bird_key_fill(name, palette->primary);
     u32 ink = bird_key_ink(name, palette->ink);
-    if (!mark && !bird_layouts[button_layout].mark[bird_key_at(name)]) {
+    if (!mark && !layout_mark(button_layout, bird_key_at(name))) {
         bird_key_shape(name, x + 7, y + 7, 14, palette->muted, key_dot);
         return;
     }
@@ -7035,6 +7035,12 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     struct battery_settings battery;
     char text[20];
     long count;
+    if (index == SETTING_BUTTON_TYPE || index == SETTING_BUTTON_HINT_STYLE ||
+        index == SETTING_BUTTON_HINT_COLOR) {
+        struct bird_controls c = layout_axes(button_layout);
+        return index == SETTING_BUTTON_TYPE ? c.type :
+               index == SETTING_BUTTON_HINT_STYLE ? c.appearance : c.color;
+    }
     if (index == SETTING_RECENT_GAMES) return read_recent_limit();
     if (index == SETTING_LOCK_CODE) return read_lock_code(text);
 #ifdef LOOK_THEMES
@@ -7124,8 +7130,11 @@ static __attribute__((noinline, minsize)) int set_setting_value(u32 node, u32 va
 
 #include "bird-link-rows.h"
 
+static void use_layout(void);
+
 /* Read when their page opens, so a change made over SSH shows too. */
 static __attribute__((noinline, minsize)) int read_page_settings(void) {
+    if (menu_page == MENU_NODE_MANAGE_CONTROLS) use_layout();
     int changed = read_link_rows();
     setting_failed = 0;
     for (u32 row = 0U; row < menu_row_count; row++) {
@@ -7141,10 +7150,14 @@ static u32 step_value(u32 value, u32 count, int direction) {
     return direction > 0 ? (value + 1U) % count : (value + count - 1U) % count;
 }
 
-/* The two button settings, once the card is there and after a change. */
+/* One independent tuple, or the exact old two-file choices; never migrate
+ * by writing just because an existing card was opened. */
 static __attribute__((noinline, minsize)) void use_layout(void) {
-    button_layout = layout_row(read_setting(SETTING_BUTTON_LAYOUT),
-                               read_setting(SETTING_BUTTON_STYLE));
+    char record[LAYOUT_RECORD_BYTES];
+    long n = read_small_file(LAYOUT_CONTROLS_SETTING, record, sizeof(record));
+    unsigned layout = layout_controls(record, n);
+    button_layout = layout ? layout : layout_row(read_setting(SETTING_BUTTON_LAYOUT),
+                                                  read_setting(SETTING_BUTTON_STYLE));
 }
 
 static __attribute__((noinline, minsize)) void use_light_step(u32 choice) {
@@ -7154,6 +7167,11 @@ static __attribute__((noinline, minsize)) void use_light_step(u32 choice) {
 }
 
 static __attribute__((noinline, minsize)) u32 next_setting_value(u32 index, u32 value, int direction) {
+    if (index == SETTING_BUTTON_TYPE) {
+        /* The former GameCube map is a current value, not a new choice. */
+        if (value == TYPE_LEGACY_CUBE) return direction > 0 ? TYPE_NORMAL : TYPE_SWAP_BOTH;
+        return step_value(value, TYPE_LEGACY_CUBE, direction);
+    }
     if (index == SETTING_BUTTON_STYLE) {
         /* Only the styles this controller comes in. */
         u32 pad = read_setting(SETTING_BUTTON_LAYOUT);
@@ -7177,6 +7195,18 @@ static __attribute__((noinline, minsize)) u32 next_setting_value(u32 index, u32 
 static __attribute__((noinline, minsize)) int write_setting(u32 index, u32 value) {
     const struct menu_setting *setting = &menu_setting[index];
     char text[8];
+    if (index == SETTING_BUTTON_TYPE || index == SETTING_BUTTON_HINT_STYLE ||
+        index == SETTING_BUTTON_HINT_COLOR) {
+        struct bird_controls c = layout_axes(button_layout);
+        if (index == SETTING_BUTTON_TYPE) c.type = value;
+        else if (index == SETTING_BUTTON_HINT_STYLE) c.appearance = value;
+        else c.color = value;
+        char record[LAYOUT_RECORD_BYTES];
+        layout_record(record, c);
+        int failed = store_setting(LAYOUT_CONTROLS_TEMP, LAYOUT_CONTROLS_SETTING, record);
+        if (!failed) button_layout = layout_compose(c);
+        return failed;
+    }
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH) {
         text[0] = 'B';
         text[1] = '1';
@@ -7338,6 +7368,9 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         if (haptic_fd >= 0) haptic_tick();
         chime_mode = (u8)((chime_mode & CHIME_SOUND) | value * CHIME_HAPTICS);
         chime_known = 1;
+    } else if (index == SETTING_BUTTON_TYPE || index == SETTING_BUTTON_HINT_STYLE ||
+               index == SETTING_BUTTON_HINT_COLOR) {
+        show_view();  /* the saved tuple is already the effective layout */
     } else if (index == SETTING_BUTTON_LAYOUT ||
                index == SETTING_BUTTON_STYLE) {
         /* A controller picked anew comes in its usual style. */

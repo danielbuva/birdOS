@@ -30,23 +30,23 @@ static __attribute__((noinline, unused)) int bird_key_at(const char *button) {
 static __attribute__((unused)) char bird_key_letter(const char *button) {
     int at = bird_key_at(button);
     if (at < 0) return button[0];
-    char mark = bird_layouts[button_layout].mark[at];
+    char mark = layout_mark(button_layout, at);
     return mark > SHAPE_TRIANGLE ? mark : 0;
 }
 
 /* The cap's color: the button's own, in a style that has colors and marks. */
 static __attribute__((unused)) u32 bird_key_fill(const char *button, u32 usual) {
     int at = bird_key_at(button);
-    if (at < 0 || !bird_layouts[button_layout].mark[at]) return usual;
-    u32 colour = bird_layouts[button_layout].colour[at];
+    if (at < 0 || !layout_mark(button_layout, at)) return usual;
+    u32 colour = layout_colour(button_layout, at);
     return colour ? colour : usual;
 }
 
 /* What reads on that cap: white on a dark color, dark on a light one. */
 static __attribute__((unused)) u32 bird_key_ink(const char *button, u32 usual) {
     int at = bird_key_at(button);
-    if (at < 0 || !bird_layouts[button_layout].mark[at]) return usual;
-    u32 colour = bird_layouts[button_layout].colour[at];
+    if (at < 0 || !layout_mark(button_layout, at)) return usual;
+    u32 colour = layout_colour(button_layout, at);
     if (!colour) return usual;
     return 2U * (colour >> 16 & 255U) + 5U * (colour >> 8 & 255U) + (colour & 255U) < 1000U
                ? 0xffffffU : 0x101010U;
@@ -59,13 +59,16 @@ static __attribute__((noinline, unused)) void bird_key_shape(const char *button,
                                                              int size, u32 ink, bird_key_box box) {
     int at = bird_key_at(button);
     if (at < 0) return;
-    char mark = bird_layouts[button_layout].mark[at];
+    char mark = layout_mark(button_layout, at);
     if (!mark) {
         static const signed char dot[AT_COUNT][2] = {{1, 0}, {0, 1}, {0, -1}, {-1, 0}};
         int side = size > 12 ? size / 4 : 3, out = side + side / 4;
-        for (int i = 0; i < AT_COUNT; i++)
-            box(cx - side / 2 + dot[i][0] * out, cy - side / 2 + dot[i][1] * out, side, side,
-                i == at ? bird_layouts[button_layout].colour[at] : ink);
+        u32 chosen = layout_colour(button_layout, at);
+        for (int i = 0; i < AT_COUNT; i++) {
+            int dot_size = i == at && !chosen ? side + 2 : side;
+            box(cx - dot_size / 2 + dot[i][0] * out, cy - dot_size / 2 + dot[i][1] * out,
+                dot_size, dot_size, i == at && chosen ? chosen : ink);
+        }
         return;
     }
     /* Six rows of six dots. */
@@ -87,7 +90,7 @@ static __attribute__((noinline, unused)) const char *bird_key_mark(const char *b
     static const char letter[5][2] = {"A", "B", "X", "Y", ""};
     int at = bird_key_at(button);
     if (at < 0) return button;
-    char mark = bird_layouts[button_layout].mark[at];
+    char mark = layout_mark(button_layout, at);
     if (mark == 'C') return "C";
     if (mark == 'D') return "D";
     return mark == 'A' ? letter[0] : mark == 'B' ? letter[1] : mark == 'X' ? letter[2]
@@ -105,7 +108,7 @@ static __attribute__((unused)) void bird_key_over(const char *button, int cx, in
 static __attribute__((noinline, unused)) const char *bird_key_ascii(const char *button) {
     int at = bird_key_at(button);
     if (at < 0) return button;
-    char mark = bird_layouts[button_layout].mark[at];
+    char mark = layout_mark(button_layout, at);
     if (mark == SHAPE_CROSS) return "X";
     if (mark == SHAPE_CIRCLE) return "O";
     if (mark == SHAPE_SQUARE) return "}";

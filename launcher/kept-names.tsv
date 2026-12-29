@@ -145,6 +145,7 @@ row	manage-content-recent	moved to manage-games-recent; nothing is released, so 
 row	manage-content-saves	moved to manage-games-saves; nothing is released, so at most a hidden row shows again
 row	manage-content-saves-import	moved to manage-games-saves-import; nothing is released, so at most a hidden row shows again
 row	manage-controls
+row	manage-controls-color
 row	manage-controls-pad
 row	manage-controls-style
 row	manage-controls-tester
@@ -241,6 +242,18 @@ setting	bar-clock off
 setting	bar-wifi off
 setting	brightness-step 10
 setting	brightness-step 2
+setting	button-hint-color colour
+setting	button-hint-color plain
+setting	button-hint-color purple
+setting	button-hint-style dreamcast
+setting	button-hint-style famicom
+setting	button-hint-style gamecube
+setting	button-hint-style neogeo
+setting	button-hint-style nes
+setting	button-hint-style nintendo
+setting	button-hint-style no-letters
+setting	button-hint-style playstation
+setting	button-hint-style xbox
 setting	button-layout dreamcast
 setting	button-layout gamecube
 setting	button-layout neogeo
@@ -249,6 +262,11 @@ setting	button-layout xbox
 setting	button-style colour
 setting	button-style no-letters
 setting	button-style purple
+setting	button-type legacy-cube
+setting	button-type normal
+setting	button-type swap-ab
+setting	button-type swap-both
+setting	button-type swap-xy
 setting	ds-3d sharper
 setting	game-clips on	pictures has the choice video; off unless chosen, on no handheld
 setting	game-language off
