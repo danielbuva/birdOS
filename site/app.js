@@ -347,6 +347,11 @@
     redraw($("controllers"), B.catalog.menu.controllers.map(c => choice("c-" + c.id, c === at, PADS[c.id].name, pad(c.id, c.styles[0]), () => { if (c !== at) { S.buttons = c.id; S.letters = c.styles[0]; } })));
     redraw($("button-styles"), at.styles.map(id => choice("y-" + id, S.letters === id, STYLES[id], pad(at.id, id), () => { S.letters = id; })));
     $("yes-back").textContent = "Press the " + PADS[at.id].open + " button to open and the " + PADS[at.id].back + " button to go back.";
+    // The SD card's speed, for a build whose card list offers both.
+    $("sd-speed").hidden = !(B.image && B.image.fast);
+    redraw($("speeds"), Object.keys(SPEEDS).map(id => h("button", { type: "button", class: "choice", "data-k": "sd-" + (id || "standard"), "aria-pressed": String(S.speed === id), onclick: () => { S.speed = id; B.changed(); } },
+      h("b", null, SPEEDS[id][0]), id ? FAST.map(([title, lines]) => h("span", { class: "points" }, h("strong", null, title), lines.map(line => h("span", null, line))))
+        : h("small", null, SPEEDS[id][1]))));
     const can = B.tongues();
     $("language").hidden = !can.length;
     redraw($("tongues"), [""].concat(can).map(c => h("button", { type: "button", class: "choice", "data-k": "s-" + c, lang: c || "en", "aria-pressed": String(S.start === c), onclick: () => B.speak(c) }, h("b", null, B.tongue(c)))));
@@ -362,6 +367,16 @@
     neogeo: { name: "Neo Geo", open: "bottom", back: "right", letters: ["D", "B", "A", "C"], colors: [BLUE, YELLOW, RED, GREEN] }
   };
   const HOMES = { "": ["Everything", "A tile for each section of the menu"], games: ["Games", "Recent and favorite games first"], systems: ["Systems", "A tile for each system with games"] };
+  const SPEEDS = { "": ["Standard (3.3 V)", "The speed Anbernic uses."], fast: ["Fast (1.8 V), experimental"] };
+  // Both sides of the fast speed, on the choice itself (the owner, December 29). The times are build 44's.
+  const FAST = [["Benefits", ["Reads the SD card about three times faster (74 instead of 24 MB/s).", "Games and apps load faster.",
+      "Apps are ready 30 to 40 ms sooner after a restart.", "The menu opens about 5 ms sooner."]],
+    ["Risks", ["Anbernic turns this mode off on this handheld, and we don\u2019t know why.",
+      "One of our test cards had a read failure. We haven\u2019t found the cause.", "It could damage the card or the handheld.",
+      "Tested on only three handhelds, for about two days."]]];
+  const FAST_WARNING = "Warning: you chose the fast SD card speed (1.8 V), which is experimental. It could damage the card or the handheld.";
+  // Chosen, and offered by the build the card is made from.
+  const fast = () => !!(B.image && B.image.fast) && B.S.speed === "fast";
   const STYLES = { plain: "Plain", colour: "Color", purple: "Purple", "no-letters": "No letters" };
   function pad(id, style) {
     const p = PADS[id], purple = ["#b3a5da", "#6046a1", "#6046a1", "#b3a5da"];
@@ -675,7 +690,7 @@
     // A tester's card says where later builds are; every other card leaves the room blank.
     if (image.testers) texts.testers = B.testing ? channel : "";
     const chosen = packs.concat(apps.map(id => "app:" + id), image.languages ? [...S.langs].map(c => "lang:" + c) : []);
-    return birdCompose.compose(image, chosen, texts, file => getPart(file, 2), (done, total) => { job.done = done; job.part = 0; job.total = total; drawJob(); });
+    return birdCompose.compose(image, chosen, texts, file => getPart(file, 2), (done, total) => { job.done = done; job.part = 0; job.total = total; drawJob(); }, fast());
   }
   const keepOpen = e => { e.preventDefault(); e.returnValue = ""; };
   function makeCard() {
@@ -733,6 +748,7 @@
       row("Apps", words(B.myApps().map(id => B.pkgs[id].name)) || "None", "apps"),
       row("Home screen", (S.home ? HOMES[S.home][0] + " first" : B.usual() ? "Default order" : "Custom order") + (n ? ", " + n + " menu items hidden" : "") + ". " + B.tongue(S.start), "prefs"),
       (S.buttons !== B.catalog.menu.controllers[0].id || S.letters !== "plain") && row("Button layout", PADS[S.buttons].name + ", " + STYLES[S.letters].toLowerCase(), "prefs"),
+      fast() && row("SD card speed", SPEEDS.fast[0], "prefs"),
       row("Size", (B.image ? "" : "About ") + size(B.total().file) + ". Needs a card of " + smallest() + " GB or more"),
       trying.length && [h("dt", null, "Experimental"), h("dd", null, words(trying) + " not fully tested yet. "), h("dd", { class: "edit" }, h("a", { href: "#q-experimental" }, "What does this mean?"))]
     ].filter(Boolean).flat());
@@ -773,6 +789,7 @@
         }
       }
     }
+    redraw($("ready-warn"), fast() ? [FAST_WARNING + " ", h("a", { href: "#make-prefs" }, "Benefits and risks")] : []);
     redraw($("build-acts"), acts);
     if (B.testing) fine.push(" ", sourceApart ? "The bootloader\u2019s source is the file " + sourceName + ", sent to you with your link." : sourceButton());
     $("build-fine").replaceChildren(...fine);

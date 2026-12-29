@@ -178,6 +178,12 @@ input[type="text"], input[type="search"], select { min-height: 3rem; padding: .5
 .choices { display: grid; gap: .75rem; }
 .choice { display: flex; flex-direction: column; justify-content: center; min-height: 4.5rem; padding: .75rem 1.25rem; border: 0; border-radius: 1.25rem; background: var(--paper); text-align: left; }
 .choice b { font-size: 1.1875rem; line-height: 1.3; }
+.speeds { grid-template-columns: 1fr; }
+.speeds .choice { justify-content: flex-start; }
+.points, .points span { display: block; }
+.points { margin-top: .5rem; font-size: .9375rem; }
+.points span { margin-left: .9rem; text-indent: -.9rem; }
+.points span::before { content: "\2022"; display: inline-block; width: .9rem; text-indent: 0; }
 .choice span { font-size: .9375rem; line-height: 1.35; color: var(--soft); }
 .choice[aria-pressed="true"] { background: var(--act); color: var(--on-act); }
 .choice[aria-pressed="true"] span { color: inherit; }

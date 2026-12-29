@@ -76,7 +76,7 @@ var birdBuild = (function () {
     const preset = id => catalog.presets.find(p => p.id === id);
     const first = preset(BEST) ? BEST : catalog.presets[0].id;
     const fresh = id => ({ preset: id, own: false, sel: new Set(preset(id).options), apps: new Set(), look: "", langs: new Set(), start: "",
-      home: "", buttons: catalog.menu.controllers[0].id, letters: catalog.menu.controllers[0].styles[0], tiles: catalog.menu.tiles.slice(), hide: new Set(), name: "" });
+      home: "", speed: "", buttons: catalog.menu.controllers[0].id, letters: catalog.menu.controllers[0].styles[0], tiles: catalog.menu.tiles.slice(), hide: new Set(), name: "" });
     B.hidden = function () {
       const S = B.S;
       if (B.myLooks().length) S.hide.delete("menu-manage-appearance");
@@ -96,7 +96,7 @@ var birdBuild = (function () {
       return "#p=" + S.preset + (S.own ? "&own=1" : "") + (more.length ? "&add=" + more : "") + (less.length ? "&del=" + less : "") +
         (!usual() ? "&tiles=" + S.tiles : "") + (hidden.length ? "&hide=" + hidden : "") +
         (S.apps.size ? "&apps=" + [...S.apps].sort() : "") + (S.look ? "&look=" + S.look : "") +
-        (S.home ? "&home=" + S.home : "") + (S.buttons !== catalog.menu.controllers[0].id ? "&buttons=" + S.buttons : "") +
+        (S.home ? "&home=" + S.home : "") + (S.speed ? "&sd=" + S.speed : "") + (S.buttons !== catalog.menu.controllers[0].id ? "&buttons=" + S.buttons : "") +
         (S.letters !== controller(S.buttons).styles[0] ? "&letters=" + S.letters : "") +
         (S.langs.size ? "&lang=" + [...S.langs].sort() + (S.start ? "&start=" + S.start : "") : "") + (S.name ? "&name=" + encodeURIComponent(S.name) : "");
     };
@@ -135,6 +135,8 @@ var birdBuild = (function () {
         s.langs = new Set(list("lang").filter(c => blind || can.includes(c)));
         if (s.langs.has(q.get("start"))) s.start = q.get("start");
       }
+      // Kept whatever the build offers: only one whose card list names the choice goes by it.
+      if (q.get("sd") === "fast") s.speed = "fast";
       // With the card's list missing, nothing is known to be gone.
       list("apps").forEach(i => { if (Object.hasOwn(pkgs, i) || B.real() && !B.image) s.apps.add(i); else gone.push(i); });
       if (s.apps.has(q.get("look"))) s.look = q.get("look");

@@ -916,6 +916,47 @@ class Chooser(unittest.TestCase):
                 half = len(self.files["testers/source"]) >> 1
                 self.assertEqual(self.page.evaluate("window.ranges"), ["", f"bytes={half}-"])
 
+    def test_the_fast_sd_card_speed_is_offered_only_by_a_card_that_has_it(self):
+        usual, other = b"base" * 1000, b"fast" * 1000
+
+        def offer_fast(plan):
+            data = gzip.compress(other, mtime=0)
+            self.files["card/fast.gz"] = data
+            plan["fast"] = {"000.gz": dict(file="fast.gz", bytes=len(data), sha256=hashlib.sha256(data).hexdigest())}
+        _, _, key = self.encrypted_card(change=offer_fast)
+        self.open("#testers=" + key)
+        self.step("prefs")
+        expect(self.key("sd-standard")).to_have_attribute("aria-pressed", "true")
+        choice = self.key("sd-fast")
+        # Both sides are on the choice itself, before anything is pressed.
+        for said in ("Fast (1.8 V), experimental", "74 instead of 24 MB/s", "30 to 40 ms", "about 5 ms", "Anbernic turns this mode off",
+                     "read failure", "damage the card or the handheld", "three handhelds"):
+            expect(choice).to_contain_text(said)
+            expect(choice.get_by_text(said)).to_be_visible()
+        self.step("ready")
+        expect(self.page.locator("#ready-warn")).to_be_empty()
+        standard = gzip.decompress(self.make())
+        self.step("prefs")
+        choice.click()
+        expect(choice).to_have_attribute("aria-pressed", "true")
+        self.assertIn("&sd=fast", self.page.evaluate("location.hash + localStorage.getItem('birdos-choices')"))
+        self.step("ready")
+        expect(self.page.locator("#ready-warn")).to_contain_text("could damage the card or the handheld")
+        fast = gzip.decompress(self.make())
+        self.assertEqual((standard[:4000], fast[:4000]), (usual, other))
+        self.assertEqual(standard[4000:], fast[4000:])
+
+    def test_a_card_without_the_choice_is_made_as_before(self):
+        _, _, key = self.encrypted_card()
+        self.open("#testers=" + key)
+        self.step("prefs")
+        expect(self.page.locator("#sd-speed")).to_be_hidden()
+        # A link that asks for it changes nothing.
+        self.open("#p=standard&sd=fast&to=me")
+        self.step("ready")
+        expect(self.page.locator("#ready-warn")).to_be_empty()
+        self.assertEqual(gzip.decompress(self.make())[:4000], b"base" * 1000)
+
     def test_a_loader_source_sent_apart_is_named_and_not_put_online(self):
         _, _, key = self.encrypted_card(apart=True)
         self.assertNotIn("testers/source", self.files)

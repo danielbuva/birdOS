@@ -3,6 +3,7 @@
 
 Usage: check-card.py DIRECTORY
 """
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -35,7 +36,15 @@ def check(folder: Path, offer: dict) -> dict:
     own = {"", "welcome"} if "app:welcome" in plan.get("unused", {}) else {""}
     if set(first["looks"]) - looks - own or first["looks"] and looks - set(first["looks"]):
         raise SystemExit("the first starts are for other themes than the card's")
-    files = [p for p in plan["parts"] if not p.get("first")] + list(first["files"].values())
+    # The parts that differ for the faster SD card speed: each stands in for one part, to the same length.
+    fast, usual = plan.get("fast", {}), {p["file"]: p for p in plan["parts"] if not p.get("first")}
+    if set(fast) - set(usual):
+        raise SystemExit("the faster speed replaces parts the card doesn't have")
+    for name, other in fast.items():
+        data = (folder / other["file"]).read_bytes()
+        if len(gzip.decompress(data) if other["file"].endswith(".gz") else data) != usual[name]["raw"]:
+            raise SystemExit(other["file"] + " doesn't unpack to the length of " + name)
+    files = [p for p in plan["parts"] if not p.get("first")] + list(first["files"].values()) + list(fast.values())
     wanted = {p["file"] for p in files} | {"card.json"}
     have = {p.name for p in folder.iterdir()}
     if wanted != have:
