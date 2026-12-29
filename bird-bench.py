@@ -188,6 +188,9 @@ def bird_init_timings(log):
                     if re.match(r"^\S+\s+boot-mark\b", line)]
     marks = [re.fullmatch(stamp + r"boot-mark ([a-z-]+) uptime_us=([0-9]{1,15})", lines[i])
              for i in mark_indexes]
+    # prepare() adds this mark only when the kernel has /sys/kernel/files_later.
+    if len(marks) == len(labels) + 1:
+        labels = (*labels[:-2], "files-later-done", *labels[-2:])
     result = {}
     # All or none: unknown, malformed, missing, and duplicate marks don't
     # establish that the sequence belongs to one complete startup.

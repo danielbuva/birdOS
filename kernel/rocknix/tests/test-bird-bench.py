@@ -137,6 +137,16 @@ ActiveEnterTimestampMonotonic=5760421"""
             for label, before, after in zip(labels[1:], times, times[1:])
         }))
         self.assertEqual(read(banner + service), services)  # Build 15/older.
+        later = "0.030 boot-mark files-later-done uptime_us=425310\n"
+        extended = read(banner + "".join([*marks[:-2], later, *marks[-2:]]) + service)
+        self.assertEqual(extended["files_later_done_boottime"], 425.31)
+        self.assertEqual(extended["files_later_done_since_prior"], 5.3)
+        self.assertEqual(extended["control_setup_done_since_prior"], .7)
+        self.assertEqual(extended["initial_schedule_done_boottime"], 430.01)
+        for bad in ([*marks, later], [*marks[:-2], later, later, *marks[-2:]],
+                    [*marks[:-2], later.replace("425310", "426011"), *marks[-2:]],
+                    [*marks[:-2], later.replace("files-later-done", "another-mark"), *marks[-2:]]):
+            self.assertEqual(read(banner + "".join(bad) + service), services)
         # Impossible print/event order has no offset bound. The existing
         # independently absolute stage metrics remain available.
         impossible = log.replace("0.030 boot-mark initial-schedule-done", "0.001 boot-mark initial-schedule-done")
