@@ -31,7 +31,7 @@ static void check_model(const char *name, u32 kind) {
             assert(!ni_front[i * side] && !ni_front[i * side + far]);
         }
         if (s->kind == NS_K_APP) {
-            ni_turn(s, NI_CELL, 97.0f, t);
+            ni_turn(s, NI_CELL, nj_small_size(s), t);
             for (int i = 0; i < NI_CELL; i++) {
                 int far = NI_CELL - 1;
                 assert(!ni_front[i] && !ni_front[far * NI_CELL + i]);

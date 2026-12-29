@@ -127,21 +127,26 @@ static float nj_home_size(const struct ni_slot *s) {
     return nj_home_side(s) > NI_CHOSEN ? size * 1.16f : size;
 }
 
+/* Allow two clear pixels in the 118-pixel buffer even when a large
+ * earpiece or the corner of a page swings toward the viewer. */
+static float nj_small_size(const struct ni_slot *s) {
+    return .78f * nj_home_size(s);
+}
+
 static void nj_object(int cx, int cy, int custom, u32 item, u32 age, u32 t, int missing) {
     static int last_y, last_side;
     struct ni_slot *s = nj_single = ni_for(item);
     int side = custom ? nj_home_side(s) : NI_CELL;
     int x = cx - side / 2, y = cy - side / 2 + (nj_sin(t / 2U) * 3 >> 14);
-    u32 share = custom ? 256U : 222U;
     if (age <= NJ_FRAME_MS) {
         /* The old pose leaves on the press. No model draw or read precedes
          * the highlight. Only one item is visible in any frame. */
-        if (last_side && nj_at.direction) ni_put(ni_front, last_side, cx - last_side / 2, last_y, share / 2U);
+        if (last_side && nj_at.direction) ni_put(ni_front, last_side, cx - last_side / 2, last_y, 128U);
         else if (s->fine && (s->thing.mesh || custom))
-            ni_put(s->sprite, NI_CELL, cx - NI_CELL / 2, cy - NI_CELL / 2, share);
+            ni_put(s->sprite, NI_CELL, cx - NI_CELL / 2, cy - NI_CELL / 2, 256U);
         last_side = 0;
     } else if (s->fine && (s->thing.mesh || custom)) {
-        float size = custom ? nj_home_size(s) : 97.0f;
+        float size = custom ? nj_home_size(s) : nj_small_size(s);
         if (age < NJ_MOVE_MS) {
             float left = (float)(NJ_MOVE_MS - age) / NJ_MOVE_MS;
             size *= 1.0f - .13f * left * left;
@@ -151,7 +156,7 @@ static void nj_object(int cx, int cy, int custom, u32 item, u32 age, u32 t, int 
         ni_turn(s, side, size, age);
         last_y = y + nj_rim(ni_front, side, s);
         last_side = side;
-        ni_put(ni_front, side, x, last_y, share);
+        ni_put(ni_front, side, x, last_y, 256U);
     } else if (missing) nj_center(&nj_big, cx, cy, "?", NJ_YELLOW, 256U, 64);
 }
 

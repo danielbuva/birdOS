@@ -324,9 +324,10 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
         yaw = NI_REST_YAW + (u32)((16384 - nj_cos(age % 4200U * 1024U / 4200U)) * 13 >> 14);
         pitch = 994U;
     }
+    /* Even at the near end of the sweep, show the edge of the miniature. */
     if (s->kind == NS_K_APP) {
-        yaw = (u32)(-56 + ((16384 - nj_cos(angle + 48U)) * 42 >> 14));
-        pitch = (u32)(-31 + (nj_sin(angle) * 10 >> 14));
+        yaw = (u32)(-102 + ((16384 - nj_cos(angle + 48U)) * 44 >> 14));
+        pitch = (u32)(-50 + (nj_sin(angle) * 14 >> 14));
     }
     ns_render(&s->thing, ni_front, side, 2, size, yaw, pitch, age);
 }

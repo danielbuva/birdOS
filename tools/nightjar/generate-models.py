@@ -237,6 +237,7 @@ class Chart:
 
     def __init__(self, color, w=4, h=4, paint=None, gloss=0.0):
         self.color, self.w, self.h, self.paint = color, w, h, paint
+        self.gloss = gloss
 
     def picture(self, rng):
         w, h = self.w * BIG, self.h * BIG
@@ -358,6 +359,7 @@ class Model:
             atlas.paste(im.resize((chart.w + 2, chart.h + 2)), (x - 1, y - 1))
             atlas.paste(im, (x, y))
         verts, uvs, flags, tris, owner = [], [], [], [], []
+        gloss = []
         weld, shared_at = [], {}               # vertices that share one normal
         for part in self.parts:
             for ring, chart, *mapped in part.faces:
@@ -375,6 +377,7 @@ class Model:
                         height = c.h // 4 if part.screen else c.h
                         uvs.append((round(x + u * (c.w - 1)), round(y + v * (height - 1))))
                     flags.append(3 if chart == "@disc" else 2 if paper else int(part.screen))
+                    gloss.append(0 if paper else round(c.gloss * 255))
                     owner.append(part.name)
                     if part.smooth:
                         key = (id(part), chart, tuple(np.round(point, 2)))
@@ -406,7 +409,7 @@ class Model:
             poses.append((moved, normals))
         if self.fit:
             poses = fitted(poses)
-        poses = frame_grid(poses, self.name not in FOLDERS and self.name != "arcade")
+        poses = frame_grid(poses, self.name)
         # A rigid object needs only one pose. The camera moves at frame rate.
         if all(np.array_equal(moved, poses[0][0]) and self.frames(i) == self.frames(0)
                for i, (moved, normals) in enumerate(poses)):
@@ -419,7 +422,7 @@ class Model:
                                  for v, n in poses], axis=1).astype(int)
         distinct, remap = {}, []
         for i, (uv, flag) in enumerate(zip(uvs, flags)):
-            remap.append(distinct.setdefault((uv, flag, points[i].tobytes()), i))
+            remap.append(distinct.setdefault((uv, flag, gloss[i], points[i].tobytes()), i))
         changes = np.any(points != points[:, :1], axis=(1, 2))
         order = sorted(distinct.values(), key=lambda i: not changes[i])
         moving = sum(bool(changes[i]) for i in order)
@@ -430,7 +433,7 @@ class Model:
         out += b"".join(struct.pack("<BBBB", palette[i * 3 + 2], palette[i * 3 + 1], palette[i * 3], 0) for i in range(256))
         out += colors.tobytes()[:rows * TEX]
         out += b"".join(struct.pack("<bb", *self.frames(k)) for k in range(len(poses)))
-        out += b"".join(struct.pack("<BBBB", *uvs[i], flags[i], 0) for i in order)
+        out += b"".join(struct.pack("<BBBB", *uvs[i], flags[i], gloss[i]) for i in order)
         out += b"".join(struct.pack("<HHH", *(number[remap[i]] for i in tri)) for tri in tris)
         for k in range(len(poses)):
             out += b"".join(struct.pack("<hhhbbbB", *points[i, k], 0) for i in (order[:moving] if k else order))
@@ -508,18 +511,23 @@ def fitted(poses):
     return [((moved * scale + shift) * fit, normals) for moved, normals in poses]
 
 
-def frame_grid(poses, game):
-    """Allow space above and below for the lift and the neighboring row.
+def sweep(name):
+    """The two ends of the turn and the lean in ni_turn, in 1/1024 turns."""
+    if name.startswith("#"):
+        return -102, -14, -50, 14
+    if name == "jewel":
+        return -46, -20, -30, 0
+    game = name not in FOLDERS and name != "arcade"
+    return -46, 58, -30 if game else -60, 11
 
-    The selected sprite uses 113 * 1.2 / 128 pixels per unit, the others
-    94 * 1.2 / 128. A half-height of 51 leaves two rows clear at 104 px.
-    Check both extremes of the lean for the whole sweep, including lids.
-    """
+
+def frame_grid(poses, name):
+    """Center the projected object, including the travel of any lid."""
     points = np.concatenate([v for v, _ in poses])
     low, high = 0, 0
-    lean = -30 if game else -60
-    for yaw in range(-46, 59, 13):
-        for pitch in (lean - 11, lean + 11):
+    start, stop, lean, tilt = sweep(name)
+    for yaw in np.linspace(start, stop, 9):
+        for pitch in (lean - tilt, lean + tilt):
             view = points @ (rot("x", pitch / 1024) @ rot("y", yaw / 1024)).T
             y = view[:, 1] / (1 - view[:, 2] / 360)
             low, high = min(low, y.min()), max(high, y.max())
@@ -536,14 +544,11 @@ def home_size(poses, name):
     Stored beside the poses so no bounding box is needed while drawing.
     Cover the extremes of pitch in ni_turn, including the opening lid.
     """
-    game = name not in FOLDERS and name != "arcade"
-    low, high, lean = (-56, 28, -31) if name.startswith("#") else (-46, 58, -30 if game else -60)
-    if name == "jewel":
-        high = -20
+    low, high, lean, tilt = sweep(name)
     points = np.concatenate([v for v, _ in poses])
     size = 152.
     for yaw in np.linspace(low, high, 10):
-        for pitch in (lean - 11, lean + 11):
+        for pitch in (lean - tilt, lean + tilt):
             view = points @ (rot("x", pitch / 1024) @ rot("y", yaw / 1024)).T
             xy = view[:, :2] / (1 - view[:, 2:] / 360)
             edge = np.max(np.abs(xy))
@@ -2365,6 +2370,9 @@ def materials(**more):
 
 
 def miniature(name, charts, parts, pose=None, loop=4000):
+    for key, chart in charts.items():
+        chart.gloss = {"ink": .03, "navy": .18, "silver": .86, "steel": .64, "gold": .60, "aqua": .92,
+                       "metal": 1, "dial": .42, "key": .50, "paper": .04, "page": .04}.get(key, .38)
     return Model("#" + name, loop, charts, parts, pose or (lambda part, t: still()))
 
 

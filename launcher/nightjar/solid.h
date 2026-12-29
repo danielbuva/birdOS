@@ -430,6 +430,19 @@ static void ns_mesh(const u8 *m, u32 t, const u32 *cover, const u32 *disc) {
         ns_light(at[0], at[1], at[2], n[0], n[1], n[2], 0x20000000U, out);
         const u8 *st = uv + i * 4U;
         out->u = (float)st[0] + 0.5f, out->v = (float)st[1] + 0.5f;
+        /* A strip of reflected light travels across the enamel as it
+         * turns. The fourth texture byte holds the finish of the surface. */
+        if (st[3]) {
+            float d = n[0] + .37f + .0018f * at[0] + .0008f * at[1];
+            float hit = 1.0f - 49.0f * d * d;
+            if (hit > 0.0f && n[2] > 0.0f) {
+                float white = hit * hit * n[2] * (float)st[3];
+                out->r += white * .34f;
+                out->g += white * .38f;
+                out->b += white * .45f;
+                out->shine += white * .14f;
+            }
+        }
         if (st[2] == 2U || st[2] == 3U) { /* printed label, shaded without bleaching the picture */
             out->r = 184 + out->r * .28f;
             out->g = 184 + out->g * .28f;
