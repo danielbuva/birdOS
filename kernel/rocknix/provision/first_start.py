@@ -156,7 +156,8 @@ def first_starts(f, release, packages, state, welcome=None):
     at, span: the free room of the image that the archive fills; its pieces follow
         each other there, zeros between and behind them.
     parts: name: bytes, once unpacked. looks: id: pieces, as (part or None, bytes);
-        write, as [offset, bytes in hex]; chain, as [offset, first cluster, clusters].
+        write, as [offset, bytes in hex]; chain, as [offset, first cluster, clusters];
+        fast, as write, after both and only for the memory card's fast mode.
     An id "" is the build's own menu, there only if its first picture needs a note.
     Last come the ranges of the image that `write` and `chain` touch."""
     b = Boot(f)
@@ -218,6 +219,7 @@ def first_starts(f, release, packages, state, welcome=None):
             (b.info+488, struct.pack("<II", left, first+n-1)),
             *((fat + 4*b.free, struct.pack("<II", END, END)) for fat in b.fats)]
         looks[name] = dict(
+            **fast_card(text, b.at(cluster)),
             pieces=[(key, len(head)), (f"look-{name}", len(tail)), (None, gap), *([("late", len(late))] if late else [])],
             write=[[at, data.hex()] for at, data in write],
             chain=[[fat + 4*first, first, n] for fat in b.fats])
@@ -239,3 +241,25 @@ def first_starts(f, release, packages, state, welcome=None):
         else:
             ranges.append([SECTOR*sector, SECTOR*(sector+1)])
     return dict(at=at, span=span, looks=looks), parts, ranges
+
+
+def fast_card(text, at):
+    """What makes a start file at this offset the one for the memory card's fast
+    mode (docs/CARD_1V8.md): as [offset, bytes in hex]. Nothing for a build with one speed."""
+    if u.CARD_USUAL not in text.split():
+        return {}
+    other = u.faster(text)
+    place = text.index(u.CARD_USUAL) + len(u.CARD_USUAL) - 3
+    require(len(other) == len(text) and text[:place] + other[place:place+3] + text[place+3:] == other,
+            "the two card speeds differ in more than one word")
+    return dict(fast=[[at + place, other[place:place+3].hex()]])
+
+
+def usual_start(f):
+    """The same for the image as it is, and the sector that the page edits."""
+    b = Boot(f)
+    where, cluster, _ = b.find(u.SELECTOR)
+    more = fast_card(b.body(u.SELECTOR), b.at(cluster))
+    first = [at//SECTOR*SECTOR for at, _ in more.get("fast", [])]
+    require(not first or more["fast"][0][0] + 3 <= first[0] + SECTOR, "the word for the card's speed lies in two sectors")
+    return more, first

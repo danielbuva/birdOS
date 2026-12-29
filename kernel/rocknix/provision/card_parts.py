@@ -233,6 +233,11 @@ def split(image, out, name, pack_directory, choices, tiles, apps=None, languages
         if "welcome" in facts:
             welcome = packs["app:welcome"], facts.pop("welcome")
         first, pieces, ranges = first_look(f, data, name, facts, packs, tiles, welcome) if apps else (None, {}, [])
+        # The word for the memory card's fast mode, where the build has both speeds.
+        import first_start
+        speed, sectors = first_start.usual_start(f) if first_start.holds(f, name) else ({}, [])
+        ranges = sorted(ranges + [[at, at+SECTOR] for at in sectors
+                                  if not any(begin <= at < end for begin, end in ranges)])
 
         # Fixed points: every edited cluster and every pack stands alone.
         spans = {at: (at+data.cluster, None) for at in edited} | {at: (end, None) for at, end in ranges}
@@ -277,7 +282,7 @@ def split(image, out, name, pack_directory, choices, tiles, apps=None, languages
                                            sha256=hashlib.sha256(body).hexdigest())
     places = {k: dict(bytes=p["bytes"], entries=p["entries"], bits=p["bits"]) for k, p in packs.items()}
     unused = {"app:welcome": places.pop("app:welcome")} if welcome else {}
-    plan = dict(schema=1, name=name, raw=total, **rooms, parts=parts,
+    plan = dict(schema=1, name=name, raw=total, **rooms, **speed, parts=parts,
                 packs={k: p for k, p in places.items() if ":" not in k})
     if apps:
         plan["apps"] = {k: places["app:" + k] | fact for k, fact in facts.items()}

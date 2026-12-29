@@ -170,6 +170,23 @@ class Themes(console.Handheld):
         t.leave(self.flash, self.data, "v2", self.root/"run")
         self.assertEqual((self.flash/u.SELECTOR).read_bytes(), (self.flash/"bird-releases/v2"/u.PANEL2).read_bytes())
 
+    def test_a_theme_and_the_card_speed_leave_each_other_alone(self):
+        self.with_panel2(False, speeds=True)
+        self.theme()
+        fast = u.FASTER[u.SELECTOR]
+        u.card_speed(self.flash, self.data, self.pub, True)
+        self.use()
+        self.assertEqual((self.started(), u.start_file(self.flash)), (("plain", "1"), fast))
+        for want in (False, True):
+            u.card_speed(self.flash, self.data, self.pub, want)
+            self.assertEqual((self.started(), u.start_file(self.flash)), (("plain", "1"), fast if want else u.SELECTOR))
+        self.copy("v2", 2, 1, speeds=True)
+        status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual((self.started("v2"), u.start_file(self.flash)), (("plain", "1"), fast))
+        t.leave(self.flash, self.data, "v2", self.root/"run")
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), (self.flash/"bird-releases/v2"/fast).read_bytes())
+
     def test_both_selectors_say_the_same_and_a_waiting_update_refuses(self):
         self.theme()
         second = self.flash/u.SECOND

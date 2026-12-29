@@ -42,9 +42,9 @@ PANEL2 = 0
 # docs/LOADER_LOCK.md), and says so in the selector. Needs "build.sh start" first. Older
 # loaders pass over the file and the word, but can't read a KERNEL in two halves.
 START = 1
-# 0 leaves out the word that asks for the card at 1.8 V. START and Linux can still do it (card_1v8 in kernel.sh), but nobody asks:
-# every start is one at 3.3 V, with the same files as a build that asks (docs/CARD_1V8.md).
-CARD_FAST = 1
+# 1 ships two start files that differ in one word: the usual one leaves the memory card at 3.3 V, update/fast.conf
+# asks for 1.8 V, and the card's owner chooses (docs/CARD_1V8.md). 0: one start file, 3.3 V. START and Linux are the same.
+CARD_SPEEDS = 1
 # 1 lets START read the kernel before the tree. A build with two trees
 # must keep the same arguments in both selectors for earlier updaters.
 KERNEL_FIRST = 0
@@ -146,9 +146,19 @@ def start_part(work, card, selector):
     text = selector.read_text()
     if text.count(" bird.unfinished=1 ") != 1:
         raise ValueError("a build with a START has to say when it runs")
-    # Only one that start.sh made with CARD18 knows this word (docs/CARD_1V8.md).
-    speed = " bird.card18=150" if CARD_FAST and b"bird.card18=150\0" in body else ""
+    # Only one that start.sh made with CARD18 knows the fast mode (docs/CARD_1V8.md). A card starts
+    # without it unless its owner chose it: speeds() writes the other start file last.
+    speed = " bird.card18=off" if CARD_SPEEDS and offline.CARD_FAST + b"\0" in body else ""
     selector.write_text(text.replace(" bird.unfinished=1 ", f" bird.unfinished=1 bird.start=1{speed} "))
+
+
+def speeds(card, selector):
+    """The start files for the card's fast mode, last: each is another one but for a word."""
+    import offline
+    if offline.CARD_USUAL in selector.read_bytes().split():
+        for start, fast in offline.FASTER.items():
+            if (card / start).exists():
+                (card / fast).write_bytes(offline.faster((card / start).read_bytes()))
 
 
 def kernel_first(card, selector, release):
@@ -222,6 +232,7 @@ def compose(work, release, hdmi, profile="console-full"):
         start, tree = {1: (offline.PANEL2, "anbernic-rg34xx-sp-v2-panel"), 2: (offline.RG_SP, "bird-rg-sp")}[PANEL2]
         display(card / offline.OTHER_STARTS[start], work / f"linux/sun50i-h700-{tree}.dtb", hdmi)
         (card / start).write_bytes(offline.second_panel(selector.read_bytes(), release, start))
+    speeds(card, selector)
     (card / "SYSTEM").touch()
     base = (work / "early/base.cpio.gz").read_bytes()
     overlay = (work / "overlay/card/bird-initramfs.cpio.gz").read_bytes()

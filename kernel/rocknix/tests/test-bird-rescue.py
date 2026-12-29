@@ -646,6 +646,36 @@ class Rescue(fixtures.BuildFixture):
         self.assertEqual(self.run_tool("revert"), DONE, self.log)
         self.assertEqual((self.flash/u.SELECTOR).read_bytes(), chosen)
 
+    def test_repair_and_going_back_keep_the_card_speed(self):
+        self.with_panel2(speeds=True)
+        for screen, start in (("1", u.PANEL2), ("0", u.SELECTOR)):
+            for fast in (True, False):
+                u.card_speed(self.flash, self.data, self.pub, fast)
+                want = u.FASTER[start] if fast else start
+                self.assertIn(self.run_tool("screen", BIRD_RESCUE_SCREEN=screen), (DONE, REFUSED), self.log)
+                chosen = (self.boot/want).read_bytes()
+                self.assertEqual((self.flash/u.SELECTOR).read_bytes(), chosen)
+                (self.boot/"KERNEL").write_bytes(b"rot")
+                self.offer_bundle()
+                self.assertEqual(self.run_tool("repair", "v1"), DONE, self.log)
+                self.assertEqual((self.flash/u.SELECTOR).read_bytes(), chosen)
+                # Its theme goes, its speed stays.
+                (self.flash/u.SELECTOR).write_bytes(chosen.replace(b"/bird-releases/v1/bird-initramfs.cpio.gz", b"/bird-menu/v1/blue-1.cpio.gz"))
+                self.assertEqual(self.run_tool("plain"), DONE, self.log)
+                self.assertEqual((self.flash/u.SELECTOR).read_bytes(), chosen)
+        # Torn, it says nothing: the usual speed.
+        u.card_speed(self.flash, self.data, self.pub, True)
+        (self.flash/u.SELECTOR).write_bytes(b"torn")
+        self.offer_bundle()
+        self.assertEqual(self.run_tool("repair", "v1", BIRD_RESCUE_SCREEN="0"), DONE, self.log)
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), (self.boot/u.SELECTOR).read_bytes())
+        u.card_speed(self.flash, self.data, self.pub, True)
+        v2 = self.bundle("v2", 2, 1, panel2=True, speeds=True)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        self.assertEqual(u.start_file(self.flash), u.FASTER[u.SELECTOR])
+        self.assertEqual(self.run_tool("revert"), DONE, self.log)
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), (self.boot/u.FASTER[u.SELECTOR]).read_bytes())
+
     def test_never_back_to_a_build_that_stays_dark(self):
         v2 = self.bundle("v2", 2, 1, panel2=True)
         u.install_build(self.flash, self.data, v2, self.pub)

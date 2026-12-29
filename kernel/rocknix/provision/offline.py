@@ -62,6 +62,10 @@ PANEL2, PANEL2_TREE = "update/panel2.conf", "update/panel2.img"
 # The RG SP's, on a trial card only. A name of its own, so that no build without its tree goes on it.
 RG_SP, RG_SP_TREE = "update/rgsp.conf", "update/rgsp.img"
 OTHER_STARTS = {PANEL2: PANEL2_TREE, RG_SP: RG_SP_TREE}
+# The same start files with the memory card's fast mode (docs/CARD_1V8.md). A build has
+# them for every screen or for none, and only the word differs, to the same length.
+FASTER = {SELECTOR: "update/fast.conf", PANEL2: "update/panel2-fast.conf", RG_SP: "update/rgsp-fast.conf"}
+CARD_USUAL, CARD_FAST = b"bird.card18=off", b"bird.card18=150"
 PLACED = {"START", "KERNEL", "FAST", "dtb.img", "panel2.img", "rgsp.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
 # bird/ as one file with the menu's background beside it (packed.py). A release has these two or the folder.
 PACK, PICTURE = "bird.sqfs", "launcher-base.xrgb"
@@ -238,6 +242,22 @@ def second_panel(text, release, name=PANEL2):
     return text.replace(tree, f"/bird-releases/{release}/{OTHER_STARTS[name]}".encode())
 
 
+def faster(text):
+    """A start file that asks for the memory card's fast mode, made from the usual one."""
+    require(text.split().count(CARD_USUAL) == 1 and text.count(b"bird.card18=") == 1, "no usual card speed to change")
+    return text.replace(CARD_USUAL, CARD_FAST)
+
+
+def check_speeds(boot, files, own, loader):
+    """Both speeds of the card for each screen, or one for all."""
+    both = CARD_USUAL in own.split()
+    for start, fast in FASTER.items():
+        require((fast in files) == (both and start in files)
+                and (fast not in files or (boot/fast).read_bytes() == faster((boot/start).read_bytes())),
+                "invalid start file for the fast card")
+    require(not both or loader and CARD_FAST+b"\0" in loader, "START does not know the fast card")
+
+
 def check_panel(text, release, read_tree):
     """Before writing a selector, compare its optional word with the tree it starts.
     Read nothing from a selector as a path. Only single-tree builds use the word."""
@@ -270,24 +290,56 @@ def read_board(boot):
 
 
 def start_file(flash):
-    """Which start file of a build this card uses. The one it starts with is the
-    only record of its screen. Without a readable one: the original screen's, and
-    the held keys ask the screen again."""
+    """Which start file of its build this card uses. The one it starts with is the
+    only record of its screen and of its card's speed. Without a readable one: the
+    original screen's at the usual speed, and the held keys ask the screen again."""
     try:
         name = selected(flash/SELECTOR)
         text = (flash/SELECTOR).read_bytes()
     except (OSError, ValueError):
         return SELECTOR
+    found = SELECTOR
     for start, tree in OTHER_STARTS.items():
         if f"/bird-releases/{name}/{tree}".encode() in text:
-            return start
-    return SELECTOR
+            found = start
+    # Builds before the choice have one start file, and it may ask for the fast mode.
+    fast = FASTER[found]
+    return fast if CARD_FAST in text.split() and os.path.lexists(flash/"bird-releases"/name/fast) else found
+
+
+def start_in(flash, desc):
+    """The start file of another build for this card: the same screen, and the same speed
+    if that build has it. None if it doesn't have this screen."""
+    name = start_file(flash)
+    screen = next((usual for usual, fast in FASTER.items() if name == fast), name)
+    try:
+        fast = CARD_FAST in (flash/SELECTOR).read_bytes().split()
+    except OSError:
+        fast = False
+    return FASTER[screen] if fast and FASTER[screen] in desc["boot"] else screen if screen in desc["boot"] else None
 
 
 def fits_screen(flash, desc):
-    name = start_file(flash)
-    require(name in desc["boot"], "this version does not support this handheld's screen")
+    name = start_in(flash, desc)
+    require(name, "this version does not support this handheld's screen")
     return name
+
+
+def card_speed(flash, data, public, fast):
+    """Choose the memory card's speed for every start from now on. The theme stays."""
+    desc = installed_build(flash, data, public)
+    require(FASTER[SELECTOR] in desc["boot"], "this version has one card speed")
+    require(not pending(flash), "restart first")
+    text = regular(flash/SELECTOR).read_bytes()
+    had, want = (CARD_USUAL, CARD_FAST) if fast else (CARD_FAST, CARD_USUAL)
+    if want not in text.split():
+        require(text.count(had) == 1, "damaged selector")
+        text = text.replace(had, want)
+        check_selector_scratch(flash)
+        ready(flash)
+        switch(flash, lambda: io.BytesIO(text), [len(text), hashlib.sha256(text).hexdigest()])
+        require(installed_build(flash, data, public) == desc, "the choice failed")
+    return dict(action="card speed", fast=fast, release=desc["release"])
 
 
 # Optional parts (docs/CHOICES.md). One description lists every pack of a build
@@ -535,6 +587,7 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
     loader = check_start(boot, files, own)
     panel = check_panel(own, release, lambda: read_board(boot))
     require(not panel or loader and b"bird.panel=" + panel + b"\0" in loader, "START does not know this panel word")
+    check_speeds(boot, files, own, loader)
     split = check_kernels(boot, files, loader)
     manifest = "deploy-manifest.tsv"
     require((boot/".complete").read_text().strip() == files[manifest][1], "damaged completion marker")

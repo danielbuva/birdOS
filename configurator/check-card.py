@@ -48,7 +48,34 @@ def check(folder: Path, offer: dict) -> dict:
             raise SystemExit(part["file"] + " is too large for the site")
     if sum(p["bytes"] for p in files) > SITE_LIMIT:
         raise SystemExit("the parts are too large for the site")
+    check_speed(folder, plan, first["looks"])
     return plan
+
+
+def check_speed(folder: Path, plan: dict, looks: dict):
+    """A card that offers the faster SD card speed says where "off" becomes "150", also under every first look."""
+    if "fast" not in plan:
+        if any("fast" in look for look in looks.values()):
+            raise SystemExit("themes offer the fast speed and the card doesn't")
+        return
+    plain = [(p["at"], (folder / p["file"]).read_bytes()) for p in plan["parts"] if "at" in p]
+    for name, look in [(None, {"write": []}), *looks.items()]:
+        speed = plan["fast"] if name is None else look.get("fast")
+        what = "the card" if name is None else f"the first start of {name or 'the original menu'}"
+        if not speed:
+            raise SystemExit(what + " has no list for the fast speed")
+        for offset, new in speed:
+            old = None
+            for at, data in plain:
+                if at <= offset and offset + 3 <= at + len(data):
+                    old = bytearray(data[offset - at:offset - at + 3])
+            # What the look writes is there first.
+            for where, text in look["write"]:
+                for i, byte in enumerate(bytes.fromhex(text), where - offset):
+                    if old is not None and 0 <= i < 3:
+                        old[i] = byte
+            if old != b"off" or bytes.fromhex(new) != b"150":
+                raise SystemExit(what + ": the fast speed's bytes don't stand where \"off\" is")
 
 
 if __name__ == "__main__":

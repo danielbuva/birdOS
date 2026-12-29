@@ -1108,7 +1108,7 @@ def apply(card, path, trust):
     if card.number(card.running) < desc["follows"]:
         console.tell("THIS UPDATE IS TOO NEW", "INSTALL AN EARLIER ONE FIRST")
         return 0
-    if u.start_file(card.flash) not in desc["boot"]:
+    if not u.start_in(card.flash, desc):
         console.tell("THIS UPDATE DOES NOT", "SUPPORT THIS SCREEN")
         return 0
     question = "ADD THE CHOSEN PARTS?" if adding else "FINISH THIS UPDATE?" if more else "INSTALL THIS UPDATE?"

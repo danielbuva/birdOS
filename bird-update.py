@@ -5,6 +5,8 @@ bird-update.py install BUNDLE PUBLIC_KEY   send, verify and select a build
 bird-update.py install-skipping BUNDLE PUBLIC_KEY   the same from a build older than it follows
 bird-update.py revert PUBLIC_KEY           before accept: select the old build
 bird-update.py accept PUBLIC_KEY           running the new build: delete the old
+bird-update.py card-fast PUBLIC_KEY        the memory card at 1.8 V from the next start on (docs/CARD_1V8.md)
+bird-update.py card-usual PUBLIC_KEY       and at 3.3 V again. Restart after either
 
 Set BIRD_USB_SLOT for the unit. Restart after install or revert. All decisions
 and writes are offline.py's (docs/ONE_BUILD_UPDATE.md). This adds only the
@@ -94,6 +96,7 @@ def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/b
                 result["theme"] = why or "kept"
         else:
             result = (u.accept_build(bird, data, public) if action == "accept" else
+                      u.card_speed(bird, data, public, action == "card-fast") if action in ("card-fast", "card-usual") else
                       u.revert_build(bird, data, public, running=running))
         kernel = u.paths(bird, data, result["release"])[0]/"KERNEL"
         result["kernel_extents"] = extents(kernel)
@@ -141,7 +144,8 @@ def main(argv):
             device(argv[1], Path(argv[2]), Path(argv[3]))
         except (OSError, ValueError, KeyError, EOFError) as error:
             sys.exit(f"bird-update: {argv[1]} stopped: {error}")
-    elif len(argv) == {"install": 3, "install-skipping": 3, "revert": 2, "accept": 2}.get(argv[0] if argv else ""):
+    elif len(argv) == {"install": 3, "install-skipping": 3, "revert": 2, "accept": 2,
+                       "card-fast": 2, "card-usual": 2}.get(argv[0] if argv else ""):
         try:
             host(*argv)
         except subprocess.CalledProcessError as error:

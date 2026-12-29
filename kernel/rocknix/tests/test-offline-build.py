@@ -107,22 +107,24 @@ class BuildFixture(unittest.TestCase):
         put(self.flash, u.SELECTOR, (boot/u.SELECTOR).read_bytes())
         put(self.flash, "bird-config.json", IMPORTED_CONFIG)
 
-    def bundle(self, release, number, follows, *, key=None, options=("music",), panel2=False):
+    def bundle(self, release, number, follows, *, key=None, options=("music",), panel2=False, speeds=False):
         path = self.root/f"bundle-{release}"
-        fixture(path/"boot", path/"runtime", release, list(options), panel2=panel2)
+        fixture(path/"boot", path/"runtime", release, list(options), panel2=panel2, speeds=speeds)
         u.sign_build(path, key or self.key, number, follows)
         return path
 
-    def with_panel2(self, other=True):
+    def with_panel2(self, other=True, speeds=False):
         """The same card as setUp's, of a build for both screens."""
         for path in (self.v1, *u.paths(self.flash, self.data, "v1")):
             shutil.rmtree(path)
-        self.v1 = self.bundle("v1", 1, 0, panel2=other)
+        self.v1 = self.bundle("v1", 1, 0, panel2=other, speeds=speeds)
         boot, runtime = u.paths(self.flash, self.data, "v1")
         shutil.copytree(self.v1/"boot", boot)
         shutil.copytree(self.v1/"runtime", runtime)
         for name in u.BUILD_MEMBERS:
             shutil.copyfile(self.v1/name, self.data/"Bird/runtime"/f"v1.{name}")
+        if speeds:
+            put(self.flash, u.SELECTOR, (boot/u.SELECTOR).read_bytes())
 
     def assert_config_unchanged(self, flash=None):
         path = (self.flash if flash is None else flash)/"bird-config.json"
@@ -1186,6 +1188,87 @@ class OneBuild(BuildFixture):
         (boot/u.PANEL2_TREE).write_bytes(b"rot")
         u.repair_build(self.flash, self.data, self.v1, self.pub)
         self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.PANEL2))
+
+    def test_a_card_keeps_its_speed(self):
+        """docs/CARD_1V8.md: whatever writes a start file writes the one of the card's choice."""
+        self.keeps_its_speed(False, u.SELECTOR, True)
+
+    def test_a_card_keeps_the_usual_speed(self):
+        self.keeps_its_speed(False, u.SELECTOR, False)
+
+    def test_a_revised_screen_keeps_its_speed(self):
+        self.keeps_its_speed(True, u.PANEL2, True)
+
+    def test_a_revised_screen_keeps_the_usual_speed(self):
+        self.keeps_its_speed(True, u.PANEL2, False)
+
+    def keeps_its_speed(self, screens, usual, fast):
+        self.with_panel2(screens, speeds=True)
+        boot = u.paths(self.flash, self.data, "v1")[0]
+        put(self.flash, u.SELECTOR, (boot/usual).read_bytes())
+        self.assertEqual(u.start_file(self.flash), usual)
+        start = u.FASTER[usual] if fast else usual
+        for _ in range(2):
+            u.card_speed(self.flash, self.data, self.pub, fast)
+        chosen = (boot/start).read_bytes()
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), chosen)
+        self.assertEqual(chosen.split().count(u.CARD_FAST), fast)
+        (boot/"KERNEL").write_bytes(b"rot")
+        u.repair_build(self.flash, self.data, self.v1, self.pub)
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), chosen)
+        u.install_build(self.flash, self.data, self.bundle("v2", 2, 1, panel2=screens, speeds=True), self.pub)
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v2", start))
+        u.revert_build(self.flash, self.data, self.pub)
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), chosen)
+        u.accept_build(self.flash, self.data, self.pub)
+        # Back to the other speed, and to the first.
+        u.card_speed(self.flash, self.data, self.pub, not fast)
+        self.assertEqual(u.start_file(self.flash), usual if fast else u.FASTER[usual])
+        u.card_speed(self.flash, self.data, self.pub, fast)
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), chosen)
+        # A build with one start file: the usual one, and the card is at 3.3 V.
+        u.install_build(self.flash, self.data, self.bundle("v3", 3, 1, panel2=screens), self.pub)
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v3", usual))
+        self.assertNotIn(u.CARD_FAST, (self.flash/u.SELECTOR).read_bytes())
+        self.assertRaisesRegex(ValueError, "one card speed", u.card_speed, self.flash, self.data, self.pub, True)
+
+    def test_a_card_from_before_the_choice_stays_fast(self):
+        self.with_panel2(False, speeds="before")
+        old = (self.flash/u.SELECTOR).read_bytes()
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.SELECTOR))
+        u.install_build(self.flash, self.data, self.bundle("v2", 2, 1, speeds=True), self.pub)
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v2", u.FASTER[u.SELECTOR]))
+        u.revert_build(self.flash, self.data, self.pub)
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), old)
+
+    def test_an_unreadable_start_file_means_the_usual_speed(self):
+        self.with_panel2(False, speeds=True)
+        u.card_speed(self.flash, self.data, self.pub, True)
+        (self.flash/u.SELECTOR).write_bytes(b"torn")
+        u.repair_build(self.flash, self.data, self.v1, self.pub)
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.SELECTOR))
+
+    def test_only_the_word_may_differ_between_the_card_speeds(self):
+        fast = u.FASTER[u.SELECTOR]
+        def bad(change):
+            path = self.root/"bad"
+            shutil.rmtree(path, ignore_errors=True)
+            fixture(path/"boot", path/"runtime", "v2", ["music"], speeds=True)
+            change(path/"boot")
+            manifest = path/"boot/deploy-manifest.tsv"
+            rows = [r for r in manifest.read_text().splitlines() if not r.startswith("file\t")]
+            rows += [f"file\t{name}\t644\t{size}\t{sha}" for name, (size, sha) in u.inventory(path/"boot").items()
+                     if name not in ("deploy-manifest.tsv", ".complete")]
+            manifest.write_text("\n".join(rows)+"\n")
+            (path/"boot/.complete").write_text(u.record(manifest)[1])
+            u.sign_build(path, self.key, 2, 1)
+        bad(lambda boot: None)
+        for change in (lambda boot: (boot/fast).unlink(), lambda boot: (boot/fast).write_bytes((boot/u.SELECTOR).read_bytes()),
+                       lambda boot: (boot/fast).write_bytes((boot/fast).read_bytes().replace(b"APPEND", b"APPEND quiet")),
+                       lambda boot: (boot/u.SELECTOR).write_bytes((boot/fast).read_bytes())):
+            self.assertRaisesRegex(ValueError, "start file for the fast card", bad, change)
+        self.assertRaisesRegex(ValueError, "START does not know the fast card", bad,
+                               lambda boot: (boot/u.START).write_bytes(start_file()))
 
     def test_an_rg_sp_takes_only_its_own_builds(self):
         self.with_panel2(u.RG_SP)

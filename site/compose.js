@@ -85,8 +85,10 @@ var birdCompose = (function () {
 
   // chosen: packs, apps as app:ID and languages as lang:CODE. texts is { choices, tiles, list, language, look, home, buttons, letters }: what
   // goes into those files of the card.
+  // fast makes the card use the faster SD card speed. A build that offers it has the bytes to write for that
+  // in plan.fast, as [offset, hex] like a look's write, and each first look has its own list.
   // read(file) resolves to an ArrayBuffer. Resolves to the .img.gz as a Blob.
-  function compose(plan, chosen, texts, read, progress) {
+  function compose(plan, chosen, texts, read, progress, fast) {
     if (plan.schema !== 1) fail("Unknown card format");
     var packs = pieces(plan);
     chosen.forEach(function (id) { if (!Object.hasOwn(packs, id)) fail(id + " isn't in this version"); });
@@ -104,6 +106,11 @@ var birdCompose = (function () {
     if (first && Object.hasOwn(first.looks, "welcome")) id = "welcome";
     var look = first && Object.hasOwn(first.looks, id) ? first.looks[id] : null;
     if (look) look.pieces.forEach(function (p) { if (p[0]) total += first.files[p[0]].bytes; });
+    // Never a standard card for somebody who chose the fast speed: every byte of it has to have its place.
+    var speed = !fast ? [] : (look || plan).fast;
+    if (fast && (!speed || !speed.length) || !speed.every(function (w) {
+      return wanted.some(function (p) { return p.at !== undefined && w[0] >= p.at && w[0] + w[1].length / 2 <= p.at + p.bytes; });
+    })) fail("The fast SD card speed can\u2019t be set on this card. Choose Standard, or another theme.");
 
     function checked(part) {
       return read(part.file).then(function (body) {
@@ -138,6 +145,8 @@ var birdCompose = (function () {
           var bytes = new Uint8Array(body);
           edit(bytes, part.at, plan, chosen, bodies);
           if (look) name(bytes, part.at, look);
+          // Last, over what the look has written.
+          name(bytes, part.at, { write: speed, chain: [] });
           return gzip(new Blob([bytes]).stream());
         });
       }).then(function (blob) { out.push(blob); });

@@ -40,7 +40,9 @@ with tempfile.TemporaryDirectory() as name:
     work, out = Path(name) / "work", Path(name) / "card"
     (work / "start").mkdir(parents=True)
     out.mkdir()
-    selector = out / "extlinux.conf"
+    selector = out / "extlinux/extlinux.conf"
+    selector.parent.mkdir()
+    (out / "update").mkdir()
     release = "v1.2.3-test"
     plain = (ROOT / "kernel/rocknix/stock-root/extlinux.conf").read_text().replace("v0.0.0-unbuilt", release)
     # A build with a START also has to say when it runs: both are switched on together.
@@ -96,8 +98,15 @@ with tempfile.TemporaryDirectory() as name:
         selector.write_text(plain)
         card["start_part"](work, out, selector)
         assert (out / "START").read_bytes() == body
-        assert selector.read_text().replace(" bird.start=1", "").replace(" bird.card18=150", "") == plain
-        assert selector.read_text().count(" bird.card18=150 ") == (body == fast)
+        # The usual start file never asks for 1.8 V. The other one is written last, from it.
+        assert selector.read_text().replace(" bird.start=1", "").replace(" bird.card18=off", "") == plain
+        assert selector.read_text().count(" bird.card18=off ") == (body == fast)
+        card["speeds"](out, selector)
+        other = out / "update/fast.conf"
+        assert other.exists() == (body == fast)
+        if body == fast:
+            assert other.read_text() == selector.read_text().replace("card18=off", "card18=150")
+            other.unlink()
         assert selector.read_text().count(" bird.start=1 ") == 1
         card["dev"]["verify_selector_for_release"](selector.read_bytes(), release)
     refused(beside, plain, halves)                  # a START that looks for FAST, and none there
@@ -131,9 +140,11 @@ with tempfile.TemporaryDirectory() as name:
     (out / "KERNEL").write_bytes(halves)
     (work / "start/START").write_bytes(fast)
     selector.write_text(plain)
-    card["start_part"].__globals__["CARD_FAST"] = 0
+    card["start_part"].__globals__["CARD_SPEEDS"] = 0
     card["start_part"](work, out, selector)
     assert "bird.card18" not in selector.read_text() and " bird.start=1 " in selector.read_text()
+    card["speeds"](out, selector)
+    assert not (out / "update/fast.conf").exists()
 
     # The model comes from the final tree. An earlier START and cards with
     # alternate trees keep their wordless selectors.

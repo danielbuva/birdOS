@@ -55,7 +55,7 @@ LOOK = "Bird/state/start-look"
 WORDS = {"home-style": "systems", "button-layout": "playstation", "button-style": "no-letters"}
 NODE = r"""
 const {readFile, writeFile} = require('node:fs/promises');
-const [dir, out, chosen, text, tiles, apps, lang] = process.argv.slice(2);
+const [dir, out, chosen, text, tiles, apps, lang, fast] = process.argv.slice(2);
 (async () => {
   const plan = JSON.parse(await readFile(dir + '/card.json'));
   const read = async f => { const b = await readFile(dir + '/' + f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
@@ -67,7 +67,7 @@ const [dir, out, chosen, text, tiles, apps, lang] = process.argv.slice(2);
   if (plan.languages) texts.language = codes.length === 1 ? codes[0] : '';
   if (plan.apps) texts.list = birdCompose.apps(plan, ids);
   if (plan.look) texts.look = ids.includes('clock') ? 'clock' : ids.includes('xmbird') ? 'xmbird' : '';
-  const blob = await birdCompose.compose(plan, (chosen ? chosen.split(',') : []).concat(ids.map(i => 'app:' + i), codes.map(c => 'lang:' + c)), texts, read, (n, all) => { last = n; sum = all; });
+  const blob = await birdCompose.compose(plan, (chosen ? chosen.split(',') : []).concat(ids.map(i => 'app:' + i), codes.map(c => 'lang:' + c)), texts, read, (n, all) => { last = n; sum = all; }, fast === 'fast');
   if (last !== sum) throw new Error('progress');
   await writeFile(out, Buffer.from(await blob.arrayBuffer()));
 })().catch(e => { console.error(e.message); process.exit(3); });
@@ -126,7 +126,7 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     (work/"boot/bird/core-routes.tsv").write_text("fixture routes must not follow choices\n")
     # A build on BIRD, whose start archive a theme's first start is made from.
     kernel, archive = with_late(start_archive(RELEASE), b"KERNEL")
-    fixture(work/"boot/bird-releases"/RELEASE, work/"runtime", RELEASE, ["music"], kernel=kernel, start_archive=archive)
+    fixture(work/"boot/bird-releases"/RELEASE, work/"runtime", RELEASE, ["music"], kernel=kernel, start_archive=archive, speeds=True)
     shutil.copytree(work/"boot/bird-releases"/RELEASE/"extlinux", work/"boot/extlinux")
     (work/"uboot.bin").write_bytes(b"not a loader\n"*100)
     data = empty_data(work, "A")
@@ -213,9 +213,9 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     assert sum(p["raw"] for p in plan["parts"]) == (work/"full.img").stat().st_size
     (work/"run.js").write_text((ROOT/"site/compose.js").read_text() + NODE)
 
-    def compose(chosen, text="", ok=True, tiles="", apps=(), lang=""):
+    def compose(chosen, text="", ok=True, tiles="", apps=(), lang="", fast=False):
         out = work/"chosen.img.gz"
-        result = subprocess.run(["node", work/"run.js", work/"parts", out, ",".join(chosen), text, tiles, ",".join(apps), lang],
+        result = subprocess.run(["node", work/"run.js", work/"parts", out, ",".join(chosen), text, tiles, ",".join(apps), lang, "fast" if fast else ""],
                                 capture_output=True, text=True)
         assert (result.returncode == 0) == ok, result.stderr
         if not ok:
@@ -345,6 +345,42 @@ int main(void) {{
     selector = seen.pop(offline.SELECTOR)
     assert selector.replace(made.encode(), f"bird-releases/{RELEASE}/{themes.ARCHIVE}".encode()) == before.pop(offline.SELECTOR)
     assert seen == before, "something else on the boot drive changed"
+    # The faster card speed is the build's other start file, and nothing else on the card changes.
+    start_files = work/"boot/bird-releases"/RELEASE
+    usual, other = ((start_files/name).read_bytes() for name in (offline.SELECTOR, offline.FASTER[offline.SELECTOR]))
+    assert usual != other and offline.CARD_FAST in other.split()
+    ours = f"bird-releases/{RELEASE}/{themes.ARCHIVE}".encode()
+    for apps in ([], ["xmbird"]):
+        slow = boot_drive(compose([], apps=apps), "bird.usual")
+        with open(work/"chosen.img", "rb") as f:
+            slow_image = hashlib.sha256(f.read()).hexdigest()
+        fast = boot_drive(compose([], apps=apps, fast=True), "bird.fast")
+        with open(work/"chosen.img", "rb") as f:
+            assert hashlib.sha256(f.read()).hexdigest() != slow_image
+        for card, signed_start in ((slow, usual), (fast, other)):
+            assert card.pop(offline.SELECTOR) == signed_start.replace(ours, made.encode() if apps else ours)
+        assert slow == fast, "the card speed changed another file"
+    check = runpy.run_path(str(ROOT/"configurator/check-card.py"))["check"]
+    def checked(change):
+        shutil.rmtree(work/"checked", ignore_errors=True)
+        shutil.copytree(work/"parts", work/"checked")
+        other_plan = json.loads(json.dumps(plan))
+        change(other_plan)
+        raw = json.dumps(other_plan).encode()
+        (work/"checked/card.json").write_bytes(raw)
+        return check(work/"checked", dict(choices=[dict(part=p) for p in plan["packs"]], cleared=["xmbird"],
+                                          download=dict(release=RELEASE, sha256=hashlib.sha256(raw).hexdigest())))
+    checked(lambda p: None)
+    for change in (lambda p: p.pop("fast"), lambda p: p["first"]["looks"]["xmbird"].pop("fast"),
+                   lambda p: p["fast"][0].__setitem__(0, p["fast"][0][0] + 1), lambda p: p["fast"][0].__setitem__(1, "313030"),
+                   lambda p: p["first"]["looks"]["xmbird"]["fast"][0].__setitem__(0, p["fast"][0][0])):
+        try:
+            checked(change)
+        except SystemExit as error:
+            assert "speed" in str(error), error
+        else:
+            raise AssertionError("a damaged card speed passed")
+    print("ok - the faster card speed is the build's other start file, with and without a look")
     assert "" not in plan["first"]["looks"], "our own menu needs no archive without a note"
     # A note of Home goes into every start, and our own menu gets an archive for it.
     note = b"games\n"

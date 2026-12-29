@@ -95,9 +95,9 @@ class Word:
 
 class Handheld(built.BuildFixture):
     def bundle(self, release, number, follows, *, key=None, options=("music",), trust=None, needs=None,
-               extras=(), panel2=False, along=None, sizes={}):
+               extras=(), panel2=False, along=None, sizes={}, speeds=False):
         path = self.root/f"bundle-{release}"
-        built.fixture(path/"boot", path/"runtime", release, list(options), panel2=panel2)
+        built.fixture(path/"boot", path/"runtime", release, list(options), panel2=panel2, speeds=speeds)
         add_update(path/"boot", trust or (self.keys("foreign", key) if key == self.other else self.trusted), along)
         if needs is not None:
             shutil.rmtree(path/"runtime/packs")

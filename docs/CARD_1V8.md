@@ -81,9 +81,9 @@ Why not a file with each card's point: it would have to know the card and the ha
 
 ## Before Linux
 
-**On since build 38.** With build 44 two development handhelds run their cards at 1.8 V and 150 MHz; the third stays at 3.3 V because of the note
+**In every build since 38. From build 45 on the card's owner chooses, and the usual choice is 3.3 V.** With build 44 two development handhelds run their cards at 1.8 V and 150 MHz; the third stays at 3.3 V because of the note
 about its card (2026-12-29). `CARD18=1` puts [faster.c](../kernel/bird-boot/faster.c) into `START`, the part of `bird-boot` that comes with each build. So this needs no new loader.
-A build then asks for it with `bird.card18=100` or `=150` in its selector. The switch comes right before the kernel, whose place on the card is looked up first.
+A start file then asks for it with `bird.card18=100` or `=150`. The switch comes right before the kernel, whose place on the card is looked up first.
 
 - **Never after a start that didn't end,** and only when the first stage has told the card's address.
 - **A card that a restart left at 1.8 V** says so in its list of speeds. It needs only the pins, one command and the clock.
@@ -115,7 +115,17 @@ so before a handheld gets both, deep sleep needs other words. What a trial left 
 But a sleep clears both, so it would also forget a "never". The last four, `0x07000130` to `0x0700013c`, are shared the same way with the [late code's](KERNEL_SPLIT.md) last line before a crash.
 
 **Turning it on is one line,** `card_1v8=1` in [kernel.sh](../tools/system/kernel.sh), in a build that has `card_kept=1`. [start.sh](../tools/system/start.sh) then makes `START` with `CARD18=1`,
-and [card.py](../tools/system/card.py) adds `bird.card18=150` to the selector of a build whose `START` knows that word. So a `START` that switches never comes with a Linux that can't go on.
+and [card.py](../tools/system/card.py) gives a build whose `START` knows the word [two start files](#two-start-files). So a `START` that switches never comes with a Linux that can't go on.
+
+### Two start files
+
+A build carries both speeds as two signed start files that differ in one word of the same length: `extlinux/extlinux.conf` says `bird.card18=off`, `update/fast.conf` says `bird.card18=150`.
+`START` knows only 100 and 150, so "off" costs no check. With a revised screen's tree there would be a second pair.
+
+- **The word on the card is the only record of the choice.** Updates, going back, themes, the rescue and the spare all write the signed file with the same word (`start_file` and `start_in` in [offline.py](../kernel/rocknix/provision/offline.py)).
+- **A card without a readable start file, or a build with one speed, gets the usual file.** A card of build 38 or 44 says 150 and so stays fast after an update.
+- **The page writes three bytes** over a new card, from `fast` in card.json: one place for the card itself and one for each theme's first start.
+- **Over USB:** `bird-update.py card-fast` or `card-usual`, then a restart. From fast to usual switch the handheld off once as well: a restart leaves the card at 1.8 V until its power goes.
 
 ### Known limit: a power cut during the switch
 

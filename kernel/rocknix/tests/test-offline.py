@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import offline as u
@@ -50,9 +51,16 @@ def with_late(start, front):
                               + hashlib.sha256(late).digest()[:16]+late)
 
 
+def start_that_knows(*words):
+    size = 64 + sum(len(w)+1 for w in words)
+    body = struct.pack("<IIQI", 1, size, 0x4a100040, 0).ljust(56, b"\0") + b"".join(w+b"\0" for w in words)
+    return struct.pack("<II", 0x54525453, zlib.crc32(body)) + body
+
+
 def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs=u.REQUIRED_INPUTS, pack=None,
-            panel2=False, start=None, start_archive=None, more=()):
+            panel2=False, start=None, start_archive=None, more=(), speeds=False):
     """start: the build's START file, which its selector then speaks of.
+    speeds: a START that knows the memory card's fast mode, and a start file for each speed.
     pack: bird/ as one file. test-packed.py runs the update tests with it for every build but the first."""
     pack = version != "v1" and bool(os.environ.get("BIRD_TEST_PACK")) if pack is None else pack
     root = f"/bird-releases/{version}"
@@ -61,11 +69,18 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
     if start is not None:
         selector = selector[:-1]+" bird.unfinished=1 bird.start=1\n"
         put(boot, u.START, start)
+    if speeds:  # "before": as the builds before the choice, whose one start file asks for the fast mode.
+        word = "150" if speeds == "before" else "off"
+        selector = selector[:-1]+f" bird.unfinished=1 bird.start=1 bird.card18={word}\n"
+        put(boot, u.START, start_that_knows(u.CARD_FAST))
     put(boot, u.SELECTOR, selector.encode())
     if panel2:  # A build for both screens (docs/UNIT_SETUP.md).
         other = u.PANEL2 if panel2 is True else panel2  # or u.RG_SP
         put(boot, other, u.second_panel(selector.encode(), version, other))
         put(boot, u.OTHER_STARTS[other], b"revised"+version.encode())
+    for usual, fast in u.FASTER.items() if speeds is True else ():
+        if (boot/usual).exists():
+            put(boot, fast, u.faster((boot/usual).read_bytes()))
     for path in ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh",
                  "bird/bird-launcher", "bird/run-content.sh"):
         put(boot, path, (path+version).encode())

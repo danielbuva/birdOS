@@ -51,6 +51,8 @@ typedef unsigned long long u64;
  * screen, the revised one, and the RG SP, which has the revised one too. */
 static const char *const STARTS[3] = { SELECTOR, "update/panel2.conf", "update/rgsp.conf" };
 static const char *const TREES[3] = { "dtb.img", "update/panel2.img", "update/rgsp.img" };
+/* And the same three with the memory card's fast mode (docs/CARD_1V8.md). */
+static const char *const FASTER[3] = { "update/fast.conf", "update/panel2-fast.conf", "update/rgsp-fast.conf" };
 #define FAT_ATTRIBUTES 0x80047210  /* FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer. */
 
 enum { ENTRY_FILE = 1, ENTRY_DIR = 2, ENTRY_OTHER = 3 };
@@ -935,12 +937,13 @@ static int theme_archive(const char *s) {
 /* The release a readable selector starts. 0 when it is missing or torn. */
 static int themed; /* that selector starts it with an added theme */
 static int unit; /* and with which of STARTS and TREES. Nothing else records it. */
+static int fast_card; /* nor that it asks for the card's fast mode */
 static const char *selected(void) {
     static char text[8192], name[65], path[PATH_BYTES];
     long n;
     int count = 0;
     join(path, flash, "/" SELECTOR, 0, 0);
-    themed = unit = 0;
+    themed = unit = fast_card = 0;
     if ((n = read_file(path, text, sizeof(text) - 1)) <= 0) return 0;
     text[n] = 0;
     for (long i = 0; i < n; i++) {
@@ -968,6 +971,8 @@ static const char *selected(void) {
         }
         if (found != 1) return 0;
     }
+    for (long i = 1; i < n; i++)
+        fast_card |= starts(text + i, "bird.card18=150") && text[i-1] <= ' ' && text[i+15] <= ' ';
     return name;
 }
 static const struct file *boot_file(const struct build *b, const char *name) {
@@ -975,8 +980,12 @@ static const struct file *boot_file(const struct build *b, const char *name) {
         if (b->files[i].boot && same(b->files[i].name, name)) return &b->files[i];
     return 0;
 }
-/* The signed start file for this handheld. 0: the build has none. */
-static const struct file *start_of(const struct build *b) { return boot_file(b, STARTS[unit]); }
+/* The signed start file for this handheld. 0: the build has none. One without the
+ * card's fast mode has the usual file only. */
+static const struct file *start_of(const struct build *b) {
+    const struct file *f = fast_card ? boot_file(b, FASTER[unit]) : 0;
+    return f ? f : boot_file(b, STARTS[unit]);
+}
 /* Which one of a build's a revised screen starts with. No build has both. 0: none. */
 static int revised_of(const struct build *b) { return boot_file(b, STARTS[1]) ? 1 : boot_file(b, STARTS[2]) ? 2 : 0; }
 static int select_build(const struct build *b) {
