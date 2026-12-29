@@ -17,7 +17,8 @@ static void check_model(const char *name, u32 kind) {
     for (u32 t = 0; t < 5200U; t += 97U) {
         ni_turn(s, NI_CHOSEN, 113.0f, t);
         u32 pixels = 0, ink = 0;
-        for (int y = 0; y < NI_CHOSEN; y++)
+        for (int y = 0; y < NI_CHOSEN; y++) {
+            int first = -1, last = -1, printed = 0;
             for (int x = 0; x < NI_CHOSEN; x++) {
                 u32 p = ni_front[y * NI_CHOSEN + x];
                 if (!p) continue;
@@ -26,8 +27,18 @@ static void check_model(const char *name, u32 kind) {
                  * Leave clearance for three pixels of vertical motion. */
                 assert(y >= NI_CHOSEN / 2 - 55 && y < NI_CHOSEN / 2 + 55);
                 pixels++;
-                if ((p & 255U) > 160U && (p >> 16 & 255U) > 160U && (p >> 8 & 255U) < 60U) ink++;
+                if ((p & 255U) > 160U && (p >> 16 & 255U) > 160U && (p >> 8 & 255U) < 60U) {
+                    if (first < 0) first = x;
+                    last = x;
+                    printed++;
+                }
             }
+            /* A projected label is convex. Check the middle, away from
+             * partially covered pixels along the top and bottom edges. */
+            if ((kind == NS_K_FLOPPY || kind == NS_K_CART_WIDE) && y > 55 && y < 79 && printed)
+                assert(last - first + 1 == printed);
+            ink += (u32)printed;
+        }
         assert(pixels > 400U);
         /* An opening case turns its printed face away. */
         if (s->game && (!t || kind != NS_K_CASE)) assert(ink > 100U);
