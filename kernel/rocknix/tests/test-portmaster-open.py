@@ -102,6 +102,7 @@ def wait():
     while usercustomize._queued and time.time() < end:
         time.sleep(.02)
     assert not usercustomize._queued
+    assert not pathlib.Path("cfg/bird-images").exists()  # no archive left on the card
     taken, source.log[:] = list(source.log), []
     return taken
 

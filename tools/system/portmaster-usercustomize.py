@@ -21,6 +21,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import sys
 import threading
 import time
@@ -151,8 +152,8 @@ def _fetch_pictures():
         pass
     while True:
         source, step, module = _pictures.get()
+        folder = source.hm.cfg_dir / "bird-images"  # PortMaster's own goes as it closes
         try:
-            folder = source.hm.cfg_dir / "bird-images"  # PortMaster's own goes as it closes
             folder.mkdir(exist_ok=True)
             work = copy.copy(source)
             work.hm = types.SimpleNamespace(callback=_Quiet(), temp_dir=folder)
@@ -163,6 +164,7 @@ def _fetch_pictures():
         except Exception as error:
             print(f"birdOS: port pictures wait for the next opening: {error!r}", file=sys.stderr)
         finally:
+            shutil.rmtree(folder, ignore_errors=True)  # its one-file download stays otherwise
             _queued.discard(id(source))
 
 
