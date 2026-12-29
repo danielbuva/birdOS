@@ -267,6 +267,7 @@ UP OR DOWN TURNS A DAY ON OR OFF	上下键开关某一天
 DELETE	删除
 Delete this alarm?	删除此闹钟？
 RINGS WITH LID CLOSED, NOT WHEN TURNED OFF	合盖会响，关机不响
+RINGS WITH LID CLOSED AND WHEN TURNED OFF	合盖会响，关机也响
 A NEW   L1 R1 CLOCK, TIMER   B BACK	A 新建   L1 R1 时钟、倒计时   B 返回
 A ON, OFF   X CHANGE   B BACK	A 开关   X 更改   B 返回
 HOURS, MINUTES, SECONDS	时、分、秒

@@ -267,6 +267,7 @@ UP OR DOWN TURNS A DAY ON OR OFF	위아래로 요일을 켜고 끔
 DELETE	삭제
 Delete this alarm?	이 알람을 삭제할까요?
 RINGS WITH LID CLOSED, NOT WHEN TURNED OFF	덮어도 울리고, 전원 끄면 안 울림
+RINGS WITH LID CLOSED AND WHEN TURNED OFF	덮어도 울리고, 전원 꺼도 울림
 A NEW   L1 R1 CLOCK, TIMER   B BACK	A 새로   L1 R1 시계, 타이머   B 뒤로
 A ON, OFF   X CHANGE   B BACK	A 켬, 끔   X 변경   B 뒤로
 HOURS, MINUTES, SECONDS	시, 분, 초
