@@ -576,6 +576,9 @@ static void way(char **argv, char **env)
         call(SYS_execve, (long)SCRIPT, (long)argv, (long)env, 0, 0);
         never();
     }
+#ifdef ONWARD_TEST
+    mark("bird-init onward=ordinary");
+#endif
     mark("bird-init step=mount_sysroot");
     mark("bird-init step=mount_storage");
     /* Both ends stay open until the menu has answered, so what is written waits for it. */

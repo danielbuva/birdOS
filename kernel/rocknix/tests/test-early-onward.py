@@ -8,6 +8,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,14 @@ builder = (ROCK/"build-stock-root-early-initramfs.sh").read_text()
 recipe = (ROOT/"tools/system/early.sh").read_text()
 assert '#define FACTS "/' + onward.NAME + '"' in source
 scripts = builder + "".join(x.read_text() for x in COMPARED)
+
+way = runpy.run_path(str(ROOT/"tools/cloud/check-two-lines.py"))["took_way"]
+answer = "LOG [ 0.123456] bird-init onward="
+yes, no = answer+"ordinary\n", answer+"not ordinary, 14\n"
+assert way("whole", yes) and way("refused-14-slow", no) and way("old-update", no)
+assert not way("refused-13", no) and not way("whole", no) and not way("old-update", yes)
+for wrong in ("PID1 1\n", yes+no, yes+yes, no+no, yes.rstrip()+"more\n"):
+    assert not way("whole", wrong) and not way("refused-14", wrong)
 
 # Each mark in the log is one that the scripts write.
 said = re.findall(r'mark\("(?:bird-init|bird-handoff) ((?:step|release|mark)=\w+)"\)', source)
@@ -201,5 +210,6 @@ int main(void)
     program = (work/"root/usr/sbin/bird-onward").read_bytes()
     onward.check_second(archive_files(program, (work/"root/bird-hand-rest.sh").read_bytes()))
     assert b"/bird-onward.card" in program and b"linux/modules.builtin" in program and len(program) < 40000
+    assert b"bird-init onward=ordinary" not in program
     assert (work/"root/bird-hand-rest.sh").read_bytes() == (STOCK/"bird-hand-rest.sh").read_bytes()
 print("ok - the one program stands for the scripts of today")

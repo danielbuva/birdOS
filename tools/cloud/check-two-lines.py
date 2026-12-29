@@ -531,6 +531,16 @@ def handed_over(text, script):
     return bool(re.search(rf"^{link}$", text, re.M) and left and int(left[1]) < 800 and "ZOMBIE" not in text)
 
 
+def took_way(name, text):
+    """The shell can also reach PID 1 when the exec of bird-onward failed. Require the program's own answer."""
+    answers = re.findall(r"bird-init onward=(ordinary|not ordinary, \d{2})$", text, re.M)
+    if name in ("whole", "own-firmware", "no-rest", "clicks"):
+        return answers == ["ordinary"]
+    if name.startswith("refused-"):
+        return answers == [f"not ordinary, {int(name.split('-')[1]):02}"]
+    return len(answers) == 1 and answers[0].startswith("not ordinary, ")
+
+
 def lose(path):
     (path if path.exists() else path.parent.parent/packed.PACK).unlink()
 
@@ -675,6 +685,9 @@ def main():
         parser.add_argument(name, type=lambda x: Path(x).resolve())
     args = parser.parse_args()
     forms = args.forms.split(",")
+    if len(set(forms)) != len(forms) or set(forms) - set(FORMS):
+        parser.error("use each form at most once from " + ", ".join(FORMS))
+    jobs = min(2, len(forms), os.cpu_count() or 1)
     with tempfile.TemporaryDirectory(prefix="bird-two-lines.") as folder:
         work = args.keep.resolve() if args.keep else Path(folder)
         shutil.rmtree(work, ignore_errors=True)
@@ -695,7 +708,7 @@ def main():
                     text = bench.start(image, bench.archive_for(form), 120)
                     (image.parent/"first").write_text(first)
                 return form, image, first, text, bench.left(image)
-            with concurrent.futures.ThreadPoolExecutor(min(len(forms), os.cpu_count())) as pool:
+            with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
                 started = list(pool.map(one, forms))
             for form, image, first, text, notes in started:
                 (image.parent/"notes").write_text(notes)
@@ -708,8 +721,10 @@ def main():
                     # Only the ordinary start goes the short way, and that one always.
                     if "onward" in form:
                         # After a repair it says no at the seal, which that start then sets for the next one.
-                        said = re.findall(r"bird-init onward=not ordinary, (\d+)", first if name == "forced-repair" else text)
-                        good &= said == ([] if name in ("whole", "own-firmware", "no-rest", "clicks") else [f"{int(name.split('-')[1]):02}"] if "refused" in name else said[:1] or ["none"])
+                        if name == "forced-repair":
+                            good &= took_way("refused-3", first) and took_way("whole", text)
+                        else:
+                            good &= took_way(name, text)
                 elif reason is CARD_MODE:
                     good = "PID1" not in text and all(x in text for x in reason) and "reboot: Restarting" in text
                     seen[form] = None
@@ -748,10 +763,13 @@ def main():
                 runs = []
                 for _ in range(args.times):
                     run("cp", "--sparse=always", image, image.with_name("run"))
-                    runs.append(marks(bench.start(image.with_name("run"), bench.archive_for(form), 600, slow=True)))
+                    text = bench.start(image.with_name("run"), bench.archive_for(form), 600, slow=True)
+                    if "onward" in form and not took_way("whole", text):
+                        raise SystemExit("the timed start did not take the ordinary way in bird-onward")
+                    runs.append(marks(text))
                 return {k: statistics.median(r[k] for r in runs) for k in runs[0] if all(k in r for r in runs)}
             # The clock counts instructions, so starts beside each other don't change it.
-            with concurrent.futures.ThreadPoolExecutor(min(len(forms), os.cpu_count())) as pool:
+            with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
                 table = dict(zip(forms, pool.map(measure, forms)))
             print(f"{'mark, ms':24}" + "".join(f"{x:>17}" for x in forms))
             for key in dict.fromkeys(k for x in table.values() for k in x):
