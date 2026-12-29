@@ -177,25 +177,50 @@ def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spar
 
     # A build with both kernels: the parts beside the archive are FAST's. A kernel of the caller's own is the only one.
     kernel_given, kernel, whole = kernel is not None, (kernel or boot / "KERNEL").read_bytes(), None
-    if fast or not kernel_given and (boot / "FAST").is_file():
-        kernel, whole = fast or (boot / "FAST").read_bytes(), kernel
+    if fast is not None or not kernel_given and (boot / "FAST").is_file():
+        kernel, whole = fast if fast is not None else (boot / "FAST").read_bytes(), kernel
+    if not kernel or whole == b"" or start == b"":
+        raise SystemExit("empty kernel or START")
     early, own = offline.apart((initrd or boot / "bird-initramfs.cpio.gz").read_bytes())
-    late = late or own
+    if late is None:
+        late = own
     # Linux finds its late part from the end of the file, so whatever is added comes before it.
-    if late and late[16:48] != hashlib.sha256(kernel).digest():
+    if late is not None and late[16:48] != hashlib.sha256(kernel).digest():
         raise SystemExit("this late code belongs to another kernel")
     if not late and not offline.belong(kernel[:64], "", None):
         raise SystemExit("this kernel needs its late code: --late")
     # Another kernel's middle part goes, and what this one's head says it needs has to be there.
-    own = runpy.run_path(str(ROOT / "tools/kernel-split/middle.py"))["unwrap"](early)
+    parts = runpy.run_path(str(ROOT / "tools/kernel-split/middle.py"))
+    own = parts["unwrap"](early)
+    if middle and not kernel_given:
+        raise SystemExit("--middle goes with --kernel")
     if own and kernel_given:
         early = early[own[2]:]
     elif own:
         middle, early = early[:own[2]], early[own[2]:]
-    if len(middle) != (struct.unpack_from("<I", kernel, 60)[0] if kernel[8:16] in (b"arm64-2\0", b"arm64-f\0") else 0):
-        raise SystemExit("this kernel needs its own middle part: --middle")
+    if kernel[:16] in (offline.HALVES, offline.FRAMED):
+        if not parts["pair"]["known"](kernel):
+            raise SystemExit("damaged kernel")
+        if not offline.belong(kernel[:64], hashlib.sha256(kernel).hexdigest(), late):
+            raise SystemExit("wrong length of late code")
+        if start is not None and not uboot and kernel[:16] not in start:
+            raise SystemExit("START cannot unpack this kernel")
+    try:
+        if len(middle) != offline.middle(kernel[:64]):
+            raise ValueError("this kernel needs its own middle part: --middle")
+        if middle:
+            found = parts["unwrap"](middle)
+            mark = parts["FRAMED"] if kernel[:16] == offline.FRAMED else parts["MARK"]
+            if not found or found[0][0] != mark or len(middle) != found[2]:
+                raise ValueError("wrong middle part")
+        archive = offline.together(middle + (early if initrd or fed else stays_on(early)), late)
+        # A separate --late has not passed apart's length and digest checks yet.
+        if offline.apart(archive)[1] != late:
+            raise ValueError("damaged late code")
+    except (ValueError, struct.error) as error:
+        raise SystemExit(str(error)) from error
     build = [(b"KERNEL     ", kernel),
-             (b"INITRD     ", offline.together(middle + (early if initrd or fed else stays_on(early)), late)),
+             (b"INITRD     ", archive),
              (b"BOARD   DTB", (boot / "dtb.img").read_bytes() if fed else device_tree((boot / "dtb.img").read_bytes()))]
     if whole:
         build[:1] = [(b"KERNEL     ", whole), (b"FAST       ", kernel)]

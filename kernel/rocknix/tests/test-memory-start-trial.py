@@ -151,6 +151,13 @@ with tempfile.TemporaryDirectory() as folder:
     at = disk.index(b"\x1f\x8barchive")
     assert disk[at:at + 8192] == b"\x1f\x8barchive".ljust(4032, b"\0") + late
     assert b"BIRDLATE" not in TRIAL["image"](boot, fed=True)[1]
+    for damaged in (b"", b"?" + late[1:], late[:8] + bytes(8) + late[16:], late[:-1], late[:-1] + b"!"):
+        try:
+            TRIAL["image"](boot, boot / "split", fed=True, late=damaged)
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("a damaged late part was allowed onto the card")
     try:
         TRIAL["image"](boot, fed=True, late=late)
     except SystemExit as error:
@@ -164,6 +171,30 @@ with tempfile.TemporaryDirectory() as folder:
         assert "needs its late code" in str(error)
     else:
         raise AssertionError("a kernel started without its late code")
+
+    # The four-core arm uses its own START, kernel frame list and middle format.
+    parts = runpy.run_path(str(TRIAL["ROOT"] / "tools/kernel-split/middle.py"))
+    pair = parts["pair"]
+    packer = (lambda data: data, lambda data, size: data)
+    front = pair["framed"](*packer, b"front")
+    head, data = parts["in_frames"](4096, bytes(4096), packer)
+    mid = parts["wrap"](head + data)
+    front = front[:48] + struct.pack("<Q2I", len(late)-64, 0, len(mid)) + front[64:]
+    (boot / "split").write_bytes(front)
+    tail = late[:16] + hashlib.sha256(front).digest() + late[48:]
+    exact = dict(start=pair["FRAMED"], middle=mid, late=tail)
+    assert mid in TRIAL["image"](boot, boot / "split", fed=True, **exact)[1]
+    for bad in (dict(start=pair["MARK"]), dict(middle=bytes(len(mid))), dict(middle=mid[:-1]),
+                dict(middle=mid.replace(b"BMIDDLE2", b"BMIDDLE1")),
+                dict(middle=mid[:528] + b"!" + mid[529:]),
+                dict(middle=mid[:36] + bytes(4) + mid[40:]),
+                dict(middle=mid[:32] + bytes([255])*4 + mid[36:])):
+        try:
+            TRIAL["image"](boot, boot / "split", fed=True, **{**exact, **bad})
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("unmatched parts in a memory start")
 
     # A build with both kernels: the late code is FAST's, and START finds both files. A kernel of the caller's own is the only one.
     (boot / "FAST").write_bytes(b"front")
