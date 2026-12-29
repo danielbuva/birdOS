@@ -1,0 +1,18 @@
+birdOS has no MIDI output to set up, and without a SoundFont on the card the choice is always
+"frontend". So this message stood over every DOS game for its first seconds. The two for a missing
+SoundFont or ROM file stay. The MIDI port stays too: a game set up for it goes on as before, without music.
+License: GPL-2.0-or-later, as DOSBox Pure.
+
+--- a/src/gui/midi.cpp
++++ b/src/gui/midi.cpp
+@@ -376,10 +376,6 @@
+ 
+ const char* DBP_MIDI_StartupError(Section* midisec, const char*& arg)
+ {
+-	#ifdef C_DBP_SUPPORT_MIDI_RETRO
+-	if (midi.handler == &Midi_retro && (!Midi_retro.midi_interface.output_enabled || !Midi_retro.midi_interface.output_enabled()))
+-		{ arg = NULL; return "The frontend MIDI output is not set up correctly"; }
+-	#endif
+ 	if (midi.handler == &Midi_none)
+ 	{
+ 		const char* conf = midisec->GetProp("midiconfig")->GetValue();
