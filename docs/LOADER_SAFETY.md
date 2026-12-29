@@ -1,9 +1,10 @@
 # The locked loader: what keeps a handheld starting
 
 The safety around the [loader that is to be locked](LOADER_LOCK.md). Decided 2026-12-25: a loader change may need a reflash.
-**State:** on in the source for build 41, not installed yet. The loader's part is in both loader files that builds from 26 on accept
+**State:** on since build 41. Installed on all three development handhelds with build 44 (2026-12-29). The loader's part is in both loader files that builds from 26 on accept
 (`FALLBACK_LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py)), and `trial_watchdog=1` in [kernel.sh](../tools/system/kernel.sh)
-is Linux's part. All of it passes on the emulated board with stand-in builds. No unit has run a try yet.
+is Linux's part. All of it passes on the emulated board with stand-in builds. On the handhelds each new build came up in its one try and was selected;
+a build that hangs has not been tried on one yet.
 The loader's part is in the [split](LOADER_LOCK.md#bird-boot-in-two-parts).
 
 ## Can a spare copy make loader updates safe?

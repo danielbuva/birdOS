@@ -81,7 +81,8 @@ Why not a file with each card's point: it would have to know the card and the ha
 
 ## Before Linux
 
-**On in build 38, which has been signed for tests and is installed on no handheld yet** (2026-12-28). `CARD18=1` puts [faster.c](../kernel/bird-boot/faster.c) into `START`, the part of `bird-boot` that comes with each build. So this needs no new loader.
+**On since build 38.** With build 44 two development handhelds run their cards at 1.8 V and 150 MHz; the third stays at 3.3 V because of the note
+about its card (2026-12-29). `CARD18=1` puts [faster.c](../kernel/bird-boot/faster.c) into `START`, the part of `bird-boot` that comes with each build. So this needs no new loader.
 A build then asks for it with `bird.card18=100` or `=150` in its selector. The switch comes right before the kernel, whose place on the card is looked up first.
 
 - **Never after a start that didn't end,** and only when the first stage has told the card's address.

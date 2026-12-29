@@ -26,7 +26,8 @@ On Windows with WSL2 the build may work, but installing over USB probably will n
 network belongs to Windows and not to WSL2. Not tried.
 
 - Docker, able to run `linux/arm64`.
-- `git`, `bash`, `python3`, `openssl`, `curl`, `shasum`, `cpio`, `file`, an SSH client.
+- `git`, `bash`, `python3`, `openssl`, `curl`, `shasum`, `cpio`, `file`, an SSH client. Python needs the packages
+  `numpy` and `Pillow`.
 - `clang`, `lld` and `llvm`, and `qemu-system-aarch64`. On a Mac:
   `brew install llvm lld qemu`. On Ubuntu: `sudo apt install clang lld llvm qemu-system-arm qemu-user-static`.
 - A fast network connection. Everything is downloaded from its own project and checked against a
