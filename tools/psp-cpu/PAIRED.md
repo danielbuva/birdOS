@@ -200,27 +200,31 @@ are in Git history.
 
 ## Projection after clipping
 
-The three pairs use the GLES `geometry` input. Project compares
-off with `--project`. Add mapping compares `--project` with
-`--project --mapped`. Project and map compares off with both.
-These are separate runs. On its own projection reduced the later
-mean by 2,657 instructions, while the slowest host CPU sample
-rose from 30.87 to 47.16 ms. The [copy trace](PROJECTION.md)
-and [call placement control](BLOCKS.md#when-a-different-link-changes-translated-calls)
-separate the work saved at submission from a link effect on
-other inputs.
+Use the GLES `geometry` input on the [merged builds](CURRENT.md#coverage-of-the-paired-runs).
+Project compares off with `--project`. Add mapping compares
+`--project` with `--project --mapped`. Project and map compares
+off with both switches.
+
+On pictures 2–16, projection alone reduced the mean by about
+2,700 instructions (0.22%). The highest CPU sample rose from
+36.01 to 41.14 ms. Adding mapping to projection changed the
+mean by only 34 instructions. Mean CPU time rose in all three
+comparisons. The [copy trace](CURRENT.md#what-disappeared-from-flush)
+counts the 336 small copies eliminated with both switches.
+The [call placement control](BLOCKS.md#when-a-different-link-changes-translated-calls)
+explains why changes on unrelated inputs can be misleading.
 
 | Input | Pictures | Instructions | CPU ms | Wall ms |
 |---|---|---:|---:|---:|
-| project | 1 | 4,937,796 → 4,935,131 | 126.22 / 140.13 → 108.40 / 118.88 | 137.15 / 159.78 → 114.28 / 126.00 |
-| add mapping | 1 | 4,935,118 → 4,934,995 | 105.11 / 156.60 → 119.89 / 180.44 | 106.47 / 157.43 → 121.63 / 184.09 |
-| project and map | 1 | 4,937,809 → 4,935,039 | 136.51 / 175.04 → 113.21 / 137.23 | 153.16 / 218.66 → 114.73 / 138.41 |
+| project | 1 | 4,937,232 → 4,934,571 | 94.92 / 112.83 → 96.88 / 115.51 | 98.30 / 117.50 → 100.25 / 116.06 |
+| add mapping | 1 | 4,934,558 → 4,934,466 | 94.48 / 126.41 → 94.84 / 106.88 | 98.56 / 129.33 → 96.66 / 108.61 |
+| project and map | 1 | 4,937,337 → 4,934,466 | 102.93 / 122.75 → 95.07 / 108.53 | 105.26 / 126.67 → 97.89 / 111.50 |
 
 | Input | Pictures | Mean instructions | Peak instructions | CPU ms | Wall ms |
 |---|---|---:|---:|---:|---:|
-| project | 2–16 | 1,229,652 → 1,226,995 | 2,299,551 (#2) → 2,296,883 (#2) | 17.06 / 30.87 (#2) → 18.09 / 47.16 (#8) | 358.30 / 1,050.95 (#11) → 318.67 / 1,258.01 (#2) |
-| add mapping | 2–16 | 1,227,098 → 1,226,919 | 2,297,007 (#2) → 2,296,806 (#2) | 15.04 / 29.65 (#2) → 14.18 / 33.20 (#2) | 276.96 / 862.49 (#2) → 290.89 / 1,533.39 (#2) |
-| project and map | 2–16 | 1,229,730 → 1,226,841 | 2,299,601 (#2) → 2,296,822 (#2) | 16.04 / 50.33 (#8) → 17.07 / 47.12 (#2) | 290.17 / 751.87 (#2) → 262.51 / 685.26 (#2) |
+| project | 2–16 | 1,229,593 → 1,226,892 | 2,299,576 (#2) → 2,296,810 (#2) | 13.93 / 36.01 (#2) → 14.00 / 41.14 (#2) | 258.81 / 776.20 (#2) → 280.28 / 808.06 (#2) |
+| add mapping | 2–16 | 1,226,892 → 1,226,858 | 2,296,890 (#2) → 2,296,802 (#2) | 13.40 / 83.49 (#11) → 13.50 / 25.90 (#2) | 281.23 / 776.89 (#2) → 249.04 / 825.79 (#2) |
+| project and map | 2–16 | 1,229,675 → 1,226,849 | 2,299,571 (#2) → 2,296,802 (#2) | 14.73 / 45.62 (#2) → 16.59 / 45.06 (#2) | 260.13 / 981.99 (#2) → 289.62 / 887.24 (#2) |
 
 ## Generated vertex loop
 
