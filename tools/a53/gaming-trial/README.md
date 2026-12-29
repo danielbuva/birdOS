@@ -36,6 +36,28 @@ top of `pace2.py`: use your own files under those names.
    isn't one of the named: a person may have played it.
    A restart undoes the mounts too, but not the cards.
 
+### Timing the return to the menu
+
+When testing a replacement `bird-scope`, check what the launcher and the button
+program see. A bind mount in the shell can be invisible to the button program.
+With the menu up and the trial mount in place, run this in a subshell.
+
+```sh
+(
+    for name in bird-launcher bird-fixed-controls; do
+        pid=$(pidof "$name") || exit 1
+        test "/proc/$pid/root/usr/bin/bird-scope" -ef /usr/bin/bird-scope || exit 1
+    done
+)
+```
+
+If this fails, stop the timing run. The program that handles the exit chord
+checks the device and inode of the running executable before signaling it.
+Even a second copy with the same bytes fails that check. The game can still
+close, but the menu can wait for the save. For a game that closes in the
+background, check for `Bird game closed behind the menu` in that launch's log.
+See [Leaving a game](../../../docs/RETURN_PATH.md).
+
 | In `fix/` | What it is |
 | --- | --- |
 | `flycast2021_libretro.so`, `wait/` | Flycast with only `flycast-range.patch`, and with `flycast-wait.patch` too |
