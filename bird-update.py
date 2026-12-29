@@ -78,8 +78,8 @@ def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/b
     u.require(int((power/"capacity").read_text()) >= 20, "battery below 20%")
     running, = [w.split("=", 1)[1] for w in cmdline.read_text().split() if w.startswith("bird_release=")]
     if action == "accept":
-        # The selector may already name a build that never ran.
-        u.require(u.selected(flash/u.SELECTOR) == running, "restart into the new build before accepting it")
+        # The selector, or the second one, may already name a build that never ran.
+        u.require(u.selected(flash/u.SELECTOR) == running and not u.pending(flash), "restart into the new build before accepting it")
     installs = action in ("install", "install-skipping")
     with Writable(flash, Path("/run/bird-update/flash")) as bird:
         if installs:
