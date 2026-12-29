@@ -169,6 +169,21 @@ one on it no longer looks at them.
 On a handheld with build 24 (2026-12-27): black until 0.80 to 0.85 s after the press instead of 0.50 to 0.54, and the game's first picture at the same
 moment as before, 1.26 to 1.32 s. In between that game is white for 0.46 s by itself, on both screens, before its logo fades in.
 
+### DS games that stayed black
+
+In no build yet. Now and then a DS game opens with its sound started and both screens black for good.
+Select + Start leaves it, and the next opening is fine. The library beside DraStic now changes the order of its start, to avoid it
+([drastic-start.c](../tools/system/drastic-start.c)). One game on two handhelds with builds 33 and 35, up to 2026-12-29:
+
+| Black openings | As installed | With the change |
+| --- | --- | --- |
+| As a person opens a game | 3 of 622 | 0 of 100 |
+| A display program already waits, a trial that is in no build and brings the fault out | 11 of 291 | 0 of 200 |
+
+100 ordinary openings are too few to show it by themselves, the second row does. The first picture comes as before: 802 ms after the press
+with the change and 803 without, the slowest 853 and 842. Sound, the way back to the menu, a save slot and an in-game save
+are as before too. Not tried: headphones.
+
 ## Positions across core updates
 
 Between December 25 and 28, 2026, four cores moved to a newer upstream version. For each, save states made by the old
