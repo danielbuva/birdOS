@@ -339,7 +339,8 @@ def tube(points, half, chart):
         side = np.cross(along, (0, 0, 1.0) if abs(along[2]) < .9 else (0, 1.0, 0))
         side /= np.linalg.norm(side)
         up = np.cross(side, along)
-        rings.append([q + side * half, q + up * half, q - side * half, q - up * half])
+        # Looking along the cable, wind each side toward the outside.
+        rings.append([q + side * half, q - up * half, q - side * half, q + up * half])
     faces = []
     for a, b in zip(rings, rings[1:]):
         for k in range(4):
@@ -1073,8 +1074,10 @@ def plug_pad(outline, chart, at, parts, start):
     # not be any vertices near the middle of a straight upper edge.
     top = ay + min(v - u * (t - v) / (s - u) for (u, v), (s, t) in zip(outline, outline[1:] + outline[:1])
                    if min(u, s) <= 0 < max(u, s))
-    parts.append(Part("cord", tube(((x, y, z), ((x + ax) / 2, max(y + 4, top - 6), z + 12),
-                                    (ax + 2, top - 4, az - 1), (ax, top + 1.5, az - 1)), 1.2, "cord")))
+    bend = max(4, (top - y) * .42)
+    parts.append(Part("cord", tube(((x, y, z), (x + (ax-x)*.27, y + bend, z + 7),
+                                    (ax + (x-ax)*.18, top - 4, az - 1),
+                                    (ax, top + 2.5, az)), 1.4, "cord")))
 
 
 def wired(name, loop, charts, parts, pose=None):
@@ -1537,6 +1540,12 @@ def megadrive():
         d.ellipse((w * .46, h * .4, w * .52, h * .62), fill=red)
 
     def face(d, at, box_, disc_, line_):
+        for sign in (-1, 1):
+            line_(0, -14, 16*sign, -12.5, (179, 203, 229), 2.0)
+            line_(16*sign, -12.5, 27*sign, -8, (169, 191, 215), 2.0)
+            line_(27*sign, -8, 32*sign, .5, (135, 157, 189), 1.6)
+            line_(13*sign, 10, 25*sign, 15, (49, 55, 72), 3.3)
+            line_(26*sign, 15, 32*sign, 10, (49, 55, 72), 3.3)
         dark_controls(box_, disc_, -19, -1, [])
         for x, y in ((9, 3), (18, -1), (27, -4)):
             disc_(x, y+.5, 4.8, (19, 21, 32))
@@ -1549,11 +1558,11 @@ def megadrive():
 
     charts = {"deck": flat(black, base, deck, .46), "top": flat((54, 56, 66), ring, top, 1.1),
               "front": Chart(shade(black, 1.15), 56, 12, front), "side": Chart(shade(black, .9), 8, 8),
-              "pad": flat((88, 92, 111), pad, face, 1.34), "padside": Chart((48, 52, 64), 8, 8), "cord": Chart((24, 24, 30), 6, 6)}
-    charts["pad"].gloss, charts["top"].gloss = .27, .24
+              "pad": flat((98, 105, 124), pad, face, 1.34), "padside": Chart((48, 52, 64), 8, 8), "cord": Chart((24, 24, 30), 6, 6)}
+    charts["pad"].gloss, charts["top"].gloss = .35, .24
     parts = [Part("base", lying(base, -3, 15, "deck", "side")), Part("top", lying(ring, -10, -3, "top", "side")),
              Part("front", quad(32, 7, "front"), at=(0, 7, 40.4))]
-    plug_pad(pad, "pad", (0, 31, 48), parts, (-14, 8, 40))
+    plug_pad(pad, "pad", (0, 40, 48), parts, (-14, 8, 40))
     return wired("megadrive", 3200, charts, parts)
 
 
@@ -1642,9 +1651,10 @@ def dreamcast():
              Part("front", quad(32, 8, "front"), at=(0, 8, 40.4))]
     charts["pad"].gloss = .26
     parts.append(Part("pad", rimmed(pad, -6, 4, 1.5, "pad", "side", "padside"),
-                      at=(0, 42, 51), turn=(("x", .036),)))
-    parts.append(Part("cord", tube(((-32, 8, 40), (-29, 14, 44), (-10, 18, 41),
-                                    (-10, 60, 45), (-6, 66, 49), (0, 66, 52), (0, 57, 54)), 1.15, "cord")))
+                      at=(4, 54, 51), turn=(("x", .026), ("y", -.032), ("z", .013))))
+    parts.append(Part("cord", tube(((-32, 8, 40), (-29, 16, 45), (-21, 21, 45), (-12, 26, 42),
+                                    (-10, 65, 44), (-8, 76, 50), (-4, 80, 53),
+                                    (1, 79, 54), (2, 68, 54)), 1.35, "cord")))
 
     def pose(name, t):
         opened = min(1.0, max(0.0, math.sin(math.pi * min(1, max(0, (t - .08) / .84))) * 1.8))
