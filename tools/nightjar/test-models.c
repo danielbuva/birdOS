@@ -104,12 +104,22 @@ static void check_banner(void) {
         assert(s->banner[y * 2 * NS_TEX + NS_TEX - 1] == 0xff0000U);
         assert(s->banner[y * 2 * NS_TEX + NS_TEX] == 0x0000ffU);
     }
+    /* Keep flat ink flat, and never bleed a saturated channel into
+     * its neighbors. A dull line should gain contrast on both sides. */
+    ni_sharpen(s->banner);
+    for (int i = 0; i < 2 * NS_TEX * NS_TEX; i++)
+        assert(s->banner[i] == (i % (2 * NS_TEX) < NS_TEX ? 0xff0000U : 0x0000ffU));
     for (u32 t = 0; t < 4000U; t += 237U) {
         ni_turn(s, NI_CELL, 94.0f, t);
         u32 at = (NI_CELL / 2 - 6) * NI_CELL + NI_CELL / 2;
         assert((ni_front[at - 15] >> 16 & 255U) > 160U);
         assert((ni_front[at + 15] & 255U) > 160U);
     }
+    for (int i = 0; i < 2 * NS_TEX * NS_TEX; i++) s->banner[i] = 0x808080U;
+    int line = 5 * NS_TEX;
+    s->banner[line] = 0x606060U;
+    ni_sharpen(s->banner);
+    assert(s->banner[line] == 0x505050U && s->banner[line - 1] == 0x848484U);
 }
 
 /* Changing the hour must renew the dial. A partial frame must erase all

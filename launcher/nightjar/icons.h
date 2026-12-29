@@ -416,17 +416,43 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
     ns_render(&s->thing, ni_front, side, size, yaw, pitch, age);
 }
 
+/* A little local contrast keeps thin strokes from disappearing when a
+ * large cover is reduced to a pocket-sized label. Work
+ * once, after sampling, in the space that held the decompressed cover. */
+static int ni_ink(int shade, int around) {
+    int c = shade + ((4 * shade - around + 4) >> 3);
+    return c < 0 ? 0 : c > 255 ? 255 : c;
+}
+
+static void ni_sharpen(u32 *tex) {
+    int width = 2 * NS_TEX;
+    for (int i = 0; i < width * NS_TEX; i++) ns_colour[i] = tex[i];
+    for (int y = 1; y < NS_TEX - 1; y++) {
+        for (int x = 1; x < width - 1; x++) {
+            int i = y * width + x;
+            const u32 *p = ns_colour + i;
+            u32 rb = (p[-width] & 0xff00ffU) + (p[width] & 0xff00ffU) +
+                     (p[-1] & 0xff00ffU) + (p[1] & 0xff00ffU);
+            u32 g = (p[-width] & 0xff00U) + (p[width] & 0xff00U) +
+                    (p[-1] & 0xff00U) + (p[1] & 0xff00U);
+            tex[i] = (u32)ni_ink((int)(*p >> 16), (int)(rb >> 16)) << 16 |
+                     (u32)ni_ink((int)(*p >> 8 & 255U), (int)(g >> 8)) << 8 |
+                     (u32)ni_ink((int)(*p & 255U), (int)(rb & 1023U));
+        }
+    }
+}
+
 /* Crop to the illustration inside a box's side band. */
 static void ni_label(struct ni_slot *s, const struct art_entry *entry, u32 w, u32 h) {
     u32 want_w, want_h;
     art_draw(ns_colour, w, picture_blocks, w, h);
     s->art_kind = entry && entry->kind == 'B' ? 'B' : 1U;
-    static const u8 shape[][2] = {{34, 28}, {35, 22}, {20, 30}, {33, 26}, {36, 34}, {39, 38},
+    static const u8 shape[][2] = {{34, 28}, {37, 23}, {20, 30}, {33, 26}, {36, 34}, {39, 38},
                                   {1, 1}, {35, 24}, {20, 19}};
     u32 kind = s->kind - NS_K_CART_SMALL;
     want_w = shape[kind][0], want_h = shape[kind][1];
     int advance = string_equal(s->model, "@advance"), arch = string_equal(s->model, "@arch");
-    if (advance) want_w = 40U, want_h = 19U;
+    if (advance) want_w = 40U, want_h = 20U;
     if (arch) want_w = 33U, want_h = 23U;
     /* Use the title end of a box for wide labels. Leave personal art alone. */
     u32 left = 0U, right = 0U;
@@ -438,12 +464,12 @@ static void ni_label(struct ni_slot *s, const struct art_entry *entry, u32 w, u3
             /* A pocket cartridge has room for the picture under the
              * title. On the wide, shallow label keep the title end. */
             if (!advance) want_h = 38U;
-            else want_h = 22U, high = 1;
+            else want_h = 21U, high = 1;
         }
         if (arch && w > h) right = w / 5U;
         if (string_equal(s->model, "@wide") && w * 10U >= h * 13U) {
             right = w * 20U / 100U;
-            want_h = 26U;
+            want_h = 25U;
             high = 1;
         }
     }
@@ -453,6 +479,7 @@ static void ni_label(struct ni_slot *s, const struct art_entry *entry, u32 w, u3
     u32 *tex = s->thing.wide ? s->banner : s->tex[0];
     s->thing.tex[0] = tex;
     ns_picture(tex, ns_colour + left, w, w - left - right, h, want_w, want_h, high, s->thing.wide);
+    if (s->thing.wide && s->art_kind == 'B') ni_sharpen(tex);
 }
 
 static void ni_read_art(struct ni_slot *s) {
