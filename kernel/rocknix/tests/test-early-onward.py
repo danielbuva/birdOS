@@ -37,6 +37,20 @@ recipe = (ROOT/"tools/system/early.sh").read_text()
 assert '#define FACTS "/' + onward.NAME + '"' in source
 scripts = builder + "".join(x.read_text() for x in COMPARED)
 
+# The compiler check reads the recipe without a shell. It must see each
+# source separately and use the release check's actual list of inputs.
+compilers = runpy.run_path(str(ROOT/"tools/compilers/check.py"))
+words, = (line for _, name, line in compilers["commands"]() if name == "bird-onward")
+flags, files = compilers["split"](words)
+with tempfile.TemporaryDirectory() as folder:
+    paths = {"/recipe": ROOT/"tools/system", **compilers["onward_inputs"](Path(folder))}
+    header = Path(compilers["mapped"](flags[flags.index("-include") + 1], paths))
+    assert '"linux/modules.builtin"' in header.read_text()
+    sources = [Path(compilers["mapped"](file, paths)) for file in files]
+    assert all(file.is_file() for file in sources)
+    assert [file.name for file in sources] == ["early-onward.c", "early-blkid.c", "early-fatseal.c",
+                                              "bird-release-verify.c", "bird-hand-over.c"]
+
 guest = runpy.run_path(str(ROOT/"tools/cloud/check-two-lines.py"))
 way = guest["took_way"]
 answer = "LOG [ 0.123456] bird-init onward="

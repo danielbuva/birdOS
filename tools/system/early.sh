@@ -179,7 +179,8 @@ if [ "$early_onward" = 1 ]; then
         -fno-asynchronous-unwind-tables -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror \
         -Wl,--gc-sections,--build-id=none,-z,max-page-size=4096,-z,noexecstack,-e,_start,-s \
         -DBIRD_ONWARD -DBIRD_RELEASE_SOURCE_INPUTS -include ../onward-inputs.h \
-        /recipe/early-{onward,blkid,fatseal}.c /bird/bird-{release-verify,hand-over}.c -o usr/sbin/bird-onward
+        /recipe/early-onward.c /recipe/early-blkid.c /recipe/early-fatseal.c \
+        /bird/bird-release-verify.c /bird/bird-hand-over.c -o usr/sbin/bird-onward
     install -m755 /bird/bird-hand-rest.sh .
 fi
 "${CROSS_COMPILE}strip" usr/lib/libc.so usr/sbin/{fsck.fat,fsck.vfat,blkid}
