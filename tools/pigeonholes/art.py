@@ -826,6 +826,33 @@ def radial(c, x, y, r, inner, outer):
     c.over((rgb(inner) * (1 - t) + rgb(outer) * t).astype(np.float32), np.ones(t.shape[:2], np.float32))
 
 
+def turned(angle, x, y, *points):
+    """Points given round (0, 0), turned by angle degrees and set at x, y."""
+    a = math.radians(angle)
+    return [(x + px * math.cos(a) - py * math.sin(a), y + px * math.sin(a) + py * math.cos(a)) for px, py in points]
+
+
+def slab(angle, x, y, x0, y0, x1, y1, r):
+    """A rounded box in that turned frame."""
+    pts = []
+    for cx, cy, a0 in ((x1 - r, y0 + r, -90), (x1 - r, y1 - r, 0), (x0 + r, y1 - r, 90), (x0 + r, y0 + r, 180)):
+        pts += [(cx + r * math.cos(math.radians(a0 + i * 10)), cy + r * math.sin(math.radians(a0 + i * 10))) for i in range(10)]
+    return poly(*turned(angle, x, y, *pts))
+
+
+def spot(angle, x, y, px, py, r):
+    return disc(*turned(angle, x, y, (px, py))[0], r)
+
+
+def g_solid(c):
+    vertical(c, 0x5cc9ef, 0x1c8fcd)
+    glow(c, 40, 0, 120, 70, 0xbfeafc, 0.55)
+
+
+def g_fade(c):
+    vertical(c, 0xffffff, 0xd5f0fb)
+
+
 def g_pale(c):
     vertical(c, 0xffffff, 0xffffff)
     glow(c, 74, 70, 88, 72, 0xbfe8fa, 1.0)
@@ -839,8 +866,8 @@ def g_watch(c):
 
 def g_stripes(c):
     vertical(c, 0xffffff, 0xd6f1fb)
-    for y in range(2, 92, 8):
-        flat(c, [box(0, y, 148, y + 4)], 0xbde8f8, 0.45)
+    for n in range(-92, 148, 16):
+        flat(c, [poly((n, 92), (n + 8, 92), (n + 100, 0), (n + 92, 0))], 0xbde8f8, 0.4)
 
 
 def g_read(c):
@@ -872,36 +899,40 @@ def g_create(c):
 
 
 def h_play(c):
-    obj(c, box(26, 40, 122, 108, 25), box(38, 36, 58, 50, 6), box(90, 36, 110, 50, 6))
-    white_thing(c, box(46, 51, 55, 74, 2), box(39, 58, 62, 67, 2))
-    white_thing(c, disc(95, 68, 7), disc(108, 55, 7))
-    white_thing(c, box(61, 76, 72, 82, 3), box(77, 76, 88, 82, 3))
+    A, X, Y = -11, 86, 66
+    obj(c, slab(A, X, Y, -60, -28, 70, 54, 34), slab(A, X, Y, -44, -34, -18, -20, 6), slab(A, X, Y, 22, -34, 48, -20, 6))
+    white_thing(c, slab(A, X, Y, -36, -16, -25, 14, 3), slab(A, X, Y, -46, -6, -15, 5, 3))
+    for px, py in ((22, 8), (38, -8)):
+        flat(c, [spot(A, X, Y, px, py + 1.5, 9)], 0x1187cc, 0.5)
+        white_thing(c, spot(A, X, Y, px, py, 8.5))
 
 
 def h_listen(c):
-    white_thing(c, band(74, 80, 37, 180, 360, 8))
-    white_thing(c, box(27, 68, 50, 106, 9), box(98, 68, 121, 106, 9))
-    tint(c, 0xbfe8f8, box(44, 72, 50, 102, 3), box(98, 72, 104, 102, 3))
-    white_thing(c, oval(127, 55, 6, 4.8), line(131.7, 54, 131.7, 37, 2.8), line(131.7, 37.5, 139, 44, 3.6))
-    white_thing(c, oval(14, 58, 6, 4.8), line(18.7, 57, 18.7, 40, 2.8), line(18.7, 40.5, 26, 47, 3.6))
+    obj(c, disc(40, 96, 64), top=0xffffff, bottom=0xdcf3fc, lit=False, y0=32)
+    for r in (54, 44, 35):
+        flat(c, [band(40, 96, r, 0, 359.9, 2)], 0x8fd8f5)
+    flat(c, [band(40, 96, 59, 195, 265, 5)], 0xc4ebfa)
+    obj(c, disc(40, 96, 27), top=0x5fcbf1, bottom=0x1c9fdb, lit=False, y0=69)
+    cut(c, disc(40, 96, 5))
+    white_thing(c, oval(108, 74, 9, 7), line(115.5, 73, 115.5, 44, 4), line(115.5, 44.5, 128, 54, 5))
+    white_thing(c, oval(128, 46, 5, 4), line(132, 45, 132, 31, 2.6), line(132, 31.5, 137, 36, 3))
 
 
 def h_read(c):
-    obj(c, box(24, 40, 124, 108, 8))
-    cut(c, poly((29, 46), (42, 43), (58, 44), (68, 47), (73.4, 52), (73.4, 96), (29, 96)),
-        poly((119, 46), (106, 43), (90, 44), (80, 47), (74.6, 52), (74.6, 96), (119, 96)))
-    tint(c, PALE, box(70, 50, 73.4, 92), box(74.6, 50, 78, 92))
-    for y, a, b in ((58, 66, 111), (68, 61, 103), (78, 66, 108)):
-        tint(c, SOFT, line(36, y - 1, a, y, 3), line(83, y, b, y - 1, 3))
-    obj(c, poly((96, 36), (107, 36), (107, 68), (101.5, 62), (96, 68)), top=0x34beed, bottom=0x1c9fdb, lit=False)
+    obj(c, box(8, 39, 140, 114, 10), top=0x2aa6de, bottom=0x1479b8, lit=False)
+    white_thing(c, poly((15, 48), (30, 41), (52, 40), (66, 45), (73.4, 53), (73.4, 96), (15, 96)),
+                poly((133, 48), (118, 41), (96, 40), (82, 45), (74.6, 53), (74.6, 96), (133, 96)))
+    for y, a, b in ((60, 60, 123), (71, 52, 114), (82, 62, 119)):
+        tint(c, 0x8fd8f5, line(26, y - 1, a, y, 3), line(88, y, b, y - 1, 3))
+    obj(c, poly((104, 33), (117, 33), (117, 70), (110.5, 63), (104, 70)), top=0x5acdf2, bottom=0x1c9fdb)
 
 
 def h_watch(c):
-    obj(c, line(74, 43, 61, 34, 3.2), line(74, 43, 87, 34, 3.2), disc(61, 34, 3), disc(87, 34, 3),
-        box(26, 41, 122, 108, 13))
-    gradient(c, [box(33, 48, 115, 100, 7)], 0xbfeafa, 0x52c2ec, y0=48, y1=96)
-    tint(c, 0xffffff, poly((40, 48), (64, 48), (40, 90), (33, 92), (33, 60)), alpha=0.28)
-    white_thing(c, poly((64, 56), (64, 86), (91, 71)))
+    obj(c, line(74, 38, 61, 31, 3), line(74, 38, 87, 31, 3), disc(61, 31, 3), disc(87, 31, 3),
+        box(9, 36, 139, 116, 13), y0=36)
+    gradient(c, [box(17, 43, 131, 104, 7)], 0x6fd6f5, 0x1fa3dc, y0=43, y1=92)
+    tint(c, 0xffffff, poly((30, 43), (58, 43), (30, 92), (17, 92), (17, 66)), alpha=0.25)
+    white_thing(c, poly((62, 51), (62, 82), (92, 66.5)))
 
 
 def h_create(c):
@@ -913,32 +944,33 @@ def h_create(c):
 
 
 def h_tools(c):
-    tilt = math.radians(-25)
-    u = (math.sin(tilt), -math.cos(tilt))
-    v = (-u[1], u[0])
-
-    def at(a, b):
-        return 40 + u[0] * a + v[0] * b, 46 + u[1] * a + v[1] * b
-
-    obj(c, disc(40, 46, 11.5), line(40, 46, *at(-26, 0), 9),
-        _cut(poly(at(1, -4.5), at(16, -4.5), at(16, 4.5), at(1, 4.5))), _cut(disc(*at(1, 0), 4.5)),
-        top=0x8fdaf5, bottom=0x52c2ec)
-    obj(c, band(77, 51, 15, 180, 360, 8), line(62, 51, 62, 60, 8), line(92, 51, 92, 60, 8),
-        top=0x2aa6de, bottom=0x1883c6, lit=False)
-    obj(c, box(18, 56, 130, 110, 9), top=0x5ccbf2, bottom=0x1f9bd6)
-    cut(c, box(18, 70, 130, 72.5))
-    white_thing(c, box(68, 63, 81, 80, 3))
-    tint(c, BASE, box(72, 69, 77, 74, 1.5))
+    # a driver and a wrench crossed, both running off the bottom
+    D = 45
+    obj(c, slab(D, 112, 50, -11, -19, 11, 17, 10), top=0x5acdf2, bottom=0x1a9ad6, y0=38)
+    for i in (-9, 0, 9):
+        flat(c, [line(*turned(D, 112, 50, (-7, i), (7, i))[0], *turned(D, 112, 50, (-7, i), (7, i))[1], 3)], 0xd5f0fb)
+    obj(c, slab(D, 112, 50, -5, 14, 5, 80, 3), top=0xc4ebfa, bottom=0x8fd8f5, lit=False)
+    A, X, Y = -45, 50, 60
+    obj(c, spot(A, X, Y, 0, 0, 22), slab(A, X, Y, -9, 8, 9, 80, 8),
+        _cut(slab(A, X, Y, -8.5, -34, 8.5, 2, 8)))
 
 
 def h_recent(c):
-    obj(c, disc(74, 87, 45))
-    obj(c, disc(74, 87, 37), top=0xffffff, bottom=0xe4f6fd, lit=False)
-    for a in (180, 225, 315, 360):
+    X, Y = 68, 92
+    obj(c, disc(X, Y, 46), y0=44)
+    obj(c, disc(X, Y, 37), top=0xffffff, bottom=0xd5f0fb, lit=False)
+    for a in (180, 225, 270, 315, 360):
         x, y = math.cos(math.radians(a)), math.sin(math.radians(a))
-        tint(c, BASE, line(74 + x * 28, 87 + y * 28, 74 + x * 32, 87 + y * 32, 4.4))
-    tint(c, TITLE, line(74, 87, 58, 73, 6.4), line(74, 87, 74, 57, 4.6), disc(74, 87, 6))
-    obj(c, band(74, 87, 53, 196, 262, 6), poly((14, 68), (31, 70), (20, 85)), lit=False)
+        tint(c, BASE, line(X + x * 28, Y + y * 28, X + x * 32, Y + y * 32, 4.4))
+    tint(c, 0x1a86bc, line(X, Y, X - 17, Y - 15, 6), line(X, Y, X + 12, Y - 26, 5), disc(X, Y, 7))
+    cut(c, disc(X, Y, 2.5))
+    # the way back, round the outside: its head low on the left
+    R, a = 56, math.radians(196)
+    at = (X + R * math.cos(a), Y + R * math.sin(a))
+    out, back = (math.cos(a), math.sin(a)), (math.sin(a), -math.cos(a))
+    obj(c, band(X, Y, R, 200, 322, 7), poly((at[0] + out[0] * 10, at[1] + out[1] * 10),
+        (at[0] - out[0] * 10, at[1] - out[1] * 10), (at[0] + back[0] * 14, at[1] + back[1] * 14)),
+        top=0x2aa6de, bottom=0x1a9ad6, lit=False)
 
 
 def _gear(x, y, outer, root, count, half):
@@ -951,16 +983,19 @@ def _gear(x, y, outer, root, count, half):
 
 
 def h_settings(c):
-    obj(c, *_gear(115, 57, 19, 14, 8, 0.17), top=0xb4e6f9, bottom=0x7dd3f2)
-    cut(c, disc(115, 57, 6))
-    obj(c, *_gear(61, 82, 40, 31, 8, 0.17))
-    cut(c, disc(61, 82, 16))
-    tint(c, 0x9adcf5, disc(61, 82, 11))
-    cut(c, disc(61, 82, 6))
+    obj(c, *_gear(42, 79, 27, 20, 8, 0.19), top=0xa5e2f8, bottom=0x7dd3f2)
+    cut(c, disc(42, 79, 10))
+    tint(c, 0x1a9ad6, disc(42, 79, 6))
+    cut(c, disc(42, 79, 3.5))
+    obj(c, *_gear(103, 88, 52, 40, 8, 0.19), top=0x5acdf2, bottom=0x1fa3dc)
+    cut(c, disc(103, 88, 20))
+    tint(c, 0x1a9ad6, disc(103, 88, 15))
+    cut(c, disc(103, 88, 11))
 
 
 def h_quit(c):
-    obj(c, band(74, 74, 28, -54, 234, 11), line(74, 39, 74, 67, 11))
+    glow(c, 74, 74, 60, 56, 0x9fe0f8, 0.9)
+    white_thing(c, band(74, 76, 33, -55, 235, 12), line(74, 37, 74, 66, 12))
 
 
 def native(name, draw, ground=g_pale, ink=TITLE):
@@ -980,13 +1015,13 @@ def deep(name, draw, top, bottom, *args, motif=None):
 SCENES = (
     native("PLAY", h_play, g_play),
     native("LISTEN", h_listen, g_listen, 0xffffff),
-    native("READ", h_read, g_read),
+    native("READ", h_read, g_solid, 0xffffff),
     native("WATCH", h_watch, g_watch),
     native("CREATE", h_create, g_create),
-    native("TOOLS", h_tools, g_stripes),
+    native("TOOLS", h_tools, g_fade),
     native("RECENT", h_recent),
-    native("MANAGE", h_settings, g_stripes),
-    native("QUIT", h_quit),
+    native("MANAGE", h_settings, g_fade),
+    native("QUIT", h_quit, g_solid, 0xffffff),
     white("SEARCH", magnifier),
     white("SYSTEMS", lambda c, x, y: (cartridge(c, x - 24, y + 2, 0x8a929e, 0xe8568c), cartridge(c, x + 24, y + 2, 0x3a4252, 0x35b25a), cartridge(c, x, y - 1, 0xe8503c, 0xffd23a))),
     white("PORTS", parcel),
