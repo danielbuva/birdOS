@@ -457,18 +457,19 @@ setsid sh /run/bird-trial-feed </dev/null >/dev/null 2>&1 &
 
 
 @contextlib.contextmanager
-def fed():
+def fed(trial):
     """Keep renewing while something else takes its time."""
     done = threading.Event()
+    renew_command = same_boot(trial) + FEEDER
 
     def renew():
         while not done.wait(10):
             try:
-                ssh(FEEDER, check=False, timeout=20)
+                ssh(renew_command, check=False, timeout=20)
             except subprocess.TimeoutExpired:
                 pass
 
-    ssh(FEEDER)
+    ssh(renew_command)
     worker = threading.Thread(target=renew, daemon=True)
     worker.start()
     try:
@@ -625,6 +626,17 @@ def hold(previous):
     return 1
 
 
+def unexpected(current, reason):
+    """An ordinary start can answer for a failed trial. Keep that start, too."""
+    if not current:
+        raise SystemExit("Cannot identify the current boot or leave a hold. Do not restart.")
+    try:
+        hold(current)
+    except (SystemExit, subprocess.TimeoutExpired) as error:
+        raise SystemExit(f"{reason}. Could not confirm the hold. Do not restart.") from error
+    raise SystemExit(reason)
+
+
 def restart(previous, stop_timer, *, uboot=False):
     # The firmware can hang if it resets with the watchdog running. The
     # command may close its own link. Only a new boot proves it ran.
@@ -644,7 +656,7 @@ power_ok || {
 }
 systemctl --no-block start reboot.target"""
     ssh(command, closing=True)
-    wait(previous, 90)
+    return wait(previous, 90)
 
 
 def own_build(args, payload, module, selected):
@@ -661,18 +673,18 @@ def own_build(args, payload, module, selected):
         want = ("", 1) if back or args.ends == "restart" else (("", 0) if args.ends == "uboot" else ("bird-boot 1", 0))
         if args.ends == "restart":
             if how["entered"] >= ran:
-                raise SystemExit(f"{name}: START ran: {how}")
+                unexpected(now, f"{name}: START ran: {how}")
         elif args.ends == "uboot":
             pass    # no mark of its own, and the uptime starts again either way
         elif how["entered"] < ran:
-            raise SystemExit(f"{name}: the card's own loader answered, the trial restarted: {how}")
+            unexpected(now, f"{name}: the card's own loader answered, the trial restarted: {how}")
         if how["loader"] != want[0] or args.ends != "uboot" and how["unfinished"] != want[1]:
-            raise SystemExit(f"{name}: another loader started it: {how}")
+            unexpected(now, f"{name}: another loader started it: {how}")
         if ssh("sed -n 's/.*bird_release=\\([^ ]*\\).*/\\1/p' /proc/cmdline") != selected:
-            raise SystemExit(f"{name}: another build came up")
+            unexpected(now, f"{name}: another build came up")
         words = ssh("cat /proc/cmdline").split()
         if args.start and ("bird.spare=1" in words, "bird.trial=1" in words) != (args.ends == "spare", args.ends in ("start", "spare")):
-            raise SystemExit(f"{name}: another selector was taken: {words}")
+            unexpected(now, f"{name}: another selector was taken: {words}")
         for _ in range(60):
             ready = ssh(READY, check=False)
             if "application-contract-ready" in ready or "boot-failed" in ready:
@@ -680,8 +692,9 @@ def own_build(args, payload, module, selected):
             time.sleep(.5)
         fine = healthy(ready)
         time.sleep(5)    # what comes after ready is part of the start
-        if boot_id() != now:
-            raise SystemExit(f"{name}: it restarted by itself")
+        current = boot_id()
+        if current != now:
+            unexpected(current, f"{name}: it restarted by itself")
         log = ssh("dmesg; cat /run/bird/log/init", check=False)
         (args.out / f"{name}.txt").write_text(masked(json.dumps(how) + "\n" + log) + "\n")
         fine = save_sample(args.out / f"{name}.json", now, args.probe) and fine
@@ -690,11 +703,11 @@ def own_build(args, payload, module, selected):
         print(f"{name}: {'ready' if fine else 'NOT READY'}, before it {state}", flush=True)
         if not fine:
             return hold(now)
-    restart(now, False, uboot=not how["loader"])
+    current = restart(now, False, uboot=not how["loader"])
     # The counter starts again with a real restart. The card's loader may be either.
     how = started()
     if how["entered"] > 5 or how["unfinished"]:
-        raise SystemExit(f"the ordinary restart was not clean: {how}")
+        unexpected(current, f"the ordinary restart was not clean: {how}")
     print("trial passed and restarted as usual")
     return 0
 
@@ -707,19 +720,20 @@ def run_trial(args, payload, module, release, selected, kind):
     running = lambda: ssh("sed -n 's/.*bird_release=\\([^ ]*\\).*/\\1/p' /proc/cmdline")
     trialled = lambda: "bird.trial=1" in ssh("cat /proc/cmdline").split()
     if stops:
-        wait(working, 60)
+        current = wait(working, 60)
         took = time.time() - begin
         if trialled() or running() != selected:
-            raise SystemExit("the card's own build did not come back")
+            unexpected(current, "the card's own build did not come back")
         # Sooner than the timer means the trial never got as far as hanging.
         # With its own archive, /none is a program: check/restart-init.c.
         if took < 16 and not args.initrd:
-            raise SystemExit(f"back after {took:.0f} s, before the watchdog could have fired")
+            unexpected(current, f"back after {took:.0f} s, before the watchdog could have fired")
         print(f"stopped before mounting and not fed: back in {selected} {took:.0f} s after the start")
     else:
         trial = wait(working, 120)    # check/stress.h of bird-boot takes about a minute
-        if running() != release or not trialled():
-            raise SystemExit(f"{running()} answered instead: the trial did not come up")
+        found = running()
+        if found != release or not trialled():
+            unexpected(trial, f"{found} answered instead: the trial did not come up")
         print(f"{release} answered after {time.time() - begin:.0f} s")
         took = ssh("tr -d '\\0' </proc/device-tree/chosen/bird,boot-form") if kind else None
         if took != kind:
@@ -727,21 +741,22 @@ def run_trial(args, payload, module, release, selected, kind):
     if stops:
         pass
     elif args.hang:
-        wait(trial, 90)
+        current = wait(trial, 90)
         took = time.time() - begin
         if trialled() or running() != selected:
-            raise SystemExit("restarted into another build")
+            unexpected(current, "restarted into another build")
         print(f"not fed: back in {selected} {took:.0f} s after the start")
     else:
-        feed = (lambda: None) if args.linux_dog else lambda: ssh(FEEDER)
+        feed = (lambda: None) if args.linux_dog else lambda: ssh(same_boot(trial) + FEEDER)
         feed()
         end = time.time() + args.minutes * 60
         while time.time() < end:
-            if boot_id() != trial:
-                raise SystemExit("the trial restarted")
+            current = boot_id()
+            if current != trial:
+                unexpected(current, "the trial restarted")
             feed()
             time.sleep(10)
-        with contextlib.nullcontext() if args.linux_dog else fed():
+        with contextlib.nullcontext() if args.linux_dog else fed(trial):
             keep(args.out / "trial.txt", "dmesg; cat /run/bird/log/init; ps; cd /proc/device-tree/chosen; "
                  "for f in bird,*; do echo $f $(od -An -v -tx1 $f | tr -d ' \\n'); done")
             cores = not args.helpers or handed_over((args.out / "trial.txt").read_text(), args.helpers)
@@ -750,17 +765,18 @@ def run_trial(args, payload, module, release, selected, kind):
             measured = not args.sample or save_sample(args.out / "sample.json", trial, args.probe, args.image_hash, args.helpers)
             good = healthy(ssh(READY, check=False)) and took == kind and measured and cores
             if good and args.check:
-                good = subprocess.run(for_unit(args.check)).returncode == 0
+                good = subprocess.run(for_unit(same_boot(trial) + args.check)).returncode == 0
                 # A check that ends in a restart: the working build is up, and must not be restarted once more.
-                if not good and wait("", 120) != trial:
-                    raise SystemExit("the trial restarted")
+                current = wait("", 120)
+                if current != trial:
+                    unexpected(current, "the trial restarted")
             ssh(CARD_CHECK)
             if not good:
                 return hold(trial)
         # With --linux-dog too, a program that died while it held the watchdog leaves it running.
-        restart(trial, True)
+        current = restart(trial, True)
         if trialled() or running() != selected:
-            raise SystemExit("restarted into another build")
+            unexpected(current, "restarted into another build")
         print(f"trial passed and back in {selected}")
     ssh(CARD_CHECK)
     left = ssh(f"cat {os.path.dirname(IMAGE)}/trial-ended 2>/dev/null; rm -f {os.path.dirname(IMAGE)}/trial-ended", check=False)

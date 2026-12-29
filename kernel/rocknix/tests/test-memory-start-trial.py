@@ -489,6 +489,25 @@ os.execvp(sys.argv[1], sys.argv[1:])' "$@"
     boot_id.parent.mkdir()
     boot_id.write_text("here\n")
     messages.write_text(clean)
+    # A marker can only go on the observed boot. The next trial's first
+    # card check sees it even if the present boot has a clean log.
+    unexpected = TRIAL["unexpected"]
+
+    def mark(command):
+        if on_host(tmp, command).returncode:
+            raise SystemExit("different boot")
+
+    with patch.dict(unexpected.__globals__, ssh=mark):
+        for who in ("", "other", "here"):
+            try:
+                unexpected(who, "trial lost")
+            except SystemExit as error:
+                assert ("Do not restart" in str(error)) == (who != "here"), error
+            else:
+                raise AssertionError(who)
+            assert held.exists() == (who == "here")
+        assert on_host(tmp, TRIAL["CARD_CHECK"]).returncode == 1
+        held.unlink()
     for stop, previous, timer, ok in ((True, "other", "0xB1", False), (False, "here", "0xB0", False),
                                       (False, "here", "0x00000000", True), (True, "here", "0xB1", True)):
         sent = []
@@ -588,7 +607,7 @@ def answers(command, data=None, **_):
     build, line = ("v1", "bird.trial=1") if unit["runs"] == "trial" else ("v0", "")
     if command.startswith("tr -d") and "bird,boot-form" in command:
         return unit["took"]
-    if "reboot.target" in command:
+    if "reboot.target" in command and not command.endswith(TRIAL["FEEDER"]):
         unit["runs"] = "own"
     return (build if "bird_release" in command else line if command == "cat /proc/cmdline" else
             "/run/bird/application-contract-ready\n71" if "pgrep" in command else "")
@@ -630,6 +649,56 @@ with tempfile.TemporaryDirectory() as folder:
     assert run_trial(args, b"", b"", "v1", "v0", "fast") == 1
     assert unit["runs"] == "trial" and "bird-trial-hold" in unit["said"][-1]
     assert not any("rm -f" in c for c in unit["said"])
+    # A build that comes back by itself has a fresh /run. Leave a mark
+    # on that boot, without touching its watchdog, image or clock words.
+    args.check = None
+    with patch.dict(run_trial.__globals__, wait=lambda *_: "returned"):
+        unit.update(runs="own", said=[])
+        try:
+            run_trial(args, b"", b"", "v1", "v0", "fast")
+        except SystemExit as error:
+            assert "did not come up" in str(error), error
+        else:
+            raise AssertionError("the trial never came up")
+        assert unit["said"][-1] == TRIAL["same_boot"]("returned") + ": >/run/bird-trial-hold"
+        assert not any(word in c for c in unit["said"] for word in ("devmem", "reboot.target", "trial.img"))
+
+    # Include a check that reports success but leaves us on another boot.
+    for status in (0, 1):
+        unit.update(runs="own", said=[])
+        args.check = "check"
+
+        def changes_boot(command):
+            assert command == TRIAL["same_boot"]("trial") + "check"
+            unit["runs"] = "returned"
+            return SimpleNamespace(returncode=status)
+
+        with patch.dict(run_trial.__globals__, for_unit=lambda cmd: cmd, subprocess=SimpleNamespace(run=changes_boot)):
+            try:
+                run_trial(args, b"", b"", "v1", "v0", "fast")
+            except SystemExit as error:
+                assert "the trial restarted" in str(error), error
+            else:
+                raise AssertionError("a check changed the boot")
+        assert unit["said"][-1] == TRIAL["same_boot"]("returned") + ": >/run/bird-trial-hold"
+        assert not any("reboot.target" in c or "trial.img" in c for c in unit["said"])
+
+    args.check, args.linux_dog = None, False
+    unit.update(runs="own", said=[])
+    assert run_trial(args, b"", b"", "v1", "v0", "fast") == 0
+    renewals = [c for c in unit["said"] if c.endswith(TRIAL["FEEDER"])]
+    assert len(renewals) == 2 and all(c.startswith(TRIAL["same_boot"]("trial")) for c in renewals)
+    unit.update(runs="returned", said=[])
+    own = SimpleNamespace(way_back=None, start=True, times=2, ends="start")
+    with patch.dict(run_trial.__globals__, gate=lambda: "ready", jump=lambda *_: ("first", 7),
+                    started=lambda: {"entered": 1}):
+        try:
+            TRIAL["own_build"](own, b"", b"", "v0")
+        except SystemExit as error:
+            assert "the trial restarted" in str(error), error
+        else:
+            raise AssertionError("continued after an unexpected restart")
+        assert unit["said"] == [TRIAL["same_boot"]("returned") + ": >/run/bird-trial-hold"]
 for bad in ("boot-failed", "/run/bird/application-contract-ready\n71\nboot-failed", "other\n123",
             "/run/bird/application-contract-ready\n71\n72"):
     assert not TRIAL["healthy"](bad)

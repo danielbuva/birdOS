@@ -1616,7 +1616,11 @@ The watchdog feeder makes the same check when its lease expires, even if
 the USB link is down. On failure it leaves a mark in memory at
 `/run/bird-trial-hold`, stops its timer and leaves the trial running. Keep
 the trial image and the clock words for diagnosis. A hang before the feeder
-starts can still cause a hardware reset.
+starts can still cause a hardware reset. If the card's own build answers
+in place of the trial, the host leaves the hold in that boot's new
+`/run` as well. It checks the boot ID before leaving a mark, feeding
+the watchdog or running a check. If it loses the link, it cannot confirm
+a hold. Read the failure record before any further start.
 
 `--installed` and `--way-back` try [bird-boot](../../bird-boot/README.md#before-a-unit) in U-Boot's place.
 
