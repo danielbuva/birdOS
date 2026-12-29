@@ -698,6 +698,22 @@ static int talk(void)
                 return 0;
             continue;
         }
+        /* Nobody waits for the quail: A while he flies puts him there at once. With words
+         * still to come it shows them too, and the next press goes on. */
+        if (acting && q.flying && e.type == KIT_PRESS && e.code == KIT_A) {
+            int64_t at = kit_now();
+            quail_arrive(at);
+            act(&st, at);
+            acting = false;
+            repaint = true;
+            if (shown != INT_MAX || (st.turn == STEPS && fade < 16)) {  /* a list is not passed unseen */
+                shown = INT_MAX;
+                fade = 16;
+                unsaid = false;
+                voice_hush();
+                continue;
+            }
+        }
         enum turn next = st.turn;
         if (e.code == KIT_MENU && !plain) {
             /* Never "next": the panel opens. Closing it goes back to the line, all of it
@@ -711,13 +727,6 @@ static int talk(void)
             repaint = true;
             if (st.turn == TRY)
                 next = SEEN;
-        } else if (acting && q.flying && e.type == KIT_PRESS && e.code == KIT_A && !now.other && st.turn != STEPS) {      /* a list is not passed unseen */
-            /* Nobody waits for the quail: A goes on, also while it flies. */
-            next = after(st.turn, 0);
-            unsaid = false;
-            voice_hush();
-            if (next == END)
-                return 0;
         } else if (shown != INT_MAX) {
             shown = INT_MAX;            /* this press only shows it all */
             fade = 16;

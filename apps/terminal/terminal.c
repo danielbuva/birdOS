@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vterm.h>
@@ -651,8 +652,19 @@ int main(void)
     if (pty.fd >= 0)
         close(pty.fd);
     kill(shell, SIGHUP);
-    for (int i = 0; i < 20 && !waitpid(shell, NULL, WNOHANG); i++)
-        usleep(25000);
+    /* Let a slow shell finish for up to half a second. A prompt exit
+     * wakes us at once. Only poll by time if a descriptor is unavailable. */
+    struct pollfd child = { (int)syscall(SYS_pidfd_open, shell, 0), POLLIN, 0 };
+    int64_t until = kit_now() + 500;
+    while (!waitpid(shell, NULL, WNOHANG)) {
+        int left = (int)(until - kit_now());
+        if (left <= 0)
+            break;
+        if (poll(&child, 1, child.fd < 0 && left > 25 ? 25 : left) < 0 && errno != EINTR)
+            break;
+    }
+    if (child.fd >= 0)
+        close(child.fd);
     kit_close();
     vterm_free(term);
     on_clear(NULL);
