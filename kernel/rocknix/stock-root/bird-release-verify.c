@@ -153,7 +153,12 @@ static long os_read(long fd, void *to, u64 n) { return call(SYS_read, fd, (long)
 static void os_close(long fd) { call(SYS_close, fd, 0, 0, 0); }
 /* One file ahead keeps the card busy during hashing, as in bird-sha256.c. */
 static void os_ahead(long fd) { call(SYS_readahead, fd, 0, 1024 * 1024, 0); }
+#ifndef BIRD_ONWARD
 static void os_write(const u8 *p, u64 n) { call(SYS_write, 1, (long)p, (long)n, 0); }
+#else /* tools/system/early-onward.c asks in its own process, and reads what would be printed. */
+static char printed[96];
+static void os_write(const u8 *p, u64 n) { for (u32 i = 0; i < n && i < sizeof printed - 1; i++) printed[i] = (char)p[i]; }
+#endif
 static int os_regular(long fd, u64 *size) {
     /* arm64 struct stat: st_mode is a u32 at 16, st_size an s64 at 48. */
     u64 st[16];
@@ -558,6 +563,23 @@ static int verify(int argc, char **argv) {
 
 #ifdef BIRD_RELEASE_VERIFY_HOST
 int main(int argc, char **argv) { return verify(argc, argv); }
+#elif defined BIRD_ONWARD
+int bird_verify(int argc, char **argv, const char **said);
+int bird_manifest_has(const char *path, const char *sha);
+int bird_verify(int argc, char **argv, const char **said) {
+    for (u32 i = 0; i < sizeof printed; i++) printed[i] = 0;
+    int status = verify(argc, argv);
+    if (alg >= 0) os_close(alg);
+    alg = -1;
+    *said = printed;
+    return status;
+}
+/* Of the manifest that was checked last. */
+int bird_manifest_has(const char *path, const char *sha) {
+    for (u32 i = 0; i < FILES_MAX && files[i].path; i++)
+        if (equal(files[i].path, files[i].path_len, path)) return equal(files[i].sha, 64, sha);
+    return 0;
+}
 #else
 static void start_c(const long *stack) __attribute__((used, noinline, noreturn));
 static void start_c(const long *stack) {

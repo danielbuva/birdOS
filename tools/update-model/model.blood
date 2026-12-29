@@ -228,7 +228,9 @@ pub fn create(v: Code, mut out: Vec<I>, name: u8, used: u8, bird: bool) {
     out.push(I.F { bird })
 }
 
-/// offline.publish of the selector.
+/// offline.publish of the selector. A mismatch between the staged panel
+/// word and the tree stops before the exchange, leaving the prior selector in place.
+/// The model assumes the signed boot files are intact.
 pub fn select(m: M, v: Code, c: [u8; 32], mut out: Vec<I>, b: u8, theme: bool) {
     let val = if theme { b + 4u8 } else { b }
     // Planted: without the rule a missing start file would be the usual one.

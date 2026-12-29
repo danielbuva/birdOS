@@ -60,6 +60,21 @@ register in the order of their calls, the stacks may go only because every core 
 two may write what the blocks were packed against at once, since both write the same. Assumed: checked bytes stay right in memory and
 unpack (`split.py` tries that), and a core that waits gets the flag within its 3 s, since whoever has it has interrupts off and does one block.
 
+## Waking the first two workers
+
+With `first_blocks_ready` (off), each of the first two independent blocks has
+one worker and its own completion. The worker can wait for that signal only
+if the first check covers its block. Another core can still unpack it on
+demand. Whoever checked the block first, the checker walks the entire prefix.
+
+[first_tests.blood](first_tests.blood) follows a successful read with zero,
+one or both blocks in that prefix. It allows a demand at any step. Both
+workers finish in every order across 326 states and 874 steps. Two changes
+each leave a worker asleep forever in eight steps. One loses a signal sent
+before the worker waits. The other waits beyond the prefix. The check assumes
+Linux's completion semantics and that each runnable worker gets a turn.
+It says nothing about how soon a worker runs.
+
 ## The card while code is still on it
 
 [card.blood](card.blood): START leaves the last two blocks on the card, and Linux reads them itself. Cores that need one at any moment, the driver's questions before it takes

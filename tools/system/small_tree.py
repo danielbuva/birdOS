@@ -23,7 +23,9 @@ from pathlib import Path
 import struct
 import sys
 
-BEGIN, END, PROP, NOP, LAST = 1, 2, 3, 4, 9
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "kernel/rocknix/provision"))
+from board_tree import BEGIN, END, PROP, LAST, Node, read
+
 DISABLED = b"disabled\0"
 # Never a node's number: the standard's addresses, lines and cache sizes, and
 # three drivers' own plain numbers.
@@ -36,62 +38,6 @@ LISTS = {b"clocks": b"#clock-cells", b"assigned-clocks": b"#clock-cells", b"assi
 
 def padded(data):
     return data + bytes(-len(data) % 4)
-
-
-class Node:
-    def __init__(self, name):
-        self.name, self.props, self.children = name, [], []
-
-    def get(self, name):
-        return dict(self.props).get(name)
-
-    def all(self):
-        yield self
-        for child in self.children:
-            yield from child.all()
-
-
-def read(blob):
-    """The root node, the reserved memory table and the boot CPU."""
-    head = struct.unpack_from(">10I", blob)
-    if head[0] != 0xd00dfeed or head[5] != 17 or head[1] > len(blob):
-        raise ValueError("not a version 17 device tree")
-    at, strings, table = head[2], head[3], head[4]
-    reserved = b""
-    while True:
-        row = blob[table:table+16]
-        reserved, table = reserved+row, table+16
-        if row == bytes(16):
-            break
-        if len(row) != 16:
-            raise ValueError("reserved memory table has no end")
-    open_nodes, root = [], None
-    while True:
-        kind, = struct.unpack_from(">I", blob, at)
-        at += 4
-        if kind == BEGIN:
-            end = blob.index(b"\0", at)
-            node = Node(blob[at:end])
-            at = end + 1 + (-(end+1) % 4)
-            if open_nodes:
-                open_nodes[-1].children.append(node)
-            elif root is None:
-                root = node
-            else:
-                raise ValueError("two roots")
-            open_nodes.append(node)
-        elif kind == PROP:
-            size, name = struct.unpack_from(">2I", blob, at)
-            at += 8
-            name = blob[strings+name:blob.index(b"\0", strings+name)]
-            open_nodes[-1].props.append((name, blob[at:at+size]))
-            at += size + (-size % 4)
-        elif kind == END:
-            open_nodes.pop()
-        elif kind == LAST and root is not None and not open_nodes:
-            return root, reserved, head[7]
-        elif kind != NOP:
-            raise ValueError("damaged device tree")
 
 
 def write(root, reserved, cpu):

@@ -61,6 +61,9 @@ typedef unsigned long u64;
 #define K1 0x9e3779b97f4a7c15ul
 #define K2 0xc2b2ae3d27d4eb4ful
 
+#ifdef BIRD_ONWARD
+#pragma GCC diagnostic ignored "-Wunused-function" /* early-onward.c never writes and never starts fsck.fat. */
+#endif
 static const u8 MAGIC[12] = { 'B', 'I', 'R', 'D', 'F', 'A', 'T', 'S', 'E', 'A', 'L', 1 };
 static u8 fat[MAX_FAT_BYTES];
 static u8 block[MAX_CLUSTER];
@@ -326,6 +329,18 @@ static int sealed(long fd, u32 sector, const struct digest *d, const u8 *map) {
     return 0;
 }
 
+#ifdef BIRD_ONWARD /* early-onward.c asks only this, in its own process. */
+int bird_sealed(const char *device);
+int bird_sealed(const char *device) {
+    struct digest d;
+    u8 map[MAP_BYTES];
+    long fd = sys_open(device, 02000000 /* O_CLOEXEC */);
+    u32 sector = fd >= 0 ? measure(fd, &d, map, 0) : 0;
+    int clean = sector && sealed(fd, sector, &d, map) == 1;
+    if (fd >= 0) sys_close(fd);
+    return clean;
+}
+#else
 static int text_is(const char *a, const char *b) {
     while (*a && *a == *b) a++, b++;
     return *a == *b;
@@ -386,4 +401,5 @@ static void start_c(long *stack) {
 }
 __asm__(".globl _start\n_start: mov x0, sp\nb start_c\n");
 #endif
+#endif /* BIRD_ONWARD */
 #endif /* EARLY_FATSEAL_PART */

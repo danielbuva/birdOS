@@ -2,5 +2,6 @@
 1103d9f0f8eb8bf9  tools/system/kernel-split.patch
 7812718023217a2f  tools/system/card-1v8-split.patch
 ae507c246780be47  tools/system/middle-part.patch
+4254fc74781e3874  tools/system/first-blocks-ready.patch
 993aab400635ee39  kernel/bird-boot/middle.h
 682c50df54e2b71c  kernel/bird-boot/boot.c:tell_linux

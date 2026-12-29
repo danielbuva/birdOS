@@ -137,6 +137,16 @@ ActiveEnterTimestampMonotonic=5760421"""
             for label, before, after in zip(labels[1:], times, times[1:])
         }))
         self.assertEqual(read(banner + service), services)  # Build 15/older.
+        later = "0.030 boot-mark files-later-done uptime_us=425310\n"
+        extended = read(banner + "".join([*marks[:-2], later, *marks[-2:]]) + service)
+        self.assertEqual(extended["files_later_done_boottime"], 425.31)
+        self.assertEqual(extended["files_later_done_since_prior"], 5.3)
+        self.assertEqual(extended["control_setup_done_since_prior"], .7)
+        self.assertEqual(extended["initial_schedule_done_boottime"], 430.01)
+        for bad in ([*marks, later], [*marks[:-2], later, later, *marks[-2:]],
+                    [*marks[:-2], later.replace("425310", "426011"), *marks[-2:]],
+                    [*marks[:-2], later.replace("files-later-done", "another-mark"), *marks[-2:]]):
+            self.assertEqual(read(banner + "".join(bad) + service), services)
         # Impossible print/event order has no offset bound. The existing
         # independently absolute stage metrics remain available.
         impossible = log.replace("0.030 boot-mark initial-schedule-done", "0.001 boot-mark initial-schedule-done")
@@ -439,6 +449,28 @@ ActiveEnterTimestampMonotonic=5760421"""
         for marker in (None, CONTRACT[:-1], CONTRACT * 2, CONTRACT.replace("v1", "v2"),
                        CONTRACT.replace("9.60", "9.6x"), CONTRACT.replace("9.60", "9.6")):
             self.assertEqual(parse(SAMPLE_LOG, marker), parse(SAMPLE_LOG))
+
+    def test_contract_clock_must_agree_with_the_file(self):
+        parse = BENCH["parse_boot"]
+        profile = "contract_revision=bird-profiles-v1\npublished_uptime=1.45\n"
+        precise = dict(prepare="1.450001", finish="9.609999")
+        self.assertEqual(parse(SAMPLE_LOG, CONTRACT, profile, precise)["metrics"],
+                         dict(EXPECTED, application_ready=9600, profile_ready=1450,
+                              profile_publish=1450.001, application_publish=9609.999))
+        for bad in ("9.610000", "9.599999", "9.60", "09.600000", "9.600001\n", 9, None):
+            self.assertEqual(parse(SAMPLE_LOG, CONTRACT, stamps={"finish": bad}), parse(SAMPLE_LOG, CONTRACT))
+        self.assertEqual(parse(SAMPLE_LOG, stamps=precise), parse(SAMPLE_LOG))
+        rows = [dict(kind="boot", boot_id=str(i), application_contract=CONTRACT,
+                     **parse(SAMPLE_LOG, CONTRACT, profile, stamps)) for i, stamps in enumerate((precise, None))]
+        for row in rows:
+            row["metrics"]["counter_minus_boottime"] = 45
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertFalse(BENCH["print_report"]([("a", rows), ("b", rows[:1])]))
+        self.assertIn("counter_to_application_publish [ms] n=1", out.getvalue())
+        self.assertNotIn("application_publish [ms] first=", out.getvalue())
+        self.assertNotIn("profile_publish [ms] first=", out.getvalue())
+        self.assertIn("application_ready [ms] first=", out.getvalue())
 
     def test_profile_readiness_is_optional_and_independent(self):
         parse = BENCH["parse_boot"]
@@ -778,10 +810,23 @@ class DeviceCollectorTests(unittest.TestCase):
                     patch("subprocess.check_output", return_value="bad.service loaded failed failed\n"):
                 sample = device["collect"](proc)
                 self.assertEqual(sample["uboot_ticks"]["bird,spl-ticks"], marks.hex())
+                self.assertNotIn("panel_named", sample["uboot_ticks"])
+                (chosen / "bird,boot-loader").write_bytes(b"bird-boot 1\0")
+                (chosen / "bird,card-ticks").write_bytes(marks)
+                self.assertEqual(device["collect"](proc)["uboot_ticks"]["bird,card-ticks"], marks.hex())
+                self.assertFalse(device["collect"](proc)["uboot_ticks"]["panel_named"])
+                (proc / "cmdline").write_text("quiet bird_release=dev-current bird.panel=original\n")
+                self.assertTrue(device["collect"](proc)["uboot_ticks"]["panel_named"])
                 (chosen / "bird,spl-ticks").unlink()
                 self.assertIsNone(device["collect"](proc)["uboot_ticks"]["bird,spl-ticks"])
                 hook = TIMINGS[-2].replace("cpu-governor", "custom:personal script")
                 applied = "Bird boot volume applied uptime=4.76\n"
+                finish = "bird-ready finish uptime=9.600021\n"
+                for bad in (finish * 2, finish.rstrip(), finish.replace("9.600021", "9.60"), finish + "bird-ready finish uptime=x\n"):
+                    boot_log.write_text(bad)
+                    self.assertNotIn("contract_stamps", device["collect"](proc))
+                boot_log.write_text("bird-ready prepare uptime=1.455501\n" + finish)
+                self.assertEqual(device["collect"](proc)["contract_stamps"], dict(prepare="1.455501", finish="9.600021"))
                 for bad in (applied * 2, applied.rstrip(), applied.replace("4.76", "unknown")):
                     boot_log.write_text(bad)
                     self.assertNotIn("boot_volume_applied_ms", device["collect"](proc))
@@ -1434,6 +1479,44 @@ class UbootTickTests(unittest.TestCase):
                              ("kernel_placed_to_fdt_fixup", 2)):
             self.assertEqual(metrics["uboot_" + interval], ms)
         self.assertNotIn("uboot_file3_to_file4", metrics)
+
+    def test_bird_boot_can_read_the_tree_between_kernel_and_archive(self):
+        parse = BENCH["parse_uboot_ticks"]
+        ticks = [100, 101, 101, 101, 103, 120, 127, 125, 0, 127, 133, 133, 134]
+        def data(values):
+            return {"bird,boot-ticks": struct.pack(">14Q", 24000000, *(v*24000 for v in values)).hex(),
+                    "bird,boot-loader": b"bird-boot 1\0".hex(), "panel_named": True,
+                    "bird,boot-file-bytes": struct.pack(">5Q", 1, 2, 3, 4, 0).hex()}
+
+        raw = data(ticks)
+        m = parse(raw, [1, 2, 3, 4])
+        self.assertEqual(m["uboot_file1_to_file3"], 5)
+        self.assertEqual(m["uboot_file3_to_file2"], 2)
+        self.assertEqual(m["uboot_fdt_fixup"] - m["uboot_init_f"], 34)
+        for key in ("uboot_file2_to_file3", "uboot_kernel_load", "falcon_skippable"):
+            self.assertNotIn(key, m)
+        for key in ("bird,boot-loader", "panel_named"):
+            self.assertEqual(parse({**raw, key: None}), {})
+        for i, bad in ((1, 102), (5, 126), (7, 0), (8, 126), (9, 128), (12, 129)):
+            self.assertEqual(parse(data([*ticks[:i], bad, *ticks[i+1:]])), {})
+        # A start after a failure ignores the word and takes the usual path.
+        ticks[7] = ticks[6]
+        self.assertEqual(parse(data(ticks))["uboot_file2_to_file3"], 0)
+
+    def test_card_setup_can_include_the_first_pieces(self):
+        parse = BENCH["parse_card_ticks"]
+        hz = 24_000_000
+        def steps(*ms):
+            return struct.pack(f">{len(ms)}Q", *(n * 24000 for n in ms)).hex()
+
+        marks = [5, 6, 7, 8, 9, 10, 11]
+        for valid in (marks, [5, 0, 0, 0, 0, 0, 11], [5, 6, 7, 8, 9, 0, 11, 4, 21, 8]):
+            self.assertEqual(parse(steps(*valid), hz, 2*24000, 20*24000),
+                             dict(uboot_choice_to_card=3, uboot_card_setup=6, uboot_card_to_kernel=9))
+        for bad in (None, "a"*111, "x"*112, steps(*marks, 13), steps(1, *marks[1:]),
+                    steps(0, *marks[1:]), steps(5, 6, 8, 7, 9, 10, 11), steps(*marks[:-1], 21)):
+            self.assertFalse(parse(bad, hz, 2*24000, 20*24000))
+        self.assertFalse(parse(steps(*marks), hz // 2, 2*24000, 20*24000))
 
     def test_payload_sizes_bind_to_this_manifest(self):
         with tempfile.TemporaryDirectory() as temp:

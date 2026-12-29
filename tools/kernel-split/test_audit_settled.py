@@ -10,6 +10,25 @@ sites, overlap = audit["sites"], audit["overlap"]
 
 
 class LinkedRecords(unittest.TestCase):
+    def test_middle_objects(self):
+        text = """ .data.driver 0x1080 0x10 vmlinux.o
+ .bird_late.m.000010.ro
+                0x2000 0x18 vmlinux.o
+ .bird_late.m.000011.cold 0x2018 0x10 vmlinux.o
+ .bird_late.0.000002.ro 0x3000 0x10 vmlinux.o
+"""
+        tables, data, cold = audit["linked_ranges"](text, 0x2000, 0x3000, 0x4000)
+        self.assertEqual(tables, [(0x2000, 0x2018), (0x3000, 0x3010)])
+        self.assertEqual(cold, [(0x2018, 0x2028)])
+        refs = [(None, 0x1080), (0x1088, 0x2008), (None, 0x2020)]
+        audit["check_tables"](tables, data, refs, cold)
+        for target in (0x1080, 0x2008, 0x2020):
+            with self.assertRaisesRegex(ValueError, "front"):
+                audit["check_tables"](tables, data, refs + [(0x90, target)], cold)
+        for old, new in (("0x2000", "0x2ff0"), ("0x3000", "0x2800"), (".m.", ".1.")):
+            with self.assertRaisesRegex(ValueError, "misplaced"):
+                audit["linked_ranges"](text.replace(old, new), 0x2000, 0x3000, 0x4000)
+
     def test_cold_code(self):
         def check(refs):
             audit["check_tables"]([], [(0x100, 0x120)], refs, [(0x200, 0x210)])

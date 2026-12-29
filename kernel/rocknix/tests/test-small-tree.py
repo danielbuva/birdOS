@@ -7,6 +7,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"tools/system"))
 import small_tree
 from small_tree import DISABLED, Node
+from board_tree import named, panel, read
 
 cells = lambda *n: struct.pack(f">{len(n)}I", *n)
 
@@ -56,4 +57,43 @@ for damaged in (b"", b"\0"*64, before[:len(before)//2]):
     except (ValueError, struct.error, IndexError):
         continue
     raise AssertionError("read a damaged tree")
+
+
+def refused(check, blob):
+    try:
+        check(blob)
+    except ValueError:
+        return
+    raise AssertionError("accepted an ambiguous or damaged tree")
+
+
+for offset, value in ((8, 0), (12, 48), (16, 0), (32, len(before)), (36, 4)):
+    refused(read, before[:offset] + cells(value) + before[offset+4:])
+
+# The actual compatible list identifies the screen. A label, an overlay
+# symbol and even a compatible string on another node say nothing about it.
+def board(*children):
+    return small_tree.write(node("", *children), bytes(16), 0)
+
+
+original, revised, bus = b"anbernic,rg34xx-sp-panel\0", b"anbernic,rg34xx-sp-v2-panel\0", b"panel-mipi-dpi-spi\0"
+old = node("panel", compatible=original+bus)
+new = node("screen", compatible=revised+bus)
+assert panel(board(old)) == b"original"
+assert panel(board(new, node("other", compatible=original))) == b"revised"
+twice = node("panel", compatible=original+bus)
+twice.props.append((b"compatible", revised+bus))
+for blob in (board(old, new), board(twice), board(node("other", label=original+bus)),
+             board(node("panel", compatible=original+revised+bus)), board(node("panel", compatible=bus)),
+             board(node("panel", compatible=original+bus[:-1])), board(old)[:-2], board(new) + bytes(256 << 10)):
+    refused(panel, blob)
+word = b"bird.panel=original"
+line = b"  APPEND x " + word
+assert named(b"  APPEND quiet\n") is None
+assert named(line + b"\n") == b"original"
+full = b"  APPEND " + word + b" " + b"x" * (1022 - len(word))
+assert named(full) == b"original"
+for bad in (word, line.lower(), line+b" ", line+b"\r", line+b"\tquiet", line+b"\\", line+b" $x",
+            line+b"\n"+line, line+b" "+word, full+b"x"):
+    refused(named, bad)
 print("small tree tests passed")

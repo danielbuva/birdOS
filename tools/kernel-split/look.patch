@@ -1,0 +1,364 @@
+Linux 7.0.11 as tools/system/kernel.sh makes it with the split. Trial kernels
+only, never in a build: /proc/bird-look says who ran on which core, who woke
+whom, what each one waited for and what each disk was asked for, from the first
+switch on. waits.py reads it.
+--- a/arch/arm64/mm/bird-late.c
++++ b/arch/arm64/mm/bird-late.c
+@@ -40,6 +40,7 @@
+  */
+ #define pr_fmt(fmt) "bird-late: " fmt
+ #include <linux/bird-late.h>
++#include <linux/bird-look.h>
+ #include <linux/cacheflush.h>
+ #include <linux/completion.h>
+ #include <linux/delay.h>
+@@ -975,6 +976,7 @@
+ 	record_plant(i);
+ 	publish(start, start + size);
+ 	record_time(&placed[i]);
++	bird_look('p', start, i);
+ 	smp_mb__before_atomic();
+ 	set_bit(i, done);
+ }
+@@ -1174,6 +1176,7 @@
+ 	if (serving[core])
+ 		bird_late_restart("waiting for code needs missing code");
+ 	serving[core] = true;
++	bird_look('m', address, in_middle(address));
+ 	/* Each piece of the middle part is put in place by a miss, so these are told apart. */
+ 	n = in_middle(address) ? ARRAY_SIZE(missed) : raw_atomic_fetch_inc_relaxed(&misses);
+ 	WRITE_ONCE(wanted, address);
+@@ -1188,6 +1191,7 @@
+ 	: "+r" (first), "+r" (second) : "r" (stacks + core * THREAD_ALIGN + THREAD_SIZE)
+ 	: "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16",
+ 	  "x17", "x18", "x19", "x30", "cc", "memory");
++	bird_look('M', address, 0);
+ 	WRITE_ONCE(serving[core], false);
+ 	return first & 1;
+ }
+@@ -1669,4 +1673,5 @@
+ 			bird_late_restart("it did not arrive in time");
+ 		if (i < first && (i < table.archive.behind || archive_checked()) && checked(i)) {
+ 			record_time(&came[i]);
++			bird_look('t', block_start(i), i);
+ 			smp_store_release(&checked_blocks, ++i);
+--- a/block/blk-core.c
++++ b/block/blk-core.c
+@@ -17,6 +17,7 @@
+ #include <linux/bio.h>
+ #include <linux/blkdev.h>
+ #include <linux/blk-pm.h>
++#include <linux/bird-look.h>
+ #include <linux/blk-integrity.h>
+ #include <linux/highmem.h>
+ #include <linux/mm.h>
+@@ -728,6 +729,8 @@
+ void submit_bio_noacct_nocheck(struct bio *bio, bool split)
+ {
+ 	blk_cgroup_bio_start(bio);
++	bird_look_disk('b', bio->bi_iter.bi_sector, bio->bi_iter.bi_size, bio->bi_opf, current->pid,
++		       disk_devt(bio->bi_bdev->bd_disk));
+ 
+ 	if (!bio_flagged(bio, BIO_TRACE_COMPLETION)) {
+ 		trace_block_bio_queue(bio);
+--- a/block/blk-mq.c
++++ b/block/blk-mq.c
+@@ -7,6 +7,7 @@
+  */
+ #include <linux/kernel.h>
+ #include <linux/module.h>
++#include <linux/bird-look.h>
+ #include <linux/backing-dev.h>
+ #include <linux/bio.h>
+ #include <linux/blkdev.h>
+@@ -959,6 +960,8 @@
+ 	int total_bytes;
+ 
+ 	trace_block_rq_complete(req, error, nr_bytes);
++	if (req->q->disk)
++		bird_look_disk('d', blk_rq_pos(req), nr_bytes, req->cmd_flags, req->tag, disk_devt(req->q->disk));
+ 
+ 	if (!req->bio)
+ 		return false;
+@@ -1370,6 +1373,8 @@
+ 	struct request_queue *q = rq->q;
+ 
+ 	trace_block_rq_issue(rq);
++	if (q->disk)
++		bird_look_disk('r', blk_rq_pos(rq), blk_rq_bytes(rq), rq->cmd_flags, rq->tag, disk_devt(q->disk));
+ 
+ 	if (test_bit(QUEUE_FLAG_STATS, &q->queue_flags) &&
+ 	    !blk_rq_is_passthrough(rq)) {
+--- /dev/null
++++ b/include/linux/bird-look.h
+@@ -0,0 +1,124 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/*
++ * birdOS, trial kernels only: who ran on which core from the first switch on, who woke whom and what each one waited for.
++ * /proc/bird-look has it all, and tools/kernel-split/waits.py reads it. Everything here is inlined: late code may not call late code.
++ */
++#ifndef _LINUX_BIRD_LOOK_H
++#define _LINUX_BIRD_LOOK_H
++#include <linux/kdev_t.h>
++#include <linux/sched.h>
++#include <linux/sched/task_stack.h>
++#include <linux/preempt.h>
++#include <linux/string.h>
++#include <asm/sections.h>
++#include <asm/sysreg.h>
++
++#define BIRD_LOOKS	10240			/* for each core */
++#define BIRD_NAMES	2048
++
++struct bird_look {
++	u32 at;					/* the counter, 24 MHz */
++	u8 what, state;
++	u16 one, two, more;
++	u32 from[5];				/* from _text on */
++};
++
++extern struct bird_look *bird_looks;		/* the cores' own parts, one behind the other */
++extern unsigned int bird_look_count[NR_CPUS];
++extern char bird_look_name[BIRD_NAMES][TASK_COMM_LEN];
++
++static __always_inline struct bird_look *bird_look_next(char what)
++{
++	unsigned int core = raw_smp_processor_id(), n;
++	struct bird_look *look;
++
++	if (!bird_looks)
++		return NULL;
++	n = bird_look_count[core];
++	if (n >= BIRD_LOOKS)
++		return NULL;
++	bird_look_count[core] = n + 1;
++	look = bird_looks + core * BIRD_LOOKS + n;
++	look->at = read_sysreg(cntvct_el0);
++	look->what = what;
++	return look;
++}
++
++/* An event with a number: i and e an initcall's begin and end, h and H an interrupt's, m and M missing code, p a block in place. */
++static __always_inline void bird_look(char what, unsigned long address, unsigned int one)
++{
++	unsigned long flags;
++	struct bird_look *look;
++
++	raw_local_irq_save(flags);
++	look = bird_look_next(what);
++	if (look) {
++		look->one = one;
++		look->from[0] = address - (unsigned long)_text;
++	}
++	raw_local_irq_restore(flags);
++}
++
++/*
++ * The disks: b a read or write is asked for, by the task in one, r the card (or a loop device) begins with one, which may be
++ * several of the former in one, d it is done. more is the disk.
++ */
++static __always_inline void bird_look_disk(char what, u64 sector, unsigned int bytes, unsigned int flags, unsigned int one, dev_t disk)
++{
++	unsigned long irq;
++	struct bird_look *look;
++
++	raw_local_irq_save(irq);
++	look = bird_look_next(what);
++	if (look) {
++		look->one = one;
++		look->more = MAJOR(disk) << 8 | (MINOR(disk) & 255);
++		look->from[0] = sector;
++		look->from[1] = bytes;
++		look->from[2] = flags;
++	}
++	raw_local_irq_restore(irq);
++}
++
++/* w a task can run again. q the same, asked of another core that is idle: only there is it known who woke it. */
++static __always_inline void bird_look_wake(char what, struct task_struct *task)
++{
++	unsigned long flags;
++	struct bird_look *look;
++
++	raw_local_irq_save(flags);
++	look = bird_look_next(what);
++	if (look) {
++		look->one = task->pid;
++		look->two = current->pid;
++		look->more = task_cpu(task);
++		look->state = in_hardirq() ? 2 : in_serving_softirq() ? 1 : 0;
++	}
++	raw_local_irq_restore(flags);
++}
++
++/* In __schedule(), with all interrupts off. */
++static __always_inline void bird_look_switch(struct task_struct *before, struct task_struct *next, unsigned int state)
++{
++	struct bird_look *look = bird_look_next('s');
++	unsigned long *frame = __builtin_frame_address(0);
++	unsigned int i;
++
++	if (!look)
++		return;
++	look->one = before->pid;
++	look->two = next->pid;
++	look->state = state ? ((state & 3) | 4) : 0;
++	look->more = next->prio;
++	if (next->pid < BIRD_NAMES)
++		memcpy(bird_look_name[next->pid], next->comm, TASK_COMM_LEN);
++	for (i = 0; i < 5; i++) {
++		if (!before->pid || !object_is_on_stack(frame))
++			break;
++		look->from[i] = frame[1] - (unsigned long)_text;
++		frame = (unsigned long *)frame[0];
++	}
++	for (; i < 5; i++)
++		look->from[i] = 0;
++}
++#endif
+--- a/init/main.c
++++ b/init/main.c
+@@ -19,6 +19,7 @@
+ #include <linux/proc_fs.h>
+ #include <linux/binfmts.h>
+ #include <linux/bird-late.h>
++#include <linux/bird-look.h>
+ #include <linux/kernel.h>
+ #include <linux/syscalls.h>
+ #include <linux/stackprotector.h>
+@@ -1383,7 +1384,9 @@
+ 		return -EPERM;
+ 
+ 	do_trace_initcall_start(fn);
++	bird_look('i', (unsigned long)fn, 0);
+ 	ret = fn();
++	bird_look('e', (unsigned long)fn, 0);
+ 	do_trace_initcall_finish(fn, ret);
+ 
+ 	msgbuf[0] = 0;
+--- a/kernel/irq/irqdesc.c
++++ b/kernel/irq/irqdesc.c
+@@ -8,6 +8,7 @@
+  *
+  */
+ #include <linux/irq.h>
++#include <linux/bird-look.h>
+ #include <linux/slab.h>
+ #include <linux/export.h>
+ #include <linux/interrupt.h>
+@@ -716,7 +717,12 @@
+  */
+ int generic_handle_domain_irq(struct irq_domain *domain, irq_hw_number_t hwirq)
+ {
+-	return handle_irq_desc(irq_resolve_mapping(domain, hwirq));
++	int done;
++
++	bird_look('h', 0, hwirq);
++	done = handle_irq_desc(irq_resolve_mapping(domain, hwirq));
++	bird_look('H', 0, hwirq);
++	return done;
+ }
+ EXPORT_SYMBOL_GPL(generic_handle_domain_irq);
+ 
+--- a/kernel/sched/core.c
++++ b/kernel/sched/core.c
+@@ -88,6 +88,7 @@
+ #include <trace/events/ipi.h>
+ #undef CREATE_TRACE_POINTS
+ 
++#include <linux/bird-look.h>
+ #include "sched.h"
+ #include "stats.h"
+ 
+@@ -3629,6 +3630,7 @@
+ {
+ 	WRITE_ONCE(p->__state, TASK_RUNNING);
+ 	trace_sched_wakeup(p);
++	bird_look_wake('w', p);
+ }
+ 
+ void update_rq_avg_idle(struct rq *rq)
+@@ -3897,6 +3899,7 @@
+ static bool ttwu_queue_wakelist(struct task_struct *p, int cpu, int wake_flags)
+ {
+ 	if (sched_feat(TTWU_QUEUE) && ttwu_queue_cond(p, cpu)) {
++		bird_look_wake('q', p);
+ 		sched_clock_cpu(cpu); /* Sync clocks across CPUs */
+ 		__ttwu_queue_wakelist(p, cpu, wake_flags);
+ 		return true;
+@@ -4786,6 +4789,7 @@
+ 
+ 	activate_task(rq, p, ENQUEUE_NOCLOCK | ENQUEUE_INITIAL);
+ 	trace_sched_wakeup_new(p);
++	bird_look_wake('w', p);
+ 	wakeup_preempt(rq, p, wake_flags);
+ 	if (p->sched_class->task_woken) {
+ 		/*
+@@ -6887,6 +6891,7 @@
+ 					     prev->se.sched_delayed);
+ 
+ 		trace_sched_switch(preempt, prev, next, prev_state);
++		bird_look_switch(prev, next, preempt ? 0 : prev_state);
+ 
+ 		/* Also unlocks the rq: */
+ 		rq = context_switch(rq, prev, next, &rf);
+@@ -8573,6 +8578,10 @@
+ static struct kmem_cache *task_group_cache __ro_after_init;
+ #endif
+ 
++struct bird_look *bird_looks;
++unsigned int bird_look_count[NR_CPUS];
++char bird_look_name[BIRD_NAMES][TASK_COMM_LEN];
++
+ void __init sched_init(void)
+ {
+ 	unsigned long ptr = 0;
+@@ -8773,6 +8782,7 @@
+ 	preempt_dynamic_init();
+ 
+ 	scheduler_running = 1;
++	bird_looks = (void *)__get_free_pages(GFP_NOWAIT, get_order(NR_CPUS * BIRD_LOOKS * sizeof(*bird_looks)));
+ }
+ 
+ #ifdef CONFIG_DEBUG_ATOMIC_SLEEP
+@@ -10936,3 +10946,40 @@
+ 		p->sched_class->prio_changed(rq, p, ctx->prio);
+ 	}
+ }
++
++#include <linux/proc_fs.h>
++/* The counter's pair with the log's clock, so many of each core, the names, the events */
++static ssize_t bird_look_read(struct file *file, char __user *to, size_t bytes, loff_t *at)
++{
++	static u64 head[8];
++	loff_t here = *at;
++	unsigned int i;
++
++	if (!here) {
++		head[0] = local_clock();
++		head[1] = read_sysreg(cntvct_el0);
++		head[2] = BIRD_LOOKS;
++		head[3] = BIRD_NAMES;
++		for (i = 0; i < 4; i++)
++			head[4 + i] = bird_look_count[i];
++	}
++	if (here < sizeof(head))
++		return simple_read_from_buffer(to, bytes, at, head, sizeof(head));
++	here -= sizeof(head);
++	if (here < sizeof(bird_look_name))
++		i = simple_read_from_buffer(to, bytes, &here, bird_look_name, sizeof(bird_look_name));
++	else {
++		here -= sizeof(bird_look_name);
++		i = simple_read_from_buffer(to, bytes, &here, bird_looks, 4 * BIRD_LOOKS * sizeof(*bird_looks));
++	}
++	*at += i;
++	return i;
++}
++
++static const struct proc_ops bird_look_ops = { .proc_read = bird_look_read, .proc_lseek = noop_llseek };
++
++static int __init bird_look_file(void)
++{
++	return proc_create("bird-look", 0400, NULL, &bird_look_ops) ? 0 : -ENOMEM;
++}
++device_initcall(bird_look_file);

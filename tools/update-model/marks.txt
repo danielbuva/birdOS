@@ -8,7 +8,7 @@ e8c3fda259c60501  kernel/rocknix/provision/offline.py:tidy
 f72bcd1c3df3d28f  kernel/rocknix/provision/offline.py:tidy_themes
 db5e1bc936370263  kernel/rocknix/provision/offline.py:ready
 7ac724832dfd042c  kernel/rocknix/provision/offline.py:clear
-31fd4f1734b7c531  kernel/rocknix/provision/offline.py:publish
+c7faec786ab8c647  kernel/rocknix/provision/offline.py:publish
 f96771360edfc8d7  kernel/rocknix/provision/offline.py:retire
 42bf1d18ea08563b  kernel/rocknix/provision/offline.py:installed_build
 5fd87c3f757c5630  kernel/rocknix/provision/offline.py:publish_description
@@ -26,4 +26,4 @@ d7a36bf5910fb07b  kernel/rocknix/provision/handheld.py:offer
 c080e9055a8e3963  kernel/rocknix/provision/handheld.py:run
 1e0cc7a717696697  bird-update.py:receive
 cdc162605581eb3a  bird-update.py:device
-f860660623c6a548  launcher/bird-rescue.c
+19c9d6dc7c246261  launcher/bird-rescue.c

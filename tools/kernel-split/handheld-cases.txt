@@ -82,3 +82,7 @@ mmc_set_uhs_voltage mmc_host_set_uhs_voltage sunxi_mmc_card_busy sunxi_mmc_tune_
 # After a start from switched off the PLL of the processor asks this once more
 after panfrost_devfreq_init
 clk_hw_is_enabled
+
+# With probe_later, the read that waits for the files also waits for the devices.
+after files_later_show
+probe_later_wait

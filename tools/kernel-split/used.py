@@ -11,7 +11,7 @@
                                     each name behind the one that it followed there
 
 How: "irq" in an interrupt, "soft" in a soft one, "off" with interrupts off, "held" where it can't sleep, else "-".
-A block marked with a plus arrives behind the ones that the card's driver waits for: nobody can count on it early.
+The middle part precedes block 0. A block with a plus arrives after the ones the card driver waits for.
 """
 from pathlib import Path
 import re
@@ -25,17 +25,40 @@ HOW = (1, 'irq'), (2, 'soft'), (4, 'off'), (8, 'held')
 
 def uses(text):
     """(function's number, microseconds, core, how), in the order they came."""
-    total = re.search(r'bird-late: (\d+) of (\d+) functions used', text)
-    if not total:
+    totals = re.findall(r'bird-late: (\d+) of (\d+) functions used', text)
+    if not totals:
         sys.exit('this log has no list of used functions')
-    found, us = [], 0
-    for line in re.findall(r'bird-late: used((?: [0-9a-f]+\.[0-9a-f]+\.[0-9a-f]{2})+)', text):
-        for number, more, where in (one.split('.') for one in line.split()):
+    if len(totals) != 1:
+        sys.exit('expected one start in each log')
+    taken, total = map(int, totals[0])
+    if not 0 < taken <= total:
+        sys.exit('bad number of used functions')
+    found, seen, us = [], set(), 0
+    for line in re.findall(r'bird-late: used(.*)', text):
+        for one in line.split():
+            if not re.fullmatch(r'[0-9a-f]{1,4}\.[0-9a-f]{1,8}\.[0-3][0-9a-f]', one):
+                sys.exit(f'bad function record: {one}')
+            number, more, where = one.split('.')
+            index = int(number, 16)
             us += (int(more, 16) + (1 << 31)) % (1 << 32) - (1 << 31)       # two cores may write in the other order
-            found.append((int(number, 16), us, int(where[0], 16), int(where[1], 16)))
-    if len(found) != int(total[1]):
-        print(f'the log has {len(found)} of {total[1]} used functions', file=sys.stderr)
-    return found, int(total[2])
+            if index >= total or index in seen or us < 0:
+                sys.exit(f'inconsistent function record: {one}')
+            seen.add(index)
+            found.append((index, us, int(where[0], 16), int(where[1], 16)))
+    if len(found) != taken:
+        sys.exit(f'the log has {len(found)} of {taken} used functions')
+    return found, total
+
+
+def block_of(at, place):
+    """Match bird-late.c's block_start, including a short first block after the middle part."""
+    block = split['BLOCK']
+    start = at.get(split['MIDDLE_END'], at['bird_late'])
+    address = at['bird_late'] + place
+    if address < start:
+        return 'middle'
+    one = address // block
+    return str(one - start // block) + ('+' if one * block >= at['bird_driver_end'] else '')
 
 
 def parts(lines, marks):
@@ -60,18 +83,26 @@ def joined(new, old):
 
 
 def main():
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
     names = re.fullmatch(r'--names=(\d+),(\d+)', sys.argv[1])
+    if names and int(names[1]) >= int(names[2]):
+        sys.exit('the second time must be later than the first')
     older = names and sys.argv[2].startswith('--and=') and Path(sys.argv.pop(2)[6:]).read_text().splitlines()
-    linked, *logs = map(Path, sys.argv[1 + bool(names):])
+    arguments = sys.argv[1 + bool(names):]
+    if len(arguments) < 2:
+        sys.exit('need a recording to order late code')
+    linked, *logs = map(Path, arguments)
     from elftools.elf.elffile import ELFFile
-    places, _ = split['functions'](linked)
+    places, recorder = split['functions'](linked)
+    if not recorder:
+        sys.exit('need the recording kernel that wrote these logs')
+    boundaries = ('bird_late', 'bird_driver_end', split['MIDDLE_END'])
     with open(linked / 'vmlinux', 'rb') as f:
         symbols = [(s['st_value'], s.name) for s in ELFFile(f).get_section_by_name('.symtab').iter_symbols()
-                   if s['st_info']['type'] == 'STT_FUNC' or s.name in ('bird_late', 'bird_driver_end')]
-    at = {name: a for a, name in symbols if name in ('bird_late', 'bird_driver_end')}
+                   if s['st_info']['type'] == 'STT_FUNC' or s.name in boundaries]
+    at = {name: a for a, name in symbols if name in boundaries}
     copies = runpy.run_path(str(HERE / 'needed.py'))['file_names'](linked / 'vmlinux', symbols)
-    block = split['BLOCK']
-    first, driver = at['bird_late'] // block, -(-at['bird_driver_end'] // block)
     listed, seen = list(places.items()), {}
     for log in logs:
         found, all_of_them = uses(log.read_text(errors='replace'))
@@ -80,10 +111,9 @@ def main():
         for number, us, core, how in found:
             place, name = listed[number]
             name = copies.get((at['bird_late'] + place, name), name)
-            one = (at['bird_late'] + place) // block
             seen[name] = min(us, seen.get(name, us))
             if not names:
-                print(us, f'{one - first}{"+" if one >= driver else ""}', core, ','.join(text for bit, text in HOW if how & bit) or '-', name)
+                print(us, block_of(at, place), core, ','.join(text for bit, text in HOW if how & bit) or '-', name)
     if names:
         marks = re.findall(r"^(?:STORAGE|ITSELF) = '(.*?)'", (HERE / 'order.py').read_text(), re.M)
         moments = [(int(ms) * 1000, mark) for ms, mark in zip(names.groups(), marks)]
