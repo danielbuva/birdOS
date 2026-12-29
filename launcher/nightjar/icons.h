@@ -377,13 +377,13 @@ static void ni_label(struct ni_slot *s, const struct art_entry *entry, u32 w, u3
     u32 want_w, want_h;
     art_draw(ns_colour, w, picture_blocks, w, h);
     s->art_kind = entry && entry->kind == 'B' ? 'B' : 1U;
-    static const u8 shape[][2] = {{34, 28}, {32, 19}, {20, 30}, {33, 26}, {36, 34}, {39, 38},
+    static const u8 shape[][2] = {{34, 28}, {34, 20}, {20, 30}, {33, 26}, {36, 34}, {39, 38},
                                   {1, 1}, {35, 24}, {20, 19}};
     u32 kind = s->kind - NS_K_CART_SMALL;
     want_w = shape[kind][0], want_h = shape[kind][1];
     int advance = string_equal(s->model, "@advance"), arch = string_equal(s->model, "@arch");
-    if (advance) want_w = 37U, want_h = 17U;
-    if (arch) want_w = 32U, want_h = 22U;
+    if (advance) want_w = 40U, want_h = 17U;
+    if (arch) want_w = 33U, want_h = 23U;
     /* Use the title end of a box for wide labels. Leave personal art alone. */
     u32 left = 0U, right = 0U;
     int high = 0;

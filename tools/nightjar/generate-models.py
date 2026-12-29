@@ -2302,6 +2302,9 @@ def cartridge(name, outline, paper, color, depth=6):
     left, right = min(x for x, y in outline), max(x for x, y in outline)
     top, bottom = min(y for x, y in outline), max(y for x, y in outline)
     ink, rim = shade(color, .46), shade(color, 1.3)
+    dark = name in ("advance", "clear", "card", "round", "floppy")
+    if dark:
+        rim = tuple(min(222, c + 49) for c in color)
     steel = (158, 163, 174)
 
     def face(d, at, rect, dot, line):
@@ -2311,6 +2314,9 @@ def cartridge(name, outline, paper, color, depth=6):
         if name in ("small", "clear", "advance"):
             rect(-w+1, top+4, w-1, cy-h-5, ink, 5)
             rect(-w+3, top+5, w-3, cy-h-6, color, 4)
+            if dark:
+                line(-w+5, top+5, w-5, top+5, (175, 191, 204), .95)
+                line(-w+3, cy-h-5, w-3, cy-h-5, rim, 1.2)
             letters(d, at, -w*.58, top+7, w*1.16, 3, rim, (.22, .3, .15, .33))
             for i in range(3):
                 y = top + 5 + 3*i
@@ -2366,7 +2372,7 @@ def cartridge(name, outline, paper, color, depth=6):
 
     charts = {"front": flat(color, outline, face, 1.15), "back": flat(color, outline, back, .54),
               "lip": Chart(rim, gloss=.54), "edge": Chart(shade(color, .81), 4, 16, seam, .19)}
-    charts["front"].gloss = .18
+    charts["front"].gloss = .39 if dark else .19
     shell = []
     for ring, chart, *uv in rimmed(outline, -depth, depth, min(depth*.25, 1.4), "front", "lip", "edge"):
         if all(v[2] == -depth for v in ring):
@@ -2535,15 +2541,15 @@ def media():
                                (43, 46), (41, 48), (-41, 48), (-43, 46)], (34, 28, 6), gray)
     yield cartridge("clear", rounded(-43, -48, 43, 48, (11, 11, 3, 3)), (34, 28, 6), (92, 118, 148))
     yield cartridge("advance", [(-53, -32), (53, -32), (53, -18), (47, -18), (47, 32), (-47, 32),
-                                 (-47, -18), (-53, -18)], (37, 15, 4), (72, 75, 86))
+                                 (-47, -18), (-53, -18)], (40, 17, 4), (84, 88, 99))
     yield cartridge("tall", [(-39, -51), (39, -51), (39, 35), (34, 35), (34, 51),
                               (-34, 51), (-34, 35), (-39, 35)], (20, 30, -13), (140, 145, 155))
     yield cartridge("wide", [(-53, -32), (53, -32), (53, 19), (48, 19), (48, 34),
-                              (-48, 34), (-48, 19), (-53, 19)], (32, 19, -9), (193, 194, 202), 8)
+                              (-48, 34), (-48, 19), (-53, 19)], (34, 20, -8), (193, 194, 202), 8)
     yield cartridge("round", rounded(-51, -33, 51, 34, (18, 18, 3, 3), 3), (33, 26, 0), black, 8)
     yield cartridge("arch", [(-52, -20), (-49, -25), (-32, -32), (-14, -35), (14, -35), (32, -32),
                               (49, -25), (52, -20), (52, 34), (41, 34), (41, 29), (34, 29), (34, 34),
-                              (-34, 34), (-34, 29), (-41, 29), (-41, 34), (-52, 34)], (32, 22, 0), gray, 8)
+                              (-34, 34), (-34, 29), (-41, 29), (-41, 34), (-52, 34)], (33, 23, 0), gray, 8)
     yield cartridge("card", [(-44, -47), (31, -47), (44, -34), (44, 41), (40, 46), (-44, 46)],
                     (36, 34, -4), black, 4)
     yield cartridge("floppy", [(-48, -48), (40, -48), (48, -40), (48, 48), (-48, 48)], (35, 24, 14), black, 3)
