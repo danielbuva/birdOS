@@ -26,7 +26,7 @@ static _Thread_local struct {
     ino_t inode;
     size_t disk, length, capacity, held;
     unsigned char *image;
-    bool blocked, created, dirty, writing;
+    bool blocked, created, dirty, writing, looked;
 } game;
 
 static void fault(void)
@@ -54,6 +54,9 @@ static void drop(void)
     game.length = game.disk;
     game.dirty = false;
 }
+
+static bool fetch(int fd, void *dst, size_t len, size_t pos);
+static int original(void);
 
 /* Do not create an incomplete first file on a short initial flush. */
 static bool whole(void)
@@ -98,6 +101,27 @@ static void retire(void)
     rescued = *bird_pending && rmdir(bird_pending);
 }
 
+/* A cut can leave a file of the right size with zeros from some place on. DraStic
+ * reads it, and the game begins anew. Such a file has not the end that DraStic
+ * writes, and stays once as NAME.dsv.damaged. One look, at a game's first save. */
+static bool original_kept(const char *path)
+{
+    char kept[PATH_MAX], end[16];
+    int fd, n = snprintf(kept, sizeof(kept), "%s.damaged", path);
+    if (!game.inode || game.looked)
+        return true;
+    fd = original();
+    bool read = fd >= 0 && fetch(fd, end, sizeof(end), game.disk - sizeof(end));
+    if (fd >= 0)
+        close(fd);
+    if (!read || n >= (int)sizeof(kept))
+        return false;
+    if (memcmp(end, "|-DESMUME SAVE-|", sizeof(end)) &&
+        (bird_absent(kept) ? !bird_save_copy(path, kept, NULL) : access(kept, F_OK)))
+        return false;
+    return game.looked = true;
+}
+
 static bool publish(void)
 {
     struct stat st;
@@ -107,7 +131,7 @@ static bool publish(void)
         return false;
     struct bird_save *out = bird_save_begin(game.path, false);
     bool ok = out && out->inode == game.inode && (!game.inode || out->device == game.device) &&
-              bird_save_chunk(out, game.image, game.length) && !fstat(out->fd, &st) &&
+              original_kept(out->target) && bird_save_chunk(out, game.image, game.length) && !fstat(out->fd, &st) &&
               st.st_size == (off_t)game.length;
     enum bird_publication result = bird_save_publish(out, ok, NULL);
     if (result == BIRD_UNCHANGED)
