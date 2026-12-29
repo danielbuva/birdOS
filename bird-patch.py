@@ -202,16 +202,32 @@ def bps(patch, source, file, pause) -> bool:
                     if not 0 <= read_target < done:
                         raise Refused(DAMAGED)
                     # May read what it is writing: then the piece repeats.
-                    piece = out[read_target:min(done, read_target + length)]
-                    if len(piece) < length:
-                        piece = (piece * (length // len(piece) + 1))[:length]
+                    if length <= STEP:
+                        piece = out[read_target:min(done, read_target + length)]
+                        if len(piece) < length:
+                            piece = (piece * (length // len(piece) + 1))[:length]
+                        if len(piece) != length:
+                            raise Refused(DAMAGED)
+                        out[done:done + length] = piece
+                        del piece
+                    else:
+                        # Reuse bytes already written. Each copy is disjoint,
+                        # and a repeated span can grow by doubling.
+                        with memoryview(out) as written:
+                            copied = 0
+                            available = done - read_target
+                            while copied < length:
+                                amount = min(available, length - copied)
+                                written[done + copied:done + copied + amount] = written[read_target:read_target + amount]
+                                copied += amount
+                                available += amount
                     read_target += length
             if action in (0, 2):
                 if source_at + length > len(view):
                     raise Refused(DAMAGED)
                 # Copy from the buffer directly, without a slice-sized bytes object.
                 out[done:done + length] = view[source_at:source_at + length]
-            else:
+            elif action == 1:
                 if len(piece) != length:
                     raise Refused(DAMAGED)
                 out[done:done + length] = piece
