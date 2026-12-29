@@ -78,6 +78,11 @@ The build starts the result in an emulator before it signs it. If a step fails, 
 output folder. Fix the cause and give the step's name as a fifth argument to go on from there:
 `prepare fetch base boot cores apps providers dsperate system sign`.
 
+To run a single stage by hand with [build.sh](../tools/system/build.sh), download its sources first:
+`fetch`, then `fetch-boot`, `fetch-cores`, `fetch-providers`, `fetch-reader`, `fetch-dsperate` and
+`fetch-armhf`. After those, `check` verifies what `fetch` downloaded. `own-build.sh` does this
+itself.
+
 ## Install, keep or go back
 
 ```sh
