@@ -337,7 +337,7 @@ value of `bird_release=` in the selector, with its lowest byte cut off. The lowe
 | `51` | the same, and the old build is at `30` | whole | `11` | `1f` | |
 
 - **"Ends well" is applications ready.** `bird-ready` moves the word on then ([bird-unfinished.h](../../tools/system/bird-unfinished.h)). After a start that didn't end, the next one that does writes the column after it. A start
-  that is ended in order before applications are ready changes nothing.
+  that ends in order before applications are ready leaves its own result open. If `START` ran the fast kernel for this build's one try, an orderly stop puts `21` back to `1a` so the next start can try again.
 - **Another build keeps the caution and counts anew.** What failed may lie in the handheld, so a build that finds another one's name begins at the last column's state, and `START` takes what stands there. After its first start that ends well
   or doesn't, the word has its own name. So a new build has its own ten slow starts and its own one try, and going back to an older build costs no failed start. A handheld that once needed the whole one isn't asked for 1.8 V again.
 - **During a new build's try nobody writes the word.** The new one isn't selected yet, and if it fails or the power goes, the old one finds its word as it left it. In that try `START` starts the whole one also at `40`.
@@ -347,7 +347,7 @@ value of `bird_release=` in the selector, with its lowest byte cut off. The lowe
 - **A spare build** always starts whole and leaves the word alone.
 - **The try waits for a battery of 20%** by the power chip's own count. Below that the start is a slow one and the try stays open. `21` is written and read back before it, so a try that nobody can report counts as failed.
 - **A clock chip without power forgets the word,** as when the battery was empty for long. Then everything begins anew, and a handheld that can't take the fast one has two failed starts again.
-- **A person who switches off in the middle of a start** counts as a failure too, as for U-Boot's own count.
+- **A sudden loss of power in the middle of a start** counts as a failure, as for U-Boot's own count.
 - **An older build** whose `START` doesn't know the word ignores it and leaves it as it is.
 
 **The recipe** links the same objects a second time, with the second archive inside, right after the split kernel. The modules' symbol versions must come out the same, or the build stops, so one SYSTEM fits both. `CARD_FAST=0` in

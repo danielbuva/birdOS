@@ -82,7 +82,8 @@ def main():
             after = start(program, begun, runs)
             assert after == (own | well if well else after & own), (hex(state), hex(after))
             assert (after & 255) == well, (hex(state), hex(after))
-            assert start(program, begun, runs, ready=0) == begun, hex(state)        # switched off before applications were ready
+            # Switched off in order before applications were ready, even during the one fast try.
+            assert start(program, begun, runs, ready=0) == word, hex(state)
             for before in 1, 2:             # U-Boot starts the whole one after it, however often it took
                 assert start(program, begun, 'uboot', before) == own | not_ended, hex(state)
             assert start(program, begun, 'uboot', 1, ready=0) == own | not_ended, hex(state)
@@ -114,6 +115,17 @@ def main():
             for number in range(1, 12):
                 word = start(program, word, by)
                 assert word == own | min(0x10 + number, 0x1a)
+        # Only START's fast kernel can give this build back its one try. The same word after
+        # a hard cut selects the whole kernel, and a failure that U-Boot saw still counts.
+        trying = own | 0x21
+        assert start(program, trying, 'fast', ready=0) == own | 0x1a
+        assert start(program, trying, 'fast') == own | 0x30
+        assert start(program, trying, 'whole') == own | 0x20
+        assert start(program, trying, 'uboot', 1, ready=0) == own | 0x20
+        for by in 'whole', 'uboot', 'fastx', 'fast\0x':
+            assert start(program, trying, by, ready=0) == trying
+        for kw in [dict(before=3), dict(count=0), dict(trial=TRIED), dict(release=OTHER)]:
+            assert start(program, trying, 'fast', ready=0, **kw) == trying
     print(f'PASS: {len(rows)} states as the table has them')
 
 

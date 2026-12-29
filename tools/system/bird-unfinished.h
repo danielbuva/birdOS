@@ -91,12 +91,14 @@ static int follow_form(const char *root, int fd, int late, int ready)
 {
     char line[2048], name[700], kernel[8] = "", *release;
     /* START says which one it took. U-Boot says nothing and knows only the whole one. */
-    int by_start = unfinished_reads(root, "/proc/device-tree/chosen/bird,boot-form", kernel, sizeof kernel - 1) > 0;
+    int length = unfinished_reads(root, "/proc/device-tree/chosen/bird,boot-form", kernel, sizeof kernel - 1);
+    int by_start = length > 0, fast = length == sizeof "fast" && !memcmp(kernel, "fast", sizeof "fast");
     int got = unfinished_reads(root, "/proc/cmdline", line, sizeof line - 1);
-    /* What START started after others that didn't end is the spare build, and the word isn't about that one. A start that only
-     * ends in order says nothing, but one before it that didn't end does. A new build in its try isn't selected yet: the old
-     * one may run next, and needs its word as it is. */
-    if (got <= 0 || (by_start && late) || (!ready && !late) || form_word(fd, TRIAL) == TRIAL_TRIED)
+    /* START after failures runs the spare. A new build in its try isn't selected yet.
+     * Both leave the selected build's word alone. U-Boot still reports the failure
+     * before it even if the new start only ends in order. */
+    int stopped = !ready && !late;
+    if (got <= 0 || (by_start && late) || (stopped && !fast) || form_word(fd, TRIAL) == TRIAL_TRIED)
         return 0;
     line[got] = 0;
     if (!(release = strstr(line, "bird_release=")))
@@ -108,14 +110,20 @@ static int follow_form(const char *root, int fd, int late, int ready)
         return 0;       /* a build with one kernel */
     unsigned was = form_word(fd, FORM), own = form_name(release, bytes), form = was & 255, next;
     int other = ((was ^ own) & ~255u) != 0;
-    if (other && (form | 1) == FORM_ARMED + 1) {        /* that try failed or never began, so the old build has its own word back */
+    if (stopped) {
+        /* START marked the one fast try before it began. An orderly stop before
+         * applications are ready leaves it open. A crash leaves FORM_TRYING. */
+        if (other || form != FORM_TRYING)
+            return 0;
+        next = FORM_TRY;
+    } else if (other && (form | 1) == FORM_ARMED + 1) {        /* that try failed or never began, so the old build has its own word back */
         if (!ready)
             return 0;
         next = form == FORM_ARMED ? FORM_FAST : FORM_FAST_3V3;
     } else {
         if (other || (form | 1) == FORM_ARMED + 1)
             form = form_begin(form);
-        next = form_next(form, !strcmp(kernel, "fast"), late);
+        next = form_next(form, fast, late);
         if (next == form && (!other || next == FORM_FAST))
             return 0;
     }
