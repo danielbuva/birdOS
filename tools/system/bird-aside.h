@@ -5,6 +5,37 @@
 
 enum bird_aside { ASIDE_FAILED, ASIDE_TAKEN, ASIDE_OK };
 
+/* A full 255-byte name still fits in a folder named for the suffix. Keep
+ * the whole name there so two long titles never lose their distinction. */
+static enum bird_aside bird_aside_path(char kept[4096], const char *path, int number, bool copy)
+{
+    char suffix[24] = ".damaged";
+    const char *leaf = strrchr(path, '/');
+    leaf = leaf ? leaf + 1 : path;
+    if (number > 1)
+        snprintf(suffix, sizeof(suffix), ".damaged%d", number);
+    if (strlen(leaf) + strlen(suffix) <= 255) {
+        int n = snprintf(kept, 4096, "%s%s", path, suffix);
+        return n >= 0 && n < 4096 ? ASIDE_OK : ASIDE_FAILED;
+    }
+    int n = snprintf(kept, 4096, "%.*s%s", (int)(leaf - path), path, suffix);
+    if (n < 0 || (size_t)n + 1 + strlen(leaf) >= 4096)
+        return ASIDE_FAILED;
+    struct stat dir;
+    if (copy && mkdir(kept, 0700) && errno != EEXIST)
+        return ASIDE_FAILED;
+    if (!lstat(kept, &dir)) {
+        if (!S_ISDIR(dir.st_mode))
+            return ASIDE_TAKEN;
+        if (copy && !bird_save_sync(bird_save_parent(kept)))
+            return ASIDE_FAILED;
+    } else if (copy || errno != ENOENT)
+        return ASIDE_FAILED;
+    kept[n] = '/';
+    strcpy(kept + n + 1, leaf);
+    return ASIDE_OK;
+}
+
 /* A set of files needs one number. Check the whole set before copying any of it.
  * On a retry after a cut, a complete copy already made under this number counts. */
 static enum bird_aside bird_aside_at(const char *path, int number, bool copy)
@@ -21,10 +52,9 @@ static enum bird_aside bird_aside_at(const char *path, int number, bool copy)
         if (!st.st_size)
             return ASIDE_OK;
     }
-    int n = number == 1 ? snprintf(kept, sizeof(kept), "%s.damaged", path)
-                        : snprintf(kept, sizeof(kept), "%s.damaged%d", path, number);
-    if (n < 0 || (size_t)n >= sizeof(kept))
-        return ASIDE_FAILED;
+    enum bird_aside where = bird_aside_path(kept, path, number, copy);
+    if (where != ASIDE_OK)
+        return where;
     if (lstat(kept, &old)) {
         if (errno != ENOENT)
             return ASIDE_FAILED;

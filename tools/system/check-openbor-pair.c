@@ -209,6 +209,19 @@ static int useless(void)
     *fails = 1;
     assert(!bird_set_aside("Saves/Pair.hi") && !*fails);
     assert(bird_set_aside("Saves/Pair.hi") && access("Saves/Pair.hi.damaged2", F_OK));
+    /* The longest title still has room for .controls, but no suffix. */
+    char name[sizeof("Saves/") + 255], kept[sizeof(name) + 16];
+    strcpy(name, "Saves/");
+    memset(name + 6, 'a', BIRD_BOR_STEM);
+    strcpy(name + 6 + BIRD_BOR_STEM, ".controls");
+    put(name, "cut", 3);
+    assert(bird_set_aside(name));
+    snprintf(kept, sizeof(kept), "Saves/.damaged/%s", name + 6);
+    assert(is(kept, "cut", 3));
+    put(name, "another", 7);
+    assert(bird_set_aside(name) && is(kept, "cut", 3));
+    snprintf(kept, sizeof(kept), "Saves/.damaged2/%s", name + 6);
+    assert(is(kept, "another", 7));
     return ways;
 }
 

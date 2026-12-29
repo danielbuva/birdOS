@@ -189,9 +189,31 @@ static void kept(void)
     load();
 }
 
+/* A cut save has not the end that DraStic writes: it stays beside the new one. */
+static void cut_save(void)
+{
+    reset();
+    unlink(SAVE);
+    unlink(SAVE ".damaged");
+    memset(data, 0, sizeof(data));
+    memset(data, 7, 4096);
+    seed(SAVE, data, TOTAL);
+    FILE *f = fopen(SAVE, "rb"); /* DraStic reads it at the start */
+    assert(f && fread(got, CART, 1, f) == 1 && !fclose(f));
+    assert(!update(0, 9) && !drastic_save_failed);
+    memset(data, 9, 512);
+    verify();
+    int fd = open(SAVE ".damaged", O_RDONLY);
+    assert(fd >= 0 && read(fd, got, TOTAL) == TOTAL && !__real_close(fd));
+    memset(data, 7, 512);
+    assert(!memcmp(got, data, TOTAL));
+}
+
 int main(void)
 {
     assert(!mkdir("backup", 0700) && !mkdir("savestates", 0700));
+    cut_save();
+    assert(!unlink(SAVE) && !unlink(SAVE ".damaged"));
     memset(data, 42, CART);
     memcpy(data + TOTAL - 16, "|-DESMUME SAVE-|", 16);
     assert(!fopen(SAVE, "rb") && !fopen(SAVE, "rb+"));

@@ -1512,7 +1512,9 @@ nothing was left. `check-openbor-pair.c` ends and fails every step.
 A level, score, settings or button file that is cut off or of
 another version of the engine gives way to the next one, and a copy stays beside it as
 `NAME.damaged`, then `.damaged2` and so on ([bird-aside.h](bird-aside.h)). A level's scripts
-are kept with it. A file that the card can't read is never replaced: what the
+are kept with it under the same number. If the name and suffix would exceed 255 bytes,
+the copy keeps its full name in a folder called `.damaged`, `.damaged2` and so on.
+A file that the card can't read is never replaced: what the
 game saves then waits in RAM, and the menu says so after the game. Empty control
 lists are valid. Unchanged small settings and scores skip publication
 unless a sync is still outstanding.
