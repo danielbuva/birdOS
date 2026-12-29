@@ -191,7 +191,7 @@ static void ni_make(struct ni_slot *s, u32 item) {
     s->thing.tex[0] = s->tex[0], s->thing.tex[1] = s->tex[1];
     s->thing.piece[1].part = 0;
     s->thing.mesh = 0;
-    s->thing.print = 0U;
+    s->thing.print = s->thing.shell = 0U;
     s->model_due = 0U;
     if (item < ITEM_MEDIA) {
         const struct ns_system *sys = ni_system(catalog_entry_system(item));
@@ -273,11 +273,52 @@ static void ni_screen(struct ni_slot *s, u32 t) {
         ns_scene(s->tex[0], s->seed, t * 2U);
 }
 
+/* Sample the printed ink on a grid. Group by the strongest and
+ * weakest channels so opposite colors do not average to gray. */
+static u32 ni_plastic(const struct ni_slot *s) {
+    u32 ink[7][4] = {{0U}};
+    u32 best = 0U;
+    for (u32 y = 5U; y < NS_TEX; y += 7U)
+        for (u32 x = 5U; x < NS_TEX; x += 7U) {
+            u32 pixel = s->tex[0][y * NS_TEX + x];
+            u32 c[3] = {pixel >> 16 & 255U, pixel >> 8 & 255U, pixel & 255U};
+            u32 hi = c[0] > c[1] ? 0U : 1U, lo = 1U - hi;
+            if (c[2] > c[hi]) hi = 2U;
+            if (c[2] < c[lo]) lo = 2U;
+            u32 w = c[hi] - c[lo];
+            if (w < 38U) continue;
+            /* Keep reds with reds and yellows with yellows. */
+            u32 bin = c[3U - hi - lo] - c[lo] < w / 2U ? hi + 1U : lo + 4U;
+            for (int k = 0; k < 3; k++) ink[bin][k] += c[k] * w;
+            ink[bin][3] += w;
+            if (ink[bin][3] > ink[best][3]) best = bin;
+        }
+    if (!best) return 0;
+    /* A slight cast on light gray, more color in the darker plastics. */
+    u32 base = 94U, strength = 52U;
+    if (s->kind == NS_K_CASE) base = 79U, strength = 66U;
+    else if (string_equal(s->model, "@advance") || string_equal(s->model, "@clear"))
+        base = 78U, strength = 139U;
+    else if (string_equal(s->model, "@round") || s->kind == NS_K_CARD)
+        base = 110U, strength = 127U;
+    else if (best == 6U) base = 107U, strength = 40U; /* warm gray for ocher */
+    u32 high = ink[best][0];
+    for (int k = 1; k < 3; k++)
+        if (ink[best][k] > high) high = ink[best][k];
+    u32 tint = 0U;
+    for (int k = 0; k < 3; k++) {
+        u32 color = ink[best][k] * strength / high;
+        tint = (tint << 8) | (base + color);
+    }
+    return tint;
+}
+
 /* Paint only the surfaces that the renderer will use. The file has
  * its own paint for every console and every Home miniature. */
 static void ni_paint(struct ni_slot *s) {
     if (s->game) {
         if (!s->art_kind) ns_label(s->tex[0], s->seed, nj_tint(s->seed));
+        if (s->thing.mesh && s->kind != NS_K_CAB_GAME) s->thing.shell = ni_plastic(s);
         if (s->kind == NS_K_CASE) {
             ns_platter(s->tex[1]);
             if (s->thing.mesh) ns_print_disc(s->tex[1], s->tex[0], s->art_kind == 'B');

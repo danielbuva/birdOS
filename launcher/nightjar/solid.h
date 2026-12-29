@@ -53,6 +53,7 @@ struct ns_thing {
     const u8 *mesh;                  /* a modelled thing instead of the pieces */
     struct ns_piece piece[2];
     const u32 *tex[2];               /* NS_TEX square each */
+    u32 shell;                       /* plastic tint in units of 1/128 */
     u32 print;                       /* which jacket on a media shelf */
 };
 
@@ -437,6 +438,11 @@ static void ns_mesh(const struct ns_thing *thing, u32 t) {
         ns_light(at[0], at[1], at[2], n[0], n[1], n[2], 0x20000000U, out);
         const u8 *st = uv + i * 4U;
         out->u = (float)st[0] + 0.5f, out->v = (float)st[1] + 0.5f;
+        if (thing->shell && !st[2]) {
+            out->r *= (float)(thing->shell >> 16) * (1.0f / 128.0f);
+            out->g *= (float)(thing->shell >> 8 & 255U) * (1.0f / 128.0f);
+            out->b *= (float)(thing->shell & 255U) * (1.0f / 128.0f);
+        }
         /* A strip of reflected light travels across the enamel as it
          * turns. The fourth texture byte holds the finish of the surface. */
         if (st[3]) {

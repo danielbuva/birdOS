@@ -8,6 +8,7 @@
 
 static void check_model(const char *name, u32 kind) {
     struct ni_slot *s = &ni_slot[0];
+    s->thing.shell = 0U;
     s->model = name;
     s->thing.mesh = ni_model(name);
     assert(s->thing.mesh);
@@ -64,7 +65,9 @@ static void check_model(const char *name, u32 kind) {
                 assert(y >= NI_CHOSEN / 2 - 52 && y < NI_CHOSEN / 2 + 52);
                 assert(x >= NI_CHOSEN / 2 - 65 && x < NI_CHOSEN / 2 + 65);
                 pixels++;
-                if ((p & 255U) > 160U && (p >> 16 & 255U) > 160U && (p >> 8 & 255U) < 60U) {
+                /* The shell can now pick up magenta from the label.
+                 * Only the printed face loses nearly all its green. */
+                if ((p & 255U) > 160U && (p >> 16 & 255U) > 160U && (p >> 8 & 255U) < 32U) {
                     if (first < 0) first = x;
                     last = x;
                     printed++;
@@ -210,10 +213,18 @@ static void check_choices(void) {
 /* Changing pages cannot clear, paint or present an evicted picture. */
 static void check_slot(void) {
     struct ni_slot *s = &ni_slot[0];
+    s->model = "@advance";
+    s->kind = NS_K_CART_WIDE;
+    for (int i = 0; i < NS_TEX * NS_TEX; i++) s->tex[0][i] = 0x8f8f8fU;
+    assert(!ni_plastic(s));
+    for (int i = 0; i < NS_TEX * NS_TEX; i++) s->tex[0][i] = i % 4 ? 0x20c060U : 0xc04040U;
+    s->thing.shell = ni_plastic(s);
+    assert((s->thing.shell >> 8 & 255U) > (s->thing.shell & 255U));
+    assert((s->thing.shell & 255U) > (s->thing.shell >> 16));
     s->sprite[0] = 0xfeedbeefU;
     s->tex[0][0] = 0x123456U;
     ni_make(s, ITEM_NODE | MENU_NODE_PLAY);
-    assert(!s->drawn && !s->fine && !s->art_kind && !s->thing.print);
+    assert(!s->drawn && !s->fine && !s->art_kind && !s->thing.print && !s->thing.shell);
     assert(s->sprite[0] == 0xfeedbeefU && s->tex[0][0] == 0x123456U);
     ni_draw(s);
     assert(s->drawn && s->fine && s->thing.mesh && !s->sprite[0]);
