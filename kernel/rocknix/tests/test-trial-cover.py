@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The common start of every trial on a handheld (tools/a53/gaming-trial/shadow.sh): what a game or a person writes while the covers are on stays off
+the card, by each of the paths that lead there, and what gets through is named. In a mount namespace of its own, with the folders of a real card."""
+import os
+import subprocess as sp
+import sys
+from pathlib import Path
+
+if os.environ.get("COVER_TEST") != "inside":
+    run = sp.run(["unshare", "-m" if os.geteuid() == 0 else "-rm", "--propagation", "private", sys.executable, "-B", __file__],
+                 env=dict(os.environ, COVER_TEST="inside"))
+    if run.returncode == 1 and sp.run(["unshare", "-m" if os.geteuid() == 0 else "-rm", "true"], capture_output=True).returncode:
+        print("SKIP: no mount namespace here")
+        sys.exit(77)
+    sys.exit(run.returncode)
+
+COVER = str(Path(__file__).resolve().parents[3] / "tools/a53/gaming-trial/shadow.sh")
+RUN, D, R = Path("/run/bird-data"), Path("/storage/bird-data"), Path("/storage/roms")
+
+
+def sh(*a):
+    sp.run(a, check=True)
+
+
+def cover(*a, code=0):
+    p = sp.run(["bash", COVER, *a], capture_output=True, text=True)
+    assert p.returncode == code, (a, p.returncode, p.stdout, p.stderr)
+    return p.stdout
+
+
+def put(p, text):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text)
+
+
+def card():
+    return {str(p.relative_to(RUN)): p.read_bytes() if p.stat().st_size < 1 << 20 else p.stat().st_size
+            for p in sorted(RUN.rglob("*")) if p.is_file()}
+
+
+for d in ("/run", "/storage"):
+    os.makedirs(d, exist_ok=True)
+    sh("mount", "-t", "tmpfs", "tmpfs", d)
+for d in (RUN, D, R, Path("/storage/media")):
+    d.mkdir()
+sh("mount", "-t", "tmpfs", "tmpfs", str(RUN))
+for d in ("ROMS/NDS", "ROMS/PSP/PSP/SAVEDATA/A", "ROMS/bios/dc", "ROMS/ports/a port", "MEDIA", "Bird/log", "Bird/dev", "Bird/runtime"):
+    (RUN / d).mkdir(parents=True)
+sh("mount", "--bind", str(RUN), str(D))
+sh("mount", "--bind", str(D / "ROMS"), str(R))
+sh("mount", "--bind", str(D / "MEDIA"), "/storage/media")
+put(D / "Saves/gb/a.gb/a.srm", "a person's save")
+put(D / "States/x/b.zip/b.state.auto", "a person's place")
+put(D / "Bird/state/recent.txt", "list\n")
+put(D / "Bird/runtime/build", "as it is")
+put(R / "NDS/a game.dsv", "ds save")
+with open(R / "NDS/a game.nds", "wb") as f:
+    f.truncate(32 << 20)
+put(R / "PSP/PSP/SAVEDATA/A/DATA.BIN", "psp save")
+put(R / "bios/dc/vmu_save_A1.bin", "memory card")
+put(R / "ports/a port/save.dat", "port save")
+put(Path("/storage/.config/retroarch/retroarch.cfg"), "settings")
+put(Path("/storage/.cache/iwd/net"), "wifi")
+os.symlink("retroarch.cfg", "/storage/.config/retroarch/link")
+before = card()
+
+print(cover("on", "ports/a port"), end="")
+assert "STOP" in cover("on", code=1)
+# Every way in, and every way of writing.
+put(RUN / "Saves/gb/a.gb/a.srm", "run")
+assert (D / "Saves/gb/a.gb/a.srm").read_text() == "run"
+put(D / "States/x/b.zip/new", "beside")
+os.replace(D / "States/x/b.zip/new", D / "States/x/b.zip/b.state.auto")
+put(R / "NDS/a game.dsv", "changed")
+put(R / "NDS/ZZTEST.dsv", "ours")
+(RUN / "ROMS/PSP/PSP/SAVEDATA/A/DATA.BIN").unlink()
+put(D / "ROMS/bios/dc/vmu_save_A1.bin", "changed")
+put(R / "ports/a port/save.dat", "changed")
+put(Path("/storage/.config/dsperate/new.ini"), "a folder that was not there")
+put(Path("/storage/.cache/iwd/net"), "the radio's own")
+with open(D / "Bird/state/recent.txt", "a") as f:
+    f.write("game\n")
+assert (R / "NDS/a game.nds").stat().st_size == 32 << 20
+try:
+    open(R / "NDS/a game.nds", "r+b").close()
+    raise AssertionError("a game could be written")
+except OSError:
+    pass
+assert any(" /storage/roms/PSP/PSP " in l and "bird-shadow" in l for l in open("/proc/self/mountinfo"))
+assert "STOP" in cover("drop", code=1)
+os.mkdir("/run/bird")
+os.mkdir("/run/bird/unsaved-1")
+assert "a save is on its way" in cover("off", code=1)
+os.rmdir("/run/bird/unsaved-1")
+said = cover("off", code=3)   # the radio wrote, and that is said
+assert said.count("ON THE CARD") == 1 and "ON THE CARD, changed: /storage/.cache/iwd/net" in said, said
+for line in ("changed: /storage/bird-data/Saves/gb/a.gb/a.srm", "gone: /storage/roms/PSP/PSP/SAVEDATA/A/DATA.BIN",
+             "new: /storage/roms/NDS/ZZTEST.dsv", "new: /storage/.config/dsperate/new.ini"):
+    assert "in memory only, " + line in said, (line, said)
+assert card() == before
+assert not Path("/storage/.config/dsperate").exists()
+assert "bird-shadow" not in Path("/proc/self/mountinfo").read_text()
+
+# What a person may have played isn't thrown away.
+assert "a.srm" in cover("drop", "ZZTEST", code=1)
+assert Path("/run/bird-shadow").exists()
+cover("drop", "ZZTEST", "a.gb", "b.zip", "a game", "SAVEDATA/A", "vmu_save", "a port")
+assert not Path("/run/bird-shadow").exists()
+
+# A program that writes where nothing is covered.
+cover("on")
+put(R / "savestates/x", "a folder that the card lacks")
+said = cover("off", code=3)
+assert "ON THE CARD, new: /storage/bird-data/ROMS/savestates/x" in said, said
+(R / "savestates/x").unlink()
+(R / "savestates").rmdir()
+cover("drop")
+
+# A card with players of its own is left alone.
+(D / "Bird/players").mkdir()
+assert "players" in cover("on", code=1)
+assert not Path("/run/bird-shadow").exists()
+print("PASS trial cover")

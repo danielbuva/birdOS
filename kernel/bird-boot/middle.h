@@ -20,6 +20,18 @@
 #define MIDDLE_TOLD	1024UL		/* in the page that the second core waits in: bytes that are in place, and the head's sum */
 #define MIDDLE_FAILED	(~0UL)
 
+#ifdef FOUR_CORES
+/* As many frames as frames.c's kernels have, in place of one. Three cores take them in turn. A sum is of what is packed. */
+#define MIDDLE_FRAME	0x10000UL
+#define MIDDLE_FRAMES	30
+struct middle_head {
+	u32 mark[2];
+	u32 at, bytes;			/* where in the Image, and how much */
+	u32 packed, count;
+	u64 reserved;
+	struct frame list[MIDDLE_FRAMES];	/* pair.h */
+};
+#else
 /* The first bytes of the first field. */
 struct middle_head {
 	u32 mark[2];
@@ -28,5 +40,6 @@ struct middle_head {
 	u64 reserved;
 	u64 sum[MIDDLE_PIECES];		/* xxh64 of each piece as Linux runs it */
 };
+#endif
 _Static_assert(sizeof(struct middle_head) == 512, "middle.py writes 512 bytes");
 #endif

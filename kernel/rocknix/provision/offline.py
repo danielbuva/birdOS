@@ -61,7 +61,7 @@ PANEL2, PANEL2_TREE = "update/panel2.conf", "update/panel2.img"
 # The RG SP's, on a trial card only. A name of its own, so that no build without its tree goes on it.
 RG_SP, RG_SP_TREE = "update/rgsp.conf", "update/rgsp.img"
 OTHER_STARTS = {PANEL2: PANEL2_TREE, RG_SP: RG_SP_TREE}
-PLACED = {"START", "KERNEL", "dtb.img", "panel2.img", "rgsp.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
+PLACED = {"START", "KERNEL", "FAST", "dtb.img", "panel2.img", "rgsp.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
 # bird/ as one file with the menu's background beside it (packed.py). A release has these two or the folder.
 PACK, PICTURE = "bird.sqfs", "launcher-base.xrgb"
 # Start archives with an added theme's menu in place of ours (themes.py). They
@@ -373,6 +373,9 @@ def note_choices(data, desc, wanted):
 START, START_VERSION, START_WORD = "START", 2, b"bird.start=1"
 # By what a START asks for, the first build whose updater takes it. 22 and 23 stop at 1.
 START_SINCE = {1: 0, 2: 24}
+# The split kernel beside the whole one, which U-Boot can start too (docs/KERNEL_SPLIT.md). In no
+# build yet. Only a START with this name in it knows of two, and the first updater that takes them is 37's.
+FAST, FAST_KNOWN, FAST_SINCE = "FAST", b"bird,boot-form\0", 37
 
 
 def check_start(boot, files, own):
@@ -380,13 +383,24 @@ def check_start(boot, files, own):
     tells the loader that a missing one is a fault (docs/LOADER_LOCK.md)."""
     require((START in files) == (START_WORD in own.split()), "START and bird.start=1 come together")
     if START not in files:
-        return
+        return None
     data = regular(boot/START).read_bytes()
     require(64 < len(data) <= 1 << 20, "invalid START")
     magic, total, version, size, entry, _ = struct.unpack_from("<IIIIQI", data)
     require(version <= START_VERSION, "this build needs a newer loader")
     require(magic == 0x54525453 and size == len(data) and total == zlib.crc32(data[8:])
             and 0x4a100040 <= entry < 0x4a100000 + size and not entry & 3, "invalid START")
+    return data
+
+
+def check_kernels(boot, files, start):
+    """Which file is the kernel that START takes. With two, the other has to be one that U-Boot reads."""
+    require((FAST in files) == (start is not None and FAST_KNOWN in start), "START and the number of kernels don't belong together")
+    if FAST not in files:
+        return "KERNEL"
+    with regular(boot/"KERNEL").open("rb") as src:
+        require(src.read(4) == bytes.fromhex("28b52ffd"), "U-Boot can't start this KERNEL")
+    return FAST
 
 
 # Behind a start archive may stand the part of the kernel that arrives after the
@@ -424,6 +438,13 @@ def middle(head):
     return int.from_bytes(head[60:64], "little") if head[8:16] == b"arm64-2\0" else 0
 
 
+def laid(files):
+    """The order in which a build's files go onto the card. START reads the chains of FAST and the start archive with one
+    command if nothing long lies between them, so the whole kernel comes first. The tree and then the selector follow the
+    archive, and their chains lie in one piece that START has by then. .complete ends a build."""
+    return sorted(files, key=lambda name: (name == ".complete", name != "KERNEL", name))
+
+
 def together(archive, late):
     """The other way round. The late part always starts a page and ends the file."""
     return archive if late is None else archive + bytes(-(len(archive) + LATE_HEAD) % LATE_PAGE) + late
@@ -449,7 +470,7 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
                 "invalid start file for the revised screen")
     # Both have the revised screen, and a card can't tell them apart yet.
     require(not (PANEL2 in files and RG_SP in files), "a build for the RG34XX-SP and the RG SP at once")
-    check_start(boot, files, own)
+    split = check_kernels(boot, files, check_start(boot, files, own))
     manifest = "deploy-manifest.tsv"
     require((boot/".complete").read_text().strip() == files[manifest][1], "damaged completion marker")
     rows = [line.split("\t") for line in (boot/manifest).read_text().splitlines()]
@@ -483,7 +504,7 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
     for name in files:
         require(name in {manifest, ".complete", "KERNEL", "dtb.img", "bird-initramfs.cpio.gz",
                          "post-flash.sh", "mount-storage.sh", "SYSTEM", "bird-rescue", SELECTOR, PACK, PICTURE,
-                         "START"}  # The loader's replaceable part (docs/LOADER_LOCK.md). In no build yet.
+                         FAST, "START"}  # The loader's replaceable part (docs/LOADER_LOCK.md). In no build yet.
                 or name.startswith(("bird/", "update/")), "unexpected boot member")
         with (boot/name).open("rb") as src:
             require(src.read(12)[4:] != b"eGON.BT0", "bootloader in OS payload")
@@ -496,8 +517,8 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
         body = packed.check(boot/PACK, rows, lambda data: hashlib.sha256(data).hexdigest()).__getitem__
     readable = signed is None or not inside
     archive, late = apart(regular(boot/"bird-initramfs.cpio.gz").read_bytes())
-    with (boot/"KERNEL").open("rb") as src:
-        require(belong(src.read(64), files["KERNEL"][1], late), "the kernel's two parts don't belong together")
+    with (boot/split).open("rb") as src:
+        require(belong(src.read(64), files[split][1], late), "the kernel's two parts don't belong together")
     with gzip.open(io.BytesIO(archive)) as src:
         overlay = src.read((16 << 20) + 1)
     require(len(overlay) <= 16 << 20 and
@@ -902,6 +923,11 @@ def pieces(path):
         return None
 
 
+def kernel_pieces(boot):
+    """Of the kernel that START reads, which is fastest in one piece."""
+    return pieces(boot/(FAST if (boot/FAST).is_file() else "KERNEL"))
+
+
 def drop_gap(root):
     # Left by a power cut, it would count as used space.
     drop(root/GAP)
@@ -1139,7 +1165,7 @@ def stage(source, dest, files, checkpoint):
     sync_volume(partial.parent)
     drop(partial/SCRATCH)
     drop_gap(partial)
-    for name in sorted(files, key=lambda k: (k == ".complete", k)):
+    for name in laid(files):
         path = partial/name
         if not path.exists() or files[name][0] and not path.stat().st_size:
             publish(source/name, path, files[name], partial/SCRATCH)
@@ -1313,7 +1339,7 @@ def restore(flash, data, bundle, public, release, *, capacity=lambda path: shuti
     for root, key, changes, interrupted in plans:
         if interrupted:
             drop(root/SCRATCH)
-        for name in sorted(changes, key=lambda k: (k == ".complete", k)):
+        for name in laid(changes):
             publish(bundle/key/name, root/name, target[key][name], root/SCRATCH)
         sync_volume(root)
     # The selector is last, even when the only surviving copy was torn.
@@ -1389,6 +1415,8 @@ def sign_build(bundle, key, number, follows, packs=None, extras=()):
         asked, = struct.unpack_from("<I", (bundle/"boot"/START).read_bytes(), 8)
         require(asked in START_SINCE and follows >= START_SINCE[asked],
                 f"earlier updaters refuse this START: the build has to follow {START_SINCE.get(asked)}")
+    require(FAST not in target["boot"] or follows >= FAST_SINCE,
+            f"earlier updaters refuse a second kernel: the build has to follow {FAST_SINCE}")
     if extras:
         require(set(extras) <= set(target.get("packs", {})), "an extra is not a part of this build")
         target = dict(target, extras=sorted(extras))
@@ -1818,7 +1846,7 @@ def install_build(flash, data, bundle, public, *, loader=None, add=(), checkpoin
         select_build(flash, data, target, public)
     checkpoint("activated")
     return dict(action="installed", release=target["release"], previous=active["release"],
-                kernel_pieces=pieces(boot/"KERNEL"),
+                kernel_pieces=kernel_pieces(boot),
                 system_pieces=pieces(runtime/SYSTEM))
 
 
@@ -2012,14 +2040,14 @@ def repair_build(flash, data, bundle, public, *, loader=None,
         root.mkdir(parents=True, exist_ok=True)
         if interrupted:
             drop(root/SCRATCH)
-        for name in sorted(changes, key=lambda k: (k == ".complete", k)):
+        for name in laid(changes):
             publish(bundle/key/name, root/name, target[key][name], root/SCRATCH)
         sync_volume(root)
     publish_description(bundle, data, target)
     if not (os.path.lexists(flash/SELECTOR) and record(flash/SELECTOR) == target["boot"][start]):
         select_build(flash, data, target, public)
     require(installed_build(flash, data, public) == target, "repair failed")
-    return dict(action="repaired", release=target["release"], kernel_pieces=pieces(boot/"KERNEL"),
+    return dict(action="repaired", release=target["release"], kernel_pieces=kernel_pieces(boot),
                 system_pieces=pieces(runtime/SYSTEM))
 
 

@@ -240,11 +240,8 @@ static const char *tern_name(const char *name, char *out, u32 size) {
     return out;
 }
 
-/* "GAME BOY" is words and "SNES" is not. */
 static const char *tern_system(const char *name, char *out, u32 size) {
-    for (const char *at = name; *at; at++)
-        if (*at == ' ') return tern_name(name, out, size);
-    return name;
+    return look_system_name(name, out, size);
 }
 
 /* ---- the time, and the colour of the month ---- */
@@ -873,10 +870,12 @@ static void tern_rows(struct tern_slot *slot, u32 root, u32 lit, int live) {
     }
     {
         const char *note = live ? selected_note() : 0, *system = 0;
+        char of[32];
         if (live && !note && count && view != VIEW_GAMES) {
             u32 item = item_on_row(lit);
             if (item < ITEM_MEDIA)
-                note = system = catalog_system_name(catalog_entry_system(item));
+                note = system = look_system_name(catalog_system_name(catalog_entry_system(item)),
+                                                 of, sizeof(of));
         }
         struct look_lines told;
         char line[120];

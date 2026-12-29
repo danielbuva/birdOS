@@ -419,15 +419,8 @@ static const char *cr_name(const char *name, char *out, u32 size) {
     return out;
 }
 
-/* "GAME BOY" is words and "SNES" is not. */
 static const char *cr_system(const char *name, char *out, u32 size) {
-    for (const char *at = name; *at; at++)
-        if (*at == ' ') {
-            const char *title = cr_name(name, out, size);
-            if (title == out && string_starts_with(out, "Nes ")) out[1] = 'E', out[2] = 'S';
-            return title;
-        }
-    return name;
+    return look_system_name(name, out, size);
 }
 
 static const char *cr_item_title(u32 item, char *out, u32 size) {

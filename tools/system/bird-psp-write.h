@@ -99,18 +99,26 @@ bool CChunkFileReader::BirdWritePoint(const std::string &claim) {
         // leaves little to write.
         ZSTD_CCtx_setParameter(ctx, ZSTD_c_compressionLevel, 1);
         ZSTD_CCtx_setParameter(ctx, ZSTD_c_checksumFlag, 1);
-        ZSTD_CCtx_setPledgedSrcSize(ctx, size);
-        ZSTD_inBuffer in{ data + head, size, 0 };
-        size_t left = 1, total = 0;
-        while (ok && left) {
-            ZSTD_outBuffer to{ piece.data(), piece.size(), 0 };
-            left = ZSTD_compressStream2(ctx, &to, &in, ZSTD_e_end);
-            ok = !ZSTD_isError(left) && (!to.pos || bird_save_chunk(out, piece.data(), to.pos));
-            total += to.pos;
+        BirdFrames list = BirdFramesFor(size);
+        ok = ok && bird_save_chunk(out, &list, sizeof(list));
+        size_t total = sizeof(list);
+        for (u32 i = 0; i < list.count; i++) {
+            const size_t start = (size_t)i * list.each;
+            ZSTD_inBuffer in{ data + head + start, std::min(size - start, (size_t)list.each), 0 };
+            size_t left = 1;
+            ZSTD_CCtx_setPledgedSrcSize(ctx, in.size);
+            while (ok && left) {
+                ZSTD_outBuffer to{ piece.data(), piece.size(), 0 };
+                left = ZSTD_compressStream2(ctx, &to, &in, ZSTD_e_end);
+                ok = !ZSTD_isError(left) && (!to.pos || bird_save_chunk(out, piece.data(), to.pos));
+                list.packed[i] += to.pos;
+            }
+            total += list.packed[i];
         }
         header.Compress = (int)SerializeCompressType::ZSTD;
         header.ExpectedSize = (u32)total;
-        ok = ok && pwrite(out->fd, &header, sizeof(header), 0) == (ssize_t)sizeof(header);
+        ok = ok && pwrite(out->fd, &header, sizeof(header), 0) == (ssize_t)sizeof(header) &&
+            pwrite(out->fd, &list, sizeof(list), head) == (ssize_t)sizeof(list);
         ok = bird_save_end(out, ok, nullptr);
         ZSTD_freeCCtx(ctx);
     } else {

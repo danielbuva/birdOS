@@ -1676,6 +1676,9 @@ awk '
 	/^request_poweroff\(\) \{/,/^}/ {print; next}
 	/^GOODBYE=/ {print; next}
 	/^goodbye_start\(\) \{/,/^}/ {print; next}
+	/^INIT_PID=/ {print; next}
+	/^leaving\(\) \{/ {print; next}
+	/^not_leaving\(\) \{/,/^}/ {print; next}
 ' "$SUPERVISOR" >"$SHUTDOWN_FUNCTIONS"
 FAKE_BIN=$TMP/fake-bin
 EVENTS=$TMP/shutdown-events
@@ -1714,6 +1717,9 @@ run_shutdown_case() (
 	# shellcheck source=/dev/null
 	. "$SHUTDOWN_FUNCTIONS"
 	settle_logs() { :; }
+	# PID 1 hears it by signal. Never the real one of the machine that runs this.
+	kill() { printf '%s\n' "$*" >>"$TMP/init"; }
+	BIRD_CARD_GONE_WAIT=1
 	"$@"
 )
 printf '12.50 1.00\n' >"$TMP/uptime"
@@ -1721,6 +1727,7 @@ reset_shutdown_case() {
 	: >"$EVENTS"
 	printf 'ondemand\n' >"$TMP/governor"
 	printf '0\n' >"$TMP/bl_power"
+	: >"$TMP/init"
 	rm -f "$TMP/ordered-shutdown" "$TMP/panel-early" "$TMP/goodbye" "$TMP/system.cfg" "$TMP/system.cfg.backup"
 	printf 'untouched\n' >"$TMP/blank"
 }
@@ -2197,6 +2204,18 @@ BIRD_TEST_SYSTEMCTL_STATUS=5 run_shutdown_case request_poweroff \
 [ "$status" -eq 5 ]
 [ "$(cat "$TMP/bl_power")" = 0 ]
 grep -Fq 'bird shutdown dispatch failed result=5; resuming launcher' "$TMP/out"
+# PID 1 watches the card from the request on, and hears that it was refused.
+[ "$(cat "$TMP/init")" = "-50 1
+-52 1" ]
+# A card that was pulled: the program can't even start. PID 1 gets time to see it
+# and to switch off before the light comes back.
+reset_shutdown_case
+status=0 began=$SECONDS
+BIRD_TEST_SYSTEMCTL_STATUS=126 run_shutdown_case request_poweroff \
+	>"$TMP/out" || status=$?
+[ "$status" -eq 126 ] && [ $((SECONDS - began)) -ge 1 ] && [ "$(cat "$TMP/bl_power")" = 0 ]
+[ "$(cat "$TMP/init")" = "-50 1
+-52 1" ]
 
 reset_shutdown_case
 : >"$TMP/ordered-shutdown"
@@ -2217,6 +2236,8 @@ BIRD_TEST_SYSTEMCTL_STATUS=5 run_shutdown_case request_reboot \
 	>"$TMP/out" || status=$?
 [ "$status" -eq 5 ]
 [ "$(cat "$TMP/bl_power")" = 0 ]
+[ "$(cat "$TMP/init")" = "-51 1
+-52 1" ]
 grep -Fxq 'bird reboot dispatch failed result=5; resuming launcher uptime=12.50' "$TMP/out"
 reset_shutdown_case
 : >"$TMP/ordered-shutdown"

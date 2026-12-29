@@ -159,6 +159,9 @@ Nothing reads systemd unit files, nor user units in
 
    In development both content owners pass their exact lease to the
    restore worker and cancel it on exit. Restore never writes settings.
+   `bird-gain restore` looks first: level, mute, jack and speaker as they
+   should be end it there. Only a difference, or what can't be read, starts
+   `bird-volume.sh`, which looks again by itself.
    Keys and boot volume serialize with changes to the live output. Recheck
    the preference and selected sink before applying a restore. Confirm
    gain on every channel before unmuting or enabling the speaker.

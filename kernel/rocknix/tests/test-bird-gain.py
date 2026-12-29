@@ -3,13 +3,47 @@
 PulseAudio with two null outputs. check-run.py holds the rest, in the guest."""
 import os
 import pathlib
+import re
 import shutil
+import signal
 import subprocess
 from host_wait import process_wait
 import sys
 import tempfile
 import time
 
+# The codec's two switches, as the kernel answers for them. Empty: it has none.
+SHIM = r'''
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <sound/asound.h>
+#include <stdarg.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+int ioctl(int fd, unsigned long request, ...)
+{
+    va_list list;
+    va_start(list, request);
+    void *data = va_arg(list, void *);
+    va_end(list);
+    if (request != SNDRV_CTL_IOCTL_ELEM_READ)
+        return ((int (*)(int, unsigned long, ...))dlsym(RTLD_NEXT, "ioctl"))(fd, request, data);
+    struct snd_ctl_elem_value *v = data;
+    const char *name = (const char *)v->id.name, *value = NULL;
+    if (v->id.iface == SNDRV_CTL_ELEM_IFACE_CARD && !strcmp(name, "Headphone Jack"))
+        value = getenv("JACK");
+    if (v->id.iface == SNDRV_CTL_ELEM_IFACE_MIXER && !strcmp(name, "Speaker Switch"))
+        value = getenv("SPEAKER");
+    if (!value || !*value) {
+        errno = ENOENT;
+        return -1;
+    }
+    v->value.integer.value[0] = atoi(value);
+    return 0;
+}
+'''
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 CC = shutil.which("clang") or shutil.which("gcc")
 if sys.platform != "linux" or not CC or not shutil.which("pulseaudio") or not shutil.which("pactl"):
@@ -110,6 +144,62 @@ with tempfile.TemporaryDirectory() as temporary:
         assert state_of("codec") == "SUSPENDED" and state_of("headset") == before
         assert not gain("release")[0], "a second time does no harm"
         print("ok - release closes the output in use and no other")
+
+        # Beside a game that opens: a look, and the script only when something has to change.
+        shim = tmp / "shim.so"
+        (tmp / "shim.c").write_text(SHIM)
+        subprocess.run([CC, "-shared", "-fPIC", "-o", shim, tmp / "shim.c"], check=True)
+        card, script = root / "dev/snd/controlC0", root / "usr/bin/timeout"
+        for path in (card, script):
+            path.parent.mkdir(parents=True)
+        card.write_text("")
+        script.write_text('#!/bin/sh\necho "script $*"\nexit 7\n')
+        script.chmod(0o755)
+        handed = (7, f"script --signal=TERM --kill-after=1s 3s {root}/flash/bird/bird-volume.sh restore token\n")
+
+        def restore(jack, speaker):
+            done = subprocess.run([tool, "restore", "token"], capture_output=True, text=True, timeout=5,
+                                  env={**env, "LD_PRELOAD": str(shim), "JACK": jack, "SPEAKER": speaker})
+            return done.returncode, done.stdout
+
+        line = re.search(r"printf '(Bird audio restore .*)\\n'", (ROOT / "kernel/rocknix/stock-root/bird-volume.sh").read_text())[1]
+
+        def fine(jack, speaker, level):
+            return 0, line % (jack, speaker, "unchanged", level, level, "unchanged", "no", "unchanged") + "\n"
+
+        pactl("suspend-sink", "codec", "0")
+        pactl("set-sink-mute", "codec", "0")
+        pactl("set-sink-volume", "codec", "40%")
+        assert restore("0", "1") == fine("off", "on", 40)
+        assert restore("1", "0") == fine("on", "off", 40)
+        for switches in (("1", "1"), ("0", "0"), ("", "1"), ("0", ""), ("", "")):
+            assert restore(*switches) == handed, switches
+        for saved, level in (("audio.volume=41\n", None), ("", None), ("audio.volume=loud\n", None),
+                             ("audio.volume=101\n", None), ("audio.volume=40\nsystem.audio.volume=7\n", None),
+                             ("audio.volume=9\nglobal.audio.volume=7\naudio.volume=040\n", 40)):
+            settings.write_text(saved)
+            assert restore("0", "1") == (handed if level is None else fine("off", "on", level)), saved
+        settings.unlink()
+        assert restore("0", "1") == handed
+        settings.write_text("audio.volume=40\n")
+        pactl("set-sink-volume", "codec", "40%", "55%")
+        assert restore("0", "1") == handed, "one louder channel"
+        pactl("set-sink-volume", "codec", "40%")
+        pactl("set-sink-mute", "codec", "1")
+        assert restore("0", "1") == handed and muted("codec"), "a muted output"
+        pactl("set-sink-mute", "codec", "0")
+        assert restore("0", "1") == fine("off", "on", 40)
+        card.unlink()
+        assert restore("0", "1") == handed, "no codec"
+        card.write_text("")
+        server.send_signal(signal.SIGSTOP)
+        started = time.monotonic()
+        assert restore("0", "1") == (-signal.SIGALRM, "") and time.monotonic() - started < 3, "a server that hangs"
+        server.send_signal(signal.SIGCONT)
+        server.kill()
+        server.wait()
+        assert restore("0", "1") == handed, "no server"
+        print("ok - a game's sound that is in order costs one look, anything else goes to the script")
     finally:
         server.kill()
         process_wait(server, "killed gain server exit")

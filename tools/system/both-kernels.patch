@@ -1,0 +1,61 @@
+SPDX-License-Identifier: GPL-2.0-only
+birdOS: the whole kernel takes the split one's start archive.
+
+A build can have the same kernel twice: whole, for the U-Boot in the loader,
+and split, for START, which brings its late code itself
+(docs/KERNEL_SPLIT.md). One file serves both. In front of the archives and
+behind them it holds what only the split kernel understands. The split one
+moves the archive's two ends before anybody looks. The whole one now steps
+over both pieces: the first are gzip files whose bytes lie in a field that
+Linux's unpacker doesn't skip, the last begins with a name and its length.
+Without this such a start ended without files.
+
+--- a/init/initramfs.c
++++ b/init/initramfs.c
+@@ -716,11 +716,36 @@
+ #endif /* CONFIG_BLK_DEV_RAM */
+ 
+ #include "../drivers/mmc/host/bird-archive.h"
++#include <linux/bird-late.h>
++
++/*
++ * birdOS: a build can have this kernel twice, whole for U-Boot and split for the loader's own way (docs/KERNEL_SPLIT.md, "Both
++ * kernels in one build"). Both take the same file, and two pieces of it are only the split one's: in front its middle part, in
++ * heads of gzip files that this unpacker doesn't know (tools/kernel-split/middle.py), and at the end its late code, behind 64
++ * bytes that say how long it is (split.py).
++ */
++static char *__init bird_only_archives(unsigned long *bytes)
++{
++	unsigned long begin = initrd_start, end = initrd_end, at;
++
++	if (!bird_late_split()) {
++		while (begin + PAGE_SIZE < end && *(u32 *)begin == 0x04088b1f && *(u16 *)(begin + 12) == ('b' | 'm' << 8))
++			begin += ALIGN(16 + *(u16 *)(begin + 14), PAGE_SIZE);
++		for (at = begin + PAGE_SIZE - 64; at + 64 < end; at += PAGE_SIZE)
++			if (!memcmp((void *)at, "BIRDLATE", 8) && *(u64 *)(at + 8) == end - at - 64)
++				end = at;
++	}
++	*bytes = end - begin;
++	return (char *)begin;
++}
+ 
+ static void __init do_populate_rootfs(void *unused, async_cookie_t cookie)
+ {
+ 	/* Load the built in initramfs */
+ 	char *err = unpack_to_rootfs(__initramfs_start, __initramfs_size);
++	unsigned long bytes;
++	char *archives;
++
+ 	if (err)
+ 		panic_show_mem("%s", err); /* Failed to decompress INTERNAL initramfs */
+ 
+@@ -733,7 +758,8 @@
+ 	else
+ 		printk(KERN_INFO "Unpacking initramfs...\n");
+ 
+-	err = unpack_to_rootfs((char *)initrd_start, initrd_end - initrd_start);
++	archives = bird_only_archives(&bytes);
++	err = unpack_to_rootfs(archives, bytes);
+ 	if (err) {
+ #ifdef CONFIG_BLK_DEV_RAM
+ 		populate_initrd_image(err);

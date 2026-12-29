@@ -506,18 +506,8 @@ static const char *pg_name(const char *name, char *out, u32 size) {
     return out;
 }
 
-/* "GAME BOY" is words and "SNES" is not. */
 static const char *pg_system(const char *name, char *out, u32 size) {
-    static const char *const written[2][2] = {{"PLAYSTATION", "PlayStation"},
-                                              {"NES FAMICOM", "NES Famicom"}};
-    for (u32 n = 0U; n < 2U; n++) {
-        u32 i = 0U;
-        while (name[i] && name[i] == written[n][0][i]) i++;
-        if (!name[i] && !written[n][0][i]) return written[n][1];
-    }
-    for (const char *at = name; *at; at++)
-        if (*at == ' ') return pg_name(name, out, size);
-    return name;
+    return look_system_name(name, out, size);
 }
 
 static const char *pg_item_title(u32 item, char *out, u32 size) {

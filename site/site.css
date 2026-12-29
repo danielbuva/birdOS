@@ -118,8 +118,13 @@ input[type="text"], input[type="search"], select { min-height: 3rem; padding: .5
 .base button.down, .base button:active { filter: brightness(1.6); scale: .95; }
 .xy, .more-keys { display: none; }
 .base .more-keys button { width: 13cqw; height: 6.5cqw; border-radius: 3.25cqw; font-size: 3cqw; top: 2.4cqw; }
-.more-keys [data-key="l1"] { left: 4cqw; } .more-keys [data-key="r1"] { right: 4cqw; }
-.more-keys [data-key="select"] { left: 35cqw; } .more-keys [data-key="start"] { right: 35cqw; }
+/* Where they are on the handheld: the shoulders along the top, Menu in the top middle and a little lower,
+   Select and Start in the bottom middle. The bottom two stay above the D-pad's and the face buttons' boxes. */
+.more-keys [data-key="l1"] { left: 4cqw; } .more-keys [data-key="l2"] { left: 19cqw; }
+.more-keys [data-key="r1"] { right: 4cqw; } .more-keys [data-key="r2"] { right: 19cqw; }
+.base .more-keys [data-key="menu"] { left: 43.5cqw; top: 8cqw; }
+.base .more-keys :is([data-key="select"], [data-key="start"]) { top: auto; bottom: 2.5cqw; z-index: 1; }
+.more-keys [data-key="select"] { left: 35.5cqw; } .more-keys [data-key="start"] { right: 35.5cqw; }
 /* A look that runs here can use all of them. The handheld keeps its size, so the page doesn't move. */
 .console:is([data-mode="live"], [data-mode="wait"]) :is(.xy, .more-keys) { display: block; }
 .console:is([data-mode="live"], [data-mode="wait"]) .dpad, .console:is([data-mode="live"], [data-mode="wait"]) .faces { translate: 0 -40%; }

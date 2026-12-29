@@ -806,8 +806,11 @@ static struct pk_card *pk_card_of(u32 item) {
         pk_poster(card, title, "");
     } else {
         const char *title = pk_name(item, words, sizeof(words));
+        char of[32];
         const char *tag = item < ITEM_MEDIA
-                              ? catalog_system_name(catalog_entry_system(item)) : "";
+                              ? look_system_name(catalog_system_name(catalog_entry_system(item)),
+                                                 of, sizeof(of))
+                              : "";
         pk_poster(card, title, tag);
     }
     pk_into(to, w, y0, y1);
@@ -1082,10 +1085,8 @@ static void pk_header(void) {
 #endif
                                 : current_sidebar_label();
     if (!title) return;
-    /* "SNES" is not a word; "GAME BOY" is two. */
-    int spaced = view != VIEW_GAMES;
-    for (const char *at = title; *at; at++) spaced |= *at == ' ';
-    if (spaced) title = pk_title(title, words, sizeof(words));
+    title = view == VIEW_GAMES ? look_system_name(title, words, sizeof(words))
+                               : pk_title(title, words, sizeof(words));
     (void)pk_text(&pk_mid, 18, 23, title, KINK, end - 30, 256);
 }
 
@@ -1110,7 +1111,8 @@ static void pk_names(int done) {
     sub = selected_note();
     if (sub) sub = pk_sentence(sub, value_words, sizeof(value_words));
     else if (!pk_value(item, &changes) && item < ITEM_MEDIA && view != VIEW_GAMES)
-        sub = catalog_system_name(catalog_entry_system(item));
+        sub = look_system_name(catalog_system_name(catalog_entry_system(item)), value_words,
+                               sizeof(value_words));
     /* A game's details, under its name. */
     struct look_lines told;
     if (!sub && view != VIEW_ADD && look_lines(&told, in_small))

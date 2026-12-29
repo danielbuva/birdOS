@@ -220,6 +220,44 @@ A point is used only when it fits, and one that doesn't is never deleted:
 - No point is made without room in RAM, in network play, in hardcore achievements, or before the game runs. The one
   before stays.
 
+**The point is read while the game starts** ([psp-ahead.patch](../tools/system/psp-ahead.patch)). Recorded on C, the point took 0.26 s to
+read and unpack on one processor core, and that began only after the game was loaded. Until it was done the game ran from
+its beginning. Now a thread of its own reads it from the program's first moment, and gives way to the game's start where both want a
+processor core. (PPSSPP's own worker was tried first: the game's start waits until that has nothing left to do, 70 ms.) Whether it fits is still
+decided only when the game is loaded, and only for the very file that was read: if the writer has put a newer one in its place meanwhile,
+that one is read as before. If the program ends while it reads ahead, the next start doesn't read ahead.
+
+**A texture with several levels is made once** ([psp-levels.patch](../tools/system/psp-levels.patch)). Mesa made each of them twice and copied it on
+the processor in between, some 45 ms of an opening, and as long as each such texture takes in play (14 ms at 256x256 on C).
+
+On C, both together against the program before, December 28, 2026, build 33 with a trial program laid over it in memory. Milliseconds from A in
+the menu, middle and worst:
+
+| Going on where it was left | Openings each | First new picture of the position, before | After | Position in the game, before | After |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Racing game | 10 | 1,044 / 1,072 | 789 / 831 | 721 | 493 |
+| Action game | 10 | 915 / 1,006 | 670 / 693 | 859 | 632 |
+| Racing game, nothing in memory | 3 | 1,579 / 1,658 | 1,294 / 1,309 | 1,244 | 986 |
+
+The game itself is loaded 51 to 73 ms later and its first sound comes 41 to 59 ms later, because both now share the four cores. Leaving takes as
+long as before, and the memory in use is the same.
+
+**The game's own loading starts before its window** ([psp-early.patch](../tools/system/psp-early.patch)). On C, the same day and in the same way,
+against the program of the table above, middle and worst of ten: racing game 793 / 814 to 764 / 863 ms, action game 633 / 645 to 597 / 624, racing
+game with nothing in memory 1,324 to 1,108 (three each), a game without a position 600 to 493 (five each). With a position most of the gain is lost
+again: the game is loaded after 0.30 s, but its point is only in after 0.39.
+
+So [psp-frames.patch](../tools/system/psp-frames.patch) unpacks the point with three threads. The writer makes frames of 8 MB with a list of their
+sizes in front ([bird-psp-frames.h](../tools/system/bird-psp-frames.h)). zstd skips such a list, so every PPSSPP reads the file as before, and a point from
+before is read by one thread. On C, both programs opening the same new points (not the ones above), middle and worst of ten: racing game 926 / 968
+to 844 / 885 ms, action game 796 / 830 to 750 / 772, racing game with nothing in memory 1,460 to 1,300 (three each). The price is paid before
+that: the racing game's first sound comes 45 ms later, 307 instead of 262, because three threads take the cores while it is loaded. Old and new
+points opened both ways, and writing one takes no longer.
+
+**Leaving a game before its point is in keeps the point.** Until then the mark that stands beside a point while it is loaded stayed behind, and the
+next start took the point for one that had taken PPSSPP down: the game began anew and the point went to a slot. On C it happened 0.2 to 0.3 s
+after the press.
+
 The code is [bird-psp-resume.h](../tools/system/bird-psp-resume.h) and [bird-psp-write.h](../tools/system/bird-psp-write.h).
 [check-psp-resume.py](../tools/cloud/check-psp-resume.py) plays a disc of our own through all of it and kills the writer
 60 times. The state is 40 MB in RAM and 0.7 MB on the card for that disc. A real game leaves more.

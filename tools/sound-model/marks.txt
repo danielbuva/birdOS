@@ -25,7 +25,7 @@ dca5add352f6623d  tools/system/h700-tv.patch
 a4b1bd14e03c0a5e  tools/system/bird-gain.c:current
 0b775a7b7fbbaca6  tools/system/bird-gain.c:allowed
 9d87cdc618355a7a  tools/system/bird-gain.c:apply
-38ac259772e22f64  tools/system/bird-gain.c:main
+b14b38594e868054  tools/system/bird-gain.c:main
 b8d13e18b232e624  tools/system/bird-standby.c:mute
 ecbb1073aa1b392e  tools/system/bird-standby.c:unmute
 0a07f10ba93a6480  tools/system/bird-standby.c:restore

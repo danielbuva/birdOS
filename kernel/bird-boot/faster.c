@@ -66,6 +66,7 @@
 #define NOTE_IS		0x50000000u
 #define TRYING		(1u << 26)
 #define NEVER		(2u << 26)	/* it can't, or it failed once */
+#define RESTARTS	(3u << 26)	/* Linux was about to restart with this card at 1.8 V */
 /*
  * How far the switch got, for whoever reads it after a restart: 0101, the step, bits 9 and 8 of the
  * controller's state, and its last 16 bits of news. Gone when the kernel has come whole.
@@ -254,19 +255,22 @@ static int point(u32 source, u32 phase, u32 delay)
 	return clock(true);
 }
 
-/* Is the card heard there, every time? Each block has a checksum on each of the four lines. */
-static int fits(u32 source, u32 phase, u32 delay)
+/*
+ * Is the card heard there? First its own answer for this question, the hardest pattern. Then a part of what this start
+ * needs anyway: thousands of clocks on each line, and each 512 bytes have a checksum on each of the four.
+ * The card has to be done with it before the point moves.
+ */
+static int fits(u32 source, u32 phase, u32 delay, int (*part)(u32 side), u32 side)
 {
-	u32 words[16], i;
+	u32 words[16];
 
 	if (!point(source, phase, delay))
 		return 0;
 	writel(64u << 16 | 1, ROOM);
-	for (i = 0; i < 8; i++)
-		if (!block(19, 0, words, 5))
-			return 0;
+	if (!block(19, 0, words, 5))
+		return 0;
 	writel(512u << 16 | 1, ROOM);
-	return 1;
+	return part(side) && ready();
 }
 
 /* Not at this speed. The card stays at 1.8 V, which it can't leave, and gets today's clock. */
@@ -296,9 +300,10 @@ static int slower(void)
  * From a card at 1.8 V, selected, four lines, to its fast mode. There is one point for every card, and
  * nothing is searched or remembered: at every start the card has to be heard there and well to both
  * sides of it (nobody has measured how long one of the 64 steps is). Another card, a warmer one or an older
- * one is asked the same. Returns the clock, 50 if it doesn't fit, or BROKEN.
+ * one is asked the same. The point itself is proven by the rest of the kernel.
+ * Returns the clock, 50 if it doesn't fit, or BROKEN.
  */
-static int fast(u32 mhz)
+static int fast(u32 mhz, int (*part)(u32 side))
 {
 	u32 words[16], mode = mhz == 150 ? 3 : 2, phase = mhz == 150, source = mhz == 150 ? MHZ_150 : MHZ_100;
 
@@ -307,8 +312,8 @@ static int fast(u32 mhz)
 	slow_drive = readl(DRIVE);
 	slow_sample = readl(SAMPLE);
 	slow_room = readl(ROOM);
-	if (modes(0x80fffff0 | mode, words) && (words[4] & 15) == mode && fits(source, phase, 32 - 24) &&
-	    fits(source, phase, 32 + 24) && fits(source, phase, 32)) {
+	if (modes(0x80fffff0 | mode, words) && (words[4] & 15) == mode && CARD_STAMP(3) && fits(source, phase, 32 - 24, part, 0) &&
+	    CARD_STAMP(4) && fits(source, phase, 32 + 24, part, 1) && point(source, phase, 32)) {
 		at(15);			/* what fails from here on is a read */
 		return mhz;
 	}
@@ -324,8 +329,11 @@ static int noted(int mhz, u32 note)
 	return mhz;
 }
 
-/* RCA: the card's address, and the new one afterwards. Returns the clock in MHz, 0 if all is as it was, or BROKEN. */
-int card_faster(u32 mhz, u32 *rca)
+/*
+ * RCA: the card's address, and the new one afterwards. PART reads something at the new speed, another part for each side,
+ * says whether it came whole, and leaves the card and the controller without a read. Returns the clock in MHz, 0 if all is as it was, or BROKEN.
+ */
+int card_faster(u32 mhz, u32 *rca, int (*part)(u32 side))
 {
 	u32 words[16], answer = 0, note, i;
 	u64 since;
@@ -348,15 +356,25 @@ int card_faster(u32 mhz, u32 *rca)
 	at(2);
 	if (!modes(0x00ffffff, words))
 		return broken();
+	/*
+	 * It is back at 3.3 V, so its power was off since then. Nobody switches off in the middle of a restart
+	 * but from a dark screen: the ROM can't read this card at 1.8 V.
+	 */
+	if (readl(NOTE) == (note | RESTARTS) && !fast_modes(words)) {
+		writel(note | NEVER, NOTE);
+		return 0;
+	}
 	writel(note | TRYING, NOTE);
 	if (readl(NOTE) != (note | TRYING))
 		return 0;
 	if (fast_modes(words)) {		/* a restart left it at 1.8 V */
 		at(3);
+		(void)CARD_STAMP(1);
 		if (!clock(false) || !pins())
 			return broken();
 		pause(100);
-		return clock(true) && ready() ? noted(fast(mhz), note) : broken();
+		(void)CARD_STAMP(2);
+		return clock(true) && ready() ? noted(fast(mhz, part), note) : broken();
 	}
 
 	/* From here on the card begins anew. Linux gives it 1 ms after command 0. Here command 8 is asked again until then. */
@@ -431,7 +449,7 @@ int card_faster(u32 mhz, u32 *rca)
 	writel(1, WIDTH);
 	card_steps[5] = counter();
 	if (mhz)
-		return noted(fast(mhz), note);
+		return noted(fast(mhz, part), note);
 	for (i = 0; i < 16; i++)
 		words[i] = 0;
 	return modes(0x80fffff1, words) && (words[4] & 15) == 1 && rate(MHZ_50) ? 0 : broken();

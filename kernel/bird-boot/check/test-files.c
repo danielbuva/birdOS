@@ -133,7 +133,28 @@ int main(int argc, char **argv)
 				}
 		return 0;
 	}
-	if (argc == 5 && !strcmp(argv[1], "damage")) {
+	/* Two files of one folder, and a name that isn't there. How many reads bring their chains, and how many are left for file_find()? */
+	if (argc == 6 && !strcmp(argv[1], "both")) {
+		struct file one[2], two[2];
+		u32 ahead;
+
+		disk = whole(argv[2], &bytes);
+		disk_sectors = bytes / SECTOR;
+		if (files_open() || file_find(argv[3], &one[0]) || file_find(argv[4], &two[0]) || files_open() || files_ahead(argv[5], NULL) != ODD ||
+		    files_ahead(argv[3], argv[5]) != ODD)
+			return 1;
+		reads = 0;
+		if (files_ahead(argv[3], argv[4]))
+			return 1;
+		ahead = reads;
+		if (file_find(argv[3], &one[1]) || file_find(argv[4], &two[1]) || memcmp(&one[0], &one[1], 8 + one[0].extents * sizeof(one[0].at[0])) ||
+		    memcmp(&two[0], &two[1], 8 + two[0].extents * sizeof(two[0].at[0])))
+			return 1;
+		printf("%u %u\n", ahead, reads - ahead);
+		free(disk);
+		return 0;
+	}
+	if (argc == 6 && !strcmp(argv[1], "damage")) {
 		u32 used, done[3] = { 0 };
 
 		disk = whole(argv[2], &bytes);
@@ -155,7 +176,7 @@ int main(int argc, char **argv)
 			broken_at = i % 5 ? 0 : 1 + rand() % 12;
 			err = files_open();
 			if (!err && i % 2)
-				err = files_ahead(argv[3]);
+				err = files_ahead(argv[3], i % 4 == 1 ? argv[5] : NULL);
 			if (!err)
 				err = file_find(argv[3], &file);
 			if (!err) {
@@ -196,7 +217,7 @@ int main(int argc, char **argv)
 			return 1;
 		/* Nothing kept: a file in one piece needs one read at most for its chain, and finds the same. */
 		told.kept_count = 0;
-		if (files_take(&told) || files_ahead(argv[2]))
+		if (files_take(&told) || files_ahead(argv[2], NULL))
 			return 1;
 		reads = 0;
 		if (file_find(argv[2], &again) || memcmp(&file, &again, sizeof(file.at[0]) * file.extents + 8))
@@ -205,7 +226,11 @@ int main(int argc, char **argv)
 			return 1;
 	}
 	data = aligned_alloc(64, (file.bytes + SECTOR + 63) & ~63UL);
-	if (file_read(&file, (u64)data, hear))
+	/* As boot.c with a faster card: two parts of the first piece come before the rest. */
+	i = file.at[0].sectors / 2 < 128 ? file.at[0].sectors / 2 * 2 : 256;
+	if (i && card_read(file.at[0].sector, (u64)data, i, NULL))
+		return 1;
+	if (file_read_rest(&file, (u64)data, i * SECTOR, hear))
 		return 1;
 	disk = whole(argv[3], &bytes);
 	printf("%u pieces\n", file.extents);
