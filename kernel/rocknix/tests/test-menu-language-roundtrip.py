@@ -13,6 +13,19 @@ with tempfile.TemporaryDirectory(prefix='bird-menu-language-roundtrip-') as tmp:
     card = work / 'card'
     words = card / 'storage/bird-data/Bird/languages'
     words.mkdir(parents=True)
+    registry = card / 'storage/bird-data/Bird/apps/installed.tsv'
+    registry.parent.mkdir(parents=True)
+    registry.write_text('bird-apps 1\n'
+                        'row\tclock\ttools\tCLOCK\n'
+                        'row\tclock/calendar\ttools\tCALENDAR\n'
+                        'row\tcalculator\ttools\tCALCULATOR\n'
+                        'row\tbattery\tmanage.battery\tHISTORY\n'
+                        'row\tphotos\twatch\tPHOTOS\n'
+                        'row\tradio\tlisten\tRADIO\n'
+                        'row\ttv\twatch\tTV\n'
+                        'row\tpatches\tmanage.games\tTRANSLATIONS\n'
+                        'row\tscreen\tmanage.screen\tSCREEN COLORS\n'
+                        'end\t9\n')
     subprocess.run([sys.executable, '-B', ROOT / 'generate-launcher-menu.py', '--languages', words], check=True)
     exe = work / 'roundtrip'
     subprocess.run([os.environ.get('CC', 'clang'), '-std=gnu11', '-O1', '-w', '-o', exe,
