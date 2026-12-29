@@ -159,6 +159,8 @@ def inside():
         assert code == 0 and (out["release"], out["previous"], out["kernel_extents"]) == ("v4", "v2", 1), out
         assert [u.selected(flash/name) for name in (u.SELECTOR, u.SECOND)] == ["v2", "v4"]
         assert struct.unpack_from("<I", clock.read_bytes(), 0x11c) == (u.TRIAL_ARMED,)
+        code, out = act("accept", "v2")  # It has not run yet, and accept deletes the build that isn't selected.
+        assert code == 1 and "restart into the new build" in out, (out, u.stored_builds(data))
         code, out = act("revert", "v2")
         assert code == 0 and u.selected(flash/u.SELECTOR) == u.selected(flash/u.SECOND) == "v2", out
         # A damaged bundle and an unknown loader change nothing.

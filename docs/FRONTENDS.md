@@ -360,6 +360,18 @@ sh tools/look/check-default.sh origin/main           # the default programs are 
 sh tools/look/build.sh NAME /tmp/g -DLOOK_GUEST      # then tools/frontend/check.py, as under Adding one
 ```
 
+### Pictures made at build time
+
+A look with packed pictures can write the matching offsets and file tag to a header in the same run.
+The film and web preview pass `BIRD_LOOK_HEADER` to `tools/NAME/card.py`. When the script writes that
+file, the compiler includes it before the look. The package build must likewise compile both menu
+programs with the header that goes with its card file. [Pigeonholes](../apps/pigeonholes/README.md)
+keeps Home in the program and can show names even when the card file is missing or stale.
+
+For a separate demo picture store, [`library.dress`](../tools/look/library.py) accepts an optional
+encoder and a one-byte format identifier. Ordinary box art keeps its existing encoding. This changes
+neither the Scraper's downloads nor the pictures installed with a look.
+
 ### A look's sounds
 
 A look can bring its own menu sounds as **data only**. The two programs that play ours play them
@@ -374,14 +386,30 @@ menu is the one on the screen. Put any of these in the package folder:
 
 * **Format:** WAV, 48 kHz, 16-bit, mono PCM. `move` at most 150 ms, the others 400 ms, all together 128 KB of samples.
   `app.py pack` refuses anything else. A sound louder than 8,192 (of 32,767) is turned down to it.
-* **A missing one is ours:** `value` falls back to our move, `error` to our back, an extra to our move. Music stays
-  as it is.
+* **A missing one is ours:** `value` falls back to our move, `error` to our back, an extra to our move.
 * **How it gets there:** choosing the look writes `Bird/state/menu-sounds`
   ([`themes.py`](../kernel/rocknix/provision/themes.py), layout in
   [`bird-look-sounds.h`](../tools/system/bird-look-sounds.h)); going back to our menu removes it. The players use it only
   when the menu's first-frame marker has the look's name, so our menu after a crash or L2+R2 sounds like ours.
 * **Cost:** none with sounds off, nothing in the start archive. With sounds on and a look chosen, `bird-click` reads up
   to 128 KB more while the codec opens (not measured).
+
+### A look's tune
+
+A look can also bring the background music of its menu, as **notes, not a recording**: `sounds/music.tune`, 524 bytes
+([`bird-look-tune.h`](../tools/system/bird-look-tune.h)): the speed, up to 128 half-beat steps for three parts and a
+row of soft taps, and which of our instruments plays each part. `bird-chime` computes it as it computes ours, so a
+look with a tune needs no player, no decoding and no more memory than a few hundred bytes (processor time on a
+handheld not measured).
+
+* It plays while the person has menu music on and that look's menu is on the screen. **The person's own files in
+  `Bird/music` still come first**, and sound kept from Listen or the radio still silences it.
+* It travels with the look's sounds: the same file on the card, chosen and removed with them.
+* **Writing one:** a function in [`tools/look/tunes.py`](../tools/look/tunes.py), bars of eight steps as note names.
+  `sounds.py` then writes it beside the sounds, and [`listen.c`](../tools/look/listen.c) plays it on a computer with
+  the handheld's code.
+* Twelve looks have one: birdcube, wheelbird, bladebird, egret, jotter, nightjar, pigeonholes, pipit, tern,
+  treecreeper, xmbird and bowerbird. The others play ours.
 
 ## What must stay open in the boot work
 

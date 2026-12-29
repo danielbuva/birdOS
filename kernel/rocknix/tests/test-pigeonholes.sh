@@ -14,6 +14,6 @@ clang -O2 -std=gnu11 -w -I"$ROOT/launcher" "$ROOT/kernel/rocknix/tests/pigeonhol
 "$TMP/date"
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" pigeonholes "$TMP/out" >"$TMP/log"
-grep -q 'menu left\|frame .* 12-quit' "$TMP/log"
-[ -s "$TMP/out/06-open.png" ]
+grep -q 'menu left\|frame .* 11-rows' "$TMP/log"
+[ -s "$TMP/out/07-open.png" ]
 echo "pigeonholes: ok"

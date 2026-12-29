@@ -25,5 +25,5 @@ d7a36bf5910fb07b  kernel/rocknix/provision/handheld.py:offer
 077a8b4faa8c96b0  kernel/rocknix/provision/handheld.py:apply
 c080e9055a8e3963  kernel/rocknix/provision/handheld.py:run
 1e0cc7a717696697  bird-update.py:receive
-e4315e3cc02ad224  bird-update.py:device
+01b5bb8e039d40a6  bird-update.py:device
 19c9d6dc7c246261  launcher/bird-rescue.c

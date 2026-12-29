@@ -6,6 +6,7 @@
 #ifndef BIRD_LOOK_SOUNDS_H
 #define BIRD_LOOK_SOUNDS_H
 #include "bird-tune.h"
+#include "bird-look-tune.h"
 
 #define LOOK_SOUNDS 9U            /* move open back value error extra1 to 4 */
 #define LOOK_SAMPLES 65536U       /* all of them together: 128 KB */
@@ -15,6 +16,7 @@ struct look_sounds {
     char magic[8], name[24];      /* "BSOUNDS1", the look's name */
     uint32_t count[LOOK_SOUNDS];  /* samples of each, 0: ours */
     int16_t samples[LOOK_SAMPLES];
+    struct look_tune room;        /* the tune lies behind the last sample used */
 };
 
 /* Which of the nine a press is, or -1. */
@@ -51,7 +53,18 @@ static inline int look_sounds_good(const struct look_sounds *s, long bytes, cons
             return 0;
         total += s->count[i];
     }
-    return bytes == head + 2L * total;
+    return bytes == head + 2L * total || bytes == head + 2L * total + (long)sizeof(struct look_tune);
+}
+
+/* The tune of a file that look_sounds_good took, or none. */
+static inline const struct look_tune *look_sounds_tune(const struct look_sounds *s, long bytes)
+{
+    uint32_t total = 0;
+    for (unsigned i = 0; i < LOOK_SOUNDS; i++)
+        total += s->count[i];
+    long end = (long)__builtin_offsetof(struct look_sounds, samples) + 2L * total;
+    const struct look_tune *t = (const struct look_tune *)((const uint8_t *)s + end);
+    return bytes == end + (long)sizeof(*t) && look_tune_good(t) ? t : 0;
 }
 
 /* A press: the look's sound if `s` has one, else ours. */

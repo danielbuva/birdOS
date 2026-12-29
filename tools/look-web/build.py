@@ -83,7 +83,8 @@ def make_card(at, look=None):
     demo.make_card(at / "storage")
     extra = ROOT / "tools" / (look or "") / "card.py"
     if look and extra.exists():
-        subprocess.run([sys.executable, "-B", extra, at / "storage"], check=True, capture_output=True)
+        subprocess.run([sys.executable, "-B", extra, at / "storage"], check=True, capture_output=True,
+                       env={**os.environ, "BIRD_LOOK_HEADER": str(at.parent / "look-art.h")})
     battery = at / "sys/class/power_supply/battery"
     battery.mkdir(parents=True)
     (battery / "capacity").write_text("64\n")
@@ -163,6 +164,9 @@ def build(look, work, out):
         package_files(look, tmp / "card", tmp, out / "licenses" / look)
         wasm = tmp / "look.wasm"
         flags = ["-DROM_ROOT=\"/storage/roms\"", "-DLIVE_STORAGE_ROOT=\"/storage\"", f"-DBIRD_LOOK=\"{look}/look.h\"", "-DPL_PROGRAMS=1"]
+        header = tmp / "look-art.h"
+        if header.is_file():
+            flags.extend(["-include", str(header)])
         done = subprocess.run(
             [os.environ.get("CC", "clang"), "--target=wasm32", "-O2", "-mbulk-memory", "-ffreestanding", "-fno-builtin",
              "-fvisibility=hidden", "-nostdlib", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",

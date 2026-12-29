@@ -85,6 +85,12 @@ def games_and_media(card):
         assert (card / path).exists(), path
 
 
+def pigeonholes_art(*args):
+    """The look's generator. The card's art file and the programs' header have to come from the same code."""
+    subprocess.run([sys.executable, "-B", ROOT / "tools/pigeonholes/generate-assets.py", *args], check=True,
+                   stdout=subprocess.DEVNULL)
+
+
 def theme_rows(themes):
     """Bird/apps/installed.tsv, as the store writes it (bird-store.h): the scraper and the themes."""
     lines = ["bird-apps 1", "app\tscraper\t1\t1.0\t1\tSCRAPER", "row\tscraper\ttools\tSCRAPER"]
@@ -114,6 +120,8 @@ def make(card, art, themes):
     shutil.copytree(art, card / "bird-data/Bird/app-files/scraper")
     if "nightjar" in themes:
         subprocess.run([sys.executable, "-B", ROOT / "tools/nightjar/card.py", card], check=True)
+    if "pigeonholes" in themes:  # its art file alone: a handheld's Scraper fetches box art and no logos
+        pigeonholes_art("--card", card / "bird-data/Bird/app-files/pigeonholes/art.bird")
 
 
 if __name__ == "__main__":

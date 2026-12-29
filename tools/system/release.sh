@@ -70,6 +70,10 @@ if not found or TEST in (hashlib.sha256(base64.b64decode(k)).hexdigest() for k i
     sys.exit("a release build needs the real apps key, not the test one")
 PY
 fi
+# Two looks draw their pictures as they are built, which is the last step.
+if [[ -f $keys/apps.pem ]] && ! python3 -c 'import numpy, PIL'; then
+    echo 'the looks need NumPy and Pillow for this python3'; exit 2
+fi
 export BIRD_SOURCE_VOLUME=${BIRD_SOURCE_VOLUME:?name the volume pair to build in}
 image=bird-source:2025.02.21
 cd "$repo"

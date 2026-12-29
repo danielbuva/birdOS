@@ -574,6 +574,9 @@ These stay in the kernel, although a start doesn't need them: FUSE and CUSE, the
 lists them, and hashes for programs, because the early check of a release asks the kernel for them. Nor does anything move that iwd and
 bluetoothd ask the kernel for: AES, GHASH, MD4 and ciphers for programs (12 KB packed, 0.5 ms). A Wi-Fi login must not wait for a module.
 
+**Before it goes on:** [20 first Wi-Fi logins](WIFI.md#twenty-first-logins) and [pairings](BLUETOOTH.md#twenty-first-pairings) with
+each kernel, on a handheld. In the emulator both kernels did the same, and a pairing loads the same modules with each.
+
 **`unused_parts_off`** ([list](../kernel/rocknix/trim/bird-unused.config), [every option it changes](../kernel/rocknix/trim/expected/unused-parts.txt)), written
 2026-12-26, on for build 25. It leaves out for good what nothing on this handheld can use. On build 23's kernel the card's file goes from 4,181,745 to
 4,022,223 bytes: **159,522 less, 6.7 ms (E)**, and 0.4 MB of RAM. No module goes. What each cut takes away, looked for in build 18's 9,374 system files, our own programs and the board's
