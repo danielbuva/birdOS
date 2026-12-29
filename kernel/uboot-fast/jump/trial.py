@@ -377,6 +377,44 @@ CARD_CHECK = CARD_OK + CHECK % "start"
 UBOOT_CHECK = CARD_OK + CHECK % "uboot"
 
 # Refuses when Linux's driver has the timer: then a hang would not restart.
+HEALTH = r"""set -eu
+b=/sys/class/power_supply/battery
+u=/sys/class/power_supply/axp20x-usb
+cat $b/capacity $b/voltage_now $b/present $b/health $b/charge_faults $u/online $u/present $u/health $u/voltage_now
+cat /sys/class/thermal/thermal_zone*/temp | sort -n | tail -1
+od -An -tx1 /storage/bird-data/Bird/state/battery-policy | tr -d ' \n'; echo
+devmem 0x030090b8 32
+cat $b/status
+test -f /run/bird-powerstate/charge-ready || test -f /run/bird-battery-policy/ready || exit 1
+test ! -e /run/bird/content-session.pid
+"""
+
+
+# Conditions can change after the jump. Check again in the shell that can
+# restart the handheld, even if the measuring computer has gone away.
+# The watchdog can still be armed here. It has its own check after disarming.
+POWER_OK = r"""
+power_ok() {
+    readings=$(
+""" + HEALTH + r"""
+    ) || return 1
+    echo "$readings" | awk '
+        { field[NR] = $0 }
+        function within(n, low, high) {
+            return field[n] ~ /^[0-9]+$/ && field[n]+0 >= low && field[n]+0 <= high
+        }
+        END {
+            exit !(NR == 13 && within(1,30,100) && within(2,3400000,4250000) &&
+                   field[3] == "1" && field[4] == "Good" && field[5] == "0" &&
+                   field[6] == "1" && field[7] == "1" && field[8] == "Good" &&
+                   within(9,4750000,5250000) && within(10,1,65000) &&
+                   field[11] == "42314600" && field[12] ~ /^0x[0-9a-fA-F]+$/ &&
+                   (field[13] ~ /^(Not charging|Full|Discharging)$/ ||
+                    (field[13] == "Charging" && field[1]+0 <= 70)))
+        }'
+}
+"""
+
 FEEDER = r"""[ -e /sys/class/watchdog/watchdog0 ] && exit 3
 [ $(($(devmem 0x030090b8 32) & 1)) = 1 ] || exit 4
 devmem 0x030090b0 32 0x14af
@@ -396,7 +434,7 @@ do feed; done
 # Stop the timer before leaving and keep feeding it if we cannot
 # confirm that it stopped. On a fault keep the evidence in memory.
 hold=0
-mode=$(devmem 0x030090b8 32) && [ -n "$mode" ] && card_ok || hold=1
+mode=$(devmem 0x030090b8 32) && [ -n "$mode" ] && power_ok && card_ok || hold=1
 devmem 0x030090b8 32 0
 if [ "$hold" = 1 ] || [ "$(devmem 0x030090b8 32)" != 0x00000000 ]; then
     : >/run/bird-trial-hold
@@ -412,7 +450,7 @@ devmem 0x030090b0 32 0x14af; devmem 0x030090b8 32 "$mode"
 echo 1 >/proc/sys/kernel/sysrq; echo s >/proc/sysrq-trigger; sleep 1; echo u >/proc/sysrq-trigger
 EOF
 setsid sh /run/bird-trial-feed </dev/null >/dev/null 2>&1 &
-""" % (FEED, CARD_OK, FEED)
+""" % (FEED, POWER_OK + CARD_OK, FEED)
 
 
 @contextlib.contextmanager
@@ -478,19 +516,6 @@ def started():
 
 def uptime():
     return float(ssh("cut -d' ' -f1 /proc/uptime"))
-
-
-HEALTH = r"""set -eu
-b=/sys/class/power_supply/battery
-u=/sys/class/power_supply/axp20x-usb
-cat $b/capacity $b/voltage_now $b/present $b/health $b/charge_faults $u/online $u/present $u/health $u/voltage_now
-cat /sys/class/thermal/thermal_zone*/temp | sort -n | tail -1
-od -An -tx1 /storage/bird-data/Bird/state/battery-policy | tr -d ' \n'; echo
-devmem 0x030090b8 32
-cat $b/status
-test -f /run/bird-powerstate/charge-ready || test -f /run/bird-battery-policy/ready
-test ! -e /run/bird/content-session.pid
-"""
 
 
 def gate():
@@ -593,7 +618,13 @@ def hold(previous):
 def restart(previous, stop_timer, *, uboot=False):
     # The firmware can hang if it resets with the watchdog running. The
     # command may close its own link. Only a new boot proves it ran.
-    command = same_boot(previous) + (UBOOT_CHECK if uboot else CARD_CHECK)
+    command = same_boot(previous) + POWER_OK + """
+power_ok || {
+    : >/run/bird-trial-hold
+    echo "Power check failed. Leave the handheld running." >&2
+    exit 1
+}
+""" + (UBOOT_CHECK if uboot else CARD_CHECK)
     if stop_timer:
         command += 'devmem 0x030090b8 32 0 || { : >/run/bird-trial-hold; exit 1; }\n'
     command += """[ "$(devmem 0x030090b8 32)" = 0x00000000 ] || {

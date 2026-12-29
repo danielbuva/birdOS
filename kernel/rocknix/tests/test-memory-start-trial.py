@@ -21,7 +21,7 @@ TRIAL = runpy.run_path(str(Path(__file__).resolve().parents[2] / "uboot-fast/jum
 
 def on_host(tmp, text):
     """Run the handheld's script against the simulated kernel and timer."""
-    text = re.sub(r"/(?:proc/|run/|dev/kmsg|sys/)", lambda match: f"{tmp}{match[0]}", text)
+    text = re.sub(r"/(?:proc/|run/|dev/kmsg|sys/|storage/)", lambda match: f"{tmp}{match[0]}", text)
     env = {**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}"}
     return subprocess.run(["sh", "-c", text], env=env, capture_output=True, text=True, timeout=10)
 
@@ -316,6 +316,37 @@ with tempfile.TemporaryDirectory() as name:
             f'case $1 in *b0) echo feed ;; *) echo "timer $3" ;; esac >>{log}\n')
     program(tmp, "systemctl", f'echo "$*" >>{log}\n')
     program(tmp, "dmesg", f'cat {tmp}/messages\n')
+    b = tmp / "sys/class/power_supply/battery"
+    u = b.parent / "axp20x-usb"
+    temperature = tmp / "sys/class/thermal/thermal_zone0/temp"
+    policy = tmp / "storage/bird-data/Bird/state/battery-policy"
+    ready = tmp / "run/bird-powerstate/charge-ready"
+    power = {b/"capacity": "70", b/"voltage_now": "3900000", b/"present": "1", b/"health": "Good",
+             b/"charge_faults": "0", b/"status": "Not charging", u/"online": "1", u/"present": "1",
+             u/"health": "Good", u/"voltage_now": "5030000", temperature: "42000", ready: "1"}
+    for field, value in power.items():
+        field.parent.mkdir(parents=True, exist_ok=True)
+        field.write_text(value + "\n")
+    policy.parent.mkdir(parents=True)
+    policy.write_bytes(b"B1\x46\0")
+    (tmp / "timer").write_text("0xB1\n")
+    check = TRIAL["POWER_OK"] + "power_ok\n"
+    assert on_host(tmp, check).returncode == 0
+    for field, bad in ((b/"capacity", "29"), (u/"online", "0"), (u/"voltage_now", "4700000"),
+                       (b/"health", "Cold"), (b/"charge_faults", "2"), (temperature, "65001"),
+                       (b/"voltage_now", "3900000junk"), (policy, "bad"), (ready, None)):
+        before = field.read_bytes()
+        if bad is None:
+            field.unlink()
+        else:
+            field.write_text(bad + "\n")
+        assert on_host(tmp, check).returncode != 0, field
+        field.write_bytes(before)
+    (b/"capacity").write_text("71\n")
+    (b/"status").write_text("Charging\n")
+    assert on_host(tmp, check).returncode != 0
+    (b/"status").write_text("Discharging\n")
+    assert on_host(tmp, check).returncode == 0
     cmd, messages = tmp / "proc/cmdline", tmp / "messages"
     cmd.write_text("quiet bird.trial=1\n")
     clean = "bird-late: Linux read on from sector 0x400, 81 parts, 0 errors, 0 blocks for a core that waited\n"
@@ -395,14 +426,16 @@ os.execvp(sys.argv[1], sys.argv[1:])' "$@"
         form.write_bytes(b"whole\0")
         check_card(True)
 
-    for lost in (False, True):
+    for lost in (False, True, "power"):
         log.write_text("")
         (tmp / "run/bird-trial-feeds").unlink()
         (tmp / "run/bird-data/Bird/lab/trial-ended").unlink(missing_ok=True)
         (tmp / "timer").write_text("0xB1\n")
-        messages.write_text(clean.replace("0 errors", "1 errors"))
+        messages.write_text(clean if lost == "power" else clean.replace("0 errors", "1 errors"))
         assert feeder(tmp, 100).returncode == 0
         assert until(lambda: log.read_text().count("feed") > 2)
+        if lost == "power":
+            (u/"online").write_text("0\n")
         if lost:
             (tmp / "proc/uptime").write_text("146.00 0.00\n")
         else:
@@ -412,6 +445,7 @@ os.execvp(sys.argv[1], sys.argv[1:])' "$@"
         assert until(lambda: "timer 0" in log.read_text() and held.is_file())
         time.sleep(0.15)
         assert "reboot" not in log.read_text() and not (tmp / "run/bird-data/Bird/lab/trial-ended").exists()
+        (u/"online").write_text("1\n")
         held.unlink()
 
     # A stale boot or a timer that still reads nonzero must never reach
@@ -432,6 +466,12 @@ os.execvp(sys.argv[1], sys.argv[1:])' "$@"
         assert (result.returncode == 0) == ok and ("reboot" in log.read_text()) == ok, result
         held.unlink(missing_ok=True)
 
+    temperature.write_text("65001\n")
+    log.write_text("")
+    result = on_host(tmp, sent[0])
+    assert result.returncode and held.exists() and "reboot" not in log.read_text(), result
+    held.unlink()
+    temperature.write_text("42000\n")
     # The last read can go wrong after the sample. The shell about to
     # restart must notice it too, before stopping the timer.
     messages.write_text("mmcblk0: error -84")
