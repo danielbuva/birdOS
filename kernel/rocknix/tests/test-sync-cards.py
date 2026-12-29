@@ -24,6 +24,8 @@ import sync_people as people  # noqa: E402
 import sync_spare as spare  # noqa: E402
 import sync_things as things  # noqa: E402
 
+T.host_card_io(spare)
+
 DS, PSP, DC = "NDS/Pocket Farm.nds", "PSP/Star Rally (USA).iso", "DREAMCAST/Sky City.gdi"
 RALLY, FARM = "PSP/ULUS10064", "PSP/UCES00001"
 save = T.save

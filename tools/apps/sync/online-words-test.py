@@ -6,6 +6,7 @@ sync app, then draw it with the existing bird-ask component. No sync engine,
 network, transfer, authentication, background hook or user profile runs.
 """
 import argparse
+from functools import partial
 import os
 import ast
 from pathlib import Path
@@ -18,7 +19,7 @@ import time
 ROOT = Path(__file__).resolve().parents[3]
 SYNC, KIT = ROOT / "tools/apps/sync", ROOT / "apps/kit"
 sys.path.insert(0, str(KIT))
-from try_app import App  # noqa: E402
+from try_app import App, beside  # noqa: E402
 
 CC = shutil.which(os.environ["CC"]) if "CC" in os.environ else shutil.which("clang") or shutil.which("gcc")
 GUIDE = "No Wi-Fi. Set it up in Settings > Network > Wi-Fi first."
@@ -57,7 +58,7 @@ def capture(executable, env, message, picture=None):
             if any(pixels) and pixels == previous:
                 break
             previous = pixels
-            time.sleep(.08)
+            ui.settle(.08)
         else:
             raise AssertionError("timed out waiting for the native message")
         assert ui.process.poll() is None
@@ -83,7 +84,6 @@ def main():
     if args.pictures:
         args.pictures.mkdir(parents=True, exist_ok=True)
     mapping, fallback = messages()
-    failures = total = 0
     with tempfile.TemporaryDirectory(prefix="bird-sync-words-") as tmp:
         folder = Path(tmp)
         subprocess.run([sys.executable, "-B", ROOT / "generate-launcher-menu.py", "--languages", folder / "languages"],
@@ -93,23 +93,17 @@ def main():
                         f"-I{ROOT / 'launcher'}", KIT / "bird-ask.c", KIT / "bird-kit.c", KIT / "qrcodegen.c",
                         "-o", executable], check=True, timeout=180)
         languages = args.language or ["en", *sorted(p.stem for p in (folder / "languages").glob("*.birdlang"))]
-        for language in languages:
+
+        def compare(language, code, message):
             env = {"KIT_LANGUAGE": language, "KIT_WORDS": str(folder / "languages")}
-            for code, message in CASES:
-                total += 1
-                name = f"{language}-{code}"
-                try:
-                    actual_message = mapping.get(code, fallback)
-                    expected = capture(executable, env, message)
-                    actual = capture(executable, env, actual_message,
-                                     args.pictures / f"{name}.png" if args.pictures else None)
-                    assert actual_message == message and actual == expected, f"{name}: wrong foreground message"
-                    print(f"ok: {name}", flush=True)
-                except AssertionError as error:
-                    failures += 1
-                    print(f"FAIL: {error}", flush=True)
-    print(f"{total - failures} passed, {failures} failed")
-    return bool(failures)
+            actual_message = mapping.get(code, fallback)
+            expected = capture(executable, env, message)
+            actual = capture(executable, env, actual_message,
+                             args.pictures / f"{language}-{code}.png" if args.pictures else None)
+            assert actual_message == message and actual == expected, "wrong foreground message"
+
+        return bool(beside({f"{language}-{code}": partial(compare, language, code, message)
+                            for language in languages for code, message in CASES}))
 
 
 if __name__ == "__main__":

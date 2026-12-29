@@ -108,7 +108,7 @@ static void save(void)
     saved_as = clock_saved_as();
     due_arm();
     if (!saved)
-        kit_message("NOT SAVED", "Couldn't write to the card. Alarms and timers will be lost when you exit.");
+        kit_message("NOT SAVED", "Couldn't save your changes. Open Clock again to check your alarms and timer.");
 }
 
 /* ---- Big digits: only the ones that changed are drawn ---- */
@@ -293,13 +293,25 @@ static bool turn(struct kit_event e, enum page *page)
 static void head(enum page page)
 {
     kit_page("");
+    /* Measure each translated label once. Keep room on both sides of the
+     * selection, even when the last page is the one in front. */
+    int width[PAGES], total = 0;
+    for (int i = 0; i < PAGES; i++) {
+        width[i] = kit_text_width(names[i], 1);
+        total += width[i];
+    }
+    int room = KIT_W - 2 * 66;
+    int scale = 3 * total + 24 * (PAGES - 1) <= room ? 3 : 2;
+    int gap = (room - scale * total) / (PAGES - 1);
+    if (scale == 3 && gap > 36)
+        gap = 36;
     int x = 66;
     for (int i = 0; i < PAGES; i++) {
-        int w = kit_text_width(names[i], 3);
+        int w = width[i] * scale;
         if (i == (int)page)
             kit_fill(x - 10, 18, w + 18, 46, KIT_PANEL);
-        kit_text(x, 26, 3, i == (int)page ? KIT_TEXT : KIT_QUIET, names[i]);
-        x += w + 36;
+        kit_text(x, scale == 3 ? 26 : 31, scale, i == (int)page ? KIT_TEXT : KIT_QUIET, names[i]);
+        x += w + gap;
     }
 }
 
@@ -858,7 +870,7 @@ int main(int argc, char **argv)
 {
     const char *word = argc > 1 ? argv[1] : "clock";
     if (!strcmp(word, "ring"))
-        return ring_away();
+        return ring_away(argc > 2 ? argv[2] : NULL);
     enum page page = !strcmp(word, "alarm") ? ALARM : !strcmp(word, "timer") ? TIMER :
                      !strcmp(word, "stopwatch") ? STOPWATCH : CLOCK;
     clock_load(&data);

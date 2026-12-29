@@ -7,9 +7,9 @@ happens in a child process, so B always answers at once. Ending the child at
 any point is safe, because the engine already survives a power cut there.
 """
 import fcntl
-import json
 import os
 from pathlib import Path
+import re
 import secrets
 import select
 import shutil
@@ -62,6 +62,8 @@ def explain(error):
         return "The card is full."
     if isinstance(error, OSError) and error.errno in (5, 6, 19, 30):       # EIO, ENXIO, ENODEV, EROFS
         return "The card stopped answering. Check that it is all the way in."
+    if isinstance(error, OSError) and error.errno in (20, 21):      # ENOTDIR, EISDIR
+        return "The card has a folder where a file belongs, or the other way around. Nothing was changed there."
     if isinstance(error, (ServerError, ValueError)) and str(error):
         text = str(error)
         return text[0].upper() + text[1:] + "."
@@ -87,10 +89,16 @@ class Screen:
         self.process = subprocess.Popen([self.ask_program], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.waiting = b""
 
+    def stop(self):
+        try:
+            self.process.stdin.close()
+        except BrokenPipeError:
+            pass            # bird-ask already left
+
     def close(self):
-        self.process.stdin.close()
-        self.process.wait()
+        self.stop()
         self.process.stdout.close()
+        self.process.wait()
 
     def show(self, *fields):
         text = "\t".join(str(f).replace("\t", " ").replace("\n", " ").replace("\r", " ") for f in fields)
@@ -158,10 +166,14 @@ class App:
     def __init__(self, screen, home):
         self.screen, self.home = screen, home
         self.path = home/"sign-in.json"
+        from sync_engine import read_state
+        self.unread = False
         try:
-            self.state = json.loads(self.path.read_text())
-        except (OSError, ValueError):
-            self.state = {}
+            self.state = read_state(self.path, {}, good=lambda state: all(
+                isinstance(state.get(name) or kind(), (kind, int)) for name, kind in
+                (("last", float), ("waiting", int), ("origin", str))))
+        except OSError:
+            self.state, self.unread = {}, True      # it may be a good one, so nothing goes over it
         self.wifi = None
         self.joined = 0
         self.own = ()
@@ -169,6 +181,8 @@ class App:
 
     def remember(self, **more):
         from sync_engine import write_state
+        if self.unread:
+            raise Trouble("Your sign-in is saved, but it can't be read. Nothing was changed. Turn the handheld off and on, then try again.")
         self.state.update(more)
         write_state(self.path, self.state)
         # birdOS starts the hooks only while their file exists.
@@ -251,8 +265,10 @@ class App:
 
     def online(self):
         """Wi-Fi, held by bird-phone until this app ends."""
-        if self.wifi and self.wifi.poll() is None:
-            return
+        if self.wifi:
+            if self.wifi.poll() is None:
+                return
+            self.release_wifi()
         program = shutil.which(PHONE)
         if not program:
             raise Trouble("This birdOS can't join Wi-Fi for an app yet. Update birdOS first.")
@@ -303,10 +319,20 @@ class App:
                     return              # the request itself will say what is wrong
                 time.sleep(0.3)
 
-    def offline(self):
+    def release_wifi(self):
         if self.wifi:
-            self.wifi.stdin.close()
-            self.wifi = None
+            # Closing the pipes releases this app's hold. Wait for this helper
+            # only. The keeper handles the network in the background.
+            with self.wifi as phone:
+                self.wifi = None
+                # Before joining it may still be waiting for a lock. B must not
+                # wait for the previous connection before returning to the list.
+                if not self.joined:
+                    phone.terminate()
+                self.joined = 0
+
+    def offline(self):
+        self.release_wifi()
 
     def on_phone(self, title, *fields):
         """Typing on a phone instead, with bird-phone's form lines
@@ -346,8 +372,8 @@ class App:
         for path in [SHARED/"unfinished.json", *SHARED.glob("players/*/unfinished.json")]:
             if not path.exists():
                 continue
-            from sync_engine import read_state
-            if places := read_state(path, []):
+            from sync_engine import read_cache, texts
+            if places := read_cache(path, [], texts):
                 self.screen.message("A SAVE WAS NOT FINISHED", "The power went out while it was replaced, and a game may miss its "
                                     f"save now. What was there is on the card, in {Path(places[-1]).parent}.")
                 path.unlink()
@@ -693,6 +719,9 @@ class App:
                 pass
             except Trouble as trouble:
                 self.screen.message(self.TITLE, trouble)
+            except OSError as error:        # this handheld's own card
+                self.screen.message(self.TITLE, explain(error))
+                return
 
 
 def leases():
@@ -705,13 +734,21 @@ def leases():
 
 def handheld(home):
     """A name for this handheld that says nothing about it or its owner."""
+    from sync_engine import put_aside, sync_dir, write_new
     path = home/"handheld"
     try:
-        return path.read_text()
-    except OSError:
-        name = "birdos-" + secrets.token_hex(8)
-        path.write_text(name)
-        return name
+        data = path.read_bytes()
+    except FileNotFoundError:
+        data = b""
+    if re.fullmatch(rb"birdos-[0-9a-f]{16}", data):
+        return data.decode()
+    put_aside(path, data)
+    name = "birdos-" + secrets.token_hex(8)
+    tmp = path.with_name(".handheld.new")
+    write_new(tmp, name.encode())
+    os.replace(tmp, path)
+    sync_dir(home)
+    return name
 
 
 def start(app, program):
@@ -727,10 +764,12 @@ def start(app, program):
             try:
                 running.main()
             finally:
+                screen.stop()       # let bird-ask leave while Wi-Fi is released
                 running.offline()
-        screen.close()
     except Left:
         pass
+    finally:
+        screen.close()
     return 0
 
 
@@ -775,10 +814,7 @@ def in_background(app, title=None):
                     print(f"sent {len(result.sent)}, received {len(result.fetched)}, to choose {len(result.asked)}, "
                           f"failed {len(result.failed)}")
             finally:
-                wifi = running.wifi
                 running.offline()
-                if wifi:
-                    wifi.wait()
         except Exception as error:
             print(explain(error))
     return 0

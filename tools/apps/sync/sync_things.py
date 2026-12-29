@@ -16,13 +16,14 @@ import time
 from urllib.parse import quote
 
 import import_os_saves as ios
-from sync_engine import LARGEST, There, digest, md5, split_suffix, write_new, sync_dir
+from sync_engine import LARGEST, ONE_FILE, There, digest, md5, split_suffix, write_new, sync_dir
 from sync_web import Http, Offline, ServerError
 
 FOLDER = "birdos-saves"
 NAME = "birdOS"                 # what a handheld calls itself to the others
 RIVAL = re.compile(r"\.sync-conflict-\d{8}-\d{6}-[A-Z0-9]{7}")
 IGNORE = ["(?d).bird*"]
+UNREAD_THERE = "The copy of it can't be read, so it stays as it is."
 QUIET = 1.5                     # seconds without news before a comparison
 
 
@@ -254,17 +255,28 @@ class Mirror:
             if not top.is_dir() or top.name not in card.routes:
                 continue
             for path in ios.walk(top):
-                if path.parent != top or not 0 < path.stat().st_size <= LARGEST:
+                try:
+                    if path.parent != top or not 0 < path.stat().st_size <= LARGEST:
+                        continue
+                except OSError:
                     continue
                 found = card.save_of(top.name, ios.nfc(RIVAL.sub("", path.name)))
                 if found and (titles is None or found[0] in titles) and found not in items:
-                    items[found] = card.look(card.item(*found))
-        for item in items.values():
+                    if item := card.seen(*found):
+                        items[found] = item
+        for key, item in list(items.items()):
             if not card.alone(item):
                 item.note = "Two games here have this name."
                 continue
             item.remote = str(self.files/item.system/(item.name + item.suffix))
-            self.refresh(item)
+            try:
+                self.refresh(item)
+            except OSError as error:
+                if error.errno not in ONE_FILE:
+                    raise
+                # What is there can't be read, so it is neither taken nor written over.
+                card.trouble[item.title] = UNREAD_THERE
+                del items[key]
         return [item for _, item in sorted(items.items())]
 
     def refresh(self, item):

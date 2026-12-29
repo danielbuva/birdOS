@@ -39,6 +39,10 @@ fetches and sends.
   exactly when the one here isn't among them, also after somebody played on from the old copy. A server can't tell that, nor an old save that never was here.
   Such a save still comes in unasked, and the one it replaces goes to "Older saves".
 - **Nothing is deleted, on either side.** A save removed on one side stays on the other.
+- If the card cannot read the record of the last agreement, the sync stops before changing it.
+  If the bytes are readable but the record is damaged, the first bad copy stays beside it as
+  `agreed.json.damaged`. A record that would fail on the next write, such as a name with half
+  a Unicode pair, counts as damaged.
 - **A replaced save is kept** in `Bird/sync/kept/`, the 20 replaced last for each game, and comes back with "Older saves".
 - An empty save (all 00 or FF) counts as none, so a game opened once can't wipe real progress.
 - A save written by another emulator is always asked about first.

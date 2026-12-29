@@ -12,7 +12,7 @@ import shutil
 from urllib.parse import quote
 
 import import_os_saves as ios
-from sync_engine import (KEEP, LARGEST, Moved, There, digest, md5, read_state, split_suffix, suffixes, sync_dir,
+from sync_engine import (KEEP, LARGEST, Moved, There, dicts, digest, md5, read_cache, split_suffix, suffixes, sync_dir,
                          write_new, write_state)
 from sync_web import Http, Offline, ServerError, exposed, file_name, reach, stamp  # noqa: F401 (the app asks exposed)
 
@@ -104,7 +104,10 @@ class Romm:
         self.device, self.home = device, home
         self.identity = f"{origin}|{device}"
         self.path = home/"games.json"
-        self.known = read_state(self.path, {})
+        self.known = read_cache(self.path, {}, lambda value: {"platforms", "read", "since", "games"} <= value.keys() and
+                                dicts("platforms", "games")(value) and isinstance(value["read"], list) and all(
+                                    key.isdecimal() and isinstance(game, list) and len(game) == 4
+                                    for key, game in value["games"].items()))
         if self.known.get("server") != self.identity:
             self.known = {"server": self.identity, "platforms": {}, "read": [], "since": "", "games": {}}
 
@@ -318,7 +321,9 @@ class Romm:
                 if suffix not in card.slots(title):
                     continue            # an emulator this birdOS doesn't know
                 if (title, suffix) not in items:
-                    items[title, suffix] = card.look(card.item(title, suffix))
+                    if not (item := card.seen(title, suffix)):
+                        continue
+                    items[title, suffix] = item
                 items[title, suffix].there = there
         for (title, _), item in sorted(items.items()):
             item.remote = ids.get(title)

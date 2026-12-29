@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """The clock app: when things ring, on the screen, over a game and with the lid closed."""
 import errno
+import fcntl
 import os
 import pathlib
+import runpy
 import shutil
 import signal
 import socket
@@ -138,6 +140,30 @@ class Clock(unittest.TestCase):
         (self.home / "waiting").write_text(f"bird-wait 1\nreal {when}\n")
         return when
 
+    def test_the_last_tab_fits_in_each_language(self):
+        menu = runpy.run_path(str(ROOT / "generate-launcher-menu.py"))
+        labels = ("CLOCK", "ALARM", "TIMER", "STOPWATCH")
+        for name in sorted(menu["SCREENS"].glob("*.tsv")):
+            with self.subTest(language=name.stem):
+                words = menu["screen_words"](name.stem)
+                tabs = {key: words.get(key, key) for key in labels}
+                (self.home / "tabs.birdlang").write_bytes(menu["language_file"]([], [], tabs))
+                app = App([str(self.build / "bin/clock"), "timer"],
+                          env={**self.env, "KIT_WORDS": str(self.home), "KIT_LANGUAGE": "tabs"})
+                try:
+                    app.settle(0.2)
+                    before = app.pixels()
+                    app.press("r1", settle=0.2)
+                    after = app.pixels()
+                    self.assertNotEqual(before[:64 * 720 * 4], after[:64 * 720 * 4])
+                    for frame in (before, after):
+                        for y in range(18, 64):
+                            end = (y + 1) * 720 * 4
+                            self.assertTrue(frame[end - 50 * 4:end] == frame[:4] * 50, "tab outside header")
+                finally:
+                    app.press("b")
+                    self.assertEqual(app.end(2), 0)
+
     def test_next_alarm(self):
         # Berlin, Saturday 2026-03-28 12:00. The clocks go forward that night.
         now = 1774695600
@@ -151,7 +177,7 @@ class Clock(unittest.TestCase):
 
     def test_calendar_keeps_where_weeks_start(self):
         app = App([str(self.build / "bin/clock"), "calendar"], env=self.env)
-        time.sleep(0.4)
+        app.settle(0.4)
         first = app.pixels()
         app.press("right")
         self.assertNotEqual(app.pixels(), first, "the next month")
@@ -165,7 +191,7 @@ class Clock(unittest.TestCase):
     def test_only_the_time(self):
         self.soon(3)
         app = App([str(self.build / "bin/clock")], env=self.env)
-        time.sleep(0.4)
+        app.settle(0.4)
         # Rows of the panel that have anything but the background on them.
         def rows():
             pixels, back = app.pixels(), app.pixels()[:4]
@@ -190,7 +216,7 @@ class Clock(unittest.TestCase):
         now = int(time.time())
         self.data("zone\tUTC", f"alarm\t1\t7\t30\t127\t{now + 3600}", f"missed\t1\t{now - 7200}")
         app = App([str(self.build / "bin/clock")], env=self.env)
-        time.sleep(0.4)
+        app.settle(0.4)
         status = lambda: app.pixels()[400 * 720 * 4:426 * 720 * 4]
         missed = status()
         app.press("y")
@@ -206,7 +232,7 @@ class Clock(unittest.TestCase):
         self.soon(3)
         app = App([str(self.build / "bin/clock"), "alarm"], env=self.env)
         try:
-            time.sleep(0.4)
+            app.settle(0.4)
             before = app.pixels()
             # As when clock-wait has already handled the alarm in standby.
             self.data("zone\tUTC")
@@ -253,7 +279,7 @@ class Clock(unittest.TestCase):
     def test_timer_rings_on_screen(self):
         self.data("length\t1")
         app = App([str(self.build / "bin/clock"), "timer"], env=self.env)
-        time.sleep(0.4)
+        app.settle(0.4)
         app.press("a")
         self.until(lambda: (self.home / "waiting").exists(), 1)
         self.assertRegex((self.home / "waiting").read_text(), r"^bird-wait 1\nboot \S+ \d+ \d+\n$")
@@ -270,7 +296,7 @@ class Clock(unittest.TestCase):
     def test_rings_inside_a_question(self):
         self.data("length\t1")
         app = App([str(self.build / "bin/clock"), "timer"], env=self.env)
-        time.sleep(0.4)
+        app.settle(0.4)
         app.press("a", settle=0.1)
         for button in ("l1", "l1", "a"):        # the clock's settings
             app.press(button)
@@ -361,6 +387,26 @@ class Clock(unittest.TestCase):
         self.assertEqual(sorted(l for l in self.saved() if l.startswith("missed")),
                          [f"missed\t1\t{old}", f"missed\t2\t{old}"])
 
+    def test_after_ringing_allows_standby_until_the_day_before_the_next_alarm(self):
+        when = self.soon(0)
+        self.data(f"alarm\t1\t7\t30\t0\t{when}", f"alarm\t1\t7\t30\t0\t{when + 259200}")
+        waiter = self.start(self.build / "bin/clock-wait")
+        self.until(self.pcm.exists)
+        with (self.run_folder / "stay-on").open("r+") as lock:
+            def released():
+                try:
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    return False
+                return True
+
+            self.assertFalse(released())
+            self.key(114)
+            command = pathlib.Path(f"/proc/{waiter.pid}/cmdline")
+            self.until(lambda: "clock-wait" in command.read_text())
+            self.until(released)
+            self.assertIsNone(waiter.poll())
+
     def test_a_restart_keeps_a_timer(self):
         when = int(time.time()) + 1
         self.data(f"timer\tanother-start\t5\t{when}")
@@ -370,6 +416,48 @@ class Clock(unittest.TestCase):
         self.key(114)
         self.assertEqual(self.waiter.wait(5), 0)
 
+    def test_a_damaged_or_stale_note_keeps_the_saved_time(self):
+        when = int(time.time())
+        later = when + 3600
+        for note in (b"", b"bird-wait 1\nreal ", f"bird-wait 1\nreal {later}\n".encode(), None):
+            with self.subTest(note=note):
+                self.data(f"alarm\t1\t7\t30\t0\t{when}")
+                marker = self.home / "waiting"
+                marker.unlink(missing_ok=True)
+                if note is None:
+                    os.mkfifo(marker)
+                else:
+                    marker.write_bytes(note)
+                self.start(self.build / "bin/clock-wait")
+                try:
+                    self.until(self.pcm.exists, 3)
+                    self.key(114)
+                    self.assertEqual(self.waiter.wait(3), 0)
+                    self.assertFalse(marker.exists())
+                    self.pcm.unlink()
+                finally:
+                    if self.waiter.poll() is None:
+                        self.waiter.kill()
+                        self.waiter.wait(3)
+
+    def test_a_failed_pause_keeps_the_timer_armed(self):
+        end = int(time.time()) + 3600
+        self.data(f"timer\tanother-start\t5\t{end}")
+        note = self.home / "waiting"
+        note.write_text(f"bird-wait 1\nboot another-start 5 {end}\n")
+        (self.home / "clock.tsv.new").mkdir()
+        app = App([str(self.build / "bin/clock"), "timer"], env=self.env)
+        try:
+            self.until(lambda: any(app.pixels()))
+            app.settle(0.3)
+            app.press("a", settle=0.3)
+            app.press("a")  # dismiss NOT SAVED
+        finally:
+            app.press("b")
+            self.assertEqual(app.end(2), 0)
+        self.assertIn(f"timer\tanother-start\t5\t{end}", self.saved())
+        self.assertTrue(note.exists())
+
     def test_the_app_ends_the_waiting(self):
         self.soon(3600)
         waiter = self.start(self.build / "bin/clock-wait")
@@ -378,11 +466,31 @@ class Clock(unittest.TestCase):
         self.assertEqual(waiter.wait(2), -signal.SIGTERM)
         self.assertTrue((self.home / "waiting").exists())
 
+    def test_a_failed_write_does_not_ring_the_same_alarm_again(self):
+        when = self.soon(0)
+        (self.home / "clock.tsv.new").mkdir()
+        waiter = self.start(self.build / "bin/clock-wait")
+        self.until(self.pcm.exists)
+        self.key(114)
+        self.assertEqual(waiter.wait(3), 1)
+        self.assertIn(f"alarm\t1\t7\t30\t127\t{when}", self.saved())
+
+    def test_a_failed_note_refresh_still_waits_for_the_next_alarm(self):
+        when = self.soon(0)
+        (self.home / "waiting.new").mkdir()
+        waiter = self.start(self.build / "bin/clock-wait")
+        self.until(self.pcm.exists)
+        self.key(114)
+        command = pathlib.Path(f"/proc/{waiter.pid}/cmdline")
+        self.until(lambda: "clock-wait" in command.read_text())
+        self.assertIsNone(waiter.poll())
+        self.assertNotIn(f"alarm\t1\t7\t30\t127\t{when}", self.saved())
+
     def test_a_broken_file(self):
         (self.home / "clock.tsv").write_bytes(b"bird-clock 1\nzone\t../../etc/passwd\nalarm\t1\t99\t99\t0\t1\n"
                                               b"timer\t\nlength\t-5\n\xff\xfe" + b"x" * 5000)
         app = App([str(self.build / "bin/clock")], env=self.env)
-        time.sleep(0.4)
+        app.settle(0.4)
         app.press("b")
         self.assertEqual(app.end(), 0)
 
@@ -392,7 +500,7 @@ class Clock(unittest.TestCase):
             app = App([str(self.build / "bin/clock"), "timer"], env=self.env)
             try:
                 self.until(lambda: any(app.pixels()))
-                time.sleep(0.3)
+                app.settle(0.3)
                 before = app.pixels()
                 app.press("a", settle=0.2)
                 self.until(lambda: app.pixels() != before)  # a busy computer takes longer
@@ -432,7 +540,7 @@ class Clock(unittest.TestCase):
     def test_a_bad_stopwatch_file_matters_only_on_its_page(self):
         os.mkfifo(self.run_folder / "clock-stopwatch")
         app = App([str(self.build / "bin/clock")], env={**self.env, "KIT_RUN": str(self.run_folder)})
-        time.sleep(0.4)
+        app.settle(0.4)
         self.assertTrue(any(app.pixels()))
         app.press("l1")
         self.assertEqual(app.end(), 1)
@@ -456,7 +564,7 @@ class Clock(unittest.TestCase):
         for turn in range(2):
             app = App([str(self.build / "bin/clock"), "stopwatch"],
                       env={**self.env, **shared, "KIT_RUN": str(self.run_folder)})
-            time.sleep(0.4)
+            app.settle(0.4)
             if not turn:
                 app.press("a")
             app.press("b")
