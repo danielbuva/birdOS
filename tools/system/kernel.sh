@@ -405,6 +405,13 @@ if [ "$files_ahead" = 1 ]; then
     [ "$middle_part$card_1v8$card_kept" = 111 ]
     recipe_patch "$recipe/files-ahead.patch" -p1 --fuzz=0
 fi
+# Leave the first gaps in the card's reads for the mounts. Only the thread that reads code nobody has
+# asked for waits, until about 125 ms. May save 1 to 3 ms at storage or cause a miss. Off.
+start_reads_first=0
+if [ "$start_reads_first" = 1 ]; then
+    [ "$kernel_split$card_1v8$card_kept" = 111 ]
+    recipe_patch "$recipe/start-reads-first.patch" -p1 --fuzz=0
+fi
 # A new state of the processor is told to each core in turn, and the start waits for the answer. That thread goes first now.
 # Same page, up to 3 ms (estimate). Off until a handheld has tried it.
 notices_first=0

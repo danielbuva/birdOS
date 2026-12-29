@@ -36,6 +36,7 @@ BESIDE = {
     "tree-later": "files-later", "serial-beside": "", "network-beside": "", "input-numbers": "retry-early",
     "free-range": "", "probe-later": "files-later", "idle-looks": "boot-waits",
     "devices-beside": "records-beside",
+    "start-reads-first": "files-ahead",
 }
 for name, before in BESIDE.items():
     switch = "inputs_beside" if name == "input-numbers" else name.replace("-", "_")
@@ -58,6 +59,16 @@ for bad in (rows[1:], rows[:-1], rows[:5] + rows[6:], rows + [rows[2]],
     except ValueError:
         continue
     raise AssertionError("the devices' initcall group changed")
+
+# The background reader may sleep once, with no claim on the card. The two notifiers can end that
+# wait, even if they run before the wait begins. No caller looking for code passes through it.
+patch = (ROOT / "tools/system/start-reads-first.patch").read_text()
+assert patch.count("+\tyield_card();") == 1
+assert "\tregister_reboot_notifier(&before_end);\n \ttest_rest();\n+\tyield_card();\n \twhile (i < table.blocks)" in patch
+assert "INITIAL_JIFFIES + msecs_to_jiffies(125)" in patch
+assert "+\tif (time_before(at, until))\n+\t\twait_for_completion_timeout(&read_early, until - at);" in patch
+assert "\tWRITE_ONCE(hurry, true);\n+\tcomplete(&read_early);\n \treturn !bird_late_itself()" in patch
+
 # A device can go before its link to the tree is made, with a class and without one. Else Linux would follow a pointer to nothing.
 patch = (ROOT / "tools/system/tree-later.patch").read_text()
 assert patch.count("+\tif (!of_link_never(dev)") == 2 and "+\t} else {\n+\t\t/* birdOS: no class, but it can wait for its link to the tree. */\n+\t\tof_link_never(dev);\n" in patch
