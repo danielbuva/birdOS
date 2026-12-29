@@ -894,17 +894,15 @@ static void ni_arrow(int cx, int y, int up) {
     nj_shape(at, 3U, 0x2f5be0U, 256U);
 }
 
-/* A line of text ending at x, with the dark under it that the browser's has. */
+/* A line of text ending at x. nj_text already draws its shadow. */
 static void ni_text_right(const struct nj_font *font, int x, int y, const char *text, u32 tone,
                           int limit) {
     int width = nj_width(font, text);
     if (width > limit) width = limit;
-    (void)nj_text(font, x - width + 2, y + 2, text, 0x101010U, 150U, width + 4);
     (void)nj_text(font, x - width, y, text, tone, 256U, width + 4);
 }
 
 static void ni_text(const struct nj_font *font, int x, int y, const char *text, u32 tone, int limit) {
-    (void)nj_text(font, x + 2, y + 2, text, 0x101010U, 150U, limit);
     (void)nj_text(font, x, y, text, tone, 256U, limit);
 }
 
@@ -1021,7 +1019,7 @@ static void nj_browser(u32 t, u64 now) {
     place[length++] = ' ', place[length++] = '/', place[length++] = ' ';
     length = append_number(place, length, count);
     place[length] = 0;
-    ni_text(&nj_small, 66, 60, place, 0xd4d6d0U, 200);
+    ni_text(&nj_small, 66, 60, place, 0xf4f5f6U, 200);
 
     u32 item = item_on_row(selection);
     ni_name(694, 60, nj_title(item, title, sizeof(title)), 0xdce45aU);
