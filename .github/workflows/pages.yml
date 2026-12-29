@@ -117,7 +117,7 @@ jobs:
         if: steps.looks.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q clang lld python3-pil
+          sudo apt-get install -y -q clang lld python3-pil python3-numpy
           /usr/bin/python3 -B tools/look-web/build.py "$RUNNER_TEMP/looks"
       # Only what publish.py names goes online, never the sources beside it.
       - name: Put the site together
