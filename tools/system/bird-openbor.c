@@ -286,21 +286,36 @@ int bird_bor_useless(enum bird_bor_file type)
 
 /* A level's scripts hold the other half of the progress. The first new pair replaces
  * one of them, so they stay with it, under the same number. */
+static enum bird_aside progress_at(const char *path, int number, bool copy)
+{
+    enum bird_aside result = bird_aside_at(path, number, copy);
+    for (int set = 0; result == ASIDE_OK && set < 100; set++) {
+        char script[sizeof(bird_bor_title) + 16];
+        snprintf(script, sizeof(script), "Saves/%s.s%02d", bird_bor_title, set);
+        result = bird_aside_at(script, number, copy);
+    }
+    return result;
+}
+
+static bool keep_progress(const char *path)
+{
+    for (int number = 1; number < 100; number++) {
+        enum bird_aside result = progress_at(path, number, false);
+        if (result != ASIDE_TAKEN)
+            return result == ASIDE_OK && progress_at(path, number, true) == ASIDE_OK;
+    }
+    return false;
+}
+
 static bool make_room(enum bird_bor_file type, const char *path)
 {
-    int number = 1;
-    if (found_as[type] == USELESS && bird_set_aside(path, &number)) {
-        char script[sizeof(bird_bor_title) + 16];
-        for (int set = 0; type == BOR_GAME && set < 100; set++) {
-            int same = number;
-            snprintf(script, sizeof(script), "Saves/%s.s%02d", bird_bor_title, set);
-            if (!bird_set_aside(script, &same))
-                return false;
-        }
-        fprintf(stderr, "OpenBOR: kept what could not be used of %s\n", path);
-        found_as[type] = USABLE;
-    }
-    return found_as[type] == USABLE;
+    if (found_as[type] != USELESS)
+        return found_as[type] == USABLE;
+    if (!(type == BOR_GAME ? keep_progress(path) : bird_set_aside(path)))
+        return false;
+    fprintf(stderr, "OpenBOR: kept what could not be used of %s\n", path);
+    found_as[type] = USABLE;
+    return true;
 }
 
 int bird_bor_read(enum bird_bor_file type, const char *path, void *data, size_t size,

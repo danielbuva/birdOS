@@ -190,6 +190,25 @@ static int useless(void)
     assert(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && !WEXITSTATUS(status));
     assert(is(levels, "\0\0\0\0abcd", 8) && is(script, "1", 1) && access("Saves/Pair.sav.damaged", F_OK));
     assert(!system("rm -f Saves/Pair.s*"));
+    /* An earlier script can be the only member of its set left on the card. */
+    put("Saves/Pair.s03.damaged", "earlier", 7);
+    put(levels, "cut", 3);
+    put(script, "seven", 5);
+    put("Saves/Pair.s03", "three", 5);
+    assert(!again(0, 0) && pair() == 22);
+    assert(is("Saves/Pair.s03.damaged", "earlier", 7) &&
+           is("Saves/Pair.s03.damaged2", "three", 5) &&
+           is("Saves/Pair.s07.damaged2", "seven", 5) &&
+           is("Saves/Pair.sav.damaged2", "cut", 3));
+    assert(access("Saves/Pair.sav.damaged", F_OK) && access("Saves/Pair.s07.damaged", F_OK));
+    /* The copy's name may be visible after a refused directory sync.
+     * It only counts on a retry when the directory can be synced. */
+    put("Saves/Pair.hi", "score", 5);
+    *fails = 3;   /* sync the file, rename it, sync its folder */
+    assert(!bird_set_aside("Saves/Pair.hi") && is("Saves/Pair.hi.damaged", "score", 5));
+    *fails = 1;
+    assert(!bird_set_aside("Saves/Pair.hi") && !*fails);
+    assert(bird_set_aside("Saves/Pair.hi") && access("Saves/Pair.hi.damaged2", F_OK));
     return ways;
 }
 
