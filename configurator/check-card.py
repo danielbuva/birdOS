@@ -31,7 +31,9 @@ def check(folder: Path, offer: dict) -> dict:
         raise SystemExit("the card has themes that are not cleared: " + " ".join(sorted(looks - set(offer["cleared"]))))
     # The files of the chosen look's first start stand apart; their room in the card is no file.
     first = plan.get("first", {"looks": {}, "files": {}})
-    if set(first["looks"]) - looks - {""} or first["looks"] and looks - set(first["looks"]):
+    # The program that greets a new card has one too. It is no theme to choose, and no card gets its package.
+    own = {"", "welcome"} if "app:welcome" in plan.get("unused", {}) else {""}
+    if set(first["looks"]) - looks - own or first["looks"] and looks - set(first["looks"]):
         raise SystemExit("the first starts are for other themes than the card's")
     files = [p for p in plan["parts"] if not p.get("first")] + list(first["files"].values())
     wanted = {p["file"] for p in files} | {"card.json"}

@@ -231,6 +231,27 @@ for (const diff of [
                 check(folder, dict(choices=[], cleared=["original"], download=download))
             self.assertEqual(check(folder, dict(choices=[], cleared=["original", "weaver"], download=download)), plan)
 
+    def test_a_card_may_greet_with_a_program_that_is_no_theme(self):
+        check = runpy.run_path(str(ROOT / "configurator/check-card.py"))["check"]
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = pathlib.Path(tmp)
+
+            def checked(looks, **more):
+                first = dict(looks={look: {} for look in looks}, files={})
+                plan = dict(schema=1, name="v1", tiles=[0, 128], packs={}, parts=[], first=first,
+                            apps={"weaver": {"menu": "weaver"}}, **more)
+                (folder / "card.json").write_text(json.dumps(plan))
+                download = dict(release="v1", sha256=hashlib.sha256((folder / "card.json").read_bytes()).hexdigest())
+                return check(folder, dict(choices=[], cleared=["original", "weaver"], download=download)) == plan
+
+            greets = dict(unused={"app:welcome": {}})
+            self.assertTrue(checked(["", "weaver"]))
+            self.assertTrue(checked(["", "weaver", "welcome"], **greets))
+            for looks, more in ((["", "weaver", "welcome"], {}), (["", "welcome"], greets),
+                                (["", "weaver", "welcome", "jay"], greets)):
+                with self.assertRaisesRegex(SystemExit, "other themes"):
+                    checked(looks, **more)
+
     def test_radio_packs_carry_firmware_and_modules(self):
         wifi = self.model["packs"]["wifi"]
         self.assertTrue(any("firmware/rtw88" in p for p in wifi))
