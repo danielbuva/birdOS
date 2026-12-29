@@ -206,7 +206,8 @@ static void ns_light(float x, float y, float z, float nx, float ny, float nz, u3
     float far = 360.0f / (360.0f - z);
     out->x = ns_view.cx + x * far * ns_view.scale;
     out->y = ns_view.cy + y * far * ns_view.scale;
-    out->z = z;
+    /* Project depth too, so coplanar triangles agree along a painted label. */
+    out->z = z * far;
     /* A warm lamp high on the left, a cool one on the right, a blue edge from
      * behind, and a little light from everywhere. */
     float key = nx * -0.48f + ny * -0.62f + nz * 0.62f;
