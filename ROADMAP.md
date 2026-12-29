@@ -67,6 +67,8 @@ are on the handhelds, but most have not been opened there.
 - **More themes**, and a theme editor on the website.
   [Nightjar](apps/nightjar/README.md) shows animated Home tiles and game
   covers on cartridges and opening cases. It has run on a computer only.
+- **[Pigeonholes](apps/pigeonholes/README.md)** with a hand that points to the
+  chosen tile, shortcuts below Home and shoulder buttons to browse open games.
 - **Our own volume and brightness bar** in the menu and in games.
 - **A welcome** when you start a new card.
 - **Box art that arrives by itself** when Wi-Fi is on.

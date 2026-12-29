@@ -9,7 +9,7 @@ button { font: inherit; padding: 6px 18px; margin: 6px; cursor: pointer }
 p { margin: 4px 12px }
 </style>
 <canvas id="screen" width="1440" height="960"></canvas>
-<p><button id="record">Start a take (R)</button> <button id="again">Start over</button> <span id="state"></span></p>
+<p><button id="record">Start a take (R)</button> <button id="hold">Pause (P)</button> <button id="again">Start over</button> <span id="state"></span></p>
 <p>Arrows: D-pad · X or Enter: A · Z or Backspace: B · S: X · A: Y · Q W: L1 R1 · 1 2: L2 R2 · Space: Start · Shift: Select · M: Menu</p>
 <p>Change theme as on the handheld: Settings &gt; Appearance &gt; Layout. A game controller works too.</p>
 <script>
@@ -43,9 +43,27 @@ function boot(look) {
   turn();
 }
 
+// Paused, the menu and the take stand still, so a break is not in the video.
+let paused = 0;
+function pause(on) {
+  if (on === !!paused) return;
+  const now = performance.now();
+  document.getElementById("hold").textContent = on ? "Go on (P)" : "Pause (P)";
+  if (on) {
+    paused = now;
+    clearTimeout(timer);
+    return;
+  }
+  began += now - paused;
+  asked += now - paused;
+  if (take) take.from += now - paused;
+  paused = 0;
+  turn();
+}
+
 function turn() {
   clearTimeout(timer);
-  if (away) return;
+  if (away || paused) return;
   const { wait, action } = menu.turn();
   menu.paint(pixels);
   if (action === undefined) {
@@ -74,6 +92,7 @@ async function left(action) {
 }
 
 function press(name, down) {
+  if (paused) return;
   if (asking) {
     if (down && (name === "a" || name === "b")) {
       const next = name === "a" ? asking : theme;
@@ -95,6 +114,7 @@ const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: 
 addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey) return;
   if (e.code === "KeyR" && !e.repeat) return record();
+  if (e.code === "KeyP" && !e.repeat) return pause(!paused);
   if (!KEYS[e.code]) return;
   e.preventDefault();
   if (!e.repeat) press(KEYS[e.code], true);
@@ -123,6 +143,7 @@ function segment(name) {
 
 async function record() {
   const button = document.getElementById("record"), state = document.getElementById("state");
+  pause(false);
   if (take) {
     const { segments } = take;
     take.now.length_ms = Math.round(performance.now() - take.from);
@@ -138,11 +159,12 @@ async function record() {
   }
   take = { segments: [] };
   await over(); // every take starts from the same card, in the first theme
-  const from = Date.now();
+  let ran = 0;
   button.textContent = "Finish and save (R)";
   clock = setInterval(() => {
-    const s = Math.floor((Date.now() - from) / 1000);
-    state.textContent = `● take ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    if (!paused) ran += 250;
+    const s = Math.floor(ran / 1000);
+    state.textContent = `${paused ? "❚❚ paused" : "● take"} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   }, 250);
 }
 
@@ -155,6 +177,14 @@ async function over() {
   boot(await compile(DATA.themes[0]));
 }
 document.getElementById("record").onclick = (e) => { e.target.blur(); record(); };
-document.getElementById("again").onclick = (e) => { e.target.blur(); over(); };
+document.getElementById("hold").onclick = (e) => { e.target.blur(); pause(!paused); };
+// During a take this throws the take so far away and begins it again.
+document.getElementById("again").onclick = (e) => {
+  e.target.blur();
+  pause(false);
+  if (take) take.segments = [];
+  over();
+};
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
 over().then(() => requestAnimationFrame(frame));
 </script>

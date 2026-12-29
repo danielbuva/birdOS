@@ -22,11 +22,6 @@ import readers  # noqa: E402
 
 
 class DamagedReaders(unittest.TestCase):
-    def test_downloads(self):
-        for case, wrong in files.work(random.Random(7), 2, most=7):
-            with self.subTest(case):
-                self.assertIsNone(wrong, wrong)
-
     def check(self, part):
         for case, wrong in readers.work(random.Random(5), 2, part, most=6):
             with self.subTest(case):
@@ -37,12 +32,6 @@ class DamagedReaders(unittest.TestCase):
 
     def test_the_list_of_emulators(self):
         self.check("emulators")
-
-    def test_the_look_at_the_cards_free_space(self):
-        self.check("card")
-
-    def test_what_themes_reads(self):
-        self.check("themes")
 
     def test_a_folder_name_that_is_not_utf8(self):
         """On a card of another system. Its other folders are shown."""

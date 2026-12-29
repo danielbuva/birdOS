@@ -72,8 +72,6 @@ def is_text(value: str, marks: str) -> bool:
     bare = re.sub(marks, "", value)
     if value.startswith("@"):  # a line of button marks (game-menu.h)
         return False
-    if value == "WARN ":  # the kiosk shows only what follows the command
-        return False
     if "\\n" in value or re.match(r"Bird |Accepted |Failed password|Server listening", bare):
         return False
     if re.match(r"[A-Z][A-Za-z'-]*([.,:?]? [A-Za-z0-9]|\.\.\.$)", bare) and re.search("[a-z]", bare):

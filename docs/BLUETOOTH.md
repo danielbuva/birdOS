@@ -126,6 +126,22 @@ anywhere; the guest's `check` still covers the commands it calls.
 - BlueZ's safe defaults stay: only bonded devices may open the input channels,
   and a changed bond is not accepted silently. ROCKNIX's image relaxed both.
 
+## Twenty first pairings
+
+As [the logins](WIFI.md#twenty-first-logins), a restart before each, with an empty folder over the pairings:
+
+```sh
+tools/system/unit-logins.py pad                  # a person holds the controller's button, 20 times
+tools/system/unit-logins.py pad --to ADDRESS     # nobody: a second handheld is there to be paired
+```
+
+For the second way select the other handheld, run `tools/system/unit-logins.py partner` and leave it running. It prints
+its address. A handheld has no buttons to offer, so a few pairings with a real controller belong to it: `pad 3`.
+Not run on handhelds yet. In the emulator (2026-12-28, the controller and the adapter are BlueZ's own) 20 of 20 worked with
+each kernel, buttons included, and the pairing that was there before stayed as it was. Median 0.91 s without `on_demand` and
+0.92 s with it, after 2.0 s for Bluetooth to come on. With `hidp` taken away, the test says so. The `partner` was never tried
+over a real radio.
+
 ## Results
 
 `tools/cloud/bluetooth_guest.py check` runs the program, BlueZ 5.79 from Ubuntu
