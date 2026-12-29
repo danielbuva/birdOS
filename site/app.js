@@ -495,29 +495,37 @@
     }
     testKey = m ? m[2] : birdBuild.stored(TESTERS) || "";
   }
-  // The bytes of an answer. got() hears how many have arrived while they do, and can end it by throwing.
-  function received(r, got) {
+  const length = chunks => chunks.reduce((n, c) => n + c.byteLength, 0);
+  // The bytes of an answer. got() hears how many have arrived while they do, out of how many where the server
+  // says, and can end it by throwing. What arrived stays in kept, so that a new try can ask for the rest.
+  function received(r, got, kept) {
     if (!got || !r.body) return r.arrayBuffer();
-    const reader = r.body.getReader(), chunks = [];
-    let n = 0;
+    const reader = r.body.getReader(), chunks = kept || [];
+    const total = Number((r.headers.get("content-range") || "").split("/")[1] || r.headers.get("content-length")) || 0;
+    let n = length(chunks);
     const next = step => {
       if (step.done) return new Blob(chunks).arrayBuffer();
       chunks.push(step.value);
       n += step.value.byteLength;
-      try { got(n); } catch (e) { reader.cancel(); throw e; }
+      try { got(n, total); } catch (e) { reader.cancel(); throw e; }
       return reader.read().then(next);
     };
     return reader.read().then(next);
   }
   // One file of testers/: 12 bytes of nonce, then AES-256-GCM, tied to the file's name.
-  function unlock(name, got) {
+  function unlock(name, got, kept) {
     crypt = crypt || Promise.resolve().then(() => crypto.subtle.importKey("raw",
       Uint8Array.from(atob(testKey.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)), "AES-GCM", false, ["decrypt"]));
-    const gone = e => { e.final = true; throw e; };
-    return fetch("testers/" + name).then(r => {
-      if (r.ok) return received(r, got);
+    // Joined from two tries, a file that doesn't open is fetched whole before it counts as damaged.
+    const at = kept ? length(kept) : 0;
+    const gone = e => { if (kept) kept.length = 0; e.final = !at; throw e; };
+    // The browser asks for a range uncompressed, so it counts the same bytes as were kept.
+    return fetch("testers/" + name, at ? { headers: { Range: "bytes=" + at + "-" } } : {}).then(r => {
+      const rest = r.status === 206 && (r.headers.get("content-range") || "").startsWith("bytes " + at + "-");
+      if (at && !rest) kept.length = 0;
+      if (r.ok && (r.status !== 206 || rest)) return received(r, got, kept);
       const e = new Error("A file couldn\u2019t be downloaded (" + r.status + ").");
-      e.final = r.status < 500 && r.status !== 429;
+      e.final = !at && r.status < 500 && r.status !== 429;
       throw e;
     }).then(buf => crypt.then(key => crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12), additionalData: new TextEncoder().encode(name) }, key, buf.slice(12))).catch(gone));
   }
@@ -610,7 +618,16 @@
     from.disabled = true;
     from.textContent = "Getting it\u2026";
     const done = text => { from.disabled = false; from.textContent = text; };
-    unlock("source").then(buf => {
+    const mb = n => Math.round(n / 1e6), kept = [];
+    const shown = (n, total) => {
+      from.textContent = "Getting it\u2026 " + (total ? mb(Math.min(n, total)) + " of " + mb(total) : mb(n)) + " MB";
+    };
+    // The same tries as a part of the card, and each one asks only for what is still missing.
+    const get = tries => unlock("source", shown, kept).catch(e => {
+      if (e.final || tries < 1) throw e;
+      return new Promise(ok => setTimeout(ok, 1000 * (3 - tries))).then(() => get(tries - 1));
+    });
+    get(2).then(buf => {
       const url = URL.createObjectURL(new Blob([buf]));
       h("a", { href: url, download: sourceName }).click();
       setTimeout(() => URL.revokeObjectURL(url), 60000);

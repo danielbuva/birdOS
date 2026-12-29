@@ -880,6 +880,37 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator("#install-title")).to_have_text("Turn it on")
         expect(self.page.locator("#install-text")).not_to_contain_text("appears after")
 
+    # The first download of the bootloader source stops halfway, as when the network changes. A range is
+    # answered as GitHub Pages does, or not at all where window.deaf is set.
+    BROKEN = """(() => { const real = window.fetch;
+      window.ranges = [];
+      window.fetch = (url, how) => {
+        if (String(url) !== "testers/source") return real(url, how);
+        const range = how && how.headers && how.headers.Range;
+        window.ranges.push(range || "");
+        return real(url).then(r => r.arrayBuffer()).then(all => {
+          const length = String(all.byteLength);
+          if (window.ranges.length === 1) return new Response(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(all, 0, all.byteLength >> 1)); },
+            pull(c) { c.error(new TypeError("network changed")); } }), { headers: { "Content-Length": length } });
+          if (!range || window.deaf) return new Response(all);
+          const at = Number(range.slice(6, -1));
+          return new Response(all.slice(at), { status: 206, headers: { "Content-Range": `bytes ${at}-${length - 1}/${length}` } });
+        });
+      }; })()"""
+
+    def test_the_loader_source_continues_where_it_stopped(self):
+        _, _, key = self.encrypted_card()
+        self.page.add_init_script(self.BROKEN)
+        for deaf in (False, True):
+            with self.subTest(deaf=deaf):
+                self.open("#testers=" + key)
+                self.page.evaluate("deaf => { window.deaf = deaf; window.ranges = []; }", deaf)
+                with self.page.expect_download() as event:
+                    self.page.locator("[data-k=boot-source]").first.click()
+                self.assertEqual(event.value.path().read_bytes(), b"the changed loader")
+                half = len(self.files["testers/source"]) >> 1
+                self.assertEqual(self.page.evaluate("window.ranges"), ["", f"bytes={half}-"])
+
     def test_a_loader_source_sent_apart_is_named_and_not_put_online(self):
         _, _, key = self.encrypted_card(apart=True)
         self.assertNotIn("testers/source", self.files)
