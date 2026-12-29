@@ -83,17 +83,10 @@ var birdCompose = (function () {
     });
   }
 
-  // The parts of the card as chosen. A build that offers the faster SD card speed names, under fast, the
-  // parts that differ for it: by the usual part's file, another file with its size and sum. Both unpack to
-  // the same length. This is the one place that says where those files come from.
-  function partsFor(plan, fast) {
-    if (!fast) return plan.parts;
-    if (!plan.fast) fail("This version has one SD card speed");
-    return plan.parts.map(function (p) { return Object.hasOwn(plan.fast, p.file) ? Object.assign({}, p, plan.fast[p.file]) : p; });
-  }
-
   // chosen: packs, apps as app:ID and languages as lang:CODE. texts is { choices, tiles, list, language, look, home, buttons, letters }: what
   // goes into those files of the card.
+  // fast makes the card use the faster SD card speed. A build that offers it has the bytes to write for that
+  // in plan.fast, as [offset, hex] like a look's write, and each first look has its own list.
   // read(file) resolves to an ArrayBuffer. Resolves to the .img.gz as a Blob.
   function compose(plan, chosen, texts, read, progress, fast) {
     if (plan.schema !== 1) fail("Unknown card format");
@@ -104,8 +97,7 @@ var birdCompose = (function () {
       bodies[file] = new TextEncoder().encode(texts[file]);
       if (bodies[file].length > plan[file][1]) fail("Too many choices for the card");
     });
-    var parts = partsFor(plan, fast);
-    var wanted = parts.filter(function (p) { return !p.pack || chosen.includes(p.pack); });
+    var wanted = plan.parts.filter(function (p) { return !p.pack || chosen.includes(p.pack); });
     var total = wanted.reduce(function (n, p) { return n + p.bytes; }, 0), done = 0;
     // The look for the first start, and what its files on the boot drive take.
     var id = new TextDecoder().decode(bodies.look || new Uint8Array()).trim(), first = plan.first;
@@ -114,6 +106,11 @@ var birdCompose = (function () {
     if (first && Object.hasOwn(first.looks, "welcome")) id = "welcome";
     var look = first && Object.hasOwn(first.looks, id) ? first.looks[id] : null;
     if (look) look.pieces.forEach(function (p) { if (p[0]) total += first.files[p[0]].bytes; });
+    // Never a standard card for somebody who chose the fast speed: every byte of it has to have its place.
+    var speed = !fast ? [] : (look || plan).fast;
+    if (fast && (!speed || !speed.length) || !speed.every(function (w) {
+      return wanted.some(function (p) { return p.at !== undefined && w[0] >= p.at && w[0] + w[1].length / 2 <= p.at + p.bytes; });
+    })) fail("The fast SD card speed can\u2019t be set on this card. Choose Standard, or another theme.");
 
     function checked(part) {
       return read(part.file).then(function (body) {
@@ -139,7 +136,7 @@ var birdCompose = (function () {
       }, Promise.resolve([])).then(function (blobs) { return new Blob(blobs); });
     }
     var out = [];
-    return parts.reduce(function (before, part) {
+    return plan.parts.reduce(function (before, part) {
       return before.then(function () {
         if (!wanted.includes(part) || part.first && !look) return zeros(part.raw);
         if (part.first) return start(part.raw);
@@ -148,6 +145,8 @@ var birdCompose = (function () {
           var bytes = new Uint8Array(body);
           edit(bytes, part.at, plan, chosen, bodies);
           if (look) name(bytes, part.at, look);
+          // Last, over what the look has written.
+          name(bytes, part.at, { write: speed, chain: [] });
           return gzip(new Blob([bytes]).stream());
         });
       }).then(function (blob) { out.push(blob); });

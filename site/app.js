@@ -367,14 +367,16 @@
     neogeo: { name: "Neo Geo", open: "bottom", back: "right", letters: ["D", "B", "A", "C"], colors: [BLUE, YELLOW, RED, GREEN] }
   };
   const HOMES = { "": ["Everything", "A tile for each section of the menu"], games: ["Games", "Recent and favorite games first"], systems: ["Systems", "A tile for each system with games"] };
-  const SPEEDS = { "": ["Standard (3.3 V)", "The speed Anbernic uses."], fast: ["Fast (1.8 V), experimental"] };
-  // Both sides of the fast speed, on the choice itself (the owner, December 29). The times are build 44's.
-  const FAST = [["Benefits", ["Reads the SD card about three times faster (74 instead of 24 MB/s).", "Games and apps load faster.",
-      "Apps are ready 30 to 40 ms sooner after a restart.", "The menu opens about 5 ms sooner."]],
+  const SPEEDS = { "": ["Standard (3.3 V)", "Stock speed every OS uses"], fast: ["Fast (1.8 V), experimental"] };
+  // Both sides of the fast speed, on the choice itself, in the owner's words (December 29). The times are
+  // build 44's; the starts are those of the development handhelds up to then.
+  const FAST = [["Benefits", ["3x read speeds, 24 MB/s \u2192 74 MB/s", "Faster loading times",
+      "Apps ready sooner after a restart (30\u201340 ms)", "Menu opens ~5 ms sooner"]],
     ["Risks", ["Anbernic turns this mode off on this handheld, and we don\u2019t know why.",
-      "One of our test cards had a read failure. We haven\u2019t found the cause.", "It could damage the card or the handheld.",
-      "Tested on only three handhelds, for about two days."]]];
-  const FAST_WARNING = "Warning: you chose the fast SD card speed (1.8 V), which is experimental. It could damage the card or the handheld.";
+      "1 out of 290+ starts had a read failure. We are still looking for the cause.",
+      "It could damage the card or the handheld, because parts of the board may still use 3.3 V while the card runs at 1.8 V.",
+      "Tested on 3 handhelds, with 290+ starts over 2 days."]]];
+  const FAST_WARNING = "Fast (1.8 V) is experimental. It could damage the card or the handheld.";
   // Chosen, and offered by the build the card is made from.
   const fast = () => !!(B.image && B.image.fast) && B.S.speed === "fast";
   const STYLES = { plain: "Plain", colour: "Color", purple: "Purple", "no-letters": "No letters" };
