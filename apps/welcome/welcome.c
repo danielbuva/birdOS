@@ -431,22 +431,19 @@ static int wrap(const char *text, int room, char line[][192], int most)
 }
 
 /* The perches nobody sees, and where each leaves the words and the replies. The quail is
- * 192 wide and about 230 high; its words stand low on the screen, to its side or centred,
- * never over its head. */
+ * 192 wide and about 230 high; its words stand beside or below it, never over its head. */
 struct spot {
     int x, y;               /* its feet */
-    int words, middle;      /* the words: centre, and the middle of the block (0: low, on WORDS_END) */
+    int words, middle;      /* the words: centre, and the middle of the block (0: top at 272) */
     int room;               /* letters to a line at the large size */
-    int two[2];             /* centres of a pair of replies */
+    int two[2], reply;      /* centres of a pair of replies, and their line */
 };
-#define WORDS_END 416       /* where the words end, just over the hints */
-#define REPLY_Y 396         /* the replies' line, when there are any: the words end above it */
 enum { CENTRE, LEFT, RIGHT, CORNER };
 static const struct spot spots[] = {
-    [CENTRE] = { 360, 216, 360,  0, 25, { 200, 520 } },
-    [LEFT]   = { 104, 240, 462,  0, 20, { 354, 576 } },
-    [RIGHT]  = { 616, 240, 258,  0, 20, { 144, 366 } },
-    [CORNER] = { 104, 216, 462, 92, 20, { 354, 576 } },     /* room for a list under it */
+    [CENTRE] = { 360, 236, 360,   0, 25, { 120, 600 }, 160 },
+    [LEFT]   = { 104, 240, 462, 230, 20, { 354, 576 }, 320 },
+    [RIGHT]  = { 616, 240, 258, 230, 20, { 144, 366 }, 320 },
+    [CORNER] = { 104, 216, 462, 134, 20, { 354, 576 }, 320 },     /* room for a list under it */
 };
 /* The talk's way round: it flies when the perch changes, and stays for the next line. */
 static const uint8_t stands[END] = {
@@ -503,12 +500,11 @@ static void draw(const struct state *st, bool flying)
     snprintf(words, sizeof(words), kit_word(now.text), named(st->turn));
 #pragma GCC diagnostic pop
     const struct spot *at = &spots[stands[st->turn]];
+    int reply_y = at->reply;
     int scale = 4, lines = wrap(words, at->room, line, 6);
     if (lines > (at->middle ? 4 : 3))
         scale = 3, lines = wrap(words, at->room * 4 / 3, line, 6);
-    /* The same place while they are typed: room for the replies is left from the start. */
-    int top = at->middle ? at->middle - lines * scale * 11 / 2 + 2
-                         : (now.other ? REPLY_Y - 12 : WORDS_END) - lines * scale * 11;
+    int top = at->middle ? at->middle - lines * scale * 11 / 2 + 2 : 272;
     told = 0;
     *speech = 0;
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
@@ -526,8 +522,8 @@ static void draw(const struct state *st, bool flying)
             bool lit = i == st->pick;
             int x = at->two[i] - kit_text_width(said, 3) / 2;
             if (lit)
-                kit_text(x - 36, REPLY_Y, 3, KIT_ACTIVE, ">");
-            kit_text(x, REPLY_Y, 3, lit ? KIT_ACTIVE : KIT_QUIET, said);
+                kit_text(x - 36, reply_y, 3, KIT_ACTIVE, ">");
+            kit_text(x, reply_y, 3, lit ? KIT_ACTIVE : KIT_QUIET, said);
         }
     }
     help(plain ? "A OK"
@@ -594,7 +590,7 @@ static void act(const struct state *st, int64_t now)
     enum quail_move move = words_of_turn(st->turn).move;
     int x = at->x, y = at->y;
     if (move == QUAIL_LOOK)
-        x = at->words, y = at->middle ? at->middle : 360;
+        x = at->words, y = at->middle ? at->middle : 300;
     quail_do(move, x, y, now);
 }
 

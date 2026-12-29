@@ -64,7 +64,7 @@ every start. Nothing is half set, and Wi-Fi is its own screen.
   Chinese and Japanese letters, which have no spaces.
 - **The words type in** as Tangi speaks. A press shows them all, the next one goes on. B goes back a line, quiet.
 - **The perches** are a table in `welcome.c` (`spots`, `stands`), which also places the words, beside or below it and
-  never over its head. The words and replies end low on the screen, just over the button hints.
+  never over its head.
 - **The games**: Tangi reads the count in the header of the menu's own list (`Bird/state/library.catalog`) when the talk
   gets there, so nothing is scanned. None: the steps to add some, all on one screen. Some: one glad line. No list
   yet: nothing about games.
@@ -75,6 +75,8 @@ every start. Nothing is half set, and Wi-Fi is its own screen.
   slows the beat and reaches out its feet, and the wings are shut as they touch. A real one beats about 20 times a
   second ([Tobalske & Dial 2000](https://cob.silverchair.com/jeb/article-pdf/2608202/jexbio_203_21_3319.pdf)), which
   would only flicker here, so it is eight. On a perch the wings stay shut.
+  Once it has landed and done what the line asks, it turns to the person and stares, wide-eyed, only blinking:
+  one wake of the processor a blink.
 - **The quail** is `quail3d.h`, big blocks. `quail.h` is the flat one, made by `quail.py`.
 - **Cost:** only while the welcome is on screen. An ordinary start reads none of it.
 
