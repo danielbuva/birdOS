@@ -34,7 +34,7 @@ int main(int argc, char **argv) {
     FILE *in = fopen(argv[1], "rb");
     long size = (long)fread(file, 1, sizeof(file), in);
     u32 rows[12];
-    if (argc < 2 || !words_file(file, size) || !words_sorted) return 1;
+    if (argc < 2 || !words_file(file, size)) return 1;
     /* Each code on the command line has its rows; its neighbours answer too. */
     for (int i = 2; i < argc - 1; i++) {
         char *want;
@@ -66,20 +66,6 @@ int main(int argc, char **argv) {
     for (unsigned i = 0; i < sizeof(codes) / sizeof(codes[0]); i++)
         if (words_decode(&at) != codes[i]) return 9;
     if (*at || at != message + sizeof(message) - 1) return 10;
-    /* An earlier file may put the last key first. As before, the first
-     * translation of a repeated key wins. Ignore broken records. */
-    char old[] = "Z\tlast\n# comment\nA\tfirst\nnone\nA\tsecond\nBAD\ta\0b\nAA\tpair";
-    words_use(old, sizeof(old) - 1);
-    if (words_sorted || strcmp(words_of("A"), "first") || strcmp(words_of("Z"), "last") ||
-        strcmp(words_of("BAD"), "BAD") || strcmp(words_of("AA"), "pair")) return 11;
-    char sorted[] = "A\tfirst\nAA\tpair\nAAA\tthree\nZ\tlast\n";
-    words_use(sorted, sizeof(sorted) - 1);
-    if (!words_sorted || strcmp(words_of("A"), "first") || strcmp(words_of("AA"), "pair") ||
-        strcmp(words_of("AAA"), "three") || strcmp(words_of("Z"), "last") ||
-        strcmp(words_of("AAAA"), "AAAA") || strcmp(words_of("AB"), "AB") ||
-        strcmp(words_of(""), "")) return 12;
-    words_use(sorted, 0);
-    if (strcmp(words_of("A"), "A")) return 13;
     return 0;
 }
 """

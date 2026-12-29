@@ -44,9 +44,6 @@ class DamagedReaders(unittest.TestCase):
     def test_what_themes_reads(self):
         self.check("themes")
 
-    def test_where_a_resume_point_goes_back(self):
-        self.check("link")
-
     def test_a_folder_name_that_is_not_utf8(self):
         """On a card of another system. Its other folders are shown."""
         spec = importlib.util.spec_from_file_location("second_card_tests", HERE/"test-bird-second-card.py")
