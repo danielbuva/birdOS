@@ -1040,6 +1040,61 @@ static void nj_check(int x, int y) {
     nj_shape(tick + 4, 4, NJ_YELLOW, 256U);
 }
 
+static void nj_choices(void) {
+    char title[128], words[128], head[64];
+    /* A disabled Emulator is still visible. Opens and Starts at appear
+     * independently, and changing emulators can hide Opens again. */
+    static const u8 heading[CHOICES_ROWS] = {WORD_EMULATOR, WORD_POWER, WORD_OPENS, WORD_STARTS};
+    int count = 2 + choices_opens() + !!choices.starts;
+    int spacing = count == 2 ? 108 : count == 3 ? 88 : 74;
+    int mid = count == 2 ? 163 : count == 3 ? 111 : 92;
+    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+        if (row > 1U && !choices_row(row)) continue;
+        const char *name = row == 0U ? choices_core_text() : row == 1U ? choices_power_text() :
+                           row == 2U ? menu_word[choices.extras ? WORD_ALL_EXTRAS : WORD_FASTEST] :
+                                       menu_word[choices.title ? WORD_TITLE_SCREEN : WORD_LAST_POSITION];
+        const char *value = nj_case(name, words, sizeof(words), 0);
+        int fixed = !row && !choices.emulators, chosen = row == selection;
+        nj_center(count == 4 ? &nj_small : &nj_mid, 510, mid - (count == 4 ? 28 : 33),
+                  nj_word(heading[row], head, sizeof(head)), NJ_YELLOW, 256U, 300);
+        const struct nj_font *font = chosen && nj_width(&nj_big, value) <= 280 ? &nj_big : &nj_mid;
+        nj_center(font, 510, mid, value, chosen ? NJ_CYAN : NJ_WHITE, fixed ? 150U : 256U, 280);
+        if (chosen && !fixed) {
+            int dx = nj_width(font, value) / 2 + 23;
+            if (dx > 164) dx = 164;
+            nj_wedge(510 - dx, mid, -1, 0, NJ_WHITE);
+            nj_wedge(510 + dx, mid, 1, 0, NJ_WHITE);
+        }
+        mid += spacing;
+    }
+    const char *note = choices_note();
+    if (!note && !selection && choices_pair() && choices.core >= (u32)choices_of_game()) {
+        u32 core = choices.emulators->cores[choices.core - (u32)choices_of_game()];
+        u32 first = core == PLAY_CORE_ARQ_GBA ? WORD_ARQGBA_CPU : WORD_MGBA_MOST;
+        int lines = first == WORD_ARQGBA_CPU ? 4 : 2;
+        for (int i = 0; i < lines; i++)
+            nj_center(&nj_small, 510, 374 + (2 * i + 1 - lines) * 12,
+                      nj_word(first + (u32)i, words, sizeof(words)), NJ_WHITE, 230U, 350);
+    }
+    if (!note && selection >= 2U) {
+        u32 which = selection == 2U ? (choices.extras ? WORD_ALL_EXTRAS_NOTE : WORD_FASTEST_NOTE) :
+                                      (choices.title ? WORD_TITLE_NOTE : WORD_LAST_NOTE);
+        const char *one = menu_word[which], *two = menu_word[which + 1U];
+        if (string_length(one) + string_length(two) + 2U <= sizeof(title)) {
+            u32 end = append_text(title, 0, one);
+            title[end++] = ' ';
+            append_text(title, end, two);
+            note = title;
+        }
+    }
+    if (note) {
+        const char *line = nj_case(note, words, sizeof(words), 1);
+        if (nj_width(&nj_small, line) <= 340)
+            nj_center(&nj_small, 510, 373, line, NJ_GREY, 256U, 340);
+        else nj_two_lines(&nj_small, 510, 375, line, 340, NJ_WHITE, 224U);
+    }
+}
+
 /* "Add to", Home's Edit and a game's emulator and power. */
 static void nj_options(u32 t) {
     char title[128], words[96], head[64];
@@ -1091,29 +1146,7 @@ static void nj_options(u32 t) {
         }
         return;
     }
-    for (u32 row = 0U; row < current_count(); row++) {
-        const char *value = nj_case(row ? choices_power_text() : choices_core_text(),
-                                    words, sizeof(words), 0);
-        int mid = 183 + (int)row * 108;
-        int fixed = !row && !choices.emulators, chosen = row == selection;
-        nj_center(&nj_mid, 510, mid - 36, nj_word(row ? WORD_POWER : WORD_EMULATOR, head, sizeof(head)),
-                  NJ_YELLOW, 256U, 268);
-        const struct nj_font *font = chosen && nj_width(&nj_big, value) <= 280 ? &nj_big : &nj_mid;
-        nj_center(font, 510, mid, value, chosen ? NJ_CYAN : NJ_WHITE, fixed ? 150U : 256U, 280);
-        if (chosen && !fixed) {
-            int dx = nj_width(font, value) / 2 + 23;
-            if (dx > 164) dx = 164;
-            nj_wedge(510 - dx, mid, -1, 0, NJ_WHITE);
-            nj_wedge(510 + dx, mid, 1, 0, NJ_WHITE);
-        }
-    }
-    const char *note = choices_note();
-    if (note) {
-        const char *line = nj_case(note, words, sizeof(words), 1);
-        if (nj_width(&nj_small, line) <= 340)
-            nj_center(&nj_small, 510, 373, line, NJ_GREY, 256U, 340);
-        else nj_title_center(510, 375, line, 328, NJ_WHITE, 225U);
-    }
+    nj_choices();
 }
 
 /* The keyboard stays in place as the four results change. Show the

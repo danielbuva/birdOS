@@ -165,6 +165,43 @@ static void check_prints(void) {
     assert(ni_used == used);
 }
 
+/* The last two rows appear independently. Check that changing each
+ * value affects the picture, and that no note reaches the button hints. */
+static void check_choices(void) {
+    view = VIEW_CHOICES;
+    fb = (volatile u8 *)nj_back;
+    choices.item = ITEM_SYSTEM;
+    for (u32 i = 0; i < PLAY_SYSTEM_COUNT; i++)
+        if (string_equal(play_systems[i].folder, "GBA")) choices.emulators = &play_systems[i];
+    assert(choices_pair());
+    for (u32 mode = 0; mode < 4U; mode++) {
+        choices.small = mode & 1U;
+        choices.starts = mode >> 1;
+        for (selection = 0; selection < CHOICES_ROWS; selection++) {
+            if (!choices_row(selection)) continue;
+            u32 before = 0;
+            for (u32 on = 0; on < 2U; on++) {
+                choices.core = !selection && on;
+                choices.power = selection == 1U && on;
+                choices.extras = selection == 2U && on;
+                choices.title = selection == 3U && on;
+                memset(nj_back, 0, sizeof(nj_back));
+                nj_choices();
+                u32 signature = 0;
+                for (int y = 0; y < NH; y++)
+                    for (int x = 0; x < NW; x++) {
+                        u32 p = nj_back[y * NW + x];
+                        if (p) assert(y >= 44 && y < 432 && x > 320);
+                        if (y < 335) signature = signature * 31U + p;
+                    }
+                assert(signature != before);
+                before = signature;
+            }
+            choices.core = 0U;
+        }
+    }
+}
+
 /* Changing pages cannot clear, paint or present an evicted picture. */
 static void check_slot(void) {
     struct ni_slot *s = &ni_slot[0];
@@ -242,6 +279,7 @@ int main(int argc, char **argv) {
     check_slot();
     check_ink();
     check_rows();
+    check_choices();
     check_dial();
     return 0;
 }
