@@ -64,7 +64,7 @@ every start. Nothing is half set, and Wi-Fi is its own screen.
   Chinese and Japanese letters, which have no spaces.
 - **The words type in** as Tangi speaks. A press shows them all, the next one goes on. B goes back a line, quiet.
 - **The perches** are a table in `welcome.c` (`spots`, `stands`), which also places the words, beside or below it and
-  never over its head.
+  never over its head. The words and replies end low on the screen, just over the button hints.
 - **The games**: Tangi reads the count in the header of the menu's own list (`Bird/state/library.catalog`) when the talk
   gets there, so nothing is scanned. None: the steps to add some, all on one screen. Some: one glad line. No list
   yet: nothing about games.

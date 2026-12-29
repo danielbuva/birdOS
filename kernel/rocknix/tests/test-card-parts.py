@@ -313,6 +313,9 @@ int main(void) {{
     note = b"games\n"
     (work/"state/Bird/state").mkdir(parents=True)
     (work/"state"/themes.HOME_SETTING).write_bytes(note)
+    # A new card's mark: every one of these starts then asks for the welcome first.
+    (work/"state/Bird/state/welcome").write_text("1\n")
+    note += b"-welcome\n"
     import first_start  # noqa: E402
     with open(work/"full.img", "rb") as f:
         noted, pieces, _ = first_start.first_starts(
