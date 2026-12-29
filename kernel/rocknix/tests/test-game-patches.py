@@ -83,6 +83,23 @@ class Screen(unittest.TestCase):
         self.game.write_bytes(content[:-1] + bytes([content[-1] ^ 1]))
         self.assertNotEqual(self.run_screen("b")[1][0], found)
 
+    def test_last_byte_of_a_nested_path(self):
+        def results():
+            status, screens = self.run_screen("b")
+            self.assertEqual(status, 0)
+            return screens[0]
+
+        found = results()
+        # Leave exactly one byte for the terminator in the path buffer.
+        room = 511 - len(os.fsencode(self.game)) - 2
+        first = "T" * (room // 2)
+        folder = self.game.parent / first / ("U" * (room - len(first)))
+        folder.mkdir(parents=True)
+        self.game.rename(folder / self.game.name)
+        self.assertEqual(results(), found)
+        folder.rename(folder.with_name(folder.name + "V"))
+        self.assertNotEqual(results(), found)
+
     def test_systems_in_file_order(self):
         first = self.index.read_text()
         second = first.replace("ENGLISH TRANSLATION", "HACK")

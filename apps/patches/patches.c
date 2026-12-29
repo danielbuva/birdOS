@@ -407,17 +407,25 @@ static void look_at(const char *path, int first, const struct stat *info)
 
 static void walk(const char *folder, int first, int depth)
 {
+    size_t prefix = strlen(folder) + 1;
+    char path[PATH];
+    if (prefix >= sizeof(path))
+        return;
     DIR *dir = opendir(folder);
     struct dirent *entry;
     if (!dir)
         return;
+    memcpy(path, folder, prefix - 1);
+    path[prefix - 1] = '/';
     while (!p.stop && (entry = readdir(dir))) {
-        char path[PATH];
-        const char *ending = strrchr(entry->d_name, '.');
+        const char *name = entry->d_name;
+        const char *ending = strrchr(name, '.');
+        size_t size = strlen(name) + 1;
         struct stat st;
-        if (entry->d_name[0] == '.' || !strcasecmp(entry->d_name, "patches") ||
-            snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name) >= PATH || stat(path, &st))
+        if (name[0] == '.' || !strcasecmp(name, "patches") || size > sizeof(path) - prefix ||
+            fstatat(dirfd(dir), name, &st, 0))
             continue;
+        memcpy(path + prefix, name, size);
         if (S_ISDIR(st.st_mode)) {
             if (depth < 3)
                 walk(path, first, depth + 1);
