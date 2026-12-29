@@ -186,7 +186,12 @@ with tempfile.TemporaryDirectory() as folder:
     assert 0 < max(samples) <= 7000 and min(samples) >= -7000, (max(samples), min(samples))
     assert run([], ["a", "menu", "b", "a", "b", "a"])[0] is None
     assert run([], ["skip"])[0] == 0
+    # A while it flies in: it is there, and the whole first line with it (the rows under its perch).
+    at_once = run([], ["a"])[2][1]
     env["WELCOME_STILL"] = "1"
+    still = run([], [])[2][0]
+    rows = slice(265 * 720 * 4, 400 * 720 * 4)
+    assert bytes(at_once)[rows] == bytes(still)[rows]
     # A card without a language file has nothing to ask.
     for file in words.iterdir():
         file.unlink()

@@ -60,8 +60,8 @@ def mixed_card(path, files, kind):
     ptype = "83" if kind == "ext4" else "7"
     fixture.command("sfdisk", "--no-reread", "--no-tell-kernel", path,
                     data=("label: dos\nunit: sectors\n\n"
-                          "start=2048,size=131072,type=c\n"
-                          f"start=133120,size=131072,type={ptype}\n"))
+                          f"start={MIB // 512},size={DATA_SIZE // 512},type=c\n"
+                          f"start={DATA_OFFSET // 512},size={DATA_SIZE // 512},type={ptype}\n"))
     boot = path.with_suffix(".boot.img")
     fixture.make_fat(boot, fixture.BOOT, "BOOT")
     data = make_data(path.with_suffix(".data"), files, kind)
@@ -72,7 +72,7 @@ def mixed_card(path, files, kind):
                 shutil.copyfileobj(source, card)
         card.seek(MIB // 2)
         card.write(fixture.PREFIX)
-        card.seek(130 * MIB)
+        card.seek(DATA_OFFSET + DATA_SIZE + MIB)
         card.write(fixture.TRAILER)
 
 
