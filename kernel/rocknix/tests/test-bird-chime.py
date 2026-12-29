@@ -74,7 +74,7 @@ with tempfile.TemporaryDirectory() as temporary:
 
         def start(choice, menu=True, program=program):
             (state / "menu-sound").write_text(choice)
-            (tmp / "proc/123/comm").write_text("bird-launcher\n" if menu else "retroarch\n")
+            (tmp / "proc/123/comm").write_text((menu if isinstance(menu, str) else "bird-launcher" if menu else "retroarch")+"\n")
             process = subprocess.Popen([str(program)], env=env)
             time.sleep(0.4)
             assert process.poll() is None
@@ -176,6 +176,14 @@ with tempfile.TemporaryDirectory() as temporary:
         settled(1, "the menu is back after them")
         tell("g")
         settled(0, "a game starts")
+        chime.kill()
+        process_wait(chime, "killed chime fixture exit")
+
+        # Music chosen in a theme after a game: its own program is called menu.
+        chime = start("music", menu="menu")
+        settled(1, "music in a theme's menu")
+        time.sleep(1.2)
+        assert streams() == 1, "the second look took a theme for a game"
         chime.kill()
         process_wait(chime, "killed chime fixture exit")
 
