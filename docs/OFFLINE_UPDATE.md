@@ -114,6 +114,13 @@ boot writes. Neither result predicts card latency.
 
 ## Commit and repair
 
+The optional `bird.panel` argument lets START read the kernel first.
+It is off by default. Only a build with one device tree can use it.
+The writer checks the panel against that build's `dtb.img` before
+publishing a selector. Package `board_tree.py` with the updater.
+Rescue verifies both the selected tree and the start file against
+the signed inventory, including when it removes a theme.
+
 1. Verify the signature and full payload, active selector and its
    targets, compatibility, space for each missing tree plus overhead.
 2. Stage and reread DATA first, then BIRD. Only identical files may

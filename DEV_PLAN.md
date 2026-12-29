@@ -207,6 +207,20 @@ previous build only while a change is being verified, then remove it.
 Update each workstream in place with the latest result and next decision.
 Use Git for history.
 
+### Startup
+
+Measure the usable menu, storage and application readiness on the same
+start. [Trials from memory](kernel/uboot-fast/jump/README.md) can compare
+read order and scheduling. Only a start from power can establish L1 from
+the button. A card error or an unexpected return to the installed build
+stops the series. Check the cause and the recovery path before resuming.
+
+The [split kernel](docs/KERNEL_SPLIT.md) and the whole fallback belong to
+one build. Reading the kernel first with a named panel, unpacking on four
+cores and [continuing in one program](docs/NATIVE_EARLY_INIT.md) remain
+disabled experiments. Check each separately through application readiness,
+including damaged inputs and recovery, before changing the build.
+
 ### Metrics
 
 All latency metrics form one tier. A candidate targeting one of them
