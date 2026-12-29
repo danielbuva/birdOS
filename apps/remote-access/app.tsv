@@ -1,7 +1,7 @@
 birdapp	1
 id	remote-access
-number	1
-version	1.0
+number	2
+version	1.1
 name	Remote access
 about	Access the SD card over SSH and SFTP
 license	GPL-2.0-or-later
