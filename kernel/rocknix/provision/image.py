@@ -225,6 +225,7 @@ def stage_signed(bundle, public, seed, loader, loader_sha, start, work, data, ap
         # card_parts.py cuts the image at these files and the page fills
         # them in (docs/CHOICES.md). Blank, the card keeps every part.
         for name, size in ((offline.CHOICES, 4096), ("Bird/state/home-tiles", 128), ("Bird/state/language", 16),
+                           ("Bird/state/testers", 512),
                            *((f"Bird/state/{name}", 16) for name in ("home-style", "button-layout", "button-style"))):
             (data/name).write_bytes(b" "*(size-1) + b"\n")
         # The first start gives the start's menu the chosen Home, so the next
