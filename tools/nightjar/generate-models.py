@@ -266,16 +266,21 @@ class Chart:
 
 
 def pack(charts):
-    """Shelves, the tallest first. Returns each chart's corner."""
-    at, x, y, row = {}, 0, 0, 0
-    for name in sorted(charts, key=lambda n: (-charts[n].h, n)):
+    """Set the largest pictures down first, each at the lowest free height.
+    The next picture can fill the space beside a tall, narrow screen."""
+    at, heights = {}, [0] * (TEX + 1)
+    for name in sorted(charts, key=lambda n: (-charts[n].w * charts[n].h, n)):
         c = charts[name]
-        if x + c.w + 1 > TEX:
-            x, y, row = 0, y + row + 1, 0
+        if c.w > TEX:
+            raise SystemExit(f"texture too wide at {name}")
+        # Adjacent pictures share a guard pixel. The outer guard can
+        # fall outside the texture, where the sampler clamps anyway.
+        span = c.w + 1
+        y, x = min((max(heights[i:i + span]), i) for i in range(TEX - c.w + 1))
         if y + c.h > TALL:
             raise SystemExit(f"texture full at {name}")
         at[name] = (x, y)
-        x, row = x + c.w + 1, max(row, c.h)
+        heights[x:x + span] = [y + c.h + 1] * span
     return at
 
 
