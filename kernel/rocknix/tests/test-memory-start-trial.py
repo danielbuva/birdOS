@@ -4,10 +4,12 @@ import gzip
 import hashlib
 import os
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import tempfile
 import time
+from types import SimpleNamespace
 
 TRIAL = runpy.run_path(str(Path(__file__).resolve().parents[2] / "uboot-fast/jump/trial.py"), run_name="trial")
 
@@ -69,6 +71,48 @@ with tempfile.TemporaryDirectory() as folder:
     else:
         raise AssertionError("a kernel started without its late code")
 
+    # A build with both kernels: the late code is FAST's, and START finds both files. A kernel of the caller's own is the only one.
+    (boot / "FAST").write_bytes(b"front")
+    disk = TRIAL["image"](boot, fed=True, late=late)[1]
+    assert disk.count(b"KERNEL     ") == disk.count(b"FAST       ") == 1 and b"whole" in disk and b"front" in disk
+    assert b"FAST       " not in TRIAL["image"](boot, boot / "FAST", fed=True, late=late)[1]
+    (boot / "FAST").unlink()     # and both of another build beside an installed one that has only one
+    given = TRIAL["image"](boot, boot / "KERNEL", fed=True, late=late, fast=b"front")[1]
+    assert given == disk
+    (boot / "FAST").write_bytes(b"other")
+    try:
+        TRIAL["image"](boot, fed=True, late=late)
+    except SystemExit as error:
+        assert "another kernel" in str(error)
+    else:
+        raise AssertionError("FAST was taken with the late code of another")
+
+# --whole: the clock chip's word names this build's whole kernel only as long as the trial runs, also one that fails.
+clock, writes = {"word": 0x12345600}, []
+
+
+def clock_chip(command, **_):
+    for part in command.split(";"):
+        words = part.split()
+        if len(words) == 4:
+            clock["word"] = int(words[3], 16)
+            writes.append(clock["word"])
+    return f"0x{clock['word']:08X}"
+
+
+starts_whole = TRIAL["starts_whole"]
+starts_whole.__wrapped__.__globals__.update(ssh=clock_chip, wait=lambda *_: "back")
+for fails in (False, True):
+    writes.clear()
+    try:
+        with starts_whole("v1"):
+            assert clock["word"] == TRIAL["release_word"]("v1", 0x10) and clock["word"] & 255 == 0x10
+            if fails:
+                raise SystemExit("the trial restarted")
+    except SystemExit:
+        assert fails
+    assert writes == [TRIAL["release_word"]("v1", 0x10), 0x12345600], writes
+
 # A start whose storage never comes waits for the timer. Switched off, nobody could be there to switch it on.
 root = Path(__file__).resolve().parents[3]
 record = runpy.run_path(str(root / "kernel/rocknix/trim/test-lean-initramfs.py"))["record"]
@@ -129,3 +173,66 @@ with tempfile.TemporaryDirectory() as name:
     assert "uptime 176, lease 175" in (tmp / "run/bird-data/Bird/lab/trial-ended").read_text()
     assert (tmp / "proc/sys/kernel/sysrq").read_text() == "1\n"
 print("ok - a lease that ends restarts in order, a hanging shutdown leaves the card read-only")
+
+# --keep: the next trial with the same bytes reads the file that lies there and writes nothing. Any other bytes are written anew.
+card, calls = {}, []
+
+
+def handheld(command, data=None, **_):
+    if "python3 -" in command:
+        calls.append("read")
+        size = re.search(r"= (\d+) \]", command)
+        there = card.get("file", b"")
+        return "" if size and len(there) != int(size[1]) else f"4096 {hashlib.sha256(there).hexdigest()}"
+    calls.append("write")
+    card["file"] = data[:-1] + b"?" if card.pop("bad", False) else data
+    return ""
+
+
+on_card = TRIAL["on_card"]
+on_card.__globals__["ssh"] = handheld
+for disk, keep, damage, want in ((b"one", True, None, ["read", "write", "read"]), (b"one", True, None, ["read"]), (b"two", True, None, ["read", "write", "read"]),
+                                 (b"two", True, b"tw0", ["read", "write", "read"]), (b"two", False, None, ["write", "read"]),
+                                 (b"longer", True, None, ["read", "write", "read"])):
+    card["file"] = damage or card.get("file", b"")
+    calls.clear()
+    assert on_card(disk, keep) == 4096 and card["file"] == disk
+    assert calls == want, (disk, calls)
+card["bad"] = True
+try:
+    on_card(b"three", True)
+except SystemExit as error:
+    assert "other bytes" in str(error)
+else:
+    raise AssertionError("a damaged file was taken")
+
+# One whole trial with a unit that answers as it should: the trial, the ordinary restart, and the card's own build again.
+run_trial = TRIAL["run_trial"]
+unit = {}
+
+
+def answers(command, data=None, **_):
+    unit["said"].append(command)
+    build, line = ("v1", "bird.trial=1") if unit["runs"] == "trial" else ("v0", "")
+    if "bird,boot-form" in command and "tr -d" in command:
+        return unit["took"]
+    if "reboot.target" in command:
+        unit["runs"] = "own"
+    return (build if "bird_release" in command else line if command == "cat /proc/cmdline" else
+            "/run/bird/application-contract-ready\n71" if "pgrep" in command else "")
+
+
+def waits(previous, limit):
+    unit["runs"] = "trial" if previous == "own" else unit["runs"]
+    return unit["runs"]
+
+
+run_trial.__globals__.update(ssh=answers, wait=waits, boot_id=lambda: unit["runs"], jump=lambda *_: ("own", 1))
+with tempfile.TemporaryDirectory() as folder:
+    args = SimpleNamespace(append="", out=Path(folder), hang=False, linux_dog=True, minutes=0, sample=False, check=None, keep=False, initrd=None)
+    for kind, took, good in ((None, "", True), ("fast", "fast", True), ("whole", "whole", True), ("whole", "fast", False)):
+        unit.update(runs="own", took=took, said=[])
+        assert run_trial(args, b"", b"", "v1", "v0", kind) == (not good), (kind, took)
+        assert unit["runs"] == "own" and "trial.img" in unit["said"][-1], "a trial that fails has to end in order too"
+        assert (Path(folder) / "trial.txt").is_file()
+print("ok - a trial of one kernel or of either of two ends in the card's own build")

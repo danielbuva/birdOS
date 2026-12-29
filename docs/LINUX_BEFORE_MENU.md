@@ -24,7 +24,7 @@ A: use them to compare two variants, not as a forecast.
 | 6 | The power chip starts first. **On for the build after 20** (`power_chip_first=1`) | 4 ms, with `packet_numbers` (M) | Medium: driver order | Boot thread, on A | [Below](#four-cuts-that-wait-for-a). Filling the wait with other work stays **dropped**: Dot's branch `dot/pmic-overlap-review` moves under 0.1 ms, and all steps nearby add up to 1 ms |
 | 7 | Device-tree files in `/sys` on another core, all there before `/init`. **Written, off**, one start in eight was late (`tree_files_late=1`) | 3 ms (M) | Low | Boot thread, on A | [Below](#four-cuts-that-wait-for-a) |
 | 8 | Less memory set-up before the clock. **On for the build after 20** (`early_records=1`) | 4 ms (M) | Low to medium | As above | [Below](#four-cuts-that-wait-for-a) |
-| 9 | Go on while the page records are written. **On for the build after 20** (`records_beside=1`) | 6 to 7 ms (M) | **High**: memory | As above | [Below](#four-cuts-that-wait-for-a) |
+| 9 | Go on while the page records are written. **On for the build after 20** (`records_beside=1`) | 6 to 7 ms (M) | **High**: memory | As above | [Below](#four-cuts-that-wait-for-a). [Its thread gives way](#the-thread-that-should-give-way) (`records_give_way`, off): no gain on A |
 | 10 | Names compared, formatted and numbered in fewer steps. **On for build 23** (`start_names=1`) | 5 ms (E) | Low | A53 optimizer's reading, then A | [Below](#names) |
 | 11 | A driver and a device told apart by one test. **On for build 23** (`driver_bits=1`) | 2.7 ms (E) | Low | As above | [Below](#names) |
 | 12 | Four in ten names in `/sys` after the menu. **On for build 25** (`files_later=1`), takes the place of row 7 | 2.7 ms (E) | Low to medium | Supervisor's reading, a complete start, then A | [Below](#files-after-the-menu) |
@@ -33,6 +33,8 @@ A: use them to compare two variants, not as a forecast.
 | 15 | Drivers that missed the pin controller tried again at once, on another core. **On for build 25** (`retry_early=1`) | 8 ms (E) | Medium: driver order | As above | [Below](#drivers-that-are-tried-twice) |
 | 16 | The graphics chip starts beside the others. **On for build 25** (`graphics_beside=1`) | 4 ms (E) | Low | As above | [Below](#drivers-that-are-tried-twice) |
 | 17 | Four longer reads of the power chip in place of 24 short ones. **On for build 25** (`power_chip_blocks=1`) | about 2 ms (E) | Low: it only reads | As above | [Below](#fewer-questions-to-the-power-chip) |
+| 18 | No thread stands in the start's way: the card's reader, the notices to each core and a serial port. **Written, off** (`files_ahead`, `notices_first`, `serial_beside`, `inputs_beside`, `screen_memory_beside`, `network_beside`, `loop_beside`, `pool_at_start`, `free_range`, `probe_later`, `idle_looks`) | 8 to 16 ms (E) | Low to medium | Supervisor's reading, then A | [Below](#threads-that-stood-in-the-way) |
+| 19 | The tree's folders after the menu too. **Written, off** (`tree_later=1`) | 1 ms (E), 4 to 7 more at applications | Low | As above | [Below](#files-after-the-menu) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
 rest, so the sum is not exact: about 35 ms without row 2 and 45 to 50 with it
@@ -216,6 +218,54 @@ patches, then with `records_beside` too. Jump to the menu 384 → 377.9 → **37
 [two halves](../kernel/bird-boot/README.md#two-halves-on-two-cores) on both cores: **334.8 ms** (331–337.7, ten starts), storage 270, applications 440, memory test 0 wrong. The halves need the loader file that is written nowhere yet.
 Three standbys and wake-ups with the power chip's bus in its new order passed, started by the button's event over USB. The button and the lid themselves are owed by hand.
 
+### The thread that should give way
+
+`records_beside` writes for 14 ms on one of cores 1 to 3, as a thread like any other. Early Linux often needs something from every core in turn, and waits
+for the answer. The core that writes answers only when the scheduler takes it away for a turn, about 4 ms later. In 11 of 15 starts of handheld C (M, build 33 and trial
+kernels, 2026-12-28) the first core stood still that long in the notice of the clock's event stream to each core (`cpuhp_setup_state`): its next line in the log
+came within 0.1 ms of the walk's end or of a turn's end. The split kernel's two unpacking threads are as patient as a thread can be, so one of them stood behind the walk as well.
+
+`records_give_way=1` (`records-give-way.patch`) gives the walk the same lowest rank. Whoever is woken on its core gets it at once. Nothing else changes: the same memory
+is free before it starts, no zone grows during it, and the first subsys initcall still waits for its end. That wait is the limit of the gain. Today the first core gets there 5 to 7 ms
+after the walk has ended (M), so up to about 5 ms could go (E).
+
+**On A it brought nothing** (2026-12-28, from memory, card at 1.8 V, ten starts each by turns): menu 100.9 ms with it and 99.0 without, services 185.2 and
+185.9. The wait for the notices fell from 8.3 to 1.6 and 3.6 ms in the recorded starts, but the reader and the tree's folders took the time
+([below](#threads-that-stood-in-the-way)). It stays off. `notices_first` ends the same wait and leaves the walk its core, so that it is over before the first subsys initcall asks.
+
+### Threads that stood in the way
+
+A recording of who ran on which core, and who waited for whom (`/proc/bird-look`, a test kernel with
+[look.patch](../tools/kernel-split/look.patch), read with [waits.py](../tools/kernel-split/waits.py)), four starts of handheld A on 2026-12-28. The first core works
+for 42 to 45 of the 57 to 59 ms between Linux's clock and the menu program. What it waited for without need (M):
+
+| Who | What happened | Now, off |
+| --- | --- | --- |
+| The thread that reads the card (split kernel) | It had a real-time rank. Such a thread wakes on the core where it last ran, whoever is there. Three times it took 0.6 to 1.1 ms from the start itself, with other cores idle | `files_ahead`: an ordinary thread of the highest rank. It goes to an idle core, and comes first where there is none |
+| The threads that tell each core of a new state (`cpuhp`) | The start waits for one core after another, about a dozen times. Each needs microseconds, but stood behind a driver for up to 1.4 ms | `notices_first`: a real-time rank |
+| The serial driver, 1.9 ms | Bluetooth's port and the console's were set up in line | `serial_beside`: on other cores. The ports' numbers were fixed already. The number on the serial bus is with this change: a port with nothing behind it takes none |
+| Sound 2.9 ms, the volume keys and the lid 0.85, the gamepad 1.2 | Programs know the inputs by number, and Linux numbers them as they come. So they came in line, sound first | `inputs_beside`: on other cores. Each of the five inputs keeps its number whoever is first, and everything that is plugged in later begins at 5, as now |
+| 32 MB for the screen and for devices, 1.3 ms | 8,192 page records on the first core, for pages that nobody takes yet | `screen_memory_beside`: on another core. Who takes a page from there first waits for it |
+| The network's own start, 3.8 to 4.4 ms | IPv4, IPv6, filters and sockets: the last 31 functions of the levels `fs` and `device`. None touches a device | `network_beside`: on another core in the same order. The level `late` begins only when they are done. What the command line says to them is read first, as before |
+| Eight loop devices, 0.7 ms | Made in line, and nobody opens one before `/init` | `loop_beside`: on another core. Names and numbers are fixed |
+| 128 KB of spare memory for drivers, 0.75 ms | Cut out of the screen's 32 MB, for which each core gives back the pages it keeps | `pool_at_start`: from ordinary pages. If it has to grow later, that goes as before |
+| Any piece of the screen's 32 MB, the same 128 KB among them | Every core is asked for the pages it keeps, and the start waits for each, though the piece is free | `free_range`: a free piece is taken at once. One in use is moved as before. With it `pool_at_start` has nothing left to save |
+| USB, the crypto unit and the temperature sensor | They were the last three, and `/init` begins when all are done. The menu needs none of them | `probe_later`: they are probed as `/init` begins, on another core, and `bird-init` waits for them where it waits for the [files that come later](#files-after-the-menu) |
+| Whoever is ready while another core has nothing to do, 1 to 3.5 ms, in two of eight starts 10 | An idle core sleeps. It learns of a task that waits behind another one only at the next tick, up to 3.3 ms later, or doesn't search at all because earlier searches brought little | `idle_looks`: for Linux's first 0.3 s an idle core stays awake, looks every 20 µs and takes such a task at once |
+
+`probe_later` takes away: random numbers from the crypto unit come some ms after `/init` has begun (Linux's own were there before). The numbers of the `hwmon` folders change,
+and nothing of ours goes by them. Any other device is probed as before.
+
+`idle_looks` takes nothing away. The cores that would sleep in those 0.3 s run instead. After that one variable is tested at each search and each idle turn, and nothing else is left.
+In the emulator, where Linux's clock runs so slowly that a test kernel got 6 s instead of 0.3, the time lost this way on the path to the menu fell from 37 and 103 ms to 4, 0.3 and 2.
+
+`files_ahead` also has an idle core unpack the files of the [second archive](KERNEL_SPLIT.md#the-archive-in-two) long before `/init` asks for them. `/init` did that itself, right after it
+had started the menu, and worked for 10 ms there in all (M). About 5 of them go (E), at applications and not at the menu. If `/init` asks before that core is done, the
+thread gets an ordinary rank at once.
+
+**It has run in the emulator only.** With all of them `/sys` has the same names, links and numbers, 692 values of the network are the same, and connections by IPv4 and IPv6
+work. `inputs_beside` is refused together with TV mode, where a second sound card could take number 0.
+
 ## What a start does with names
 
 Written on 2026-12-26, on no unit yet. On for build 23, `files_later` for build 25. Priced with the [model of the core](../tools/a53/README.md#linuxs-start-in-the-model),
@@ -255,9 +305,12 @@ reads them. [`files_later`](../tools/system/files-later.patch) makes them 100 ms
 
 `tree_files_late` (row 7) moved half of these files to another core, but waited for them before `/init`, and one start in eight came late. The recipe refuses both at once.
 
-- **What the wait costs:** nothing that can be seen. bird-init asks about 250 ms after `/init`, long after the files are there, and the question takes 0.014 ms
-  (G, one instruction a nanosecond). If somebody asks sooner, the files are made at once, in 4.8 ms, and the 100 ms aren't sat out. bird-init's log has a mark after it,
-  `boot-mark files-later-done`.
+- **What the wait costs:** nothing as long as a start was slow. bird-init asked about 250 ms after `/init` then. If somebody asks before the 100 ms are over, the files are
+  made at once and he waits for them. With the split kernel and the card at 1.8 V that is every start: 4 to 7 ms in each of 18 on A and C (M, 2026-12-28). bird-init's log has
+  a mark after it, `boot-mark files-later-done`.
+- **[`tree_later`](../tools/system/tree-later.patch) (off):** all of it begins 20 ms after `/init` has started, when the menu is usable and two of four cores have nothing to do (M). The tree's
+  268 folders come then too, except its root and `/chosen`, which the menu program reads. The 115 devices that link to a folder are written down and get their
+  link right behind the folders. One that goes before is struck from the list, whether it belongs to a class or only to a bus. After that `/sys` has the same 8,941 names and the same links as without it (emulator, two starts each).
 - **The one gap known:** a driver that offers a latency tolerance (`dev_pm_qos_expose_latency_tolerance`) in the very moment its `power` folder is made could be told
   "exists already". No driver for a part of the RG34XX-SP does that.
 

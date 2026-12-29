@@ -390,6 +390,8 @@ static void start_c(const long *stack) {
     wrong = prepare(envp, &guard);
     if (!wrong) {
         const char *argv[] = {SHELL, READY_ARG, 0};
+        /* The ordinary way in one program, where the archive has it. It execs the shell itself at anything else. */
+        call(SYS_execve, (long)"/usr/sbin/bird-onward", (long)argv, (long)envp, 0, 0);
         call(SYS_execve, (long)SHELL, (long)argv, (long)envp, 0, 0);
         wrong = "no shell";
     }

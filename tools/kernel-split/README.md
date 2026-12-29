@@ -73,6 +73,9 @@ can reach it and all references come from other late sections. Keep the card, de
 crash log and arm64 entry paths in front. The audit checks the linked references to each moved cold section.
 The shared assembly section `.text` stays intact.
 
+**A start that ends itself.** `BIRD_LATE_WHY` keeps Linux's reason in the clock's words, but moves the functions. `exchanged.S` does it in a
+finished kernel with 34 instructions put in place of others, for a fault that may hang on where things lie.
+
 **The middle part.** With `--middle`, `order.py` leaves out what a start runs between Linux's own maps and its other cores too, and `split.py` writes it to `middle`
 for the front of the archive's file ([docs/KERNEL_SPLIT.md](../../docs/KERNEL_SPLIT.md#while-linux-starts)). `middle.py FILE` says what such a file holds.
 
@@ -125,7 +128,18 @@ and put what is missing there, with what it calls. A function that Linux only re
 
 **Its tests** need the same tree compiled with `-DBIRD_LATE_TEST` too: `SPLIT=LINKED/timed python3 -B tools/cloud/check-bird-boot.py ...`.
 With `IN_TWO=1` as well the early archive is in two.
-`test_split.py` and `test_audit_settled.py` check the tools.
+`test_split.py`, `test_audit_settled.py` and `test_waits.py` check the tools.
+
+## Who waits for whom
+
+`look.patch` goes on top of the tree that [kernel.sh](../system/kernel.sh) makes with the split. A trial kernel with it keeps, from the first switch on, each switch and each wake on all four cores, the
+initcalls, the interrupts, what the card and the loop devices were asked for, and when each block came and was in place: 10,240 events of 32 bytes for each core, then it stops. `/proc/bird-look` hands them out. It is never in a build.
+
+```sh
+python3 -B $S/waits.py LINKED/timed/vmlinux LOOK              # backward from the menu's first turn: who held it up, who held that up
+python3 -B $S/waits.py LINKED/timed/vmlinux LOOK --ready=1    # everybody who could have run and got no core for over 1 ms, and who had it
+python3 -B $S/waits.py LINKED/timed/vmlinux LOOK --disk=90,140   # each request of a disk between these two ms, how long it took and who had asked for it
+```
 
 ## Repeat on the host
 

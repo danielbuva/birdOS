@@ -1,0 +1,160 @@
+Linux 7.0.11: the network's own start runs on another core, beside the drivers.
+
+31 functions, the last ones of the levels "fs" and "device": IPv4 and IPv6, the filters, sockets for programs. 3.8 to 4.4 ms on the
+first core of handheld A (M), and none of them touches a device. They run in the same order as before, one after another, and the level
+"late" begins only when they are done. The placeholder network device, which IPv6 wants to see, is made one level earlier for that.
+docs/LINUX_BEFORE_MENU.md#threads-that-stood-in-the-way.
+--- a/drivers/net/loopback.c
++++ b/drivers/net/loopback.c
+@@ -289,4 +289,5 @@
+ 	return 0;
+ }
+ 
+-device_initcall(blackhole_netdev_init);
++/* birdOS: before the network's own part, which may be done with the next level by then. */
++fs_initcall(blackhole_netdev_init);
+--- a/include/linux/network_beside.h
++++ b/include/linux/network_beside.h
+@@ -0,0 +1,9 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/* birdOS: the marks around the network's own start, net/beside-first.c */
++#ifndef _LINUX_NETWORK_BESIDE_H
++#define _LINUX_NETWORK_BESIDE_H
++
++int network_first(void);
++int network_last(void);
++
++#endif
+--- a/init/main.c
++++ b/init/main.c
+@@ -80,6 +80,7 @@
+ #include <linux/kgdb.h>
+ #include <linux/ftrace.h>
+ #include <linux/async.h>
++#include <linux/network_beside.h>
+ #include <linux/shmem_fs.h>
+ #include <linux/slab.h>
+ #include <linux/perf_event.h>
+@@ -1432,19 +1433,70 @@
+ 	return 0;
+ }
+ 
++/*
++ * birdOS: the network's own part of the levels "fs" and "device" runs on
++ * another core, beside the drivers of "device" (net/beside-first.c). It touches
++ * no device, and no driver of ours asks for it before the level "late", which
++ * waits for it. No memory is asked for here, so it can't fail to begin.
++ */
++#define LEVEL_FS	5
++#define LEVEL_DEVICE	6
++#define LEVEL_LATE	7
++
++static DECLARE_COMPLETION(network_words_read);
++
++static void __init network_run(int level)
++{
++	initcall_entry_t *fn = initcall_levels[level];
++
++	while (initcall_from_entry(fn) != network_first)
++		fn++;
++	while (initcall_from_entry(++fn) != network_last)
++		do_one_initcall(initcall_from_entry(fn));
++}
++
++static void __init network_beside(struct work_struct *work)
++{
++	network_run(LEVEL_FS);
++	/* What the command line says to this level has to be known first. */
++	wait_for_completion(&network_words_read);
++	network_run(LEVEL_DEVICE);
++}
++static __initdata DECLARE_WORK(network_work, network_beside);
++
++/* Where the first core goes on. */
++static initcall_entry_t * __init network_skip(int level, initcall_entry_t *fn)
++{
++	if (initcall_from_entry(fn) != network_first)
++		return fn;
++	if (level == LEVEL_FS)
++		queue_work(system_dfl_wq, &network_work);
++	while (initcall_from_entry(fn) != network_last)
++		fn++;
++	return fn;
++}
++
+ static void __init do_initcall_level(int level, char *command_line)
+ {
+ 	initcall_entry_t *fn;
+ 
++	if (level == LEVEL_LATE)
++		flush_work(&network_work);
++
+ 	parse_args(initcall_level_names[level],
+ 		   command_line, __start___param,
+ 		   __stop___param - __start___param,
+ 		   level, level,
+ 		   NULL, ignore_unknown_bootoption);
+ 
++	if (level == LEVEL_DEVICE)
++		complete(&network_words_read);
++
+ 	do_trace_initcall_level(initcall_level_names[level]);
+-	for (fn = initcall_levels[level]; fn < initcall_levels[level+1]; fn++)
++	for (fn = initcall_levels[level]; fn < initcall_levels[level+1]; fn++) {
++		fn = network_skip(level, fn);
+ 		do_one_initcall(initcall_from_entry(fn));
++	}
+ }
+ 
+ static void __init do_initcalls(void)
+--- a/net/Makefile
++++ b/net/Makefile
+@@ -6,7 +6,7 @@
+ # Rewritten to use lists instead of if-statements.
+ #
+ 
+-obj-y				:= devres.o socket.o core/
++obj-y				:= beside-first.o devres.o socket.o core/
+ 
+ obj-$(CONFIG_COMPAT)		+= compat.o
+ 
+@@ -80,3 +80,5 @@
+ obj-$(CONFIG_MCTP)		+= mctp/
+ obj-$(CONFIG_NET_HANDSHAKE)	+= handshake/
+ obj-$(CONFIG_NET_SHAPER)	+= shaper/
++# Behind everything else, see beside-first.c
++obj-y				+= beside-last.o
+--- a/net/beside-first.c
++++ b/net/beside-first.c
+@@ -0,0 +1,17 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * birdOS: where the network's own start begins and ends.
++ *
++ * It is the last part of the levels "fs" and "device", 31 functions that touch
++ * no device. do_initcalls() has another core run them, in the same order.
++ * This file comes first in net/Makefile and beside-last.c last.
++ */
++#include <linux/init.h>
++#include <linux/network_beside.h>
++
++int __init network_first(void)
++{
++	return 0;
++}
++fs_initcall(network_first);
++device_initcall(network_first);
+--- a/net/beside-last.c
++++ b/net/beside-last.c
+@@ -0,0 +1,11 @@
++// SPDX-License-Identifier: GPL-2.0
++/* birdOS: the end of the network's own start, see beside-first.c */
++#include <linux/init.h>
++#include <linux/network_beside.h>
++
++int __init network_last(void)
++{
++	return 0;
++}
++fs_initcall(network_last);
++device_initcall(network_last);

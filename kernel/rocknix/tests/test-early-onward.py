@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""early-onward.c, the ordinary way from the menu to PID 1 in one program: it still stands for the texts it was written for.
+
+What it does is compared with the scripts themselves in Linux on the emulated board (tools/cloud/check-two-lines.py, the
+-onward form). This checks what can be checked without that.
+"""
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[3]
+ROCK, STOCK = ROOT/"kernel/rocknix", ROOT/"kernel/rocknix/stock-root"
+sys.path[:0] = [str(ROCK/"provision"), str(ROCK)]
+import onward
+import two_lines
+
+# The scripts that the program was last compared with. If this fails, look at what changed in them, change the program
+# too if it does that thing, run check-two-lines.py with the -onward form, and write down the new digests.
+COMPARED = {
+    STOCK/"post-flash.sh": "b8af6d365971d94bf12869e58fe0caa891fb486069395511cce81b17a8f1ee21",
+    STOCK/"mount-storage.sh": "0f058b1a67d27cb0a93f011b5584639940780150b59fabcd373e93727bca18aa",
+    STOCK/"bird-release-loader.sh": "8880b710de716415f4dd07e3aaf37da9994e26189764cf25027f1368f7b4b750",
+    ROCK/"provision/two_lines.py": "7c91a6192e3b2726ed025da974e39cd8544a46995104d88770cf1c2c22c80282",
+}
+for path, digest in COMPARED.items():
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, f"{path.name} changed: does early-onward.c still do what it says?"
+
+source = (ROOT/"tools/system/early-onward.c").read_text()
+builder = (ROCK/"build-stock-root-early-initramfs.sh").read_text()
+recipe = (ROOT/"tools/system/early.sh").read_text()
+assert '#define FACTS "/' + onward.NAME + '"' in source
+scripts = builder + "".join(x.read_text() for x in COMPARED)
+
+# Each mark in the log is one that the scripts write.
+said = re.findall(r'mark\("(?:bird-init|bird-handoff) ((?:step|release|mark)=\w+)"\)', source)
+assert len(said) > 15
+steps = "load_modules check_disks mount_flash mount_sysroot mount_storage load_splash check_update prepare_sysroot".split()
+for mark in said:
+    kind, name = mark.split("=")
+    assert mark in scripts or kind == "step" and name in steps or kind == "release" and f"bird_release_step {name}" in scripts, mark
+
+# The script's lines for a hand-over that isn't the ordinary one.
+rest = (STOCK/"bird-hand-rest.sh").read_text().partition("BIRD_HAND_OVER=$1\n")[2].splitlines()
+assert len(rest) == 14
+stock = {"/usr/bin/busybox mount --move /" + x + " /sysroot/" + x for x in ("dev", "proc", "sys", "run")} | {"/usr/bin/busybox rm -fr /tmp", "fi"}
+for line in rest:
+    assert line in stock or line in builder or line.replace("\\", "\\\\").replace('"', '\\"') in builder, line
+
+with tempfile.TemporaryDirectory() as folder:
+    work = Path(folder)
+    texts = []
+    for name in ("post-flash.sh", "mount-storage.sh"):
+        shutil.copy(STOCK/name, work/name)
+        texts.append((work/name).read_bytes())
+    first = onward.layout(*texts)
+    two_lines.apply(work/"post-flash.sh", work/"mount-storage.sh")
+    second = onward.layout(*((work/x).read_bytes() for x in ("post-flash.sh", "mount-storage.sh")))
+    assert first != second and all(x.endswith("\t/dev/mmcblk0p6\tMUOS/runtime/ROCKNIX-STORAGE") for x in (first, second))
+    for wrong in (("a b", first), ("v9",), ("v9", *[first]*9)):
+        try:
+            onward.facts(*wrong)
+        except ValueError:
+            continue
+        raise AssertionError(wrong)
+
+    # The program's own reading of that file, on this computer.
+    (work/"facts").write_text(onward.facts("v9-test", first, second))
+    at, end = source.index("struct layout {"), source.index("#ifdef ONWARD_TEST")
+    (work/"know.c").write_text("""#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
+typedef unsigned int u32;
+typedef unsigned long u64;
+static const char *FACTS;
+static long content(const char *path, char *to, long most)
+{
+    int fd = open(path, O_RDONLY);
+    long n = read(fd, to, (size_t)most);
+    if (n < 0 || n == most)
+        return -1;
+    to[n] = 0;
+    return n;
+}
+""" + source[at:end] + """
+int main(int argc, char **argv)
+{
+    FACTS = argv[argc - 1];
+    layout = layouts;
+    if (!know())
+        return 1;
+    printf("%s\\n%s\\n%s\\n", release, root, named);
+    for (; layout < layouts + 8 && layout->hook; layout++)
+        printf("%s\\t%s\\t%s\\t%s\\n", layout->hook, layout->storage, layout->device, layout->file);
+    return 0;
+}
+""")
+    subprocess.run([shutil.which("clang") or "cc", "-Wall", "-Wextra", "-Werror", work/"know.c", "-o", work/"know"], check=True)
+    said = subprocess.run([work/"know", work/"facts"], check=True, capture_output=True, text=True).stdout
+    assert said == f"v9-test\n/flash/bird-releases/v9-test\nbird_release=v9-test\n{first}\n{second}\n", said
+    whole = (work/"facts").read_bytes()
+    for bad in (b"", b"v9-test", b"\n", whole[:-1], whole[:-30], whole.replace(b"\t", b" ", 1), whole.replace(b"/dev/mmcblk0p6", b""),
+                b"v"*90 + whole, b"v9\n" + (first+"\n").encode()*9, b"v9-test\n" + b"a\tb\tc\td\n"*9, b"v9-test\n"*300):
+        (work/"facts").write_bytes(bad)
+        assert subprocess.run([work/"know", work/"facts"], capture_output=True).returncode == 1, bad[:60]
+    if not shutil.which("aarch64-linux-gnu-gcc"):
+        print("skip - early-onward.c was not compiled: no aarch64-linux-gnu-gcc")
+        raise SystemExit
+    # As early.sh compiles it, without its paths.
+    lines = re.search(r'(?m)^if \[ "\$early_onward" = 1 \]; then\n(.*?)^fi\n', recipe, re.S)[1]
+    header = subprocess.run([sys.executable, "-B", ROOT/"tools/system/card.py", "--input-header"], check=True, capture_output=True, text=True)
+    (work/"root/usr/sbin").mkdir(parents=True)
+    subprocess.run(["bash", "-euc", lines.replace("/recipe/", f"{ROOT}/tools/system/").replace("/bird/", f"{STOCK}/")], check=True, cwd=work/"root",
+                   env=dict(os.environ, CROSS_COMPILE="aarch64-linux-gnu-", ONWARD_INPUTS=header.stdout.rstrip("\n")))
+    program = (work/"root/usr/sbin/bird-onward").read_bytes()
+    assert b"/bird-onward.card" in program and b"linux/modules.builtin" in program and len(program) < 40000
+    assert (work/"root/bird-hand-rest.sh").read_bytes() == (STOCK/"bird-hand-rest.sh").read_bytes()
+print("ok - the one program stands for the scripts of today")

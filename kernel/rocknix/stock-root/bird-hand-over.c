@@ -256,7 +256,12 @@ static void switch_root(char **argv, char **env)
     call(SYS_execve, BUSYBOX, argv, env, 0, 0);
 }
 
-#ifndef BIRD_HOST
+#ifdef BIRD_ONWARD /* tools/system/early-onward.c does both in its own process. */
+int bird_hand_over(const char *sysroot);
+void bird_switch_root(char **argv, char **env);
+int bird_hand_over(const char *sysroot) { return hand_over(sysroot); }
+void bird_switch_root(char **argv, char **env) { switch_root(argv, env); }
+#elif !defined BIRD_HOST
 __attribute__((used)) static void start(long *stack)
 {
     long argc = stack[0], status = 2;

@@ -65,13 +65,22 @@ WARM = """# Ask for bird-ready's small files and the menu's shell beside the res
 
 # /init's own steps for what is open already.
 FINISH = r"""if [ "$BIRD_LINE_OPEN" = 1 ]; then
-@WARM@	mount_sysroot() { :; }
+@WARM@@CLICK@	mount_sysroot() { :; }
 	mount_storage() { :; }
 	export BIRD_DATA_MOUNT BIRD_STORAGE_REL BIRD_RELEASE
 	return 0
 fi
 
 """
+
+
+def clicks(hook):
+    """post-flash.sh's lines for menu clicks, for a partition that has moved already."""
+    start = "[ ! -f \"$BIRD_DATA_MOUNT/Bird/state/click-level\" ] || (\n"
+    if hook.count(start) != 1:
+        raise ValueError("post-flash.sh starts the menu clicks in another way")
+    lines = (start + hook.split(start)[1].split("\n)\n")[0] + "\n)\n").replace("$BIRD_DATA_MOUNT", "/run/bird-data")
+    return "\t# Menu clicks, as below.\n" + "".join("\t" + line for line in lines.splitlines(True))
 
 
 def change(text, old, new, name="post-flash.sh"):
@@ -98,7 +107,7 @@ def rewrite(hook, mount):
     hook = change(hook, unwind, "\tsync || BIRD_FAILURE_CLEAN=0\n"
                   "\tif [ \"$BIRD_LINE\" = 1 ]; then\n\t\tbird_line_undo || BIRD_FAILURE_CLEAN=0\n"
                   "\t\tBIRD_DATA_MOUNTED=0\n\tfi\n\tif [ \"$BIRD_SYSTEM_BIND")
-    return change(hook, "# /flash/SYSTEM is an empty mount target", FINISH.replace("@WARM@", "\t" + WARM.splitlines(True)[-1].replace(
+    return change(hook, "# /flash/SYSTEM is an empty mount target", FINISH.replace("@CLICK@", clicks(hook)).replace("@WARM@", "\t" + WARM.splitlines(True)[-1].replace(
         "/birddata", "/run/bird-data")) + "# /flash/SYSTEM is an empty mount target")
 
 

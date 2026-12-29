@@ -16,6 +16,9 @@ if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return 0; fi
 export ARCH=arm64 CROSS_COMPILE=/work/root/host/bin/aarch64-birdos-linux-gnu-
 export KBUILD_BUILD_USER=bird KBUILD_BUILD_HOST=rg34xxsp KBUILD_BUILD_VERSION=1
 export KBUILD_BUILD_TIMESTAMP="2026-07-01 04:53:00 UTC" SOURCE_DATE_EPOCH=1782881580 LOCALVERSION=
+# Linux keeps its settings as text in the image (IKCONFIG), and writes into them which Rust compiler and which pahole the
+# computer has, used or not. The text gets another length then, and all addresses behind it move. So it finds neither, on any computer.
+make() { command make RUSTC=/no-rustc PAHOLE=/no-pahole "$@"; }
 # Keep the production paths and defaults. The explicit audit entry point
 # stops before Kconfig and the compiler's kernel build.
 recipe=/recipe
@@ -212,6 +215,10 @@ folder_links=1
 # Attaching SYSTEM and bird.sqfs without reading BIRD's whole FAT: docs/SD_CARD.md.
 loop_read_only=1
 [ "$loop_read_only" = 0 ] || recipe_patch "$recipe/loop-read-only.patch" -p1 --fuzz=0
+# The eight loop devices are made on another core (docs/LINUX_BEFORE_MENU.md#threads-that-stood-in-the-way), 0.7 ms at the menu
+# (estimate). Needs loop_read_only. Off until a handheld has tried it.
+loop_beside=0
+[ "$loop_beside" = 0 ] || recipe_patch "$recipe/loop-beside.patch" -p1 --fuzz=0
 # Counts the writes that the SD card refused for good, and wakes bird-init, which says so in the
 # menu: docs/SD_CARD.md#a-card-that-refuses-writes.
 write_errors=1
@@ -394,6 +401,22 @@ if [ "$both_kernels" = 1 ]; then
     [ "$middle_part" = 1 ]
     recipe_patch "$recipe/both-kernels.patch" -p1 --fuzz=0
 fi
+# The card's reader no longer takes the first core from the start, and an idle core unpacks the second archive's files before /init
+# asks (docs/LINUX_BEFORE_MENU.md#threads-that-stood-in-the-way): 1 to 3 ms at the menu, about 5 more at applications (estimates).
+# Off until a handheld has tried it.
+files_ahead=0
+if [ "$files_ahead" = 1 ]; then
+    [ "$middle_part$card_1v8$card_kept" = 111 ]
+    recipe_patch "$recipe/files-ahead.patch" -p1 --fuzz=0
+fi
+# A new state of the processor is told to each core in turn, and the start waits for the answer. That thread goes first now.
+# Same page, up to 3 ms (estimate). Off until a handheld has tried it.
+notices_first=0
+[ "$notices_first" = 0 ] || recipe_patch "$recipe/notices-first.patch" -p1 --fuzz=0
+# For Linux's first 0.3 s a core with nothing to do stays awake and takes a task that waits behind another one, instead of finding it at the
+# next tick, up to 3.3 ms later. 1 to 3 ms at the menu, 10 in some starts (estimate). Off until a handheld has tried it.
+idle_looks=0
+[ "$idle_looks" = 0 ] || recipe_patch "$recipe/idle-looks.patch" -p1 --fuzz=0
 # Four cuts between the jump and the menu, tried on A one by one
 # (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). With tree_files_late one start in eight was late.
 # The last two need page_records.
@@ -405,6 +428,21 @@ records_beside=1
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
 [ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
 [ "$records_beside" = 0 ] || recipe_patch "$recipe/records-beside.patch" -p1 --fuzz=0
+# The thread of records_beside gives way to everybody (docs/LINUX_BEFORE_MENU.md, row 9). Tried on A, ten starts each by turns: that
+# wait got shorter, the menu came no sooner. notices_first takes its place.
+records_give_way=0
+[ "$records_beside$records_give_way" != 11 ] || recipe_patch "$recipe/records-give-way.patch" -p1 --fuzz=0
+# The memory for the screen and for devices that need one piece is set up on another core. About 1 ms at the menu (estimate).
+# Off until a handheld has tried it.
+screen_memory_beside=0
+[ "$screen_memory_beside" = 0 ] || recipe_patch "$recipe/screen-memory-beside.patch" -p1 --fuzz=0
+# And the drivers' spare memory isn't cut out of it any more, 0.6 ms at the menu (estimate). Off until a handheld has tried it.
+pool_at_start=0
+[ "$pool_at_start" = 0 ] || recipe_patch "$recipe/pool-at-start.patch" -p1 --fuzz=0
+# A piece of the screen's 32 MB that is free is taken without a question to every core. That is where pool_at_start's time goes too, and it
+# helps every later piece. Up to 1 ms at the menu (estimate). Off until a handheld has tried it.
+free_range=0
+[ "$free_range" = 0 ] || recipe_patch "$recipe/free-range.patch" -p1 --fuzz=0
 # Test kernels only, with early_marks=1: the entry, the bounce buffer and the page allocator apart.
 early_spans=0
 [ "$early_spans" = 0 ] || recipe_patch "$recipe/early-spans.patch" -p1 --fuzz=0
@@ -443,6 +481,20 @@ drop_unreached=1
 if [ "$files_later" = 1 ]; then
     [ "$tree_files_late" = 0 ] || { echo "files_later and tree_files_late move the same files" >&2; exit 1; }
     recipe_patch "$recipe/files-later.patch" -p1 --fuzz=0
+fi
+# The tree's folders come then too, and all of it 20 ms after /init has started: bird-init waited 4 to 7 ms for it in each start.
+# About 1 ms at the menu, 6 at applications (estimates). Off until a handheld has tried it.
+tree_later=0
+if [ "$tree_later" = 1 ]; then
+    [ "$files_later" = 1 ]
+    recipe_patch "$recipe/tree-later.patch" -p1 --fuzz=0
+fi
+# USB, the crypto unit and the temperature sensor are probed as /init begins, and bird-init waits for them as for those files.
+# 3 ms at the menu (estimate). Off until a handheld has tried it.
+probe_later=0
+if [ "$probe_later" = 1 ]; then
+    [ "$files_later" = 1 ]
+    recipe_patch "$recipe/probe-later.patch" -p1 --fuzz=0
 fi
 # The log's first tables are 459 KB of zeros in Linux's file. Without them bird-boot unpacks a seventh less: 0.3 ms with the card at
 # 3.3 V, up to 0.9 at 1.8 V (E). B starts with these four since 2026-12-28.
@@ -491,10 +543,28 @@ drivers_beside=1
 # The graphics chip too. It is card0 and the display card1 whoever comes first (boot-order.patch).
 # On for build 25. driver_async_probe= with the list above goes back on any kernel.
 graphics_beside=1
+# And the serial ports. Their numbers are fixed (uart-number.patch), and with this patch Bluetooth's on the serial bus is too.
+# 1 to 2 ms at the menu (estimate). Off until a handheld has tried it.
+serial_beside=0
+[ "$serial_beside" = 0 ] || recipe_patch "$recipe/serial-beside.patch" -p1 --fuzz=0
+# The network's own start, 31 functions without a device, on another core as well. 3 to 4 ms at the menu (estimate).
+# Off until a handheld has tried it.
+network_beside=0
+[ "$network_beside" = 0 ] || recipe_patch "$recipe/network-beside.patch" -p1 --fuzz=0
+# And sound and the buttons, with a fixed number for each input. Up to 5 ms at the menu (estimate). Needs retry_early, which has
+# the headphone socket wait for its number. TV mode has a second sound card, whose number nothing fixes yet.
+# Off until a handheld has tried it.
+inputs_beside=0
+if [ "$inputs_beside" = 1 ]; then
+    [ "$retry_early$hdmi_modules" = 10 ]
+    recipe_patch "$recipe/input-numbers.patch" -p1 --fuzz=0
+fi
 if [ "$drivers_beside" = 1 ]; then
     beside=sun50i-h616-pinctrl,sun6i-dma,armv8-pmu,sun8i-ce,axp20x-adc,sun8i-thermal
     beside+=,sunxi-mmc,panel-mipi,spi_gpio,sun50i-de2-bus,sunxi-de2-clks
     [ "$graphics_beside" = 0 ] || beside+=,panfrost
+    [ "$serial_beside" = 0 ] || beside+=,dw-apb-uart
+    [ "$inputs_beside" = 0 ] || beside+=,sun4i-codec,gpio-keys,rocknix-singleadc-joypad
     sed -i "s/^static char async_probe_drv_names\[ASYNC_DRV_NAMES_MAX_LEN\];$/static char async_probe_drv_names[ASYNC_DRV_NAMES_MAX_LEN] = \"$beside\";/" \
         drivers/base/dd.c
     grep -q "^static char async_probe_drv_names.*\"$beside\";$" drivers/base/dd.c
@@ -740,6 +810,10 @@ if [ "$a53_plain$drop_unreached" != 00 ]; then
     [ "$a53_plain" = 0 ] || grep -qx CONFIG_ARM64_CORTEX_A53_CAPS=y .config
     [ "$drop_unreached" = 0 ] || grep -qx CONFIG_LD_DEAD_CODE_DATA_ELIMINATION=y .config
 fi
+# The same settings give the same bytes. The last one says that the compiler has its own libc, as the pinned one does.
+for option in RUSTC_VERSION=0 PAHOLE_VERSION=0 CC_CAN_LINK=y; do
+    grep -qx "CONFIG_$option" .config || { echo "CONFIG_$option is missing: this computer's tools got into Linux's settings" >&2; exit 1; }
+done
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_UHID=m .config
