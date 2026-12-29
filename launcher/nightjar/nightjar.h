@@ -1101,7 +1101,8 @@ static void nj_options(u32 t) {
     }
 }
 
-/* Search: what was typed, four finds and the keys. */
+/* The keyboard stays in place as the four results change. Show the
+ * system beside each game, including when two results share a title. */
 static void nj_search(void) {
     char text[SEARCH_MAX + 8U];
     u32 length = 0U;
@@ -1109,46 +1110,71 @@ static void nj_search(void) {
     nj_trail(view_node());
     while (length < search_length) text[length] = search_query[length], length++;
     text[length] = 0;
+    nj_bar(46, 92, 628, 1, 76U);
     if (length) {
-        int end = nj_text(&nj_big, 40, 66, text, NJ_WHITE, 256U, 540);
-        nj_bar(end + 3, 55, 2, 24, 220U);
-        u32 digits = append_number(text, 0U, search_count);
-        text[digits] = 0;
-        (void)nj_text(&nj_small, 680 - nj_width(&nj_small, text), 70, text, NJ_GREY, 256U, 80);
+        /* Keep the insertion point after the last character, even for
+         * eighteen W's and a five-digit position and total. */
+        int room = selection == SEARCH_KEYS ? 530 : 452;
+        const struct nj_font *font = nj_width(&nj_big, text) <= room ? &nj_big : &nj_mid;
+        int end = nj_text(font, 50, 65, text, NJ_WHITE, 256U, room);
+        nj_bar(end + 4, 53, 2, 26, 240U);
+        if (search_count) {
+            u32 digits = 0;
+            if (selection != SEARCH_KEYS) {
+                digits = append_number(text, digits, selection + 1U);
+                digits = append_text(text, digits, " / ");
+            }
+            digits = append_number(text, digits, search_count);
+            text[digits] = 0;
+            ni_text_right(&nj_small, 670, 68, text, NJ_WHITE, 156);
+        }
     } else {
-        char hint[48];
-        (void)nj_text(&nj_mid, 40, 66, nj_word(WORD_SEARCH_HINT, hint, sizeof(hint)), NJ_GREY,
-                      256U, 440);
+        char hint[64];
+        nj_bar(49, 54, 2, 25, 240U);
+        (void)nj_text(&nj_mid, 61, 66, nj_word(WORD_SEARCH_HINT, hint, sizeof(hint)), NJ_GREY, 256U, 580);
     }
-    nj_bar(40, 92, 640, 1, 90U);
     if (length && !search_count) {
-        char words[48];
-        (void)nj_text(&nj_mid, 92, 122, nj_word(WORD_NO_MATCH, words, sizeof(words)), NJ_GREY,
-                      256U, 400);
+        char words[64];
+        nj_center(&nj_mid, 360, 168, nj_word(WORD_NO_MATCH, words, sizeof(words)), NJ_GREY, 256U, 620);
     }
     for (u32 i = 0U; i < SEARCH_ROWS && first + i < search_count; i++) {
-        char title[96];
-        int y = 118 + (int)i * 34;
-        u32 row = first + i;
-        if (row == selection) nj_light(66, y, 7, 0xffffffU, 256U);
-        (void)nj_text(&nj_mid, 92, y, nj_title(item_on_row(row), title, sizeof(title)),
-                      row == selection ? NJ_CYAN : NJ_GREY, 256U, 576);
+        char title[128], machine[64];
+        int y = 118 + (int)i * 35;
+        u32 row = first + i, item = item_on_row(row);
+        int lit = row == selection;
+        const char *system = nj_title(ITEM_SYSTEM | catalog_entry_system(item), machine, sizeof(machine));
+        int w = nj_width(&nj_small, system);
+        if (w > 180) w = 180;
+        const char *name = nj_title(item, title, sizeof(title));
+        if (lit) {
+            nj_light(53, y, 22, 0x226ceaU, 180U);
+            nj_light(53, y, 11, 0x82dbffU, 252U);
+            nj_light(53, y, 5, 0xffffffU, 256U);
+        }
+        ni_text(nj_width(&nj_mid, name) <= 575 - w ? &nj_mid : &nj_small,
+                73, y, name, lit ? NJ_CYAN : 0xd9dce7U, 575 - w);
+        ni_text_right(&nj_small, 670, y, system, lit ? NJ_WHITE : NJ_GREY, w);
     }
     for (u32 key = 0U; key < SEARCH_KEY_COUNT; key++) {
         int wide = key >= SEARCH_LETTERS;
-        int x = 80 + (int)search_key_column(key) * 56;
-        int y = 278 + (int)search_key_row(key) * 40;
-        int width = wide ? 112 : 56;
+        int x = 60 + (int)search_key_column(key) * 60;
+        int y = 267 + (int)search_key_row(key) * 43;
+        int width = wide ? 120 : 60;
         int lit = selection == SEARCH_KEYS && key == search_key;
         char letter[2] = {(char)(key < 26U ? 'A' + key : '0' + key - 26U), 0};
-        char word[32];
-        const char *label = !wide ? letter
-                            : nj_word(key == SEARCH_KEY_SPACE ? WORD_SPACE : WORD_ERASE,
-                                      word, sizeof(word));
-        const struct nj_font *font = wide ? &nj_small : &nj_mid;
-        if (lit) nj_light(x + width / 2, y, 30, NJ_CYAN, 160U);
-        (void)nj_text(font, x + (width - nj_width(font, label)) / 2, y, label,
-                      lit ? NJ_WHITE : NJ_GREY, 256U, width);
+        char word[48];
+        const char *label = !wide ? letter : key == SEARCH_KEY_SPACE &&
+                           string_equal(menu_word[WORD_SPACE], "SPC") ? "Space" :
+                           nj_word(key == SEARCH_KEY_SPACE ? WORD_SPACE : WORD_ERASE, word, sizeof(word));
+        const struct nj_font *font = wide && nj_width(&nj_mid, label) > 90 ? &nj_small : &nj_mid;
+        if (lit) {
+            nj_light(x + width / 2, y, 40, 0x147ce8U, 156U);
+            nj_slab(x + 7, y - 18, x + width - 7, y + 18, 4, 0x84e3ffU);
+            nj_slab(x + 9, y - 16, x + width - 9, y + 16, 3, 0x144286U);
+            nj_bar(x + 10, y - 14, width - 20, 5, 64U);
+        }
+        nj_center(font, x + width / 2, y, label, lit ? NJ_WHITE : 0xc7c9d9U,
+                  selection == SEARCH_KEYS ? 256U : 185U, width - 18);
     }
 }
 
@@ -1245,7 +1271,7 @@ static void nj_compose(void) {
     else if (home || view == VIEW_ADD || view == VIEW_CHOICES)
         nj_qfill(0, 0, NW, NH, 0x030408U);
     else
-        nj_ground(0x302443U, 0x281f40U, 0xae86d8U, t);
+        nj_ground(0x1e142dU, 0x090e22U, 0x765cbaU, 6200U);
     fb = (volatile u8 *)nj_back;
     if (view == VIEW_SEARCH) nj_search();
     else if (view == VIEW_ADD || view == VIEW_CHOICES) nj_options(t);
@@ -1434,12 +1460,14 @@ static int look_press(u32 code, int *redraw) {
 /* Things move while someone is here: not dimmed, not behind a screensaver, and
  * not while the card is still being opened. */
 static int nj_alive(u64 now) {
-    return nj_shown && look_may_animate() && !menu_dim_level && !saver &&
+    return nj_shown && view != VIEW_SEARCH && look_may_animate() && !menu_dim_level && !saver &&
            now - nj_input_ms < NJ_ALIVE_MS;
 }
 
 static int nj_moving(void) {
     u64 now = boot_ms();
+    if (view == VIEW_SEARCH)
+        return nj_shown && !saver && !menu_dim_level && now < nj_at.changed + NJ_MOVE_MS + NJ_FRAME_MS;
     return nj_shown && !saver && !menu_dim_level &&
            (nj_opening_at || (nj_at.moved && now < nj_at.moved + NJ_FAN_MS + NJ_FRAME_MS));
 }
