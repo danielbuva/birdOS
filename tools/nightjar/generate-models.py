@@ -723,34 +723,38 @@ def playstation():
         d.ellipse((w * .34, h * .34, w * .66, h * .66), fill=(40, 42, 52))
         d.ellipse((w * .44, h * .44, w * .56, h * .56), fill=(150, 154, 166))
 
-    def pad(d, w, h, rng):
-        def px(x, y):
-            return (w * (x + 37) / 74, h * (y + 15.5) / 46)
+    half = [(12, -9), (15, -12), (16, -16), (21, -17), (27, -16), (28, -11), (32, -8),
+            (34, -3), (37, 19), (36, 24), (32, 28), (27, 29), (23, 28), (20, 24), (12, 8)]
+    outline = half + [(-x, y) for x, y in half[::-1]]
 
-        def box_(x0, y0, x1, y1, fill):
-            d.rectangle((*px(x0, y0), *px(x1, y1)), fill=fill)
-
-        def disc_(x, y, r, fill=None, outline=None):
-            d.ellipse((*px(x - r, y - r), *px(x + r, y + r)), fill=fill, outline=outline, width=4)
-
-        box_(-37, -15.5, 37, -11.5, shade(grey, .72))           # the shoulder buttons
-        for x in (-20, 20):
+    def pad(d, at, box_, disc_, line_):
+        for sign in (-1, 1):
+            # A rounded grip below each of the two circular pads.
+            x = sign * 21
+            pts = [(sign * a, b) for a, b in [(22, 4), (33, -4), (37, 22), (29, 29), (22, 25)]]
+            d.polygon([at(a, b) for a, b in pts], fill=shade(grey, 1.13))
+            line_(sign * 30, 8, sign * 32, 23, shade(grey, 1.25), 3.6)
+            box_(x - 7, -18, x + 7, -8, shade(grey, .68), 2)
+            disc_(x, 0, 13.4, shade(grey, .68))
+            disc_(x, -.8, 12.6, shade(grey, 1.22))
             disc_(x, 0, 11.6, shade(grey, 1.12))
-        for x0, y0, x1, y1 in ((-28.5, -2.8, -23, 2.8), (-17, -2.8, -11.5, 2.8), (-22.8, -8.5, -17.2, -3),
-                               (-22.8, 3, -17.2, 8.5)):
-            box_(x0, y0, x1, y1, dark)
-        for x, y, col in ((20, -6.6, (70, 232, 168)), (26.6, 0, (255, 92, 96)), (20, 6.6, (130, 176, 255)),
-                          (13.4, 0, (255, 140, 214))):
-            disc_(x, y, 3.7, dark)
-            disc_(x, y, 2.25, fill=col)
-        box_(-7.5, -1.6, -2.5, 1.4, dark)
-        d.polygon((px(2.5, -2), px(8, 0), px(2.5, 2)), fill=dark)
+        # Four separate petals, with a narrow line between them.
+        petal = np.array([[-3, -9], [3, -9], [3, -5], [0, -2], [-3, -5]])
+        for k in range(4):
+            xy = petal @ rot("z", k/4)[:2, :2].T
+            d.polygon([at(-21+x, y) for x, y in xy], fill=dark)
+        for x, y, col in ((21, -7, (70, 232, 168)), (28, 0, (255, 92, 96)), (21, 7, (130, 176, 255)),
+                          (14, 0, (255, 140, 214))):
+            disc_(x, y, 4.1, dark)
+            disc_(x, y-.3, 2, col)
+        box_(-7, 1, -2, 4, dark, .7)
+        d.polygon((at(2, .5), at(8, 2.5), at(2, 4.5)), fill=dark)
 
     charts = {
         "top": Chart(grey, 62, 44, top), "front": Chart(grey, 62, 15, front), "side": Chart(shade(grey, .95), 44, 15, side),
         "under": Chart(dark, 8, 8), "edge": Chart(shade(grey, .94), 6, 6), "lid": Chart(grey, 38, 38, lid),
         "inner": Chart((232, 234, 244), 30, 30, under_lid), "disc": Chart((190, 195, 212), 30, 30, disc),
-        "button": Chart(shade(grey, .98), 10, 10), "pad": Chart(grey, 74, 46, pad), "padside": Chart(shade(grey, .86), 12, 12),
+        "button": Chart(shade(grey, .98), 10, 10), "pad": flat(shade(grey, 1.09), outline, pad), "padside": Chart(shade(grey, .86), 12, 12),
         "cord": Chart((52, 54, 62), 6, 6), "black": Chart((32, 34, 42), 6, 6),
             }
     # 270 x 60 x 188 mm
@@ -762,14 +766,10 @@ def playstation():
         Part("lid", hinged_lid(), at=(0, -5.02, -14)),
     ]
     # its pad on a cord, standing in front so that its face shows
-    place = {"at": (0, 29, 42), "turn": (("x", -.02),)}
-    def pad_(faces, **more):
-        parts.append(Part("pad", faces, **place, **more))
-    half = ((10, -8), (15, -15.5), (26, -15.5), (31.5, -8), (35, 2), (38, 19), (36, 25), (31, 27), (25, 26),
-            (22, 20), (17, 12.5), (10.5, 8))
-    outline = list(half) + [(-x, y) for x, y in half[::-1]]
-    pad_(extrude(outline, -3.2, 3, "pad", "padside"))
-    parts.append(Part("cord", tube(((-21, 9, 25), (-20, 12, 32), (-15, 13, 37), (-8, 13, 39), (-2, 14, 40), (0, 22.5, 41)), 1.3, "cord")))
+    charts["pad"].gloss = .25
+    parts.append(Part("pad", rimmed(outline, -5, 4, 1.8, "pad", "edge", "padside"),
+                      at=(0, 32, 42), turn=(("x", .037),)))
+    parts.append(Part("cord", tube(((-21, 9, 25), (-20, 12, 32), (-15, 13, 37), (-8, 13, 39), (-2, 18, 40), (0, 25.5, 41)), 1.3, "cord")))
 
     def pose(name, t):
         opened = min(1.0, max(0.0, math.sin(math.pi * min(1, max(0, (t - .08) / .84))) * 1.8))
