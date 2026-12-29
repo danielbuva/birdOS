@@ -175,6 +175,9 @@ class Order(unittest.TestCase):
         cases = {x for line in read('handheld-cases.txt').splitlines() if line[:1] != '#' and line[:6] != 'after ' for x in line.split()}
         self.assertEqual({x for x in both if x[:1] != '#'}, {x for x in unit if x[:1] != '#'} | cases)
         self.assertLess(max(map(both.index, cases)), both.index(order['ITSELF']))
+        # This callee exists only with probe_later. Keep it ready for the
+        # first read of /sys/kernel/files_later, even on a quiet start.
+        self.assertLessEqual(both.index('probe_later_wait'), both.index('files_later_show') + 1)
         self.assertIn('regmap_irq_thread', order['handlers']('ret = request_threaded_irq(irq, NULL, regmap_irq_thread, flags, name, d);'))
 
     def test_the_middle_part(self):
