@@ -8,7 +8,8 @@ usage: check-player.py --retroarch FILE --cores FOLDER [--run "qemu-aarch64 -L .
 
 --open-all needs every core supported by the player. It starts each with its
 own small program, with no RetroArch to fall back to, and checks for pictures
-and a state. The longer comparison below uses the six counting games.
+and a state. For PlayStation, a new start also has to read the memory card
+from the last one. The longer comparison below uses the six counting games.
 
 FILE is birdOS's RetroArch with its null drivers (for snes9x its null video driver must
 say that it draws, RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, or that run never ends), FOLDER holds *_libretro.so for the
@@ -349,7 +350,25 @@ def check_open(card):
         raise SystemExit(f"{card.core}: expected a picture from the player\n{card.log[-2000:]}")
     if not card.auto.is_file() or not blocks(unpacked(card.auto)).get(b"MEM "):
         raise SystemExit(f"{card.core}: no automatic state")
-    good(f"opened, {drew[1]} pictures, automatic state")
+    good(f"opened, pictures drawn: {drew[1]}, automatic state")
+
+
+def check_card(card):
+    """A new process and no state each time. Only the memory card carries the count."""
+    before = None
+    for starts in range(1, 4):
+        if before is not None:
+            card.auto.unlink()
+        check_open(card)
+        data = unpacked(card.srm)
+        if (len(data) != 128 * 1024 or data[:2] != b"MC" or data[128] != 0x51 or
+                data[138:150] != b"BIRDOScount\0" or data[8192:8196] != b"SC\x11\x01" or
+                data[8448:8468] != b"BIRD-CARD-COUNT!" + struct.pack("<I", starts)):
+            raise SystemExit(f"{card.core}: wrong memory card on start {starts}")
+        if before is not None and (data[:8464] != before[:8464] or data[8468:] != before[8468:]):
+            raise SystemExit(f"{card.core}: something besides the count changed on start {starts}")
+        before = data
+    good("the memory card counted three starts")
 
 
 def main():
@@ -388,7 +407,7 @@ def main():
         subprocess.run([sys.executable, HERE / "save-count/rom.py", "write", tmp / "games"], check=True)
         if ask.open_all:
             psx = runpy.run_path(str(HERE / "check-pcsx.py"))
-            (tmp / "games/still.exe").write_bytes(psx["program"]())
+            (tmp / "games/count.exe").write_bytes(psx["card_program"]())
         for core in cores:
             print(core, flush=True)
             folder = tmp / core
@@ -404,7 +423,9 @@ def main():
                 if last.exists():
                     last.rename(folder / f"card-{time.monotonic_ns()}")
                 return Card(tmp, ask, core, zipped)
-            if ask.open_all:
+            if ask.open_all and core == "pcsx_rearmed":
+                check_card(make())
+            elif ask.open_all:
                 check_open(make())
             else:
                 for check in CHECKS:
