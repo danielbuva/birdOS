@@ -129,17 +129,10 @@ def ppf3(before, changes, checked=True):
 
 
 class BpsMemory(unittest.TestCase):
-    def test_large_source_records_have_bounded_heap(self):
+    def assert_bounded_apply(self, patch, original, expected):
         # Real BPS decoder and mmap writes, with an anonymous output mapping:
         # no filesystem timing/RSS claim, only Python allocation and byte parity.
-        size = 16 << 20
-        half = size // 2
-        original = (bytes(range(251)) * (size // 251 + 1))[:size]
-        expected = original[:half] + original[32:32 + half]
-        body = b"BPS1" + beat(size) + beat(size) + beat(0)
-        body += beat((half - 1) << 2)                # SourceRead
-        body += beat((half - 1) << 2 | 2) + beat(64)  # SourceCopy from 32
-        patch = sealed(body, original, expected)
+        size = len(expected)
         expected_hash = hashlib.sha256(expected).digest()
 
         class Destination:
@@ -157,7 +150,7 @@ class BpsMemory(unittest.TestCase):
                 yield output
                 self.assertEqual(hashlib.sha256(output).digest(), expected_hash)
 
-        with mmap.mmap(-1, size) as source:
+        with mmap.mmap(-1, len(original)) as source:
             source[:] = original
             with mock.patch.object(PATCH, "mmap", types.SimpleNamespace(mmap=observe)):
                 tracemalloc.start()
@@ -167,7 +160,30 @@ class BpsMemory(unittest.TestCase):
                 finally:
                     tracemalloc.stop()
             self.assertEqual(hashlib.sha256(source).digest(), hashlib.sha256(original).digest())
-        self.assertLess(peak, 2 << 20, f"BPS source record heap peak: {peak} bytes")
+        self.assertLess(peak, 2 << 20, f"BPS record heap peak: {peak} bytes")
+
+    def test_large_source_records_have_bounded_heap(self):
+        size = 16 << 20
+        half = size // 2
+        original = (bytes(range(251)) * (size // 251 + 1))[:size]
+        expected = original[:half] + original[32:32 + half]
+        body = b"BPS1" + beat(size) + beat(size) + beat(0)
+        body += beat((half - 1) << 2)                # SourceRead
+        body += beat((half - 1) << 2 | 2) + beat(64)  # SourceCopy from 32
+        self.assert_bounded_apply(sealed(body, original, expected), original, expected)
+
+    def test_large_target_records_have_bounded_heap(self):
+        size = 16 << 20
+        seed = bytes(range(251))
+        repeated = (seed * (size // len(seed) + 1))[:size]
+        large = repeated[:size // 2]
+        for name, original, expected in (("repeat", seed, repeated),
+                                         ("nonoverlap", large, large + large)):
+            with self.subTest(name=name):
+                body = b"BPS1" + beat(len(original)) + beat(len(expected)) + beat(0)
+                body += beat((len(original) - 1) << 2)
+                body += beat((len(expected) - len(original) - 1) << 2 | 3) + beat(0)
+                self.assert_bounded_apply(sealed(body, original, expected), original, expected)
 
 
 class Formats(unittest.TestCase):
