@@ -16,11 +16,11 @@
 900 p 07-play
 1100 a
 1500 p 08-systems
-600 d
+600 r
 600 a
 1500 p 09-games
-400 d
-400 d
+400 r
+400 r
 900 p 10-scrolled
 700 y
 1200 p 11-add-to
