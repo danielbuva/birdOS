@@ -2372,8 +2372,32 @@ def materials(**more):
 def miniature(name, charts, parts, pose=None, loop=4000):
     for key, chart in charts.items():
         chart.gloss = {"ink": .03, "navy": .18, "silver": .86, "steel": .64, "gold": .60, "aqua": .92,
-                       "metal": 1, "dial": .42, "key": .50, "paper": .04, "page": .04}.get(key, .38)
+                       "metal": 1, "dial": .42, "key": .50, "paper": .04, "page": .04, "plate": .04}.get(key, .38)
     return Model("#" + name, loop, charts, parts, pose or (lambda part, t: still()))
+
+
+def rimmed(outline, back, front, width, face, edge, side):
+    """A beveled border following the painted face, even around an inside
+    corner. The edge of the housing can carry a seam all the way around."""
+    shell = extrude(outline, back, front, face, side)
+    # The last quads run around the sides in winding order.
+    sides = shell[-len(outline):]
+    shell = shell[:-len(outline)]
+    rim = np.array([ring[0][:2] for ring, _ in sides])
+    delta = np.roll(rim, -1, axis=0) - rim
+    normal = np.column_stack((delta[:, 1], -delta[:, 0])) / np.linalg.norm(delta, axis=1)[:, None]
+    bisect = normal + np.roll(normal, 1, axis=0)
+    outer = rim + bisect * (width / np.linalg.norm(bisect, axis=1))[:, None]
+    rear = {tuple(inner): [*point, back] for inner, point in zip(rim, outer)}
+    for i, (ring, chart, *_) in enumerate(shell):
+        if ring[0][2] == back:
+            shell[i] = ([rear[tuple(p[:2])] for p in ring], side)
+    for i, ((p, _, _, q), _) in enumerate(sides):
+        a, b = outer[i], outer[(i + 1) % len(rim)]
+        low, high = [*a, front - width], [*b, front - width]
+        shell.append(([p, low, high, q], edge))
+        shell.append(([low, [*a, back], [*b, back], high], side, [(0, 0), (0, 1), (1, 1), (1, 0)]))
+    return shell
 
 
 def home_pad():
@@ -2384,11 +2408,12 @@ def home_pad():
     def pad(d, at, rect, dot, line):
         for sign in (-1, 1):
             a = sign * 30
-            line(a, 4, sign * 46, 28, (167, 201, 237), 12)
-            line(a, 5, sign * 46, 28, NAVY, 7)
+            d.polygon([at(sign * x, y) for x, y in [(26, 4), (48, -3), (56, 35), (39, 35)]], fill=STEEL)
+            d.polygon([at(sign * x, y) for x, y in [(27, 5), (46, -3), (54, 26), (46, 32)]], fill=NAVY)
+            line(sign * 48, 10, sign * 51, 23, (110, 172, 212), 1.6)
             for i in range(4):
-                x, y = sign * (42 + i), 16 + i * 3
-                line(x - 2, y, x + 2, y, STEEL, .9)
+                x, y = sign * (40 + i * 1.8), 13 + i * 3.4
+                line(x - sign * 2, y + 1, x + sign * 3, y - 1, STEEL, 1.5)
             dot(a, -6, 16, STEEL)
             dot(a, -7, 15, INK)
             dot(a, -7, 13, NAVY)
@@ -2410,10 +2435,15 @@ def home_pad():
         for x in (-8, 2):
             rect(x, -3, x + 6, 0, INK, 1.5)
 
-    parts = [Part("pad", extrude(outline, -8, 7, "face", "steel"))]
+    def seam(d, w, h, rng):
+        d.rectangle((0, h * .47, w, h), fill=NAVY)
+        d.rectangle((0, h * .46, w, h * .55), fill=INK)
+        d.rectangle((0, 0, w, h * .08), fill=PEARL)
+
+    parts = [Part("pad", rimmed(outline, -12, 8, 2.4, "face", "silver", "seam"))]
     for x in (-30, 30):
-        parts.append(Part("trigger", box(11, 3, 5, 1.6, every("navy")), at=(x, -26, -1)))
-    return miniature("play", materials(face=flat(PEARL, outline, pad, 1.12)), parts)
+        parts.append(Part("trigger", box(11, 3, 6, 0, every("navy")), at=(x, -28, -1)))
+    return miniature("play", materials(face=flat(PEARL, outline, pad, 1.12), seam=Chart(STEEL, 6, 22, seam)), parts)
 
 
 def home_headphones():
@@ -2447,11 +2477,21 @@ def home_book():
         for i in range(5):
             line(-17, 6 + i * 4, 16 if i < 4 else 6, 6 + i * 4, (83, 96, 122), 1.6)
 
+    def plate(d, at, rect, dot, line):
+        rect(-17, -24, 17, 6, (102, 179, 226))
+        for x, y in [(-12, -17), (3, -13)]:
+            line(x - 4, y, x + 5, y, PEARL, 2.4)
+        d.polygon([at(-17, -2), at(1, -21), at(17, -2)], fill=SILVER)
+        d.polygon([at(-17, -3), at(-7, -10), at(17, 3), at(17, 6), at(-17, 6)], fill=NAVY)
+        for i in range(3):
+            line(-17, 12 + i * 4, 16 if i < 2 else 7, 12 + i * 4, STEEL, 1.5)
+
     def page(d, at, rect, dot, line):
         for i in range(12):
             line(-15, -24 + i * 4, 15 if i % 4 < 3 else 4, -24 + i * 4, STEEL, 1.3)
 
-    charts = materials(paper=board(22, 32, paper, PEARL), page=board(22, 32, page, (255, 239, 201)))
+    charts = materials(paper=board(22, 32, paper, PEARL), plate=board(22, 32, plate, PEARL),
+                       page=board(22, 32, page, (255, 239, 201)))
     parts = []
     for sign in (-1, 1):
         turn = (("y", -sign * .045),)
@@ -2459,7 +2499,7 @@ def home_book():
         parts.append(Part("block", box(24, 34, 5, 1, dict(every("silver"), front="paper" if sign == 1 else "page")),
                           at=(sign * 23, 0, 2), turn=turn))
     parts.append(Part("ribbon", box(3, 10, 1, .6, every("gold")), at=(-11, 32, 7)))
-    parts.append(Part("leaf", box(22, 32, .45, .2, dict(every("pearl"), front="page", back="paper")),
+    parts.append(Part("leaf", box(22, 32, .45, 0, dict(every("pearl"), front="page", back="plate")),
                       at=(22, 0, 8), turn=(("y", -.04),)))
 
     def pose(part, t):
@@ -2529,6 +2569,9 @@ def home_tools():
                (5, 51), (11, 47), (13, 39), (9, 32), (9, -7), (15, -15), (18, -26), (13, -36), (7, -23)]
 
     def chrome(d, at, rect, dot, line):
+        d.polygon([at(-24, -12), at(16, -42), at(24, -10), at(-15, 19)], fill=SILVER)
+        line(-18, -19, 18, -43, PEARL, 5)
+        line(-17, -12, 20, -37, (164, 197, 226), 2)
         rect(-6, -8, 5, 31, STEEL, 4)
         rect(-4, -6, 5, 29, SILVER, 4)
         line(-7, 1, -7, 29, PEARL, 2)
@@ -2536,7 +2579,7 @@ def home_tools():
         dot(0, 41, 6, INK)
         line(-21, -26, -18, -17, PEARL, 2)
         line(-18, -17, -10, -10, PEARL, 2)
-    parts = [Part("key", extrude(spanner, 1, 10, "metal", "steel"), turn=(("z", .12),))]
+    parts = [Part("key", rimmed(spanner, 1, 12, 1.7, "metal", "silver", "steel"), turn=(("z", .12),))]
     for y, half, r, cap, c in [(-17, 25, 4, 4, "silver"), (-44, 4, 6, 4, "steel"),
                                (10, 4, 12, 12, "navy"), (28, 16, 10, 12, "gold"), (46, 4, 12, 9, "navy")]:
         parts.append(Part("driver", cylinder(r, half, 8, c, c, cap), at=(0, y, -12)))
@@ -2579,10 +2622,11 @@ def home_settings():
                 dot(x, y, 2, PEARL)
 
     charts = materials(face=board(44, 37, face, STEEL))
-    parts = [Part("deck", box(46, 39, 9, 2, dict(every("silver"), front="face")))]
+    parts = [Part("case", box(45, 38, 5, 1, every("navy")), at=(0, 0, -7)),
+             Part("deck", box(46, 39, 5.5, 2, dict(every("silver"), front="face")), at=(0, 0, 3.5))]
     for i, x in enumerate((-24, 0, 24)):
         parts.append(Part(str(i), box(8, 7, 4, 1.4, dict(every("steel"), front="silver")), at=(x, 0, 13)))
-        parts.append(Part(str(i), box(8, 1.6, 1, .3, every("aqua" if i != 1 else "gold")), at=(x, 0, 18)))
+        parts.append(Part(str(i), quad(7, 1.6, "aqua" if i != 1 else "gold"), at=(x, 0, 17.2)))
 
     def pose(part, t):
         if part and part.isdigit():
