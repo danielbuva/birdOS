@@ -235,7 +235,7 @@ class Bench:
         self.second = self.work/"second"
         self.second.mkdir()
         run("python3", ROCK/"native-early-shell.py", root/"init", self.second/"bird-init-shell")
-        run("sh", LOCAL, "--build", "bird-early-init", "--object", self.work/"o", "--output", self.second/"init",
+        run("sh", LOCAL, "--build", "bird-early-init-onward", "--object", self.work/"o", "--output", self.second/"init",
             env=dict(os.environ, CLANG=shutil.which("clang"), LLD=shutil.which("ld.lld"),
                      READELF=shutil.which("llvm-readelf") or shutil.which("readelf")), stdout=subprocess.DEVNULL)
         put(self.second, "bird-hand-rest.sh", (STOCK/"bird-hand-rest.sh").read_text(), 0o755)

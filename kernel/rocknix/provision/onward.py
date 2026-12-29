@@ -7,9 +7,26 @@ Whoever changes post-flash.sh or mount-storage.sh looks at the program too: test
 import hashlib
 from pathlib import Path
 import re
+import stat
 import sys
 
 NAME = "bird-onward.card"
+
+
+def check_second(entries):
+    """Check the two files early.sh owes this /init before changing the first archive."""
+    for path in ("usr/sbin/bird-onward", "bird-hand-rest.sh"):
+        files = entries.get(path, ())
+        if len(files) != 1:
+            raise ValueError(f"expected one {path} in the second archive")
+        mode, links, contents = files[0]
+        if not (stat.S_ISREG(mode) and mode & 0o100 and links == 1 and contents):
+            raise ValueError(f"{path} must be an executable file in the second archive")
+        if path == "usr/sbin/bird-onward":
+            if not contents.startswith(b"\x7fELF") or b"/bird-onward.card" not in contents or b"linux/modules.builtin" not in contents:
+                raise ValueError("expected bird-onward with the source release check")
+        elif contents != (Path(__file__).resolve().parents[1]/"stock-root"/path).read_bytes():
+            raise ValueError("the second archive has another hand-over script")
 
 
 def layout(hook, mount):

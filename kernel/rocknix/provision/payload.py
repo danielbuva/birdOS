@@ -306,8 +306,17 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     if TWO_LINES and "SYSTEM" not in parts and "ROOTFS" not in parts:
         import two_lines
         two_lines.apply(hook, mount)
+    if second is not None:
+        import runpy
+        tool = runpy.run_path(str(ROOT/"tools/kernel-split/second.py"))
+        plain = tool["plain"](second)
     if ONWARD and "SYSTEM" not in parts and "ROOTFS" not in parts:
         import onward
+        if second is None or init_script.name != "bird-init-shell":
+            raise ValueError("bird-onward needs the native /init, its shell and a second archive")
+        onward.check_second(tool["names"](plain))
+        run("sh", ROCK/"build-bird-local-binary.sh", "--build", "bird-early-init-onward",
+            "--object", work/"onward-init.o", "--output", overlay/"init", env=ENV)
         release, = [r[1] for r in rows if r[0] == "release"]
         (overlay/onward.NAME).write_text(onward.facts(release, onward.layout(hook.read_bytes(), mount.read_bytes())))
     private = work/"launcher"
@@ -345,9 +354,7 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     archive = work/"overlay.cpio"
     pack_overlay(overlay, archive)
     if second is not None:
-        import runpy
-        tool = runpy.run_path(str(ROOT/"tools/kernel-split/second.py"))
-        tool["fit"](archive.read_bytes(), tool["plain"](second))
+        tool["fit"](archive.read_bytes(), plain)
     gz = card/"bird-initramfs.cpio.gz"
     with gz.open("wb", buffering=0) as out:
         if base:

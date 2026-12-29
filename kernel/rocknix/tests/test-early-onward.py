@@ -51,8 +51,36 @@ stock = {"/usr/bin/busybox mount --move /" + x + " /sysroot/" + x for x in ("dev
 for line in rest:
     assert line in stock or line in builder or line.replace("\\", "\\\\").replace('"', '\\"') in builder, line
 
+
+def archive_files(program, script):
+    return {"usr/sbin/bird-onward": [(0o100755, 1, program)], "bird-hand-rest.sh": [(0o100755, 1, script)]}
+
+
 with tempfile.TemporaryDirectory() as folder:
     work = Path(folder)
+    # Only the /init built for this archive looks up the program at boot.
+    tools = {key: path for key, cmd in (("CLANG", "clang"), ("LLD", "ld.lld"), ("READELF", "llvm-readelf"))
+             if (path := shutil.which(cmd))}
+    if sys.platform == "darwin" or len(tools) == 3:
+        for enabled in (False, True):
+            name = "bird-early-init" + ("-onward" if enabled else "")
+            subprocess.run(["sh", ROCK/"build-bird-local-binary.sh", "--build", name,
+                            "--object", work/"init.o", "--output", work/"init"], check=True,
+                           env=None if sys.platform == "darwin" else dict(os.environ, **tools))
+            binary = (work/"init").read_bytes()
+            assert (b"/usr/sbin/bird-onward\0" in binary) == enabled and b"/bird-init-shell\0" in binary
+    else:
+        print("skip - the two /init programs need clang, lld and llvm-readelf")
+    hand = (STOCK/"bird-hand-rest.sh").read_bytes()
+    sample = b"\x7fELF/bird-onward.card\0linux/modules.builtin\0"
+    onward.check_second(archive_files(sample, hand))
+    for bad in ({}, archive_files(sample, hand+b"extra"), archive_files(b"", hand), archive_files(b"\x7fELF", hand),
+                {**archive_files(sample, hand), "bird-hand-rest.sh": [(0o120755, 1, hand)]}):
+        try:
+            onward.check_second(bad)
+        except ValueError:
+            continue
+        raise AssertionError("took a second archive for another /init")
     texts = []
     for name in ("post-flash.sh", "mount-storage.sh"):
         shutil.copy(STOCK/name, work/name)
@@ -171,6 +199,7 @@ int main(void)
     subprocess.run(["bash", "-euc", lines.replace("/recipe/", f"{ROOT}/tools/system/").replace("/bird/", f"{STOCK}/")], check=True, cwd=work/"root",
                    env=dict(os.environ, CROSS_COMPILE="aarch64-linux-gnu-", ONWARD_INPUTS=header.stdout.rstrip("\n")))
     program = (work/"root/usr/sbin/bird-onward").read_bytes()
+    onward.check_second(archive_files(program, (work/"root/bird-hand-rest.sh").read_bytes()))
     assert b"/bird-onward.card" in program and b"linux/modules.builtin" in program and len(program) < 40000
     assert (work/"root/bird-hand-rest.sh").read_bytes() == (STOCK/"bird-hand-rest.sh").read_bytes()
 print("ok - the one program stands for the scripts of today")
