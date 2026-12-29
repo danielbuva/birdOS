@@ -106,6 +106,7 @@ row	manage-appearance-haptics	moved to manage-screen-haptics; nothing is release
 row	manage-appearance-home
 row	manage-appearance-picture
 row	manage-appearance-pictures
+row	manage-appearance-reset
 row	manage-appearance-saver
 row	manage-appearance-sound	moved to manage-screen-sound; nothing is released, so at most a hidden row shows again
 row	manage-appearance-themes

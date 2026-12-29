@@ -53,6 +53,7 @@ manage.appearance.themes	LAYOUT	apps
 manage.appearance.colors	THEME	setting	look-theme
 manage.appearance.home	HOME	setting	home-style
 manage.appearance.tiles	EDIT HOME TILES	open	home-tiles
+manage.appearance.reset	RESET THEME	open	home-tiles
 manage.appearance.topbar	TOP BAR	page
 manage.appearance.topbar.battery	BATTERY	setting	bar-battery
 manage.appearance.topbar.wifi	WI-FI	setting	bar-wifi
@@ -363,3 +364,7 @@ card-full	TOO MANY
 card-full-note	TOO MANY GAMES FOR ONE LIST
 not-saved	SETTING NOT SAVED
 no-battery	CAN'T READ THE BATTERY
+restart-note	TURNS OFF AND ON AGAIN. A FULL START
+reset-note	PUTS THE HOME TILES BACK IN THEIR PLACES
+reset-ask	PRESS A AGAIN TO RESET THE HOME TILES
+reset-done	HOME TILES RESET

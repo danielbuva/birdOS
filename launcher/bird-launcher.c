@@ -7283,6 +7283,11 @@ static const struct { char name[8]; u8 value, note; } card_states[] = {
 static u32 catalog_load_result;
 
 /* The line under the list, about the selected row. */
+/* Rows that say something beside their name: the player in use, and the layout
+ * this menu draws. Read after the page is on screen. */
+static char players_text[MENU_TEXT_MAX + 80U], layout_text[MENU_TEXT_MAX + MENU_TEXT_MAX + 4U];
+static u8 reset_armed; /* Reset theme asks first: its next press does it */
+
 static __attribute__((noinline, minsize)) const char *selected_note(void) {
     const struct menu_node *node = &menu_node[selected_node()];
     if (code_state) return code_note;
@@ -7292,6 +7297,11 @@ static __attribute__((noinline, minsize)) const char *selected_note(void) {
         return menu_word[WORD_OPTIONS_HINT];
     if (view != VIEW_MENU) return 0;
     if (code_wrong) return menu_word[WORD_WRONG_CODE];
+    if (selected_node() == MENU_NODE_MANAGE_APPEARANCE_RESET)
+        return menu_word[reset_armed ? WORD_RESET_ASK : WORD_RESET_NOTE];
+    reset_armed = 0U; /* moved on: the question is withdrawn */
+    if (selected_node() == MENU_NODE_QUIT_RESTART)
+        return menu_word[WORD_RESTART_NOTE];
     if (node->kind == MENU_KIND_SERVED) {
         const char *note = served[selected_node() - SERVED_FIRST].note;
         return note && *note ? note : page_note;
@@ -7328,6 +7338,8 @@ static const char *menu_node_label(u32 index) {
         return setting_text[node->target];
     if (node->kind == MENU_KIND_INFO && info_text[node->target][0])
         return info_text[node->target];
+    if (index == MENU_NODE_MANAGE_PLAYERS && players_text[0]) return players_text;
+    if (index == MENU_NODE_MANAGE_APPEARANCE_THEMES && layout_text[0]) return layout_text;
     return node->label;
 }
 
@@ -7399,6 +7411,39 @@ static __attribute__((noinline, minsize)) void read_second_card(char *out, u32 l
     (void)append_text(out, length, menu_word[card_states[found].value]);
 }
 
+/* "PROFILES  NAME": the names file has a line "id\tname\tkind" for each player. */
+static __attribute__((noinline, minsize)) void read_player_name(void) {
+    char text[1024], line[sizeof(players_text)];
+    const char *id = person_id[0] ? person_id : "1", *name = "PLAYER 1";
+    long count = 0, fd = fixed_open(PERSON_FOLDERS "names", O_RDONLY | O_CLOEXEC);
+    u32 length;
+    if (fd >= 0) {
+        count = sys_read((int)fd, text, sizeof(text) - 1U);
+        sys_close((int)fd);
+    }
+    text[count > 0 ? count : 0] = 0;
+    for (char *at = text; *at;) {
+        u32 n = 0U;
+        while (id[n] && at[n] == id[n]) n++;
+        int found = !id[n] && at[n] == '\t';
+        char *end = at;
+        while (*end && *end != '\n') end++;
+        char *next = *end ? end + 1 : end;
+        if (found) {
+            char *stop = at + n + 1U;
+            while (stop < end && *stop != '\t') stop++;
+            *stop = 0;
+            if (stop > at + n + 1U) name = at + n + 1U;
+            break;
+        }
+        at = next;
+    }
+    length = append_text(line, append_text(line, 0U, menu_node[MENU_NODE_MANAGE_PLAYERS].label), "  ");
+    for (u32 i = 0U; name[i] && i < 64U; i++) line[length++] = name[i];
+    line[length] = 0;
+    (void)append_text(players_text, 0U, line);
+}
+
 /* What the page's rows about the handheld say, after the page is on screen.
  * The memory row is read once a launcher. */
 static __attribute__((noinline, minsize)) void refresh_page_info(void) {
@@ -7407,6 +7452,23 @@ static __attribute__((noinline, minsize)) void refresh_page_info(void) {
         const struct menu_node *node = &menu_node[menu_row[row]];
         char text[sizeof(info_text[0]) + 8U];
         u32 length;
+        if (menu_row[row] == MENU_NODE_MANAGE_PLAYERS ||
+            menu_row[row] == MENU_NODE_MANAGE_APPEARANCE_THEMES) {
+            char was[sizeof(players_text)];
+            const char *now;
+            (void)append_text(was, 0U, menu_node_label(menu_row[row]));
+            if (menu_row[row] == MENU_NODE_MANAGE_PLAYERS) read_player_name();
+            else (void)append_text(layout_text,
+                                   append_text(layout_text, append_text(layout_text, 0U, node->label), "  "),
+                                   menu_word[WORD_DEFAULT]);
+            now = menu_node_label(menu_row[row]);
+            if (string_equal(was, now)) continue;
+            reset_selected_text_scroll();
+            pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
+            if (row == selection) draw_selection_update(selection, viewport_first(view, selection));
+            else draw_content_and_status_update();
+            continue;
+        }
         if (node->kind != MENU_KIND_INFO) continue;
         length = append_text(text, append_text(text, 0U, node->label), "  ");
         if (node->target == MENU_INFO_RESERVE) {
@@ -8229,6 +8291,28 @@ static __attribute__((noinline, minsize)) int select_current(void) {
     } else if (row_is_muted(selection)) {
         BIRD_PROFILE_CANCEL_SELECTION();
         rendered = 1; /* nothing behind it */
+    } else if (view == VIEW_MENU && selected_node() == MENU_NODE_MANAGE_APPEARANCE_RESET) {
+        if (storage_ready) {
+            if (!reset_armed) {
+                reset_armed = 1U;
+                draw_status_with(menu_word[WORD_RESET_ASK]);
+            } else {
+                u8 plain[MENU_TILES];
+                reset_armed = 0U;
+                for (u32 i = 0U; i < MENU_TILES; i++) plain[i] = (u8)(i + 1U);
+                if (write_home(plain, MENU_TILES, 0, 0)) {
+                    draw_status_with(menu_word[WORD_NOT_SAVED]);
+                } else {
+                    for (u32 i = 0U; i < MENU_TILES; i++) home_tile[i] = plain[i];
+                    home_count = MENU_TILES;
+#ifdef BIRD_TILE_WORD
+                    remember_home_tiles();
+#endif
+                    draw_status_with(menu_word[WORD_RESET_DONE]);
+                }
+            }
+            rendered = 1;
+        }
     } else if (view == VIEW_MENU && selected_node() == MENU_NODE_MANAGE_APPEARANCE_TILES) {
         if (storage_ready) {
             (void)go_to_menu_page(0U, menu_row[0]);
