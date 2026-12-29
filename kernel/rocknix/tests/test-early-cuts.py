@@ -28,18 +28,11 @@ for name, files in FILES.items():
     assert sorted(re.findall(r"^\+\+\+ b/(.*)$", patch, re.M)) == files, name
 assert places == sorted(places)
 
-# The third one's thread gives way to others: a switch of its own behind it, off until a handheld has tried it.
-assert re.findall(r"^records_give_way=(.*)$", RECIPE, re.M) == ["0"]
-line = '[ "$records_beside$records_give_way" != 11 ] || recipe_patch "$recipe/records-give-way.patch" -p1 --fuzz=0\n'
-assert RECIPE.count("records-give-way.patch") == RECIPE.count(line) == 1 and RECIPE.index(line) > places[-1]
-patch = (ROOT / "tools/system/records-give-way.patch").read_text()
-assert re.findall(r"^\+\+\+ b/(.*)$", patch, re.M) == ["mm/mm_init.c"] and "SCHED_IDLE" in patch
-
 # What leaves the start's way (docs/LINUX_BEFORE_MENU.md#threads-that-stood-in-the-way): a switch and one place each, off until a handheld
 # has tried them. What a patch builds on stands before it.
 BESIDE = {
-    "files-ahead": "card-1v8-split", "notices-first": "", "loop-beside": "loop-read-only", "screen-memory-beside": "records-beside",
-    "pool-at-start": "", "tree-later": "files-later", "serial-beside": "", "network-beside": "", "input-numbers": "retry-early",
+    "files-ahead": "card-1v8-split", "notices-first": "",
+    "tree-later": "files-later", "serial-beside": "", "network-beside": "", "input-numbers": "retry-early",
     "free-range": "", "probe-later": "files-later", "idle-looks": "boot-waits",
 }
 for name, before in BESIDE.items():
@@ -69,4 +62,4 @@ assert "rtc" not in (ROOT / "tools/system/power-chip-first.patch").read_text()
 check = (ROOT / "tools/cloud/early-records-check.patch").read_text()
 assert re.findall(r"^\+\+\+ b/(.*)$", check, re.M) == ["mm/mm_init.c"]
 assert "page records: %d blocks, %d differ" in check and "reserved records: %d copies, %d differ" in check
-print("ok - four cuts in Linux's start, three on, one switch each, and twelve that leave its way, off")
+print("ok - four cuts in Linux's start, three on, one switch each, and nine more trials, off")

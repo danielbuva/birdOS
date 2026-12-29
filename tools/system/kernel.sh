@@ -215,10 +215,6 @@ folder_links=1
 # Attaching SYSTEM and bird.sqfs without reading BIRD's whole FAT: docs/SD_CARD.md.
 loop_read_only=1
 [ "$loop_read_only" = 0 ] || recipe_patch "$recipe/loop-read-only.patch" -p1 --fuzz=0
-# The eight loop devices are made on another core (docs/LINUX_BEFORE_MENU.md#threads-that-stood-in-the-way), 0.7 ms at the menu
-# (estimate). Needs loop_read_only. Off until a handheld has tried it.
-loop_beside=0
-[ "$loop_beside" = 0 ] || recipe_patch "$recipe/loop-beside.patch" -p1 --fuzz=0
 # Counts the writes that the SD card refused for good, and wakes bird-init, which says so in the
 # menu: docs/SD_CARD.md#a-card-that-refuses-writes.
 write_errors=1
@@ -428,19 +424,8 @@ records_beside=1
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
 [ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
 [ "$records_beside" = 0 ] || recipe_patch "$recipe/records-beside.patch" -p1 --fuzz=0
-# The thread of records_beside gives way to everybody (docs/LINUX_BEFORE_MENU.md, row 9). Tried on A, ten starts each by turns: that
-# wait got shorter, the menu came no sooner. notices_first takes its place.
-records_give_way=0
-[ "$records_beside$records_give_way" != 11 ] || recipe_patch "$recipe/records-give-way.patch" -p1 --fuzz=0
-# The memory for the screen and for devices that need one piece is set up on another core. About 1 ms at the menu (estimate).
-# Off until a handheld has tried it.
-screen_memory_beside=0
-[ "$screen_memory_beside" = 0 ] || recipe_patch "$recipe/screen-memory-beside.patch" -p1 --fuzz=0
-# And the drivers' spare memory isn't cut out of it any more, 0.6 ms at the menu (estimate). Off until a handheld has tried it.
-pool_at_start=0
-[ "$pool_at_start" = 0 ] || recipe_patch "$recipe/pool-at-start.patch" -p1 --fuzz=0
-# A piece of the screen's 32 MB that is free is taken without a question to every core. That is where pool_at_start's time goes too, and it
-# helps every later piece. Up to 1 ms at the menu (estimate). Off until a handheld has tried it.
+# Avoid asking every core for pages when the contiguous range is already free.
+# Up to 1 ms at the menu (estimate).
 free_range=0
 [ "$free_range" = 0 ] || recipe_patch "$recipe/free-range.patch" -p1 --fuzz=0
 # Test kernels only, with early_marks=1: the entry, the bounce buffer and the page allocator apart.
