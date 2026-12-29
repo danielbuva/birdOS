@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """PortMaster's opening: the system's compiled files stand in on a card that has
 none and only where they match the source; PySDL2's library names start no
-program; no splash and no walk over the folder."""
+program; no splash and no walk over the folder; the port pictures arrive behind
+the screen, in parts that are kept, and after an install."""
 import os
 import pathlib
 import re
@@ -22,6 +23,122 @@ import part
 assert ctypes.util.find_library("SDL2-2.0") == "libSDL2-2.0.so.0"
 assert ctypes.util.find_library("SDL2d") is None and not started, started
 print(part.VALUE, len(compiled), part.__file__)
+'''
+
+# harbourmaster.source as far as the pictures' step goes, under both of its names.
+LISTS = r'''
+import json, pathlib, zipfile
+log = []
+
+
+class logger:
+    disable = enable = staticmethod(lambda name: None)
+
+
+def download(file, url, md5, callback=None):
+    log.append(url)
+    callback.progress("Downloading", 1, 2)
+    if url in pathlib.Path("fail").read_text().split():
+        return None
+    with zipfile.ZipFile(file, "w") as archive:
+        archive.writestr("x/" + url.replace("images.", "p").replace(".zip", ".screenshot.png"), b"png")
+    return file
+
+
+class PortMasterV3:
+    MAX_IMAGES_XXX_ZIP = 4
+
+    def __init__(self, hm, parts):
+        self.hm = hm
+        self._images_dir = hm.cfg_dir / "images_pm"
+        self._images_dir.mkdir(exist_ok=True)
+        self._images_md5_file = self._images_dir / "images.md5"
+        self._images_json_file = self._images_dir / "images.json"
+        self._images_md5 = None
+        self._data = {f"images.{n:03d}.zip": {"url": f"images.{n:03d}.zip", "md5": str(n)} for n in range(parts)}
+        self._data["images.zip"] = {"md5": "all"}
+        self._load_images()
+
+    def clean_name(self, name):
+        return name.lower()
+
+    def _load_images(self):
+        self.images = {}
+
+    def STEP(self):  # PortMaster's own: finishes and records
+        log.append("own step")
+        have = json.loads(self._images_json_file.read_text()) if self._images_json_file.is_file() else {}
+        have["images.zip"] = self._images_md5 = "all"
+        self._images_json_file.write_text(json.dumps(have))
+        self._images_md5_file.write_text("all")
+'''
+PICTURES = r'''
+import json, os, pathlib, sys, threading, time, types
+import usercustomize
+sys.path.insert(0, ".")
+import harbourmaster.source as source
+
+
+class Screen:
+    events = None
+
+
+class HarbourMaster:
+    cfg_dir = pathlib.Path("cfg")
+
+    def __init__(self, callback):
+        self.callback = callback
+
+    def install_port(self):
+        time.sleep(.5)
+        return len(source.log)
+
+    def check_runtime(self):
+        pass
+
+
+def wait():
+    end = time.time() + 20
+    while usercustomize._queued and time.time() < end:
+        time.sleep(.02)
+    assert not usercustomize._queued
+    taken, source.log[:] = list(source.log), []
+    return taken
+
+
+part = lambda number: f"images.{number:03d}.zip"
+HarbourMaster.cfg_dir.mkdir()
+pathlib.Path("fail").write_text(part(3))
+# A part fails: what came before it is kept and shown, and the next opening goes on from there.
+first = source.PortMasterV3(HarbourMaster(Screen()), 10)
+assert wait() == [part(0), part(1), part(2), part(3)]
+assert sorted(first.images) == ["p000.zip", "p001.zip", "p002.zip"], first.images
+pathlib.Path("fail").write_text("")
+again = source.PortMasterV3(HarbourMaster(Screen()), 10)
+assert wait() == [part(n) for n in range(3, 10)] + ["own step"] and len(again.images) == 10, again.images
+# Few parts changed: PortMaster's own step takes them, as before.
+(HarbourMaster.cfg_dir / "images_pm/images.md5").write_text("old")
+source.PortMasterV3(HarbourMaster(Screen()), 10)
+assert wait() == ["own step"]
+# All there: an opening asks for nothing.
+source.PortMasterV3(HarbourMaster(Screen()), 10)
+assert wait() == []
+# An install goes first: the download stands still until it is over.
+(HarbourMaster.cfg_dir / "images_pm/images.json").write_text("{}")
+(HarbourMaster.cfg_dir / "images_pm/images.md5").write_text("old")
+hm = HarbourMaster(Screen())
+usercustomize._installs_first(HarbourMaster)
+usercustomize._installing.append(1)
+source.PortMasterV3(hm, 10)
+time.sleep(.3)
+assert source.log == [part(0)], source.log
+usercustomize._installing.pop()
+assert len(wait()) == 11
+# Without PortMaster's screen the step runs where it was called.
+(HarbourMaster.cfg_dir / "images_pm/images.md5").write_text("old")
+getattr(source.PortMasterV3(HarbourMaster(object()), 10), os.environ["STEP"])()
+assert source.log == ["own step"] and not usercustomize._queued
+print("ok")
 '''
 
 
@@ -75,4 +192,20 @@ bash -c 'chmod -R +x . && [ ! -x other ] && chmod +x other && [ -x other ] && ch
 '''
     subprocess.run(["bash", "-c", walk], check=True, env={**os.environ, "BIRD_PORTMASTER_ROOT": str(portmaster)})
     assert splash.read_bytes() == b""
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    # 2026.07.28 has one file and names the step _update; later versions a folder and _update_images.
+    for step, file in (("_update", "source.py"), ("_update_images", "source/portmaster.py")):
+        card = tmp / step
+        (card / "harbourmaster").mkdir(parents=True)
+        (card / "harbourmaster/__init__.py").write_text("")
+        module = card / "harbourmaster" / file
+        module.parent.mkdir(exist_ok=True)
+        module.write_text(LISTS.replace("STEP", step))
+        if module.name != "source.py":
+            (module.parent / "__init__.py").write_text("from .portmaster import PortMasterV3, log\n")
+        (card / "usercustomize.py").write_bytes((ROOT / "tools/system/portmaster-usercustomize.py").read_bytes())
+        subprocess.run([sys.executable, "-B", "-c", PICTURES], cwd=card, check=True, stdout=subprocess.DEVNULL,
+                       env={**os.environ, "PYTHONPATH": str(card), "STEP": step}, timeout=60)
 print("ok: PortMaster's opening")

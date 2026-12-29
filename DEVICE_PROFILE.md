@@ -159,6 +159,11 @@ PortMaster ask when the player wants. A download waits for Wi-Fi, and Select +
 Start ends that wait. Leaving while Wi-Fi connects ends the whole attempt, so the
 menu never waits for it
 ([the hook](tools/system/portmaster-sitecustomize.py)).
+The port pictures (100 MB on a card's first opening online, then the parts that
+changed) download behind PortMaster's screen and not before it. A port shows its
+picture once it has arrived, an install holds the download back, and what has
+arrived is kept when PortMaster is closed
+([the hook](tools/system/portmaster-usercustomize.py)).
 
 A port gets a mouse from gptokeyb or a plugged-in one (bird-kiosk, from build 28).
 Nothing for it exists until such a device does. No cursor of our own is drawn:
