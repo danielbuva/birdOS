@@ -285,7 +285,7 @@ static enum answer ring(const struct clock_data *data, enum ring what, int64_t w
     return ended ? STOP : answer;
 }
 
-int ring_away(void)
+int ring_away(const char *lock)
 {
     struct sigaction action = { .sa_handler = end };
     sigaction(SIGTERM, &action, NULL);
@@ -293,7 +293,7 @@ int ring_away(void)
     clock_load(&data);
     int64_t when = 0;
     enum ring what = clock_take(&data, &when);
-    clock_save(&data);          /* first, so a power cut can't ring for ever */
+    bool saved = clock_save(&data);     /* take it off the list before ringing */
     if (what) {
         enum answer answer = ring(&data, what, when);
         if (what == RING_ALARM && answer != STOP && (answer == LATER || data.snoozes < SNOOZES)) {
@@ -304,12 +304,19 @@ int ring_away(void)
             if (!answer)
                 clock_miss(&data, what, when);
         }
-        clock_save(&data);
+        saved = clock_save(&data);
     }
     if (ended || clock_next(&data) < 0)
         return 0;
+    /* A failed folder sync can still leave the next time on the card.
+     * Don't start the same alarm over and over if it's the old one. */
+    if (!saved) {
+        clock_load(&data);
+        if (clock_next(&data) <= 0)
+            return 1;
+    }
     char path[512];
     snprintf(path, sizeof(path), "%s/bin/clock-wait", or("BIRD_APP", "."));
-    execl(path, path, (char *)NULL);
+    execl(path, path, lock, (char *)NULL);
     return 1;
 }

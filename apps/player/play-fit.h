@@ -55,7 +55,7 @@ static char *config_text;
 static bool config_value(const char *key, char *value, size_t room)
 {
     size_t n = strlen(key);
-    for (const char *line = config_text; line && *line; line = strchr(line, '\n'), line += line ? 1 : 0) {
+    for (const char *line = config_text; line && *line; line = strchr(line, '\n'), line = line ? line + 1 : NULL) {
         line += strspn(line, " \t\n");
         if (strncmp(line, key, n) || !strchr(" \t=", line[n]))
             continue;

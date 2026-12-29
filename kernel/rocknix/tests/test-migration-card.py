@@ -21,9 +21,9 @@ TOOLS = ("mkfs.fat", "fsck.fat", "mcopy", "mmd", "sfdisk", "blkid")
 MISSING = [t for t in TOOLS if not shutil.which(t)]
 
 MIB = 1 << 20
-DATA_SIZE = 64 * MIB
-DATA_OFFSET = 65 * MIB
-CARD_SIZE = 132 * MIB
+DATA_SIZE = 34 * MIB    # with sectors of 512 bytes a cluster, about the smallest that is FAT32
+DATA_OFFSET = MIB + DATA_SIZE
+CARD_SIZE = DATA_OFFSET + DATA_SIZE + 3 * MIB
 SOURCE = {"system/knulli.conf": b"# simulated marker\n",
           "roms/gb/Test Game.gb": b"authored test data",
           "bios/TestBIOS.bin": b"authored test firmware bytes",
@@ -71,8 +71,8 @@ def make_card(path, boot_files, data_files, data_label, *, table="dos"):
     kind = "c" if table == "dos" else "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"
     command("sfdisk", "--no-reread", "--no-tell-kernel", path, data=(
         f"label: {table}\nunit: sectors\n\n"
-        f"start=2048,size=131072,type={kind}\n"
-        f"start=133120,size=131072,type={kind}\n"))
+        f"start={MIB // 512},size={DATA_SIZE // 512},type={kind}\n"
+        f"start={DATA_OFFSET // 512},size={DATA_SIZE // 512},type={kind}\n"))
     boot, data = path.with_suffix(".boot.img"), path.with_suffix(".data.img")
     make_fat(boot, boot_files, "BOOT")
     make_fat(data, data_files, data_label)
@@ -85,7 +85,7 @@ def make_card(path, boot_files, data_files, data_label, *, table="dos"):
         # metadata lies at the start/end, so keep markers far from it.
         card.seek(MIB // 2)
         card.write(PREFIX)
-        card.seek(130 * MIB)
+        card.seek(DATA_OFFSET + DATA_SIZE + MIB)
         card.write(TRAILER)
 
 

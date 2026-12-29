@@ -2,6 +2,7 @@
 """The battery history app: what it counts from the journals, and its pages."""
 import os
 import pathlib
+import struct
 import subprocess
 import sys
 import tempfile
@@ -99,7 +100,7 @@ class Battery(unittest.TestCase):
     def test_a_pipe_in_place_of_the_gauge_shows_the_read_error(self):
         def picture():
             app = App([str(self.app)], env=self.env)
-            time.sleep(0.3)
+            app.settle(0.3)
             pixels = app.pixels()
             app.press("b")
             self.assertEqual(app.end(), 0)
@@ -130,7 +131,7 @@ class Battery(unittest.TestCase):
         def graph(log):
             (self.top / "battery-log").write_text(log)
             app = App([str(self.app)], env=self.env)
-            time.sleep(0.3)
+            app.settle(0.3)
             app.press("r1", settle=0.2)
             pixels = app.pixels()
             app.press("b")
@@ -190,10 +191,26 @@ class Battery(unittest.TestCase):
         self.assertIn(f" {11999} ", log.read_text()[-60:])
         self.assertTrue(log.read_text().startswith("\n"))
 
+    def test_cable_status_uses_the_chosen_language(self):
+        words = b" PLUGGED IN\t AM KABEL\n\0"
+        (self.top / "de.birdlang").write_bytes(struct.pack("<8sIII", b"BIRDLANG", 0, len(words), 1) + words + b"\0")
+
+        def gauge(code):
+            app = App([str(self.app)], env={**self.env, "KIT_WORDS": str(self.top), "KIT_LANGUAGE": code})
+            app.settle(0.3)
+            pixels = app.pixels()
+            app.press("b")
+            self.assertEqual(app.end(), 0)
+            return pixels
+
+        self.assertEqual(gauge(""), gauge("de"))
+        (self.top / "status").write_text("Charging\n")
+        self.assertTrue(gauge("") != gauge("de"), "the cable status stayed in English")
+
     def test_pages(self):
         self.journals()
         app = App([str(self.app)], env=self.env)
-        time.sleep(0.4)
+        app.settle(0.4)
         pictures = []
         for name in ("now", "day", "games"):
             pictures.append(app.pixels())

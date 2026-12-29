@@ -1,7 +1,7 @@
 birdapp	1
 id	battery
-number	1
-version	1.0
+number	2
+version	1.1
 name	Battery
 about	View battery life and usage
 license	GPL-2.0-or-later

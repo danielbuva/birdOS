@@ -16,6 +16,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#if defined(__AARCH64EL__) && defined(__ARM_FEATURE_CRC32)
+#include <arm_acle.h>
+#endif
+
 #include "bird-kit.h"
 #include "bird-read.h"
 #include "bird-write.h"
@@ -206,7 +210,35 @@ static void listen_stop(void)
         p.stop = p.to_game = true;
 }
 
-static uint32_t crc_table[256];
+/* Keep the running ZIP checksum across reads. The last read can end partway
+ * through a word, including when a regular file gives us a short read. */
+static uint32_t crc_block(uint32_t c, const unsigned char *block, size_t n)
+{
+#if defined(__AARCH64EL__) && defined(__ARM_FEATURE_CRC32)
+    while (n >= 8) {
+        uint64_t word;
+        memcpy(&word, block, sizeof(word));
+        c = __crc32d(c, word);
+        block += sizeof(word);
+        n -= sizeof(word);
+    }
+    for (size_t i = 0; i < n; i++)
+        c = __crc32b(c, block[i]);
+#else
+    static uint32_t crc_table[256];
+    if (!crc_table[1])
+        for (uint32_t i = 0; i < 256; i++) {
+            uint32_t v = i;
+            for (int bit = 0; bit < 8; bit++)
+                v = v & 1 ? 0xedb88320u ^ v >> 1 : v >> 1;
+            crc_table[i] = v;
+        }
+    for (size_t i = 0; i < n; i++)
+        c = crc_table[(c ^ block[i]) & 255] ^ c >> 8;
+#endif
+    return c;
+}
+
 static bool crc_file(const char *path, uint32_t *crc)
 {
     unsigned char *block = p.search->block;
@@ -215,16 +247,8 @@ static bool crc_file(const char *path, uint32_t *crc)
     ssize_t n;
     if (fd < 0)
         return false;
-    if (!crc_table[1])
-        for (uint32_t i = 0; i < 256; i++) {
-            uint32_t v = i;
-            for (int bit = 0; bit < 8; bit++)
-                v = v & 1 ? 0xedb88320u ^ v >> 1 : v >> 1;
-            crc_table[i] = v;
-        }
     while ((n = read(fd, block, sizeof(p.search->block))) > 0 && !p.stop) {
-        for (ssize_t i = 0; i < n; i++)
-            c = crc_table[(c ^ block[i]) & 255] ^ c >> 8;
+        c = crc_block(c, block, (size_t)n);
         if (!(++times % 16))
             listen_stop();
     }
@@ -383,17 +407,25 @@ static void look_at(const char *path, int first, const struct stat *info)
 
 static void walk(const char *folder, int first, int depth)
 {
+    size_t prefix = strlen(folder) + 1;
+    char path[PATH];
+    if (prefix >= sizeof(path))
+        return;
     DIR *dir = opendir(folder);
     struct dirent *entry;
     if (!dir)
         return;
+    memcpy(path, folder, prefix - 1);
+    path[prefix - 1] = '/';
     while (!p.stop && (entry = readdir(dir))) {
-        char path[PATH];
-        const char *ending = strrchr(entry->d_name, '.');
+        const char *name = entry->d_name;
+        const char *ending = strrchr(name, '.');
+        size_t size = strlen(name) + 1;
         struct stat st;
-        if (entry->d_name[0] == '.' || !strcasecmp(entry->d_name, "patches") ||
-            snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name) >= PATH || stat(path, &st))
+        if (name[0] == '.' || !strcasecmp(name, "patches") || size > sizeof(path) - prefix ||
+            fstatat(dirfd(dir), name, &st, 0))
             continue;
+        memcpy(path + prefix, name, size);
         if (S_ISDIR(st.st_mode)) {
             if (depth < 3)
                 walk(path, first, depth + 1);

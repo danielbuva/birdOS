@@ -7,6 +7,7 @@ attached: no start of the handheld or of a game does anything for it. The old ca
 only read. No save, state or note of this handheld is ever replaced, and what isn't
 certain stays where it is and is named in Bird/library/other-saves.txt.
 """
+import errno
 import hashlib
 import json
 import os
@@ -26,6 +27,7 @@ ROUTES = Path("/flash/bird/run-content.sh")
 SCOPE = "/usr/bin/bird-scope"
 SUFFIXES = (*ios.BATTERY, ".sav", ".dsv")
 FOOTER = b"|-DESMUME SAVE-|"                # ends DraStic's saves
+FULL = (errno.ENOSPC, errno.EROFS)
 PULLED = 2                                  # seconds in which the kernel lets go of a card that was pulled
 LIMIT = 4 << 20                             # no battery save is larger
 
@@ -67,7 +69,10 @@ def listed(places, seen, only=SUFFIXES):
         for path in ios.walk(top):
             stem, suffix = cut(path.name)
             if stem and suffix in only:
-                status = path.stat()
+                try:
+                    status = path.stat()
+                except OSError:             # this one is left; the next look sees another list of files
+                    continue
                 key = status.st_dev, status.st_ino
                 # Two spellings of one folder on exFAT are one file.
                 if key not in seen and 0 < status.st_size <= LIMIT:
@@ -100,8 +105,11 @@ def collect(index, tops, roots):
             continue
         place = Path(place)
         # Loose files are sorted by their ending, so only the top of the folder counts.
-        found = listed([place], seen) if only is None else (
-            (p, *cut(p.name)) for p in sorted(place.iterdir()) if p.is_file() and not p.name.startswith(".") and cut(p.name)[0])
+        try:
+            found = listed([place], seen) if only is None else [
+                (p, *cut(p.name)) for p in sorted(place.iterdir()) if p.is_file() and not p.name.startswith(".") and cut(p.name)[0]]
+        except OSError:
+            continue
         for path, stem, suffix in found:
             if only is not None and not 0 < path.stat().st_size <= LIMIT:
                 continue
@@ -145,12 +153,14 @@ class Finder:
         self.roms, self.routes, self.scope = roms, routes, scope
         self.tops, self.roots = second["tops"], second["roots"]
         self.saves = collect(index, self.tops, self.roots)
-        try:
-            self.ledger = json.loads((data/LEDGER).read_text(encoding="utf-8"))
-            check(isinstance(self.ledger["cards"], dict) and isinstance(self.ledger["taken"], dict), "ledger")
-        except (FileNotFoundError, ValueError, KeyError, TypeError):
-            self.ledger = {"cards": {}, "taken": {}}
-        self.todo, self.said, self.copied, self.doubt = [], [], 0, False
+        def taken(rows):
+            return isinstance(rows, dict) and all(isinstance(row, list) and len(row) == 3 for row in rows.values())
+        self.ledger, damaged = index.read_record(data/LEDGER, lambda note: isinstance(note, dict)
+                                                 and isinstance(note.get("cards"), dict) and taken(note.get("taken")))
+        self.ledger = self.ledger or {"cards": {}, "taken": {}}
+        if damaged:                         # what is whole of it: a save deleted here must not come back
+            self.ledger["taken"] = {dest: row for dest, row in index.whole_rows(damaged).items() if len(row) == 3}
+        self.todo, self.said, self.copied, self.doubt, self.again = [], [], 0, False, False
 
     def look(self, names):
         """Is there anything new since this card was last seen? names: its games' folders."""
@@ -289,6 +299,23 @@ class Finder:
 
     def copy(self, wait, until=None):
         """Until the time is over or nothing is left. True: nothing is left."""
+        while True:
+            try:
+                return self.copy_all(wait, until)
+            except OSError as error:
+                if not self.todo or error.errno in FULL:
+                    raise
+                self.not_here(error)
+
+    def not_here(self, error):
+        """This card can't take or show the save of one game. The others go on, and the next look tries again."""
+        self.unread()                       # or is the other card out?
+        _, saves, *_ = self.todo.pop(0)
+        for save, _, _ in saves:
+            self.left(save, f"this card: {getattr(error, 'strerror', None) or error}")
+        self.again = True
+
+    def copy_all(self, wait, until):
         profile(self.data)
         report = ios.Report()
         while self.todo:
@@ -351,9 +378,12 @@ class Finder:
                 check(shutil.disk_usage(self.data).free > save.size + (8 << 20), "the first card is full")
                 try:
                     done = ios.apply_one(self.data, save.path, sha, dest, report, lambda: None)
-                except (OSError, ValueError):
+                except (OSError, ValueError) as error:
                     if self.same(save.path, sha):
-                        raise               # it is the first card's fault, and the others' too
+                        if getattr(error, "errno", None) in FULL:
+                            raise           # it is the first card's fault, and the others' too
+                        self.not_here(error)
+                        continue
                     self.unread()
                     self.said.append(f"left      {where}  (can't be read)")
                     self.todo.pop(0)
@@ -400,7 +430,7 @@ class Finder:
     def note(self, write, done=True):
         """Keep what was taken over, so that a save deleted here on purpose never comes back.
         done: this card needs no further look until something on it changes."""
-        if done:
+        if done and not self.again:
             self.ledger["cards"][self.second["id"]] = self.mark
             while len(self.ledger["cards"]) > 16:
                 self.ledger["cards"].pop(next(iter(self.ledger["cards"])))
