@@ -1355,15 +1355,15 @@ static void one_read_each(void) { expect(card->picture_reads == 2U, "more than t
 static void quiet(void) { wakeups = 0; }
 static void pictures_row(void) {
     (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_APPEARANCE_PICTURES);
-    expect(!strncmp(item_name(item_on_row(selection)), "PICTURES  ", 10), "no row for the pictures");
+    expect(!strncmp(item_name(item_on_row(selection)), "BOX ART  ", 9), "no row for the pictures");
 }
 static void no_pictures_row(void) {
     expect(node_is_hidden(MENU_NODE_MANAGE_APPEARANCE_PICTURES), "a setting without its app");
 }
-static void pictures_are_off(void) { expect(!strcmp(item_name(item_on_row(selection)), "PICTURES  OFF"), "not off"); }
+static void pictures_are_off(void) { expect(!strcmp(item_name(item_on_row(selection)), "BOX ART  OFF"), "not off"); }
 
-static void pictures_behind(void) { expect(!strcmp(item_name(item_on_row(selection)), "PICTURES  BEHIND"), "not behind"); }
-static void pictures_in_rows(void) { expect(!strcmp(item_name(item_on_row(selection)), "PICTURES  IN ROWS"), "not in rows"); }
+static void pictures_behind(void) { expect(!strcmp(item_name(item_on_row(selection)), "BOX ART  BEHIND"), "not behind"); }
+static void pictures_in_rows(void) { expect(!strcmp(item_name(item_on_row(selection)), "BOX ART  IN ROWS"), "not in rows"); }
 static int is_red(int x, int y) { return (at_pixel(x, y) & 0xffffU) == 0U && at_pixel(x, y) >> 16 > 80U; }
 static void large_behind(void) {
     expect(beside == BESIDE_CLOSED && behind && is_red(0, 0) && is_red(719, 479) && is_red(300, 90) &&

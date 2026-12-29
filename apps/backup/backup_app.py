@@ -118,7 +118,7 @@ class Backup(App):
             others = sync_people.strangers(self.top/"birdOS/players", self.people())
             if others:
                 return ", ".join(p.name for p, _ in others[:3]) + (" and others" if others[3:] else "") + \
-                    " can come back from this card too. Pick BRING BACK A PLAYER."
+                    " can be restored from this card too. Pick RESTORE PROFILE."
         return None
 
     def sync(self, titles=None):
@@ -140,8 +140,8 @@ class Backup(App):
             count = sum(len(names) for _, names in missing)
             if not count:
                 self.screen.message("SAVE STATES", "Every save state on the card is here too.")
-            elif self.screen.confirm("SAVE STATES", f"{count} on the card are not on this handheld, also those you deleted. "
-                                     "None here is replaced.", "BRING BACK", "NO"):
+            elif self.screen.confirm("RESTORE SAVE STATES?", f"{count} on the card are not on this handheld, also those you deleted. "
+                                     "None here is replaced.", "RESTORE STATES", "CANCEL"):
                 def job(note):
                     bad = []
                     return sum(spare.bring_states(sync_screen.DATA, self.top, names, note, p, bad)
@@ -163,15 +163,15 @@ class Backup(App):
             if not others:
                 self.screen.message("PROFILES", "Everyone on this card is on this handheld too.")
                 return
-            got = self.screen.list("WHO COMES BACK?", [(p.name, sync_screen.day(when)) for p, when in others], 0,
-                                   "A BRING BACK   B BACK")
+            got = self.screen.list("SELECT PROFILE TO RESTORE", [(p.name, sync_screen.day(when)) for p, when in others], 0,
+                                   "A SELECT   B BACK")
             if not got or got[0] != "row":
                 return
             person = others[got[1]][0]
             if why := sync_people.room_for(data, person):
                 raise Trouble(why)
             if not self.screen.confirm(person.name, "They get a place of their own on this handheld, with their saves and "
-                                       "save states. Nobody else's change.", "BRING BACK", "NO"):
+                                       "save states. Nobody else's change.", "RESTORE PROFILE", "CANCEL"):
                 return
 
             def job(note):
@@ -196,7 +196,7 @@ class Backup(App):
 
     def rows(self):
         rows = super().rows()
-        return rows[:3] + [("BRING BACK SAVE STATES", "", self.bring), ("BRING BACK A PLAYER", "", self.bring_person)] + rows[3:]
+        return rows[:3] + [("RESTORE SAVE STATES", "", self.bring), ("RESTORE PROFILE", "", self.bring_person)] + rows[3:]
 
     def worth(self, card, title):
         """The state changes with every game, and no Wi-Fi has to come on."""

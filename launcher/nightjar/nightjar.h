@@ -1271,7 +1271,7 @@ static void nj_search(void) {
         char letter[2] = {(char)(key < 26U ? 'A' + key : '0' + key - 26U), 0};
         char word[48];
         const char *label = !wide ? letter : key == SEARCH_KEY_SPACE &&
-                           string_equal(menu_word[WORD_SPACE], "SPC") ? "Space" :
+                           string_equal(menu_word[WORD_SPACE], "SPACE") ? "Space" :
                            nj_word(key == SEARCH_KEY_SPACE ? WORD_SPACE : WORD_ERASE, word, sizeof(word));
         const struct nj_font *font = wide && nj_width(&nj_mid, label) > 90 ? &nj_small : &nj_mid;
         if (lit) {

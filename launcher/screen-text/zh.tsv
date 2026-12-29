@@ -1274,3 +1274,63 @@ Good	正常
 Hot	过高
 Cold	过低
 Dead	失效
+HOTKEY BUTTON	快捷键按键
+SHOW FPS	显示 FPS
+A CHANGE  X CLEAR  Y RESET DEFAULTS  B BACK	A 更改  X 清除  Y 恢复默认  B 返回
+ADD NOTE FROM PHONE	从手机添加笔记
+A SELECT  X DELETE  Y =  SELECT AC  B BACK	A 选择  X 删除  Y =  SELECT AC  B 返回
+RESUME GAME	继续游戏
+%d selected	已选择 %d 项
+%d SELECTED	已选择 %d 项
+A OPEN   X MORE   Y SELECT   B BACK	A 打开   X 更多   Y 选择   B 返回
+SCREEN TIME LIMITS	屏幕时间限制
+DAILY TIME LIMIT	每日时限
+BEDTIME ENDS	就寝结束
+WHEN LIMIT REACHED	到达上限时
+SCREEN TIME CODE	屏幕时间密码
+BEZEL	边框
+SCREEN EFFECT	画面滤镜
+PER GAME	每个游戏
+PER GAME: %s	每个游戏：%s
+A BEZEL OR EFFECT FOR ONE GAME	为单个游戏设边框或滤镜
+NO BEZEL	无边框
+A DARK GRAY BEZEL	深灰色边框
+A BEZEL IN THE CONSOLE'S COLOR	主机配色的边框
+A ZOOM  DPAD PAN  Y ROTATE  X HIDE INFO  B FIT PHOTO	A 放大  DPAD 移动  Y 旋转  X 隐藏信息  B 整图
+A ZOOM  DPADH NEXT  Y ROTATE  X HIDE INFO  B BACK	A 放大  DPADH 切换  Y 旋转  X 隐藏信息  B 返回
+GENRE	类型
+RADIO / GENRE	电台 / 类型
+PLAYLISTS	播放列表
+ADD PLAYLIST	添加播放列表
+TV / PLAYLISTS	电视 / 播放列表
+A SELECT   Y REMOVE LINK   B BACK	A 选择   Y 移除链接   B 返回
+PAGE ZOOM	页面缩放
+Zoom out or in	缩小或放大
+CONTROLS	按键
+L2 R2 SEEK  Y SWITCH AUDIO  X CLOSE  B BACK	L2 R2 快退快进  Y 切换音频  X 关闭  B 返回
+STICK MOVE  DPAD CORNER  L1 R1 SIZE  A PAUSE	摇杆 移动  DPAD 靠边  L1 R1 大小  A 暂停
+RENAME COLLECTION	重命名收藏
+ENTER COLLECTION NAME	输入收藏名称
+DELETE COLLECTION	删除收藏
+A DELETE   B CANCEL	A 删除   B 取消
+COULD NOT SAVE COLLECTION	无法保存收藏
+ITS GAMES STAY ON THE CARD	游戏仍保留在卡上
+A TYPE  B BACKSPACE  Y KEYBOARD PAGE	A 输入  B 删除字符  Y 切换键盘
+SELECT CANCEL  START SAVE	SELECT 取消  START 保存
+USE SAVES	使用存档
+KEEP TRANSFERRING	继续传输
+A FORGET   B CANCEL	A 忘记   B 取消
+FORGET THIS NETWORK?	忘记此网络?
+BACKUP	备份
+BACK UP NOW	立即备份
+AFTER EACH GAME	每次游戏后
+OLDER SAVES	旧存档
+STOP BACKING UP	停止备份
+RESTORE SAVE STATES	恢复即时存档
+RESTORE PROFILE	恢复用户档案
+SELECT PROFILE TO RESTORE	选择要恢复的用户档案
+RESTORE SAVE STATES?	恢复即时存档?
+RESTORE STATES	恢复即时存档
+They get a place of their own on this handheld, with their saves and save states. Nobody else's change.	此设备将为此人添加独立的用户档案、存档和即时存档。其他人的数据不会更改。
+THIS HANDHELD	此设备
+RESTORE SAVE	恢复存档

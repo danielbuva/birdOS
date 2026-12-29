@@ -264,7 +264,7 @@ static bool listen_to_host(void)
         snprintf(old, sizeof(old), "%s", rows[selected].id);
     count = 0;
     asked = -1;
-    add("resume", "CONTINUE", "", "k", "");
+    add("resume", "RESUME GAME", "", "k", "");
     for (;;) {
         ssize_t n = recv(MENU_SOCKET_FD, text, sizeof(text) - 1, 0);
         if (n < 0 && errno == EINTR)

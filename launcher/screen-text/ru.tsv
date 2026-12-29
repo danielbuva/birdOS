@@ -1274,3 +1274,63 @@ Good	НОРМА
 Hot	ГОРЯЧАЯ
 Cold	ХОЛОДНАЯ
 Dead	НЕИСПРАВНА
+HOTKEY BUTTON	КНОПКА ХОТКЕЯ
+SHOW FPS	ПОКАЗ FPS
+A CHANGE  X CLEAR  Y RESET DEFAULTS  B BACK	A МЕНЯТЬ  X СБРОС  Y СТАНДАРТ  B НАЗАД
+ADD NOTE FROM PHONE	ЗАМЕТКА С ТЕЛЕФОНА
+A SELECT  X DELETE  Y =  SELECT AC  B BACK	A ВЫБОР  X УДАЛИТЬ  Y =  SELECT AC  B НАЗАД
+RESUME GAME	ПРОДОЛЖИТЬ ИГРУ
+%d selected	ВЫБРАНО: %d
+%d SELECTED	ВЫБРАНО: %d
+A OPEN   X MORE   Y SELECT   B BACK	A ОТКРЫТЬ   X ЕЩЁ   Y ВЫБОР   B НАЗАД
+SCREEN TIME LIMITS	ЛИМИТЫ ЭКРАННОГО ВРЕМЕНИ
+DAILY TIME LIMIT	ДНЕВНОЙ ЛИМИТ
+BEDTIME ENDS	КОНЕЦ ВРЕМЕНИ СНА
+WHEN LIMIT REACHED	ПРИ ЛИМИТЕ
+SCREEN TIME CODE	КОД ЭКРАННОГО ВРЕМЕНИ
+BEZEL	РАМКА
+SCREEN EFFECT	ЭФФЕКТ ЭКРАНА
+PER GAME	ДЛЯ ИГРЫ
+PER GAME: %s	ДЛЯ ИГРЫ: %s
+A BEZEL OR EFFECT FOR ONE GAME	РАМКА ИЛИ ЭФФЕКТ ДЛЯ ОДНОЙ ИГРЫ
+NO BEZEL	БЕЗ РАМКИ
+A DARK GRAY BEZEL	ТЕМНО-СЕРАЯ РАМКА
+A BEZEL IN THE CONSOLE'S COLOR	РАМКА ЦВЕТА ПРИСТАВКИ
+A ZOOM  DPAD PAN  Y ROTATE  X HIDE INFO  B FIT PHOTO	A БЛИЖЕ  DPAD СДВИГ  Y ПОВОРОТ  X СКРЫТЬ ИНФО  B ЦЕЛИКОМ
+A ZOOM  DPADH NEXT  Y ROTATE  X HIDE INFO  B BACK	A БЛИЖЕ  DPADH ДАЛЬШЕ  Y ПОВОРОТ  X СКРЫТЬ ИНФО  B НАЗАД
+GENRE	ЖАНР
+RADIO / GENRE	РАДИО / ЖАНР
+PLAYLISTS	ПЛЕЙЛИСТЫ
+ADD PLAYLIST	ДОБАВИТЬ ПЛЕЙЛИСТ
+TV / PLAYLISTS	ТВ / ПЛЕЙЛИСТЫ
+A SELECT   Y REMOVE LINK   B BACK	A ВЫБРАТЬ   Y УБРАТЬ ССЫЛКУ   B НАЗАД
+PAGE ZOOM	МАСШТАБ СТРАНИЦЫ
+Zoom out or in	УМЕНЬШИТЬ ИЛИ УВЕЛИЧИТЬ
+CONTROLS	УПРАВЛЕНИЕ
+L2 R2 SEEK  Y SWITCH AUDIO  X CLOSE  B BACK	L2 R2 ПЕРЕМОТКА  Y СМЕНИТЬ ЗВУК  X ЗАКРЫТЬ  B НАЗАД
+STICK MOVE  DPAD CORNER  L1 R1 SIZE  A PAUSE	СТИК СДВИГ  DPAD УГОЛ  L1 R1 РАЗМЕР  A ПАУЗА
+RENAME COLLECTION	ПЕРЕИМЕНОВАТЬ КОЛЛЕКЦИЮ
+ENTER COLLECTION NAME	ИМЯ КОЛЛЕКЦИИ
+DELETE COLLECTION	УДАЛИТЬ КОЛЛЕКЦИЮ
+A DELETE   B CANCEL	A УДАЛИТЬ   B ОТМЕНА
+COULD NOT SAVE COLLECTION	НЕ УДАЛОСЬ СОХРАНИТЬ КОЛЛЕКЦИЮ
+ITS GAMES STAY ON THE CARD	ИГРЫ ОСТАНУТСЯ НА КАРТЕ
+A TYPE  B BACKSPACE  Y KEYBOARD PAGE	A ВВОД  B СТЕРЕТЬ  Y СМЕНА КЛАВИШ
+SELECT CANCEL  START SAVE	SELECT ОТМЕНА  START СОХРАНИТЬ
+USE SAVES	ИСПОЛЬЗОВАТЬ СОХРАНЕНИЯ
+KEEP TRANSFERRING	ПРОДОЛЖИТЬ ПЕРЕДАЧУ
+A FORGET   B CANCEL	A ЗАБЫТЬ   B ОТМЕНА
+FORGET THIS NETWORK?	ЗАБЫТЬ ЭТУ СЕТЬ?
+BACKUP	РЕЗЕРВНАЯ КОПИЯ
+BACK UP NOW	СОЗДАТЬ КОПИЮ
+AFTER EACH GAME	ПОСЛЕ КАЖДОЙ ИГРЫ
+OLDER SAVES	СТАРЫЕ СОХРАНЕНИЯ
+STOP BACKING UP	ПРЕКРАТИТЬ КОПИРОВАНИЕ
+RESTORE SAVE STATES	ВОССТАНОВИТЬ СОСТОЯНИЯ
+RESTORE PROFILE	ВОССТАНОВИТЬ ПРОФИЛЬ
+SELECT PROFILE TO RESTORE	ВЫБЕРИТЕ ПРОФИЛЬ
+RESTORE SAVE STATES?	ВОССТАНОВИТЬ СОСТОЯНИЯ?
+RESTORE STATES	ВЕРНУТЬ СОСТОЯНИЯ
+They get a place of their own on this handheld, with their saves and save states. Nobody else's change.	У ЭТОГО ЧЕЛОВЕКА БУДЕТ СВОЙ ПРОФИЛЬ НА УСТРОЙСТВЕ С СОХРАНЕНИЯМИ И СОСТОЯНИЯМИ. ДАННЫЕ ДРУГИХ НЕ ИЗМЕНЯТСЯ.
+THIS HANDHELD	ЭТО УСТРОЙСТВО
+RESTORE SAVE	ВОССТАНОВИТЬ СОХРАНЕНИЕ

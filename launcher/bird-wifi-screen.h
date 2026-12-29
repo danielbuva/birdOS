@@ -1244,8 +1244,8 @@ static void wifi_session(struct wifi_screen *screen) {
                 if (!picked || !wifi_is_saved(screen, picked)) continue;
                 radio_copy(&screen->chosen, picked, sizeof(screen->chosen));
                 screen->view = WIFI_VIEW_ASK;
-                wifi_message("FORGET", &screen->chosen, "THE PASSWORD MUST BE ENTERED AGAIN",
-                             "A FORGET   B KEEP", COLOR_TEXT);
+                wifi_message("FORGET THIS NETWORK?", &screen->chosen, "THE PASSWORD MUST BE ENTERED AGAIN",
+                             "A FORGET   B CANCEL", COLOR_TEXT);
             } else if (wifi_items[selected].kind == WIFI_ITEM_SWITCH) {
                 network = 0;
                 wifi_switch(screen);

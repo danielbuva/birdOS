@@ -279,7 +279,7 @@ static void bird_menu_rows(const struct menu_host *m, const settings_t *settings
       }
       menu_row(m, "save", "SAVE STATE", fresh ? "NEW" : slot, fresh ? "k" : "k<",
             fresh ? "OLDER SAVES ARE KEPT" : exists ? old : "THIS SLOT IS EMPTY");
-      menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x", exists ? note : "NOTHING SAVED HERE");
+      menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x", exists ? note : "THIS SLOT IS EMPTY");
       if (bird_menu_unload(path, sizeof(path), note, sizeof(note)))
          menu_row(m, "unload", "UNDO LOAD", "", *path ? "k!" : "k", note);
       if (!content_undo_save_buf_is_empty())

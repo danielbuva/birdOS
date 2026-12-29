@@ -1107,9 +1107,9 @@ static void show_buttons(void)
 {
     static const char *const lines[][2] = { { "D-PAD", "Jump to the next link or field" }, { "LEFT STICK", "Move the pointer" },
         { "RIGHT STICK", "Scroll" }, { "A", "Select what's highlighted" }, { "B", "Back, or stop loading" },
-        { "X", "Type an address or search" }, { "Y", "Your bookmarks" }, { "L1  R1", "Smaller or larger text" },
+        { "X", "Type an address or search" }, { "Y", "Your bookmarks" }, { "L1  R1", "Zoom out or in" },
         { "L2  R2", "Page up or down" }, { "START", "Menu" } };
-    kit_page("BUTTONS");
+    kit_page("CONTROLS");
     for (int i = 0; i < 10; i++) {
         kit_text(50, 84 + i * 32, 2, KIT_ACTIVE, lines[i][0]);
         kit_text(230, 84 + i * 32, 2, KIT_TEXT, lines[i][1]);
@@ -1175,12 +1175,12 @@ static void show_menu(void)
         int star = row_add(&rows, g_strdup(mine >= 0 ? "REMOVE BOOKMARK" : "ADD BOOKMARK"), NULL);
         int again = row_add(&rows, g_strdup("RELOAD"), NULL);
         int forward = webkit_web_view_can_go_forward(view) ? row_add(&rows, g_strdup("FORWARD"), NULL) : -1;
-        int size = row_add(&rows, g_strdup("TEXT SIZE"), g_strdup_printf("%d%%", (int)(zoom * 100)));
+        int size = row_add(&rows, g_strdup("PAGE ZOOM"), g_strdup_printf("%d%%", (int)(zoom * 100)));
         int down = row_add(&rows, g_strdup("DOWNLOADS"), running() ? g_strdup_printf("%d RUNNING", running()) : NULL);
         int ads = row_add(&rows, g_strdup("BLOCK ADS"), g_strdup(block ? "ON" : "OFF"));
         int run = row_add(&rows, g_strdup("SCRIPTS"), g_strdup(scripts ? "ON" : "OFF"));
         int stay = row_add(&rows, g_strdup("STAY SIGNED IN"), g_strdup(keep ? "ON" : "OFF"));
-        int help = row_add(&rows, g_strdup("BUTTONS"), NULL);
+        int help = row_add(&rows, g_strdup("CONTROLS"), NULL);
         int leave = row_add(&rows, g_strdup("EXIT BROWSER"), NULL);
         list.count = rows.count;
         char *host = place(uri);
@@ -1270,7 +1270,7 @@ static void show_home(void)
         for (guint i = 0; i < kept->len && rows.count < 60; i++)
             row_add(&rows, g_strdup(strchr(kept->pdata[i], '\t') + 1), NULL);
         int down = loads->len ? row_add(&rows, g_strdup("DOWNLOADS"), running() ? g_strdup("RUNNING") : NULL) : -1;
-        int help = row_add(&rows, g_strdup("BUTTONS"), NULL);
+        int help = row_add(&rows, g_strdup("CONTROLS"), NULL);
         list.count = rows.count;
         list.selected = MIN(list.selected, list.count - 1);
         kit_page("BROWSER");

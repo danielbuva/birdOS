@@ -50,7 +50,7 @@ PORTMASTER	PORTMASTER
 SAVES	СОХРАНЕНИЯ
 RECENT LIST	ИСТОРИЯ
 EDIT HOME TILES	ИЗМЕНИТЬ БЛОКИ
-PICTURES	КАРТИНКИ
+BOX ART	ОБЛОЖКИ
 WI-FI	WI-FI
 BLUETOOTH	BLUETOOTH
 LANGUAGE	ЯЗЫК
@@ -180,7 +180,7 @@ CAN'T READ THE BATTERY	НЕТ ДАННЫХ О БАТАРЕЕ
 SEARCH	ПОИСК
 TYPE	ВВОД
 ERASE	СТЕР
-SPC	ПРОБЕЛ
+SPACE	ПРОБЕЛ
 TYPE A NAME	ВВЕДИТЕ НАЗВАНИЕ
 NO GAMES FOUND	НИЧЕГО НЕ НАЙДЕНО
 NOT ALL FIT: REMOVE SOME THEMES	НЕ ВСЁ ВЛЕЗЛО: УДАЛИТЕ ТЕМЫ
@@ -245,7 +245,7 @@ STARTS AFTER 1 MINUTE, DIMS AFTER 5 MINUTES	ЧЕРЕЗ 1 МИН, ГАСНЕТ 5
 
 # Haptics
 MENU VIBRATION IS OFF	МЕНЮ НЕ ВИБРИРУЕТ
-KEEP PLAYING	НЕ СТОПАТЬ
+BACKGROUND PLAY	ФОНОВОЕ АУДИО
 LISTEN KEEPS PLAYING AFTER YOU LEAVE	МУЗЫКА ИГРАЕТ И ПОСЛЕ ВЫХОДА
 LISTEN STOPS WHEN YOU LEAVE	ПРИ ВЫХОДЕ МУЗЫКА СТИХАЕТ
 LID AUDIO	ЗВУК ЗАКР.
@@ -257,9 +257,9 @@ THE HANDHELD SLEEPS AND YOUR AUDIO IS PAUSED	СОН, ЗВУК НА ПАУЗЕ
 GAMES LOAD WHEN YOU PRESS A	ИГРА ГРУЗИТСЯ ПОСЛЕ A
 LOADS GAMES AS YOU BROWSE. USES MORE BATTERY	ГРУЗИТ ПРИ ПРОСМОТРЕ. ТРАТИТ ЗАРЯД
 DS 3D	3D В DS
-DS SIZE	КАК НА DS
+NATIVE	ИСХОДНОЕ
 3D AT THE DS'S ORIGINAL RESOLUTION	ЧЁТКОСТЬ КАК НА DS
-SHARPER	ЧЁТЧЕ
+HIGH RESOLUTION	ВЫСОКОЕ РАЗРЕШЕНИЕ
 WI-FI: CONNECTED	WI-FI: ПОДКЛЮЧЕНО
 WI-FI: NOT CONNECTED	WI-FI: НЕТ СВЯЗИ
 WI-FI: OFF	WI-FI: ВЫКЛ.

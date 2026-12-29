@@ -864,7 +864,7 @@ static int screen(void)
         if (e.type == KIT_QUIT)
             break;
         if (e.type == KIT_PRESS && e.code == KIT_B &&
-            (!show.moving || kit_confirm("TRANSFER IN PROGRESS", "A file is still transferring. Stop it?", "STOP", "GO ON")))
+            (!show.moving || kit_confirm("TRANSFER IN PROGRESS", "A file is still transferring. Stop it?", "STOP", "KEEP TRANSFERRING")))
             break;
     }
     server_end();

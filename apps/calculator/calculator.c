@@ -167,7 +167,7 @@ int main(void)
         return 1;
     }
     kit_page("CALCULATOR");
-    kit_help("A PRESS   X DEL   Y =   SELECT CLEAR   B BACK");
+    kit_help("A SELECT  X DELETE  Y =  SELECT AC  B BACK");
     for (int r = 0; r < ROWS; r++)
         for (int c = 0; c < COLUMNS; c++)
             key(r, c);

@@ -452,7 +452,7 @@ class Screens(T.Base):
         self.assertEqual((self.slot/"0/birdOS/states"/STATE.removeprefix("States/")).read_bytes(), b"state two")
         # A state comes back, and stopping leaves the card alone.
         state.unlink()
-        self.person(("BACK UP NOW", row(3)), ("SAVE STATES", "yes"), ("SAVE STATES", "ok"), ("BACK UP NOW", row(5)),
+        self.person(("BACK UP NOW", row(3)), ("RESTORE SAVE STATES?", "yes"), ("SAVE STATES", "ok"), ("BACK UP NOW", row(5)),
                     ("STOP BACKING UP", "yes"))
         self.assertEqual(state.read_bytes(), b"state two")
         self.assertIsNone(json.loads((self.home/"sign-in.json").read_text())["token"])
@@ -585,7 +585,7 @@ class Screens(T.Base):
         self.assertEqual(self.theirs(two, "2").read_bytes(), save(2))
         self.assertEqual((mine/FILE.removeprefix("birdOS/")).read_bytes(), save(1))
         # Sara comes over, under a number of her own.
-        self.person(("BACK UP NOW", row(4)), ("WHO COMES BACK?", row(0)), ("SARA", "yes"), ("SARA", "ok"), ("BACK UP NOW", "back"))
+        self.person(("BACK UP NOW", row(4)), ("SELECT PROFILE TO RESTORE", row(0)), ("SARA", "yes"), ("SARA", "ok"), ("BACK UP NOW", "back"))
         self.assertEqual((two.data/"Bird/players/names").read_text(), "1\tDANI\tplayer\n2\tTOM\tplayer\n3\tSARA\tplayer\n")
         self.assertEqual(self.theirs(two, "3").read_bytes(), save(1))
         self.assertEqual((two.data/"Bird/players/3"/STATE).read_bytes(), b"state")

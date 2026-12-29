@@ -14,11 +14,11 @@
 #define WAIT_MS 5000
 
 static const struct { const char *word, *label; int usual; } action[] = {
-    {"hold", "HOLD", KIT_SELECT},
+    {"hold", "HOTKEY BUTTON", KIT_SELECT},
     {"save", "SAVE STATE", KIT_R1},
     {"load", "LOAD STATE", KIT_L1},
     {"menu", "GAME MENU", KIT_X},
-    {"fps", "SHOW SPEED", KIT_Y},
+    {"fps", "SHOW FPS", KIT_Y},
     {"fast", "TOGGLE FAST FORWARD", KIT_R2},
     {"fast-held", "HOLD TO FAST FORWARD", 0},
     {"rewind", "REWIND", KIT_L2},
@@ -164,7 +164,7 @@ static void draw(const char *status)
     kit_list_draw(&list);
     if (*status)
         kit_status(status);
-    kit_help("A CHANGE  X NONE  Y RESET  B BACK");
+    kit_help("A CHANGE  X CLEAR  Y RESET DEFAULTS  B BACK");
 }
 
 static bool can_hold(int code)

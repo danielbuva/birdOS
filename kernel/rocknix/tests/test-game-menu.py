@@ -22,7 +22,7 @@ from try_app import H, KEYS, W, png  # noqa: E402
 
 CC = shutil.which("clang") or shutil.which("gcc")
 SAVE = ("save", "SAVE STATE", "0", "k<", "THIS SLOT IS EMPTY")
-LOAD = ("load", "LOAD STATE", "0", "k<x", "NOTHING SAVED HERE")
+LOAD = ("load", "LOAD STATE", "0", "k<x", "THIS SLOT IS EMPTY")
 RESET = ("reset", "RESTART GAME", "", "!", "UNSAVED PROGRESS WILL BE LOST")
 SETTINGS = ("settings", "ALL SETTINGS", "", "", "EVERYTHING ELSE")
 ROWS = [SAVE, LOAD, RESET, SETTINGS]

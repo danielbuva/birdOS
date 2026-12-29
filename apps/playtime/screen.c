@@ -627,8 +627,8 @@ static bool save_limits(void)
 
 static const char *setting_label(void *data, int i)
 {
-    static const char *const names[] = { "SCREEN TIME A DAY", "BEDTIME", "UNTIL", "AT THE LIMIT",
-                                         "CODE", "USED TODAY" };
+    static const char *const names[] = { "DAILY TIME LIMIT", "BEDTIME", "BEDTIME ENDS", "WHEN LIMIT REACHED",
+                                         "SCREEN TIME CODE", "USED TODAY" };
     (void)data;
     return names[i];
 }
@@ -691,7 +691,7 @@ static void change(int row, int step)
 
 static void draw_limits(struct kit_list *list)
 {
-    kit_page("SCREEN LIMITS");
+    kit_page("SCREEN TIME LIMITS");
     kit_list_draw(list);
     kit_status("LIMITS NEVER CLOSE A GAME OR CHANGE SAVES.");
     kit_help("LEFT RIGHT CHANGE   B BACK");
@@ -748,7 +748,7 @@ int main(int argc, char **argv)
         fputs("bird-playtime: no panel or no buttons\n", stderr);
         return 1;
     }
-    kit_page(limit_screen ? "SCREEN LIMITS" : "PLAYTIME");
+    kit_page(limit_screen ? "SCREEN TIME LIMITS" : "PLAYTIME");
     kit_show();
     read_now();
     bool counted = collect();

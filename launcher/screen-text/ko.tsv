@@ -1274,3 +1274,63 @@ Good	정상
 Hot	높은 온도
 Cold	낮은 온도
 Dead	고장
+HOTKEY BUTTON	단축키 버튼
+SHOW FPS	FPS 표시
+A CHANGE  X CLEAR  Y RESET DEFAULTS  B BACK	A 변경  X 해제  Y 초기화  B 뒤로
+ADD NOTE FROM PHONE	휴대폰 메모 추가
+A SELECT  X DELETE  Y =  SELECT AC  B BACK	A 선택  X 삭제  Y =  SELECT AC  B 뒤로
+RESUME GAME	게임 계속
+%d selected	%d개 선택
+%d SELECTED	%d개 선택
+A OPEN   X MORE   Y SELECT   B BACK	A 열기   X 더보기   Y 선택   B 뒤로
+SCREEN TIME LIMITS	화면 시간 제한
+DAILY TIME LIMIT	하루 시간 제한
+BEDTIME ENDS	취침 시간 종료
+WHEN LIMIT REACHED	한도가 되면
+SCREEN TIME CODE	화면 시간 코드
+BEZEL	테두리
+SCREEN EFFECT	화면 효과
+PER GAME	게임별
+PER GAME: %s	게임별: %s
+A BEZEL OR EFFECT FOR ONE GAME	게임 하나의 테두리나 효과
+NO BEZEL	테두리 없음
+A DARK GRAY BEZEL	짙은 회색 테두리
+A BEZEL IN THE CONSOLE'S COLOR	기기 색 테두리
+A ZOOM  DPAD PAN  Y ROTATE  X HIDE INFO  B FIT PHOTO	A 확대  DPAD 이동  Y 회전  X 정보 숨김  B 전체
+A ZOOM  DPADH NEXT  Y ROTATE  X HIDE INFO  B BACK	A 확대  DPADH 다음  Y 회전  X 정보 숨김  B 뒤로
+GENRE	장르
+RADIO / GENRE	라디오 / 장르
+PLAYLISTS	재생 목록
+ADD PLAYLIST	재생 목록 추가
+TV / PLAYLISTS	TV / 재생 목록
+A SELECT   Y REMOVE LINK   B BACK	A 선택   Y 링크 삭제   B 뒤로
+PAGE ZOOM	페이지 확대
+Zoom out or in	축소 또는 확대
+CONTROLS	조작
+L2 R2 SEEK  Y SWITCH AUDIO  X CLOSE  B BACK	L2 R2 앞뒤 이동  Y 음성 변경  X 닫기  B 뒤로
+STICK MOVE  DPAD CORNER  L1 R1 SIZE  A PAUSE	스틱 이동  DPAD 모서리  L1 R1 크기  A 일시 정지
+RENAME COLLECTION	모음 이름 변경
+ENTER COLLECTION NAME	모음 이름 입력
+DELETE COLLECTION	모음 삭제
+A DELETE   B CANCEL	A 삭제   B 취소
+COULD NOT SAVE COLLECTION	모음을 저장하지 못함
+ITS GAMES STAY ON THE CARD	게임은 카드에 남아 있습니다
+A TYPE  B BACKSPACE  Y KEYBOARD PAGE	A 입력  B 글자 삭제  Y 키 전환
+SELECT CANCEL  START SAVE	SELECT 취소  START 저장
+USE SAVES	저장 데이터 사용
+KEEP TRANSFERRING	전송 계속
+A FORGET   B CANCEL	A 잊기   B 취소
+FORGET THIS NETWORK?	이 네트워크 삭제?
+BACKUP	백업
+BACK UP NOW	지금 백업
+AFTER EACH GAME	게임 종료 시
+OLDER SAVES	이전 저장 데이터
+STOP BACKING UP	백업 중지
+RESTORE SAVE STATES	저장 상태 복원
+RESTORE PROFILE	프로필 복원
+SELECT PROFILE TO RESTORE	복원할 프로필 선택
+RESTORE SAVE STATES?	저장 상태를 복원할까요?
+RESTORE STATES	상태 복원
+They get a place of their own on this handheld, with their saves and save states. Nobody else's change.	이 기기에 개인 프로필과 저장 데이터, 저장 상태가 추가됩니다. 다른 사람의 데이터는 변경되지 않습니다.
+THIS HANDHELD	이 기기
+RESTORE SAVE	저장 데이터 복원

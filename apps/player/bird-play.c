@@ -257,7 +257,7 @@ static void menu_rows(const struct menu_host *m)
         }
         menu_row(m, "save", "SAVE STATE", fresh ? "NEW" : slot, fresh ? "k" : "k<",
                  fresh ? "OLDER SAVES ARE KEPT" : exists ? old : "THIS SLOT IS EMPTY");
-        menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x", exists ? note : "NOTHING SAVED HERE");
+        menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x", exists ? note : "THIS SLOT IS EMPTY");
         strcpy(note, "BACK TO WHERE YOU WERE BEFORE LOADING");
         const bool before = !undo_load.data && unload_path(path, sizeof(path)) && !stat(path, &st);
         if (before)

@@ -557,13 +557,13 @@ class App:
         if item.why == "other core":
             if not self.screen.confirm(
                     item.said, f"The save on {self.SERVER} comes from another emulator "
-                    f"({item.there.core or 'unknown'}). It may not load here. Yours is kept if you try it.", "GO ON", "LATER"):
+                    f"({item.there.core or 'unknown'}). It may not load here. Yours is kept if you try it.", "CONTINUE", "LATER"):
                 return None
         if item.why == "older":
             self.screen.message(item.said, f"The save on {self.SERVER} doesn't go on from the one here. It is probably an older one.")
         rows = [("THIS HANDHELD", day(item.when), True)] if item.here else []
-        rows += [((item.there.device or self.SERVER).upper(), day(item.there.when), False), ("DECIDE LATER", "", None)]
-        got = self.screen.list(item.said, [r[:2] for r in rows], 0, "A USE THIS ONE   B BACK")
+        rows += [((item.there.device or self.SERVER).upper(), day(item.there.when), False), ("LATER", "", None)]
+        got = self.screen.list(item.said, [r[:2] for r in rows], 0, "A SELECT   B BACK")
         return rows[got[1]][2] if got and got[0] == "row" else None
 
     # -- what was replaced
@@ -602,12 +602,12 @@ class App:
             wrote = [which(Card.kept_suffix(name)) for name, _, _ in copies]
             got = self.screen.list(names[title], [(day(when), ("FROM HERE" if who == "here" else "FROM " + self.SERVER)
                                                    + (f", {core.upper()}" if core else ""))
-                                                  for (_, when, who), core in zip(copies, wrote)], 0, "A USE THIS ONE   B BACK")
+                                                  for (_, when, who), core in zip(copies, wrote)], 0, "A SELECT   B BACK")
             if got is None or got[0] != "row":
                 continue
             name, core = copies[got[1]][0], wrote[got[1]]
             if self.screen.confirm(names[title], f"Go back to the save of {day(copies[got[1]][1])}{core and f' ({core})'}? "
-                                   "The one you have now is kept here too.", "GO BACK TO IT", "NO"):
+                                   "The one you have now is kept here too.", "RESTORE SAVE", "CANCEL"):
                 self.settled()
                 self.work(lambda note: self.card(person).restore(title, name))
                 self.screen.message(names[title], "Done. The next sync sends it on.")

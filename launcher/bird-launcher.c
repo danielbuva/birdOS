@@ -3130,6 +3130,7 @@ static __attribute__((noinline, minsize)) u32 item_line(
                              CATALOG_MEDIA_SECTION_LISTEN];
         text = catalog_media_category_name(index);
     }
+    if (!text) return 0U; /* a row made for one screen has nothing to stand for */
     if (item < ITEM_NODE && !catalog_path_supported(text)) return 0U;
     while (*prefix) line[length++] = *prefix++;
     while (*text && length < CATALOG_PATH_MAX_BYTES) line[length++] = *text++;

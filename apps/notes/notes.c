@@ -368,7 +368,7 @@ static const char *label(void *data, int row)
 {
     (void)data;
     if (row < added_rows())
-        return row ? "SEND FROM YOUR PHONE" : "WRITE A NOTE";
+        return row ? "ADD NOTE FROM PHONE" : "NEW NOTE";
     return notes.text[row - added_rows()];
 }
 
@@ -385,7 +385,7 @@ static void list_page(struct kit_list *list)
 
 static void ask_delete(int i)
 {
-    if (may_change() && kit_confirm("Delete this note?", notes.text[i], "DELETE", "KEEP IT"))
+    if (may_change() && kit_confirm("Delete this note?", notes.text[i], "DELETE", "CANCEL"))
         delete(i);
 }
 

@@ -652,7 +652,7 @@ static int first_row(void)
 
 static const char *home_label(void *data, int row)
 {
-    static const char *const names[] = { NULL, "FAVORITES", "COUNTRY", "STYLE", "SEARCH BY NAME", "SLEEP TIMER" };
+    static const char *const names[] = { NULL, "FAVORITES", "COUNTRY", "GENRE", "SEARCH BY NAME", "SLEEP TIMER" };
     (void)data;
     row += first_row();
     return row == R_LAST ? current.name : names[row];
@@ -793,7 +793,7 @@ int main(int argc, char **argv)
             stay = choice_list("RADIO / COUNTRY", RADIO_COUNTRIES, "country");
             break;
         case R_STYLE:
-            stay = choice_list("RADIO / STYLE", RADIO_STYLES, "style");
+            stay = choice_list("RADIO / GENRE", RADIO_STYLES, "style");
             break;
         case R_SEARCH: {
             static char name[64];

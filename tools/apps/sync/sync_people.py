@@ -124,7 +124,7 @@ def room_for(data, person):
     try:
         known, top = names(data, written(data)), data/PLACE
     except OSError:
-        return "The names of the players here can't be read, so nobody can be added."
+        return "The names of the profiles here can't be read, so nobody can be added."
     listed = {i for i, (_, kind) in known.items() if kind in ("player", "kid")} | {FIRST} | \
         {p.name for p in top.iterdir() if p.name.isdigit() and p.name not in known} if top.is_dir() else {FIRST}
     return None if len(listed) < MOST else "Seven profiles are here already. Remove one in Settings > Profiles first."

@@ -1274,3 +1274,63 @@ Good	正常
 Hot	あつい
 Cold	つめたい
 Dead	使用不可
+HOTKEY BUTTON	ホットキーボタン
+SHOW FPS	FPS表示
+A CHANGE  X CLEAR  Y RESET DEFAULTS  B BACK	A 変更  X 解除  Y 初期化  B 戻る
+ADD NOTE FROM PHONE	スマホからメモ
+A SELECT  X DELETE  Y =  SELECT AC  B BACK	A 選択  X 削除  Y =  SELECT AC  B 戻る
+RESUME GAME	ゲームを再開
+%d selected	%d件選択中
+%d SELECTED	%d件選択中
+A OPEN   X MORE   Y SELECT   B BACK	A 開く   X その他   Y 選択   B 戻る
+SCREEN TIME LIMITS	画面時間の制限
+DAILY TIME LIMIT	1日の時間制限
+BEDTIME ENDS	就寝時間終了
+WHEN LIMIT REACHED	上限になったら
+SCREEN TIME CODE	画面時間コード
+BEZEL	枠
+SCREEN EFFECT	画面効果
+PER GAME	ゲームごと
+PER GAME: %s	ゲームごと：%s
+A BEZEL OR EFFECT FOR ONE GAME	1つのゲームの枠と効果
+NO BEZEL	枠なし
+A DARK GRAY BEZEL	濃いグレーの枠
+A BEZEL IN THE CONSOLE'S COLOR	本体色の枠
+A ZOOM  DPAD PAN  Y ROTATE  X HIDE INFO  B FIT PHOTO	A 拡大  DPAD 移動  Y 回転  X 情報を隠す  B 全体
+A ZOOM  DPADH NEXT  Y ROTATE  X HIDE INFO  B BACK	A 拡大  DPADH 次へ  Y 回転  X 情報を隠す  B 戻る
+GENRE	ジャンル
+RADIO / GENRE	ラジオ / ジャンル
+PLAYLISTS	再生リスト
+ADD PLAYLIST	再生リスト追加
+TV / PLAYLISTS	テレビ / 再生リスト
+A SELECT   Y REMOVE LINK   B BACK	A 選ぶ   Y リンク削除   B 戻る
+PAGE ZOOM	ページ拡大
+Zoom out or in	小さく、または大きく
+CONTROLS	ボタン
+L2 R2 SEEK  Y SWITCH AUDIO  X CLOSE  B BACK	L2 R2 シーク  Y 音声切替  X 閉じる  B 戻る
+STICK MOVE  DPAD CORNER  L1 R1 SIZE  A PAUSE	スティック 移動  DPAD コーナー  L1 R1 サイズ  A 一時停止
+RENAME COLLECTION	コレクション名を変更
+ENTER COLLECTION NAME	コレクション名を入力
+DELETE COLLECTION	コレクションを削除
+A DELETE   B CANCEL	A 削除   B キャンセル
+COULD NOT SAVE COLLECTION	コレクションを保存できません
+ITS GAMES STAY ON THE CARD	ゲームはカードに残ります
+A TYPE  B BACKSPACE  Y KEYBOARD PAGE	A 入力  B 文字削除  Y キー切替
+SELECT CANCEL  START SAVE	SELECT キャンセル  START 保存
+USE SAVES	セーブを使う
+KEEP TRANSFERRING	転送を続ける
+A FORGET   B CANCEL	A 削除   B キャンセル
+FORGET THIS NETWORK?	このネットワークを削除しますか?
+BACKUP	バックアップ
+BACK UP NOW	今すぐバックアップ
+AFTER EACH GAME	ゲームの終了時
+OLDER SAVES	以前のセーブ
+STOP BACKING UP	バックアップを停止
+RESTORE SAVE STATES	セーブステートを復元
+RESTORE PROFILE	プロフィールを復元
+SELECT PROFILE TO RESTORE	復元するプロフィールを選択
+RESTORE SAVE STATES?	セーブステートを復元しますか?
+RESTORE STATES	ステートを復元
+They get a place of their own on this handheld, with their saves and save states. Nobody else's change.	この本体に専用のプロフィールとセーブ、セーブステートが追加されます。他の人のデータは変わりません。
+THIS HANDHELD	この本体
+RESTORE SAVE	セーブを復元

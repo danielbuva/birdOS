@@ -614,7 +614,7 @@ static void status(void)
         snprintf(text, sizeof(text), held_count == 1 ? kit_word("START: paste %d item here   SELECT: cancel")
                                                       : kit_word("START: paste %d items here   SELECT: cancel"), held_count);
     else if (count)
-        snprintf(text, sizeof(text), "%d marked", count);
+        snprintf(text, sizeof(text), kit_word("%d selected"), count);
     else if (!entry_count)
         snprintf(text, sizeof(text), "This folder is empty");
     else {
@@ -673,7 +673,7 @@ static void draw(void)
     trail(654 - 66 - (*room ? kit_text_width(room, 2) + 16 : 0));
     kit_list_draw(&list);
     status();
-    kit_help(*here ? "A OPEN   X MORE   Y MARK   B BACK" : "A OPEN   B EXIT");
+    kit_help(*here ? "A OPEN   X MORE   Y SELECT   B BACK" : "A OPEN   B EXIT");
 }
 
 static void work_line(char *line)
@@ -861,8 +861,8 @@ static bool saves_agreed(char **from, int count, const char *folder, const char 
         leaves = leaves || (!(there && name) && files_leaves_saves(root, from[i], target));
         takes = takes || (!there && files_leaves_saves(root, target, from[i]));
     }
-    return (!leaves || kit_confirm("CONTINUE WITHOUT THE SAVES?", "The saves stay with the old name and folder, so the game will start without them. If you move it back, the saves return.", "GO ON", "CANCEL")) &&
-           (!takes || kit_confirm("USE THE EXISTING SAVES?", "Saves with the new name already exist, and the game will use them. Do they belong to this game?", "GO ON", "CANCEL"));
+    return (!leaves || kit_confirm("CONTINUE WITHOUT THE SAVES?", "The saves stay with the old name and folder, so the game will start without them. If you move it back, the saves return.", "CONTINUE", "CANCEL")) &&
+           (!takes || kit_confirm("USE THE EXISTING SAVES?", "Saves with the new name already exist, and the game will use them. Do they belong to this game?", "USE SAVES", "CANCEL"));
 }
 
 static void paste(void)
@@ -939,7 +939,7 @@ static void more(void)
         return;
     char title[64];
     if (several)
-        snprintf(title, sizeof(title), kit_word("%d MARKED"), several);
+        snprintf(title, sizeof(title), kit_word("%d SELECTED"), several);
     else
         snprintf(title, sizeof(title), "%.40s", *name ? name : "HERE");
     int row = kit_choose(title, names, count);

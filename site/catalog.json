@@ -2305,7 +2305,7 @@
    },
    {
     "id": "menu-manage-screen-keepplaying",
-    "name": "Keep playing",
+    "name": "Background play",
     "root": "manage",
     "depth": 1
    },

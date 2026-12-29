@@ -1338,13 +1338,13 @@ static void save_link(const char *url)
 {
     char path[600];
     if (!tv_web(url) || strlen(url) >= TV_URL || strpbrk(url, " \r\n\t")) {
-        kit_message("ADD A LINK", "That isn't a web address. It starts with http.");
+        kit_message("ADD PLAYLIST", "That isn't a web address. It starts with http.");
         return;
     }
     snprintf(path, sizeof(path), "%s/links", home);
     FILE *f = fopen(path, "ae");
     if (!f || fprintf(f, "%s\n", url) < 0 || fclose(f)) {
-        kit_message("ADD A LINK", "Couldn't save the link");
+        kit_message("ADD PLAYLIST", "Couldn't save the link");
         return;
     }
     read_sources();
@@ -1393,12 +1393,12 @@ static void add_link(void)
 {
     static const char *const ways[] = { "On my phone", "Type it on this handheld" };
     static char url[TV_URL];
-    int way = kit_choose("ADD A LINK", ways, 2);
+    int way = kit_choose("ADD PLAYLIST", ways, 2);
     if (way < 0)
         return;
     url[0] = 0;
     if (way == 0 ? ask_phone(url, sizeof(url))
-                 : (strcpy(url, "http://"), kit_ask("ADD A LINK", "The address of your channel list", url, sizeof(url), 0)))
+                 : (strcpy(url, "http://"), kit_ask("ADD PLAYLIST", "The address of your channel list", url, sizeof(url), 0)))
         save_link(url);
 }
 
@@ -1449,12 +1449,12 @@ static bool source_list(void)
     rows.selected = current < 0 ? 0 : current;
     for (;;) {
         if (redraw) {
-            kit_page("TV / LISTS");
+            kit_page("TV / PLAYLISTS");
             rows.count = source_count;
             if (rows.selected >= source_count)
                 rows.selected = source_count ? source_count - 1 : 0;
             kit_list_draw(&rows);
-            kit_help("A USE   Y REMOVE A LINK   B BACK");
+            kit_help("A SELECT   Y REMOVE LINK   B BACK");
             redraw = false;
         }
         struct kit_event e = kit_wait_press(-1);
@@ -1545,8 +1545,8 @@ static int shown[16], shown_count;
 
 static const char *home_label(void *data, int row)
 {
-    static const char *const names[] = { NULL, "FAVORITES", "ALL CHANNELS", "GROUPS", "SEARCH", "LISTS",
-                                         "ADD A LINK", "SLEEP TIMER", "PICTURE" };
+    static const char *const names[] = { NULL, "FAVORITES", "ALL CHANNELS", "GROUPS", "SEARCH", "PLAYLISTS",
+                                         "ADD PLAYLIST", "SLEEP TIMER", "PICTURE" };
     (void)data;
     return shown[row] == R_LAST ? last_name : names[shown[row]];
 }

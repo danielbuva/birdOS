@@ -45,12 +45,12 @@ enum { SHAPE, STEPS, SOFT, SETTINGS };
 /* The rows of a system's page after those: the two looks, then one game. */
 enum { FRAME = SETTINGS, EFFECT, ONE_GAME, ROWS };
 static const char *const key[SETTINGS] = {"ratio", "integerscale", "smooth"};
-static const char *const title[ROWS] = {"ASPECT RATIO", "INTEGER SCALING", "SMOOTHING", "FRAME", "EFFECT", "ONE GAME"};
+static const char *const title[ROWS] = {"ASPECT RATIO", "INTEGER SCALING", "SMOOTHING", "BEZEL", "SCREEN EFFECT", "PER GAME"};
 /* As bird-frame.h reads them. */
 #define LOOKS 2
 static const struct look { const char *word, *label, *note; } looks[LOOKS][4] = {
-    {{"off", "OFF", "BLACK BORDERS"}, {"slate", "SLATE", "A DARK GRAY FRAME"},
-     {"shell", "SHELL", "A FRAME IN THE CONSOLE'S COLOR"}, {"glow", "GLOW", "A SOFT GLOW AROUND THE PICTURE"}},
+    {{"off", "OFF", "BLACK BORDERS"}, {"slate", "SLATE", "A DARK GRAY BEZEL"},
+     {"shell", "SHELL", "A BEZEL IN THE CONSOLE'S COLOR"}, {"glow", "GLOW", "A SOFT GLOW AROUND THE PICTURE"}},
     {{"off", "OFF", "NO EFFECT ON THE PICTURE"}, {"scanlines", "SCANLINES", "ADDS DARK LINES. USES INTEGER SCALING"},
      {"grid", "LCD GRID", "LIKE A HANDHELD SCREEN. USES INTEGER SCALING"}, {NULL, NULL, NULL}},
 };
@@ -488,7 +488,7 @@ static const char *list_value(void *data, int row)
         int c = look_of(all[shown[row - 1]].folder, half);
         if (c >= 0)
             snprintf(text + strlen(text), sizeof(text) - strlen(text), "%s%s", *text ? ", " : "",
-                     c ? looks[half][c].label : half ? "NO EFFECT" : "NO FRAME");
+                     c ? looks[half][c].label : half ? "NO EFFECT" : "NO BEZEL");
     }
     for (int s = 0; s < SETTINGS; s++) {
         int c = chosen(row, s);
@@ -519,7 +519,7 @@ static const char *page_value(void *data, int row)
 static const char *note(void)
 {
     if (page.selected == ONE_GAME)
-        return "A FRAME OR EFFECT FOR ONE GAME";
+        return "A BEZEL OR EFFECT FOR ONE GAME";
     if (page.selected >= SETTINGS)
         return look_note(-1, page.selected - SETTINGS);
     int c = chosen(open_row, page.selected);
@@ -542,7 +542,7 @@ static const char *game_value(void *data, int row)
         int c = look_of(scope, half);
         if (c >= 0)
             snprintf(text + strlen(text), sizeof(text) - strlen(text), "%s%s", *text ? ", " : "",
-                     c ? looks[half][c].label : half ? "NO EFFECT" : "NO FRAME");
+                     c ? looks[half][c].label : half ? "NO EFFECT" : "NO BEZEL");
     }
     return text;
 }
@@ -575,7 +575,7 @@ static void draw(const char *failed)
         kit_status(*failed ? failed : note());
         kit_help(page.selected == ONE_GAME ? "A OPEN  B BACK" : "A CHANGE  Y RESET  B BACK");
     } else if (at == GAMES) {
-        snprintf(head, sizeof(head), kit_word("ONE GAME: %s"), list_label(NULL, open_row));
+        snprintf(head, sizeof(head), kit_word("PER GAME: %s"), list_label(NULL, open_row));
         kit_page(head);
         kit_list_draw(&games_list);
         kit_status(failed);

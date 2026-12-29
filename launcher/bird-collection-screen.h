@@ -194,7 +194,7 @@ static const char *collection_name_fault(char *name) {
     }
     while (length && name[length - 1] == ' ') length--;
     name[length] = '\0';
-    if (!length) return "TYPE A NAME";
+    if (!length) return "ENTER COLLECTION NAME";
     if (name[0] == '.') return "A NAME CAN'T START WITH A DOT";
     for (int i = 0; i < length; i++)
         for (const char *no = "\"*/:<>?\\|"; *no; no++)
@@ -216,22 +216,25 @@ static void collection_show(struct collection_screen *screen, int view) {
     screen->view = view;
     screen_clear();
     if (view == COLLECTION_NAMING) {
-        label_text(50, 76, screen->renaming ? "RENAME THE COLLECTION"
-                                            : "NAME THE NEW COLLECTION", 2, COLOR_MUTED);
+        label_text(50, 76, screen->renaming ? "RENAME COLLECTION"
+                                            : "ENTER COLLECTION NAME", 2, COLOR_MUTED);
         screen->keys.done = "SAVE";
         keyboard_draw(&screen->keys);
-        label_text(50, 440, "A TYPE  B DELETE  Y PAGE  SELECT CANCEL  START SAVE", 2, WIFI_COLOR_BAR);
+        label_text((BIRD_DEVICE_FB_WIDTH - 12 * words_length("A TYPE  B BACKSPACE  Y KEYBOARD PAGE")) / 2, 428,
+                   "A TYPE  B BACKSPACE  Y KEYBOARD PAGE", 2, WIFI_COLOR_BAR);
+        label_text((BIRD_DEVICE_FB_WIDTH - 12 * words_length("SELECT CANCEL  START SAVE")) / 2, 454,
+                   "SELECT CANCEL  START SAVE", 2, WIFI_COLOR_BAR);
     } else if (view == COLLECTION_ROWS) {
         label_text(50, 76, screen->value, 3, COLOR_TEXT);
         collection_draw_rows(screen);
         label_text(50, 440, "A SELECT   B BACK", 2, WIFI_COLOR_BAR);
     } else if (view == COLLECTION_ASK) {
-        label_text(50, 150, "DELETE", 3, COLOR_TEXT);
+        label_text(50, 150, "DELETE COLLECTION", 3, COLOR_TEXT);
         label_text(50, 200, screen->value, 3, COLOR_TEXT);
         label_text(50, 260, "ITS GAMES STAY ON THE CARD", 2, COLOR_MUTED);
-        label_text(50, 440, "A DELETE   B KEEP", 2, WIFI_COLOR_BAR);
+        label_text(50, 440, "A DELETE   B CANCEL", 2, WIFI_COLOR_BAR);
     } else {
-        label_text(50, 150, "COULDN'T SAVE", 3, COLOR_DANGER);
+        label_text(50, 150, "COULD NOT SAVE COLLECTION", 3, COLOR_DANGER);
         label_text(50, 440, "A OR B BACK", 2, WIFI_COLOR_BAR);
     }
 }

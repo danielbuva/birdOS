@@ -636,7 +636,7 @@ static enum why open_door(void)
         if (e.type == KIT_QUIT)
             return LEFT_APP;
         if (!show.off && e.type == KIT_PRESS && e.code == KIT_B &&
-            (!show.clients || kit_confirm("SOMEONE IS CONNECTED", "Turning it off ends the connection.", "TURN OFF", "GO ON")) &&
+            (!show.clients || kit_confirm("SOMEONE IS CONNECTED", "Turning it off ends the connection.", "TURN OFF", "CANCEL")) &&
             !show.off)
             return LEFT_APP;
     }
