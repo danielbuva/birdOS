@@ -119,18 +119,22 @@ static void nj_light_rows(int cx, int cy, int radius, u32 tone, u32 power, int g
             nj_four fall = (((u32)square - (dx * dx + (u32)dy2)) * step) >> 16;
             fall = (fall * fall) >> 8;
             if (grid == NJ_FOCUS) fall = (fall * (512U - fall)) >> 8;
-            nj_four share = fall * power >> 8, keep = 256U - share;
+            nj_four share = fall * power >> 8;
             nj_four under = *(const nj_four *)(out + x);
+            if (grid) share = share * (256U - (under >> 24) - (under >> 31)) >> 8;
+            nj_four keep = 256U - share;
             nj_four rb = ((under & 0xff00ffU) * keep + (tone & 0xff00ffU) * share) >> 8 & 0xff00ffU;
             nj_four g = ((under & 0x00ff00U) * keep + (tone & 0x00ff00U) * share) >> 8 & 0x00ff00U;
-            *(nj_four *)(out + x) = rb | g;
+            *(nj_four *)(out + x) = rb | g | (under & 0xff000000U);
         }
         for (; x < end; x++) {
             int d = (x - cx) * (x - cx) + dy2;
             u32 fall = (u32)(square - d) * step >> 16;
             fall = fall * fall >> 8;
             if (grid == NJ_FOCUS) fall = (fall * (512U - fall)) >> 8;
-            out[x] = nj_mix(out[x], tone, fall * power >> 8);
+            u32 share = fall * power >> 8;
+            if (grid) share = share * (256U - (out[x] >> 24) - (out[x] >> 31)) >> 8;
+            out[x] = nj_mix(out[x], tone, share) | (out[x] & 0xff000000U);
         }
     }
 }
@@ -920,7 +924,7 @@ static void ni_name(int x, int y, const char *name, u32 tone) {
 /* what: NI_ALL, or the others alone, or the chosen one alone. */
 enum { NI_ALL, NI_OTHERS, NI_ONE };
 static void ni_grid_sprite(const u32 *pixels, int side, int cx, int cy, u32 share) {
-    ni_put_rows(pixels, side, cx - side / 2, cy - side / 2, share, NJ_GRID_TOP, NJ_GRID_END);
+    ni_put_rows(pixels, side, cx - side / 2, cy - side / 2, share, NJ_GRID_TOP, NJ_GRID_END, 0xffffffU);
 }
 
 static void ni_grid(u32 t, u64 now, int what) {
@@ -977,8 +981,8 @@ static void ni_grid(u32 t, u64 now, int what) {
                     /* Keep the glow behind the shell, including on the brightest frames. */
                     u32 strength = (u32)(216 + (nj_sin(t / 2U) * 30 >> 14));
                     u32 focus = 160U + (grown * 3U >> 3);
-                    nj_light_rows(cx, cy + 4, shelf ? 100 : 82, 0x65caffU, strength * focus >> 8, NJ_FOCUS);
-                    nj_light_rows(cx, cy + 4, shelf ? 92 : 74, 0xffffffU, focus, NJ_FOCUS);
+                    nj_light_rows(cx, cy + 4, shelf ? 99 : 78, 0x65caffU, strength * focus >> 8, NJ_FOCUS);
+                    nj_light_rows(cx, cy + 4, shelf ? 88 : 68, 0xffffffU, focus, NJ_FOCUS);
                     if (!fresh) ni_shade(ni_front, side, cx - side / 2 + 3,
                                          cy - side / 2 + bob + 3, 106U * share >> 8);
                     if (!fresh) ni_grid_sprite(ni_front, side, cx, cy + bob, share);
@@ -989,7 +993,10 @@ static void ni_grid(u32 t, u64 now, int what) {
                     if (item == ni_left_item && since < NJ_BACK_MS)
                         nj_light_rows(cx, cy + 4, 70, 0xfff8e8U,
                                       190U * (NJ_BACK_MS - since) / NJ_BACK_MS, NJ_GRID_LIGHT);
-                    if (s->drawn) ni_grid_sprite(s->sprite, NI_CELL, cx, cy, share);
+                    /* Keep the still silhouette in the unused high byte
+                     * of XRGB. A neighbor blocks light from behind it. */
+                    if (s->drawn) ni_put_rows(s->sprite, NI_CELL, cx - NI_CELL / 2, cy - NI_CELL / 2,
+                                             share, NJ_GRID_TOP, NJ_GRID_END, ~0U);
                 }
                 if (view != VIEW_FAVORITES && is_item_favorite(item)) {
                     nj_light(cx + 38, cy - 34, 11, NJ_YELLOW, 200U);

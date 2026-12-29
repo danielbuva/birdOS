@@ -185,6 +185,14 @@ static void check_rows(void) {
         ni_grid_sprite(ni_front, NI_CHOSEN, x, y - 3, 256U);
         assert(nj_back[y * NW + x] == 0x36b4ceU);
     }
+    /* A halo over a still neighbor must leave its opaque pixels
+     * intact, in both the groups of four and the final short span. */
+    ni_put_rows(ni_front, NI_CHOSEN, 125, 130, 256U, NJ_GRID_TOP, NJ_GRID_END, ~0U);
+    nj_light_rows(124, 195, 78, 0x65caffU, 224U, NJ_FOCUS);
+    nj_light_rows(124, 195, 68, 0xffffffU, 256U, NJ_FOCUS);
+    for (int y = 130; y < 130 + NI_CHOSEN; y++)
+        for (int x = 125; x < 125 + NI_CHOSEN; x++)
+            assert(nj_back[y * NW + x] == 0xff36b4ceU);
     nj_restore(0, NJ_GRID_TOP, NW, NJ_GRID_END);
     assert(!memcmp(nj_still, nj_back, sizeof(nj_still)));
 }

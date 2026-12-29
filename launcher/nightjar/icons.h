@@ -531,7 +531,7 @@ static void ni_detail(struct ni_slot *s) {
 }
 
 /* A sprite over the screen being made, its cover already in its colours. */
-static void ni_put_rows(const u32 *sprite, int side, int x0, int y0, u32 share, int top, int end) {
+static void ni_put_rows(const u32 *sprite, int side, int x0, int y0, u32 share, int top, int end, u32 channels) {
     for (int y = 0; y < side; y++) {
         if (y0 + y < top || y0 + y >= end) continue;
         const u32 *from = sprite + y * side;
@@ -544,13 +544,13 @@ static void ni_put_rows(const u32 *sprite, int side, int x0, int y0, u32 share, 
                                                      ((p & 0x00ff00U) * share >> 8 & 0x00ff00U);
             u32 under = out[x], keep = 256U - a;
             out[x] = (((under & 0xff00ffU) * keep >> 8) & 0xff00ffU) +
-                     (((under & 0x00ff00U) * keep >> 8) & 0x00ff00U) + (p & 0xffffffU);
+                     (((under & 0x00ff00U) * keep >> 8) & 0x00ff00U) + (p & channels);
         }
     }
 }
 
 static void ni_put(const u32 *sprite, int side, int x0, int y0, u32 share) {
-    ni_put_rows(sprite, side, x0, y0, share, 0, NH);
+    ni_put_rows(sprite, side, x0, y0, share, 0, NH, 0xffffffU);
 }
 
 /* Its shadow on the wall behind, a little down and to the right. */
