@@ -58,7 +58,15 @@ with tempfile.TemporaryDirectory() as folder:
     source = pathlib.Path(folder)/"zoom.c"
     source.write_text(PROGRAM)
     program = pathlib.Path(folder)/"zoom"
-    subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", f"-I{ROOT}/tools/system",
+    san = ["-fsanitize=undefined", "-fno-sanitize-recover=undefined"]
+    probe = pathlib.Path(folder) / "probe"
+    built = subprocess.run(["cc", *san, "-x", "c", "-", "-o", probe],
+                           input=b"int main(void) { return 0; }\n",
+                           capture_output=True, timeout=60)
+    if built.returncode or subprocess.run([probe], capture_output=True, timeout=30).returncode:
+        print("NOTE: UBSan unavailable; running the ordinary zoom checks")
+        san = []
+    subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", *san, f"-I{ROOT}/tools/system",
                     str(source), "-o", str(program)], check=True)
     subprocess.run([str(program)], check=True)
 
