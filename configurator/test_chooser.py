@@ -825,13 +825,14 @@ class Chooser(unittest.TestCase):
             box.get_by_role("link", name="Save birdOS-v0.1.0-dev.2-i0000000.birdupdate").click()
         self.assertEqual(event.value.path().read_bytes(), update)
 
-    def test_testers_theme_is_in_the_very_first_start(self):
+    def themed_card(self, change=None):
+        """A testers' card with one theme that is in the very first start."""
         made = {"head": os.urandom(600_000), "look-night": b"night" * 40}
         where = {}
 
         def themed(plan):
             at = plan["raw"]
-            texts = b" " * 999 + b"\n" + b" " * 31 + b"\n" + b"-" * 8
+            texts = b" " * 999 + b"\n" + b" " * 31 + b"\n" + b"-" * 8 + b"off" + b"-----"
             where.update(list=at, look=at + 1000, named=at + 1032, first=at + len(texts))
             self.files["card/list"] = texts
             plan["parts"].append(dict(file="list", bytes=len(texts), raw=len(texts), at=at,
@@ -854,8 +855,14 @@ class Chooser(unittest.TestCase):
             plan.update(list=[at, 1000], look=[at + 1000, 32], raw=at + len(texts) + 5000 + 700_000,
                         first=dict(files=files, looks={"night": dict(pieces=pieces, chain=[],
                                                                       write=[[at + 1032, "4f4b"]])}))
+            if change:
+                change(plan, at)
 
         _, _, key = self.encrypted_card(change=themed)
+        return key, where, made
+
+    def test_testers_theme_is_in_the_very_first_start(self):
+        key, where, made = self.themed_card()
         self.open("#testers=" + key)
         expect(self.page.locator("#soon")).to_contain_text("Development build")
         room = lambda out: out[-700_000:]
@@ -915,6 +922,83 @@ class Chooser(unittest.TestCase):
                 self.assertEqual(event.value.path().read_bytes(), b"the changed loader")
                 half = len(self.files["testers/source"]) >> 1
                 self.assertEqual(self.page.evaluate("window.ranges"), ["", f"bytes={half}-"])
+
+    def test_the_fast_sd_card_speed_is_offered_only_by_a_card_that_has_it(self):
+        # "off" stands at 1040 without a theme; the theme's first start writes its own at 1045.
+        def offer_fast(plan, at):
+            plan["fast"] = [[at + 1040, "313530"]]
+            look = plan["first"]["looks"]["night"]
+            look["write"].append([at + 1045, "6f6666"])
+            look["fast"] = [[at + 1045, "313530"]]
+        key, where, _ = self.themed_card(change=offer_fast)
+        self.open("#testers=" + key)
+        self.step("prefs")
+        expect(self.key("sd-standard")).to_have_attribute("aria-pressed", "true")
+        choice = self.key("sd-fast")
+        # Both sides are on the choice itself, before anything is pressed.
+        expect(self.key("sd-standard")).to_contain_text("Safe stock speed every OS uses")
+        for said in ("Fast (1.8 V), experimental", "24 MB/s \u2192 74 MB/s", "30\u2013\u206040 ms", "~5 ms", "Anbernic turns this mode off",
+                     "1 out of 290+ starts", "parts of the board may still use 3.3 V", "3 handhelds"):
+            expect(choice).to_contain_text(said)
+            expect(choice.get_by_text(said)).to_be_visible()
+
+        def made(link, speed):
+            self.open(link)
+            self.step("prefs")
+            self.key("sd-" + speed).click()
+            self.assertEqual("&sd=fast" in self.page.evaluate("localStorage.getItem('birdos-choices')"), speed == "fast")
+            self.step("ready")
+            warning = self.page.locator("#ready-warn")
+            expect(warning).to_contain_text("could damage the card or the handheld") if speed == "fast" else expect(warning).to_be_empty()
+            out = gzip.decompress(self.make())
+            return out, (out[where["list"] + 1040:][:3], out[where["list"] + 1045:][:3])
+
+        for link, standard_has, fast_has in (("#p=standard&to=me", (b"off", b"---"), (b"150", b"---")),
+                                             ("#p=standard&apps=night&look=night&to=me", (b"off", b"off"), (b"off", b"150"))):
+            with self.subTest(link):
+                standard, there = made(link, "standard")
+                self.assertEqual(there, standard_has)
+                fast, there = made(link, "fast")
+                self.assertEqual(there, fast_has)
+                # The three bytes and nothing else.
+                differ = [i for i in range(len(standard)) if standard[i] != fast[i]]
+                at = where["list"] + (1045 if "look" in link else 1040)
+                self.assertTrue(differ and set(differ) <= set(range(at, at + 3)))
+                self.assertEqual(len(standard), len(fast))
+
+    def test_a_theme_without_the_fast_speed_is_not_made_fast(self):
+        def only_the_card(plan, at):
+            plan["fast"] = [[at + 1040, "313530"]]
+
+        def not_off(plan, at):
+            plan["fast"] = [[at + 1045, "313530"]]
+            plan["first"]["looks"]["night"]["fast"] = [[at + 1045, "313530"]]
+        # The card check refuses both cards.
+        for change, why in ((only_the_card, "first start of night has no list"), (not_off, 'where "off" is')):
+            with self.assertRaisesRegex(SystemExit, why):
+                self.themed_card(change=change)
+            self.files.clear()
+        # And the page makes no standard card instead, should one reach it.
+        self.open("")
+        said = self.page.evaluate("""async () => {
+            try {
+                await birdCompose.compose({ schema: 1, packs: {}, parts: [], look: [0, 32], fast: [[0, "313530"]],
+                    first: { files: {}, looks: { night: { pieces: [] } } } }, [], { look: "night" }, null, null, true);
+                return "made";
+            } catch (e) { return e.message; }
+        }""")
+        self.assertIn("can\u2019t be set on this card", said)
+
+    def test_a_card_without_the_choice_is_made_as_before(self):
+        _, _, key = self.encrypted_card()
+        self.open("#testers=" + key)
+        self.step("prefs")
+        expect(self.page.locator("#sd-speed")).to_be_hidden()
+        # A link that asks for it changes nothing.
+        self.open("#p=standard&sd=fast&to=me")
+        self.step("ready")
+        expect(self.page.locator("#ready-warn")).to_be_empty()
+        self.assertEqual(gzip.decompress(self.make())[:4000], b"base" * 1000)
 
     def test_a_loader_source_sent_apart_is_named_and_not_put_online(self):
         _, _, key = self.encrypted_card(apart=True)
