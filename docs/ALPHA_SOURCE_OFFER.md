@@ -98,7 +98,7 @@ and `bash-x86` show that the new shell and `libgcc_s` load.
 
 ## Apps
 
-`--app ID` adds what an app's `upstream.tsv` pins; for Go programs (Syncthing,
+`--app ID` adds what an app's `upstream.tsv` pins, with the submodules of a program that has them (GitHub's archives leave them out); `release.sh` doesn't know which apps are offered and names none, so a bundle for a build with apps is made by hand; for Go programs (Syncthing,
 Tailscale) every module `go.mod` requires, checked against `go.sum`. The
 browser copies Ubuntu libraries, so also give
 `--ubuntu browser=<built package>/LICENSES/ubuntu-sources.txt`; their sources
