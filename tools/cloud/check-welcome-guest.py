@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A new card's first starts on an emulated ARM64 machine, when the welcome's quail flies in
 as the first picture (apps/welcome/README.md): the welcome, then the card's theme with
-nothing of ours in between, and the theme written into the start afterwards.
+nothing of ours in between, and the theme written into the start afterward.
 
 usage: check-welcome-guest.py IMAGE ROOT PYTHON_ROOT [--only WORD] [--keep DIR]
 
