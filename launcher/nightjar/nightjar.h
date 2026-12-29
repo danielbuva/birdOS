@@ -955,9 +955,9 @@ static void ni_grid(u32 t, u64 now, int what) {
                 if ((u32)chosen != pass) continue;
                 u32 item = item_on_row(i);
                 struct ni_slot *s = ni_for(item);
-                int cx = 104 + (int)column * 128, cy = 154 + (int)(row - nj_at.first) * 99;
+                int cx = 104 + (int)column * 128, cy = 153 + (int)(row - nj_at.first) * 104;
                 cx = 360 + ((cx - 360) * (int)(128U + fan / 2U) >> 8);
-                cy = 253 + ((cy - 253) * (int)(128U + fan / 2U) >> 8);
+                cy = 257 + ((cy - 257) * (int)(128U + fan / 2U) >> 8);
                 u32 share = (row_is_muted(i) ? 110U : 256U) * (64U + fan * 3U / 4U) >> 8;
                 int fresh = 0;
                 if (chosen && ni_turn_item != item) {
@@ -970,8 +970,8 @@ static void ni_grid(u32 t, u64 now, int what) {
                     int bob = nj_sin(age * 2U / 3U) * 3 >> 14;
                     if (!fresh) {
                         ni_screen(s, t * 2U);
-                        ni_turn(s, NI_CHOSEN, 98.0f + (float)(grown * 24U >> 8) +
-                                (float)(nj_sin(grown * 2U) * 8 >> 14), age);
+                        ni_turn(s, NI_CHOSEN, 98.0f + (float)(grown * 15U >> 8) +
+                                (float)(nj_sin(grown * 2U) * 5 >> 14), age);
                     }
                     /* Keep the glow behind the shell, including on the brightest frames. */
                     nj_light(cx, cy + 4, 82, 0xfffaf0U, (u32)(204 + (nj_sin(t / 2U) * 28 >> 14)) * grown >> 8);
@@ -1278,7 +1278,7 @@ static void nj_compose_chosen(void) {
         return;
     }
     int cx = 104 + (int)(selection % NJ_COLUMNS) * 128;
-    int cy = 154 + (int)(selection / NJ_COLUMNS - nj_at.first) * 99;
+    int cy = 153 + (int)(selection / NJ_COLUMNS - nj_at.first) * 104;
     int x0 = (cx - NJ_REACH) & ~1, x1 = (cx + NJ_REACH + 2) & ~1;
     int y0 = cy + 4 - NJ_REACH, y1 = cy + 4 + NJ_REACH;
     if (y0 < NJ_GRID_TOP) y0 = NJ_GRID_TOP;

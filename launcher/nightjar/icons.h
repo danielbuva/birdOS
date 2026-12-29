@@ -179,7 +179,7 @@ static void ni_make(struct ni_slot *s, u32 item) {
         s->game = 1U;
         s->model = ni_medium(sys);
         ns_label(s->tex[0], s->seed, nj_tint(s->seed));
-        ns_platter(s->tex[1]);
+        if (s->kind == NS_K_CASE) ns_platter(s->tex[1]);
         s->art_due = pictures_installed && pictures_mode < PICTURES_OFF;
     } else if (item < ITEM_NODE) {
         u32 section = catalog_media_category_section(catalog_media_entry_category(index));
@@ -278,7 +278,7 @@ static void ni_draw(struct ni_slot *s) {
     }
     ni_screen(s, 0U);
     ns_still = 1;
-    ns_render(&s->thing, s->sprite, NI_CELL, 2, 97.0f, NI_REST_YAW, NI_PITCH, 0U);
+    ns_render(&s->thing, s->sprite, NI_CELL, 2, 94.0f, NI_REST_YAW, s->game && s->kind != NS_K_CAB_GAME ? 994U : NI_PITCH, 0U);
     ns_still = 0;
     s->fine = 1U;
 }
@@ -292,6 +292,7 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
         u32 period = s->game ? 3400U + s->seed % 700U : 4600U;
         u32 angle = age % period * 1024U / period;
         yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 52 >> 14);
+        if (s->game && s->kind != NS_K_CAB_GAME) pitch = 994U;
         pitch += (u32)(nj_sin(angle * 2U) * 11 >> 14);
         if (s->game && s->kind == NS_K_CASE) {
             yaw = NI_REST_YAW + (u32)((16384 - nj_cos(age % 4200U * 1024U / 4200U)) * 13 >> 14);
