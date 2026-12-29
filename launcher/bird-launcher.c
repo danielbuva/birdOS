@@ -865,7 +865,7 @@ static int beside;
 static int behind; /* a picture stands in place of the wallpaper */
 static int view_takes_pictures(void);
 /* A setting row shows its value once the card has been read. */
-static char setting_text[SETTING_COUNT][MENU_TEXT_MAX + 4U];
+static char setting_text[SETTING_COUNT][MENU_ROW_MAX + 4U];
 static u8 setting_value[SETTING_COUNT];
 #define SETTING_UNKNOWN 0xffU
 /* Percent for one press on the quick panel's brightness row. The setting's

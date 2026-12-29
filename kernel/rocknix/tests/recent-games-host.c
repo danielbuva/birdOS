@@ -1749,7 +1749,8 @@ static void collections(void) {
     snprintf(text, sizeof(text), "%s\n", a);
     put("RPG.txt", text);
     RUN(0, {6000, on_collections_row}, {6001, press_a}, {6002, press_a}, {6003, press_y},
-        {6004, press_down}, {6004, press_down}, {6005, press_a}, {6006, left_empty}, {6007, done});
+        {6004, press_down}, {6004, press_down}, {6004, press_down}, {6005, press_a}, {6006, left_empty},
+        {6007, done});
     expect(!find("RPG.txt", 0), "an empty collection was kept");
     scenario = "removing a game from the collection under Search";
     new_card();

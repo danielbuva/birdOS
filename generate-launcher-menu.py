@@ -504,6 +504,7 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
             f"#define MENU_SERVED {SERVED}U",
             f"#define MENU_ROOTS {len(order[0].children)}U /* nodes 1 to this */",
             f"#define MENU_TEXT_MAX {MAX_TEXT}U",
+            f"#define MENU_ROW_MAX {MAX_NARROW + 1}U",  # "NAME  VALUE"
             f"#define MENU_NOTE_MAX {MAX_NOTE}U /* a note, or a word that is several */",
             f"#define MENU_WORD_MAX {MAX_WORD}U", ""]
     out += ["/* The texts a language file can replace: the nodes, each choice's label and",

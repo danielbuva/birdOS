@@ -2862,26 +2862,26 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     open_test_page(MENU_NODE_HOME, 0U);
     selected_status = "DIRECT FRAMEBUFFER READY";
-    ok &= check_full_render_golden(0xb1eada9c5ab50984UL,
+    ok &= check_full_render_golden(0x3ad21f9fbb878cccUL,
                                    "Phase 9 main-view pixels changed");
 
     setup_full_render_golden();
     open_test_page(MENU_NODE_PLAY, 0U);
     selected_status = "PLAY SYSTEMS READY";
-    ok &= check_full_render_golden(0x19aa11ef5bcbc720UL,
+    ok &= check_full_render_golden(0xc822867ec20056f4UL,
                                    "Phase 9 Play-view pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selected_status = "CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0xa370c556340b2c8cUL,
+    ok &= check_full_render_golden(0x4464a2cdf5d6e1b0UL,
                                    "Phase 9 Systems pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selection = SYSTEM_ROWS;
     selected_status = "DIRECT EVDEV INPUT READY";
-    ok &= check_full_render_golden(0x203b3b61c65d9934UL,
+    ok &= check_full_render_golden(0x5d486107c72207a8UL,
                                    "Phase 9 fixed-page Systems pixels changed");
 
     setup_full_render_golden();
@@ -2889,13 +2889,13 @@ static int run_full_render_golden_tests(void) {
     set_favorite(0U, 1);
     favorites_loaded = 1;
     selected_status = "ROM STORAGE READY";
-    ok &= check_full_render_golden(0x21fbe1e766002214UL,
+    ok &= check_full_render_golden(0x8d9516fc4b7d4278UL,
                                    "Phase 9 Games pixels changed");
 
     setup_full_render_golden();
     view = VIEW_FAVORITES;
     selected_status = "FAVORITES LOAD WITH STORAGE";
-    ok &= check_full_render_golden(0x240cf068aa6f72a4UL,
+    ok &= check_full_render_golden(0xa6c36e81081338b4UL,
                                    "Phase 9 loading-Favorites pixels changed");
 
     setup_full_render_golden();
@@ -2904,13 +2904,13 @@ static int run_full_render_golden_tests(void) {
     set_favorite(1U, 1);
     favorites_loaded = 1;
     selected_status = "FAVORITES READY";
-    ok &= check_full_render_golden(0x9741fbfb7a7922b8UL,
+    ok &= check_full_render_golden(0xe8294c98b3712b5cUL,
                                    "Phase 9 Favorites pixels changed");
 
     setup_full_render_golden();
     view = VIEW_MEDIA_CATEGORIES;
     selected_status = "AUDIO CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0x7a907a6977636bf4UL,
+    ok &= check_full_render_golden(0x2a454c854d9c04e8UL,
                                    "Phase 9 media-category pixels changed");
 
     setup_full_render_golden();
@@ -2924,13 +2924,13 @@ static int run_full_render_golden_tests(void) {
                         CATALOG_READ_CATEGORY_FIRST) ==
                         CATALOG_LAUNCH_KOREADER,
                 "embedded Read catalog did not retain five KOReader entries");
-    ok &= check_full_render_golden(0x977d30caea081adcUL,
+    ok &= check_full_render_golden(0xf5e1e873a6e49fa4UL,
                                    "Phase 9 Read-category pixels changed");
 
     setup_full_render_golden();
     view = VIEW_MEDIA_ENTRIES;
     selected_status = "MEDIA STORAGE READY";
-    ok &= check_full_render_golden(0xa0a9702e187201ecUL,
+    ok &= check_full_render_golden(0xff4280a7a48274c0UL,
                                    "Phase 9 media-entry pixels changed");
 
     setup_full_render_golden();
@@ -2938,7 +2938,7 @@ static int run_full_render_golden_tests(void) {
     battery_percent = 100;
     charging_state = 1;
     selected_status = "DIRECT FRAMEBUFFER READY";
-    ok &= check_full_render_golden(0x69a566d750383d24UL,
+    ok &= check_full_render_golden(0x72369ff2f663fbecUL,
                                    "Phase 9 charging pixels changed");
 
     return ok;
@@ -4986,6 +4986,8 @@ static int run_navigation_batch_tests(void) {
     (void)handle_batched_input_event(&batch, &event);
     event.code = BTN_NORTH;
     action = handle_batched_input_event(&batch, &event);
+    event.code = BTN_DPAD_DOWN; /* New collection is first, Favorites next */
+    action = handle_batched_input_event(&batch, &event);
     event.code = BTN_EAST;
     action = handle_batched_input_event(&batch, &event);
     ok &= check(action == ACTION_NONE && !batch.active && selection == 1U &&
@@ -6106,12 +6108,10 @@ static void mark_favorite(void) {
     struct input_event event = { .type = EV_KEY, .code = BTN_NORTH, .value = 1 };
     (void)handle_event(&event);
     if (view != VIEW_ADD) return;
-    if (add_listable) {
-        for (u32 row=0U; row<add_rows() && add_item_on_row(selection)!=(ITEM_NODE|MENU_NODE_FAVORITES);row++) {
-            event.code = BTN_DPAD_DOWN;
-            (void)handle_event(&event);
-        }
-    }
+    /* Set, not pressed: a press writes the menu's checkpoint, and the captured
+     * first write has to be the list. */
+    for (u32 row = 0U; add_listable && row < add_rows(); row++)
+        if (add_item_on_row(row) == (ITEM_NODE | MENU_NODE_FAVORITES)) selection = row;
     event.code = BTN_EAST;
     (void)handle_event(&event);
 }
