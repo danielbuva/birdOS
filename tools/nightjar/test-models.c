@@ -22,6 +22,9 @@ static void check_model(const char *name, u32 kind) {
                 u32 p = ni_front[y * NI_CHOSEN + x];
                 if (!p) continue;
                 assert(x && y && x < NI_CHOSEN - 1 && y < NI_CHOSEN - 1);
+                /* A resting neighbor reaches 45 pixels toward this row.
+                 * Leave clearance for three pixels of vertical motion. */
+                assert(y >= NI_CHOSEN / 2 - 55 && y < NI_CHOSEN / 2 + 55);
                 pixels++;
                 if ((p & 255U) > 160U && (p >> 16 & 255U) > 160U && (p >> 8 & 255U) < 60U) ink++;
             }
@@ -40,6 +43,23 @@ int main(int argc, char **argv) {
         assert(!ni_load_models() && ni_fd == -1);
         return 0;
     }
+    /* An expired animation hold alone must never enable file reads. */
+    storage_ready = 1;
+    look_service();
+    film_ms += LOOK_HOLD_MS + 1;
+    look_service();
+    assert(look_may_animate() && !nj_files_ready && !ni_models_tried);
+    char path[4096];
+    snprintf(path, sizeof(path), "%s%s", film_root, LOOK_APPS_READY);
+    FILE *marker = fopen(path, "w");
+    assert(marker);
+    fclose(marker);
+    film_ms += 100;
+    look_input();
+    look_service();
+    assert(nj_files_ready && !ni_models_tried);
+    assert(!unlink(path));
+
     assert(ni_load_models() && !ni_used);
     if (!strcmp(argv[2], "short")) {
         assert(!ni_read_model(0) && !ni_used);

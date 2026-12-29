@@ -11,7 +11,7 @@ bytes, u32 where its model starts and u32 its length (two folders may share
 one). A model:
 u16 vertices, u16 triangles, u8 poses, u8 0, u16 loop in ms; u16 moving vertices, u16 reserved; 256 u32 colors;
 128x192 bytes of texture; per pose two bytes, where a screen's picture is moved
-to; per vertex u8 u, v, screen, 0; per triangle three u16; one full pose and then
+to; per vertex u8 u, v, surface (0 paint, 1 screen, 2 cover), 0; per triangle three u16; one full pose and then
 only the moving vertices (first in each array) for each remaining pose.
 Each vertex is i16 x, y, z (1/64) and i8 nx, ny, nz, 0. y is down, z is toward the viewer."""
 import itertools
@@ -406,6 +406,7 @@ class Model:
             poses.append((moved, normals))
         if self.fit:
             poses = fitted(poses)
+        poses = frame_grid(poses, self.name not in FOLDERS and self.name != "arcade")
         # A rigid object needs only one pose. The camera moves at frame rate.
         if all(np.array_equal(moved, poses[0][0]) and self.frames(i) == self.frames(0)
                for i, (moved, normals) in enumerate(poses)):
@@ -503,6 +504,28 @@ def fitted(poses):
             extent = max(extent, np.max(np.abs(view[:, :2]) / (1 - view[:, 2:] / 360)))
     fit = min(1., 60 / extent)
     return [((moved * scale + shift) * fit, normals) for moved, normals in poses]
+
+
+def frame_grid(poses, game):
+    """Allow space above and below for the lift and the neighboring row.
+
+    The selected sprite uses 113 * 1.2 / 128 pixels per unit, the others
+    94 * 1.2 / 128. A half-height of 51 leaves two rows clear at 104 px.
+    Check both extremes of the lean for the whole sweep, including lids.
+    """
+    points = np.concatenate([v for v, _ in poses])
+    low, high = 0, 0
+    lean = -30 if game else -60
+    for yaw in range(-46, 59, 13):
+        for pitch in (lean - 11, lean + 11):
+            view = points @ (rot("x", pitch / 1024) @ rot("y", yaw / 1024)).T
+            y = view[:, 1] / (1 - view[:, 2] / 360)
+            low, high = min(low, y.min()), max(high, y.max())
+    center = (low + high) / 2
+    scale = min(1., 101 / (high - low))
+    # A controller can sit closer to the viewer than the rest of the object.
+    shift = np.array([0., -center * .94, 0.])
+    return [((v + shift) * scale, n) for v, n in poses]
 
 
 def still():
