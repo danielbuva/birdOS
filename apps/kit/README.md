@@ -49,7 +49,7 @@ kit_close();
   the menu ([how](../../docs/MENU.md#pages-with-a-program-behind-them)). Built with `-DKIT_PAGE`; Profiles and Multiplayer use it.
 - Names are UTF-8. Letters the menu's font lacks show without their accent, or as `?`.
 - Volume, brightness, the power button and the lid are not the app's. They work as always.
-- **Colors are not constants.** `KIT_BACK` and the others follow the [frontend in use](../../docs/GAME_MENU.md#a-frontends-own-look), so draw with them and not with numbers.
+- **Colors are not constants.** Standalone apps share one neutral palette; the separate in-game menu can request the [frontend's own look](../../docs/GAME_MENU.md#a-frontends-own-look) with `KIT_THEMED`. Draw with `KIT_BACK` and the other kit colors, not with numbers.
 - **Hints show round buttons.** `kit_help`, or `kit_hint` anywhere else, draws a button's name at the front of each part on a button. The drawing is [`bird-hint.h`](../../launcher/bird-hint.h), which the Wi-Fi and Bluetooth screens share.
 - **B goes back, A does it, START finishes.** Help lines are in capitals: `A OPEN   B BACK`.
 

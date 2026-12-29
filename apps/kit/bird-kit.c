@@ -52,7 +52,13 @@
 #define REPEAT_EVERY 70
 #define KEYBOARDS 4
 
-struct bird_look kit_look = BIRD_LOOK_OURS;
+/* Standalone apps use one neutral look regardless of the menu theme. */
+#define BIRD_LOOK_APPS { \
+    .back = 0x111111, .bar = 0xd0d0d0, .bar_text = 0x161616, .text = 0xf1f1f1, .quiet = 0xa6a6a6, \
+    .panel = 0x272727, .active = 0xd9d9d9, .active_text = 0x161616, .good = 0x56d38a, .bad = 0xf47784, \
+    .edge = 0xd9d9d9, .x = 1, .y = 1, .width = 440, .rows = 7, .border = 4 }
+struct bird_look kit_look = BIRD_LOOK_APPS;
+static bool themed;
 static uint32_t canvas[KIT_W * KIT_H];
 static volatile uint32_t *panel;
 /* Most of a list is plain background. All those rows share one line until
@@ -614,7 +620,8 @@ static void *outer_data;
 void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
 {
     words_start();
-    bird_look_read(&kit_look, KIT_LOOK);
+    themed = false;
+    kit_look = (struct bird_look)BIRD_LOOK_APPS;
     read_layout();
     outer_wait = wait;
     outer_data = data;
@@ -753,7 +760,11 @@ bool kit_open_on(int fd, int flags)
         return false;
     }
     panel = map;
-    bird_look_read(&kit_look, KIT_LOOK);
+    themed = (flags & KIT_THEMED) != 0;
+    if (themed)
+        bird_look_read(&kit_look, KIT_LOOK);
+    else
+        kit_look = (struct bird_look)BIRD_LOOK_APPS;
     read_layout();
     for (int i = 0; i < 4; i++) {
         static const int axis[4] = { ABS_X, ABS_Y, ABS_RX, ABS_RY };
@@ -1247,8 +1258,9 @@ void kit_page(const char *title)
     }
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
     qr_shown = false;
-    kit_fill(50, 18, 620, 46, KIT_BAR);
-    kit_text_cut(66, 26, 590, 3, KIT_BAR_TEXT, words_of(title));
+    if (themed)
+        kit_fill(50, 18, 620, 46, KIT_BAR);
+    kit_text_cut(66, 26, 590, 3, themed ? KIT_BAR_TEXT : KIT_TEXT, words_of(title));
 }
 
 static void one_line(int y, uint32_t color, const char *text)

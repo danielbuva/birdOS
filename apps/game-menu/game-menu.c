@@ -606,7 +606,7 @@ int main(void)
     power_host = getppid();
     locked = !access(MENU_LOCK, F_OK);
     kit_keep_pair();        /* they are Quit, which the host does */
-    if (!listen_to_host() || !kit_open_on(MENU_PANEL_FD, 0))
+    if (!listen_to_host() || !kit_open_on(MENU_PANEL_FD, KIT_THEMED))
         return 1;
     close(MENU_PANEL_FD);
     name_game();

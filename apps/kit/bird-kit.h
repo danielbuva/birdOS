@@ -38,8 +38,9 @@ extern struct bird_look kit_look;
 struct kit_event { int type, code; };    /* enum kit_type, and what it is about */
 
 /* Opens the panel and the buttons. False: say so and leave.
- * KIT_KEYBOARD also reads USB and Bluetooth keyboards (KIT_CHAR). */
-enum { KIT_KEYBOARD = 1 };
+ * KIT_KEYBOARD also reads USB and Bluetooth keyboards (KIT_CHAR).
+ * KIT_THEMED is for the in-game menu's explicitly themed overlay only. */
+enum { KIT_KEYBOARD = 1, KIT_THEMED = 2 };
 bool kit_open(int flags);
 /* The same on another picture: fd is memory for KIT_W * KIT_H pixels of 0xRRGGBB, as
  * the in-game menu gets from the game's program (docs/GAME_MENU.md). */
