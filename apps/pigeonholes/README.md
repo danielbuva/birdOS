@@ -1,87 +1,103 @@
 # Pigeonholes
 
-A theme for the menu: a wall of twelve compartments a page on paper white, in the manner of the
-Wii's channel menu. It is our own work and takes nothing from Nintendo: no icons, pictures,
-sounds, font, code or names of theirs.
-
-State: in the source, **on no unit**. Host runs and the emulated handheld only.
+Pigeonholes shows the [menu](../../docs/MENU.md) twelve tiles at a time.
+A hand points to the lower edge of the chosen tile. Its angle depends on where
+the tile is. It leans into a move, settles and presses down when you press A.
 
 ## Buttons
 
-| On the wall | |
-| --- | --- |
-| D-pad | Move. Left and right go on to the page beside |
-| L1, R1 | A page back or on |
-| A | A folder opens. A game, a setting or Sleep, Restart and Shutdown first fill the screen |
-| B | Back |
-
-On a compartment that fills the screen, A starts it (or changes the setting), B closes it, and
-left and right change a setting. Y, X, Start, Menu and L2+R2 do what they do in the plain menu.
-
-## What it shows
-
-The time and date below a perch with a small bird on it and the battery. Every compartment is a
-little scene of our own: one for each part of the menu, and a world for each kind of game system,
-whose colors change from game to game. A game's picture takes the scene's place if the card has
-one. The chosen scene plays for 10 seconds after the last press. Search, "Add to" and a game's
-emulator and power have their own screens in the same look.
-
-**Not there:** game clips, pictures in rows or behind, accented letters in Spanish and Portuguese.
-
-## Two ways, to measure
-
-| Build flag | Default | Other |
+| Button | On the grid | With a tile open |
 | --- | --- | --- |
-| `-DPIGEON_PREVIEW` | 1: A fills the screen, a second A starts | 0: A starts at once, as in our menu |
-| `-DPIGEON_ZOOM_MS` | 260: what opens grows | 0: it is simply there |
-| `-DPIGEON_SCENE_MS` | 10000: how long the chosen scene plays after a press | 0: still |
+| D-pad | Move between tiles. Left and right continue onto the next page. | Left and right choose a button or change a setting. |
+| L1, R1 | Turn a page. | Go to the game beside this one. |
+| A | Enter a folder or open a tile. | Press the chosen button. |
+| B | Go back. | Close the tile. |
 
-Once the scene has stopped nothing moves. A lit, idle screen wakes once a minute for the clock,
-which [the frontend contract](../../docs/FRONTENDS.md) does not ask for; dimmed, it never wakes.
+On Home, press Down below the last row to reach the shortcuts. The gear
+opens Settings, the card opens Play and the clock opens Recent. A shortcut
+appears only if its row is available. Press Up to return to the grid.
 
-Back from a game its compartment is still open, so one A plays it again. For the same reason the
-contract check's "one press repeats it" holds for games but not for Sleep, which opens first.
+Games, settings and power actions open before they take effect. When you
+come back from a game, its tile is open. One press of A starts it again.
+Y, X, Start, Menu and L2+R2 work as in the plain menu.
 
-## Cost
+## Pictures and sound
 
-| | |
+Home has blue illustrations. Each console shows part of the machine.
+Games use a crop of the box art from [Scraper](../../docs/SCRAPER.md).
+If a game has a logo too, the tile shows it over colors from the cover.
+The film can supply logos and screenshots. Scraper doesn't fetch logos.
+A game without a picture still has its name, and opening it shows any
+available details such as the maker, year and number of players.
+
+The [menu sounds](../../tools/look/sounds.py) are short tones made for this
+look. They follow the [menu sounds setting](../../docs/FRONTENDS.md#a-looks-sounds).
+
+## What the menu loads
+
+The early program holds the Home pictures, hand, buttons and the letters
+needed to draw the first screen. The other scenes and large letters are in
+`Bird/app-files/pigeonholes/art.bird`. The menu waits for applications to
+be ready before reading pictures, game details or clock preferences.
+The [shared wait](../../launcher/bird-look-run.h) ends after ten seconds
+if the ready marker never arrives. The menu checks for input between
+128 KiB reads. Names work even if the art file is missing or has the wrong tag.
+
+On a Mac with Clang 22.1.8 the early program was 741,792 bytes, 249,988
+compressed with gzip at level 9. The art file was 1,018,233 bytes.
+These are build sizes. Start time, frame cost, memory and battery use
+on a handheld are unmeasured.
+
+The hand starts moving on the first frame. A move within a page redraws
+the two affected tiles and the foot. The hand can move over that picture
+without redrawing the grid. The chosen tile catches the light once, then
+rests. The lit screen wakes once a minute for the clock. When dimmed the
+look asks for no wake-ups.
+
+| Build setting | Default |
 | --- | --- |
-| Early program, gzip -9 | 326 KB (xmbird 302 KB). Ours is 220 KB plus a 388 KB wallpaper that a theme start leaves out, so about 280 KB less to load (estimate, never measured) |
-| Memory | Two screens' worth of buffers, 2.7 MB, and the letters |
-| A playing scene | 30 frames a second of one compartment, or of most of the screen when it is open. **Processor time and battery not measured** |
+| `PIGEON_CURSOR_MS` | 150 ms plus travel time, up to 320 ms in all |
+| `PIGEON_SLIDE_MS` | 240 ms to turn a page |
+| `PIGEON_ZOOM_MS` | 260 ms to open a tile |
+| `PIGEON_SCENE_MS` | 1,800 ms of movement after a press |
+| `PIGEON_PREVIEW` | 1 to open a game before starting it |
 
-## Legal
+Zero turns off the corresponding movement or preview.
 
-Not legal advice. What remains:
+## Build and check
 
-* **Look and layout.** A grid of rounded tiles that zoom open, on white, with a clock below, is
-  recognizably the Wii Menu. The tiles, the perch, the bird, the colors and the icons are ours,
-  and there is no pointer, no curved bottom bar and no round corner buttons.
-* **Patents.** Nobody has searched Nintendo's patents on this menu.
-  [Nintendo's patent marking page](https://www.nintendo.com/us/patents/) is the place to start.
-* **Trademarks.** Neither "Wii" nor "channel" is used. "Pigeonhole" is a common word that others
-  hold as a mark for other software (for one, a [live question tool](https://help.pigeonholelive.com/hc/en-us/articles/360000299702-Applying-Themes-to-your-Pigeonhole)).
-
-## Files
-
-| | |
-| --- | --- |
-| [`launcher/pigeonholes/pigeonholes.h`](../../launcher/pigeonholes/pigeonholes.h) | The look and what the D-pad, A and B mean |
-| [`tools/pigeonholes/`](../../tools/pigeonholes) | Icons, letters and sine table (generator), the font and its license, the film's tour |
-| [`launcher/pigeonholes/scenes.h`](../../launcher/pigeonholes/scenes.h) | The scenes, drawn from plain shapes |
+[art.py](../../tools/pigeonholes/art.py) draws the pictures. After editing
+them, run the generator with Python, NumPy and Pillow and commit the header.
+Font and image library versions can change the packed offsets. The package,
+film and web preview each build the program and its art file together.
 
 ```sh
-python3 -B tools/look/demo.py pigeonholes /tmp/out  # film the real menu on a computer, invented titles
-sh tools/look/build.sh pigeonholes /tmp/pg          # both programs
-sh apps/pigeonholes/build.sh FOLDER                 # then, where the keys are:
-python3 tools/apps/app.py pack FOLDER APPS_KEY pigeonholes-1.birdapp BUILD_KEY
-# the frontend check (docs/FRONTENDS.md), in an emulated handheld:
-sh tools/look/build.sh pigeonholes /tmp/pgg -DLOOK_GUEST
+python3 -B tools/pigeonholes/generate-assets.py
+python3 -B tools/pigeonholes/generate-assets.py --check
+sh apps/pigeonholes/build.sh /tmp/pigeonholes
+./run-host-tests.sh pigeonholes
+python3 -B tools/look/demo.py pigeonholes /tmp/film
+BIRD_NO_LOGOS=1 python3 -B tools/look/demo.py pigeonholes /tmp/boxes
 ```
 
-`-DLOOK_ANIMATE_AFTER_APPS` also holds every movement until applications are ready
-([the shared switch](../../docs/FRONTENDS.md#adding-a-look)).
+For the [frontend check](../../docs/FRONTENDS.md#adding-one), build
+a separate package with `BIRD_LOOK_FLAGS=-DLOOK_GUEST`. Give the check
+`early/menu`, `bin/menu`, the plan `aaaaa=10` and the following card file
+from the package. The fifth press starts the game.
 
-## Sounds
+```sh
+--card card/Bird/app-files/pigeonholes/art.bird:app-files/pigeonholes/art.bird
+```
 
-Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.
+## Artwork and rights
+
+The layout takes inspiration from the Wii Menu. The rounded grid, curved
+bar, corner buttons, clock, numbered hand and opening motion are recognizable
+similarities. The drawings, sounds and code are our own. The theme uses
+no Nintendo files or branding. The letters come from M PLUS 1p under the
+[SIL Open Font License](../../tools/pigeonholes/MPLUS1p-OFL.txt).
+
+Game covers, logos and screenshots used in demonstration footage come
+from libretro-thumbnails and belong to their respective owners. The theme
+package includes none of them. The design and name have no trademark or
+patent clearance.
