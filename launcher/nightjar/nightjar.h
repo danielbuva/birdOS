@@ -937,7 +937,7 @@ static void ni_grid(u32 t, u64 now, int what) {
                 if (chosen) {
                     u32 age = t - ni_turn_t;
                     int bob = nj_sin(age * 2U / 3U) * 3 >> 14;
-                    if (!s->fine && s->model_due) fresh = 1;
+                    if (!s->fine) fresh = 1;
                     if (!fresh) {
                         ni_screen(s, t * 2U);
                         ni_turn(s, NI_CHOSEN, 93.0f + (float)(grown * 14U >> 8) +
@@ -950,13 +950,13 @@ static void ni_grid(u32 t, u64 now, int what) {
                     nj_light_rows(cx, cy + 4, 74, 0xffffffU, focus, NJ_FOCUS);
                     if (!fresh) ni_shade(ni_front, NI_CHOSEN, cx - NI_CHOSEN / 2 + 3,
                                          cy - NI_CHOSEN / 2 + bob + 3, 106U * share >> 8);
-                    if (fresh) ni_grid_sprite(s->sprite, NI_CELL, cx, cy, share);
-                    else ni_grid_sprite(ni_front, NI_CHOSEN, cx, cy + bob, share);
+                    if (!fresh) ni_grid_sprite(ni_front, NI_CHOSEN, cx, cy + bob, share);
+                    else if (s->drawn) ni_grid_sprite(s->sprite, NI_CELL, cx, cy, share);
                 } else {
                     if (item == ni_left_item && t - ni_left_at < NJ_BACK_MS) /* its light goes out */
                         nj_light_rows(cx, cy + 4, 70, 0xfff8e8U,
                                       190U * (NJ_BACK_MS - (t - ni_left_at)) / NJ_BACK_MS, NJ_GRID_LIGHT);
-                    ni_grid_sprite(s->sprite, NI_CELL, cx, cy, share);
+                    if (s->drawn) ni_grid_sprite(s->sprite, NI_CELL, cx, cy, share);
                 }
                 if (view != VIEW_FAVORITES && is_item_favorite(item)) {
                     nj_light(cx + 38, cy - 34, 11, NJ_YELLOW, 200U);

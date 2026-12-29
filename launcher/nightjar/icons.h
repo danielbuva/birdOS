@@ -14,9 +14,9 @@ struct ni_slot {
     const char *model;
     struct ns_thing thing;
     u32 seed, own;
-    u8 used, kind, fine;     /* fine: its kept picture is up to date */
+    u8 used, kind, drawn, fine; /* drawn for this item, fine when up to date */
     u8 art_due, game, model_due, detail_due, art_kind;
-    u32 tex[3][NS_TEX * NS_TEX];
+    u32 tex[2][NS_TEX * NS_TEX];
     u32 sprite[NI_CELL * NI_CELL];
 };
 static struct ni_slot ni_slot[NI_SLOTS];
@@ -180,12 +180,15 @@ static const char *ni_menu_model(u32 index) {
     return "#app";
 }
 
-/* What a row is, and everything painted on it. */
+/* A press only identifies the object. The old pixels stay hidden until
+ * service has drawn a still for the new occupant of this slot. */
 static void ni_make(struct ni_slot *s, u32 item) {
     u32 index = item & ITEM_INDEX;
     s->item = item;
-    s->used = 1U, s->fine = 0U, s->art_due = s->detail_due = 0U, s->game = 0U, s->art_kind = 0U, s->model = 0;
-    s->thing.tex[0] = s->tex[0], s->thing.tex[1] = s->tex[1], s->thing.tex[2] = s->tex[2];
+    s->used = 1U, s->drawn = s->fine = 0U;
+    s->art_due = s->detail_due = s->art_kind = s->game = 0U;
+    s->model = 0;
+    s->thing.tex[0] = s->tex[0], s->thing.tex[1] = s->tex[1];
     s->thing.piece[1].part = 0;
     s->thing.mesh = 0;
     s->model_due = 0U;
@@ -197,52 +200,27 @@ static void ni_make(struct ni_slot *s, u32 item) {
         s->own = sys ? ni_shell(sys->media, s->seed, sys->name) : 0x70707888U;
         s->game = 1U;
         s->model = ni_medium(sys);
-        ns_label(s->tex[0], s->seed, nj_tint(s->seed));
         s->art_due = pictures_installed && pictures_mode < PICTURES_OFF;
     } else if (item < ITEM_NODE) {
         u32 section = catalog_media_category_section(catalog_media_entry_category(index));
         s->seed = nj_hash(catalog_media_entry_name(index));
         s->own = 0x90000000U | nj_tint(s->seed);
-        if (section == CATALOG_MEDIA_SECTION_LISTEN) {
-            s->kind = NS_K_SONG;
-            ns_platter(s->tex[1]);
-        } else if (section == CATALOG_MEDIA_SECTION_LISTEN + 1U) {
-            s->kind = NS_K_BOOK;
-            ns_keys(s->tex[0], 1, 18, 0xf0ead8U, 0xd8d0bcU);
-            ns_label(s->tex[1], s->seed, nj_tint(s->seed));
-        } else {
-            s->kind = NS_K_REEL;
-            ns_reel_face(s->tex[0]);
-            ns_film(s->tex[1]);
-        }
+        s->kind = section == CATALOG_MEDIA_SECTION_LISTEN ? NS_K_SONG :
+                  section == CATALOG_MEDIA_SECTION_READ ? NS_K_BOOK : NS_K_REEL;
     } else if (item < ITEM_SYSTEM) {
         s->seed = index * 2654435761U + 7U;
         s->kind = NS_K_APP;
         s->model = ni_menu_model(index);
         s->own = 0xc0000000U | nj_tint(index);
-        ns_label(s->tex[0], s->seed, nj_tint(index));
     } else if (item < ITEM_CATEGORY) {
         const struct ns_system *sys = ni_system(index);
         s->seed = nj_hash(catalog_system_name(index));
         s->kind = sys ? sys->machine : NS_K_DESKTOP;
         s->model = sys ? sys->name : 0;
         s->own = sys ? sys->shell : 0x60b0b4bcU;
-        /* Painted again while it moves: see ni_alive. */
-        ns_scene(s->tex[0], s->seed, 0U);
-        if (s->kind == NS_K_CLAM) ns_label(s->tex[1], s->seed, nj_tint(s->seed));
-        else if (s->kind == NS_K_CAB) ns_label(s->tex[1], s->seed, s->own & 0xffffffU);
-        else if (s->kind == NS_K_COMPUTER) ns_keys(s->tex[1], 11, 5, s->own & 0xffffffU, 0x34363eU);
-        else if (s->kind == NS_K_PHONE) ns_keys(s->tex[1], 3, 4, 0x385078U, 0xe8ecf4U);
-        else if (s->kind == NS_K_CDBOX) {
-            ns_platter(s->tex[0]);
-            ns_platter(s->tex[1]);
-        } else if (s->kind == NS_K_WOOD) ns_wood_grain(s->tex[0]);
-        else if (s->kind >= NS_K_BOX8 && s->kind <= NS_K_BLACK16)
-            ns_label(s->tex[0], s->seed, nj_tint(s->seed));
     } else if (item < ITEM_COLLECTION) {
         s->seed = index, s->kind = NS_K_FOLDER;
         s->own = 0x704f8fd8U;
-        ns_keys(s->tex[0], 1, 9, 0xf4f6faU, 0x9aa4b8U);
     } else if (item < ITEM_NEW_COLLECTION) {
         s->seed = index, s->kind = NS_K_STACK;
         s->own = 0x90000000U | nj_tint(index + 3U);
@@ -273,8 +251,6 @@ static struct ni_slot *ni_for(u32 item) {
         if (ni_slot[i].stamp < ni_slot[old].stamp) old = i;
     }
     ni_make(&ni_slot[old], item);
-    /* Nothing is drawn here: a press never waits. The picture follows. */
-    for (u32 i = 0U; i < NI_CELL * NI_CELL; i++) ni_slot[old].sprite[i] = 0U;
     ni_slot[old].stamp = ni_stamp;
     return &ni_slot[old];
 }
@@ -288,18 +264,50 @@ static void ni_screen(struct ni_slot *s, u32 t) {
         ns_scene(s->tex[0], s->seed, t * 2U);
 }
 
+/* Paint only the surfaces that the renderer will use. The file has
+ * its own paint for every console and every Home miniature. */
+static void ni_paint(struct ni_slot *s) {
+    if (s->game) {
+        if (!s->art_kind) ns_label(s->tex[0], s->seed, nj_tint(s->seed));
+        if (s->kind == NS_K_CASE) {
+            ns_platter(s->tex[1]);
+            if (s->thing.mesh) ns_print_disc(s->tex[1], s->tex[0], s->art_kind == 'B');
+        }
+    } else if (!s->thing.mesh) {
+        if (s->kind == NS_K_CLAM) ns_label(s->tex[1], s->seed, nj_tint(s->seed));
+        else if (s->kind == NS_K_CAB) ns_label(s->tex[1], s->seed, s->own & 0xffffffU);
+        else if (s->kind == NS_K_COMPUTER) ns_keys(s->tex[1], 11, 5, s->own & 0xffffffU, 0x34363eU);
+        else if (s->kind == NS_K_PHONE) ns_keys(s->tex[1], 3, 4, 0x385078U, 0xe8ecf4U);
+        else if (s->kind == NS_K_CDBOX) {
+            ns_platter(s->tex[0]);
+            ns_platter(s->tex[1]);
+        } else if (s->kind == NS_K_WOOD) ns_wood_grain(s->tex[0]);
+        else if (s->kind >= NS_K_BOX8 && s->kind <= NS_K_BLACK16)
+            ns_label(s->tex[0], s->seed, nj_tint(s->seed));
+        else if (s->kind == NS_K_APP) ns_label(s->tex[0], s->seed, nj_tint(s->item & ITEM_INDEX));
+        else if (s->kind == NS_K_FOLDER) ns_keys(s->tex[0], 1, 9, 0xf4f6faU, 0x9aa4b8U);
+        else if (s->kind == NS_K_SONG) ns_platter(s->tex[1]);
+        else if (s->kind == NS_K_BOOK) {
+            ns_keys(s->tex[0], 1, 18, 0xf0ead8U, 0xd8d0bcU);
+            ns_label(s->tex[1], s->seed, nj_tint(s->seed));
+        } else if (s->kind == NS_K_REEL) {
+            ns_reel_face(s->tex[0]);
+            ns_film(s->tex[1]);
+        }
+        ni_screen(s, 0U);
+    }
+}
+
 /* The picture a slot keeps: drawn once, standing still. */
 static void ni_draw(struct ni_slot *s) {
     if (s->model_due && ni_models_tried) {
         s->thing.mesh = ni_model(s->model);
         s->model_due = 0U;
     }
-    if (s->kind == NS_K_CASE) {
-        ns_platter(s->tex[1]);
-        if (s->thing.mesh) ns_print_disc(s->tex[1], s->tex[0], s->art_kind == 'B');
-    }
-    ni_screen(s, 0U);
-    ns_render(&s->thing, s->sprite, NI_CELL, 2, 94.0f, NI_REST_YAW, s->kind == NS_K_APP ? 1004U : s->game && s->kind != NS_K_CAB_GAME ? 994U : NI_PITCH, 0U);
+    ni_paint(s);
+    u32 pitch = s->kind == NS_K_APP ? 1004U : s->game && s->kind != NS_K_CAB_GAME ? 994U : NI_PITCH;
+    ns_render(&s->thing, s->sprite, NI_CELL, 2, 94.0f, NI_REST_YAW, pitch, 0U);
+    s->drawn = 1U;
     s->fine = 1U;
 }
 
@@ -336,7 +344,7 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
 static void ni_label(struct ni_slot *s, const struct art_entry *entry, u32 w, u32 h) {
     u32 want_w, want_h;
     art_draw(ns_colour, w, picture_blocks, w, h);
-    s->art_kind = entry ? entry->kind : 1U;
+    s->art_kind = entry && entry->kind == 'B' ? 'B' : 1U;
     static const u8 shape[][2] = {{34, 28}, {32, 19}, {20, 30}, {33, 26}, {36, 34}, {39, 38},
                                   {1, 1}, {35, 24}, {20, 19}};
     u32 kind = s->kind - NS_K_CART_SMALL;

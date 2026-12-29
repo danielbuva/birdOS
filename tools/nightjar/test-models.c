@@ -11,6 +11,7 @@ static void check_model(const char *name, u32 kind) {
     s->model = name;
     s->thing.mesh = ni_model(name);
     assert(s->thing.mesh);
+    s->art_kind = 1U;
     s->game = name[0] == '@';
     s->kind = name[0] == '#' ? NS_K_APP : kind;
     s->thing.tex[0] = s->tex[0];
@@ -135,6 +136,22 @@ static void check_ink(void) {
     }
 }
 
+/* Changing pages cannot clear, paint or present an evicted picture. */
+static void check_slot(void) {
+    struct ni_slot *s = &ni_slot[0];
+    s->sprite[0] = 0xfeedbeefU;
+    s->tex[0][0] = 0x123456U;
+    ni_make(s, ITEM_NODE | MENU_NODE_PLAY);
+    assert(!s->drawn && !s->fine && !s->art_kind);
+    assert(s->sprite[0] == 0xfeedbeefU && s->tex[0][0] == 0x123456U);
+    ni_draw(s);
+    assert(s->drawn && s->fine && s->thing.mesh && !s->sprite[0]);
+    assert(s->tex[0][0] == 0x123456U);
+    for (u32 kind = 0; kind < NS_K_COUNT; kind++)
+        for (const struct ns_part *p = ns_kinds[kind].part; p->shape != NS_END; p++)
+            assert(p->tex <= 2U);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 3);
     film_root = argv[1];
@@ -186,6 +203,7 @@ int main(int argc, char **argv) {
         check_model(name, kind);
     }
     assert(ni_used * 4U + 8U + ni_model_count * 20U == (u32)lseek(ni_fd, 0, SEEK_END));
+    check_slot();
     check_ink();
     check_rows();
     check_dial();

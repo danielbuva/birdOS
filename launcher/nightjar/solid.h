@@ -52,7 +52,7 @@ struct ns_piece {
 struct ns_thing {
     const u8 *mesh;                  /* a modelled thing instead of the pieces */
     struct ns_piece piece[2];
-    const u32 *tex[3];               /* NS_TEX square each */
+    const u32 *tex[2];               /* NS_TEX square each */
 };
 
 /* ---- the room it is drawn in ---- */
