@@ -62,16 +62,17 @@ static void nj_center(const struct nj_font *font, int x, int y, const char *name
     (void)nj_text(font, x - (w < room ? w : room) / 2, y, name, tone, alpha, room);
 }
 
-static void nj_two_lines(const struct nj_font *font, int x, int y, const char *name,
-                         int room, u32 color, u32 alpha) {
-    char left[128];
+/* Share the same word breaks between centered and right-aligned titles. */
+static const char *nj_split(const struct nj_font *font, const char *name, char left[128], int room) {
     u32 n = 0U, cut = 0U;
     int best = 0x7fffffff;
-    while (name[n] && n + 1U < sizeof(left)) {
+    while (name[n] && n < 127U) {
         left[n] = 0;
         if (n && ((u8)name[n] & 0xc0U) != 0x80U) {
             int a = nj_width(font, left);
             if (a > room) break;
+            if (string_starts_with(name + n, " - ") && name[n + 3U] && nj_width(font, name + n + 3U) <= room)
+                return name + n + 3U;
             int b = nj_width(font, name + n + (name[n] == ' '));
             int cost = (a < b ? b - a : a - b) + (name[n] == ' ' ? 0 : room) + (b > room ? 2 * room : 0);
             if (cost < best) best = cost, cut = n;
@@ -81,9 +82,16 @@ static void nj_two_lines(const struct nj_font *font, int x, int y, const char *n
     }
     left[cut] = 0;
     if (cut >= 2U && left[cut - 2U] == ' ' && left[cut - 1U] == '-') left[cut - 2U] = 0;
+    return name + cut + (name[cut] == ' ');
+}
+
+static void nj_two_lines(const struct nj_font *font, int x, int y, const char *name,
+                         int room, u32 color, u32 alpha) {
+    char left[128];
+    const char *right = nj_split(font, name, left, room);
     int dy = font == &nj_big ? 16 : font == &nj_mid ? 13 : 11;
     nj_center(font, x, y - dy, left, color, alpha, room);
-    nj_center(font, x, y + dy, name + cut + (name[cut] == ' '), color, alpha, room);
+    nj_center(font, x, y + dy, right, color, alpha, room);
 }
 
 /* Break near the middle, preferring words. Never lose the suffix that tells

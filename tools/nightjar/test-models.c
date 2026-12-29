@@ -307,6 +307,16 @@ static void check_slot(void) {
             assert(p->tex <= 2U);
 }
 
+static void check_names(void) {
+    char first[128];
+    const char *next = nj_split(&nj_mid, "Kirby - Nightmare in Dream Land", first, 340);
+    assert(string_equal(first, "Kirby") && string_equal(next, "Nightmare in Dream Land"));
+    next = nj_split(&nj_mid, "One Two Three Four", first, 140);
+    assert(string_equal(first, "One Two") && string_equal(next, "Three Four"));
+    next = nj_split(&nj_mid, "Le Château", first, 73);
+    assert(*first && *next && ((u8)*next & 0xc0U) != 0x80U);
+}
+
 /* The close-up and the grid share a read. Only a settled selection
  * may request it, and input must discard any partial picture. */
 static void check_detail(void) {
@@ -403,5 +413,6 @@ int main(int argc, char **argv) {
     check_choices();
     check_dial();
     check_detail();
+    check_names();
     return 0;
 }

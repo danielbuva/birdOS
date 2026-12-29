@@ -901,23 +901,19 @@ static void ni_text(const struct nj_font *font, int x, int y, const char *text, 
 
 /* A name in two lines at most, broken between words, ending at x. */
 static void ni_name(int x, int y, const char *name, u32 tone) {
-    char first[96];
-    u32 cut = 0U, n = 0U;
-    while (name[n] && n < sizeof(first) - 1U) first[n] = name[n], n++;
-    first[n] = 0;
-    if (nj_width(&nj_mid, first) > 330) {
-        for (u32 i = n; i; i--) {
-            if (first[i] != ' ') continue;
-            first[i] = 0;
-            if (nj_width(&nj_mid, first) <= 330) {
-                cut = i;
-                break;
-            }
-            first[i] = ' ';
-        }
+    if (nj_width(&nj_big, name) <= 330) {
+        ni_text_right(&nj_big, x, y + 2, name, tone, 330);
+    } else if (nj_width(&nj_mid, name) <= 340) {
+        ni_text_right(&nj_mid, x, y, name, tone, 340);
+    } else {
+        char first[128];
+        const struct nj_font *font = &nj_mid;
+        const char *rest = nj_split(font, name, first, 340);
+        if (nj_width(font, rest) > 340)
+            font = &nj_small, rest = nj_split(font, name, first, 340);
+        ni_text_right(font, x, y - 5, first, tone, 340);
+        ni_text_right(font, x, y + 17, rest, tone, 340);
     }
-    ni_text_right(&nj_mid, x, cut ? y - 7 : y, first, tone, 340);
-    if (cut) ni_text_right(&nj_mid, x, y + 17, name + cut + 1U, tone, 340);
 }
 
 /* The things themselves: what moves. */
@@ -1027,7 +1023,7 @@ static void nj_browser(u32 t, u64 now) {
     else
         in = nj_case(menu_node_label(view_node()), words, sizeof(words), 0);
     ni_card_mark(36, 26);
-    ni_text(&nj_mid, 74, 32, in, 0xf2f2eeU, 300);
+    ni_text(&nj_mid, 74, 32, in, 0xf2f2eeU, count > NJ_COLUMNS ? 258 : 300);
     ni_grid(t, now, NI_ALL);
     if (!count) return;
     u32 length = append_number(place, 0U, selection + 1U);
