@@ -44,6 +44,10 @@ it is incomplete.
 With a real build's legal-info and library lists nothing is expected to be
 missing.
 
+For a GitHub release, [source-archives.sh](../tools/system/source-archives.sh) `BUNDLE OUT NAME` makes archives below 2 GiB
+and their checksums. Unpacked in one folder they are the bundle again. An update offers the difference
+below as one archive, and the release of the full bundle stays up as long as a build points to it.
+
 ## Optional source difference (experimental)
 
 Host-only review against `main` at `c4ec1b2`. Make the full source directories

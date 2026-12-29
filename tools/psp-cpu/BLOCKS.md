@@ -209,7 +209,7 @@ done
 Both variants and all ten original ELFs rebuilt byte for byte with the
 pinned toolchain. In the wider run without invalidation, the control
 made 2,098 compiler calls on picture 1, three on picture 2 and none
-afterwards. The 90% region counts were 3,398 and 3,393 respectively
+afterward. The 90% region counts were 3,398 and 3,393 respectively
 for picture 1 and pictures 2–16. Those are counts of regions covering
 executed instructions. The handheld profile samples time. Similar
 region counts cannot establish similar cache behavior or timing.
