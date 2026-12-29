@@ -433,7 +433,11 @@ static void game_saved(void)
    memcpy(looked, ram, sizeof(ram));
    again = !bird_ram_write(battery_file, ram, sizeof(ram), false, NULL);
 }
-static void writer_anew(void) { memcpy(looked, ram, sizeof(ram)); again = false; }
+static void writer_anew(bool retry)
+{
+   memcpy(looked, ram, sizeof(ram));
+   again = retry && !bird_ram_held(0, ram, sizeof(ram));
+}
 
 static void slot_keep(void)
 {
@@ -454,7 +458,7 @@ static bool slot_open(bool undo)
    if (!before)
    {
       free(candidate);
-      writer_anew();
+      writer_anew(true);
       return false;
    }
    if (undo)
@@ -468,9 +472,7 @@ static bool slot_open(bool undo)
       free(undo_load);
    undo_load = candidate;
    bird_slot_end(before, true);
-   if (back)
-      bird_slot_restored();
-   writer_anew();
+   writer_anew(back && !bird_slot_restored());
    return true;
 }
 #endif
@@ -489,7 +491,7 @@ static void play(int in, int out)
    go = in;
    begin_game();
 #ifndef SMALL
-   writer_anew();
+   writer_anew(false);
 #endif
    for (bool ok = true;;)
    {

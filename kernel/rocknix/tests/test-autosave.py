@@ -32,7 +32,7 @@ typedef struct autosave
 {
    void *buffer; const void *retro_buffer; char *path;
    slock_t *lock, *cond_lock; scond_t *cond;
-   size_t bufsize; unsigned interval; bool dirty, quit, discard, compress;
+   size_t bufsize; unsigned interval; bool dirty, quit, discard, compress, retry;
 } autosave_t;
 #define RARCH_LOG(...) ((void)0)
 #define RARCH_ERR(...) ((void)0)
@@ -47,7 +47,7 @@ static void slock_unlock(slock_t *l) { assert(*l); *l = 0; }
 /* The game: 60 pictures a second. From picture `from` on it writes its card, a sector a picture, as often as
  * `saves` says. `still`: pictures in which it stands, as behind the menu. `end`: when it is left. What is 0 never comes. */
 enum { SECTORS = 64, SIZE = SECTORS * 128 + 3 };
-static struct { unsigned from, saves, still_from, still_to, end, refused_to; bool discard; } game;
+static struct { unsigned from, saves, still_from, still_to, end, refused_to; bool discard, retry; } game;
 static unsigned picture, made, writes, tries, at[64];
 static unsigned char card[SIZE], file[SIZE];
 static autosave_t save;
@@ -100,7 +100,7 @@ static void run(void)
    *told = 0;
    memset(card, 0, SIZE); memset(file, 0, SIZE); memset(copy, 0, SIZE);
    save = (autosave_t){ .buffer = copy, .retro_buffer = card, .lock = locks, .cond_lock = locks + 1, .cond = &cond,
-                        .bufsize = SIZE, .interval = 10 };
+                        .bufsize = SIZE, .interval = 10, .retry = game.retry };
    autosave_thread(&save);
    assert(!locks[0] && !locks[1]);
 }
@@ -120,6 +120,10 @@ int main(void)
    assert(writes == 4 && at[0] == 1080 && at[1] == 1680 && at[2] == 2280 && at[3] == 2880);
    GAME(.end = 3000);
    assert(!tries);
+   /* A load that failed to publish the battery restarts the writer with the
+    * current bytes already in its buffer. The game need not change them. */
+   GAME(.retry = true, .refused_to = 1200, .end = 2000, .discard = true);
+   assert(tries == 2 && writes == 1 && at[0] == 1200);
    /* Left in any moment: what the game holds is written, unless the end does it itself. */
    for (unsigned end = 560; end <= 760; end++)
    {

@@ -396,6 +396,16 @@ int main(void)
     def battery(self):
         return int.from_bytes(pathlib.Path(self.args[1], "Game.srm").read_bytes()[8:12], "little")
 
+    def test_a_cut_battery_save_stays_beside_the_new_one(self):
+        """Shorter than the cartridge's memory: the game got only this part of it."""
+        saves = pathlib.Path(self.args[1])
+        self.assertEqual(self.play("run 50\n").returncode, 0)
+        cut = (saves / "Game.srm").read_bytes()[:512]
+        (saves / "Game.srm").write_bytes(cut)
+        self.assertEqual(self.play("run 5\n").returncode, 0)
+        self.assertEqual((saves / "Game.srm").stat().st_size, 8192)
+        self.assertEqual([f.read_bytes() for f in saves.glob("Game.srm.bird-*")], [cut])
+
     def test_the_battery_file_holds_whole_saves(self):
         """A game that takes a second for its save: wherever the ten seconds end in it and
         whenever the power goes, the save before it or the new one is on the card."""
@@ -449,6 +459,15 @@ int main(void)
         self.assertEqual(re.findall(r"\[SRAM\] (.*)", p.stderr), [no, yes], p.stderr)
         self.assertEqual(self.battery(), 245)
         self.assertNotIn("said:", self.play("run 5\nbattery\nrun 5\nbattery\n").stderr)
+
+    def test_a_refused_load_keeps_the_battery_retry(self):
+        """The slot cannot replace what is still only in the game. The game need not save again."""
+        saves = self.args[1]
+        run = self.play(f"run 5\nsave\nrun 8\nrename {saves} {saves}.gone\nbattery\nload\n"
+                        f"rename {saves}.gone {saves}\nbattery\ncut\n")
+        self.assertEqual(run.returncode, 9, run.stderr)
+        self.assertNotIn("? ", run.stdout)
+        self.assertEqual(self.battery(), 13)
 
     def test_an_older_slot_leaves_the_newer_battery_file(self):
         """Until the game itself saves, on the card is what it saved last (bird-pair.h, BIRD_HELD)."""

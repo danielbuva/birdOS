@@ -341,7 +341,11 @@ static void command_event(int what, void *data)
     /* From here on only what the game changes is written. After an older state was loaded
      * the card has the newer battery file, and keeps it until the game saves. */
     battery_copy(false);
-    battery.part[0].changed = battery.part[1].changed = battery.part[0].bad = battery.part[1].bad = false;
+    for (unsigned i = 0; i < 2; i++) {
+        battery.part[i].changed = false;
+        battery.part[i].bad = i < task_save_files->size && battery.part[i].size &&
+            bird_ram_retry(i, battery.part[i].data, battery.part[i].size);
+    }
     battery.looks = 0;
     autosave_state.list = true;
     battery.next = seconds() + BATTERY_SECONDS;

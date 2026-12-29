@@ -23,7 +23,8 @@ CONTROLS = "kernel/rocknix/stock-root/bird-fixed-controls.c"
 # file: kind of piece, names. f C function, s shell function, p Python function, g Go function, h heading of a page, a the whole file.
 MODELS = {
     "tools/save-model": {
-        SYSTEM + "bird-pair.h": ("f", """bird_ram_read bird_ram_write bird_record_capture bird_record_publish bird_state_slot
+        SYSTEM + "bird-pair.h": ("f", """bird_ram_read bird_ram_write bird_ram_held bird_ram_retry bird_autosave_restart
+            bird_record_capture bird_record_publish bird_state_slot
             bird_keep_slot bird_record_commit bird_pair_check bird_pair_loaded bird_slot_begin bird_slot_end bird_held_take
             bird_keep_save bird_keep_replaced bird_replaces bird_keeper_copy bird_slot_restored bird_slot_was_held"""),
         SYSTEM + "bird-close.h": ("f", "bird_save_start bird_claim_supersede bird_save_finish bird_rescue"),
