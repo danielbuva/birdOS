@@ -96,8 +96,12 @@ def named(selector):
     words = [word for word in selector.split() if word.partition(b"=")[0] == b"bird.panel"]
     if not words:
         return None
-    lines = re.findall(rb"(?mi)^[ \t]*APPEND[ \t]+([^\r\n]*)", selector)
-    if (len(words) != 1 or len(lines) != 1 or words[0] not in lines[0].split(b" ")
+    # choice.c uses uppercase, one space and printable ASCII. It needs room
+    # for a final NUL in the 1024 bytes of choice.arguments.
+    lines = re.findall(rb"(?m)^ *APPEND (.*)$", selector)
+    if (len(words) != 1 or len(lines) != 1 or not re.fullmatch(rb"[!-~][ -~]{0,1022}", lines[0])
+            or lines[0].endswith(b" ") or b"$" in lines[0] or b"\\" in lines[0]
+            or words[0] not in lines[0].split(b" ")
             or words[0] not in (b"bird.panel=original", b"bird.panel=revised")):
         raise ValueError("expected one bird.panel word on the APPEND line")
     return words[0].split(b"=")[1]

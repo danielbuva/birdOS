@@ -10,6 +10,7 @@ import multiprocessing
 import os
 from pathlib import Path
 import random
+import runpy
 import shutil
 import zlib
 import struct
@@ -734,6 +735,57 @@ def start_file(version=1, spoil=0, more=b""):
 
 
 class OneBuild(BuildFixture):
+    def test_a_panel_word_must_match_the_tree_on_the_card(self):
+        trees = runpy.run_path(str(Path(__file__).resolve().parents[3]/"tools/system/small_tree.py"))
+
+        def board(revised):
+            root = trees["Node"](b"")
+            model = b"anbernic,rg34xx-sp-" + (b"v2-" if revised else b"") + b"panel"
+            root.props = [(b"compatible", model+b"\0panel-mipi-dpi-spi\0")]
+            return trees["write"](root, bytes(16), 0)
+
+        word = b"bird.panel=original"
+        selector = (self.flash/u.SELECTOR).read_bytes().replace(b"v1", b"v2").rstrip()
+        selector += b" bird.unfinished=1 bird.start=1 " + word + b"\n"
+        path = self.root/"bundle-panel"
+
+        def make(text=selector, revised=False, start=start_file(more=word+b"\0")):
+            shutil.rmtree(path, ignore_errors=True)
+            fixture(path/"boot", path/"runtime", "v2", ["music"], start=start,
+                    more={u.SELECTOR: text, "dtb.img": board(revised)})
+            u.sign_build(path, self.key, 2, 1)
+
+        self.assertRaisesRegex(ValueError, "disagrees", make, revised=True)
+        self.assertRaisesRegex(ValueError, "START does not know", make, start=start_file())
+        self.assertRaisesRegex(ValueError, "one bird.panel", make, selector.replace(word, word+b" "+word))
+        self.assertRaisesRegex(ValueError, "two trees", u.second_panel, selector, "v2")
+        make()
+        u.install_build(self.flash, self.data, path, self.pub)
+        self.assertEqual(self.active(), "v2")
+        staged = self.flash/"bird-releases/v2"
+        source = staged/u.SELECTOR
+        # The checked bytes have arrived. Damage the tree before publication.
+        # No selector, including either fallback, may name the wrong panel.
+        (staged/"dtb.img").write_bytes(board(True))
+        scratch = self.flash/"extlinux"/u.SCRATCH
+        for name in (u.SECOND, u.SPARE_SELECTOR, u.SELECTOR):
+            target = self.flash/name
+            target.write_bytes(b"previous")
+            self.assertRaisesRegex(ValueError, "disagrees", u.publish, source, target, u.record(source), scratch)
+            self.assertEqual(target.read_bytes(), b"previous")
+            self.assertFalse(scratch.exists())
+        # The added theme still uses the signed tree.
+        import themes
+        themed = selector.replace(b"/bird-releases/v2/bird-initramfs.cpio.gz", b"/bird-menu/v2/blue-1.cpio.gz")
+        self.assertRaisesRegex(ValueError, "disagrees", themes.name_start, themed, self.flash, self.root)
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), b"previous")
+        (staged/"dtb.img").write_bytes(board(False))
+        themes.name_start(themed, self.flash, self.root)
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), themed)
+        self.assertEqual((self.flash/u.SECOND).read_bytes(), themed)
+        u.keep_spare(self.flash)
+        self.assertEqual((self.flash/u.SPARE_SELECTOR).read_bytes(), selector.rstrip()+b" bird.spare=1\n")
+
     def start_bundle(self, start, *, word=True):
         path = self.root/"bundle-start"
         shutil.rmtree(path, ignore_errors=True)

@@ -66,7 +66,7 @@ SPARE = 64 << 20
 def parts():
     """What a release carries in update/, beside its trusted keys (host)."""
     here = Path(__file__).resolve().parent
-    names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh", "card_map.py",
+    names = ("handheld.py", "offline.py", "board_tree.py", "components.py", "layout.py", "pack-mount.sh", "card_map.py",
              "themes.py", "wireless.py", "unlock.py")
     return {**{n: here/n for n in names}, "catalog.json": here.parents[2]/"site/catalog.json",
             "parts.tsv": here.parents[2]/"tools/system/parts.tsv",

@@ -198,7 +198,10 @@ def release_id(value):
 def plain_selector(selector):
     """(the selector as the build signed it, the theme it starts or None). A
     chosen theme changes one thing: which file the INITRD line names."""
-    text = regular(selector).read_bytes()
+    return without_theme(regular(selector).read_bytes())
+
+
+def without_theme(text):
     found = re.findall(rf"(?m)^[ ]*INITRD /{THEMES}/([^/\s]+)/{THEME_FILE}$".encode(), text)
     if len(found) != 1 or text.count(f"/{THEMES}/".encode()) != 1:
         return text, None
@@ -208,7 +211,11 @@ def plain_selector(selector):
 
 
 def selected(selector):
-    text = plain_selector(selector)[0].decode()
+    return selected_release(plain_selector(selector)[0])
+
+
+def selected_release(plain):
+    text = plain.decode()
     ids = re.findall(r"\bbird_release=(\S+)", text)
     require(len(ids) == 1, "invalid selector")
     name = release_id(ids[0])
@@ -222,9 +229,43 @@ def selected(selector):
 
 def second_panel(text, release, name=PANEL2):
     """A build's start file for another screen or handheld: the same but for the tree."""
+    # Earlier updaters require the same arguments for both trees. Neither
+    # selector may name a panel until both can change together.
+    require(b"bird.panel=" not in text, "a build with two trees cannot name a panel")
     tree = f"/bird-releases/{release}/dtb.img".encode()
     require(text.count(tree) == 1, "invalid selector")
     return text.replace(tree, f"/bird-releases/{release}/{OTHER_STARTS[name]}".encode())
+
+
+def check_panel(text, release, read_tree):
+    """Before writing a selector, compare its optional word with the tree it starts.
+    Read nothing from a selector as a path. Only single-tree builds use the word."""
+    if b"bird.panel" not in text:
+        return
+    import board_tree
+    model = board_tree.named(text)
+    if model:
+        paths = re.findall(rb"(?m)^ *FDT (\S+)$", text)
+        require(paths == [f"/bird-releases/{release_id(release)}/dtb.img".encode()],
+                "bird.panel needs the build's own tree")
+        require(model == board_tree.panel(read_tree()), "bird.panel disagrees with the device tree")
+    return model
+
+
+def panel_on_card(flash, text):
+    """Check the bytes that are about to become a live, trial or spare selector."""
+    if b"bird.panel" not in text:
+        return
+    release = selected_release(without_theme(text)[0])
+    root = flash/"bird-releases"/release
+    require(not root.parent.is_symlink() and not root.is_symlink(), "unsafe device tree path")
+    check_panel(text, release, lambda: read_board(root))
+
+
+def read_board(boot):
+    path = regular(boot/"dtb.img")
+    require(path.stat().st_size <= 256 << 10, "device tree too large for START")
+    return path.read_bytes()
 
 
 def start_file(flash):
@@ -470,7 +511,10 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
                 "invalid start file for the revised screen")
     # Both have the revised screen, and a card can't tell them apart yet.
     require(not (PANEL2 in files and RG_SP in files), "a build for the RG34XX-SP and the RG SP at once")
-    split = check_kernels(boot, files, check_start(boot, files, own))
+    loader = check_start(boot, files, own)
+    panel = check_panel(own, release, lambda: read_board(boot))
+    require(not panel or loader and b"bird.panel=" + panel + b"\0" in loader, "START does not know this panel word")
+    split = check_kernels(boot, files, loader)
     manifest = "deploy-manifest.tsv"
     require((boot/".complete").read_text().strip() == files[manifest][1], "damaged completion marker")
     rows = [line.split("\t") for line in (boot/manifest).read_text().splitlines()]
@@ -1042,6 +1086,12 @@ def publish(source, target, expected, path):
             temp.flush()
             os.fsync(temp.fileno())
         require(record(path) == expected, "failed staged readback")
+        # The live selectors share a scratch file in extlinux. Check that
+        # file against the tree now on the card, before either name changes.
+        # A build's own copy is staged with its files and checked in validate.
+        if (path.parent == target.parent and target.parent.name == "extlinux"
+                and f"extlinux/{target.name}" in (SELECTOR, SECOND, SPARE_SELECTOR)):
+            panel_on_card(target.parent.parent, regular(path).read_bytes())
         # Make the scratch allocation durable before moving it. Flush the
         # renamed file before reusing the same scratch entry for another file.
         sync_volume(path.parent)

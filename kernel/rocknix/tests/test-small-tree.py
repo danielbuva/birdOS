@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"tools/system"))
 import small_tree
 from small_tree import DISABLED, Node
-from board_tree import panel, read
+from board_tree import named, panel, read
 
 cells = lambda *n: struct.pack(f">{len(n)}I", *n)
 
@@ -87,4 +87,13 @@ for blob in (board(old, new), board(twice), board(node("other", label=original+b
              board(node("panel", compatible=original+revised+bus)), board(node("panel", compatible=bus)),
              board(node("panel", compatible=original+bus[:-1])), board(old)[:-2], board(new) + bytes(256 << 10)):
     refused(panel, blob)
+word = b"bird.panel=original"
+line = b"  APPEND x " + word
+assert named(b"  APPEND quiet\n") is None
+assert named(line + b"\n") == b"original"
+full = b"  APPEND " + word + b" " + b"x" * (1022 - len(word))
+assert named(full) == b"original"
+for bad in (word, line.lower(), line+b" ", line+b"\r", line+b"\tquiet", line+b"\\", line+b" $x",
+            line+b"\n"+line, line+b" "+word, full+b"x"):
+    refused(named, bad)
 print("small tree tests passed")
