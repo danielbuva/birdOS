@@ -96,7 +96,7 @@ there. Without them the system's name stands in its place.
 
 `bird-playtime history day|week|month` and `year YYYY` print the same for scripts and tests.
 
-**Settings > System > SCREEN LIMITS:** screen time a day, bedtime and morning, what happens at the
+**Settings > System > SCREEN TIME LIMITS:** screen time a day, bedtime and morning, what happens at the
 limit, a code, and what is used today. Left and right change a value. With a code set, the page
 asks for it first. A code that isn't four buttons, which only damage leaves, counts as none. If the
 file held more than the page understands, the first change keeps it as `play-limit.damaged`.

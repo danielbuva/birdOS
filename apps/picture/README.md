@@ -5,16 +5,16 @@ Shape, size and sharpness of the picture for each system or for all at once, and
 **Settings > Games > Game picture** once the app is added.
 
 State: tested on a computer. In no build, on no unit. Every build already reads the first three settings when a
-game starts. FRAME and EFFECT need a RetroArch built with `bird-frame.patch`.
+game starts. BEZEL and SCREEN EFFECT need a RetroArch built with `bird-frame.patch`.
 
 | Row | Choices |
 | --- | --- |
-| SHAPE | ORIGINAL, FILL the whole 3:2 screen, or SQUARE pixels |
-| WHOLE STEPS | Every pixel the same size, often with a border. Off: as large as fits |
-| SOFT EDGES | Smoothed or sharp pixels |
-| FRAME | None, SLATE, SHELL or GLOW |
-| EFFECT | None, SCANLINES or LCD GRID |
-| ONE GAME | FRAME and EFFECT for one game of the system |
+| ASPECT RATIO | ORIGINAL, FILL the whole 3:2 screen, or SQUARE pixels |
+| INTEGER SCALING | Every pixel the same size, often with a border. Off: as large as fits |
+| SMOOTHING | Smoothed or sharp pixels |
+| BEZEL | None, SLATE, SHELL or GLOW |
+| SCREEN EFFECT | None, SCANLINES or LCD GRID |
+| PER GAME | BEZEL and SCREEN EFFECT for one game of the system |
 
 A or left and right change a row, Y brings the usual picture back. It holds from the next game on. The list
 shows only systems that have games and, beside each, what differs from the usual picture.
@@ -28,12 +28,12 @@ as fast as before. The volume keys edit the same file, so the app takes the same
 doesn't know shows as OTHER until it is changed.
 
 If another program is still writing after two seconds, the app shows an error and leaves both files alone.
-It reads the game names when you open ONE GAME and releases them when you leave the list.
+It reads the game names when you open PER GAME and releases them when you leave the list.
 
 An override for one core or game, saved in RetroArch's own menu, still wins.
 
-FRAME and EFFECT are lines of `bird-data/Bird/state/picture-look`, a file of its own, so a choice for one game
-doesn't send that game down the slow start path. ONE GAME lists the files at the top of the system's folder.
+BEZEL and SCREEN EFFECT are lines of `bird-data/Bird/state/picture-look`, a file of its own, so a choice for one game
+doesn't send that game down the slow start path. PER GAME lists the files at the top of the system's folder.
 
 Settings for each system come from Batocera and its relatives, [Knulli](https://knulli.org/play/game-settings/) and ROCKNIX. Theirs reach through
 a large settings menu with "auto" at three levels. Here each system simply has its own rows. RetroArch's own filters are left out: they

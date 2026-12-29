@@ -1334,3 +1334,11 @@ RESTORE STATES	ステートを復元
 They get a place of their own on this handheld, with their saves and save states. Nobody else's change.	この本体に専用のプロフィールとセーブ、セーブステートが追加されます。他の人のデータは変わりません。
 THIS HANDHELD	この本体
 RESTORE SAVE	セーブを復元
+RINGS WITH LID CLOSED	閉じていても鳴ります
+24-HOUR CLOCK: ON	24時間表示：入
+24-HOUR CLOCK: OFF	24時間表示：切
+A SAVE   B CANCEL   DPAD CHANGE	A 保存   B やめる   DPAD 変更
+A START   DPAD CHANGE   B BACK	A 開始   DPAD 変更   B 戻る
+A RESUME   Y RESET   L1 R1 TIMER, CLOCK   B BACK	A 再開   Y リセット   L1 R1 タイマー、時計   B 戻る
+A START   L1 R1 TIMER, CLOCK   B BACK	A 開始   L1 R1 タイマー、時計   B 戻る
+UPDATER	こうしん

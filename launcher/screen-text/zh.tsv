@@ -1334,3 +1334,11 @@ RESTORE STATES	恢复即时存档
 They get a place of their own on this handheld, with their saves and save states. Nobody else's change.	此设备将为此人添加独立的用户档案、存档和即时存档。其他人的数据不会更改。
 THIS HANDHELD	此设备
 RESTORE SAVE	恢复存档
+RINGS WITH LID CLOSED	合盖会响
+24-HOUR CLOCK: ON	24小时制：开
+24-HOUR CLOCK: OFF	24小时制：关
+A SAVE   B CANCEL   DPAD CHANGE	A 保存   B 取消   DPAD 更改
+A START   DPAD CHANGE   B BACK	A 开始   DPAD 更改   B 返回
+A RESUME   Y RESET   L1 R1 TIMER, CLOCK   B BACK	A 继续   Y 清零   L1 R1 倒计时、时钟   B 返回
+A START   L1 R1 TIMER, CLOCK   B BACK	A 开始   L1 R1 倒计时、时钟   B 返回
+UPDATER	系统更新

@@ -1334,3 +1334,11 @@ RESTORE STATES	상태 복원
 They get a place of their own on this handheld, with their saves and save states. Nobody else's change.	이 기기에 개인 프로필과 저장 데이터, 저장 상태가 추가됩니다. 다른 사람의 데이터는 변경되지 않습니다.
 THIS HANDHELD	이 기기
 RESTORE SAVE	저장 데이터 복원
+RINGS WITH LID CLOSED	덮어도 울립니다
+24-HOUR CLOCK: ON	24시간 표시: 켬
+24-HOUR CLOCK: OFF	24시간 표시: 끔
+A SAVE   B CANCEL   DPAD CHANGE	A 저장   B 취소   DPAD 변경
+A START   DPAD CHANGE   B BACK	A 시작   DPAD 변경   B 뒤로
+A RESUME   Y RESET   L1 R1 TIMER, CLOCK   B BACK	A 계속   Y 초기화   L1 R1 타이머, 시계   B 뒤로
+A START   L1 R1 TIMER, CLOCK   B BACK	A 시작   L1 R1 타이머, 시계   B 뒤로
+UPDATER	업데이트

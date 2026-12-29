@@ -716,7 +716,7 @@ static void menu_rows(struct kiosk *kiosk) {
 		menu_row(m, "save", "SAVE STATE", slot, "k<",
 			exists ? old : "THIS SLOT IS EMPTY");
 		menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x",
-			exists ? note : "NOTHING SAVED HERE");
+			exists ? note : "THIS SLOT IS EMPTY");
 	}
 	if (kiosk->pick && kiosk->pick->fast)
 		menu_row(m, "fast", "FAST FORWARD", kiosk->pick->fast == BIRD_FAST_ON ? "ON" :

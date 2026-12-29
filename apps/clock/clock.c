@@ -187,7 +187,7 @@ static bool ask_numbers(const char *title, const char *note, struct field *f, in
     int at = 0;
     kit_page(title);
     kit_status(note);
-    kit_help("A SAVE   B CANCEL   ARROWS CHANGE");
+    kit_help("A SAVE   B CANCEL   DPAD CHANGE");
     for (;;) {
         fields_draw(f, count, at, 190, 9);
         struct kit_event e = kit_wait_press(-1);
@@ -388,7 +388,7 @@ static void clock_menu(void)
 {
     static const char *const sounds[] = { "SOUND: BELL", "SOUND: BEEP", "SOUND: VIBRATION ONLY" };
     int kind = data.sound >= 0 && data.sound < SOUNDS ? data.sound : 0;
-    const char *items[] = { "CITY", "DATE AND TIME", data.twelve ? "HOURS: 1 TO 12" : "HOURS: 0 TO 23",
+    const char *items[] = { "CITY", "DATE AND TIME", data.twelve ? "24-HOUR CLOCK: OFF" : "24-HOUR CLOCK: ON",
                             sounds[kind] };
     switch (kit_choose("CHANGE", items, COUNT(items))) {
     case 0: ask_zone(); break;
@@ -543,7 +543,7 @@ static int alarm_edit(struct alarm *alarm, bool fresh)
     struct field f[] = { { alarm->hour, 0, 23, 2, ":" }, { alarm->minute, 0, 59, 2, "" } };
     int days = alarm->days, at = 0;
     kit_page(fresh ? "NEW ALARM" : "ALARM");
-    kit_help(fresh ? "A SAVE   B CANCEL   ARROWS CHANGE" : "A SAVE   B CANCEL   Y DELETE");
+    kit_help(fresh ? "A SAVE   B CANCEL   DPAD CHANGE" : "A SAVE   B CANCEL   Y DELETE");
     for (;;) {
         fields_draw(f, 2, at < 2 ? at : -1, 130, 12);
         for (int i = 0; i < 7; i++) {
@@ -588,7 +588,7 @@ static void alarm_page(enum page *page)
         list.selected = list.count - 1;
     head(ALARM);
     kit_list_draw(&list);
-    kit_status(clock_wakes() ? "RINGS WITH LID CLOSED AND WHEN TURNED OFF"
+    kit_status(clock_wakes() ? "RINGS WITH LID CLOSED"
                              : "RINGS WITH LID CLOSED, NOT WHEN TURNED OFF");
     while (!quit) {
         row = list.selected;
@@ -633,7 +633,7 @@ static void timer_page(enum page *page)
         struct field f[] = { { data.length / 3600 % 24, 0, 23, 2, ":" }, { data.length / 60 % 60, 0, 59, 2, ":" },
                              { data.length % 60, 0, 59, 2, "" } };
         kit_status("HOURS, MINUTES, SECONDS");
-        kit_help("A START   ARROWS CHANGE   B BACK");
+        kit_help("A START   DPAD CHANGE   B BACK");
         while (!quit) {
             fields_draw(f, 3, at, CENTER_DIGITS_Y(12), 12);
             struct kit_event e;
@@ -771,8 +771,8 @@ static void stopwatch_page(enum page *page)
     struct kit_list list = { .count = watch.laps, .label = lap_label, .value = lap_value, .y = 294, .rows = 3 };
     bool runs = watch.start;
     head(STOPWATCH);
-    kit_help(runs ? "A STOP   X LAP   B BACK (KEEPS RUNNING)" : watch_ms() ? "A RESUME   Y RESET   B BACK"
-                                                                         : "A START   B BACK");
+    kit_help(runs ? "A STOP   X LAP   B BACK (KEEPS RUNNING)" : watch_ms() ? "A RESUME   Y RESET   L1 R1 TIMER, CLOCK   B BACK"
+                                                                         : "A START   L1 R1 TIMER, CLOCK   B BACK");
     if (list.count)
         kit_list_draw(&list);
     while (!quit) {

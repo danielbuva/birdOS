@@ -3,7 +3,7 @@ static const struct {
     const char *title, *first, *second;
 } preview_words[] = {
     {
-        "SOFTWARE UPDATE",
+        "UPDATER",
         "CHECK FOR UPDATES OVER WI-FI OR INSTALL AN UPDATE FILE FROM YOUR CARD.",
         "TRY THE NEW VERSION BEFORE KEEPING IT. KEEPING IT REMOVES THE OLD VERSION.",
     },

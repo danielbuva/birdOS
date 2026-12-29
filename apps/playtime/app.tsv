@@ -8,6 +8,6 @@ license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/playtime
 row	tools	PLAYTIME	time
-row	manage.system	SCREEN LIMITS	limits
+row	manage.system	SCREEN TIME LIMITS	limits
 use	play-log
 folder	PHOTOS

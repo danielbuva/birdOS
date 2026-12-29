@@ -21,7 +21,7 @@ unit ([what a unit must check](#on-a-handheld)).
 - **The first player** is whoever used the handheld before. Their files are where they always were:
   nothing is moved, copied or renamed. With nobody else added, the handheld works as before.
 - **Up to seven players and a guest.** Every one has a number that is never used again.
-- **Removing** someone takes the name off the list. The saves stay on the card, and Add a player
+- **Removing** someone takes the name off the list. The saves stay on the card, and RESTORE with their name
   brings both back. Only the guest's saves can be deleted, by Start fresh, after a question.
 - **A kid:** X on a name marks it. Choosing that player turns the [Kids lock](MENU.md#locking-the-menu)
   on first. Choosing somebody never turns a lock off: that takes the buttons, and the code if there is one.
@@ -123,4 +123,4 @@ any one of rules 1, 3 or 4 is found.
 - **PL8 The build before** started on the same card: PLAYER 1's saves and lists.
 - **PL9 Screen:** the names, the notes and the keyboard are readable, and the row fits in each language.
 - **PL10 Backup with two players and a guest:** BACK UP NOW, delete one save of each on the computer, back up again: each comes back to its
-  owner. Start fresh as a guest and back up: the last guest's saves stay away. Then BRING BACK A PLAYER on a fresh birdOS card.
+  owner. Start fresh as a guest and back up: the last guest's saves stay away. Then RESTORE PROFILE on a fresh birdOS card.

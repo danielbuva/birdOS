@@ -9,8 +9,8 @@ State: tested on a computer with a folder in place of the card. In no build, on 
 | BACK UP NOW | Copies every save and state that is new or changed. On a new birdOS card it brings the saves back |
 | AFTER EACH GAME | In the background once the menu is up, only when a card with a backup is in. A new launch ends it |
 | OLDER SAVES | What a backup replaced, 20 for each game, on the birdOS card |
-| BRING BACK SAVE STATES | Those that aren't on this handheld. Never replaces one |
-| BRING BACK A PLAYER | Someone whose saves are on this card but who isn't on this handheld |
+| RESTORE SAVE STATES | Those that aren't on this handheld. Never replaces one |
+| RESTORE PROFILE | Someone whose saves are on this card but who isn't on this handheld |
 | STOP BACKING UP | The card keeps what it has |
 
 The card must be exFAT or FAT32. The app adds a folder and touches nothing else:
@@ -30,7 +30,7 @@ Every [player](../../docs/PLAYERS.md) is backed up, also the guest and those tak
   has a random key beside their saves, and saves only ever go between the two folders with one key.
 - **After a game** its save is looked for with everyone: someone else may be playing by the time the backup runs.
 - **A new guest never gets the last one's saves.** Start fresh deletes the key with them. The old copy stays on the second card.
-- **On a new birdOS card** BRING BACK A PLAYER gives them a new number there, their name, their saves and their states. The
+- **On a new birdOS card** RESTORE PROFILE gives them a new number there, their name, their saves and their states. The
   first backup says who can come back. The first player's saves return by themselves, as before.
 - With several players every save is shown with its name, as in `SARA: Game`, and OLDER SAVES asks whose.
 - Every player's saves are copied before the first save state, so a full card costs states, not saves.

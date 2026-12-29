@@ -7,7 +7,7 @@ a handheld.
 
 ## What the person sees
 
-- **Setting:** Settings > Screen & sound > KEEP PLAYING, on unless turned off. It covers
+- **Setting:** Settings > Screen & sound > BACKGROUND PLAY, on unless turned off. It covers
   anything under Listen.
 - **Radio:** B on its first page leaves and the station plays on. X stops it.
 - **A file from Listen:** B in the player leaves and it plays on, followed by
