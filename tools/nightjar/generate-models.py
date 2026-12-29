@@ -2273,7 +2273,7 @@ def gamewatch():
             chart = "outer"
         top.append((ring, chart, *uv))
     parts = [Part("lid", top, at=(0, -22, -22)),
-             Part("lid", quad(25, 18, "view"), at=(0, -24, -19.2), screen=True), Part("base", lying(lid, 9, 19, "keys", "edge"), at=(0, 0, 8)),
+             Part("base", lying(lid, 9, 19, "keys", "edge"), at=(0, 0, 8)),
              Part("hinge", box(27, 5, 5, 2, every("edge")), at=(0, 8, -21))]
 
     def pose(part, t):
