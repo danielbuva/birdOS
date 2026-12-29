@@ -1141,15 +1141,15 @@ static void nj_options(u32 t) {
     nj_light(x, y, 119, 0x274780U, 150U);
     nj_orbit(x, y, t, 1);
     if (one->fine) {
-        if (since <= NJ_FRAME_MS) ni_put(one->sprite, NI_CELL, x - NI_CELL / 2, y - NI_CELL / 2, 256U);
+        if (since <= NJ_FRAME_MS) nj_foreground(x, y, one->sprite, NI_CELL, y - NI_CELL / 2, 256U);
         else {
             ni_screen(one, t);
             int side = nj_home_side(one);
             ni_turn(one, side, nj_home_size(one), since);
             int lift = nj_rim(ni_front, side, one);
-            ni_put(ni_front, side, x - side / 2, y - side / 2 + lift, 256U);
+            nj_foreground(x, y, ni_front, side, y - side / 2 + lift, 256U);
         }
-    }
+    } else nj_foreground(x, y, 0, 0, 0, 0U);
     nj_title_center(x, 376, nj_title(item, title, sizeof(title)), 306, NJ_WHITE, 256U);
     if (view == VIEW_ADD) {
         u32 count = add_rows(), visible = count < 7U ? count : 7U;
@@ -1701,10 +1701,11 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     nj_qfill(0, 0, NW, NH, 0x030408U);
     nj_light(193, 216, 133, 0x22437cU, 132U);
     nj_orbit(193, 216, 4225U, 1);
+    const u32 *sprite = 0;
     for (u32 i = 0; i < NI_SLOTS; i++) {
         const struct ni_slot *s = &ni_slot[i];
         if (!s->used || s->item != item || !s->fine) continue;
-        ni_put(s->sprite, NI_CELL, 193 - NI_CELL / 2, 216 - NI_CELL / 2, 256U);
+        sprite = s->sprite;
         if (view == VIEW_MENU && !menu_page && item >= ITEM_NODE && item < ITEM_SYSTEM) {
             nj_center(&nj_small, 193, 355, nj_case(menu_node_label(MENU_NODE_HOME), word, sizeof(word), 0),
                       NJ_GREY, 256U, 306);
@@ -1714,6 +1715,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         }
         break;
     }
+    nj_foreground(193, 216, sprite, NI_CELL, 216 - NI_CELL / 2, 256U);
     const char *title = v->title == menu_word[WORD_QUICK_TITLE] ?
                         nj_case(v->title, word, sizeof(word), 0) : nj_name(v->title, word, sizeof(word));
     nj_title_center(middle, top - 64, title, 360, NJ_YELLOW, 256U);

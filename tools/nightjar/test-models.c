@@ -307,6 +307,18 @@ static void check_slot(void) {
             assert(p->tex <= 2U);
 }
 
+static void check_orbit(void) {
+    u32 shape[32 * 32] = {0};
+    assert(nj_clearance(0, 0, 0, 0) == 256U);
+    assert(nj_clearance(shape, 32, 10, 10) == 256U);
+    for (int y = 0; y < 32; y++) for (int x = 16; x < 32; x++)
+        shape[32 * y + x] = 0xff000000U;
+    assert(nj_clearance(shape, 32, 0, 16) == 256U);
+    assert(nj_clearance(shape, 32, 8, 16) > 0U && nj_clearance(shape, 32, 8, 16) < 128U);
+    assert(nj_clearance(shape, 32, 12, 16) == 0U && nj_clearance(shape, 32, 32, 0) == 0U);
+    assert(nj_clearance(shape, 32, 18, 2) == 0U && nj_clearance(shape, 32, 48, 0) == 256U);
+}
+
 static void check_names(void) {
     char first[128];
     const char *next = nj_split(&nj_mid, "Kirby - Nightmare in Dream Land", first, 340);
@@ -414,5 +426,6 @@ int main(int argc, char **argv) {
     check_dial();
     check_detail();
     check_names();
+    check_orbit();
     return 0;
 }

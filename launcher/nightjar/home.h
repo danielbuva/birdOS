@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Home and the object shown by itself on a page. Included by nightjar.h. */
 
-static struct { int x, y, strength; } nj_spark[8];
+static struct { int x, y, strength, size; } nj_spark[8];
 
 /* Eight lights share a tilted orbit. Their paths diverge as they bank,
  * so the nearest ones can sweep past the smaller lights on the far side. */
@@ -10,7 +10,7 @@ static void nj_orbit(int cx, int cy, u32 t, int around) {
     t += 9440U;
     u32 bank = t / 23U + 35U, spin = t / 7U;
     u32 pitch = (u32)(121 + (nj_sin(t / 12U + 450U) * 63 >> 14));
-    int radius = around ? 105 : 88;
+    int radius = around ? 110 : 90;
     int ca = nj_cos(bank), sa = nj_sin(bank), cp = nj_cos(pitch), sp = nj_sin(pitch);
     int step = 82 + (nj_sin(t / 12U + 141U) * 37 >> 14);
     /* A pair of fine streaks through the far side. */
@@ -47,13 +47,42 @@ static void nj_orbit(int cx, int cy, u32 t, int around) {
                 nj_spark[i].x = x - cx;
                 nj_spark[i].y = y - cy;
                 nj_spark[i].strength = (int)glow;
-                nj_light(x, y, size + 13, 0x224eabU, glow * 3U >> 3);
-                nj_light(x, y, size, 0x6ec2fbU, glow * 5U >> 3);
-                nj_light(x, y, size / 2, 0xd8f3ffU, glow + 20U);
-                nj_light(x, y, size / 4 + 3, 0xffffffU, glow + 108U);
+                nj_spark[i].size = size;
             }
         }
     }
+}
+
+/* The white cores go out as they pass behind the object. A handful of
+ * samples from this pose keeps them from sticking to its moving edges. */
+static u32 nj_clearance(const u32 *pose, int side, int x, int y) {
+    if (!pose || x < -16 || x >= side + 16 || y < -16 || y >= side + 16) return 256U;
+    int nearest = 256;
+    for (int j = -16; j <= 16; j += 4) {
+        if ((u32)(y + j) >= (u32)side) continue;
+        const u32 *row = pose + (y + j) * side;
+        for (int i = -16; i <= 16; i += 4) {
+            if ((u32)(x + i) >= (u32)side || !(row[x + i] >> 30)) continue;
+            int d = i*i + j*j;
+            if (d < nearest) nearest = d;
+        }
+    }
+    return nearest > 16 ? (u32)(nearest - 16) * 16U / 15U : 0U;
+}
+
+/* Finish the orbit as soon as the foreground for this frame is known. */
+static void nj_foreground(int cx, int cy, const u32 *pose, int side, int top, u32 opacity) {
+    for (int i = 0; i < 8; i++) {
+        int x = cx + nj_spark[i].x, y = cy + nj_spark[i].y, size = nj_spark[i].size;
+        u32 glow = (u32)nj_spark[i].strength;
+        u32 open = nj_clearance(pose, side, nj_spark[i].x + side / 2, y - top);
+        nj_light(x, y, size + 13, 0x224eabU, glow * (256U + open) * 3U >> 12);
+        nj_light(x, y, size, 0x6ec2fbU, glow * (64U + open) >> 9);
+        if (!open) continue;
+        nj_light(x, y, size / 2, 0xd8f3ffU, (glow + 20U) * open >> 8);
+        nj_light(x, y, size / 4 + 3, 0xffffffU, (glow < 148U ? glow + 108U : 256U) * open >> 8);
+    }
+    if (pose) ni_put(pose, side, cx - side / 2, top, opacity);
 }
 
 static void nj_center(const struct nj_font *font, int x, int y, const char *name,
@@ -184,13 +213,14 @@ static void nj_object(int cx, int cy, int custom, u32 item, u32 age, u32 t, int 
     static int last_y, last_side;
     struct ni_slot *s = nj_focus = ni_for(item);
     int side = custom ? nj_home_side(s) : NI_CELL;
-    int x = cx - side / 2, y = cy - side / 2 + (nj_sin(t / 2U) * 3 >> 14);
+    int y = cy - side / 2 + (nj_sin(t / 2U) * 3 >> 14);
     if (age <= NJ_FRAME_MS) {
         /* The old pose leaves on the press. No model draw or read precedes
          * the highlight. Only one item is visible in any frame. */
-        if (last_side && nj_at.direction) ni_put(ni_front, last_side, cx - last_side / 2, last_y, 128U);
+        if (last_side && nj_at.direction) nj_foreground(cx, cy, ni_front, last_side, last_y, 128U);
         else if (s->fine && (s->thing.mesh || custom))
-            ni_put(s->sprite, NI_CELL, cx - NI_CELL / 2, cy - NI_CELL / 2, 256U);
+            nj_foreground(cx, cy, s->sprite, NI_CELL, cy - NI_CELL / 2, 256U);
+        else nj_foreground(cx, cy, 0, 0, 0, 0U);
         last_side = 0;
     } else if (s->fine && (s->thing.mesh || custom)) {
         float size = custom ? nj_home_size(s) : nj_small_size(s);
@@ -203,8 +233,11 @@ static void nj_object(int cx, int cy, int custom, u32 item, u32 age, u32 t, int 
         ni_turn(s, side, size, age);
         last_y = y + nj_rim(ni_front, side, s);
         last_side = side;
-        ni_put(ni_front, side, x, last_y, 256U);
-    } else if (missing) nj_center(&nj_big, cx, cy, "?", NJ_YELLOW, 256U, 64);
+        nj_foreground(cx, cy, ni_front, side, last_y, 256U);
+    } else {
+        nj_foreground(cx, cy, 0, 0, 0, 0U);
+        if (missing) nj_center(&nj_big, cx, cy, "?", NJ_YELLOW, 256U, 64);
+    }
 }
 
 static int nj_has_pins(void) {
@@ -231,7 +264,7 @@ static void nj_home(u32 t, u64 now, int custom) {
     if (nj_files_ready && (missing || !nj_unresolved(item))) {
         ni_stamp++;
         nj_object(cx, 231, custom, item, age, t, missing);
-    }
+    } else nj_foreground(cx, 231, 0, 0, 0, 0U);
     /* The center stays in reach even when Home holds all eighteen tiles. */
     int reach = 1;
     int small = (int)count <= reach * 2 + 1;
