@@ -1,6 +1,6 @@
 /* A PSP game's own save, a folder of files, with the real writer (bird-psp.h).
  * The process is killed, the power is cut or the card refuses, at every step. What
- * a game finds next is all old or all new. test-source-system.sh runs it. */
+ * a game finds next is all old or all new. test-psp-files.sh runs it. */
 #include <algorithm>
 #include <cassert>
 #include <cerrno>
@@ -159,7 +159,8 @@ static void foreign() {
     auto nothing = [] {
         assert(BirdFinishSave(top) && read() == expected("three", 3));
         // It may have been one of ours that was damaged, so it stays once, under a name that nothing reads.
-        assert(left(top) == !unlink((top + BIRD_SAVE_LOST).c_str()) && !left(top));
+        int kept = left(top);
+        assert(kept == !unlink((top + BIRD_SAVE_LOST).c_str()) && !left(top));
         assert(!rmdir("out") && !rmdir((top + "/out").c_str()) && access((top + "/DATA.BIN").c_str(), F_OK) && access("DATA.BIN", F_OK));
         assert(!mkdir("out", 0755) && !mkdir((top + "/out").c_str(), 0755));
     };
@@ -219,6 +220,28 @@ static void older() {
 int main() {
     assert((run = (decltype(run))mmap(nullptr, sizeof(*run), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0)) != MAP_FAILED);
     assert(!mkdir(top.c_str(), 0755) && !mkdir(folder.c_str(), 0755));
+    // The note can hold the only remaining bytes of a save. Keep it through a
+    // failed attempt, and keep a second game's note beside it, too.
+    const std::string notePath = top + BIRD_SAVE_NOTE, lost = top + BIRD_SAVE_LOST;
+    const std::string damaged(100, 'A');
+    leave(damaged);
+    *run = { REFUSE, 2, 0 };
+    assert(!BirdFinishSave(top));
+    run->how = NONE;
+    assert(!access(notePath.c_str(), F_OK));
+    // Interrupted between a synced copy and retiring the note. Reuse the copy.
+    assert(bird_save_copy(notePath.c_str(), lost.c_str(), nullptr));
+    assert(BirdFinishSave(top) && !access(lost.c_str(), F_OK) && left(top) == 1);
+    std::string other(100, 'B');
+    other[0] = 0;
+    leave(other);
+    assert(BirdFinishSave(top) && left(top) == 2);
+    for (auto &entry : Files{{lost, damaged}, {lost + "-2", other}}) {
+        char data[101];
+        int in = open(entry.first.c_str(), O_RDONLY);
+        assert(in >= 0 && ::read(in, data, sizeof(data)) == 100);
+        assert(!close(in) && std::string(data, 100) == entry.second && !unlink(entry.first.c_str()));
+    }
     int total = 0;
     for (int files = 1; files <= 3; files++) {
         for (How how : { KILL, CUT, REFUSE, STUCK }) {
@@ -273,8 +296,9 @@ int main() {
             fd = open((top + BIRD_SAVE_NOTE).c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
             assert(::write(fd, torn.data(), torn.size()) == (ssize_t)torn.size() && !close(fd));
             assert(BirdFinishSave(top) && read() == expected("three", 3));
-            // As long as it says, it may have been damaged later, and stays once.
-            assert(left(top) == !unlink((top + BIRD_SAVE_LOST).c_str()) && !left(top));
+            // The length itself can be damaged. Keep any body with an uncleared header.
+            int kept = left(top);
+            assert(kept == !unlink((top + BIRD_SAVE_LOST).c_str()) && !left(top));
         }
     }
     // While the card refuses, the caller hears which save is the half one.
@@ -295,14 +319,19 @@ int main() {
     assert(!save("later") && read() == mixed && !access((top + BIRD_SAVE_NOTE).c_str(), F_OK));
     unreadable = false;
     assert(BirdFinishSave(top) && read() == expected("next", 3) && !left(top));
-    // A note that never comes back doesn't stop the games for good.
+    // A note that never comes back doesn't stop the games for good or replace
+    // another game's only copy.
+    leave(damaged);
+    assert(!rename(notePath.c_str(), lost.c_str()));
     assert(play(KILL, 15, "last") == 9);
     unreadable = true;
     assert(!BirdFinishSave(top) && !BirdFinishSave(top));
     sleep(BIRD_NOTE_PATIENCE + 2);
-    assert(BirdFinishSave(top) && !access((top + BIRD_SAVE_LOST).c_str(), F_OK));
+    assert(BirdFinishSave(top) && !access((lost + "-2").c_str(), F_OK));
     unreadable = false;
-    assert(!unlink((top + BIRD_SAVE_LOST).c_str()) && save("next"));
+    struct stat old;
+    assert(!stat(lost.c_str(), &old) && old.st_size == (off_t)damaged.size());
+    assert(!unlink(lost.c_str()) && !unlink((lost + "-2").c_str()) && save("next"));
     // And the next one gets its own time.
     assert(play(KILL, 15, "last") == 9);
     unreadable = true;

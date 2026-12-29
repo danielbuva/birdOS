@@ -160,12 +160,14 @@ static inline bool BirdDropNote(const std::string &saves) {
 // The largest note that is ever written: a PSP has 64 MB, and pictures and a sound come on top.
 constexpr off_t BirdNoteLimit = 128 << 20;
 
-static inline bool BirdReadNote(int fd, std::string &text) {
+static inline bool BirdReadNote(int fd, std::string &text, bool &oversized) {
     struct stat st;
     if (fstat(fd, &st) || !S_ISREG(st.st_mode))
         return false;
-    // One that is larger isn't ours, and its first bytes say so.
-    text.resize(st.st_size > BirdNoteLimit ? sizeof(BirdNote) : st.st_size);
+    oversized = st.st_size > BirdNoteLimit;
+    if (oversized)
+        return true;
+    text.resize(st.st_size);
     for (size_t at = 0; at < text.size();) {
         ssize_t n = pread(fd, &text[at], text.size() - at, at);
         if (n <= 0 && !(n < 0 && errno == EINTR))
@@ -238,17 +240,26 @@ static inline bool BirdParts(std::string &text, std::string &folder, std::vector
     return true;
 }
 
-// A note that isn't whole. It was cut while it was written, when nothing had moved
-// and the old save is whole, or it is done. Or it was damaged later, when it may be all that
-// is left of a save: that one stays as .bird-save-lost, unless there is one already.
-static inline void BirdPassNote(const std::string &saves, const std::string &text, size_t size) {
-    const std::string note = saves + BIRD_SAVE_NOTE, lost = saves + BIRD_SAVE_LOST;
-    BirdNote head{};
-    if (size > sizeof(head))
-        memcpy(&head, text.data(), sizeof(head));
-    const bool cut = !*head.tag || (!memcmp(head.tag, "BIRDSET1", 8) && size - sizeof(head) < head.size);
-    if (cut || !bird_absent(lost.c_str()) || rename(note.c_str(), lost.c_str()))
-        unlink(note.c_str());
+// A damaged note can hold the only bytes left of a save. Different games use
+// the same note, so an older copy can belong to another game.
+static inline bool BirdKeepNote(const std::string &saves, bool readable) {
+    const std::string note = saves + BIRD_SAVE_NOTE, first = saves + BIRD_SAVE_LOST;
+    for (int n = 1; n < 1000; n++) {
+        const std::string lost = n == 1 ? first : first + "-" + std::to_string(n);
+        struct stat st;
+        if (!lstat(lost.c_str(), &st)) {
+            // A cut between the copy and its retirement.
+            if (readable && S_ISREG(st.st_mode) && bird_save_same(note.c_str(), lost.c_str()))
+                return BirdSyncFolder(saves) && BirdDropNote(saves);
+            continue;
+        }
+        if (errno != ENOENT)
+            return false;
+        if (!readable)
+            return !rename(note.c_str(), lost.c_str()) && BirdSyncFolder(saves);
+        return bird_save_copy(note.c_str(), lost.c_str(), nullptr) && BirdDropNote(saves);
+    }
+    return false;
 }
 
 // Finish what was interrupted. `saves` holds all the folders. false: that isn't
@@ -260,7 +271,8 @@ static inline bool BirdFinishSave(const std::string &saves, std::string *half = 
     if (fd < 0)
         return errno == ENOENT;
     std::string text, name;
-    bool whole = BirdReadNote(fd, text) || BirdReadNote(fd, text) || BirdReadNote(fd, text);
+    bool oversized = false;
+    bool whole = BirdReadNote(fd, text, oversized) || BirdReadNote(fd, text, oversized) || BirdReadNote(fd, text, oversized);
     close(fd);
     static std::atomic<time_t> first{ 0 };
     if (whole)
@@ -273,15 +285,17 @@ static inline bool BirdFinishSave(const std::string &saves, std::string *half = 
             return false;
         // The card never gives it back. It is kept, out of the way, so that games can save again.
         first = 0;
-        return !rename(note.c_str(), (saves + BIRD_SAVE_LOST).c_str());
+        return BirdKeepNote(saves, false);
     }
+    if (oversized)    // Never copy or read an unbounded file.
+        return BirdKeepNote(saves, false);
     std::vector<BirdPart> parts;
-    const std::string start = text.substr(0, sizeof(BirdNote) + 1);     // BirdParts takes it off
-    const size_t size = text.size();
-    if (!BirdParts(text, name, parts)) {
-        BirdPassNote(saves, start, size);
-        return true;
-    }
+    // BirdDropNote clears the whole header. One damaged byte or a wrong
+    // length doesn't mean that a save was finished.
+    const BirdNote cleared{};
+    const bool empty = text.size() <= sizeof(cleared) || !memcmp(text.data(), &cleared, sizeof(cleared));
+    if (!BirdParts(text, name, parts))
+        return empty ? !unlink(note.c_str()) || errno == ENOENT : BirdKeepNote(saves, true);
     if (half)
         *half = name;
     const std::string folder = saves + "/" + name + "/";

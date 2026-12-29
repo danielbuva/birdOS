@@ -92,7 +92,7 @@ static void checkPoint() {
     assert(access("game_0.ppst", F_OK) && CChunkFileReader::BirdWriteSave("../../etc"));
 }
 
-// A game's own save: whole or the old one, and nothing of a broken one stays.
+// A game's own save: whole or the old one. Keep the bytes of a damaged note.
 // check-psp-files.cpp strikes at every step. This is the program that ships.
 static void checkFiles() {
     assert(!mkdir("saves", 0755) && !mkdir("saves/GAME01", 0755));
@@ -146,7 +146,12 @@ static void checkFiles() {
                     if (torn == note)
                         continue;
                     std::ofstream("saves/.bird-save-note", std::ios::binary) << torn;
-                    BirdFinishSave("saves");
+                    assert(BirdFinishSave("saves"));
+                    if (torn.size() > sizeof(BirdNote) && torn.find_first_not_of('\0') < sizeof(BirdNote)) {
+                        std::ifstream lost("saves/.bird-save-lost", std::ios::binary);
+                        assert(std::string(std::istreambuf_iterator<char>(lost), {}) == torn);
+                        assert(!unlink("saves/.bird-save-lost"));
+                    }
                     assert(count("saves") == 1 && count() == 6 && readState("saves/GAME01/DATA.BIN") == "two");
                 }
             }
