@@ -709,8 +709,10 @@ def signed(flash, data, release):
     u.require(desc["release"] == release and u.selected(flash/u.SELECTOR) == release and not u.pending(flash),
               "restart first")
     start = u.fits_screen(flash, desc)
+    plain = u.plain_selector(flash/u.SELECTOR)[0]
     u.require(u.record(boot/start) == desc["boot"][start]
-              and u.plain_selector(flash/u.SELECTOR)[0] == (boot/start).read_bytes(), "damaged selector")
+              and plain == (boot/start).read_bytes(), "damaged selector")
+    u.panel_on_card(flash, plain)
     u.require(u.record(boot/ARCHIVE) == desc["boot"][ARCHIVE], "damaged start archive")
     return boot, desc
 

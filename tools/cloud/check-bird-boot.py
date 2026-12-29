@@ -138,7 +138,9 @@ def card(work, files, scattered):
 
 def halves(work, image):
     """This Image as pair.py packs it. That takes minutes, so HALVES keeps the file."""
-    made = Path(HALVES) / hashlib.sha256(Path(image).read_bytes()).hexdigest()
+    key = hashlib.sha256(str(PACKER).encode() + b'\0')
+    key.update(Path(image).read_bytes())
+    made = Path(HALVES) / key.hexdigest()
     if not made.exists():
         run(sys.executable, '-B', BOOT / 'pair.py', PACKER, image, work / 'packed', stdout=subprocess.DEVNULL)
         made.write_bytes((work / 'packed').read_bytes())
@@ -325,7 +327,7 @@ def form_word(form, name='v0.0.0-check'):
     return total & ~255 | form
 
 
-def beside(files, work, start):
+def beside(files, work, start, revised):
     """A build with both kernels: the selector names the whole one, and START takes FAST beside it, as the clock chip's word says.
     files: of a good start of the split kernel."""
     image = Path(WHOLE).read_bytes()
@@ -395,8 +397,24 @@ def beside(files, work, start):
     whole, code = offline.apart(archive)
     theme = gzip.compress(newc({'theme': (0o100644, random.Random(1).randbytes(300_000))}), 9, mtime=0)
     themed = offline.together(whole + theme, code)
+    first = ()
+    if KERNEL_FIRST:
+        other = files['selector'].replace(b'bird.panel=original ', b'bird.panel=revised ')
+        assert other != files['selector']
+        first = (
+            row('the revised panel named', 'fast', None, None, {**files, 'dtb.img': Path(revised).read_bytes(), 'selector': other}),
+            row('the wrong panel named', 'U-Boot', None, 0x01, {**files, 'selector': other}, 1),
+        )
+    cores = ()
+    if FOUR:
+        cores = (
+            row('all three cores refused', 'fast', None, None, held=False, refused=True, split=True),
+            *(row(f'core {core} never comes and the others are refused', 'fast', None, None, refused=core, cores=online, split=True)
+              for core, online in MISSING_CORES),
+        )
     return (
         row('a good start', 'fast', None, None),
+        *first, *cores,
         # What fails in the fast one leads to the whole one, by U-Boot.
         row('after an unfinished start', 'U-Boot', None, 0x01, unfinished=1, count=0x42534602),
         row('after two unfinished starts', 'U-Boot', None, 0x01, unfinished=2, count=0x42534603),
@@ -699,6 +717,17 @@ def archives(work, cc):
     return newc(second), first
 
 
+MISSING_CORES = ((1, b'0,2-3\n'), (2, b'0-1,3\n'), (3, b'0-2\n'))
+
+
+def held_pages(held, refused):
+    """The precise core numbers and the pages Linux has to release (pair.h)."""
+    if not held:
+        return b''
+    cores = (refused,) if refused and refused is not True else range(1, 4 if FOUR else 2)
+    return b''.join(struct.pack('>2Q', core, 0x4bff0000 + core * 4096) for core in cores)
+
+
 def late_code(linked, late, work, parts=None):
     """Starts of a split kernel. The tests in it run into missing code from a task, a read, an interrupt, with a
     lock held and on four cores at once. late: selector and archive of a build whose Linux may wait.
@@ -725,6 +754,9 @@ def late_code(linked, late, work, parts=None):
         data[at] ^= 1
         return data
     name, ran, ours, theirs = 'bird-initramfs.cpio.gz', {'count': 0x42534601, 'late': True, 'held': bool(two)}, 'bird-boot', 'U-Boot'
+    if WHOLE:
+        # beside() supplies the damage cases for a build with two kernels.
+        return (('split kernel', files(), ran, ours, 0),)
     again = {'again': True, 'late': False, 'split': True, 'why': 'did not arrive in time|reports an error'}
     none = {'split': False}
     damaged = {**none, 'why': 'a block is damaged'}
@@ -741,7 +773,7 @@ def late_code(linked, late, work, parts=None):
             # The first core unpacks it then, and still says so in the page that is the second one's otherwise.
             ('the second core is refused, with a middle part', files(), {**ran, 'held': False, 'split': True, 'refused': True}, ours, 0),
             *(((f'core {core} never comes and the others are refused, with a middle part', files(),
-                {**ran, 'split': True, 'refused': core, 'cores': cores}, ours, 0) for core, cores in ((1, b'0,2-3\n'), (2, b'0-1,3\n'), (3, b'0-2\n'))) if FOUR else ()),
+                {**ran, 'split': True, 'refused': core, 'cores': cores}, ours, 0) for core, cores in MISSING_CORES) if FOUR else ()),
             ('U-Boot\'s copy of the middle part damaged', files(data=spoiled(len(both) - 1000)), {**ran, 'split': True}, ours, 0),
         )
     if parts:
@@ -948,6 +980,11 @@ def main():
         sys.exit(__doc__)
     qemu, folder, archive, image, dtb, revised = sys.argv[1:]
     folder = Path(folder)
+    split = os.environ.get('SPLIT')
+    if WHOLE:
+        if not (TWO and ALONE and split):
+            sys.exit('WHOLE needs TWO_PARTS, ZSTD_HALVES and SPLIT')
+        os.environ['BESIDE'] = '1'
     if HALVES or ALONE:
         os.environ['HALVES_ONLY'] = '1'
     with tempfile.TemporaryDirectory() as directory:
@@ -964,12 +1001,15 @@ def main():
         listing, large = (subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=names, cwd=work,
                                          stdout=subprocess.PIPE, check=True).stdout
                           for names in (b'init\n', b'init\nfiller\n'))
-        run('zstd', '-q', '-19', '--check', image, '-o', work / 'zstd')
-        run('zstd', '-q', '-19', '--no-check', image, '-o', work / 'unchecked')
-        run(sys.executable, '-B', BOOT / 'branch.py', image, work / 'arm64')
-        run('zstd', '-q', '-19', '--check', work / 'arm64', '-o', work / 'arm64.zst')
-        if not HALVES:
-            run('lz4', '-q', '-9', '-B7', '--content-size', image, work / 'lz4')
+        # A split build uses only the front in late_code(). The whole Image
+        # may be larger than the 128 frames that fit in FAST.
+        if not split:
+            run('zstd', '-q', '-19', '--check', image, '-o', work / 'zstd')
+            run('zstd', '-q', '-19', '--no-check', image, '-o', work / 'unchecked')
+            run(sys.executable, '-B', BOOT / 'branch.py', image, work / 'arm64')
+            run('zstd', '-q', '-19', '--check', work / 'arm64', '-o', work / 'arm64.zst')
+            if not HALVES:
+                run('lz4', '-q', '-9', '-B7', '--content-size', image, work / 'lz4')
         sram = bytearray((folder / 'spl/sunxi-spl.bin').read_bytes())
         struct.pack_into('<I', sram, 0x24, 2048)
         struct.pack_into('<7Q', sram, 0x68, *MARKS, 0x31535042)    # what the first stage leaves
@@ -992,23 +1032,24 @@ def main():
         run(BOOT / 'check/jump-payload.sh', archive, work / 'lab', work / 'proper', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if os.environ.get('JUMP_FILE'):     # with START_FILE: the very files of a trial
             (work / 'lab/jump.bin').write_bytes(Path(os.environ['JUMP_FILE']).read_bytes())
-        kernel = halves(work, image) if HALVES else (work / 'zstd').read_bytes()
+        kernel = None if split else halves(work, image) if HALVES else (work / 'zstd').read_bytes()
         good = {'selector': SELECTOR.encode(), 'KERNEL': kernel, 'dtb.img': Path(dtb).read_bytes(),
                 'bird-initramfs.cpio.gz': gzip.compress(listing)}
         if TWO:
             good['START'] = Path(os.environ.get('START_FILE') or work / 'build/START').read_bytes()
-        damaged = bytearray(kernel)
-        damaged[len(kernel) // 2] ^= 1
+        if not split:
+            damaged = bytearray(kernel)
+            damaged[len(kernel) // 2] ^= 1
         ours, theirs = 'bird-boot', 'U-Boot'
         # As a build says it whose Linux can wait for the archive. Large enough to be late here.
-        late = {'selector': SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 bird.archive=late ').encode(),
+        late = {'selector': (SELECTOR if TWO else SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 bird.archive=late ')).encode(),
                 'bird-initramfs.cpio.gz': gzip.compress(large, 1)}
         ran = 0x42534601
         # During an update: the selector names the old build still, trial.conf the new one.
         newer = SELECTOR.replace('/KERNEL\n', '/KERNEL-new\n').replace('APPEND ', 'APPEND bird.is=new ')
         update = {'second': newer.encode(), 'KERNEL-new': kernel}
         sending, quiet = ('card at restart: ' + state for state in ('sendingdata', 'transfer'))
-        cases = (    # name, changed files, options, who starts Linux, restarts by the watchdog
+        cases = () if split else (    # name, changed files, options, who starts Linux, restarts by the watchdog
             ('original panel', {}, {}, ours, 0),
             ('revised panel', {'dtb.img': Path(revised).read_bytes(), **({'selector': SELECTOR.replace('=original ', '=revised ').encode()} if KERNEL_FIRST else {})}, {}, ours, 0),
             *((('the selector names the other panel', {'selector': SELECTOR.replace('=original ', '=revised ').encode()}, {'count': ran + 1}, ours, 1),)
@@ -1063,7 +1104,7 @@ def main():
             ('no kernel', {'KERNEL': None}, {}, None, 2),
             ('a selector in another form, U-Boot damaged', {'selector': b'x\n'}, {'uboot': True}, None, 2),
         )
-        if PACKER and not os.environ.get('SPLIT'):
+        if PACKER and not split:
             if HALVES:
                 pair = kernel
             else:
@@ -1102,7 +1143,7 @@ def main():
                 ('the cut damaged', spoiled(21), {}, None, 2),
             )
         session = late, {'count': ran, 'late': True, 'held': HALVES}
-        if os.environ.get('SPLIT'):
+        if split:
             # The emulated card is ten times slower than a real one, Linux's limit of 3 s is not.
             (work / 'filler').write_bytes(random.Random(1).randbytes(800 << 10))
             parts = None
@@ -1111,14 +1152,15 @@ def main():
                 SECOND, parts = archives(work, cc)
             archive_file = newc(parts) if parts else subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=b'init\nfiller\n', cwd=work,
                                           stdout=subprocess.PIPE, check=True).stdout
-            cases = late_code(os.environ['SPLIT'], {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)}, work, parts)
+            cases = late_code(split, {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)}, work, parts)
             session = cases[0][1:3]
+            good['KERNEL'] = kernel = session[0]['KERNEL']
 
             def late_files(words):
                 return {**session[0], 'selector': late['selector'].replace(b'APPEND ', b'APPEND ' + words.encode())}
 
             def late_place(name):
-                return code_place(os.environ['SPLIT'], len(session[0]['bird-initramfs.cpio.gz']), name)
+                return code_place(split, len(session[0]['bird-initramfs.cpio.gz']), name)
         elif TWO:
             cases += (
                 ('from memory, START is damaged', {'START': bytes(good['START'][:-1]) + b'?'}, {'lab': 'way back'}, theirs, 0),
@@ -1131,27 +1173,29 @@ def main():
                  {'lab': 'way back', 'spare': good['START'], 'count': 0x42534604}, ours, 0),
                 ('from memory, START hangs', {'START': signed(good['START'], at=struct.unpack_from('<Q', good['START'], 16)[0] - 0x4a100000, instruction=0x14000000)},
                  {'lab': 'way back'}, theirs, 1)) + two_parts(good['START'], bytes(damaged), (work / 'unchecked').read_bytes(), update, hanging(work, image, True))
-        if os.environ.get('CARD18') and os.environ.get('SPLIT'):
+        if WHOLE:
+            cases = beside(session[0], work, good['START'], revised)
+        elif os.environ.get('CARD18') and split:
             cases = code_at_18(rest_of_code(late_files, late_place, session[1]), cases)
         elif os.environ.get('CARD18'):
             cases = card_faster({**late, 'selector': late['selector'].replace(b'APPEND ', b'APPEND bird.start=1 ')}, {'held': True})
-        if os.environ.get('SESSION'):
+        if not WHOLE and os.environ.get('SESSION'):
             cases += card_session(*session)
-            if os.environ.get('SPLIT'):
+            if split:
                 cases += rest_of_code(late_files, late_place, session[1])
-        if HALVES:      # U-Boot starts what START does not know
+        if not WHOLE and HALVES:      # U-Boot starts what START does not know
             cases = tuple((name, change, options, theirs if name.startswith('a kernel packed for arm64') else who, restarts)
                           for name, change, options, who, restarts in cases)
-        if ALONE:       # nobody but START starts these halves
+        if not WHOLE and ALONE:       # nobody but START starts these halves
             again = {'count': 0x42534602, 'held': True}
             cases = tuple((name, change, {**{key: value for key, value in options.items() if key != 'late'}, **again}, ours, restarts) if who == theirs else
                           (name, change, options, who, restarts)
                           for name, change, options, who, restarts in cases if not name.startswith('a kernel packed for arm64') and
-                          (who != theirs or os.environ.get('SPLIT') or change.get('KERNEL')))
-        if WHOLE:
-            cases = beside(session[0], work, good['START'])
+                          (who != theirs or split or change.get('KERNEL')))
         card_number = 0x1cbc3d7     # of the emulated card. The first note that START writes confirms it
         only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
+        if times < 1 or not any(not only or re.search(only, case[0]) for case in cases):
+            sys.exit('no boot cases selected')
         for name, change, options, who, restarts in cases * times:
             if only and not re.search(only, name):
                 continue
@@ -1228,9 +1272,11 @@ def main():
                 bad.append('did not stop')
             if options.get('stops') and 'switched off' not in said:
                 bad.append('stayed on')
-            # Every kernel of this run but the ones that U-Boot starts is two halves.
-            if who and (bool(found['held']) != bool(options.get('held', HALVES and who == ours)) or found['cores'] != options.get('cores', b'0-3\n')):
-                bad.append('the second core')
+            held = held_pages(options.get('held', HALVES and who == ours), options.get('refused'))
+            if who and found['held'] != held:
+                bad.append(f'held cores: {found["held"].hex()}, wanted {held.hex()}')
+            if who and found['cores'] != options.get('cores', b'0-3\n'):
+                bad.append('online cores')
             rounds = struct.unpack('>8Q', found['rounds']) if found['rounds'] else ()
             if (rounds[:3] + rounds[6:7] != (ROUNDS, 0, 0, 0)) if options.get('stress') else rounds:
                 bad.append('rounds on two cores')

@@ -160,12 +160,28 @@ if [ "$early_tables" != 0 ]; then
         -DBIRD_STORAGE_TOO="$((early_tables - 1))" /recipe/early-tables.c -o usr/sbin/bird-tables
 fi
 # Reads asked for as soon as /storage is open, by the call in mount-storage.sh:
-# 1 for bird-ready's small files, 2 for the menu's shell (bash) behind them, 0 for none.
+# 1 for bird-ready's small files, 2 for the menu's shell (bash) behind them, 0 for none. 3 is 2 with PID 1's program and
+# /init's last look at SYSTEM in front: up to 10 ms at applications (estimate), off until a handheld has tried it.
 early_warm=2
 if [ "$early_warm" != 0 ]; then
     "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
         -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \
         -DBIRD_WARM="$early_warm" /recipe/early-warm.c -o usr/sbin/bird-warm
+fi
+# The ordinary way from the menu to PID 1 in one program, where the script starts about 25: applications 30 to 50 ms
+# sooner (estimate). /init execs it when it is there, and it goes on with the script at anything that isn't ordinary.
+# Works only with ONWARD in provision/payload.py. Has run on no handheld.
+early_onward=0
+if [ "$early_onward" = 1 ]; then
+    # The same list of a build's inputs as in the release's own check (card.py --input-header).
+    printf '%s\n' "${ONWARD_INPUTS:?}" >../onward-inputs.h
+    "${CROSS_COMPILE}gcc" -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector \
+        -fno-asynchronous-unwind-tables -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror \
+        -Wl,--gc-sections,--build-id=none,-z,max-page-size=4096,-z,noexecstack,-e,_start,-s \
+        -DBIRD_ONWARD -DBIRD_RELEASE_SOURCE_INPUTS -include ../onward-inputs.h \
+        /recipe/early-onward.c /recipe/early-blkid.c /recipe/early-fatseal.c \
+        /bird/bird-release-verify.c /bird/bird-hand-over.c -o usr/sbin/bird-onward
+    install -m755 /bird/bird-hand-rest.sh .
 fi
 "${CROSS_COMPILE}strip" usr/lib/libc.so usr/sbin/{fsck.fat,fsck.vfat,blkid}
 for f in usr/lib/libc.so usr/bin/busybox usr/sbin/fsck.fat; do

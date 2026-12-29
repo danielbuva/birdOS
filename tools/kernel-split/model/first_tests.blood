@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// first-blocks-ready.patch, for a successful read. Include an unpack by
+// another core on demand, even between the worker's test and its sleep.
+// The checker always walks the prefix, including blocks already mapped.
+namespace ks
+
+@derive(Copy)
+pub struct First {
+    pub driver: u8,
+    pub keep: bool = true,
+    pub limit: bool = true,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Pair {
+    pub checked: u8,
+    pub owed: bool,
+    pub tokens: u8,
+    pub claimed: u8,
+    pub awake: u8,
+    pub mapped: u8,
+    pub ended: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Work { Check, Signal, Claim, Wake { b: u8 }, Fill { b: u8 }, Demand { b: u8 }, Rest }
+
+impl verify.Model<Pair, Work> for First {
+    fn init(_m: Self, mut out: Vec<Pair>) {
+        out.push(Pair { checked: 0u8, owed: false, tokens: 0u8, claimed: 0u8, awake: 0u8, mapped: 0u8, ended: 0u8 })
+    }
+    fn actions(_m: Self, s: Pair, mut out: Vec<Work>) {
+        if s.owed { out.push(Work.Signal) }
+        else if s.checked < 2u8 { out.push(Work.Check) }
+        else if s.ended == 3u8 { out.push(Work.Rest) }
+        if s.claimed < 2u8 { out.push(Work.Claim) }
+        for b: u8 in 0..2u8 {
+            if !has(s.mapped, b) { out.push(Work.Demand { b }) }
+            if b < s.claimed && !has(s.awake, b) && has(s.tokens, b) { out.push(Work.Wake { b }) }
+            if has(s.awake, b) && !has(s.ended, b) && (b < s.checked || has(s.mapped, b)) { out.push(Work.Fill { b }) }
+        }
+    }
+    fn step(m: Self, s: Pair, a: Work) -> Option<Pair> {
+        let t = s
+        match (a) {
+            Work.Check => {
+                t.checked += 1u8
+                t.owed = s.checked < m.driver
+            },
+            Work.Signal => {
+                let b = s.checked - 1u8
+                if m.keep || b < s.claimed { t.tokens = s.tokens | bit(b) }
+                t.owed = false
+            },
+            Work.Claim => {
+                let b = s.claimed
+                t.claimed += 1u8
+                if has(s.mapped, b) || (m.limit && b >= m.driver) { t.awake = s.awake | bit(b) }
+            },
+            Work.Wake { b } => { t.awake = s.awake | bit(b) },
+            Work.Demand { b } => { t.mapped = s.mapped | bit(b) },
+            Work.Fill { b } => {
+                t.mapped = s.mapped | bit(b)
+                t.ended = s.ended | bit(b)
+            },
+            Work.Rest => {},
+        }
+        .Some(t)
+    }
+    fn check(_m: Self, _s: Pair, mut _broken: Vec<verify.FailureId>) {}
+}
+
+// All steps except Rest advance. No deadlock means both workers get through.
+fn pair_holds(m: First) -> bool needs { std.test.Asserts } {
+    let sp = verify.spec<First, Pair, Work>(m)
+    let found = sp.try_explore(.{ name: "first blocks", deadlock: true, max_states: .Some(10000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } { let _x = dbg("driver=${m.driver} states=${states} edges=${edges}") }
+            true
+        },
+        verify.Proof.Violated { detail, .. } => { let _x = dbg(detail); false },
+        _ => { assert false; false },
+    }
+}
+
+test "first blocks, both checked early" { assert pair_holds(.{ driver: 2u8 }) }
+test "first blocks, only one" { assert pair_holds(.{ driver: 1u8 }) }
+test "first blocks, neither" { assert pair_holds(.{ driver: 0u8 }) }
+test "first blocks, a signal lost before the wait" { assert !pair_holds(.{ driver: 2u8, keep: false }) }
+test "first blocks, waits beyond the prefix" { assert !pair_holds(.{ driver: 1u8, limit: false }) }

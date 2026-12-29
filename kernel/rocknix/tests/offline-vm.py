@@ -79,7 +79,7 @@ def initramfs(config, tmp):
     for name in ("bin", "dev", "proc", "sys", "tmp", "flash", "data"):
         (root/name).mkdir(parents=True)
     cuts = fixtures(root, tmp, config.one_build)
-    for name in ("offline.py", "components.py", "layout.py"):
+    for name in ("offline.py", "board_tree.py", "components.py", "layout.py"):
         shutil.copyfile(PROVISION/name, root/name)
     shutil.copyfile(HERE/"offline-vm-guest.py", root/"guest.py")
     shutil.copyfile(PROVISION.parents[2]/"site/catalog.json", root/"catalog.json")

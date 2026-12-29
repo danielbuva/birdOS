@@ -1,0 +1,25 @@
+Linux 7.0.11. The thread that tells a core of a new state of the processor (cpuhp) goes before all ordinary ones.
+
+Whoever sets such a state waits for each core in turn, and the start does so about a dozen times before the menu. The thread
+runs for microseconds, but behind a driver's it waited up to 1.4 ms (A, docs/LINUX_BEFORE_MENU.md#threads-that-stood-in-the-way).
+--- a/kernel/cpu.c
++++ b/kernel/cpu.c
+@@ -1198,8 +1198,18 @@
+ 	return ret;
+ }
+ 
++/*
++ * birdOS: these run for microseconds, and whoever set up a state waits for one
++ * on each core in turn. Behind ordinary threads that took up to 1.4 ms a time.
++ */
++static void cpuhp_goes_first(unsigned int cpu)
++{
++	sched_set_fifo(current);
++}
++
+ static struct smp_hotplug_thread cpuhp_threads = {
+ 	.store			= &cpuhp_state.thread,
++	.setup			= cpuhp_goes_first,
+ 	.thread_should_run	= cpuhp_should_run,
+ 	.thread_fn		= cpuhp_thread_fun,
+ 	.thread_comm		= "cpuhp/%u",

@@ -9,7 +9,9 @@ programs, release loader and hooks, on the same card in these forms: one (today'
 missing and the shell has to check and mount the pack. -tables adds bird-tables (early-tables.c),
 which asks for SYSTEM's folder lists early, -lists the same program built to read /storage's too,
 and -warm bird-warm (early-warm.c), which asks for the files that bird-ready compares, and for the menu's shell, and -ahead bird-ahead
-(early-ahead.c), which asks for the reads of BIRD's check and of both mounts. SYSTEM is a small stand-in with lists as long
+(early-ahead.c), which asks for the reads of BIRD's check and of both mounts. -onward has one program in the place
+of /init's script (early-onward.c), with all three. PID 1 has to find the same environment and files. The refused-N
+cases tell it to refuse at its check number N: the script then has to start all as if nothing had been. SYSTEM is a small stand-in with lists as long
 as the real one's, whose PID 1 reports what it finds.
 All have to arrive with the same mounts. A damaged release, and every step of
 the data partition that can fail, has to stop all with the same reason, with
@@ -33,6 +35,7 @@ import argparse
 import concurrent.futures
 import gzip
 import hashlib
+import mmap
 import os
 from pathlib import Path
 import re
@@ -50,6 +53,7 @@ sys.path.insert(0, str(ROCK/"provision"))
 sys.path.insert(0, str(ROCK))
 import growable
 import packed
+import onward
 import two_lines
 from release_verify import RUNTIME_FILES
 sys.path.insert(0, str(ROOT/"tools/system"))
@@ -80,6 +84,8 @@ echo "bird-handoff mark=lists" >/dev/kmsg
 exec >/dev/ttyS0 2>&1
 echo "CARD $(cat /sys/block/mmcblk0/stat)"
 echo "PID1 $$"
+tr '\\0' '\\n' </proc/1/environ | sort | sed 's/^/ENV /'
+for f in 0 1 2 3; do echo "FD $f $(readlink /proc/1/fd/$f)"; done
 while read -r id parent dev root at options rest; do echo "MOUNT $at $root $options ${rest#* - }"; done </proc/self/mountinfo
 [ -f /storage/marker ] && [ -f /storage/roms/game ] && [ -f /storage/media/film ] && [ -f /run/bird-data/ROMS/game ] && echo FOLDERS
 echo written >/storage/bird-data/ROMS/new && echo written >/storage/new && echo WRITABLE
@@ -92,6 +98,7 @@ for f in bird-launcher supervisor.sh bird-device-contract.tsv launcher-base.xrgb
 ls -l /flash/bird/supervisor.sh | sed 's/^/MODE /'
 for d in /sys/block/loop*/loop; do echo "LOOP $(cat "$d/backing_file") $(cat "$d/dio") $(cat "$d/../ro")"; done
 sh -c 'echo x >/flash/bird/supervisor.sh' 2>/dev/null && echo WROTE
+echo "CLICK $(cat /run/clicked 2>/dev/null)"
 echo "OVERLAYS $(readlink /run/kernel-overlays) $(cat /run/overlays-script 2>/dev/null)"
 sleep 1; echo "EARLY FILES LEFT $(sed -n 's/^Shmem: *//p' /proc/meminfo)"
 wait; for p in /proc/[0-9]*/stat; do read -r pid name state rest <"$p"; [ "$state" = Z ] && echo "ZOMBIE $name"; done
@@ -119,6 +126,45 @@ def archive(tree):
     names = run("find", ".", "-print0", cwd=tree, capture_output=True).stdout
     cpio = run("cpio", "-0o", "-H", "newc", "--quiet", "--owner=0:0", cwd=tree, input=names, stdout=subprocess.PIPE).stdout
     return gzip.compress(cpio, 1, mtime=0)
+
+
+CLICKED = r"""
+#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
+int main(int argc, char **argv)
+{
+    int run, number = 0;
+    char path[200];
+    /* A refused release never reaches the test PID 1, so say it here too. */
+    int tty = open("/dev/ttyS0", O_WRONLY);
+    if (tty >= 0) {
+        dprintf(tty, "TEST click started\n");
+        close(tty);
+    }
+    if (argc != 2)
+        return 1;
+    run = open(argv[1][0] == '/' ? "/run" : ".", O_DIRECTORY);
+    snprintf(path, sizeof path, "%s/click-level", argv[1]);
+    if (access(path, R_OK))
+        return 1;
+    /* The script writes it once we run. */
+    for (int i = 0; i < 1000 && !number; i++, usleep(1000)) {
+        int fd = openat(run, "bird-click.pid", O_RDONLY);
+        if (fd >= 0) {
+            ssize_t got = read(fd, path, sizeof path - 1);
+            close(fd);
+            if (got > 0) {
+                path[got] = 0;
+                sscanf(path, "%d\n", &number);
+            }
+        }
+    }
+    if (number == getpid())
+        dprintf(openat(run, "clicked", O_WRONLY | O_CREAT, 0644), "its own number and the folder\n");
+    unlinkat(run, "bird-click", 0);
+}
+"""
 
 
 class Bench:
@@ -159,6 +205,11 @@ class Bench:
         official.write_text((scripts/"init").read_text().replace("@DISTRONAME@", "ROCKNIX").replace("@KERNEL_NAME@", "KERNEL"))
         if sha(official) != INIT_SHA:
             raise SystemExit("INIT_SCRIPTS is not the pinned init")
+        # The words of Linux's line that this init knows, and those that make early-onward.c leave it to the script.
+        loop = official.read_text().split("for arg in $(cat /proc/cmdline); do\n")[1].split("\ndone\n")[0]
+        ours = (ROOT/"tools/system/early-onward.c").read_text().split("others[] = {")[1].split("};")[0]
+        if set(re.findall(r"(?m)^    (\w+=?)\*?\)$", loop)) - {"quiet"} != set(re.findall('"([^"]+)"', ours)) - {"bird_release="}:
+            raise SystemExit("early-onward.c doesn't know the words of the pinned init")
         text = BUILDER.read_text()
         start, end = text.index("awk -v source_overlay="), text.index("# The native mount table is fixed")
         recipe = "set -e\nfail() { echo \"$1\" >&2; exit 1; }\n" + text[start:end] + "mv \"$PAYLOAD/init.ordered\" \"$PAYLOAD/init\"\n"
@@ -192,9 +243,28 @@ class Bench:
             path.chmod(0o755)
         self.initrd = self.work/"initrd"
         self.initrd.write_bytes(archive(root))
+        # The other /init: one program for its first steps, and one for the rest.
+        self.second = self.work/"second"
+        self.second.mkdir()
+        run("python3", ROCK/"native-early-shell.py", root/"init", self.second/"bird-init-shell")
+        run("sh", LOCAL, "--build", "bird-early-init-onward", "--object", self.work/"o", "--output", self.second/"init",
+            env=dict(os.environ, CLANG=shutil.which("clang"), LLD=shutil.which("ld.lld"),
+                     READELF=shutil.which("llvm-readelf") or shutil.which("readelf")), stdout=subprocess.DEVNULL)
+        put(self.second, "bird-hand-rest.sh", (STOCK/"bird-hand-rest.sh").read_text(), 0o755)
+        inputs = self.work/"onward-inputs.h"
+        inputs.write_text(composed.source_input_header())
+        (self.second/"usr/sbin").mkdir(parents=True)
+        run("aarch64-linux-gnu-gcc", "-mcpu=cortex-a53", "-ffunction-sections", "-fdata-sections", *flags, "-Wl,--gc-sections,-s,-z,max-page-size=4096",
+            "-DBIRD_ONWARD", "-DBIRD_RELEASE_SOURCE_INPUTS", "-DONWARD_TEST", "-include", inputs,
+            *(ROOT/f"tools/system/early-{x}.c" for x in ("onward", "blkid", "fatseal")),
+            *(STOCK/f"bird-{x}.c" for x in ("release-verify", "hand-over")), "-o", self.second/"usr/sbin/bird-onward")
+        # In place of bird-click, which needs a speaker. It says whether it was given the right folder and its own number.
+        (self.work/"clicked.c").write_text(CLICKED)
+        run("aarch64-linux-gnu-gcc", "-O1", "-static", self.work/"clicked.c", "-o", self.work/"clicked")
+        run("cc", "-O1", "-DEARLY_FATSEAL_HOST", ROOT/"tools/system/early-fatseal.c", "-o", self.work/"fatseal")
         # The programs that only ask for reads, alone and together.
         self.hints = {}
-        for hints in (("tables",), ("warm",), ("tables", "warm"), ("ahead",), ("ahead", "warm"), ("lists", "warm")):
+        for hints in (("tables",), ("warm",), ("tables", "warm"), ("ahead",), ("ahead", "warm"), ("lists", "warm"), ("ahead", "tables", "warm"), ("ahead", "lists", "warm")):
             for hint in hints:
                 source = {"lists": "tables"}.get(hint, hint)
                 run("aarch64-linux-gnu-gcc", *flags, "-DBIRD_WARM=2", f"-DBIRD_STORAGE_TOO={int(hint == 'lists')}",
@@ -213,6 +283,8 @@ class Bench:
         """The early archive of this form. A case's own files lie behind it, and Linux lets the last one win."""
         hints = tuple(hint for hint in HINTS if hint in form)
         found = self.shell if "shell" in form else self.hints.get(hints, self.initrd)
+        if "onward" in form:
+            found = self.one_program(form, found)
         if name not in EARLY:
             return found
         over = self.work/f"over-{name}-{form}"
@@ -222,6 +294,39 @@ class Bench:
         both.write_bytes(found.read_bytes()+archive(over))
         shutil.rmtree(over)
         return both
+
+    def one_program(self, form, found):
+        """The same archive with /init in one program, early-onward.c, and what it has to know of this form's texts."""
+        both, over, texts = self.work/f"initrd-{form}", self.work/f"over-{form}", self.work/f"texts-{form}"
+        if not both.exists():
+            shutil.copytree(self.second, over)
+            texts.mkdir()
+            self.hooks(form, texts)
+            put(over, onward.NAME, onward.facts(RELEASE, onward.layout(*((texts/x).read_bytes() for x in ("post-flash.sh", "mount-storage.sh")))))
+            both.write_bytes(found.read_bytes()+archive(over))
+        return both
+
+    @staticmethod
+    def hooks(form, folder):
+        """The card's two texts, as the tools that make a card write them."""
+        hook, mount = folder/"post-flash.sh", folder/"mount-storage.sh"
+        for path in (hook, mount):
+            path.write_text((STOCK/path.name).read_text().replace("MUOS/runtime/ROCKNIX-STORAGE", STORAGE)
+                            .replace("/dev/mmcblk0p6", "/dev/mmcblk0p2"))
+        composed.bind_inputs(hook)
+        if "both" in form:
+            two_lines.apply(hook, mount)
+
+    def seal(self, image):
+        """As after a first start, whose check of BIRD found no fault."""
+        part = image.with_name("bird")
+        with image.open("r+b") as card:
+            card.seek(BOOT_AT)
+            part.write_bytes(card.read(BOOT_SIZE))
+            run(self.work/"fatseal", "-p", "-a", part, env=dict(os.environ, EARLY_FATSEAL_FSCK=shutil.which("true")))
+            card.seek(BOOT_AT)
+            card.write(part.read_bytes())
+        part.unlink()
 
     def system(self):
         root = self.work/"system"
@@ -255,13 +360,8 @@ class Bench:
             shutil.copy(self.programs.get(file, self.work/"early/opt/bird/bird-launcher"), bird/file)
         put(bird, "launcher-base.xrgb", bytes(852848))
         put(bird, "bird-device-contract.tsv", "contract\n")
-        hook, mount = card/"post-flash.sh", card/"mount-storage.sh"
-        for path in (hook, mount):
-            path.write_text((STOCK/path.name).read_text().replace("MUOS/runtime/ROCKNIX-STORAGE", STORAGE)
-                            .replace("/dev/mmcblk0p6", "/dev/mmcblk0p2"))
-        composed.bind_inputs(hook)
-        if "both" in form:
-            two_lines.apply(hook, mount)
+        shutil.copy(self.work/"clicked", bird/"bird-click")
+        self.hooks(form, card)
         zero = "0"*64
         rows = ["schema\tbird-deploy-v1", f"release\t{RELEASE}", "target-mode-policy\tfat-capability",
                 "source-commit\t"+"0"*40+"\tclean",
@@ -313,6 +413,8 @@ class Bench:
         shutil.rmtree(work/"fill")
         if small:
             shrink(image)
+        elif "onward" in form and "forced-repair" not in name:     # With the seal nobody would check it.
+            self.seal(image)
         return image
 
     def grow(self):
@@ -346,17 +448,17 @@ class Bench:
         return ["-device", f"loader,file={work/'bird-boot'},addr=0x4a000000,force-raw=on",
                 "-device", f"loader,file={work/'stage'},cpu-num=0"]
 
-    def start(self, image, initrd, limit, slow=False, loud=False):
+    def start(self, image, initrd, limit, slow=False, loud=False, more=""):
         console = image.parent/"console"
         console.unlink(missing_ok=True)
-        more = ["-icount", "shift=0"] if slow else []
+        slowly = ["-icount", "shift=0"] if slow else []
         line = (f"quiet boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release={RELEASE} panic=5 fbcon=map:1 "
                 "vt.global_cursor_default=0 pty.legacy_count=0 8250.nr_uarts=2 console=ttyS0,115200 "+self.more +
-                " ignore_loglevel"*loud)
+                " ignore_loglevel"*loud + more)
         first = self.late(image, initrd, line) if self.args.late and initrd.name != "fill.gz" else \
             ["-kernel", self.args.image, "-initrd", initrd, "-dtb", self.args.dtb, "-append", line]
         command = [self.args.qemu, "-M", "h700", "-m", "2G", "-display", "none", "-monitor", "none",
-                   "-serial", f"file:{console}", "-accel", "tcg,thread=single", *more, "-no-reboot", *first,
+                   "-serial", f"file:{console}", "-accel", "tcg,thread=single", *slowly, "-no-reboot", *first,
                    "-drive", f"if=sd,index=0,format=raw,file={image}"]
         env = dict(os.environ, H700_PANEL=str(image.parent/"panel"), **({"H700_SLOW": "1"} if slow else {}),
                    **({"H700_CARD_SLOW": "10"} if self.args.late else {}))
@@ -376,13 +478,21 @@ class Bench:
         """What a failed start wrote: the reason on BIRD, and the watchdog's record on either partition."""
         done = subprocess.run(["mtype", "-i", f"{image}@@{BOOT_AT}", "::bird-loader-failure.txt"], capture_output=True,
                               env=dict(os.environ, MTOOLS_SKIP_CHECK="1"))
-        body, records = image.read_bytes(), []
-        # On a fresh card the record is one piece.
-        for found in re.finditer(rb"schema=bird-early-storage-watchdog-v1\n", body):
-            end = body.find(b"capture=complete", found.start(), found.start()+MIB)
-            if end > 0:
-                records.append(body[found.start():end])
-        return (done.stdout + b"".join(records[-1:])).decode(errors="replace")
+        return (done.stdout + last_watchdog(image)).decode(errors="replace")
+
+
+def last_watchdog(image):
+    """On a fresh card the record is one piece. Keep only the last complete one."""
+    mark = b"schema=bird-early-storage-watchdog-v1\n"
+    # Two guests can finish at once. Each image can be a GiB.
+    with image.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as card:
+        limit = len(card)
+        while (at := card.rfind(mark, 0, limit)) >= 0:
+            end = card.find(b"capture=complete", at, min(limit, at+MIB))
+            if end >= 0:
+                return card[at:end]
+            limit = at
+    return b""
 
 
 def shrink(image):
@@ -441,6 +551,18 @@ def handed_over(text, script):
     return bool(re.search(rf"^{link}$", text, re.M) and left and int(left[1]) < 800 and "ZOMBIE" not in text)
 
 
+def took_way(name, text):
+    """The shell can also reach PID 1 when the exec of bird-onward failed. Require the program's own answer."""
+    answers = re.findall(r"bird-init onward=(ordinary|not ordinary, \d{2})$", text, re.M)
+    if name in ("whole", "own-firmware", "no-rest", "clicks"):
+        return answers == ["ordinary"]
+    if name.startswith("refused-"):
+        return answers == [f"not ordinary, {int(name.split('-')[1]):02}"]
+    if name in REFUSAL:
+        return answers == [f"not ordinary, {REFUSAL[name]:02}"]
+    return len(answers) == 1 and answers[0].startswith("not ordinary, ")
+
+
 def lose(path):
     (path if path.exists() else path.parent.parent/packed.PACK).unlink()
 
@@ -453,10 +575,15 @@ def cut(card):
 CARD_MODE = "card-mode: entering", "card-mode: leaving: no computer connected (reboot)"  # After two minutes.
 DAMAGED = "runtime checksum mismatch: bird/supervisor.sh", "runtime checksum mismatch: bird.sqfs"
 HINTS = "ahead", "tables", "lists", "warm"
+REFUSED = 15    # Checks in early-onward.c that can be told to say no. The last is its own file of facts, which that case empties.
 FORMS = ("one", "both", "pack", "pack-both", "pack-shell", "tables", "pack-tables", "pack-both-tables",
-         "pack-warm", "pack-both-tables-warm", "ahead", "pack-ahead-warm", "pack-lists-warm", "pack-both-lists-warm")
+         "pack-warm", "pack-both-tables-warm", "ahead", "pack-ahead-warm", "pack-lists-warm", "pack-both-lists-warm", "pack-both-ahead-tables-warm",
+         "pack-both-ahead-tables-warm-onward", "pack-ahead-lists-warm", "pack-ahead-lists-warm-onward")
 CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "whole": (lambda card, data: None, None),
+    **{f"refused-{n}": (lambda card, data: None, None) for n in range(1, REFUSED + 1)},
+    "refused-14-slow": (lambda card, data: None, None),
+    "clicks": (lambda card, data: put(data, "Bird/state/click-level", "2\n"), None),
     "open-card": (lambda card, data: None, None),
     "own-firmware": (lambda card, data: own_firmware(data/STORAGE), None),
     "old-update": (lambda card, data: old_update(data/STORAGE), None),
@@ -471,6 +598,7 @@ CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "no-rest-card-mode": (lambda card, data: put(card.parent.parent, "bird-card-mode"), CARD_MODE),
     "half-rest-card-mode": (lambda card, data: put(card.parent.parent, "bird-card-mode"), CARD_MODE),
     "damaged-file": (lambda card, data: flip(card/"bird/supervisor.sh"), DAMAGED),
+    "damaged-with-clicks": (lambda card, data: (put(data, "Bird/state/click-level", "2\n"), flip(card/"bird/supervisor.sh")), DAMAGED),
     "damaged-mount-storage": (lambda card, data: flip(card/"mount-storage.sh"), "runtime checksum mismatch: mount-storage.sh"),
     "missing-file": (lambda card, data: lose(card/"bird/supervisor.sh"),
                      ("missing runtime file: bird/supervisor.sh", "release structure invalid")),
@@ -482,6 +610,15 @@ CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "damaged-storage": (lambda card, data: put(data, STORAGE, bytes(MIB)), "reason=boot-step-failed"),
     "damaged-file-and-storage": (lambda card, data: (flip(card/"bird/supervisor.sh"), put(data, STORAGE, bytes(MIB))),
                                  DAMAGED),
+}
+
+# A fall back at the wrong check can leave the right message from the shell.
+# Check where the one program stopped as well as what the script did next.
+BAD_RELEASE = ("damaged-file", "damaged-with-clicks", "missing-file", "damaged-mount-storage", "short-background")
+REFUSAL = {
+    **{name: 5 for name in ("card-mode", "no-rest-card-mode", "half-rest-card-mode")},
+    **{name: 8 for name in (*BAD_RELEASE, "damaged-file-and-storage")},
+    "no-system": 10, "no-storage": 11, "damaged-namespace": 13, "damaged-storage": 13, "no-games-folder": 14,
 }
 
 
@@ -498,6 +635,11 @@ def open_bird(image, mark=None):
 
 # What is damaged once the card is made.
 AFTER = dict.fromkeys(("open-card", "forced-repair"), lambda image: open_bird(image, 1))
+
+
+def reads_on(early, over):
+    """A card so slow that bird-tables and its copy are still reading when the program takes everything back."""
+    put(over, "usr/sbin/bird-tables", "#!/usr/bin/busybox sh\nsleep 2 <\"$2\" &\nsleep 2 <\"$1\"\n", 0o755)
 
 
 def no_rest(early, over):
@@ -520,6 +662,8 @@ def gives_up(early, over, always=True):
 
 
 EARLY = {  # What differs in the early archive.
+    "refused-15": lambda early, over: put(over, onward.NAME),
+    "refused-14-slow": reads_on,
     "forced-repair": lambda early, over: gives_up(early, over, False),
     **{f"no-rest{x}": no_rest for x in ("", "-old-update", "-card-mode")},
     **{f"half-rest{x}": half_rest for x in ("-old-update", "-card-mode")},
@@ -543,6 +687,24 @@ def same_files(text, form):
     return bool(re.search(r"^LOOP /\S*bird\.sqfs 0 1$", text, re.M) and
                 re.search(r"^MOUNT /flash/bird / ro,nosuid,nodev,noatime \S*.*squashfs", text, re.M) and
                 re.search(r"^MOUNT /flash/bird/launcher-base\.xrgb /bird-releases/\S+/launcher-base\.xrgb ", text, re.M))
+
+
+def same_storage(image, original):
+    """The fresh fixture has one contiguous ext4 file. Compare every byte, including mount count and journal."""
+    with original.open("rb") as before, image.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as card:
+        before.seek(1024)
+        block = before.read(1024)
+        if len(block) != 1024 or block[56:58] != b"\x53\xef":
+            raise ValueError("expected the ext4 fixture")
+        at = card.find(block, BOOT_AT + BOOT_SIZE) - 1024
+        if at < BOOT_AT + BOOT_SIZE:
+            return False
+        before.seek(0)
+        while chunk := before.read(MIB):
+            if card[at:at+len(chunk)] != chunk:
+                return False
+            at += len(chunk)
+    return True
 
 
 def marks(text):
@@ -573,11 +735,14 @@ def main():
         parser.add_argument(name, type=lambda x: Path(x).resolve())
     args = parser.parse_args()
     forms = args.forms.split(",")
+    if len(set(forms)) != len(forms) or set(forms) - set(FORMS):
+        parser.error("use each form at most once from " + ", ".join(FORMS))
+    jobs = min(2, len(forms), os.cpu_count() or 1)
     with tempfile.TemporaryDirectory(prefix="bird-two-lines.") as folder:
         work = args.keep.resolve() if args.keep else Path(folder)
         shutil.rmtree(work, ignore_errors=True)
         work.mkdir()
-        bench, failed = Bench(work, args), []
+        bench, failed, whole = Bench(work, args), [], None
         for name in args.only.split(",") if args.only else CASES:
             change, reason = CASES[name]
             seen = {}
@@ -585,14 +750,22 @@ def main():
                 image = bench.card(f"{name}-{form}", form, change)
                 if name in AFTER:
                     AFTER[name](image)
+                # The two-lines experiment opens /storage before verification. A normal script and its replacement
+                # must leave it untouched when the release is refused.
+                untouched = "both" not in form and name in BAD_RELEASE
+                if untouched and not same_storage(image, work/"STORAGE"):
+                    raise SystemExit(f"{image.parent.name}: could not locate the exact ext4 fixture before the start")
                 text = bench.start(image, bench.archive_for(form, name), 300 if name == "forced-repair" or reason is CARD_MODE else 120,
-                                   loud=reason is CARD_MODE)
+                                   loud=reason is CARD_MODE or (reason is not None and "onward" in form),
+                                   more=f" bird.onward={name.split('-')[1]}" if name.startswith("refused-") else "")
                 first = text
                 if name in ("first-start", "forced-repair"):  # And the next one, on what this one left.
                     text = bench.start(image, bench.archive_for(form), 120)
                     (image.parent/"first").write_text(first)
+                if untouched and not same_storage(image, work/"STORAGE"):
+                    raise SystemExit(f"{image.parent.name}: refusing the release changed /storage")
                 return form, image, first, text, bench.left(image)
-            with concurrent.futures.ThreadPoolExecutor(min(len(forms), os.cpu_count())) as pool:
+            with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
                 started = list(pool.map(one, forms))
             for form, image, first, text, notes in started:
                 (image.parent/"notes").write_text(notes)
@@ -600,7 +773,15 @@ def main():
                     good = all(re.search(rf"{x}$", text, re.M) for x in ("PID1 1", "FOLDERS", "WRITABLE",
                                                                           "storage-anchor-ready", "END")) and \
                         same_files(text, form) and handed_over(text, form.endswith("shell") or name in ("own-firmware", "old-update"))
-                    seen[form] = mounts(text), re.findall("^SUM (.*)$", text, re.M)
+                    seen[form] = mounts(text), re.findall("^SUM (.*)$", text, re.M), re.findall("^(?:FD|ENV|CLICK) .*$", text, re.M)
+                    good &= ("CLICK its own number and the folder" in text) == (name == "clicks")
+                    # Only the ordinary start goes the short way, and that one always.
+                    if "onward" in form:
+                        # After a repair it says no at the seal, which that start then sets for the next one.
+                        if name == "forced-repair":
+                            good &= took_way("refused-3", first) and took_way("whole", text)
+                        else:
+                            good &= took_way(name, text)
                 elif reason is CARD_MODE:
                     good = "PID1" not in text and all(x in text for x in reason) and "reboot: Restarting" in text
                     seen[form] = None
@@ -608,6 +789,9 @@ def main():
                     good = "PID1" not in text and any(x in notes for x in ([reason] if isinstance(reason, str) else reason))
                     found = (x.split()[1] for x in notes.partition("section=mounts\n")[2].partition("section=")[0].splitlines())
                     seen[form] = sorted(x for x in found if x != "/flash/bird/launcher-base.xrgb")  # Lies beside the pack.
+                if reason is not None and "onward" in form:
+                    good &= took_way(name, text)
+                good &= text.count("TEST click started") == int(name == "clicks")
                 if name == "open-card" and open_bird(image) or \
                         name == "old-update" and not re.search(r"Unsupported operating.*\nCleaning up.*done\n(.*\n)*Normal startup in 30s", text):
                     good = False
@@ -623,8 +807,12 @@ def main():
                     good = False
                 if not good:
                     failed.append(image.parent.name)
+                elif not args.keep:
+                    shutil.rmtree(image.parent)
                 print(f"{'ok  ' if good else 'FAIL'} {image.parent.name}", flush=True)
-            if any(x != seen[forms[0]] for x in seen.values()):
+            if name == "whole":
+                whole = seen[forms[0]]
+            if any(x != seen[forms[0]] for x in seen.values()) or "refused" in name and whole and seen[forms[0]] != whole:
                 print(f"FAIL {name}: not the same mounts", *(f"  {k:10} {v}" for k, v in seen.items()), sep="\n")
                 failed.append(name)
         if args.times:
@@ -635,10 +823,13 @@ def main():
                 runs = []
                 for _ in range(args.times):
                     run("cp", "--sparse=always", image, image.with_name("run"))
-                    runs.append(marks(bench.start(image.with_name("run"), bench.archive_for(form), 600, slow=True)))
+                    text = bench.start(image.with_name("run"), bench.archive_for(form), 600, slow=True)
+                    if "onward" in form and not took_way("whole", text):
+                        raise SystemExit("the timed start did not take the ordinary way in bird-onward")
+                    runs.append(marks(text))
                 return {k: statistics.median(r[k] for r in runs) for k in runs[0] if all(k in r for r in runs)}
             # The clock counts instructions, so starts beside each other don't change it.
-            with concurrent.futures.ThreadPoolExecutor(min(len(forms), os.cpu_count())) as pool:
+            with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
                 table = dict(zip(forms, pool.map(measure, forms)))
             print(f"{'mark, ms':24}" + "".join(f"{x:>17}" for x in forms))
             for key in dict.fromkeys(k for x in table.values() for k in x):

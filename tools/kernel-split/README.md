@@ -35,6 +35,25 @@ proof. Never turn this inventory into a linker script.
 They are the lists for the split by function, where a miss waits instead of crashing.
 `order.py` links a real kernel with the never-run functions last and weighs what stays in front.
 
+## A failed read in a saved crash record
+
+With `BIRD_LATE_WHY` or `BIRD_LATE_RECORD`, Linux records the card controller's
+status when a read of late code fails. On a computer, use the saved dmesg
+record, optionally with a copy of the crash memory from the same start.
+
+```sh
+python3 -B tools/kernel-split/read-trail.py dmesg-ramoops-0 --memory ram.raw
+```
+
+The sector and status belong to the failed transfer. A core can also read
+ahead, so its last request only tells you which function it needed most
+recently. Another core can ask for a different block before the failure is
+recorded. The clock's last address then belongs to that other request.
+
+The crash collector removes the first line of the record. The reader
+accounts for that when it compares the two copies. A cleared memory header
+can leave old text behind. Use that text only to check a filed record.
+
 ## Build version A
 
 An experiment, in no build ([what it does](../../docs/KERNEL_SPLIT.md#version-a-as-built)). LINUX is a tree made by `kernel.sh` with `late_archive` and `kernel_split` on, with or without `nameless`, and
@@ -61,6 +80,7 @@ The test kernel switches a key three times before its block can arrive, runs the
 **Tables behind writable pointers.** A named writable object stays in front. Its read-only tables can arrive with the first
 function that names the object, including the one that registers a driver. Any reader in front keeps them in front too.
 The audit follows the linked references back through these objects and checks the early parameter pointers.
+It checks tables and cold code on both sides of `bird_middle_end`. Neither part is safe for a reader in front.
 Keep `vmlinux.map` beside `vmlinux` for the audit. The map and the retained relocations stay on the build host.
 
 **One file at a time.** Keep Linux's `vmlinux.a` and the objects it names in LINUX. For its own link, `order.py`
@@ -73,8 +93,23 @@ can reach it and all references come from other late sections. Keep the card, de
 crash log and arm64 entry paths in front. The audit checks the linked references to each moved cold section.
 The shared assembly section `.text` stays intact.
 
+**A start that ends itself.** `BIRD_LATE_WHY` keeps Linux's reason in the clock's words, but moves the functions. `exchanged.S` does it in a
+finished kernel with 34 instructions put in place of others, for a fault that may hang on where things lie.
+
 **The middle part.** With `--middle`, `order.py` leaves out what a start runs between Linux's own maps and its other cores too, and `split.py` writes it to `middle`
 for the front of the archive's file ([docs/KERNEL_SPLIT.md](../../docs/KERNEL_SPLIT.md#while-linux-starts)). `middle.py FILE` says what such a file holds.
+
+Two experiments are off in the kernel recipe.
+
+- `middle_tables` passes `--middle-tables` to the linker tool. It can move a
+  read-only table with its first reader after the first 64 KiB of middle
+  code. Every other reader must already be in the middle or later. Early,
+  writable and unaccounted references keep the table in front. Run
+  `audit-settled.py` on the resulting link before using it.
+- `first_blocks_ready` gives each of the first two independently packed
+  blocks a completion. The worker can wait for it only if the block is in
+  the prefix checked before the driver starts. A core that faults on the
+  block can still unpack it immediately. See the [ordering check](model/README.md#waking-the-first-two-workers).
 
 **The list of a new kernel.** Start it once in the emulator with a whole card and the plugin, and add what is printed until nothing is:
 
@@ -125,7 +160,18 @@ and put what is missing there, with what it calls. A function that Linux only re
 
 **Its tests** need the same tree compiled with `-DBIRD_LATE_TEST` too: `SPLIT=LINKED/timed python3 -B tools/cloud/check-bird-boot.py ...`.
 With `IN_TWO=1` as well the early archive is in two.
-`test_split.py` and `test_audit_settled.py` check the tools.
+`test_split.py`, `test_audit_settled.py` and `test_waits.py` check the tools.
+
+## Who waits for whom
+
+`look.patch` goes on top of the tree that [kernel.sh](../system/kernel.sh) makes with the split. A trial kernel with it keeps, from the first switch on, each switch and each wake on all four cores, the
+initcalls, the interrupts, what the card and the loop devices were asked for, and when each block came and was in place: 10,240 events of 32 bytes for each core, then it stops. `/proc/bird-look` hands them out. It is never in a build.
+
+```sh
+python3 -B $S/waits.py LINKED/timed/vmlinux LOOK              # backward from the menu's first turn: who held it up, who held that up
+python3 -B $S/waits.py LINKED/timed/vmlinux LOOK --ready=1    # everybody who could have run and got no core for over 1 ms, and who had it
+python3 -B $S/waits.py LINKED/timed/vmlinux LOOK --disk=90,140   # each request of a disk between these two ms, how long it took and who had asked for it
+```
 
 ## Repeat on the host
 

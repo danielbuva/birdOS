@@ -160,14 +160,24 @@ class Ready(unittest.TestCase):
         words = self.root/"sys/devices/platform/soc/7000000.rtc/nvmem0/nvmem"    # the loader's count
         words.parent.mkdir(parents=True, exist_ok=True)
         words.write_bytes(b"-" * 24 + b"\1FSBkeep")
+        (self.root/"proc/uptime").unlink()
+        start = time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1000
         for half in halves:
             done = self.run_tool(half)
             self.assertEqual(done.returncode, 0, done.stderr + (self.root/"var/log/boot.log").read_text())
+        end = time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1000
         self.assertEqual(self.controls(self.root), want)
-        self.assertEqual((self.root/"run/bird/application-contract-ready").read_text(),
-                         (self.made/"run/bird/application-contract-ready").read_text())
-        self.assertEqual((self.root/"run/bird/profile-contract-ready").read_text(),
-                         "contract_revision=bird-profiles-v1\npublished_uptime=1.50\n")
+        log = (self.root/"var/log/boot.log").read_text()
+        for step, name, reference in (
+                ("prepare", "profile", "contract_revision=bird-profiles-v1\npublished_uptime=1.50\n"),
+                ("finish", "application", (self.made/"run/bird/application-contract-ready").read_text())):
+            stamp, = re.findall(rf"^bird-ready {step} uptime=([0-9]+\.[0-9]{{6}})$", log, re.M)
+            now = int(stamp.replace(".", ""))
+            self.assertLessEqual(start, now)
+            self.assertLessEqual(now, end)
+            start = now
+            self.assertEqual((self.root/f"run/bird/{name}-contract-ready").read_text(),
+                             reference.replace("1.50", stamp[:-4]))
         self.assertFalse((self.root/"run/bird/profiles-prepared").exists())
         self.assertEqual(words.read_bytes(), b"-" * 24 + b"\0\0\0\0keep")
         self.assertEqual(before, {p.relative_to(self.root): p.read_bytes()

@@ -25,9 +25,9 @@ test "forms, all of it works" { forms("all of it works", .{ updates: 4u8, second
 test "forms, two tries that failed" { forms("two tries that failed", .{ updates: 2u8, second_good: false, stays_fast: true }, false) }
 test "forms, one cut start" { forms("one cut start", .{ ends: 1u8, updates: 2u8, spare: true, second_good: false, stays_fast: true }, false) }
 test "forms, two cut starts" { forms("two cut starts", .{ ends: 2u8, stays_fast: true }, true) }
-test "forms, two cut starts, for good" { forms("two cut starts, for good", .{ ends: 2u8, never_for_good: true }, true) }
-test "forms, two cut starts, the try opens again" { forms("two cut starts, the try opens again", .{ ends: 2u8, never_for_good: true, try_again: true }, false) }
-test "forms, three cut starts, for good" { forms("three cut starts, for good", .{ ends: 3u8, never_for_good: true, try_again: true }, true) }
+test "forms, two cut starts, for good" { forms("two cut starts, for good", .{ ends: 2u8, never_for_good: true }, false) }
+test "forms, two cut starts, leave the try used up" { forms("two cut starts, leave the try used up", .{ ends: 2u8, never_for_good: true, try_again: false }, true) }
+test "forms, three cut starts, for good" { forms("three cut starts, for good", .{ ends: 3u8, never_for_good: true }, true) }
 test "forms, no 1.8 V" { forms("no 1.8 V", .{ fast: false, updates: 3u8, hopeless: 5u8 }, false) }
 test "forms, no 1.8 V, once" { forms("no 1.8 V, once", .{ fast: false, hopeless: 1u8 }, true) }
 test "forms, only the whole one" { forms("only the whole one", .{ fast: false, slow: false, hopeless: 3u8 }, false) }

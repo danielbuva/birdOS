@@ -31,7 +31,15 @@ static long syscall4(long number, long a0, long a1, long a2, long a3) {
 }
 static long open_device(const char *path) { return syscall4(56, -100, (long)path, 0, 0); }
 static long read_at(long fd, void *to, u64 size, u64 at) { return syscall4(67, fd, (long)to, (long)size, (long)at); }
+#ifndef BIRD_ONWARD
 static long put(const void *from, u64 size) { return syscall4(64, 1, (long)from, (long)size, 0); }
+#else /* early-onward.c asks in its own process, and reads what would be printed. */
+static u8 printed[13];
+static long put(const void *from, u64 size) {
+    for (u32 i = 0; i < size && i < sizeof printed; i++) printed[i] = ((const u8 *)from)[i];
+    return (long)size;
+}
+#endif
 #endif
 
 static u32 le16(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8; }
@@ -93,6 +101,16 @@ boot_sector:
     return i == 11 ? 2 : print_label(boot + 71);
 }
 
+#ifdef BIRD_ONWARD
+int bird_label_is(const char *device, const char *want);
+int bird_label_is(const char *device, const char *want) {
+    u32 i = 0;
+    if (label(device)) return 0;
+    while (printed[i] != '\n') i++;
+    printed[i] = 0;
+    return same((const char *)printed, want);
+}
+#else
 static int run(long argc, const char *const *argv) {
     static const char *const use[] = {"-p", "-n", "vfat", "-s", "LABEL", "-o", "value"};
     u32 i;
@@ -112,3 +130,4 @@ static void start_c(const long *stack) {
 }
 __asm__(".globl _start\n_start: mov x0, sp\nb start_c\n");
 #endif
+#endif /* BIRD_ONWARD */

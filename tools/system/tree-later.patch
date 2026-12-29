@@ -1,0 +1,290 @@
+Linux 7.0.11, after files-later.patch: the device tree's folders in /sys come after the menu too.
+
+files-later.patch left the 268 folders to the start, because 115 devices link to them. Now the devices are written down, and get
+their link right behind the folders. The tree's root and /chosen stay in front, the menu program and /init read them.
+
+A device that goes before that is struck from the list, one of a bus as well as one of a class. With -DBIRD_LINK_TEST (test kernels only) Linux
+tries both and writes `files-later: links of devices that went: right`.
+
+And all of it is made 20 ms after /init has started instead of 100. A start is faster by now: bird-init asked before the time was
+up, had the work begin then and waited 4 to 7 ms for it, on A and C in each of 18 starts. docs/LINUX_BEFORE_MENU.md#files-after-the-menu.
+--- a/drivers/base/core.c
++++ b/drivers/base/core.c
+@@ -15,6 +15,7 @@
+ #include <linux/device.h>
+ #include <linux/dma-map-ops.h> /* for dma_default_coherent */
+ #include <linux/err.h>
++#include <linux/files_later.h>
+ #include <linux/fwnode.h>
+ #include <linux/init.h>
+ #include <linux/kdev_t.h>
+@@ -3423,7 +3424,7 @@
+ 	struct subsys_private *sp;
+ 	int error;
+ 
+-	if (of_node) {
++	if (of_node && !of_link_waits(dev)) {
+ 		error = sysfs_create_link(&dev->kobj, of_node_kobj(of_node), "of_node");
+ 		if (error)
+ 			dev_warn(dev, "Error %d creating of_node link\n",error);
+@@ -3456,7 +3457,8 @@
+ out_subsys:
+ 	sysfs_remove_link(&dev->kobj, "subsystem");
+ out_devnode:
+-	sysfs_remove_link(&dev->kobj, "of_node");
++	if (!of_link_never(dev))
++		sysfs_remove_link(&dev->kobj, "of_node");
+ exit:
+ 	subsys_put(sp);
+ 	return error;
+@@ -3466,7 +3468,7 @@
+ {
+ 	struct subsys_private *sp = class_to_subsys(dev->class);
+ 
+-	if (dev_of_node(dev))
++	if (!of_link_never(dev) && dev_of_node(dev))
+ 		sysfs_remove_link(&dev->kobj, "of_node");
+ 
+ 	if (!sp)
+@@ -3888,6 +3890,9 @@
+ 		klist_del(&dev->p->knode_class);
+ 		mutex_unlock(&sp->mutex);
+ 		subsys_put(sp);
++	} else {
++		/* birdOS: no class, but it can wait for its link to the tree. */
++		of_link_never(dev);
+ 	}
+ 	device_remove_file(dev, &dev_attr_uevent);
+ 	device_remove_attrs(dev);
+--- a/drivers/base/files_later.c
++++ b/drivers/base/files_later.c
+@@ -2,29 +2,148 @@
+ /*
+  * birdOS: files in /sys that nobody reads before the menu.
+  *
+- * Every device gets a power folder with six files or more, and every property of
+- * the device tree gets a file: together four in ten of all names in /sys at the
+- * start. They are made a moment after /init has started, on any core.
++ * Every device gets a power folder with six files or more, every property of the
++ * device tree gets a file and every node a folder, and devices link to those:
++ * together about half of all names in /sys at the start. They are made a moment
++ * after /init has started, on any core.
+  *
+  * Reading /sys/kernel/files_later waits until all of them are there. bird-init
+  * does so before it starts anything.
+  */
++#include <linux/device.h>
+ #include <linux/files_later.h>
++#include <linux/gfp.h>
+ #include <linux/init.h>
+ #include <linux/kobject.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/slab.h>
+ #include <linux/sysfs.h>
+ #include <linux/workqueue.h>
+ 
+-/* The menu is usable by then, and the card not yet mounted. */
+-#define FILES_LATER_MS	100
++/*
++ * The menu is usable by then. bird-init asks for the files about 80 ms after
++ * /init has started, and what isn't there by then it waits for.
++ */
++#define FILES_LATER_MS	20
++
++/*
++ * Devices that came before the tree's folders. They get their link to the node
++ * right behind the folders, and a device that comes later makes its own.
++ */
++static DEFINE_MUTEX(links_lock);
++static struct device **links;
++static unsigned int links_waiting;
++#define LINKS_MOST	(PAGE_SIZE / sizeof(struct device *))
++
++static bool of_has_folder(struct device *dev)
++{
++	return !IS_ENABLED(CONFIG_SYSFS) || dev->of_node->kobj.sd;
++}
++
++bool of_link_waits(struct device *dev)
++{
++	if (of_has_folder(dev))
++		return false;
++	scoped_guard(mutex, &links_lock) {
++		/* All folders are there before of_make_links() takes this lock. */
++		if (of_has_folder(dev))
++			return false;
++		if (!links)
++			links = (struct device **)__get_free_page(GFP_KERNEL);
++		if (links && links_waiting < LINKS_MOST) {
++			links[links_waiting++] = dev;
++			return true;
++		}
++	}
++	/* No room to write it down. */
++	of_make_folders();
++	return false;
++}
++
++/* The device goes. Was its link never made? */
++bool of_link_never(struct device *dev)
++{
++	unsigned int i;
++
++	guard(mutex)(&links_lock);
++	/* From the end: a device that goes again is one of the newest. */
++	for (i = links_waiting; i--; )
++		if (links[i] == dev) {
++			links[i] = NULL;
++			return true;
++		}
++	return false;
++}
++
++/* A device can't go while the lock is held: of_link_never() comes first. */
++static void of_make_links(void)
++{
++	unsigned int i;
++
++	guard(mutex)(&links_lock);
++	for (i = 0; i < links_waiting; i++)
++		if (links[i] && links[i]->of_node)
++			WARN_ON(sysfs_create_link(&links[i]->kobj, of_node_kobj(links[i]->of_node), "of_node"));
++	links_waiting = 0;
++	free_page((unsigned long)links);
++	links = NULL;
++}
+ 
+ static void files_later_make(struct work_struct *work)
+ {
+ 	of_make_files();
++	of_make_links();
+ 	pm_make_files();
+ }
+ static DECLARE_DELAYED_WORK(files_later, files_later_make);
+ 
++#ifdef BIRD_LINK_TEST
++static bool __init of_link_listed(struct device *dev)
++{
++	unsigned int i;
++
++	guard(mutex)(&links_lock);
++	for (i = 0; i < links_waiting; i++)
++		if (links[i] == dev)
++			return true;
++	return false;
++}
++
++/*
++ * Test kernels only: a device of a bus and one of a class go before the links
++ * are made. Neither may stay on the list.
++ */
++static void __init of_link_test(void)
++{
++	struct platform_device *bus = platform_device_alloc("bird-link-test", -1);
++	struct class *class = class_create("bird-link-test");
++	struct device *dev = kzalloc_obj(*dev);
++	bool there, gone;
++
++	bus->dev.of_node = of_find_node_by_path("/soc");
++	WARN_ON(platform_device_add(bus));
++	device_initialize(dev);
++	dev->class = class;
++	dev->of_node = of_find_node_by_path("/soc");
++	dev->release = (void (*)(struct device *))kfree;
++	dev_set_name(dev, "bird-link-test");
++	WARN_ON(device_add(dev));
++	there = of_link_listed(&bus->dev) && of_link_listed(dev);
++	device_del(&bus->dev);
++	device_del(dev);
++	gone = !of_link_listed(&bus->dev) && !of_link_listed(dev);
++	pr_info("files-later: links of devices that went: %s\n",
++		there && gone ? "right" : there ? "BROKEN, still on the list" : "BROKEN, never on it");
++	put_device(&bus->dev);
++	put_device(dev);
++	class_destroy(class);
++}
++#else
++static void __init of_link_test(void) { }
++#endif
++
+ /* From kernel_init(), just before /init. */
+ void files_later_start(void)
+ {
+@@ -40,6 +159,7 @@
+ 
+ static int __init files_later_init(void)
+ {
++	of_link_test();
+ 	return sysfs_create_file(kernel_kobj, &files_later_attr.attr);
+ }
+ late_initcall(files_later_init);
+--- a/drivers/of/kobj.c
++++ b/drivers/of/kobj.c
+@@ -62,11 +62,10 @@
+ }
+ 
+ /*
+- * birdOS: only the tree's folders are made at the start, because devices link to
+- * them. The files in them come after /init has started (drivers/base/files_later.c).
+- * Changed under of_mutex.
++ * birdOS: the tree's folders and the files in them come after /init has started
++ * (drivers/base/files_later.c). Changed under of_mutex.
+  */
+-static bool of_files;
++static bool of_files, of_folders;
+ 
+ /* The board's name and what the loader says are there from the start. */
+ static bool of_files_early(const struct device_node *np)
+@@ -139,6 +138,9 @@
+ 
+ 	if (!IS_ENABLED(CONFIG_SYSFS) || !of_kset)
+ 		return 0;
++	/* A node that comes before the folders gets its own with them. */
++	if (!of_folders && !of_files_early(np))
++		return 0;
+ 
+ 	np->kobj.kset = of_kset;
+ 	if (!np->parent) {
+@@ -182,11 +184,26 @@
+ 	of_node_put(np);
+ }
+ 
++/* A parent stands in front of its children in the list. */
++void of_make_folders(void)
++{
++	struct device_node *np;
++
++	guard(mutex)(&of_mutex);
++	if (of_folders)
++		return;
++	of_folders = true;
++	for_each_of_allnodes(np)
++		if (!of_node_is_attached(np))
++			__of_attach_node_sysfs(np);
++}
++
+ void of_make_files(void)
+ {
+ 	struct device_node *np;
+ 	struct property *pp;
+ 
++	of_make_folders();
+ 	/* From here on a property that is added brings its own file. */
+ 	mutex_lock(&of_mutex);
+ 	of_files = true;
+--- a/include/linux/files_later.h
++++ b/include/linux/files_later.h
+@@ -6,7 +6,11 @@
+ 
+ /* birdOS: see drivers/base/files_later.c */
+ void files_later_start(void);
++void of_make_folders(void);
+ void of_make_files(void);
++struct device;
++bool of_link_waits(struct device *dev);
++bool of_link_never(struct device *dev);
+ void pm_make_files(void);
+ struct kobject;
+ bool pm_files_now(struct kobject *kobj);

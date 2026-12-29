@@ -272,13 +272,24 @@ and weigh end-to-end effects before deciding. Invalid samples still fail. To rep
 `./bird-bench.py baseline bb-warm --conditions "..." FILE...` prints JSON.
 Keep only the approved reference in Git and record decisions in commits.
 
-The boot report summarizes kernel-boot-relative launcher, input, usable-frame,
-and storage milestones. `application_ready` separately reports the time in
-`999-export`'s application contract, sampled from `/proc/uptime` at 10 ms
-resolution just before publication. This is a prerequisite for first launch,
-not a content frame. The collector never waits for that marker. If any valid
-boot lacks a complete marker, the report omits that metric for the series
-and retains the early timings. Use a longer `--settle` for that comparison.
+The boot report measures the launcher, input, usable frame and storage
+from the kernel's boot clock. `profile_ready` and `application_ready` come
+from the contracts published just before their consumers can proceed.
+Both give whole centiseconds. `bird-ready` also logs the same
+`CLOCK_BOOTTIME` readings to six decimal places. The report keeps
+`profile_publish` and `application_publish` only when each log entry
+agrees with its contract. The script path uses `/proc/uptime` and
+`999-export` publishes the application contract. The collector never
+waits for that file. If a valid boot lacks it, the report drops the
+application metric for the series. Use a longer `--settle` to capture it.
+
+When pairing the boot clock with the 24 MHz counter, the boot ID,
+release ID, kernel release and manifest digest must agree. The probe
+must bracket the reading within 1 ms. The counter continues across a
+[start from memory](kernel/uboot-fast/jump/README.md). For those trials
+subtract `uboot_init_f` from `counter_to_usable` to measure from entry
+to the locked part of bird-boot. Keep these rounds separate from cold
+starts. Compare complete rounds and check which ran the FAT check.
 
 Run `./bird-bench.py report --navigate-ms 2000 BEFORE/boot.jsonl AFTER/boot.jsonl`
 to estimate the remaining wait when someone picks a game two seconds after

@@ -1,0 +1,29 @@
+Linux 7.0.11. A serial port with nothing behind it takes no number on the serial bus.
+
+It got one, was turned down and gave it back. With both ports set up side by side (serial_beside in kernel.sh) the console's could
+hold number 0 just then, and Bluetooth's chip became serial1-0. bird-bluetooth looks for serial0-0. The ports' own numbers are fixed
+by uart-number.patch.
+--- a/drivers/tty/serdev/serdev-ttyport.c
++++ b/drivers/tty/serdev/serdev-ttyport.c
+@@ -3,6 +3,7 @@
+  * Copyright (C) 2016-2017 Linaro Ltd., Rob Herring <robh@kernel.org>
+  */
+ #include <linux/kernel.h>
++#include <linux/of.h>
+ #include <linux/serdev.h>
+ #include <linux/tty.h>
+ #include <linux/tty_driver.h>
+@@ -274,6 +275,13 @@
+ 	if (!port || !drv || !parent)
+ 		return ERR_PTR(-ENODEV);
+ 
++	/*
++	 * birdOS: a port with nothing behind it was turned down in the end, but had
++	 * a number until then. If it came first, Bluetooth was no longer serial0-0.
++	 */
++	if (!of_get_child_count(dev_of_node(host)))
++		return ERR_PTR(-ENODEV);
++
+ 	ctrl = serdev_controller_alloc(host, parent, sizeof(struct serport));
+ 	if (!ctrl)
+ 		return ERR_PTR(-ENOMEM);
