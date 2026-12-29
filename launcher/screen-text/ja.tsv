@@ -1221,3 +1221,4 @@ A SELECT	A 選ぶ
 A SELECT   B CANCEL	A 選ぶ   B 取消
 A SELECT   B LATER	A 選ぶ   B 後で
 A SELECT   X ADD #   B BACK	A 選ぶ   X # 追加   B 戻る
+DPADV YEAR   DPADH MONTH   A TODAY   Y WEEK   B BACK	DPADV 年   DPADH 月   A 今日   Y 週   B 戻る

@@ -1221,3 +1221,4 @@ A SELECT	A 选择
 A SELECT   B CANCEL	A 选择   B 取消
 A SELECT   B LATER	A 选择   B 稍后
 A SELECT   X ADD #   B BACK	A 选择   X 添加 #   B 返回
+DPADV YEAR   DPADH MONTH   A TODAY   Y WEEK   B BACK	DPADV 年   DPADH 月   A 今天   Y 周视图   B 返回

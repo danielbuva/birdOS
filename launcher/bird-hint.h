@@ -5,7 +5,8 @@
  * A, B, X and Y name a job (yes, back, top, left), and the button layout says how
  * that button looks (bird-layout.h): the includer sets hint_layout.
  *
- * M is the Menu button. DPAD is drawn as a small cross, not written. A plus between
+ * M is the Menu button. DPAD is drawn as a small cross; DPADV and DPADH
+ * highlight its vertical and horizontal arms. A plus between
  * spaces joins buttons pressed together: "M + DPAD PAN".
  *
  * Freestanding C. The includer defines
@@ -44,7 +45,7 @@ static void hint_button(int x, int y, int w, unsigned color, unsigned behind) {
 
 /* The length of the button's name that text starts with, or 0. */
 static int hint_name(const char *text) {
-    static const char names[] = "A B X Y L1 R1 L2 R2 L3 R3 START SELECT MENU M DPAD ";
+    static const char names[] = "A B X Y L1 R1 L2 R2 L3 R3 START SELECT MENU M DPAD DPADV DPADH ";
     for (const char *at = names; *at;) {
         int n = 0;
         while (at[n] != ' ' && text[n] == at[n]) n++;
@@ -55,12 +56,17 @@ static int hint_name(const char *text) {
 }
 
 /* The D-pad mark: a cross on a round button that starts at x. */
-static void hint_dpad(int x, int y, unsigned button, unsigned behind, unsigned ink) {
+static void hint_dpad(int x, int y, unsigned button, unsigned behind, unsigned ink, int axis) {
     hint_button(x, y - 5, HINT_BUTTON, button, behind);
     for (int row = 0; row < 16; row++)
         for (int column = 0; column < 16; column++)
-            if ((row >= 5 && row < 11) || (column >= 5 && column < 11))
-                HINT_PIXEL(x + 4 + column, y - 1 + row, ink);
+            if ((row >= 5 && row < 11) || (column >= 5 && column < 11)) {
+                int vertical = column >= 5 && column < 11;
+                int horizontal = row >= 5 && row < 11;
+                unsigned color = !axis || (axis == 1 && vertical) || (axis == 2 && horizontal)
+                    ? ink : hint_mix(ink, button, 4);
+                HINT_PIXEL(x + 4 + column, y - 1 + row, color);
+            }
 }
 
 /* The shape of a mark, in the 16 by 16 pixels from x and y. */
@@ -149,7 +155,7 @@ static inline void hint_walk(int x, int y, unsigned color, unsigned behind, unsi
         while (n && n < end) {
             if (*text == 'D') {
                 if (left) hint_bound(left, right, x - 7, HINT_BUTTON);
-                else hint_dpad(x - 7, y, button, behind, ink);
+                else hint_dpad(x - 7, y, button, behind, ink, n == 5 ? (text[4] == 'V' ? 1 : 2) : 0);
                 x += 24;
             } else if (n == 1 && *text != 'M') {
                 int job = *text == 'A' ? DOES_A : *text == 'B' ? DOES_B : *text == 'X' ? DOES_X : DOES_Y;
