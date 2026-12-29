@@ -79,12 +79,17 @@ case "$CASE" in update) run_update;; background) run_theme picture;; theme) run_
         subprocess.run(["bash","-e","-c",harness],env=dict(os.environ,CASE=action,ANSWER=str(answer),
                        CALLS=str(log),BIRD_PREVIEW_PROGRAM=str(helper)),check=True,stdout=subprocess.DEVNULL)
         assert log.read_text().splitlines()==expected,(action,answer,log.read_text())
-    for action in ("update","background"):
-        log.write_text("")
-        subprocess.run(["bash","-e","-c",harness],env=dict(os.environ,CASE=action,ANSWER="0",
-                       CALLS=str(log),BIRD_PREVIEW_PROGRAM=str(work/"missing")),check=True,stdout=subprocess.DEVNULL)
-        assert not log.read_text(),action
-    print("seven dispatch cases: only accepted preview reaches downstream stand-ins")
+    # Only Back (1) ends it. A screen that can't be shown goes on as before.
+    onward={"update":["jobs","python -B /flash/bird-releases/fixture/update/handheld.py"],
+            "background":["python -B /fixture/themes.py picture"]}
+    for action,expected in onward.items():
+        for answer,program in ((2,helper),(3,helper),(139,helper),(143,helper),(0,work/"missing")):
+            log.write_text("")
+            subprocess.run(["bash","-e","-c",harness],env=dict(os.environ,CASE=action,ANSWER=str(answer),
+                           CALLS=str(log),BIRD_PREVIEW_PROGRAM=str(program)),check=True,stdout=subprocess.DEVNULL)
+            seen=[line for line in log.read_text().splitlines() if not line.startswith("preview ")]
+            assert seen==expected,(action,answer,log.read_text())
+    print("fifteen dispatch cases: only Back keeps the downstream stand-ins away")
 
 with tempfile.TemporaryDirectory(prefix="bird-menu-preview-") as tmp:
     work=Path(tmp);langs=work/"languages"
@@ -113,5 +118,14 @@ with tempfile.TemporaryDirectory(prefix="bird-menu-preview-") as tmp:
                 finally:
                     actual=app.end()
                 assert actual==status and app.process.stdout.read()==reply,(mode,lang,button,actual)
+    app=App([binary,"preview","update"],env={"HOME":str(work),"KIT_WORDS":str(langs),"KIT_LANGUAGE":""},
+            stdout=subprocess.PIPE)
+    try:
+        ready(app)
+        app.process.terminate()
+        app.process.wait(timeout=3)
+    finally:
+        actual=app.end()
+    assert actual==3,("a signal is not Back",actual)
     dispatch(work)
     print("40 actual native localized preview choices with no updater/theme program run")

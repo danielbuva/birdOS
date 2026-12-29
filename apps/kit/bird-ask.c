@@ -85,9 +85,10 @@ static int screen(int count)
         kit_help(preview_help);
         for (;;) {
             struct kit_event e = kit_wait_press(-1);
-            if (e.type == KIT_POSTED)
+            /* Not Back: a signal or lost buttons must not close what comes next. */
+            if (e.type == KIT_POSTED || e.type == KIT_QUIT)
                 return 3;
-            if (e.type == KIT_QUIT || (e.type == KIT_PRESS && (e.code == KIT_B || e.code == KIT_MENU))) {
+            if (e.type == KIT_PRESS && (e.code == KIT_B || e.code == KIT_MENU)) {
                 answer("no", NULL);
                 return 1;
             }

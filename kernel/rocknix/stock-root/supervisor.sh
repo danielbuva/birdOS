@@ -1530,18 +1530,20 @@ run_battery_settings() {
 	fi
 }
 
-# A menu introduction is a read-only screen. Back must not enter either
-# operation (even the updater's initial reads can lead to recovery work).
+# A menu introduction is a read-only screen. Its status is the program's, and only
+# 1 is Back: a screen that can't open (no program, 2, 3, a crash, a signal) never
+# keeps anyone from the updater, which is the way back to the build before.
 preview_open() {
 	local helper=${BIRD_PREVIEW_PROGRAM:-/usr/bin/bird-ask}
-	[ -x "$helper" ] || return 1
+	[ -x "$helper" ] || return 127
 	"$helper" preview "$1" >/dev/null
 }
 
 # Tools > Update (docs/ONE_BUILD_UPDATE.md). Exit 10: a build changed.
 run_update() {
-	local result=0
-	preview_open update || return 0
+	local result=0 shown=0
+	preview_open update || shown=$?
+	[ "$shown" -ne 1 ] || return 0
 	jobs_stop
 	python3 -B "/flash/bird-releases/$RELEASE_ID/update/handheld.py" || result=$?
 	printf 'bird update result=%s uptime=' "$result"
@@ -1733,9 +1735,10 @@ run_sleep() {
 # A theme's row (docs/FRONTENDS.md), or Menu background (docs/START_PICTURE.md).
 # It asks, and 11 says that there is another menu or picture to show: no restart.
 run_theme() {
-	local result=0
+	local result=0 shown=0
 	if [ "$1" = picture ]; then
-		preview_open background || return 0
+		preview_open background || shown=$?
+		[ "$shown" -ne 1 ] || return 0
 	fi
 	python3 -B "$THEMES" "$1" || result=$?
 	printf 'bird theme=%s result=%s uptime=' "$1" "$result"
