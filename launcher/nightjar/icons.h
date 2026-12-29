@@ -6,7 +6,6 @@
 #define NI_SLOTS 20U
 #define NI_CELL 118                  /* a thing in the grid, pixels each way */
 #define NI_CHOSEN 148
-#define NI_LARGE 224                 /* on a page of its own */
 #define NI_PITCH 964U                /* how far it leans to show its top */
 
 struct ni_slot {
@@ -386,7 +385,7 @@ static void ni_draw(struct ni_slot *s) {
     ni_paint(s);
     u32 pitch = ni_miniature(s) ? 1004U : NI_PITCH;
     u32 yaw = s->game && s->kind != NS_K_CAB_GAME ? ni_game_view(s, 0U, 0U, &pitch) : NI_REST_YAW;
-    ns_render(&s->thing, s->sprite, NI_CELL, 2, 94.0f, yaw, pitch, 0U);
+    ns_render(&s->thing, s->sprite, NI_CELL, 94.0f, yaw, pitch, 0U);
     s->drawn = 1U;
     s->fine = 1U;
 }
@@ -414,7 +413,7 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
             pitch -= (u32)((16384 - nj_cos(angle * 2U)) * 5 >> 14);
         } else pitch += (u32)(nj_sin(angle * 2U) * 11 >> 14);
     }
-    ns_render(&s->thing, ni_front, side, 2, size, yaw, pitch, age);
+    ns_render(&s->thing, ni_front, side, size, yaw, pitch, age);
 }
 
 /* Crop to the illustration inside a box's side band. */

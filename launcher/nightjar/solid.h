@@ -59,7 +59,8 @@ struct ns_thing {
 
 /* ---- the room it is drawn in ---- */
 
-#define NS_MOST 448                  /* samples each way */
+#define NI_LARGE 176                 /* largest pose, on a page of its own */
+#define NS_MOST (2 * NI_LARGE)       /* samples each way */
 static u32 ns_colour[NS_MOST * NS_MOST];
 static float ns_depth[NS_MOST * NS_MOST];
 static int ns_side;
@@ -484,17 +485,17 @@ static void ns_mesh(const struct ns_thing *thing, u32 t) {
 
 /* ---- the sprite ---- */
 
-/* side pixels square, each the mean of samples x samples. A pixel is its colour
+/* side pixels square, each the mean of four samples. A pixel is its colour
  * times how much of it is covered, with that cover in the top byte. t turns the
  * moving parts, size is how many pixels 128 units span. */
-static void ns_render(const struct ns_thing *thing, u32 *sprite, int side, int samples, float size,
+static void ns_render(const struct ns_thing *thing, u32 *sprite, int side, float size,
                       u32 yaw, u32 pitch, u32 t) {
     if (!ns_painted) ns_make_paint();
-    ns_side = side * samples;
+    ns_side = side * 2;
     if (ns_side > NS_MOST) return;
     for (int i = 0; i < ns_side * ns_side; i++) ns_colour[i] = 0U, ns_depth[i] = -1e9f;
     ns_view.cx = (float)ns_side * 0.5f, ns_view.cy = (float)ns_side * 0.5f;
-    ns_view.scale = size * (float)samples / 128.0f;
+    ns_view.scale = size / 64.0f;
     ns_view.yaw = yaw & 1023U, ns_view.pitch = pitch & 1023U;
     if (thing->mesh) {
         ns_view.scale *= 1.2f;
@@ -517,19 +518,17 @@ static void ns_render(const struct ns_thing *thing, u32 *sprite, int side, int s
         }
     }
 average:
-    for (int y = 0; y < side; y++)
+    /* A painted sample starts with 01 in the top byte, an empty one
+     * with 00. Add the counts with green. The other two channels have
+     * room for their sums between them. */
+    for (int y = 0; y < side; y++) {
+        const u32 *top = ns_colour + y * 2 * ns_side, *bottom = top + ns_side;
         for (int x = 0; x < side; x++) {
-            u32 rb = 0U, g = 0U, cover = 0U;
-            for (int j = 0; j < samples; j++) {
-                const u32 *at = ns_colour + (y * samples + j) * ns_side + x * samples;
-                for (int i = 0; i < samples; i++) {
-                    u32 p = at[i];
-                    if (!p) continue;
-                    rb += p & 0xff00ffU, g += p & 0x00ff00U, cover++;
-                }
-            }
-            u32 of = (u32)(samples * samples), alpha = cover * 255U / of;
-            if (samples == 2) rb = rb >> 2 & 0xff00ffU, g = g >> 2 & 0x00ff00U;
-            sprite[y * side + x] = alpha << 24 | rb | g;
+            u32 a = top[2 * x], b = top[2 * x + 1], c = bottom[2 * x], d = bottom[2 * x + 1];
+            u32 rb = (a & 0xff00ffU) + (b & 0xff00ffU) + (c & 0xff00ffU) + (d & 0xff00ffU);
+            u32 ag = a + b + c + d - rb;
+            u32 alpha = (ag >> 24) * 255U / 4U;
+            sprite[y * side + x] = alpha << 24 | (rb >> 2 & 0xff00ffU) | (ag >> 2 & 0x00ff00U);
         }
+    }
 }

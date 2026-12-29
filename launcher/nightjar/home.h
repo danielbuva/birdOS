@@ -160,7 +160,7 @@ static int nj_rim(u32 *pose, int w, const struct ni_slot *s) {
 /* Leave room for the spread of an open case, or an open lid with
  * the controller below it. Other objects use the smaller grid buffer. */
 static int nj_home_side(const struct ni_slot *s) {
-    return (s->kind == NS_K_CASE || s->kind == NS_K_CDBOX) ? 176 : NI_CHOSEN;
+    return (s->kind == NS_K_CASE || s->kind == NS_K_CDBOX) ? NI_LARGE : NI_CHOSEN;
 }
 
 static float nj_home_size(const struct ni_slot *s) {
