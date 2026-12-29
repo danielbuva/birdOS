@@ -212,7 +212,8 @@ def check(card, new, old, loader, brief=False):
         expect("go back again", step(card, loader, "BA"), RESTART, before, [before, after])
         offer()
         expect("install over the newer one", step(card, loader, "A"), RESTART, after, [before, after])
-    expect("keep", step(card, loader, "A"), 0, after, [after])
+    # B: a build that knows where its updates lie asks to get the look over Wi-Fi.
+    expect("keep", step(card, loader, "AB"), 0, after, [after])
     kept = [(card/"data"/name).read_bytes() for name in ("ROMS/GB/Test.sav", "Bird/state/favorites.txt")]
     if kept != [b"saved", b"GB/Test.gb\n"] or offered.exists():
         sys.exit(f"FAILED: {before}: a save or a list changed, or the update file stayed")
