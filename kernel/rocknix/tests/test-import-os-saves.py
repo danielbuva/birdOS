@@ -237,9 +237,11 @@ class Import(unittest.TestCase):
     def test_source_changes_mid_copy(self):
         report, imports = self.run_plan(self.muos)
         src = imports[0][0]
-        self.assertRaises(ValueError, ios.apply, self.data, imports, report,
-                          lambda: src.write_bytes(b"changed"))
+        done = ios.apply(self.data, imports, report, lambda: src.write_bytes(b"changed"))
         self.assertFalse(Path(self.data, imports[0][2]).exists())
+        # Only that one is left, and the report says why.
+        self.assertEqual(done, [dest for _, _, dest in imports[1:]])
+        self.assertIn("changed during the import", report.items["conflict"][-1]["reason"])
 
     def test_save_appears_after_preview(self):
         report, imports = self.run_plan(self.muos)
