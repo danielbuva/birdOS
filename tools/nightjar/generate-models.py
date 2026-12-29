@@ -517,8 +517,9 @@ def sweep(name):
         return -102, -14, -50, 14
     if name == "jewel":
         return -46, -20, -30, 0
-    game = name not in FOLDERS and name != "arcade"
-    return -46, 58, -30 if game else -60, 11
+    if name not in FOLDERS and name != "arcade":
+        return -74, -16, -44, 7
+    return -46, 58, -60, 11
 
 
 def frame_grid(poses, name):
@@ -2248,6 +2249,7 @@ def cartridge(name, outline, paper, color, depth=6):
     def face(d, at, rect, dot, line):
         rect(-w-3, cy-h-3, w+3, cy+h+3, rim, 3)
         rect(-w-3, cy-h-3, w+3, cy+h+1, ink, 3)
+        rect(-w-1, cy-h-1, w+1, cy+h+1, shade(ink, .55), 1)
         if name in ("small", "clear", "advance"):
             rect(-w+1, top+4, w-1, cy-h-5, ink, 5)
             rect(-w+3, top+5, w-3, cy-h-6, color, 4)
@@ -2299,13 +2301,19 @@ def cartridge(name, outline, paper, color, depth=6):
                 dot(x, 16, 3, ink)
                 dot(x, 16, 1.6, steel)
 
+    def seam(d, w, h, rng):
+        d.rectangle((0, 0, w, h*.50), fill=shade(color, .93))
+        d.rectangle((0, h*.45, w, h*.62), fill=shade(color, .38))
+        d.rectangle((0, h*.62, w, h*.71), fill=rim)
+
     charts = {"front": flat(color, outline, face, 1.15), "back": flat(color, outline, back, .54),
-              "edge": Chart(shade(color, .81), 8, 8)}
+              "lip": Chart(rim, gloss=.54), "edge": Chart(shade(color, .81), 4, 16, seam, .19)}
+    charts["front"].gloss = .18
     shell = []
-    for ring, chart, *uv in extrude(outline, -depth, depth, "front", "edge"):
+    for ring, chart, *uv in rimmed(outline, -depth, depth, min(depth*.25, 1.4), "front", "lip", "edge"):
         if all(v[2] == -depth for v in ring):
             chart = "back"
-            uv = [[((right-x)/(right-left), (y-top)/(bottom-top)) for x, y, z in ring]]
+            uv = [np.clip([((right-x)/(right-left), (y-top)/(bottom-top)) for x, y, z in ring], 0, 1)]
         shell.append((ring, chart, *uv))
     parts = [Part("body", shell), label(w, h, 0, cy, depth+.24)]
     if name == "floppy":

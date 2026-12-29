@@ -305,7 +305,8 @@ static void ni_draw(struct ni_slot *s) {
         s->model_due = 0U;
     }
     ni_paint(s);
-    u32 pitch = s->kind == NS_K_APP ? 1004U : s->game && s->kind != NS_K_CAB_GAME ? 994U : NI_PITCH;
+    u32 pitch = s->kind == NS_K_APP ? 1004U : NI_PITCH;
+    if (s->game && s->kind != NS_K_CAB_GAME) pitch = s->kind == NS_K_CASE ? 994U : 980U;
     ns_render(&s->thing, s->sprite, NI_CELL, 2, 94.0f, NI_REST_YAW, pitch, 0U);
     s->drawn = 1U;
     s->fine = 1U;
@@ -319,7 +320,6 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
     if (s->kind == NS_K_BRICK) period = 2900U + s->seed % 500U;
     u32 angle = age % period * 1024U / period;
     yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 52 >> 14);
-    if (s->game && s->kind != NS_K_CAB_GAME) pitch = 994U;
     /* A flatter object tips to show the top. A handheld rocks
      * through a smaller arc, keeping its screen in view. */
     if (s->kind == NS_K_BRICK || s->kind == NS_K_WIDE || s->kind == NS_K_PHONE) {
@@ -331,6 +331,10 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
     if (s->game && s->kind == NS_K_CASE) {
         yaw = NI_REST_YAW + (u32)((16384 - nj_cos(age % 4200U * 1024U / 4200U)) * 13 >> 14);
         pitch = 994U;
+    } else if (s->game && s->kind != NS_K_CAB_GAME) {
+        /* A cartridge always shows its thickness and its label. */
+        yaw = (u32)(-74 + ((16384 - nj_cos(angle - 240U)) * 29 >> 14));
+        pitch = (u32)(-44 + (nj_sin(angle) * 7 >> 14));
     }
     /* Even at the near end of the sweep, show the edge of the miniature. */
     if (s->kind == NS_K_APP) {
