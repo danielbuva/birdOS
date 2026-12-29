@@ -397,7 +397,7 @@ static void ns_ball(const struct ns_part *part, const struct ns_move *move, u32 
 /* ---- modelled things (tools/nightjar/generate-models.py) ---- */
 
 #define NS_MESH_MOST 2048
-#define NS_MESH_HEAD (8 + 256 * 4 + 128 * 192)
+#define NS_MESH_HEAD (12 + 256 * 4 + 128 * 192)
 static struct ns_vertex ns_mesh_vertex[NS_MESH_MOST];
 
 static u32 ns_word(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8; }
@@ -406,12 +406,16 @@ static float ns_fixed(const u8 *p) { return (float)(short)ns_word(p) * (1.0f / 6
 static void ns_mesh(const u8 *m, u32 t) {
     u32 verts = ns_word(m), tris = ns_word(m + 2), poses = m[4], loop = ns_word(m + 6);
     if (verts > NS_MESH_MOST || !poses || !loop) return;
+    u32 moving = ns_word(m + 8);
     const u8 *shift = m + NS_MESH_HEAD, *uv = shift + poses * 2U, *tri = uv + verts * 4U;
     const u8 *pose = tri + tris * 6U;
     u32 place = (t % loop) * poses, from = place / loop, to = (from + 1U) % poses;
     float share = (float)(place % loop) / (float)loop;
+    const u8 *start = from ? pose + (verts + (from - 1U) * moving) * 10U : pose;
+    const u8 *end = to ? pose + (verts + (to - 1U) * moving) * 10U : pose;
     for (u32 i = 0U; i < verts; i++) {
-        const u8 *a = pose + (from * verts + i) * 10U, *b = pose + (to * verts + i) * 10U;
+        if (i == moving) start = end = pose;
+        const u8 *a = start + i * 10U, *b = end + i * 10U;
         float at[3], n[3];
         for (int k = 0; k < 3; k++) {
             float one = ns_fixed(a + k * 2), two = ns_fixed(b + k * 2);
@@ -433,8 +437,8 @@ static void ns_mesh(const u8 *m, u32 t) {
             out->r = out->g = out->b = 262.0f;
         }
     }
-    ns_palette = (const u32 *)(m + 8);
-    ns_index = m + 8 + 256 * 4;
+    ns_palette = (const u32 *)(m + 12);
+    ns_index = m + 12 + 256 * 4;
     for (u32 i = 0U; i < tris; i++) {
         u32 a = ns_word(tri + i * 6U), b = ns_word(tri + i * 6U + 2U), c = ns_word(tri + i * 6U + 4U);
         if (a < verts && b < verts && c < verts)

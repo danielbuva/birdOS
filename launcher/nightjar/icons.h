@@ -52,7 +52,7 @@ static long ni_open(void) {
     return fixed_open(LIVE_STORAGE_ROOT "/bird-data/" NI_FILE, O_RDONLY | O_CLOEXEC);
 }
 #define NI_ROWS 128U
-static u32 ni_heads[2U + 5U * NI_ROWS]; /* "NJM2", a folder's name and where its model is */
+static u32 ni_heads[2U + 5U * NI_ROWS]; /* "NJM3", a folder's name and where its model is */
 static u32 ni_models[2048U * 1024U / 4U]; /* only what is read takes memory */
 static u32 ni_at[NI_ROWS];           /* where a row's model was put, in words, plus one */
 static u32 ni_model_count, ni_used;
@@ -70,7 +70,7 @@ static int ni_load_models(void) {
     while (got < (long)sizeof(ni_heads) &&
            (n = sys_pread((int)fd, (u8 *)ni_heads + got, sizeof(ni_heads) - (u32)got, (u64)got)) > 0)
         got += n;
-    if (got < 8 || ni_heads[0] != 0x324d4a4eU /* NJM2 */ || ni_heads[1] > NI_ROWS ||
+    if (got < 8 || ni_heads[0] != 0x334d4a4eU /* NJM3 */ || ni_heads[1] > NI_ROWS ||
         8U + 20U * ni_heads[1] > (u32)got) {
         sys_close((int)fd);
         return 0;
@@ -93,7 +93,8 @@ static const u8 *ni_read_model(u32 row) {
     const u8 *m = (const u8 *)(ni_models + ni_used);
     u32 verts = ns_word(m), tris = ns_word(m + 2), poses = m[4];
     if (!verts || verts > NS_MESH_MOST || !poses || !ns_word(m + 6) ||
-        NS_MESH_HEAD + poses * 2U + verts * (4U + poses * 10U) + tris * 6U > bytes) return 0;
+        ns_word(m + 8) > verts || NS_MESH_HEAD + poses * 2U + verts * 14U + tris * 6U +
+        ns_word(m + 8) * (poses - 1U) * 10U > bytes) return 0;
     ni_at[row] = ni_used + 1U;
     ni_used += (bytes + 3U) / 4U;
     return (const u8 *)(ni_models + ni_at[row] - 1U);
@@ -307,6 +308,21 @@ static void ni_draw(struct ni_slot *s) {
     ns_render(&s->thing, s->sprite, NI_CELL, 2, 97.0f, NI_REST_YAW, NI_PITCH, 0U);
     ns_still = 0;
     s->fine = 1U;
+}
+
+/* Sweep across the front, easing through the change of direction.
+ * A lid opens in view and the label stays readable throughout the turn. */
+static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
+    u32 yaw = NI_REST_YAW + age * 1024U / 4600U, pitch = NI_PITCH;
+    u32 pose = age * 2U + (s->seed & 4095U);
+    if (s->thing.mesh || s->game) {
+        u32 period = s->game ? 3400U + s->seed % 700U : 4600U;
+        u32 angle = age % period * 1024U / period;
+        yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 52 >> 14);
+        pitch += (u32)(nj_sin(angle * 2U) * 11 >> 14);
+        pose = age;
+    }
+    ns_render(&s->thing, ni_front, side, 2, size, yaw, pitch, pose);
 }
 
 /* The strongest colour of a picture, for the actor beside it. */

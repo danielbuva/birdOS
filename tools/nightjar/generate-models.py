@@ -6,13 +6,14 @@ baked into them and posed loops. All shapes and pictures are our own.
 usage: generate-models.py OUT [--sheet PNG]     OUT gets models.nj
 Needs Pillow and numpy.
 
-models.nj, little endian: "NJM2", u32 rows, then per row a folder's name in 12
+models.nj, little endian: "NJM3", u32 rows, then per row a folder's name in 12
 bytes, u32 where its model starts and u32 its length (two folders may share
 one). A model:
-u16 vertices, u16 triangles, u8 poses, u8 0, u16 loop in ms; 256 u32 colors;
+u16 vertices, u16 triangles, u8 poses, u8 0, u16 loop in ms; u16 moving vertices, u16 reserved; 256 u32 colors;
 128x192 bytes of texture; per pose two bytes, where a screen's picture is moved
-to; per vertex u8 u, v, screen, 0; per triangle three u16; per pose and vertex
-i16 x, y, z (1/64) and i8 nx, ny, nz, 0. y is down, z is toward the viewer."""
+to; per vertex u8 u, v, screen, 0; per triangle three u16; one full pose and then
+only the moving vertices (first in each array) for each remaining pose.
+Each vertex is i16 x, y, z (1/64) and i8 nx, ny, nz, 0. y is down, z is toward the viewer."""
 import math
 import pathlib
 import random
@@ -337,20 +338,10 @@ def tube(points, half, chart):
     return faces
 
 
-def lively(t, foot):
-    """The whole object, over its loop: always about the upright."""
-    crouch = pulse(t, .48, .10) + pulse(t, .72, .10)
-    air = pulse(t, .57, .17)
-    squash = 1 - .08 * crouch + .07 * air
-    m = rot("y", .055 * wave(t, 1) + .03 * wave(t, 2) * air) @ np.diag([1 / math.sqrt(squash), squash, 1 / math.sqrt(squash)])
-    return about((0, foot, 0), m, (0, -10 * air, 0))
-
-
 class Model:
-    def __init__(self, name, loop_ms, charts, parts, pose, screen_frames=None, foot=None, fit=False):
+    def __init__(self, name, loop_ms, charts, parts, pose, screen_frames=None, fit=False):
         self.fit = fit                         # sized and centred into its square
         self.name, self.loop, self.charts, self.parts = name, loop_ms, charts, parts
-        self.foot = foot                       # where it stands, if it hops
         self.pose = pose                       # (part name, 0..1) -> (3x3, shift)
         self.frames = screen_frames or (lambda k: (0, 0))
 
@@ -397,9 +388,6 @@ class Model:
                 moved[pick] = verts[pick] @ m.T + shift
             m, shift = self.pose("", k / POSES)  # all of it
             moved = moved @ m.T + shift
-            if self.foot is not None:
-                m, shift = lively(k / POSES, self.foot)
-                moved = moved @ m.T + shift
             for a, b, c in tris:  # faces are flat: facets, as they were
                 n = np.cross(moved[b] - moved[a], moved[c] - moved[a])
                 for i in (a, b, c):
@@ -411,18 +399,32 @@ class Model:
             poses.append((moved, normals))
         if self.fit:
             poses = fitted(poses)
+        # A rigid object needs only one pose. The camera moves at frame rate.
+        if all(np.array_equal(moved, poses[0][0]) and self.frames(i) == self.frames(0)
+               for i, (moved, normals) in enumerate(poses)):
+            poses = poses[:1]
         colors = atlas.quantize(256, method=Image.MEDIANCUT, dither=Image.NONE)
         palette = colors.getpalette()[:768] + [0] * 768
-        out = struct.pack("<HHBBH", len(verts), len(tris), POSES, 0, self.loop)
+        # Store identical corners once, keeping seams and hard edges separate.
+        # Only the vertices that change need to be present in later poses.
+        points = np.concatenate([np.concatenate([np.rint(v * 64), np.rint(n * 127)], axis=1)[:, None]
+                                 for v, n in poses], axis=1).astype(int)
+        distinct, remap = {}, []
+        for i, (uv, flag) in enumerate(zip(uvs, flags)):
+            remap.append(distinct.setdefault((uv, flag, points[i].tobytes()), i))
+        changes = np.any(points != points[:, :1], axis=(1, 2))
+        order = sorted(distinct.values(), key=lambda i: not changes[i])
+        moving = sum(bool(changes[i]) for i in order)
+        number = {old: new for new, old in enumerate(order)}
+        out = struct.pack("<HHBBHHH", len(order), len(tris), len(poses), 0, self.loop, moving, 0)
         out += b"".join(struct.pack("<BBBB", palette[i * 3 + 2], palette[i * 3 + 1], palette[i * 3], 0) for i in range(256))
         out += colors.tobytes()
-        out += b"".join(struct.pack("<bb", *self.frames(k)) for k in range(POSES))
-        out += b"".join(struct.pack("<BBBB", u, v, f, 0) for (u, v), f in zip(uvs, flags))
-        out += b"".join(struct.pack("<HHH", *t) for t in tris)
-        for moved, normals in poses:
-            for p, n in zip(moved, normals):
-                out += struct.pack("<hhhbbbB", *(int(round(v * 64)) for v in p), *(int(round(v * 127)) for v in n), 0)
-        print(f"{self.name}: {len(verts)} vertices, {len(tris)} triangles", file=sys.stderr)
+        out += b"".join(struct.pack("<bb", *self.frames(k)) for k in range(len(poses)))
+        out += b"".join(struct.pack("<BBBB", *uvs[i], flags[i], 0) for i in order)
+        out += b"".join(struct.pack("<HHH", *(number[remap[i]] for i in tri)) for tri in tris)
+        for k in range(len(poses)):
+            out += b"".join(struct.pack("<hhhbbbB", *points[i, k], 0) for i in (order[:moving] if k else order))
+        print(f"{self.name}: {len(order)} vertices, {len(tris)} triangles", file=sys.stderr)
         return out, atlas
 
     def bake(self, atlas, verts, uvs, tris, flags):
@@ -562,8 +564,8 @@ def gameboy():
             d.rectangle((*px(x0, y0), *px(x1, y1)), fill=black)
         for x, y in ((20, 12), (7, 17)):
             d.ellipse((*px(x - 4.4, y - 4.4), *px(x + 4.4, y + 4.4)), fill=maroon)
-        for x in (-9, 6):
-            d.line((*px(x - 4, 32.8), *px(x + 4, 29.4)), fill=(74, 72, 82), width=16)
+        for x in (-12, 1):
+            d.line((*px(x - 4, 30.8), *px(x + 4, 27.4)), fill=(74, 72, 82), width=16)
         for k in range(5):   # the speaker's slanted slots
             x, y = w * (.56 + k * .075), h * (.915 - k * .010)
             d.line((x, y, x + w * .075, y - h * .095), fill=shade(body, .52), width=7)
@@ -603,18 +605,7 @@ def gameboy():
         Part("screen", quad(14.5, 14, "screen"), at=(0, -18.6, 10.4), screen=True),
     ]
 
-    def pose(name, t):
-        if name == "a":
-            return about((0, 0, 0), np.eye(3), (0, 0, -3 * max(pulse(t, .10, .12), pulse(t, .58, .12))))
-        if name == "b":
-            return about((0, 0, 0), np.eye(3), (0, 0, -3 * pulse(t, .34, .12)))
-        if name == "cross":
-            return about((-16, 16, 9), rot("y", .035 * wave(t, 2)) @ rot("x", .035 * wave(t, 3)))
-        if name == "cart":  # the game is pushed up and drops home
-            return about((0, 0, 0), np.eye(3), (0, -9 * pulse(t, .62, .30), 0))
-        return still()
-
-    return Model("gameboy", 2600, charts, parts, pose, lambda k: (0, (k // 3 % 4) * 25), foot=49)
+    return Model("gameboy", 2600, charts, parts, lambda name, t: still(), lambda k: (0, (k // 3 % 4) * 25))
 
 
 def playstation():
@@ -683,7 +674,7 @@ def playstation():
         for x, y, col in ((20, -6.6, (70, 232, 168)), (26.6, 0, (255, 92, 96)), (20, 6.6, (130, 176, 255)),
                           (13.4, 0, (255, 140, 214))):
             disc_(x, y, 3.7, dark)
-            disc_(x, y, 2.1, outline=col)
+            disc_(x, y, 2.25, fill=col)
         box_(-7.5, -1.6, -2.5, 1.4, dark)
         d.polygon((px(2.5, -2), px(8, 0), px(2.5, 2)), fill=dark)
 
@@ -706,8 +697,8 @@ def playstation():
     place = {"at": (0, 24, 42), "turn": (("x", -.02),)}
     def pad_(faces, **more):
         parts.append(Part("pad", faces, **place, **more))
-    half = ((10, -8), (15, -15.5), (26, -15.5), (31.5, -8), (34, 2), (37, 20), (34.5, 26), (28.5, 26.5),
-            (23, 19), (18, 12.5), (10.5, 8))
+    half = ((10, -8), (15, -15.5), (26, -15.5), (31.5, -8), (34, 2), (37, 19), (36, 24), (32, 27), (27, 26),
+            (22, 20), (17, 12.5), (10.5, 8))
     outline = list(half) + [(-x, y) for x, y in half[::-1]]
     pad_(extrude(outline, -3.2, 3, "pad", "padside"))
     parts.append(Part("cord", tube(((-21, 9, 25), (-20, 12, 32), (-15, 13, 37), (-8, 13, 39), (-2, 14, 40), (0, 17.5, 41)), 1.3, "cord")))
@@ -717,7 +708,7 @@ def playstation():
         if name == "lid":  # hinged at the back
             return about((0, -5, -44), rot("x", .14 * opened))
         if name == "disc":
-            return about((0, -5.5, -14), rot("y", t * 4))
+            return about((0, -5.5, -14), rot("y", t))
         if name == "hub":
             return about((0, 0, 0), np.eye(3))
         if name == "pad":
@@ -727,7 +718,7 @@ def playstation():
             return about((0, 0, 0), np.eye(3), (0, 1.4 * pulse(t, .02, .10), 0))
         return still()
 
-    return Model("playstation", 3600, charts, parts, pose, foot=16)
+    return Model("playstation", 3600, charts, parts, pose)
 
 
 def nes():
@@ -810,7 +801,7 @@ def nes():
             return about((2, 36, 40), rot("z", .035 * wave(t, 3) * jig), (0, -5 * jig, 0))
         return still()
 
-    return Model("nes", 3400, charts, parts, pose, foot=18)
+    return Model("nes", 3400, charts, parts, pose)
 
 
 # ---- the arcade cabinet: its side is its shape ----
@@ -896,9 +887,9 @@ def cabinet():
         Part("screen", quad(19, 18, "screen"), at=(0, -11, 10.4), turn=(("x", .047),), screen=True),
         Part("panel", box(27, 3.5, 11, 1.5, {"top": "panel", "front": "trim", "edge": "edge"}), at=(0, 11, 22),
              turn=(("x", -.025),)),
-        Part("stick", cylinder(1.8, 7, 6, "steel", "steel"), at=(-12, 2, 23)),
-        Part("stick", cylinder(3, 3, 8, "red", "red", r2=6, axis="y"), at=(-12, -7, 23)),
-        Part("stick", cylinder(6, 2.5, 8, "red", "red", r2=3, axis="y"), at=(-12, -11.5, 23)),
+        Part("stick", cylinder(1.8, 4, 6, "steel", "steel"), at=(-12, 5, 23)),
+        Part("stick", cylinder(5, 2, 8, "red", "red", r2=3), at=(-12, 0, 23)),
+        Part("stick", cylinder(3, 2, 8, "red", "red", r2=5), at=(-12, -4, 23)),
         Part("b1", cylinder(4, 2.5, 8, "yellow", "yellow"), at=(5, 8, 25)),
         Part("b2", cylinder(4, 2.5, 8, "green", "green"), at=(15, 7, 23)),
     ]
@@ -988,13 +979,13 @@ def plug_pad(outline, chart, at, parts, start, loop_cord=True):
                                     (ax + 2, top - 4, az - 1), (ax, top + 1.5, az - 1)), 1.2, "cord")))
 
 
-def wired(name, loop, charts, parts, foot, pose=None):
+def wired(name, loop, charts, parts, pose=None):
     def whole(part, t):
         if part == "pad":
             jig = pulse(t, .18, .2) + pulse(t, .70, .2)
             return about((0, 30, 42), rot("z", .03 * wave(t, 3) * jig), (0, -4 * jig, 0))
         return pose(part, t) if pose else still()
-    return Model(name, loop, charts, parts, whole, foot=foot, fit=True)
+    return Model(name, loop, charts, parts, whole, fit=True)
 
 
 def handheld_model(name, loop, outline, thick, body, front, side=None):
@@ -1006,7 +997,7 @@ def handheld_model(name, loop, outline, thick, body, front, side=None):
             chart = "back"
         faces.append((ring, chart, *uv))
     return Model(name, loop, charts, [Part("body", faces)], lambda part, t: still(),
-                 foot=max(p[1] for p in outline), fit=True)
+                 fit=True)
 
 
 def gbc():
@@ -1157,7 +1148,7 @@ def nds():
             return about((0, 8, -22), rot("x", -.245 * shut))
         return still()
 
-    return Model("nds", 3400, charts, parts, pose, foot=19, fit=True)
+    return Model("nds", 3400, charts, parts, pose, fit=True)
 
 
 def snes():
@@ -1203,7 +1194,7 @@ def snes():
     parts = [Part("base", lying(base, -4, 17, "deck", "side")), Part("hump", lying(hump, -7, -4, "hump", "side")),
              Part("front", quad(34, 8, "front"), at=(0, 8, 38.4))]
     plug_pad(pad, "pad", (0, 31, 46), parts, (-12, 8, 38))
-    return wired("snes", 3200, charts, parts, 17)
+    return wired("snes", 3200, charts, parts)
 
 def n64():
     body, mid, black = (62, 62, 72), (96, 96, 108), (22, 22, 28)
@@ -1250,7 +1241,7 @@ def n64():
     parts = [Part("base", lying(base, -2, 16, "deck", "side")), Part("dome", sloped(dome_, -8, -2, .14, "top", "side")),
              Part("front", quad(22, 6.5, "front"), at=(0, 7, 24.4))]
     plug_pad(pad, "pad", (0, 27, 46), parts, (-8, 8, 27))
-    return wired("n64", 3200, charts, parts, 16)
+    return wired("n64", 3200, charts, parts)
 
 
 def megadrive():
@@ -1293,16 +1284,17 @@ def megadrive():
     parts = [Part("base", lying(base, -3, 15, "deck", "side")), Part("top", lying(ring, -10, -3, "top", "side")),
              Part("front", quad(32, 7, "front"), at=(0, 7, 40.4))]
     plug_pad(pad, "pad", (0, 31, 48), parts, (-14, 8, 40))
-    return wired("megadrive", 3200, charts, parts, 15)
+    return wired("megadrive", 3200, charts, parts)
 
 
 def dreamcast():
     white, mid, black = (226, 224, 218), (170, 170, 176), (36, 36, 44)
     base = rounded(-48, -44, 48, 40, (9, 9, 14, 14), 3)
-    lid = [(33 * math.cos(2 * math.pi * k / 16), 33 * math.sin(2 * math.pi * k / 16)) for k in range(16)]
-    pad = [(-22, -14), (-9, -16), (9, -16), (22, -14), (31, -7), (34, 8), (33, 24), (28, 31), (21, 19), (13, 5),
-           (-13, 5), (-21, 19), (-28, 31), (-33, 24), (-34, 8), (-31, -7)]
-    swirl = (232, 106, 40)
+    lid = [(33 * math.cos(math.radians(a)), 33 * math.sin(math.radians(a))) for a in range(-60, 241, 20)]
+    lid += [(-16, -31), (16, -31)]
+    pad = [(-22, -14), (-9, -16), (9, -16), (22, -14), (31, -7), (34, 8), (33, 24), (30, 28),
+           (25, 28), (20, 23), (13, 7), (-13, 7), (-20, 23), (-25, 28), (-30, 28), (-33, 24),
+           (-34, 8), (-31, -7)]
 
     def deck(d, at, box_, disc_, line_):
         disc_(0, -12, 36, (120, 120, 130))
@@ -1311,17 +1303,19 @@ def dreamcast():
             disc_(x, 25, 8, mid)
             disc_(x, 25, 6, white)
         d.polygon((at(-10, 24), at(10, 24), at(0, 38)), fill=(92, 94, 106))
+        disc_(0, 29, 2.8, (250, 132, 42))
 
     def top(d, at, box_, disc_, line_):
         disc_(0, 0, 33, (120, 122, 134))
         disc_(0, 0, 30.5, (220, 218, 214))
-        for k in range(26):
-            a, r = k * .42, 1.5 + k * .34
-            disc_(r * math.cos(a), r * math.sin(a), 1.7, swirl)
-        letters(d, at, -12, 14, 24, 2.6, mid, (.25, .25, .25, .25))
+        letters(d, at, -12, 3, 24, 3, mid, (.25, .25, .25, .25))
 
     def under(d, at, box_, disc_, line_):
-        disc_(0, 0, 9, mid)
+        disc_(0, 0, 30, (126, 128, 140))
+        disc_(0, 0, 27, (190, 190, 198))
+        disc_(0, 0, 11, (90, 92, 106))
+        disc_(0, 0, 6, (208, 208, 216))
+        box_(-13, -32, 13, -22, mid)
 
     def front(d, w, h, rng):
         for k in range(4):
@@ -1345,12 +1339,14 @@ def dreamcast():
               "disc": Chart((190, 196, 210), 24, 24, lambda d, w, h, r: (
                   d.ellipse((0, 0, w, h), fill=(186, 190, 200)), d.ellipse((w * .36, h * .36, w * .64, h * .64), fill=(60, 62, 74))))}
     cover = []
-    for ring, chart, *uv in lying(lid, -.3, .3, "lid", "side"):
+    for ring, chart, *uv in lying(lid, -2.6, .3, "lid", "side"):
         if chart == "side" and all(abs(p[1] - .3) < 1e-6 for p in ring):
             chart = "inner"
+            uv = [np.array([[p[0], p[2]] for p in ring]) / 66 + .5]
         cover.append((ring, chart, *uv))
     parts = [Part("base", lying(base, -4, 17, "deck", "side")),
-             Part("disc", cylinder(20, .1, 10, "disc", "disc", axis="y"), at=(0, -4.62, -12)),
+             Part("hinge", box(17, 3, 3, 1, every("side")), at=(0, -5, -41)),
+             Part("disc", cylinder(26, .1, 16, "disc", "disc", axis="y"), at=(0, -4.62, -12)),
              Part("lid", cover, at=(0, -5.1, -12)),
              Part("front", quad(32, 8, "front"), at=(0, 8, 40.4))]
     plug_pad(pad, "pad", (0, 32, 48), parts, (-20, 9, 40))
@@ -1358,12 +1354,12 @@ def dreamcast():
     def pose(name, t):
         opened = min(1.0, max(0.0, math.sin(math.pi * min(1, max(0, (t - .08) / .84))) * 1.8))
         if name == "lid":
-            return about((0, -5, -41), rot("x", .1 * opened))
+            return about((0, -5, -43), rot("x", .175 * opened))
         if name == "disc":
-            return about((0, -4.6, -12), rot("y", t * 4))
+            return about((0, -4.6, -12), rot("y", t))
         return still()
 
-    return wired("dreamcast", 3600, charts, parts, 17, pose)
+    return wired("dreamcast", 3600, charts, parts, pose)
 
 
 def profile(points, half, end, edge):
@@ -1446,7 +1442,7 @@ def mastersystem():
     body = [([[p[0] * (.84 if abs(p[0]) > 49 and p[1] < -12 else 1), p[1], p[2]] for p in f[0]], *f[1:]) for f in body]
     parts = [Part("base", body)]
     plug_pad([(-26, -12), (26, -12), (26, 12), (-26, 12)], "pad", (0, 27, 46), parts, (-14, 8, 36))
-    return wired("mastersystem", 3200, charts, parts, 12)
+    return wired("mastersystem", 3200, charts, parts)
 
 
 def atari2600():
@@ -1474,7 +1470,7 @@ def atari2600():
     parts = [Part("base", body)]
     stick(parts, (16, 24, 52), 12, 20)
     cord_to(parts, (-10, 8, 34), (5, 25, 52))
-    return wired("atari2600", 3200, charts, parts, 12)
+    return wired("atari2600", 3200, charts, parts)
 
 
 def keypad(box_, disc_, x, y, key, step=5.4):
@@ -1503,6 +1499,8 @@ def atari5200():
 
     def slope(d, at, box_, disc_, line_):
         box_(-55, 6, 55, 20, silver)
+        box_(41, 8, 51, 17, (28, 28, 32), 2)
+        disc_(46, 12, 2, (240, 60, 42))
         box_(-16, -16, 16, -6, (8, 8, 10), 3)
         letters(d, at, -46, 9, 30, 7, (30, 30, 36), (.3, .25, .23, .22))
 
@@ -1518,9 +1516,9 @@ def atari5200():
     parts = [Part("base", body)]
     plug_pad(rounded(-13, -24, 13, 24, (5,) * 4, 2), "pad", (24, 24, 58), parts, (-6, 8, 46))
     charts.update({"post": Chart((150, 152, 164), 6, 6), "knob": Chart((14, 14, 18), 8, 8)})
-    parts.append(Part("pad", cylinder(3, 6, 6, "post", "post"), at=(24, -5, 58)))   # the stick stands over the pad
-    parts.append(Part("pad", cylinder(8, 4.5, 8, "knob", "knob"), at=(24, -13, 58)))
-    return wired("atari5200", 3200, charts, parts, 12)
+    parts.append(Part("pad", cylinder(3, 6, 6, "post", "post"), at=(24, 3, 68), turn=(("x", -.14),)))
+    parts.append(Part("pad", cylinder(8, 4.5, 8, "knob", "knob"), at=(24, -3, 75), turn=(("x", -.14),)))
+    return wired("atari5200", 3200, charts, parts)
 
 
 def atari7800():
@@ -1543,7 +1541,7 @@ def atari7800():
     parts = [Part("base", body)]
     stick(parts, (18, 20, 52), 11, 16)
     cord_to(parts, (-10, 7, 36), (8, 21, 52))
-    return wired("atari7800", 3200, charts, parts, 10)
+    return wired("atari7800", 3200, charts, parts)
 
 
 def docked(name, body, deck, face, extras, outline=None, high=15, front=None, loop=3000, side=None):
@@ -1558,7 +1556,7 @@ def docked(name, body, deck, face, extras, outline=None, high=15, front=None, lo
     for part_name, faces, at, more in extras:
         charts.update(more)
         parts.append(Part(part_name, faces, at=at))
-    return Model(name, loop, charts, parts, lambda part, t: still(), foot=high, fit=True)
+    return Model(name, loop, charts, parts, lambda part, t: still(), fit=True)
 
 
 def every(chart):
@@ -1571,7 +1569,8 @@ def coleco():
     def deck(d, at, box_, disc_, line_):
         box_(-51, -26, -1, 34, (8, 8, 10), 4)
         for x in (-47, -23):
-            box_(x, -20, x + 19, 31, (70, 72, 84), 3)
+            box_(x - 1, -22, x + 20, 32, grey, 3)
+            box_(x, -20, x + 19, 31, (54, 56, 60), 3)
             disc_(x + 9.5, -12, 6.5, (226, 228, 236))
             keypad(box_, disc_, x + 2, 1, (226, 228, 236), 5.6)
         ribs(box_, 5, 50, -26, 30, 6, (12, 12, 14), 2.4)
@@ -1584,7 +1583,8 @@ def coleco():
             d.rectangle((w * (.08 + k * .045), h * .2, w * (.115 + k * .045), h * .42), fill=c)
         d.rectangle((w * .62, h * .04, w * .92, h * .9), fill=(6, 6, 8), outline=(110, 112, 124), width=3)
 
-    knobs = [("knob%d" % i, cylinder(4.4, 4, 8, "knob", "knob"), (x, -8, -12), {"knob": Chart((150, 152, 164), 8, 8)})
+    knobs = [("knob%d" % i, cylinder(7, 3.4, 8, "knob", "tip", r2=4), (x, -7, -12),
+              {"knob": Chart(grey, 8, 8), "tip": Chart((26, 28, 34), 8, 8)})
              for i, x in enumerate((-37.5, -13.5))]
     return docked("coleco", black, deck, black, knobs, front=front)
 
@@ -1614,25 +1614,36 @@ def intellivision():
 
 
 def channelf():
-    black, silver = (34, 34, 38), (170, 172, 182)
+    wood, black = (110, 63, 38), (44, 44, 50)
 
     def deck(d, at, box_, disc_, line_):
-        box_(-42, -32, -4, -18, (8, 8, 10), 3)
-        box_(4, -32, 42, -18, (8, 8, 10), 3)
-        letters(d, at, -40, 0, 34, 4.4, (230, 230, 236), (.24, .26, .24, .26))
-        box_(-4, -.5, 2, 5.5, (206, 44, 44), 1)
-        box_(14, -2, 42, 6, (10, 10, 12), 1)
+        box_(-41, -30, 41, -24, (18, 18, 23))
+        line_(-41, -26, 41, -26, (216, 180, 100), 1.6)
+        letters(d, at, -36, -23, 32, 4, (220, 220, 212), (.35, .18, .23, .24))
+
+    def keys(d, at, box_, disc_, line_):
+        box_(-43, -9, -1, 7, (14, 14, 18))
         for k in range(5):
-            box_(-40 + k * 9, 16, -33 + k * 9, 23, silver, 1)
-        box_(16, 14, 42, 32, (12, 12, 14), 2)
+            box_(-42 + k * 8, -5, -36 + k * 8, 3, (255, 204, 45) if not k else (250, 238, 204), 1)
+        box_(6, -12, 43, 6, (16, 16, 20), 1)
+        line_(12, 3, 36, 3, (160, 150, 130), 1.5)
 
-    def front(d, w, h, rng):
-        d.rectangle((0, h * .2, w, h * .8), fill=(92, 58, 32))
+    def grip(d, w, h, rng):
+        for k in range(10):
+            d.line((w * .1, h * k / 10, w * .9, h * k / 10), fill=(86, 86, 94), width=4)
 
-    grips = [("grip%d" % i, cylinder(3.2, 22, 8, "grip", "cap", axis="x"), (x, -8, -25),
-              {"grip": Chart((52, 52, 60), 10, 10), "cap": Chart((66, 68, 78), 8, 8)}) for i, x in enumerate((-28, 28))]
-    grips += [("tip%d" % i, cylinder(6.5, 4, 8, "cap", "cap", axis="x"), (x, -8, -25), {}) for i, x in enumerate((-54, 54))]
-    return docked("channelf", black, deck, black, grips, side=(92, 58, 32), outline=rounded(-48, -38, 48, 38, (4,) * 4, 1), front=front)
+    charts = {"deck": board(46, 26, deck, black), "wood": Chart(wood, 24, 10), "dark": Chart((16, 16, 20)),
+              "keys": board(46, 13, keys, (74, 74, 80)), "edge": Chart((84, 84, 92)),
+              "handle": Chart(black, 16, 36, grip), "tip": Chart((20, 20, 24)), "cord": Chart(black)}
+    parts = [Part("base", box(49, 7, 39, 2, dict(every("wood"), top="keys")), at=(0, 11, 0)),
+             Part("top", box(48, 9, 26, 2, dict(every("wood"), top="deck", front="edge")), at=(0, -5, -13)),
+             Part("slot", quad(19, 7, "dark"), at=(23, -3, 13.3)),
+             Part("buttons", quad(46, 13, "keys"), at=(0, 3.7, 26), turn=(("x", .25),))]
+    for x in (-31, 31):
+        parts += [Part("grip", box(7, 19, 6, 2, dict(every("dark"), front="handle")), at=(x, 28, 51)),
+                  Part("cap", cylinder(5, 5, 8, "tip", "edge", r2=3), at=(x, 5, 51)),
+                  Part("cord", tube(((x, 10, 39), (x * .7, 15, 43), (x * .7, 26, 48), (x, 29, 49)), 1, "cord"))]
+    return Model("channelf", 3000, charts, parts, lambda part, t: still(), fit=True)
 
 
 def odyssey2():
@@ -1658,19 +1669,12 @@ def odyssey2():
     parts = [Part("base", body)]
     stick(parts, (22, 21, 53), 11, 17)
     cord_to(parts, (-10, 7, 36), (12, 22, 53))
-    return wired("odyssey2", 3200, charts, parts, 10)
+    return wired("odyssey2", 3200, charts, parts)
 
 
 def sega32x():
-    black, red, white = (52, 54, 62), (210, 52, 56), (222, 224, 232)
-    base = rounded(-52, -40, 52, 40, (7, 7, 14, 14), 3)
-    neck = [(-18, -12), (18, -12), (18, 14), (-18, 14)]
-    cap = [(-33, -5), (-30, -13), (-21, -19), (21, -19), (30, -13), (33, -5), (33, 6), (29, 14), (19, 20), (-19, 20), (-29, 14), (-33, 6)]
-
-    def deck(d, at, box_, disc_, line_):
-        disc_(5, -2, 37, (130, 134, 148))
-        disc_(5, -2, 34, (30, 32, 40))
-        ribs(box_, -49, -38, -34, -12, 5, (20, 20, 24), 2)
+    neck = rounded(-19, -9, 19, 11, (4,) * 4, 1)
+    cap = rounded(-40, -22, 40, 24, (19, 19, 17, 17), 3)
 
     def top(d, at, box_, disc_, line_):
         box_(-20, -13, 20, -5, (8, 8, 10), 3)
@@ -1679,21 +1683,18 @@ def sega32x():
     def mark(d, w, h, rng):   # blocks where its name is: nothing that can be read
         d.rectangle((0, 0, w, h), fill=(54, 56, 68))
         d.rounded_rectangle((w * .22, h * .3, w * .78, h * .6), 6, fill=(132, 136, 150))
-        d.rectangle((0, h * .86, w, h), fill=red)
+        d.rectangle((0, h * .86, w, h), fill=(214, 56, 54))
 
-    def front(d, w, h, rng):
-        for x in (.12, .58):
-            d.rounded_rectangle((w * x, h * .22, w * (x + .28), h * .78), 8, fill=(14, 14, 18))
-
-    charts = {"deck": flat(black, base, deck, .65), "podtop": flat((66, 68, 80), cap, top, 1.0), "mark": Chart((54, 56, 68), 48, 20, mark),
-              "podside": Chart((46, 48, 58), 10, 10), "front": Chart(shade(black, 1.1), 56, 12, front),
-              "side": Chart(shade(black, .86), 8, 8)}
-    parts = [Part("base", lying(base, -3, 15, "deck", "side")),
-             Part("neck", lying(neck, -14, -3, "podside", "podside")),
-             Part("cap", sloped(cap, -27, -14, .24, "podtop", "podside")),
-             Part("mark", quad(20, 6, "mark"), at=(0, -20, 19.4)),
-             Part("front", quad(32, 7, "front"), at=(0, 7, 40.4))]
-    return Model("sega32x", 3000, charts, parts, lambda part, t: still(), foot=15, fit=True)
+    system = megadrive()
+    system.name = "sega32x"
+    system.charts["top"].w = system.charts["top"].h = 44
+    system.charts.update(podtop=flat((76, 78, 90), cap, top, .6), podside=Chart((46, 48, 58)),
+                         mark=Chart((54, 56, 68), 38, 12, mark))
+    system.parts += [Part("neck", lying(neck, -27, -10, "podside", "podside")),
+                     Part("cap", sloped(cap, -39, -26, .27, "podtop", "podside")),
+                     Part("lip", sloped(cap, -26, -21, -.14, "podside", "podside")),
+                     Part("mark", quad(17, 5, "mark"), at=(0, -30, 23), turn=(("x", -.07),))]
+    return system
 
 
 def lidded(name, body, ring, base, deck, top, under, front, pad, face, pad_color, r, at_z, hinge_open=.1):
@@ -1706,9 +1707,10 @@ def lidded(name, body, ring, base, deck, top, under, front, pad, face, pad_color
                   d.ellipse((0, 0, w, h), fill=(196, 200, 210)), d.pieslice((0, 0, w, h), 20, 70, fill=(230, 214, 140)),
                   d.ellipse((w * .36, h * .36, w * .64, h * .64), fill=(60, 62, 74))))}
     cover = []
-    for ring_, chart, *uv in lying(lid, -.3, .3, "lid", "side"):
+    for ring_, chart, *uv in lying(lid, -2.6, .3, "lid", "side"):
         if chart == "side" and all(abs(p[1] - .3) < 1e-6 for p in ring_):
             chart = "inner"
+            uv = [np.array([[p[0], p[2]] for p in ring_]) / (r * 2) + .5]
         cover.append((ring_, chart, *uv))
     zmax = max(p[1] for p in base)
     parts = [Part("base", lying(base, -4, 17, "deck", "side")),
@@ -1721,10 +1723,10 @@ def lidded(name, body, ring, base, deck, top, under, front, pad, face, pad_color
         if part == "lid":
             return about((0, -5, at_z - r), rot("x", hinge_open * opened))
         if part == "disc":
-            return about((0, -4.6, at_z), rot("y", t * 4))
+            return about((0, -4.6, at_z), rot("y", t))
         return still()
 
-    return wired(name, 3600, charts, parts, 17, pose)
+    return wired(name, 3600, charts, parts, pose)
 
 
 def neogeocd():
@@ -1799,7 +1801,7 @@ def threedo():
             parts.append(Part("foot", cylinder(9, 12, 8, "foot", "foot"), at=(x, 7, z)))
         parts.append(Part("bar", quad(7, 1.8, "cream"), at=(x, 6, 44.6)))
     plug_pad(pad, "pad", (0, 32, 50), parts, (-20, 9, 40))
-    return wired("threedo", 3200, charts, parts, 18)
+    return wired("threedo", 3200, charts, parts)
 
 
 def neogeo():
@@ -1832,7 +1834,7 @@ def neogeo():
              Part("pad", cylinder(3, 8, 6, "post", "post"), at=(-30, 12, 69)),
              Part("pad", cylinder(9, 5, 8, "knob", "knob"), at=(-30, 3, 69))]
     cord_to(parts, (-10, 6, 32), (0, 22, 42))
-    return wired("neogeo", 3200, charts, parts, 12)
+    return wired("neogeo", 3200, charts, parts)
 
 
 def ngp():
@@ -1910,10 +1912,16 @@ def arduboy():
         box_(-23, -40, 23, -15, lens, 1)
         box_(-17, -36, 3, -31, (236, 240, 250))
         box_(-8, -25, 16, -20, (236, 240, 250))
-        cross(box_, -11, 15, 14, 5, gold)
-        disc_(10, 27, 7.4, gold)
-        disc_(19, 10, 7.4, gold)
-        box_(-9, 37, 9, 43, lens, 1)
+        for x in range(-20, 22, 5):
+            line_(x, -12, x + 4, -5, (122, 136, 142), 1)
+            box_(x, 33, x + 2, 36, (164, 168, 164))
+        box_(-7, -6, 7, 5, (84, 88, 98))
+        box_(-5, -5, 5, 4, lens)
+        cross(box_, -13, 15, 11, 4, gold)
+        disc_(9, 22, 5.5, gold)
+        disc_(19, 12, 5.5, gold)
+        box_(-9, 39, 9, 47, (134, 140, 154), 1)
+        box_(-6, 41, 6, 46, lens)
         for x in (-27, 27):
             for y in (-46, 46):
                 disc_(x, y, 2.6, (170, 180, 196))
@@ -1965,7 +1973,7 @@ def gamewatch():
             return about((0, 8, -22), rot("x", -.245 * min(1.0, pulse(t, .52, .44) * 1.5)))
         return still()
 
-    return Model("gamewatch", 3400, charts, parts, pose, foot=19, fit=True)
+    return Model("gamewatch", 3400, charts, parts, pose, fit=True)
 
 
 # which folders wear which model
@@ -1995,15 +2003,17 @@ def main():
         blobs.append(blob + b"\0" * (-len(blob) % 4))
         atlases.append(atlas)
         names.append(FOLDERS[model.name])
-    # "NJM2", how many names, then each folder's name with where its model is
+    # "NJM3", how many names, then each folder's name with where its model is
     rows = [(folder, k) for k, folders in enumerate(names) for folder in folders]
     at, places = 8 + 20 * len(rows), []
     for blob in blobs:
         places.append((at, len(blob)))
         at += len(blob)
-    head = struct.pack("<4sI", b"NJM2", len(rows))
+    head = struct.pack("<4sI", b"NJM3", len(rows))
     for folder, k in rows:
         head += struct.pack("<12sII", folder.encode(), *places[k])
+    if at > 2 << 20 or len(rows) > 128 or any(len(name.encode()) > 12 for name, _ in rows):
+        raise SystemExit("Nightjar's models no longer fit the menu")
     (out / "models.nj").write_bytes(head + b"".join(blobs))
     if "--sheet" in sys.argv:
         sheet = Image.new("RGB", (TEX * 2 * len(atlases), TALL * 2))

@@ -2,8 +2,8 @@
 /* nightjar: a theme for the menu (apps/nightjar/README.md), in the manner of
  * the system menu and browser of a console of 2000: lights that circle each
  * other in the dark, pages of glass rods, and a grid of small turning things
- * for games, saves and music. Everything is drawn while it runs from a few
- * numbers: no pictures, and nothing taken from anyone else but the letters.
+ * for games, saves and music. The models carry their own painted textures.
+ * Game labels come from the pictures on the card.
  *
  * The menu itself is the launcher's: its tree, lists, settings, search, saved
  * places and launches. This file decides what they look like and how the pad
@@ -966,28 +966,20 @@ static void ni_grid(u32 t, u64 now, int what) {
                     fresh = 1; /* the press shows at once, with the kept picture */
                 }
                 if (chosen) {
-                    u32 yaw = NI_REST_YAW + (t - ni_turn_t) * 1024U / 4600U;
-                    int bob = nj_sin((t - ni_turn_t) * 2U / 3U) * 4 >> 14;
+                    u32 age = t - ni_turn_t;
+                    int bob = nj_sin(age * 2U / 3U) * 3 >> 14;
                     if (!fresh) {
-                        u32 pose = t - ni_turn_t;
-                        if (!s->thing.mesh) pose = pose * 2U + (s->seed & 4095U);
                         ni_screen(s, t * 2U);
-                        if (s->game) { /* the actor turns right round, what it stands by sways */
-                            u32 spin = (t - ni_turn_t) * 1024U / 3600U;
-                            s->thing.piece[1].turn = spin;
-                            s->thing.piece[0].turn = (u32)(nj_sin((t - ni_turn_t) / 4U) * 110 >> 14);
-                            yaw = NI_REST_YAW;
-                        }
-                        ns_render(&s->thing, ni_front, NI_CHOSEN, 2,
-                                  98.0f + (float)(grown * 24U >> 8) + (float)(nj_sin(grown * 2U) * 12 >> 14),
-                                  yaw, NI_PITCH, pose);
-                        s->thing.piece[0].turn = s->thing.piece[1].turn = 0U;
+                        ni_turn(s, NI_CHOSEN, 98.0f + (float)(grown * 24U >> 8) +
+                                (float)(nj_sin(grown * 2U) * 8 >> 14), age);
                     }
-                    nj_light(cx, cy + 4, 82, 0xfffaf0U, 256U * grown >> 8);
-                    nj_light(cx, cy + 4, 52, 0xffffffU, 220U * grown >> 8);
+                    /* Keep the glow behind the shell, including on the brightest frames. */
+                    nj_light(cx, cy + 4, 82, 0xfffaf0U, (u32)(204 + (nj_sin(t / 2U) * 28 >> 14)) * grown >> 8);
+                    nj_light(cx, cy + 4, 52, 0xffffffU, 174U * grown >> 8);
+                    if (!fresh) ni_shade(ni_front, NI_CHOSEN, cx - NI_CHOSEN / 2 + 3,
+                                         cy - NI_CHOSEN / 2 + bob + 5, 126U * share >> 8);
                     if (fresh) ni_put(s->sprite, NI_CELL, cx - NI_CELL / 2, cy - NI_CELL / 2, share);
                     else ni_put(ni_front, NI_CHOSEN, cx - NI_CHOSEN / 2, cy - NI_CHOSEN / 2 + bob, share);
-                    nj_light(cx, cy + 22, 46, 0xffffffU, (u32)(140 + (nj_sin(t / 2U) * 50 >> 14)) * grown >> 8);
                 } else {
                     if (item == ni_left_item && t - ni_left_at < NJ_BACK_MS) /* its light goes out */
                         nj_light(cx, cy + 4, 70, 0xfff8e8U,
@@ -1066,9 +1058,7 @@ static void nj_options(u32 t) {
     int first_frame = since <= NJ_FRAME_MS && one->fine;
     if (!first_frame) {
         ni_screen(one, t);
-        ns_render(&one->thing, ni_front, NI_LARGE, 2, one->thing.mesh ? 180.0f : 176.0f,
-                  NI_REST_YAW + t * 1024U / 6000U, NI_PITCH,
-                  one->thing.mesh ? t : t + (one->seed & 4095U));
+        ni_turn(one, NI_LARGE, 176.0f, (u32)since);
     }
     int there = since >= NJ_FAN_MS ? 256 : (int)(since * 256U / NJ_FAN_MS);
     there = 256 - ((256 - there) * (256 - there) >> 8);
