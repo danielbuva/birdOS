@@ -191,6 +191,7 @@ static void ni_make(struct ni_slot *s, u32 item) {
     s->thing.tex[0] = s->tex[0], s->thing.tex[1] = s->tex[1];
     s->thing.piece[1].part = 0;
     s->thing.mesh = 0;
+    s->thing.print = 0U;
     s->model_due = 0U;
     if (item < ITEM_MEDIA) {
         const struct ns_system *sys = ni_system(catalog_entry_system(item));
@@ -202,7 +203,11 @@ static void ni_make(struct ni_slot *s, u32 item) {
         s->model = ni_medium(sys);
         s->art_due = pictures_installed && pictures_mode < PICTURES_OFF;
     } else if (item < ITEM_NODE) {
-        u32 section = catalog_media_category_section(catalog_media_entry_category(index));
+        u32 category = catalog_media_entry_category(index);
+        u32 section = catalog_media_category_section(category);
+        s->thing.print = index + 3U * (category + 1U);
+        s->model = section == CATALOG_MEDIA_SECTION_LISTEN ? "#track" :
+                   section == CATALOG_MEDIA_SECTION_READ ? "#volume" : "#tape";
         s->seed = nj_hash(catalog_media_entry_name(index));
         s->own = 0x90000000U | nj_tint(s->seed);
         s->kind = section == CATALOG_MEDIA_SECTION_LISTEN ? NS_K_SONG :
@@ -219,8 +224,12 @@ static void ni_make(struct ni_slot *s, u32 item) {
         s->model = sys ? sys->name : 0;
         s->own = sys ? sys->shell : 0x60b0b4bcU;
     } else if (item < ITEM_COLLECTION) {
-        s->seed = index, s->kind = NS_K_FOLDER;
-        s->own = 0x704f8fd8U;
+        u32 section = catalog_media_category_section(index);
+        s->thing.print = index;
+        s->model = section == CATALOG_MEDIA_SECTION_LISTEN ? "#album" :
+                   section == CATALOG_MEDIA_SECTION_READ ? "#books" : "#films";
+        s->seed = nj_hash(catalog_media_category_name(index)), s->kind = NS_K_FOLDER;
+        s->own = 0x70000000U | nj_tint(s->seed);
     } else if (item < ITEM_NEW_COLLECTION) {
         s->seed = index, s->kind = NS_K_STACK;
         s->own = 0x90000000U | nj_tint(index + 3U);
@@ -298,6 +307,10 @@ static void ni_paint(struct ni_slot *s) {
     }
 }
 
+static int ni_miniature(const struct ni_slot *s) {
+    return s->kind == NS_K_APP || (s->thing.mesh && s->model && s->model[0] == '#');
+}
+
 /* The picture a slot keeps: drawn once, standing still. */
 static void ni_draw(struct ni_slot *s) {
     if (s->model_due && ni_models_tried) {
@@ -305,7 +318,7 @@ static void ni_draw(struct ni_slot *s) {
         s->model_due = 0U;
     }
     ni_paint(s);
-    u32 pitch = s->kind == NS_K_APP ? 1004U : NI_PITCH;
+    u32 pitch = ni_miniature(s) ? 1004U : NI_PITCH;
     if (s->game && s->kind != NS_K_CAB_GAME) pitch = s->kind == NS_K_CASE ? 994U : 980U;
     ns_render(&s->thing, s->sprite, NI_CELL, 2, 94.0f, NI_REST_YAW, pitch, 0U);
     s->drawn = 1U;
@@ -337,7 +350,7 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
         pitch = (u32)(-44 + (nj_sin(angle) * 7 >> 14));
     }
     /* Even at the near end of the sweep, show the edge of the miniature. */
-    if (s->kind == NS_K_APP) {
+    if (ni_miniature(s)) {
         yaw = (u32)(-102 + ((16384 - nj_cos(angle + 48U)) * 44 >> 14));
         pitch = (u32)(-50 + (nj_sin(angle) * 14 >> 14));
     }

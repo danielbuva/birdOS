@@ -11,7 +11,7 @@ bytes, u32 where its model starts and u32 its length (two folders may share
 one). A model:
 u16 vertices, u16 triangles, u8 poses, u8 texture rows, u16 loop in ms; u16 moving vertices, u8 Home size, u8 reserved; 256 u32 colors;
 128 bytes per texture row (at most 192 rows); per pose two bytes, where a screen's picture is moved
-to; per vertex u8 u, v, surface (0 paint, 1 screen, 2 cover, 3 printed disc), gloss; per triangle three u16; one full pose and then
+to; per vertex u8 u, v, surface (0 paint, 1 screen or jacket, 2 cover, 3 printed disc), gloss; per triangle three u16; one full pose and then
 only the moving vertices (first in each array) for each remaining pose.
 Each vertex is i16 x, y, z (1/64) and i8 nx, ny, nz, 0. y is down, z is toward the viewer."""
 import itertools
@@ -23,6 +23,8 @@ import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+
+from jackets import jackets
 
 TEX, TALL, BIG = 128, 192, 4          # the texture, and how much larger it is painted
 POSES = 12
@@ -353,7 +355,7 @@ class Model:
         at = pack(self.charts)
         atlas = Image.new("RGB", (TEX, TALL), (40, 40, 44))
         for name, chart in self.charts.items():
-            im = chart.picture(rng)
+            im = jackets() if name == "prints" else chart.picture(rng)
             x, y = at[name]
             # a border of its own colour, so a neighbour never bleeds in
             atlas.paste(im.resize((chart.w + 2, chart.h + 2)), (x - 1, y - 1))
@@ -373,10 +375,12 @@ class Model:
                     verts.append(point)
                     if paper:
                         uvs.append((round(u * 63), round(v * 63)))
+                    elif chart == "prints":  # first of sixteen 31px prints, with a pixel of bleed
+                        uvs.append((round(x + 1 + u*28), round(y + 1 + v*28)))
                     else:
                         height = c.h // 4 if part.screen else c.h
                         uvs.append((round(x + u * (c.w - 1)), round(y + v * (height - 1))))
-                    flags.append(3 if chart == "@disc" else 2 if paper else int(part.screen))
+                    flags.append(3 if chart == "@disc" else 2 if paper else int(part.screen or chart == "prints"))
                     gloss.append(0 if paper else round(c.gloss * 255))
                     owner.append(part.name)
                     if part.smooth:
@@ -2855,6 +2859,170 @@ def home_icon(name):
     return miniature(name, materials(face=flat(STEEL, outline, face)), parts)
 
 
+# ---- media shelves ----
+
+def print_sheet(**charts):
+    # Offset like a screen, but by the index of a book, album or film.
+    return materials(prints=Chart(INK, 124, 124), **charts)
+
+
+def grooves(d, w, h, rng):
+    for k in range(11):
+        radius = .49 - k*.027
+        d.ellipse((w*(.5-radius), h*(.5-radius), w*(.5+radius), h*(.5+radius)),
+                  fill=(23, 27, 48), outline=(60, 69, 94), width=2)
+    for a in (12, 192):
+        for width, color in ((36, (46, 55, 81)), (17, (66, 78, 107)), (6, (104, 115, 145))):
+            d.pieslice((4, 4, w-4, h-4), a-width/2, a+width/2, fill=color)
+    d.ellipse((w*.29, h*.29, w*.71, h*.71), fill=GOLD)
+    d.ellipse((w*.46, h*.46, w*.54, h*.54), fill=INK)
+
+
+def album():
+    # The open right edge lets the record slip out between the boards.
+    parts = [Part("sleeve", box(37, 37, .8, 0, every("silver")), at=(-12, 0, -3)),
+             Part("sleeve", box(37, 37, .8, 0, every("pearl")), at=(-12, 0, 3)),
+             Part("spine", box(2, 37, 4, 0, every("navy")), at=(-48, 0, 0)),
+             Part("art", quad(33, 34, "prints"), at=(-11, 0, 4)),
+             Part("record", cylinder(35, 1, 20, "ink", "ink", axis="z", under="wax"), at=(6, 0, 0))]
+
+    def pose(part, t):
+        if part == "record":
+            lift = pulse(t, .05, .87) ** 2
+            return about((6, 0, 0), rot("z", -.08 * lift), (19 * lift, 0, 0))
+        return still()
+    return miniature("album", print_sheet(wax=Chart(INK, 56, 56, grooves)), parts, pose, 3600)
+
+
+def sticker(radius, sides, chart):
+    """A flat circle on the face of the solid below it."""
+    return [([(radius * math.cos(i*math.tau/sides), radius * math.sin(i*math.tau/sides), 0)
+              for i in range(sides)], chart)]
+
+
+def track():
+    # The colored center turns inside the stationary reflections on the vinyl.
+    parts = [Part("record", cylinder(43, 2, 24, "steel", "ink", axis="z", under="wax"), at=(4, 0, 0)),
+             Part("label", sticker(20, 16, "prints"), at=(4, 0, 2.65)),
+             Part("hole", sticker(3, 8, "ink"), at=(4, 0, 3.4))]
+    note = [(-4, -24), (14, -16), (14, -7), (2, -12), (2, 15), (-4, 15)]
+    parts.append(Part("note", rimmed(note, -1, 3, 1, "gold", "pearl", "steel"), at=(-30, 3, 10)))
+    parts.append(Part("note", dome(11, [(-4, .76), (1, 1), (5, .73), (7, .34)], "gold", "pearl", 10),
+                      at=(-40, 20, 11)))
+
+    def pose(part, t):
+        if part == "label":
+            return about((4, 0, 0), rot("z", t))
+        if part == "note":
+            return about((-31, 18, 13), rot("z", wave(t, 2)*.014), (0, 3*wave(t, 2), 0))
+        return still()
+    return miniature("track", print_sheet(wax=Chart(INK, 62, 62, grooves)), parts, pose, 3500)
+
+
+def hardback(shelf):
+    def paper(d, at, rect, dot, line):
+        rect(-19, -25, 12, -22, NAVY)
+        dot(17, -23, 2, GOLD)
+        for k in range(5):
+            line(-19, 6+k*4.5, 6 if k == 4 else 19, 6+k*4.5, STEEL, 1.5)
+
+    def edge(d, w, h, rng):
+        for i in range(2, h, 11):
+            d.line((0, i, w, i), fill=(180, 155, 112), width=3)
+
+    def cloth(d, at, rect, dot, line):
+        for y in (-36, -32, 32, 36):
+            line(-6, y, 6, y, GOLD, 2)
+        rect(-3, -21, 3, 16, STEEL, 1)
+
+    stock = (249, 235, 202)
+    charts = print_sheet(page=board(23, 32, paper, stock, .86), paper=Chart(stock, 16, 24, edge),
+                         cloth=board(5, 42, cloth, NAVY, .68))
+    parts = []
+    if shelf:
+        for k, c in enumerate(("steel", "gold")):
+            parts.append(Part("rear" + str(k), box(30, 40, 5, 0, dict(every(c), right="paper", top="paper")),
+                              at=(7-k*11, -1, -23+12*k), turn=(("z", .034-k*.033),)))
+    x = -12 if shelf else 0
+    parts += [Part("back", box(31, 42, 1.4, 0, every("navy")), at=(x, 0, -5)),
+              Part("pages", box(29, 40, 5, 0, dict(every("paper"), front="page")), at=(x, 0, 1.5)),
+              Part("ribbon", box(3, 7, .7, 0, every("gold")), at=(x+14, 39, 2)),
+              Part("spine", box(4, 42, 8, 1, dict(every("navy"), front="cloth")), at=(x-29, 0, 1)),
+              Part("cover", box(28, 42, 1.3, 0, dict(every("navy"), back="page")), at=(x+3, 0, 8.5)),
+              Part("cover", quad(26, 35, "gold"), at=(x+3, 0, 10)),
+              Part("cover", quad(24, 33, "prints"), at=(x+3, 0, 10.25))]
+    if not shelf:
+        parts.append(Part("plate", quad(20, 12, "prints"), at=(0, -9, 6.8)))
+
+    def pose(part, t):
+        opened = pulse(t, .08, .82) ** 2
+        if shelf and part.startswith("rear"):
+            flip = opened if part == "rear0" else opened * .4
+            return about((0, 33, 0), rot("z", .031*flip), (0, -3 * flip, 0))
+        if not shelf and part == "cover":
+            return about((-25, 0, 8.5), rot("y", -.302 * opened))
+        return still()
+    return miniature("books" if shelf else "volume", charts, parts, pose, 4100)
+
+
+def video(shelf):
+    if shelf:
+        def stripes(d, at, rect, dot, line):
+            for x in range(-36, 46, 20):
+                line(x-4, 6, x+5, -6, PEARL, 8)
+            dot(-39, 0, 3.5, SILVER)
+            dot(-39, 0, 1.6, STEEL)
+
+        charts = print_sheet(slate=board(45, 6, stripes, INK))
+        parts = [Part("slate", box(45, 31, 4, 1.5, every("ink")), at=(0, 12, 0)),
+                 Part("art", quad(34, 26, "prints"), at=(0, 12, 4.4)),
+                 Part("lower", box(45, 6, 5, 0, dict(every("navy"), front="slate")), at=(0, -24, 0)),
+                 Part("upper", box(45, 6, 5, 0, dict(every("navy"), front="slate")), at=(0, -36, 0))]
+        for x in (-40, 40):
+            for y in range(-9, 40, 11):
+                parts.append(Part("holes", quad(2.6, 3.4, "pearl"), at=(x, y, 4.45)))
+
+        def clap(part, t):
+            if part == "upper":
+                return about((-41, -30, 0), rot("z", -.04 * pulse(t, .15, .46)))
+            return still()
+        return miniature("films", charts, parts, clap, 3000)
+
+    def tape(d, at, rect, dot, line):
+        rect(-55, -34, 55, -23, (53, 64, 89))
+        line(-55, -24, 55, -24, INK, 3)
+        line(-55, -21, 55, -21, STEEL, 1.5)
+        rect(-21, -17, 21, 25, PEARL, 2)
+        for sign in (-1, 1):
+            x = 36*sign
+            rect(x-11, -16, x+11, 25, STEEL, 4)
+            rect(x-10, -15, x+10, 24, INK, 4)
+            dot(x, 4, 10, (8, 11, 22))
+            for y in (-12, 19):
+                line(x-6, y, x+6, y, SILVER, 2)
+            for i in range(5):
+                x = (20+i*5)*sign
+                line(x, 28, x, 34, STEEL, 2)
+
+    def hub(d, w, h, rng):
+        for k in range(3):
+            x, y = .5+.29*wave(k/3), .5+.29*wave(k/3, phase=.25)
+            d.ellipse((w*(x-.12), h*(y-.12), w*(x+.12), h*(y+.12)), fill=INK)
+        d.ellipse((w*.34, h*.34, w*.66, h*.66), fill=STEEL)
+
+    parts = [Part("shell", box(55, 34, 8, 1.6, dict(every("ink"), front="tape", edge="steel"))),
+             Part("art", quad(19, 19, "prints"), at=(0, 4, 8.4))]
+    for x in (-36, 36):
+        parts.append(Part("left" if x < 0 else "right", sticker(8, 12, "hub"), at=(x, 4, 8.6)))
+
+    def wind(part, t):
+        if part in ("left", "right"):
+            return about((-36 if part == "left" else 36, 4, 0), rot("z", t))
+        return still()
+    return miniature("tape", print_sheet(tape=board(55, 34, tape, NAVY, .88), hub=Chart(PEARL, 16, 16, hub)),
+                     parts, wind, 3100)
+
+
 def home_objects():
     yield home_pad()
     yield home_headphones()
@@ -2868,6 +3036,12 @@ def home_objects():
     yield home_scraper()
     yield home_icon("app")
     yield home_icon("missing")
+    yield album()
+    yield track()
+    yield hardback(True)
+    yield hardback(False)
+    yield video(True)
+    yield video(False)
 
 
 # which folders wear which model

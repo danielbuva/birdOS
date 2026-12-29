@@ -53,6 +53,7 @@ struct ns_thing {
     const u8 *mesh;                  /* a modelled thing instead of the pieces */
     struct ns_piece piece[2];
     const u32 *tex[2];               /* NS_TEX square each */
+    u32 print;                       /* which jacket on a media shelf */
 };
 
 /* ---- the room it is drawn in ---- */
@@ -402,13 +403,19 @@ static struct ns_vertex ns_mesh_vertex[NS_MESH_MOST];
 static u32 ns_word(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8; }
 static float ns_fixed(const u8 *p) { return (float)(short)ns_word(p) * (1.0f / 64.0f); }
 
-static void ns_mesh(const u8 *m, u32 t, const u32 *cover, const u32 *disc) {
+static void ns_mesh(const struct ns_thing *thing, u32 t) {
+    const u8 *m = thing->mesh;
+    const u32 *cover = thing->tex[0], *disc = thing->tex[1];
     u32 verts = ns_word(m), tris = ns_word(m + 2), poses = m[4], loop = ns_word(m + 6);
     if (verts > NS_MESH_MOST || !poses || !loop) return;
     u32 moving = ns_word(m + 8);
     const u8 *shift = m + NS_MESH_HEAD + NS_TEXTURE_BYTES(m), *uv = shift + poses * 2U, *tri = uv + verts * 4U;
     const u8 *pose = tri + tris * 6U;
     u32 place = (t % loop) * poses, from = place / loop, to = (from + 1U) % poses;
+    /* A console steps through the frames of its display. A book, record
+     * or tape has a fixed offset on a sheet of four by four prints. */
+    int du = (signed char)shift[from * 2U] + (int)(thing->print & 3U) * 31;
+    int dv = (signed char)shift[from * 2U + 1U] + (int)(thing->print >> 2 & 3U) * 31;
     float share = (float)(place % loop) / (float)loop;
     const u8 *start = from ? pose + (verts + (from - 1U) * moving) * 10U : pose;
     const u8 *end = to ? pose + (verts + (to - 1U) * moving) * 10U : pose;
@@ -448,9 +455,9 @@ static void ns_mesh(const u8 *m, u32 t, const u32 *cover, const u32 *disc) {
             out->g = 184 + out->g * .28f;
             out->b = 184 + out->b * .28f;
             out->shine *= .32f;
-        } else if (st[2] == 1U) { /* a screen: its picture changes, and lights itself */
-            out->u += (float)(signed char)shift[from * 2U];
-            out->v += (float)(signed char)shift[from * 2U + 1U];
+        } else if (st[2] == 1U) {
+            out->u += (float)du;
+            out->v += (float)dv;
             out->r = out->g = out->b = 262.0f;
         }
     }
@@ -482,7 +489,7 @@ static void ns_render(const struct ns_thing *thing, u32 *sprite, int side, int s
     ns_view.yaw = yaw & 1023U, ns_view.pitch = pitch & 1023U;
     if (thing->mesh) {
         ns_view.scale *= 1.2f;
-        ns_mesh(thing->mesh, t, thing->tex[0], thing->tex[1]);
+        ns_mesh(thing, t);
         goto average;
     }
     for (u32 k = 0U; k < 2U; k++) {

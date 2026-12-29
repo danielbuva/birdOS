@@ -136,13 +136,42 @@ static void check_ink(void) {
     }
 }
 
+/* Every print on every shelf is distinct. After a full sheet, the
+ * next sixteen start at the same place. Nothing is loaded for a title. */
+static void check_prints(void) {
+    static const char *const names[] = {"#album", "#track", "#books", "#volume", "#films", "#tape"};
+    struct ni_slot *s = &ni_slot[0];
+    u32 used = ni_used;
+    for (u32 i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        s->model = names[i];
+        s->game = 0;
+        s->kind = (i & 1) ? NS_K_SONG + i / 2 : NS_K_FOLDER;
+        s->thing.mesh = ni_model(names[i]);
+        assert(s->thing.mesh);
+        u32 seen[16];
+        for (u32 k = 0; k <= 16U; k++) {
+            s->thing.print = k;
+            ni_draw(s);
+            u32 signature = 0;
+            for (u32 p = 0; p < NI_CELL * NI_CELL; p++)
+                signature = signature * 31U + s->sprite[p];
+            if (k == 16U) assert(signature == seen[0]);
+            else {
+                for (u32 j = 0; j < k; j++) assert(signature != seen[j]);
+                seen[k] = signature;
+            }
+        }
+    }
+    assert(ni_used == used);
+}
+
 /* Changing pages cannot clear, paint or present an evicted picture. */
 static void check_slot(void) {
     struct ni_slot *s = &ni_slot[0];
     s->sprite[0] = 0xfeedbeefU;
     s->tex[0][0] = 0x123456U;
     ni_make(s, ITEM_NODE | MENU_NODE_PLAY);
-    assert(!s->drawn && !s->fine && !s->art_kind);
+    assert(!s->drawn && !s->fine && !s->art_kind && !s->thing.print);
     assert(s->sprite[0] == 0xfeedbeefU && s->tex[0][0] == 0x123456U);
     ni_draw(s);
     assert(s->drawn && s->fine && s->thing.mesh && !s->sprite[0]);
@@ -203,6 +232,7 @@ int main(int argc, char **argv) {
         check_model(name, kind);
     }
     assert(ni_used * 4U + 8U + ni_model_count * 20U == (u32)lseek(ni_fd, 0, SEEK_END));
+    check_prints();
     check_slot();
     check_ink();
     check_rows();
