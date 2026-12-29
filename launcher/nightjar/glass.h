@@ -112,8 +112,8 @@ static void nj_cube(u32 t, u32 i, int chosen) {
             u32 light = chosen ? 0x50eeffU : 0xc8c0edU;
             u32 body = chosen ? nj_mix(0x00043fU, 0x006dffU, glow)
                               : nj_mix(0x080616U, 0x8888b6U, glow * glow >> 8);
-            nj_shape(face, 4, body, chosen ? 122U : front ? 100U : 77U);
-            nj_shape(face, 4, light, rim * glow >> (front ? 9 : 10));
+            nj_coat(face, 4, body, chosen ? 122U : front ? 100U : 77U,
+                    light, rim * glow >> (front ? 9 : 10));
             nj_bevel(face, light, 18U + (glow >> 2), 13);
             if (front) {
                 u32 reflection = (u32)(128 + (nj_sin(t / 7U + i * 83U + (u32)k * 457U) * 123 >> 14));

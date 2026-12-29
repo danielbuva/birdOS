@@ -142,23 +142,21 @@ static void nj_light(int cx, int cy, int radius, u32 tone, u32 strength) {
 /* A filled convex shape, its edges smoothed: four lines a row, x in 1/16. */
 struct nj_point { int x, y; };       /* 1/16 pixel */
 
-static void nj_shape(const struct nj_point *point, u32 count, u32 tone, u32 share) {
+/* A transparent face can have a reflection over its base color. Both
+ * layers use the same outline and the same four samples down each row. */
+static void nj_coat(const struct nj_point *point, u32 count, u32 tone, u32 share,
+                    u32 light, u32 sheen) {
     static u16 cover[NW + 2];
-    int top = 0x7fffffff, bottom = -0x7fffffff, left = 0x7fffffff, right = -0x7fffffff;
+    int top = 0x7fffffff, bottom = -0x7fffffff;
     for (u32 i = 0U; i < count; i++) {
         if (point[i].y < top) top = point[i].y;
         if (point[i].y > bottom) bottom = point[i].y;
-        if (point[i].x < left) left = point[i].x;
-        if (point[i].x > right) right = point[i].x;
     }
-    left >>= 4, right = (right >> 4) + 1;
-    if (left < 0) left = 0;
-    if (right > NW - 1) right = NW - 1;
     top >>= 4, bottom = (bottom >> 4) + 1;
     if (top < 0) top = 0;
     if (bottom > NH - 1) bottom = NH - 1;
-    for (int y = top; y <= bottom && left <= right; y++) {
-        int any = 0;
+    for (int y = top; y <= bottom; y++) {
+        int left = NW, right = -1;
         for (u32 line = 0U; line < 4U; line++) {
             int at = y * 16 + 2 + (int)line * 4, from = 0x7fffffff, to = -0x7fffffff;
             for (u32 i = 0U; i < count; i++) {
@@ -172,7 +170,8 @@ static void nj_shape(const struct nj_point *point, u32 count, u32 tone, u32 shar
             if (to > NW * 16) to = NW * 16;
             if (from >= to) continue;
             int x0 = from >> 4, x1 = to >> 4;
-            any = 1;
+            if (x0 < left) left = x0;
+            if (x1 > right) right = x1;
             if (x0 == x1) {
                 cover[x0] = (u16)(cover[x0] + to - from);
                 continue;
@@ -181,16 +180,22 @@ static void nj_shape(const struct nj_point *point, u32 count, u32 tone, u32 shar
             for (int x = x0 + 1; x < x1; x++) cover[x] = (u16)(cover[x] + 16);
             cover[x1] = (u16)(cover[x1] + (to & 15));
         }
-        if (!any) continue;
+        if (left > right) continue;
+        if (right >= NW) right = NW - 1;
         u32 *out = nj_back + (u32)y * NW;
         for (int x = left; x <= right; x++) {
             u32 c = cover[x];
             if (!c) continue;
             cover[x] = 0;
-            out[x] = c >= 64U && share >= 256U ? tone : nj_mix(out[x], tone, c * share >> 6);
+            u32 base = c >= 64U && share >= 256U ? tone : nj_mix(out[x], tone, c * share >> 6);
+            out[x] = sheen ? nj_mix(base, light, c * sheen >> 6) : base;
         }
         cover[NW] = 0;
     }
+}
+
+static void nj_shape(const struct nj_point *point, u32 count, u32 tone, u32 share) {
+    nj_coat(point, count, tone, share, 0U, 0U);
 }
 
 /* A colour of its own for each name, so a shelf of games can be told apart. */
