@@ -1120,7 +1120,7 @@
     if (B.testing || testFailed) {
       const leave = h("button", { type: "button", class: "linkish", onclick: () => { birdBuild.stored(TESTERS, null); location.reload(); } }, "Leave test mode");
       $("soon").replaceChildren(h("p", null, B.testing ? "Development build " + B.testing + " for testers. Expect faults. Please don\u2019t share your link. " : "This test link doesn\u2019t work any more. ", leave,
-        B.testing ? [" \u00B7 ", h("a", { href: "#updates" }, "Updates"), " \u00B7 ", sourceButton()] : []));
+        B.testing ? [" \u00B7 ", h("a", { href: "#testers" }, "Testers\u2019 guide"), " \u00B7 ", h("a", { href: "#updates" }, "Updates"), " \u00B7 ", sourceButton()] : []));
       $("soon").setAttribute("aria-label", "Development build");
       $("soon").hidden = false;
     }
