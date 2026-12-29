@@ -774,11 +774,7 @@ def nes():
     def upper(d, w, h, rng):
         d.rectangle((w * .72, 0, w * .90, h), fill=(34, 34, 40))
         d.rectangle((w * .12, h * .08, w * .66, h * .86), fill=shade(light, 1.03), outline=shade(light, .55), width=5)
-        x = w * .17
-        for wide in (.055, .035, .05, .035, .055, .045):   # lettering where a name would be
-            d.rectangle((x, h * .34, x + w * wide * .74, h * .56), fill=red)
-            x += w * wide
-        d.line((w * .17, h * .70, w * .44, h * .70), fill=red, width=5)
+        d.rectangle((w * .18, h * .36, w * .36, h * .55), fill=red)
 
     def side(d, w, h, rng):
         for k in range(10):
@@ -808,7 +804,7 @@ def nes():
         for x in (-4.5, 1.5):
             d.line((*px(x - 1.6, 4.8), *px(x + 1.6, 4.8)), fill=(44, 44, 52), width=9)
         for x0, y0, x1, y1 in ((-20, -.2, -11, 3.2), (-17.2, -3, -13.8, 6)):
-            d.rectangle((*px(x0, y0), *px(x1, y1)), fill=(96, 96, 106))
+            d.rectangle((*px(x0, y0), *px(x1, y1)), fill=(164, 164, 174))
         for x in (10.5, 19.5):
             d.rectangle((*px(x - 4.2, -.2), *px(x + 4.2, 8)), fill=(206, 202, 192))
             d.ellipse((*px(x - 3.4, .5), *px(x + 3.4, 7.3)), fill=(214, 44, 52))
@@ -1766,26 +1762,22 @@ def odyssey2():
 
 def sega32x():
     neck = rounded(-25, -12, 25, 16, (4,) * 4, 1)
-    cap = rounded(-37, -22, 37, 24, (19, 19, 17, 17), 3)
+    cap = rounded(-41, -24, 41, 21, (19, 19, 14, 14), 3)
 
     def top(d, at, box_, disc_, line_):
-        box_(-20, -13, 20, -5, (8, 8, 10), 3)
-        line_(-32, 0, 32, 0, (120, 124, 138), 1.4)
-
-    def mark(d, w, h, rng):   # blocks where its name is: nothing that can be read
-        d.rectangle((0, 0, w, h), fill=(54, 56, 68))
-        d.rounded_rectangle((w * .22, h * .3, w * .78, h * .6), 6, fill=(132, 136, 150))
-        d.rectangle((0, h * .86, w, h), fill=(214, 56, 54))
+        box_(-25, -18, 25, -9, (8, 8, 10), 3)
+        line_(-28, -1, 0, 15, (108, 112, 128), 1.3)
+        line_(0, 15, 28, -1, (108, 112, 128), 1.3)
+        box_(-6, 0, 6, 4, (188, 190, 196), 1)
 
     system = megadrive()
     system.name = "sega32x"
     system.charts["top"].w = system.charts["top"].h = 44
-    system.charts.update(podtop=flat((76, 78, 90), cap, top, .6), podside=Chart((46, 48, 58)),
-                         mark=Chart((54, 56, 68), 38, 12, mark))
-    system.parts += [Part("neck", lying(neck, -27, -10, "podside", "podside")),
-                     Part("cap", sloped(cap, -37, -26, .18, "podtop", "podside")),
-                     Part("lip", sloped(cap, -26, -20, -.06, "podside", "podside")),
-                     Part("mark", quad(17, 4, "mark"), at=(0, -30, 23.6), turn=(("x", -.07),))]
+    system.charts.update(podtop=flat((62, 64, 76), cap, top, .8), podside=Chart((48, 50, 60)),
+                         rim=Chart((72, 74, 84)))
+    system.parts += [Part("neck", lying(neck, -24, -10, "podside", "podside")),
+                     Part("cap", sloped(cap, -39, -24, .20, "podtop", "podside")),
+                     Part("lip", sloped(cap, -24, -20, -.04, "rim", "rim"))]
     return system
 
 

@@ -290,13 +290,14 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
     u32 pose = age * 2U + (s->seed & 4095U);
     if (s->thing.mesh || s->game) {
         u32 period = s->game ? 3400U + s->seed % 700U : 4000U + s->seed % 1100U;
+        if (s->kind == NS_K_BRICK) period = 2900U + s->seed % 500U;
         u32 angle = age % period * 1024U / period;
         yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 52 >> 14);
         if (s->game && s->kind != NS_K_CAB_GAME) pitch = 994U;
         /* A flatter object tips to show the top. A handheld rocks
          * through a smaller arc, keeping its screen in view. */
         if (s->kind == NS_K_BRICK || s->kind == NS_K_WIDE || s->kind == NS_K_PHONE) {
-            yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 37 >> 14);
+            yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 44 >> 14);
             pitch += (u32)(nj_sin(angle) * 8 >> 14);
         } else if (s->kind == NS_K_BOX8 || s->kind == NS_K_WOOD || s->kind == NS_K_BLACK16) {
             pitch -= (u32)((16384 - nj_cos(angle * 2U)) * 5 >> 14);
