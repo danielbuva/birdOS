@@ -618,15 +618,42 @@ static void ns_platter(u32 *tex) {
         }
 }
 
-/* Ink over foil on the disc. Leave room for the hub and the silver rim.
- * Both pieces use the same picture, read only once. */
-static void ns_print_disc(u32 *disc, const u32 *jacket) {
+/* A square jacket often has a band down the left or across the top.
+ * Look for one long edge at the usual boundary. Only box art gets this
+ * treatment, once, when making the print for the disc. */
+static int ns_band(const u32 *art, int across, int along) {
+    int best = 0;
+    for (int k = 7; k <= 11; k++) {
+        int score = 0;
+        for (int i = 4; i < 60; i += 2) {
+            u32 a = art[(k - 2) * across + i * along], b = art[(k + 1) * across + i * along];
+            int diff = 0;
+            for (u32 j = 0; j < 24; j += 8) {
+                int d = (int)(a >> j & 255U) - (int)(b >> j & 255U);
+                diff += d < 0 ? -d : d;
+            }
+            score += diff < 200 ? diff : 200;
+        }
+        if (score > best) best = score;
+    }
+    return best;
+}
+
+/* Ink over foil on the disc. Fit the illustration to the printable
+ * area. The jacket keeps its spine. Read the picture only once. */
+static void ns_print_disc(u32 *disc, const u32 *jacket, int box) {
+    int left = 0, top = 0;
+    if (box) {
+        int x = ns_band(jacket, 1, NS_TEX), y = ns_band(jacket, NS_TEX, 1);
+        if (x >= 3800 && x >= y) left = 10;
+        else if (y >= 3800) top = 11;
+    }
     for (int y = 0; y < NS_TEX; y++)
         for (int x = 0; x < NS_TEX; x++) {
             int dx = x * 2 - 63, dy = y * 2 - 63;
             int r = dx * dx + dy * dy;
             int i = y * NS_TEX + x;
-            u32 ink = jacket[i];
+            u32 ink;
             if (r < 68) ink = 0x232536U;
             else if (r < 94) ink = 0xc2c5ceU;
             else if (r < 157) ink = 0x646b79U;
@@ -634,6 +661,12 @@ static void ns_print_disc(u32 *disc, const u32 *jacket) {
             else if (r < 228 || (r > 3340 && r < 3450)) ink = 0x596072U;
             else if (r >= 3450) ink = r < 3590 || r > 3930 ? 0xfaffffU : disc[i];
             else {
+                int u = left + (63 - left) * (dx + 49) / 98;
+                int v = top + (63 - top) * (dy + 54) / 108;
+                int col = u < left ? left : u > 63 ? 63 : u;
+                int row = v < top ? top : v > 63 ? 63 : v;
+                ink = jacket[row * NS_TEX + col];
+                if (r > 2970 || col != u || row != v) ink = nj_mix(ink, disc[i], 147U);
                 int band = dx + 2 * dy;
                 u32 glint = (u32)(band < 0 ? -band : band);
                 ink = nj_mix(ink, disc[i], glint < 16U ? 106U - glint * 5U : 26U);

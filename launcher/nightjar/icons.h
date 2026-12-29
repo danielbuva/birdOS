@@ -15,7 +15,7 @@ struct ni_slot {
     struct ns_thing thing;
     u32 seed, own;
     u8 used, kind, fine;     /* fine: its kept picture is up to date */
-    u8 art_due, game, model_due, detail_due;
+    u8 art_due, game, model_due, detail_due, art_kind;
     u32 tex[3][NS_TEX * NS_TEX];
     u32 sprite[NI_CELL * NI_CELL];
 };
@@ -184,7 +184,7 @@ static const char *ni_menu_model(u32 index) {
 static void ni_make(struct ni_slot *s, u32 item) {
     u32 index = item & ITEM_INDEX;
     s->item = item;
-    s->used = 1U, s->fine = 0U, s->art_due = s->detail_due = 0U, s->game = 0U, s->model = 0;
+    s->used = 1U, s->fine = 0U, s->art_due = s->detail_due = 0U, s->game = 0U, s->art_kind = 0U, s->model = 0;
     s->thing.tex[0] = s->tex[0], s->thing.tex[1] = s->tex[1], s->thing.tex[2] = s->tex[2];
     s->thing.piece[1].part = 0;
     s->thing.mesh = 0;
@@ -296,7 +296,7 @@ static void ni_draw(struct ni_slot *s) {
     }
     if (s->kind == NS_K_CASE) {
         ns_platter(s->tex[1]);
-        if (s->thing.mesh) ns_print_disc(s->tex[1], s->tex[0]);
+        if (s->thing.mesh) ns_print_disc(s->tex[1], s->tex[0], s->art_kind == 'B');
     }
     ni_screen(s, 0U);
     ns_render(&s->thing, s->sprite, NI_CELL, 2, 94.0f, NI_REST_YAW, s->kind == NS_K_APP ? 1004U : s->game && s->kind != NS_K_CAB_GAME ? 994U : NI_PITCH, 0U);
@@ -336,6 +336,7 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
 static void ni_label(struct ni_slot *s, const struct art_entry *entry, u32 w, u32 h) {
     u32 want_w, want_h;
     art_draw(ns_colour, w, picture_blocks, w, h);
+    s->art_kind = entry ? entry->kind : 1U;
     static const u8 shape[][2] = {{34, 28}, {32, 19}, {20, 30}, {33, 26}, {36, 34}, {39, 38},
                                   {1, 1}, {35, 24}, {20, 19}};
     u32 kind = s->kind - NS_K_CART_SMALL;
@@ -350,7 +351,10 @@ static void ni_label(struct ni_slot *s, const struct art_entry *entry, u32 w, u3
         if (w * 10U >= h * 9U && w * 10U <= h * 11U &&
             (advance || s->kind == NS_K_CART_SMALL)) {
             left = (w * 21U + 50U) / 100U;
-            high = 1;
+            /* A pocket cartridge has room for the picture under the
+             * title. On the wide, shallow label keep the title end. */
+            if (!advance) want_h = 38U;
+            else high = 1;
         }
         if (arch && w > h) right = w / 5U;
         if (string_equal(s->model, "@wide") && w * 10U >= h * 13U) {
@@ -392,7 +396,7 @@ static void ni_detail(struct ni_slot *s) {
     ni_label(s, entry, entry->width, entry->height);
     if (s->kind == NS_K_CASE && s->thing.mesh) {
         ns_platter(s->tex[1]);
-        ns_print_disc(s->tex[1], s->tex[0]);
+        ns_print_disc(s->tex[1], s->tex[0], s->art_kind == 'B');
     }
 }
 

@@ -18,7 +18,7 @@ static void check_model(const char *name, u32 kind) {
     for (u32 i = 0; i < NS_TEX * NS_TEX; i++) s->tex[0][i] = 0xff00ffU;
     if (kind == NS_K_CASE) {
         ns_platter(s->tex[1]);
-        ns_print_disc(s->tex[1], s->tex[0]);
+        ns_print_disc(s->tex[1], s->tex[0], 1);
         assert(s->tex[1][32 * NS_TEX + 32] == 0x232536U);
     }
     ni_draw(s);
@@ -117,6 +117,24 @@ static void check_rows(void) {
     assert(!memcmp(nj_still, nj_back, sizeof(nj_still)));
 }
 
+/* A red band belongs on the case only. A picture of one's own can
+ * have the same edge and must keep it. */
+static void check_ink(void) {
+    u32 art[NS_TEX * NS_TEX], foil[NS_TEX * NS_TEX];
+    for (int top = 0; top <= 1; top++) {
+        for (int y = 0; y < NS_TEX; y++)
+            for (int x = 0; x < NS_TEX; x++)
+                art[y * NS_TEX + x] = (top ? y : x) < 10 ? 0xff0000U : 0x0000ffU;
+        int at = top ? 12 * NS_TEX + 32 : 32 * NS_TEX + 12;
+        ns_platter(foil);
+        ns_print_disc(foil, art, 1);
+        assert((foil[at] & 255U) > (foil[at] >> 16));
+        ns_platter(foil);
+        ns_print_disc(foil, art, 0);
+        assert((foil[at] & 255U) < (foil[at] >> 16));
+    }
+}
+
 int main(int argc, char **argv) {
     assert(argc == 3);
     film_root = argv[1];
@@ -168,6 +186,7 @@ int main(int argc, char **argv) {
         check_model(name, kind);
     }
     assert(ni_used * 4U + 8U + ni_model_count * 20U == (u32)lseek(ni_fd, 0, SEEK_END));
+    check_ink();
     check_rows();
     check_dial();
     return 0;
