@@ -15,6 +15,7 @@ EXTERNAL_UUID = "12aa3456-7890-4abc-9def-123456789abc"
 INTERNAL_UUID = "abcc3456-7890-4abc-9def-123456789abc"
 OTHER_UUID = "eeee3456-7890-4abc-9def-123456789abc"
 SAVE_PATH = "saves/gb/Test.srm"
+BOOT, SHARE = 34, 8  # MiB; about the smallest FAT32 there is, and any ext4
 TOOLS = ("sfdisk", "blkid", "mkfs.fat", "fsck.fat", "mcopy",
          "mkfs.ext4", "debugfs", "e2fsck")
 
@@ -60,35 +61,35 @@ class KnulliShareTests(unittest.TestCase):
             conf = source / "system/knulli.conf"
             conf.parent.mkdir()
             conf.write_text("# ordinary simulation marker\n")
-        image = self.image(f"{name}.img", 32 << 20)
+        image = self.image(f"{name}.img", SHARE << 20)
         # Identical labels on both images; only exact filesystem UUID counts.
         command("mkfs.ext4", "-q", "-F", "-L", "SHARE", "-U", uuid,
                 "-d", source, image)
         return image
 
     def make_sd1(self, contents):
-        boot = self.image("boot.img", 64 << 20)
+        boot = self.image("boot.img", BOOT << 20)
         command("mkfs.fat", "-F", "32", "-n", "BOOT", boot)
         cfg = self.root / "knulli-boot.conf"
         cfg.write_text(contents, encoding="utf-8")
         command("mcopy", "-i", boot, cfg, "::/")
         internal = self.data_volume("internal", INTERNAL_UUID,
                                     b"internal test-only save bytes")
-        sd1 = self.image("SD1.img", 128 << 20)
+        sd1 = self.image("SD1.img", 9 + BOOT + SHARE + 1 << 20)
         # The actual boot partition is #2, not #1.
         command("sfdisk", "--no-reread", "--no-tell-kernel", sd1,
                 data="label: dos\nunit: sectors\n\nstart=2048,size=16384,type=83\n"
-                     "start=18432,size=131072,type=c\nstart=149504,size=65536,type=83\n")
+                     f"start=18432,size={BOOT << 11},type=c\nstart={9 + BOOT << 11},size={SHARE << 11},type=83\n")
         self.put(sd1, boot, 18432 * 512)
-        self.put(sd1, internal, 149504 * 512)
+        self.put(sd1, internal, 9 + BOOT << 20)
         return sd1, digest(internal)
 
     def make_sd2(self, uuid=EXTERNAL_UUID, *, marker=True):
         external = self.data_volume("external", uuid,
                                     b"external test-only different bytes", marker=marker)
-        sd2 = self.image("SD2.img", 64 << 20)
+        sd2 = self.image("SD2.img", 1 + SHARE + 1 << 20)
         command("sfdisk", "--no-reread", "--no-tell-kernel", sd2,
-                data="label: dos\nunit: sectors\n\nstart=2048,size=65536,type=83\n")
+                data=f"label: dos\nunit: sectors\n\nstart=2048,size={SHARE << 11},type=83\n")
         self.put(sd2, external, 2048 * 512)
         return sd2, digest(external)
 

@@ -29,7 +29,7 @@ def check(what, true):
 
 
 def build(out, card, *extra):
-    command = [CC, "-std=gnu17", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", f"-I{ROOT}/tools/phone",
+    command = [CC, "-std=gnu17", "-O0", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", f"-I{ROOT}/tools/phone",
                f"-I{ROOT}/apps/kit", f'-DFILES_ROOT="{card}"', f'-DFILES_PYTHON="{sys.executable}"',
                f'-DFILES_UNSAVED="{card.parent}/unsaved-*"', f'-DFILES_SAVES="{card.parent}/saves.lock"', f"{ROOT}/apps/files/files.c",
                f"{ROOT}/apps/kit/bird-kit.c", f"{ROOT}/apps/kit/qrcodegen.c", *extra, "-o", str(out)]
@@ -198,7 +198,7 @@ def main():
         # The screen.
         def start(*words, binary=program):
             screen = App([str(binary), *words], env={"BIRD_APP": str(app), "BIRD_CHANGED": str(temporary / "changed")})
-            time.sleep(.5)
+            screen.settle(.5)
             return screen
 
         def press(screen, *names):
