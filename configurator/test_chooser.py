@@ -201,7 +201,8 @@ class Chooser(unittest.TestCase):
         self.key("make").click()
         with self.page.expect_download() as event:
             self.key("get").click()
-        self.assertEqual(event.value.suggested_filename, f"birdOS-{self.offer['version']}.img.gz")
+        # With no public download, the card is a testers' one and goes by their build's version.
+        self.assertEqual(event.value.suggested_filename, f"birdOS-{self.offer['version'] or '0.1.0-dev.1'}.img.gz")
         return event.value.path().read_bytes()
 
     # Holds back the second half of one part, as a slow connection would, until window.letGo() is called.
@@ -668,7 +669,8 @@ class Chooser(unittest.TestCase):
                     tiles=[8096 + wide + len(ids), 128], parts=parts, packs=packs)
         data = json.dumps(plan).encode()
         self.files["card/card.json"] = data
-        self.offer.update(download=dict(release=plan["name"], sha256=hashlib.sha256(data).hexdigest()))
+        # As build-catalog.py names it once there is a download.
+        self.offer.update(download=dict(release=plan["name"], sha256=hashlib.sha256(data).hexdigest()), version=plan["name"][1:-9])
         return ids
 
     def encrypted_card(self, apps=True, change=None, apart=False):
@@ -681,7 +683,8 @@ class Chooser(unittest.TestCase):
         if change:
             change(plan)
         self.republish(plan)
-        self.offer["download"] = None
+        # Nothing public is left, so the catalog names no version: the testers' build brings its own.
+        self.offer.update(download=None, version=None)
         with tempfile.TemporaryDirectory() as tmp:
             parts, out = Path(tmp) / "parts", Path(tmp) / "out"
             parts.mkdir()
@@ -797,7 +800,8 @@ class Chooser(unittest.TestCase):
         update = os.urandom(2500)
         build = dict(build=40, release="v0.1.0-dev.2-i0000000", line="Faster start", piece=1000, bytes=len(update))
         sealed = [step["seal"](theirs, f"update 40 {n} 3", update[n * 1000:(n + 1) * 1000]) for n in range(3)]
-        self.files["testers/builds"] = step["seal"](theirs, "builds", json.dumps([build]).encode())
+        older = dict(build, build=39, release="v0.1.0-dev.1-i1111111", line="First build")
+        self.files["testers/builds"] = step["seal"](theirs, "builds", json.dumps([build, older]).encode())
         self.open("#testers=" + key)
         expect(self.page.locator("#soon")).to_contain_text("Development build")
         self.page.locator("#soon").get_by_role("link", name="Testers\u2019 guide").click()
@@ -807,6 +811,7 @@ class Chooser(unittest.TestCase):
         self.page.locator("#soon").get_by_role("link", name="Updates").click()
         box = self.page.locator("#updates")
         expect(box).to_contain_text("v0.1.0-dev.2-i0000000: Faster start")
+        expect(box).to_contain_text("v0.1.0-dev.1-i1111111: First build")
         expect(box.get_by_role("link", name="Download the update")).to_have_attribute(
             "href", "https://github.com/danielbuva/birdOS/releases/download/update-files/update-40")
         chooser = box.get_by_label("The downloaded file").first
