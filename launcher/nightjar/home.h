@@ -99,7 +99,7 @@ static int nj_rim(u32 *pose, int w, int dark) {
         if (!a) continue;
         if (!first) first = i;
         last = i;
-        if (dark && a == 255U) pose[i] = p = (255U << 24) | nj_mix(p, 0x93b4e9U, 32U);
+        if (dark && a == 255U && ((p >> 8) & 255U) < 70U) pose[i] = p = (255U << 24) | nj_mix(p, 0x93b4e9U, 32U);
         u32 across = (pose[i - 1] >> 24) + (pose[i + 1] >> 24);
         u32 above = pose[i - w] >> 24, below = pose[i + w] >> 24;
         if (across + above + below == 1020U) continue;
@@ -145,7 +145,7 @@ static void nj_object(int cx, int cy, int custom, u32 item, u32 age, u32 t, int 
         }
         ni_screen(s, t);
         ni_turn(s, side, size, age);
-        last_y = y + nj_rim(ni_front, side, s->kind == NS_K_BLACK16);
+        last_y = y + nj_rim(ni_front, side, s->kind == NS_K_BLACK16 || s->kind == NS_K_CART_WIDE);
         last_side = side;
         ni_put(ni_front, side, x, last_y, share);
     } else if (missing) nj_center(&nj_big, cx, cy, "?", NJ_YELLOW, 256U, 64);
@@ -159,21 +159,21 @@ static void nj_home(u32 t, u64 now) {
     int missing = pinned && nj_unresolved(item) && nj_files_ready && !tile_waits(selection);
     int custom = pinned;
     for (u32 i = 0; !custom && i < count; i++) custom = menu_row[i] >= HOME_TILE_FIRST;
-    int cx = custom ? 208 : 271, label = custom ? 508 : 456;
+    int cx = custom ? 199 : 274, label = custom ? 514 : 450;
     u32 age = (u32)(now - nj_at.moved);
     int offset = 0;
     if (age < NJ_MOVE_MS) {
         int left = (int)(NJ_MOVE_MS - age);
         offset = nj_at.direction * 44 * left * left / (int)(NJ_MOVE_MS * NJ_MOVE_MS);
     }
-    nj_light(cx, 231, custom ? 119 : 99, 0x274780U, 150U);
+    nj_light(cx, 231, custom ? 114 : 90, 0x294b87U, 95U);
     nj_orbit(cx, 231, t, custom);
     if (nj_files_ready && (missing || !nj_unresolved(item))) {
         ni_stamp++;
         nj_object(cx, 231, custom, item, age, t, missing);
     }
     /* The center stays in reach even when Home holds all eighteen tiles. */
-    int reach = 2;
+    int reach = 1;
     int small = (int)count <= reach * 2 + 1;
     int start = small ? -(int)selection : -reach;
     int last = small ? start + (int)count - 1 : reach;
@@ -190,23 +190,21 @@ static void nj_home(u32 t, u64 now) {
             int half = nj_width(&nj_big, name) / 2;
             if (half > 136) half = 136;
             for (int x = 0; x <= half; x += 25) {
-                nj_light(label + x, y, 35, 0x08548cU, 54U);
-                if (x) nj_light(label - x, y, 35, 0x08548cU, 54U);
+                nj_light(label + x, y, 32, 0x08609eU, 31U);
+                if (x) nj_light(label - x, y, 32, 0x08609eU, 31U);
             }
             nj_title_center(label, y, name, custom ? 342 : 266, missing ? NJ_YELLOW : NJ_CYAN, 256U);
         } else {
             int distance = y < 231 ? 231 - y : y - 231;
             u32 alpha = small ? 221U : (u32)(256 - distance * (custom ? 5 : 6) / 5);
-            int edge = custom ? 96 : 82;
+            int edge = custom ? 54 : 41;
             if (!small && distance > edge) alpha = distance >= edge + 39 ? 0 : alpha * (u32)(edge + 39 - distance) / 39U;
-            int room = custom ? 354 : 232;
+            int room = custom ? 312 : 220;
             const struct nj_font *font = &nj_mid;
             if (custom && nj_width(font, name) > room) {
-                font = &nj_small;
-                if (nj_width(font, name) > room) {
-                    for (const char *p = name; *p; p++)
-                        if (string_starts_with(p, " - ") && p[3]) name = p + 3;
-                }
+                for (const char *p = name; *p; p++)
+                    if (string_starts_with(p, " - ") && p[3]) name = p + 3;
+                if (nj_width(font, name) > room) font = &nj_small;
             }
             nj_center(font, label, y, name, custom ? 0xb9c2d2U : NJ_GREY,
                       row_is_muted(i) ? alpha / 2U : alpha, room);
@@ -218,7 +216,7 @@ static void nj_home(u32 t, u64 now) {
         n = append_text(index, n, " / ");
         n = append_number(index, n, count);
         index[n] = 0;
-        nj_center(&nj_small, cx, (missing || item < ITEM_MEDIA) ? 396 : 375, index, NJ_GREY, 225U, 136);
+        nj_center(&nj_small, cx, home_made_of == HOME_STYLE_SYSTEMS ? 375 : 394, index, NJ_GREY, 225U, 136);
     }
     if (missing) {
         nj_center(&nj_small, cx, 371, "Unavailable", NJ_YELLOW, 250U, 304);
