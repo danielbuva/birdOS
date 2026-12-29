@@ -344,8 +344,13 @@ systemctl --no-block start reboot.target
 # Both ways out of a live trial must check the card, including when the Mac
 # has gone away. A failed read of late code can be retried successfully and
 # show up only in the final count. A slow card can mean START already gave up.
-# The whole kernel deliberately starts at the low speed.
-CARD_ERRORS = (r"bird-late: Linux read on .* [1-9][0-9]* errors|mmc(blk)?0.*(error|timeout|back from 1\.8 V)"
+# The whole kernel deliberately starts at the low speed. The host driver
+# logs under the platform device, the card layer under its alias. Include
+# both slots. The third alias and 4021000.mmc belong to Wi-Fi.
+CARD_ERRORS = (r"bird-late: (Linux read on .* [1-9][0-9]* errors|the card can.t be read)"
+               r"|(mmc(blk)?[01]|402[02]000\.mmc:).*(error|timeout|back from 1\.8 V|no 1\.8 V|"
+               r"no answer to command|restarting the controller|request already pending|no request for manual stop|"
+               r"failed|couldn.t|clk err |card .*removed|card can.t be taken over|capacity change .* to 0$)"
                r"|I/O error|(exfat|ext4|fat-fs|squashfs).*(error|corrupt)")
 CARD_OK = r"""
 card_ok() {

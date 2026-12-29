@@ -444,10 +444,19 @@ os.execvp(sys.argv[1], sys.argv[1:])' "$@"
         rate.write_bytes(mhz.to_bytes(4, "big") + bytes(16))
         mode.write_text(f"{speed} {mhz * 1000000} ready, pins at 1.8 V\n")
         check_card(True)
+        # The two card controllers and Wi-Fi have the same driver.
+        messages.write_text(clean + "\nmmc2: timeout\nsunxi-mmc 4021000.mmc: data error\n"
+                            "sunxi-mmc 4020000.mmc: Got CD GPIO\nmmcblk0: detected capacity change from 0 to 1024")
+        check_card(True)
         for fault in ("", clean.replace("0 errors", "11 errors"), "mmc0: timeout", "mmcblk0: error -84",
+                      "sunxi-mmc 4020000.mmc: no answer to command 18", "sunxi-mmc 4022000.mmc: send stop command failed",
+                      "sunxi-mmc 4020000.mmc: restarting the controller", "sunxi-mmc 4020000.mmc: data error, stop command sent",
+                      "mmc0: card 0001 removed", "mmc1: timeout", "mmcblk0: detected capacity change from 1024 to 0",
+                      "mmc0: the loader's card can't be taken over: -110", "bird-late: the card can't be read, block 3",
                       "mmc0: back from 1.8 V", "I/O error", "EXT4-fs error", "exFAT-fs corrupt", "SQUASHFS error"):
             messages.write_text(fault)
             check_card(False)
+            assert not fault or re.search(TRIAL["CARD_ERRORS"], fault, re.I), fault
         messages.write_text(clean)
         mode.write_text("off 50000000 error\n")
         check_card(False)
