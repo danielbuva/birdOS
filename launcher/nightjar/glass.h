@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* A dial of twelve prisms. The two caps are projected separately. The near
- * edges catch light from the center, with an extra reflection on one side. */
+/* Twelve blurred hour marks behind five independently turning glass cubes. */
 
 static void nj_wedge(int x, int y, int dx, int dy, u32 color) {
     for (int i = 0; i < 2; i++) {
@@ -25,60 +24,124 @@ static void nj_bevel(const struct nj_point *face, u32 color, u32 opacity, int wi
     nj_shape(edge, 4, color, opacity);
 }
 
-static void nj_rod(u32 a, u32 bank, int chosen) {
-    struct nj_point cap[2][4], center[2];
-    int c = nj_cos(a), s = nj_sin(a);
-    int depth = nj_sin(a + bank);
-    int glint = nj_cos(a + bank * 2U);
-    int radius = chosen ? 16 : 14;
-    for (int end = 0; end < 2; end++) {
-        int r = end ? 91 : 71;
-        int z = (end ? 61 : -88) + (depth * 55 >> 14);
-        int x = c * r >> 10;
-        int y = (s * r >> 10) - (depth * 12 >> 10);
-        int scale = 226 * 302 / (302 - z);
-        center[end].x = 157 * 16 + (x * scale >> 8);
-        center[end].y = 229 * 16 + (y * scale >> 8);
-        for (u32 i = 0; i < 4; i++) {
-            u32 v = a + 128U + i * 256U + (u32)(glint * 34 >> 14);
-            int dx = nj_cos(v) * radius * 23 >> 14, dy = nj_sin(v) * radius * 23 >> 14;
-            int k = 226 * 302 / (302 - z - (dy >> 5));
-            cap[end][i].x = 157 * 16 + ((x + dx) * k >> 8);
-            cap[end][i].y = 229 * 16 + ((y + dy) * k >> 8);
+/* In the distance, a backlit strip of glass. Work along the longer axis
+ * in screen space. Soften the ends as well as both long edges. */
+static void nj_hour(int cx, int cy, u32 angle, int chosen) {
+    int dx = nj_cos(angle), dy = nj_sin(angle);
+    int vertical = dy * dy > dx * dx;
+    int major = vertical ? dy : dx, minor = vertical ? dx : dy;
+    u32 tone[129], strength[129];
+    for (int j = -64; j <= 64; j++) {
+        int a = j < 0 ? -j : j;
+        u32 rim = (u32)(a > 29 ? 64 - a : a) * 7U;
+        tone[j + 64] = chosen ? nj_mix(0x91d6ffU, 0xe4faffU, rim)
+                              : nj_mix(0x15316cU, j < 0 ? 0x629ae1U : 0x4270bfU, rim);
+        strength[j + 64] = (a < 29 ? 35U : 64U - (u32)a) * (chosen ? 7U : 4U);
+    }
+    u32 glow = (u32)(184 + (nj_sin(angle * 7U + 53U) * 60 >> 14));
+    int extent = (major < 0 ? -major : major) * 222 >> 14;
+    for (int i = 44; i <= extent + 16; i++) {
+        int along = major < 0 ? -i : i;
+        int middle = along * minor / major;
+        for (int other = middle - 23; other <= middle + 23; other++) {
+            int side = (other * major - along * minor) >> 12;
+            if (side < -64 || side > 64) continue;
+            int r = (along * major + other * minor) >> 12;
+            if (r < 300 || r > 888) continue;
+            u32 cap = (u32)(r < 364 ? r - 300 : r > 824 ? 888 - r : 64);
+            int x = cx + (vertical ? other : along), y = cy + (vertical ? along : other);
+            u32 power = strength[side + 64] * cap >> 6;
+            if (!chosen) power = power * (glow + (u32)(888 - r) / 6U) >> 8;
+            nj_dot(x, y, tone[side + 64], power);
         }
     }
-    int sx = center[0].x >> 4, sy = center[0].y >> 4;
-    int ex = center[1].x >> 4, ey = center[1].y >> 4;
-    u32 shine = (u32)(124 + (glint * 86 >> 14));
-    u32 light = chosen ? 0x35dfffU : 0x9bcaffU;
-    nj_light(sx, sy, 29, 0x689eefU, chosen ? 175U : 91U);
-    nj_light(sx, sy, 15, 0xe4f5ffU, chosen ? 245U : shine);
-    nj_shape(cap[0], 4, light, chosen ? 182U : 64U);
-    for (int i = 0; i < 4; i++) {
-        int j = (i + 1) & 3;
-        struct nj_point side[4] = {cap[1][i], cap[0][i], cap[0][j], cap[1][j]};
-        u32 tone = i == 2 ? 0xb3ccedU : i == 1 ? 0x749beaU : i == 0 ? 0x112951U : 0x081433U;
-        if (chosen) tone = nj_mix(tone, i < 2 ? 0x1c60dfU : 0x41d9fcU, 160U);
-        nj_shape(side, 4, tone, chosen ? 139U : 77U);
-        nj_bevel(side, light, chosen ? 146U : 71U, 16);
-    }
-    nj_shape(cap[1], 4, chosen ? 0x176ddcU : 0x222445U, chosen ? 182U : 121U);
-    for (int i = 0; i < 4; i++) {
-        struct nj_point face[4];
-        for (int j = 0; j < 4; j++) face[j] = cap[1][(i + j) & 3];
-        u32 edge = i == 2 ? 0xffffffU : light;
-        nj_bevel(face, edge, i == 2 ? shine : 61U, i == 2 ? 28 : 9);
-    }
-    nj_light(ex, ey, chosen ? 42 : 30, light, chosen ? 99U : shine / 5U);
 }
 
-static void nj_rods(u32 t, u32 lit) {
-    u32 bank = t / 46U + 64U, spin = t / 32U;
-    nj_light(157, 229, 175, 0x060617U, 210U);
-    /* Visit the far half first, alternating either side of the dial. */
-    u32 rear = ((768U - spin - bank + 43U) & 1023U) * 12U / 1024U;
-    for (u32 k = 0; k < 12; k++) {
-        u32 i = (rear + (k & 1U ? (k + 1U) / 2U : 12U - k / 2U)) % 12U;
-        nj_rod(spin + i * 1024U / 12U, bank, i == lit % 12U);
+static void nj_dial(struct nj_date clock) {
+    int cx = 284, cy = 224;
+    nj_light(cx, cy, 248, 0x080415U, 234U);
+    nj_light(cx, cy, 185, 0x060618U, 211U);
+    for (u32 i = 0; i < 12; i++)
+        nj_hour(cx, cy, 768U + (i * 1024U + 6U) / 12U, clock.month && i == clock.hour % 12U);
+    for (u32 i = 0; i < 12; i++) {
+        u32 a = 768U + (i * 1024U + 6U) / 12U;
+        u32 s = (u32)(46 + (nj_sin(a * 7U + 53U) * 38 >> 14));
+        nj_light(cx + (nj_cos(a) * 92 >> 14), cy + (nj_sin(a) * 92 >> 14), 21,
+                 0x88cfffU, s);
     }
+    nj_light(496, cy, 212, 0x251938U, 230U);
+    nj_light(cx, 432, 152, 0x261d3cU, 170U);
+    nj_light(cx, cy, 38, 0x4159a8U, 142U);
+    nj_light(cx, cy, 21, 0x7ad0ffU, 225U);
+    nj_light(cx, cy, 13, 0xeaffffU, 255U);
+    nj_light(cx, cy, 7, 0xffffffU, 256U);
+}
+
+static void nj_cube(u32 t, u32 i, int chosen) {
+    static const u8 corners[6][4] = {
+        {0, 2, 6, 4}, {1, 5, 7, 3}, {0, 4, 5, 1},
+        {2, 3, 7, 6}, {0, 1, 3, 2}, {4, 6, 7, 5},
+    };
+    u32 a = t / 56U + i * 1024U / 5U;
+    u32 rx = i * 105U + t / 32U, ry = i * 47U - t / 23U;
+    u32 rz = (u32)(nj_sin(a + t / 40U) * 42 >> 14);
+    float cx = 143.f + 76.f * ns_cos(a);
+    float cy = 224.f + 111.f * ns_sin(a);
+    float size = (chosen ? 30.f : 27.f) + 2.f * ns_sin(a + t / 14U);
+    struct nj_point p[8];
+    for (int k = 0; k < 8; k++) {
+        float x = k & 1 ? 1.f : -1.f, y = k & 2 ? 1.f : -1.f, z = k & 4 ? 1.f : -1.f;
+        ns_rotate(&x, &y, &z, rx, ry, rz);
+        float s = size / (1.f - z * .065f);
+        p[k] = (struct nj_point){(int)((cx + x * s) * 16), (int)((cy + y * s) * 16)};
+    }
+    if (chosen) nj_light((int)cx, (int)cy, 51, 0x0470f9U, 74U);
+    /* Draw the three faces behind the glass first. The reflection depends
+     * on the direction each face points in, independent of its orbit. */
+    for (int front = 0; front < 2; front++) {
+        for (int k = 0; k < 6; k++) {
+            float n = k & 1 ? 1.f : -1.f;
+            float x = k < 2 ? n : 0.f, y = k / 2 == 1 ? n : 0.f, z = k > 3 ? n : 0.f;
+            ns_rotate(&x, &y, &z, rx, ry, rz);
+            if ((z > .065f) != front) continue;
+            struct nj_point face[4];
+            for (int j = 0; j < 4; j++) face[j] = p[corners[k][j]];
+            float dot = x * .58f - y * .70f + z * .40f;
+            u32 glow = (u32)(127.f * (1.f + dot));
+            u32 rim = (u32)(222.f * (1.f - z * z));
+            u32 light = chosen ? 0x50eeffU : 0xc8c0edU;
+            u32 body = chosen ? nj_mix(0x00043fU, 0x006dffU, glow)
+                              : nj_mix(0x080616U, 0x8888b6U, glow * glow >> 8);
+            nj_shape(face, 4, body, chosen ? 122U : front ? 100U : 77U);
+            nj_shape(face, 4, light, rim * glow >> (front ? 9 : 10));
+            nj_bevel(face, light, 18U + (glow >> 2), 13);
+            if (front) {
+                u32 reflection = (u32)(128 + (nj_sin(t / 7U + i * 83U + (u32)k * 457U) * 123 >> 14));
+                struct nj_point edge2[] = {face[3], face[0], face[1], face[2]};
+                nj_bevel(edge2, chosen ? 0x0bdbffU : 0xe5e4ffU, 12U + (reflection * rim >> 9), 20);
+                nj_bevel(edge2, 0xfcffffU, 14U + (reflection * glow >> 9), 5);
+            }
+            if (chosen && front) {
+                struct nj_point edge[] = {face[1], face[2], face[3], face[0]};
+                nj_bevel(edge, 0x008affU, 103U + (glow >> 2), 36);
+                nj_bevel(edge, 0x1cffffU, 49U + (glow * glow * 3U >> 10), 13);
+            }
+            if (front) {
+                u32 spec = glow * glow >> 8;
+                spec = spec * spec >> 8;
+                nj_bevel(face, 0xf9ffffU, 14U + spec * 241U / 256U, 6 + (int)(spec >> 4));
+                if (spec > 80U) {
+                    struct nj_point flash[] = {face[0], nj_between(face[0], face[1], 42),
+                                               nj_between(face[0], face[3], 44)};
+                    nj_shape(flash, 3, 0xffffffU, spec);
+                }
+            }
+        }
+    }
+}
+
+static void nj_cubes(u32 t, u32 lit) {
+    for (u32 i = 0U; i < 5U; i++)
+        if (i != lit % 5U) nj_cube(t, i, 0);
+    nj_cube(t, lit % 5U, 1);
 }

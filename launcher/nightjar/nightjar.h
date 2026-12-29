@@ -498,8 +498,14 @@ static __attribute__((noinline)) void nj_slab(int x0, int y0, int x1, int y1, in
 /* The hour and the battery, top right. */
 BAR_PUT(nightjar_mark_put, nj_dot(x, y, colour, share))
 
-static void nj_status(void) {
+static struct nj_date nj_local_time(void) {
     struct timespec clock = {0, 0};
+    if (!nj_files_ready || !bar_clock()) return (struct nj_date){0};
+    (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&clock, 0, 0, 0, 0);
+    return nj_date_of((long)clock.sec + nj_offset((long)clock.sec));
+}
+
+static void nj_status(struct nj_date now) {
     char text[16];
     u32 length = 0U;
     int x = 692;
@@ -524,9 +530,7 @@ static void nj_status(void) {
         x -= 13;
     }
     x = draw_bar_smooth(nightjar_mark_put, x + 6, 19, color, BAR_REGULAR) - 16;
-    if (!nj_files_ready || !bar_clock()) return;
-    (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&clock, 0, 0, 0, 0);
-    struct nj_date now = nj_date_of((long)clock.sec + nj_offset((long)clock.sec));
+    if (!now.month) return;
     u32 hour = nj_time.twelve ? (now.hour % 12U ? now.hour % 12U : 12U) : now.hour;
     length = append_number(text, 0U, hour);
     text[length++] = ':';
@@ -680,74 +684,99 @@ static void nj_trail(u32 node) {
     }
 }
 
-static const char *nj_row_value(u32 item, const char **name) {
-    const struct menu_node *node;
-    const char *label, *text;
-    if (item < ITEM_NODE || item >= ITEM_SYSTEM) return 0;
-    node = &menu_node[item & ITEM_INDEX];
-    if (node->kind != MENU_KIND_SETTING && node->kind != MENU_KIND_INFO) return 0;
-    text = node->kind == MENU_KIND_SETTING ? setting_text[node->target] : info_text[node->target];
-    if (!text[0]) return 0;
-    label = node->label;
-    text += string_length(label) < string_length(text) ? string_length(label) : 0U;
-    while (*text == ' ') text++;
+/* Use the launcher's separator and the name supplied by a connected
+ * application. The name can itself contain spaces. */
+static const char *nj_row_value(u32 item, const char **name, char *label, u32 size) {
+    struct row_value value;
+    if (item_is_served(item)) {
+        *name = served[(item & ITEM_INDEX) - SERVED_FIRST].label;
+        return served_value(item & ITEM_INDEX);
+    }
+    if (!row_may_have_value(item) || !row_value_of(*name, &value)) return 0;
+    u32 n = (u32)(value.text - *name - 2);
+    if (n >= size) n = size - 1U;
+    label[n] = 0;
+    for (u32 j = 0; j < n; j++) label[j] = (*name)[j];
     *name = label;
-    return text;
+    return value.text;
 }
 
-static void nj_page(u32 t) {
+/* On a page with settings, group the title, setting and value. On pages
+ * of destinations show where Up and Down will go. The layout is the same
+ * all the way through each page, even on a row without a value. */
+static void nj_page(u64 now) {
+    int middle = 494;
     u32 count = menu_row_count;
-    u32 first = count <= 9U || selection < 5U ? 0U : selection - 4U;
-    if (first && first + 9U > count) first = count - 9U;
-    u32 shown = count - first > 9U ? 9U : count - first;
-    int gap = shown > 7U ? 34 : 39;
-    int middle = 492;
-    int adjustable = selected_kind() == MENU_KIND_SETTING;
-    int top = 249 - ((int)shown - 1) * gap / 2 - (adjustable ? 14 : 0);
-    nj_rods(t, selection);
+    int focused = count <= 1;
+    if (!page_state)
+        for (u32 i = 0; i < count; i++)
+            if (node_changes_here(menu_row[i])) {
+                focused = 1;
+                break;
+            }
+    if (menu_parent(menu_page)) nj_trail(menu_parent(menu_page));
     char caption[96];
     const char *page = nj_case(menu_node_label(menu_page), caption, sizeof(caption), 0);
-    nj_center(nj_width(&nj_big, page) <= 395 ? &nj_big : &nj_mid, middle,
-              top - 49, page, NJ_YELLOW, 256U, 402);
-    if (menu_parent(menu_page)) nj_trail(menu_parent(menu_page));
-    if (first) nj_wedge(middle + 191, top - 22, 0, -1, NJ_GREY);
-    if (first + shown < count)
-        nj_wedge(middle + 191, top + ((int)shown - 1) * gap + (adjustable ? 44 : 21), 0, 1, NJ_GREY);
-    for (u32 i = first; i < first + shown; i++) {
-        char words[96], shown_value[64];
+    nj_center(nj_width(&nj_big, page) <= 382 ? &nj_big : &nj_mid, middle,
+              focused ? 176 : 137, page, NJ_YELLOW, 256U, 382);
+    if (!count || selection >= count) return;
+    u32 age = (u32)(now - nj_at.moved);
+    int shift = 0;
+    if (age < NJ_MOVE_MS) {
+        int left = (int)(NJ_MOVE_MS - age);
+        shift = nj_at.direction * 28 * left * left / (int)(NJ_MOVE_MS * NJ_MOVE_MS);
+    }
+    int reach = focused ? 0 : 1;
+    for (int j = -reach; j <= reach; j++) {
+        if (count == 2 && ((j < 0 && !selection) || (j > 0 && selection))) continue;
+        char words[128], label[128], shown_value[128];
+        u32 i = (u32)((int)(selection + count) + j) % count;
         u32 item = item_on_row(i);
         const char *name = item_name(item);
         if (!name) continue;
-        const char *value = nj_row_value(item, &name);
-        int y = top + (int)(i - first) * gap + (adjustable && i > selection ? 29 : 0);
-        int chosen = i == selection;
-        u32 tone = chosen ? NJ_CYAN : 0xbfc0ccU, alpha = row_is_muted(i) ? 136U : 256U;
+        const char *value = nj_row_value(item, &name, label, sizeof(label));
         const char *title = nj_case(name, words, sizeof(words), 0);
-        if (chosen) {
-            nj_light(middle, y, 43, 0x1251a0U, 84U);
-            if (adjustable) {
-                nj_wedge(303, y + 25, -1, 0, NJ_WHITE);
-                nj_wedge(681, y + 25, 1, 0, NJ_WHITE);
-            }
+        u32 alpha = row_is_muted(i) ? 150U : 256U;
+        if (j) {
+            alpha = alpha * (192U - (u32)(shift < 0 ? -shift : shift) * 5U) >> 8;
+            nj_center(nj_width(&nj_mid, title) <= 350 ? &nj_mid : &nj_small,
+                      middle, (j < 0 ? 182 : 314) + shift / 2, title, 0xbfc1cdU, alpha, 350);
+            continue;
         }
-        if (value && menu_node[item & ITEM_INDEX].kind == MENU_KIND_INFO) {
+        int two = value && value[0];
+        int y = two ? 228 : 240;
+        if (count > 1) {
+            nj_wedge(676, y - 9, 0, -1, NJ_GREY);
+            nj_wedge(676, y + 9, 0, 1, NJ_GREY);
+        }
+        y += shift / 2;
+        nj_light(middle, y, 49, 0x1251a0U, 84U);
+        if (item_is_served(item) && served[(item & ITEM_INDEX) - SERVED_FIRST].bars) {
+            int bars = served[(item & ITEM_INDEX) - SERVED_FIRST].bars;
+            for (int bar = 0; bar < 4; bar++)
+                nj_qfill(306 + bar * 6, y + 3 - bar * 4, 4, 5 + bar * 4,
+                         bar < bars ? NJ_CYAN : 0x605a7bU);
+        }
+        nj_title_center(middle, y, title, 322, NJ_CYAN, alpha);
+        if (two) {
             const char *v = nj_case(value, shown_value, sizeof(shown_value), 0);
-            int width = nj_width(&nj_small, v);
-            if (width > 176) width = 176;
-            (void)nj_text(&nj_mid, 301, y, title, tone, alpha, 365 - width);
-            (void)nj_text(&nj_small, 683 - width, y, v, chosen ? NJ_WHITE : NJ_GREY, alpha, width);
-        } else {
-            nj_center(&nj_mid, middle, y, title, tone, alpha, 392);
-            if (value && chosen) {
-                const char *v = nj_case(value, shown_value, sizeof(shown_value), 0);
-                nj_center(&nj_mid, middle, y + 26, v, NJ_WHITE, alpha, 336);
+            const struct nj_font *font = nj_width(&nj_big, v) <= 290 ? &nj_big :
+                                         nj_width(&nj_mid, v) <= 290 ? &nj_mid : &nj_small;
+            int adjustable = node_changes_here(item & ITEM_INDEX);
+            y += 36;
+            nj_center(font, middle, y, v, NJ_WHITE, alpha, adjustable ? 290 : 326);
+            if (adjustable) {
+                int dx = nj_width(font, v) / 2 + 23;
+                if (dx > 164) dx = 164;
+                nj_wedge(middle - dx, y, -1, 0, NJ_WHITE);
+                nj_wedge(middle + dx, y, 1, 0, NJ_WHITE);
             }
         }
     }
     const char *note = selected_note();
     if (note) {
         char words[128];
-        nj_center(&nj_small, 360, 411, nj_case(note, words, sizeof(words), 1), NJ_WHITE, 235U, 646);
+        nj_center(&nj_small, 360, 410, nj_case(note, words, sizeof(words), 1), NJ_WHITE, 235U, 654);
     }
 }
 
@@ -1153,6 +1182,7 @@ static void nj_compose(void) {
         opening = (u32)(now - nj_opening_at);
         if (opening >= NJ_OPENING_MS || !home) nj_opening_at = 0U, opening = 0U;
     }
+    struct nj_date clock = nj_local_time();
     nj_single = 0;
     if (nj_grid_view())
         ni_browser_wall(0, NH);
@@ -1160,15 +1190,19 @@ static void nj_compose(void) {
     else if (home || view == VIEW_ADD || view == VIEW_CHOICES)
         nj_qfill(0, 0, NW, NH, 0x030408U);
     else
-        nj_ground(0x29223eU, 0x1d1e3bU, 0x9982c5U, t);
+        nj_ground(0x302443U, 0x281f40U, 0xae86d8U, t);
     fb = (volatile u8 *)nj_back;
     if (view == VIEW_SEARCH) nj_search();
     else if (view == VIEW_ADD || view == VIEW_CHOICES) nj_options(t);
     else if (home) nj_home(t, now);
-    else if (view == VIEW_MENU) nj_page(t);
+    else if (view == VIEW_MENU) {
+        nj_dial(clock);
+        nj_cubes(t, selection);
+        nj_page(now);
+    }
     else nj_browser(t, now);
     nj_footer();
-    nj_status();
+    nj_status(clock);
     fb = display;
     u32 show = nj_fade(now);
     if (show < 256U)
