@@ -225,6 +225,39 @@ class SourceDifference(Repo):
                          saved - overhead)
         print(f"Source difference: {saved} payload bytes reused, {overhead} metadata bytes")
 
+    def test_metadata_only_difference(self):
+        earlier, current = self.temp/"earlier", self.temp/"current"
+        delta, restored = self.temp/"delta", self.temp/"restored"
+        self.make("earlier")
+        self.make("current")
+        manifest = current/"MANIFEST.tsv"
+        lines = manifest.read_text().splitlines()
+        engine = next(i for i, line in enumerate(lines) if line.startswith("locked/engine.tgz\t"))
+        row = lines[engine].split("\t")
+        row[3:] = ["fixture license label", "fixture origin"]
+        lines[engine] = "\t".join(row)
+        manifest.write_text("\n".join(lines)+"\n")
+        (current/"README.md").write_text((current/"README.md").read_text()+"\nFixture note.\n")
+        before, target = self.files(earlier), self.files(current)
+        payload = set(target) - bundle.BUNDLE_METADATA
+        self.assertEqual({name: before[name] for name in payload},
+                         {name: target[name] for name in payload})
+        self.assertNotEqual(before["MANIFEST.tsv"], target["MANIFEST.tsv"])
+        self.assertNotEqual(before["README.md"], target["README.md"])
+        omitted = b"locked/providers/PortMaster.zip\t-\t-\tnot included"
+        self.assertIn(omitted, target["MANIFEST.tsv"])
+        bundle.difference(delta, earlier, current)
+        offered = self.files(delta)
+        self.assertEqual(set(offered), bundle.BUNDLE_METADATA | bundle.DIFFERENCE_METADATA)
+        self.assertEqual(offered["MANIFEST.tsv"], target["MANIFEST.tsv"])
+        self.assertEqual(offered["README.md"], target["README.md"])
+        self.assertNotIn("locked/engine.tgz", offered)
+        self.assertIn(b"locked/engine.tgz", offered["REUSED.tsv"])
+        self.assertNotIn(b"locked/providers/PortMaster.zip", offered["REUSED.tsv"])
+        bundle.reconstruct(restored, earlier, delta)
+        self.assertEqual(self.files(restored), target)
+        self.assertEqual(self.files(earlier), before)
+
     def test_missing_earlier_file(self):
         self.pair()
         (self.earlier/"locked/engine.tgz").unlink()
