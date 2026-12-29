@@ -232,6 +232,12 @@ int main(int argc, char **argv) {
         check_model(name, kind);
     }
     assert(ni_used * 4U + 8U + ni_model_count * 20U == (u32)lseek(ni_fd, 0, SEEK_END));
+    char label[96];
+    assert(!strcmp(nj_case("WHEN WI-FI IS ON", label, sizeof(label), 1), "When Wi-Fi is on"));
+    assert(!strcmp(nj_case("WI-FI: OFF", label, sizeof(label), 0), "Wi-Fi: Off"));
+    assert(!strcmp(nj_case("MGBA AND ARQGBA", label, sizeof(label), 1), "mGBA and arqGBA"));
+    assert(!strcmp(nj_case("CPU. SOUND AT 65 KHZ", label, sizeof(label), 1), "CPU. Sound at 65 kHz"));
+    assert(!strcmp(nj_case("RAMP", label, sizeof(label), 0), "Ramp"));
     check_prints();
     check_slot();
     check_ink();

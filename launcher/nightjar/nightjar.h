@@ -366,9 +366,9 @@ static int nj_text(const struct nj_font *font, int x, int y, const char *text,
 /* The menu's words are capitals; here they are written as a title is, or as a
  * sentence for a note or a hint. */
 static const char *nj_case(const char *label, char *out, u32 size, int sentence) {
-    static const char kept[][2][12] = {
-        {"Ram", "RAM"}, {"Wi-fi", "Wi-Fi"}, {"Wi-fi:", "Wi-Fi:"}, {"Portmaster", "PortMaster"}, {"Usb", "USB"},
-        {"Hdmi", "HDMI"}, {"Rgb", "RGB"}, {"Sd", "SD"},
+    static const char kept[][11] = {
+        "RAM", "Wi-Fi", "PortMaster", "USB", "HDMI", "RGB", "SD", "CPU", "kHz", "Bluetooth",
+        "L1", "L2", "R1", "R2", "mGBA", "arqGBA", "DraStic", "DSperate", "FBNeo", "MAME", "GX", "PicoDrive"
     };
     u32 length = 0U;
     int first = 1;
@@ -382,19 +382,25 @@ static const char *nj_case(const char *label, char *out, u32 size, int sentence)
             continue;
         }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
-        first = !sentence && (c == ' ' || c == '&' || c == '/');
+        first = sentence ? c == ' ' && length && out[length - 1] == '.' :
+                           c == ' ' || c == '&' || c == '/';
         out[length++] = c;
     }
     out[length] = 0;
-    for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
-        for (u32 at = 0U; at < length; at++) {
-            u32 n = 0U;
-            while (kept[i][0][n] && out[at + n] == kept[i][0][n]) n++;
-            if (kept[i][0][n] || (at && out[at - 1U] != ' ') ||
-                (out[at + n] && out[at + n] != ' '))
-                continue;
-            for (u32 j = 0U; j < n; j++) out[at + j] = kept[i][1][j];
+    /* Keep the spelling inside a sentence as well as in titles. */
+    for (u32 at = 0; at < length; at++) {
+        if (at && out[at - 1U] != ' ' && out[at - 1U] != '(' && out[at - 1U] != '/') continue;
+        for (u32 i = 0; i < sizeof(kept) / sizeof(kept[0]); i++) {
+            const char *word = kept[i];
+            u32 n = 0;
+            while (word[n] && (word[n] | 32) == (out[at + n] | 32)) n++;
+            if (word[n]) continue;
+            char c = out[at + n];
+            if (c && c != ' ' && c != ':' && c != ',' && c != '.' && c != ')' && c != '/') continue;
+            for (u32 j = 0; j < n; j++) out[at + j] = word[j];
+            break;
         }
+    }
     return out;
 }
 
