@@ -1421,6 +1421,7 @@ static int look_startup(void) {
 
 /* Any press ends the towers at once and wakes the lights. */
 static void look_input(void) {
+    ni_have = 0U;
     nj_input_ms = boot_ms();
     nj_opening_at = 0U;
     nj_opening_due = 0;
@@ -1464,9 +1465,14 @@ static int nj_waiting(void) {
     return ni_wanting(0) || (nj_files_ready && (!ni_models_tried || ni_wanting(1) || look_about_due()));
 }
 
+static int nj_detail_due(u64 now) {
+    return nj_single && nj_single->detail_due && nj_single->fine && nj_files_ready &&
+           pictures_installed && pictures_mode < PICTURES_OFF && now - nj_input_ms >= 320U && nj_alive(now);
+}
+
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
-    if (nj_waiting()) return 0U;
+    if (nj_waiting() || nj_detail_due(now)) return 0U;
     if (!nj_moving() && !nj_alive(now)) {
         nj_last_ms = 0U;
         return look_hold_timeout(now, timeout_ms);
@@ -1530,6 +1536,10 @@ static void look_service(void) {
             if (nj_grid_view()) nj_compose_grid();
             else nj_compose();
         }
+        return;
+    }
+    if (now < nj_next_ms && nj_detail_due(now)) {
+        ni_detail(nj_single);
         return;
     }
     if ((!moving && !alive) || now < nj_next_ms) return;

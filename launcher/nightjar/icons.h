@@ -15,14 +15,16 @@ struct ni_slot {
     struct ns_thing thing;
     u32 seed, own;
     u8 used, kind, fine;     /* fine: its kept picture is up to date */
-    u8 art_due, game, model_due;
+    u8 art_due, game, model_due, detail_due;
     u32 tex[3][NS_TEX * NS_TEX];
     u32 sprite[NI_CELL * NI_CELL];
 };
 static struct ni_slot ni_slot[NI_SLOTS];
 static u32 ni_stamp;
 static u32 ni_front[NI_LARGE * NI_LARGE]; /* the chosen one, or the large one */
-static u32 ni_art[72 * 68];
+/* Decoding a cover and drawing a pose never overlap. */
+_Static_assert(PICTURE_MAX_WIDTH * PICTURE_MAX_HEIGHT <= NS_MOST * NS_MOST, "picture scratch");
+static u32 ni_have;
 
 #define NI_FILE "Bird/app-files/nightjar/models.nj"
 static int ni_fd = -1;
@@ -182,7 +184,7 @@ static const char *ni_menu_model(u32 index) {
 static void ni_make(struct ni_slot *s, u32 item) {
     u32 index = item & ITEM_INDEX;
     s->item = item;
-    s->used = 1U, s->fine = 0U, s->art_due = 0U, s->game = 0U, s->model = 0;
+    s->used = 1U, s->fine = 0U, s->art_due = s->detail_due = 0U, s->game = 0U, s->model = 0;
     s->thing.tex[0] = s->tex[0], s->thing.tex[1] = s->tex[1], s->thing.tex[2] = s->tex[2];
     s->thing.piece[1].part = 0;
     s->thing.mesh = 0;
@@ -336,14 +338,10 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
     ns_render(&s->thing, ni_front, side, 2, size, yaw, pitch, pose);
 }
 
-/* A game's small picture, cropped to its printed label. */
-static int ni_read_art(struct ni_slot *s) {
-    u32 w = 0U, h = 0U, want_w, want_h;
-    s->art_due = 0U;
-    if (!pictures_installed || !look_read_picture(s->item, 1, picture_blocks, &w, &h) || w < 8U ||
-        h < 8U || w > 72U || h > 68U)
-        return 0;
-    art_draw(ni_art, w, picture_blocks, w, h);
+/* Crop to the illustration inside a box's side band. */
+static void ni_label(struct ni_slot *s, const struct art_entry *entry, u32 w, u32 h) {
+    u32 want_w, want_h;
+    art_draw(ns_colour, w, picture_blocks, w, h);
     static const u8 shape[][2] = {{34, 28}, {32, 19}, {20, 30}, {33, 26}, {36, 34}, {39, 38},
                                   {1, 1}, {35, 24}, {20, 19}};
     u32 kind = s->kind - NS_K_CART_SMALL;
@@ -351,10 +349,7 @@ static int ni_read_art(struct ni_slot *s) {
     int advance = string_equal(s->model, "@advance"), arch = string_equal(s->model, "@arch");
     if (advance) want_w = 37U, want_h = 17U;
     if (arch) want_w = 32U, want_h = 22U;
-    /* A cartridge label is the illustration inside the box's side band.
-     * Use the title end of a square box for the widest labels. The cover
-     * we just read is still in the open table. Never trim a personal photo. */
-    const struct art_entry *entry = art_find(current_art->table, art_hash(catalog_entry_path(s->item)));
+    /* Use the title end of a box for wide labels. Leave personal art alone. */
     u32 left = 0U, right = 0U;
     int high = 0;
     if (entry && entry->kind == 'B') {
@@ -364,11 +359,47 @@ static int ni_read_art(struct ni_slot *s) {
             high = 1;
         }
         if (arch && w > h) right = w / 5U;
-        if (string_equal(s->model, "@wide") && w * 10U >= h * 13U) right = w / 5U;
+        if (string_equal(s->model, "@wide") && w * 10U >= h * 13U) {
+            right = w * 22U / 100U;
+            high = 1;
+        }
     }
-    ns_picture(s->tex[0], ni_art + left, w, w - left - right, h, want_w, want_h, high);
+    ns_picture(s->tex[0], ns_colour + left, w, w - left - right, h, want_w, want_h, high);
+}
+
+static void ni_read_art(struct ni_slot *s) {
+    u32 w = 0U, h = 0U;
+    ni_have = 0U;
+    s->art_due = 0U;
+    if (!pictures_installed || !look_read_picture(s->item, 1, picture_blocks, &w, &h) || w < 8U ||
+        h < 8U || w > 72U || h > 68U) return;
+    ni_label(s, art_find(current_art->table, art_hash(catalog_entry_path(s->item))), w, h);
     s->fine = 0U;
-    return 1;
+    s->detail_due = 1U;
+}
+
+/* Only for a settled close-up. Keep its thumbnail in view. Read at most
+ * one page between checks of the pad, abandoning the read on any input. */
+static void ni_detail(struct ni_slot *s) {
+    const struct art_entry *entry = entry_of_game(s->item);
+    s->detail_due = 0U;
+    if (!entry || entry->width < 8U || entry->height < 8U) return;
+    u32 bytes = art_bytes(entry->width, entry->height);
+    if (ni_have >= bytes || bytes > sizeof(picture_blocks)) return;
+    u32 part = bytes - ni_have;
+    if (part > 4096U) part = 4096U;
+    if (read_exact(art_pix_fd, picture_blocks + ni_have, part, art_offset(entry, 0) + ni_have)) return;
+    ni_have += part;
+    if (ni_have < bytes) {
+        s->detail_due = 1U;
+        return;
+    }
+    ni_have = 0U;
+    ni_label(s, entry, entry->width, entry->height);
+    if (s->kind == NS_K_CASE && s->thing.mesh) {
+        ns_platter(s->tex[1]);
+        ns_print_disc(s->tex[1], s->tex[0]);
+    }
 }
 
 /* A sprite over the screen being made, its cover already in its colours. */
