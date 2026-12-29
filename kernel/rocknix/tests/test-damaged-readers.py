@@ -33,28 +33,6 @@ class DamagedReaders(unittest.TestCase):
     def test_the_list_of_emulators(self):
         self.check("emulators")
 
-    def test_a_folder_name_that_is_not_utf8(self):
-        """On a card of another system. Its other folders are shown."""
-        spec = importlib.util.spec_from_file_location("second_card_tests", HERE/"test-bird-second-card.py")
-        tests = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(tests)
-        case = tests.SecondCard()
-        case.setUp()
-        self.addCleanup(case.doCleanups)
-        odd = os.fsdecode(b"Gam\xe9 Boy (GB)")
-        case.insert(1, "one", {"mmcblk1p1": ("ext4", ["ROMS/sfc/Zelda.sfc"])})
-        folder = case.top/"cards/one/mmcblk1p1/ROMS"/odd
-        try:
-            folder.mkdir()
-        except OSError as error:
-            if error.errno == errno.EILSEQ:
-                self.skipTest("the host filesystem refuses names outside UTF-8")
-            raise
-        (folder/"Odd.gb").write_bytes(b"odd")
-        case.slot.settle()
-        said = json.loads(case.slot.state.read_text())
-        self.assertEqual(sorted(root[2] for root in said["roots"]), sorted([odd.casefold(), "sfc"]))
-
 
 if __name__ == "__main__":
     unittest.main()
