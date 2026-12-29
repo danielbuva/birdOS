@@ -37,7 +37,11 @@ typedef signed long s64;
 #else
 #define UNROLLED(n)
 #endif
+#ifdef BIRD_CONTRACT_HEADER /* another screen: tools/device/screen.py */
+#include BIRD_CONTRACT_HEADER
+#else
 #include "bird-device-contract.h"
+#endif
 #include "bird-menu-dim.h"
 #include "bird-battery-policy.h"
 #include "bird-charger-start.h"
@@ -49,7 +53,11 @@ typedef signed long s64;
 #else
 #include "catalog.generated.h"
 #endif
+#ifdef BIRD_THEME_HEADER /* another screen: tools/device/screen.py */
+#include BIRD_THEME_HEADER
+#else
 #include "theme.generated.h"
+#endif
 /* A build from a private launcher folder has a copy there. */
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wshift-op-parentheses"
@@ -380,14 +388,17 @@ struct fb_var_screeninfo {
 
 /* The top bar and the list stand at frame_x: in the middle, or at the left with
  * a picture beside them. The footer never moves. */
-#define FRAME_HOME_X 160
+/* The list stands in the middle of the screen: 160 on 720, 120 on 640. */
+#define SCREEN_W ((int)BIRD_DEVICE_FB_WIDTH)
+#define MENU_TOP_BAR_WIDTH 400
+#define SCREEN_SIDE ((SCREEN_W - MENU_TOP_BAR_WIDTH) / 2)
+#define FRAME_HOME_X SCREEN_SIDE
 #define FRAME_ASIDE_X 8
 static int frame_x = FRAME_HOME_X;
 #define MENU_FRAME_X frame_x
 #define MENU_FRAME_RIGHT (MENU_FRAME_X + MENU_TOP_BAR_WIDTH)
 #define MENU_TOP_BAR_X MENU_FRAME_X
 #define MENU_TOP_BAR_Y 36
-#define MENU_TOP_BAR_WIDTH 400
 #define MENU_TOP_BAR_H 40
 #define SIDEBAR_X MENU_FRAME_X
 #define SIDEBAR_Y 104
@@ -401,7 +412,7 @@ static int frame_x = FRAME_HOME_X;
 /* The panel for a game's picture, right of the list. */
 #define BESIDE_X (FRAME_ASIDE_X + MENU_TOP_BAR_WIDTH)
 #define BESIDE_Y MENU_TOP_BAR_Y
-#define BESIDE_WIDTH 304
+#define BESIDE_WIDTH (SCREEN_W - BESIDE_X - FRAME_ASIDE_X) /* 304 on 720 */
 #define BESIDE_H (MENU_CONTENT_Y + MENU_CONTENT_H - BESIDE_Y)
 #define MENU_DIVIDER_WIDTH 10
 #define MENU_ROW_LEFT (MENU_LEFT + MENU_DIVIDER_WIDTH)
@@ -5417,7 +5428,9 @@ static const struct { u16 x, y, width, height; } beside_cover[] = {
      BESIDE_X + BESIDE_WIDTH - FRAME_HOME_X - MENU_TOP_BAR_WIDTH,
      BESIDE_H + MENU_SHADOW_H},
 };
-#define BESIDE_COVER_PAIRS (76 * 40 + 76 * 291 + 2 * 3 + 76 * 28 + 76 * 359)
+#define BESIDE_COVER_SIDE ((FRAME_HOME_X - FRAME_ASIDE_X) / 2) /* 76 on 720 */
+#define BESIDE_COVER_PAIRS (BESIDE_COVER_SIDE * 40 + BESIDE_COVER_SIDE * 291 + 2 * 3 + \
+    BESIDE_COVER_SIDE * 28 + BESIDE_COVER_SIDE * 359)
 static u64 beside_background[BESIDE_COVER_PAIRS];
 static int beside_background_captured;
 
@@ -5486,19 +5499,19 @@ static void draw_static_base(const struct launcher_palette *palette) {
     /* The fallback writes every visible pixel exactly once. It reproduces the
      * final static chrome without first clearing the full frame and then
      * overpainting large panels, keeping Phase 5A inside one-page traffic. */
-    rectangle(0, 0, 720, 36, palette->background);
-    rectangle(0, 36, 160, 40, palette->background);
-    rectangle(160, 36, 400, 40, palette->panel);
-    rectangle(560, 36, 160, 40, palette->background);
-    rectangle(0, 76, 720, 28, palette->background);
-    rectangle(0, 104, 160, 288, palette->background);
-    rectangle(160, 104, 32, 288, palette->sidebar);
+    rectangle(0, 0, SCREEN_W, 36, palette->background);
+    rectangle(0, 36, SCREEN_SIDE, 40, palette->background);
+    rectangle(SCREEN_SIDE, 36, 400, 40, palette->panel);
+    rectangle(SCREEN_SIDE + 400, 36, SCREEN_SIDE, 40, palette->background);
+    rectangle(0, 76, SCREEN_W, 28, palette->background);
+    rectangle(0, 104, SCREEN_SIDE, 288, palette->background);
+    rectangle(SCREEN_SIDE, 104, 32, 288, palette->sidebar);
     if (!beside) draw_content_background(palette);
-    rectangle(560, 104, 160, 288, palette->background);
-    rectangle(0, 392, 163, 3, palette->background);
-    rectangle(163, 392, 397, 3, palette->menu_shadow);
-    rectangle(560, 392, 160, 3, palette->background);
-    rectangle(0, 395, 720, 85, palette->background);
+    rectangle(SCREEN_SIDE + 400, 104, SCREEN_SIDE, 288, palette->background);
+    rectangle(0, 392, SCREEN_SIDE + 3, 3, palette->background);
+    rectangle(SCREEN_SIDE + 3, 392, 397, 3, palette->menu_shadow);
+    rectangle(SCREEN_SIDE + 400, 392, SCREEN_SIDE, 3, palette->background);
+    rectangle(0, 395, SCREEN_W, 85, palette->background);
     if (beside) draw_open_chrome(palette);
 }
 

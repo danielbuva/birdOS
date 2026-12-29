@@ -15,7 +15,7 @@
 #define SLIDE_STEP_MS 16U
 
 #define PICTURE_FOLDER "/storage/bird-data/Bird/app-files/scraper/"
-#define PICTURE_MAX_WIDTH 288U
+#define PICTURE_MAX_WIDTH ((u32)BESIDE_WIDTH - 16U) /* 288 on 720, 208 on 640 */
 #define PICTURE_MAX_HEIGHT 272U
 #define PICTURE_TOP (BESIDE_Y + 8)
 #define PICTURE_TEXT 24U      /* letters in a line of the panel */

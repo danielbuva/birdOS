@@ -29,6 +29,11 @@ static int details_row(void) {
 
 #include "bird-played.h"
 
+/* The page's right edge and its column of facts: 696 and 384 on 720. */
+#define DETAILS_RIGHT ((int)RG34XX_FB_WIDTH - 24)
+#define DETAILS_FACT_X ((int)RG34XX_FB_WIDTH >= 720 ? 384 : 328)
+#define DETAILS_FACT_CHARS ((int)RG34XX_FB_WIDTH >= 720 ? 26U : 24U)
+
 /* "3 H 20 MIN" */
 static __attribute__((noinline, minsize)) void details_time(char *out, u64 seconds) {
     u64 minutes = seconds / 60U;
@@ -44,8 +49,8 @@ static __attribute__((noinline, minsize)) void details_time(char *out, u64 secon
 static __attribute__((noinline, minsize)) void details_fact(int *y, const char *name,
                                                             const char *value) {
     if (!value[0]) return;
-    draw_text(384, *y, name, 2, details_colour.quiet);
-    draw_text_limited(384, *y + 20, value, 2, details_colour.text, 26U);
+    draw_text(DETAILS_FACT_X, *y, name, 2, details_colour.quiet);
+    draw_text_limited(DETAILS_FACT_X, *y + 20, value, 2, details_colour.text, DETAILS_FACT_CHARS);
     *y += 50;
 }
 
@@ -100,7 +105,7 @@ static __attribute__((noinline, minsize)) int details_shot(u32 item, struct art_
 
 /* One fact after another along a line, for the page with a screenshot. */
 static __attribute__((noinline, minsize)) void details_along(int *x, int y, const char *value) {
-    int room = (696 - *x) / 12;
+    int room = (DETAILS_RIGHT - *x) / 12;
     if (!value[0] || room < 4) return;
     u32 length = (u32)string_length(value);
     draw_text_limited(*x, y, value, 2, details_colour.text, (u32)room);
@@ -134,9 +139,9 @@ static __attribute__((noinline, minsize)) void details_draw(void) {
     text[length++] = '/';
     length = append_number(text, length, current_count());
     text[length] = 0;
-    draw_text(696 - (int)length * 12, 16, text, 2, details_colour.quiet);
-    if (name) draw_text_limited(24, 46, name, 3, details_colour.text, 37U);
-    rectangle(24, 80, 672, 3, details_colour.accent);
+    draw_text(DETAILS_RIGHT - (int)length * 12, 16, text, 2, details_colour.quiet);
+    if (name) draw_text_limited(24, 46, name, 3, details_colour.text, (DETAILS_RIGHT - 24) / 18);
+    rectangle(24, 80, DETAILS_RIGHT - 24, 3, details_colour.accent);
     if (known) {
         char year[5] = {0}, players[4] = {0}, maker[41], genre[29];
         const char *who = about.developer[0] ? about.developer : about.publisher;
@@ -145,8 +150,8 @@ static __attribute__((noinline, minsize)) void details_draw(void) {
         details_copy(genre, about.genre, 28U);
         if (about.players) (void)append_number(players, 0U, about.players % 100U);
         if (shot) {
-            details_along(&along, 384, year);
-            details_along(&along, 384, maker);
+            details_along(&along, DETAILS_FACT_X, year);
+            details_along(&along, DETAILS_FACT_X, maker);
             along = 24;
             details_along(&along, 410, genre);
             if (players[0]) {
@@ -164,7 +169,7 @@ static __attribute__((noinline, minsize)) void details_draw(void) {
         }
     }
     if (is_finished(item)) {
-        int tick = shot ? 574 : 384, line = shot ? 410 : 366;
+        int tick = shot ? DETAILS_RIGHT - 122 : DETAILS_FACT_X, line = shot ? 410 : 366;
         draw_tick(tick, line, details_colour.accent);
         draw_text(tick + 26, line, "FINISHED", 2, details_colour.text);
     }
@@ -194,7 +199,7 @@ static __attribute__((noinline, minsize)) void details_draw(void) {
                        art_offset(&snap, 0)) == 0) {
             art_draw((u32 *)(void *)fb +
                          (96 + (272 - (int)snap.height) / 2) * (int)RG34XX_FB_WIDTH +
-                         528 - (int)snap.width / 2,
+                         SCREEN_W - 192 - (int)snap.width / 2,
                      RG34XX_FB_WIDTH, picture_blocks, snap.width, snap.height);
             framebuffer_barrier();
         }
@@ -210,7 +215,7 @@ static __attribute__((noinline, minsize)) void details_draw(void) {
             char line[64];
             (void)append_text(line, append_text(line, 0U, "PLAYED "), text);
             /* On the second line, unless the first words and the tick fill it. */
-            if (along + (int)string_length(line) * 12 <= (is_finished(item) ? 560 : 696))
+            if (along + (int)string_length(line) * 12 <= (is_finished(item) ? DETAILS_RIGHT - 136 : DETAILS_RIGHT))
                 details_along(&along, 410, line);
         } else {
             details_fact(&y, "PLAYED", text);
