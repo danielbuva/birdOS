@@ -1224,6 +1224,13 @@ static void nj_search(void) {
             nj_light(53, y, 22, 0x226ceaU, 180U);
             nj_light(53, y, 11, 0x82dbffU, 252U);
             nj_light(53, y, 5, 0xffffffU, 256U);
+        } else if (selection == SEARCH_KEYS) {
+            /* Point to the exact result that Up or Down will reach. */
+            u32 keys = search_key_row(search_key);
+            if (!keys && (i + 1U == SEARCH_ROWS || i + 1U == search_count))
+                nj_wedge(53, y, 0, -1, NJ_CYAN);
+            if (keys + 1U == SEARCH_KEY_ROWS && !i)
+                nj_wedge(53, y, 0, 1, NJ_CYAN);
         }
         ni_text(nj_width(&nj_mid, name) <= 575 - w ? &nj_mid : &nj_small,
                 73, y, name, lit ? NJ_CYAN : 0xd9dce7U, 575 - w);
@@ -1685,8 +1692,13 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         const struct ni_slot *s = &ni_slot[i];
         if (!s->used || s->item != item || !s->fine) continue;
         ni_put(s->sprite, NI_CELL, 193 - NI_CELL / 2, 216 - NI_CELL / 2, 256U);
-        if (item < ITEM_NODE || item >= ITEM_SYSTEM)
-            nj_title_center(193, 382, nj_title(item, word, sizeof(word)), 320, NJ_WHITE, 256U);
+        if (view == VIEW_MENU && !menu_page && item >= ITEM_NODE && item < ITEM_SYSTEM) {
+            nj_center(&nj_small, 193, 355, nj_case(menu_node_label(MENU_NODE_HOME), word, sizeof(word), 0),
+                      NJ_GREY, 256U, 306);
+            nj_center(&nj_mid, 193, 382, nj_title(item, word, sizeof(word)), NJ_WHITE, 256U, 306);
+        } else {
+            nj_title_center(193, 382, nj_title(item, word, sizeof(word)), 306, NJ_WHITE, 256U);
+        }
         break;
     }
     const char *title = v->title == menu_word[WORD_QUICK_TITLE] ?
