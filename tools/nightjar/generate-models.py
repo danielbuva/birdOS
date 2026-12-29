@@ -768,6 +768,9 @@ def playstation():
                                             "top": "top", "bottom": "under", "edge": "edge"}), at=(0, 6, -10)),
         Part("disc", cylinder(20, .1, 10, "disc", "disc", axis="y"), at=(0, -4.62, -14)),
         Part("hub", cylinder(3.5, .15, 6, "black", "black"), at=(0, -4.66, -14)),
+        # The hinge fills the last few pixels down to the body even
+        # when the lid turns edge-on. Its top is flush under the lid.
+        Part("hinge", box(17, 2, 2.5, 0, every("edge")), at=(0, -4.28, -41.5)),
         Part("lid", hinged_lid(), at=(0, -5.02, -14)),
     ]
     # its pad on a cord, standing in front so that its face shows
@@ -779,7 +782,7 @@ def playstation():
     def pose(name, t):
         opened = min(1.0, max(0.0, math.sin(math.pi * min(1, max(0, (t - .08) / .84))) * 1.8))
         if name == "lid":  # hinged at the back
-            return about((0, -5, -44), rot("x", .14 * opened))
+            return about((0, -5, -44), rot("x", .165 * opened))
         if name == "disc":
             return about((0, -5.5, -14), rot("y", t))
         if name == "hub":
