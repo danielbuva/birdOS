@@ -54,6 +54,19 @@ class DamagedReaders(unittest.TestCase):
         case.slot.settle()
         said = json.loads(case.slot.state.read_text())
         self.assertEqual(sorted(root[2] for root in said["roots"]), sorted([odd.casefold(), "sfc"]))
+        # The list of games is made with it: the handheld's own and the card's other folder.
+        spec = importlib.util.spec_from_file_location("index_tests", HERE/"test-bird-library-index.py")
+        index = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(index)
+        own = index.IndexerTests()
+        own.setUp()
+        self.addCleanup(own.doCleanups)
+        self.addCleanup(own.tearDown)
+        index.touch(own.card/"ROMS/SNES/A.sfc")
+        index.run_index(f"--second={case.slot.state}", str(own.card))
+        inventory = (own.card/"Bird/library/inventory.tsv").read_text(errors="surrogateescape")
+        for name in ("SNES/A.sfc", "sfc/Zelda.sfc"):
+            self.assertIn(name, inventory)
 
 
 if __name__ == "__main__":
