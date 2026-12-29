@@ -785,7 +785,7 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator("#soon")).to_contain_text("Development build")
         self.page.locator("#soon").get_by_role("link", name="Testers\u2019 guide").click()
         guide = self.page.locator('article[data-page="testers"]')
-        for said in ("wait about 10 seconds", "hold L2 and R2", "Report a problem", "Software update"):
+        for said in ("wait about 10 seconds", "Hold L2 and R2", "Report a problem", "Software update"):
             expect(guide).to_contain_text(said)
         self.page.locator("#soon").get_by_role("link", name="Updates").click()
         box = self.page.locator("#updates")
