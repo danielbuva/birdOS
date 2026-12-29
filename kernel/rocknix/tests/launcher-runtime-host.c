@@ -2392,6 +2392,15 @@ static int run_phase6_background_tests(void) {
     ok &= check(idle_background_poll_timeout(0U, 77U) == 0U &&
                     fake_clock_calls == 0U,
                 "unfinished startup did not request an immediate input sample");
+    shelf_known = 0U;
+    beside = BESIDE_SLIDING;
+    ok &= check(idle_background_poll_timeout(1U, (u64)-1) == (u64)-1,
+                "waiting background work spun the menu during a slide");
+    beside = BESIDE_OPEN;
+    ok &= check(idle_background_poll_timeout(1U, (u64)-1) == 0U,
+                "background work that waited for a slide was not taken up");
+    beside = BESIDE_CLOSED;
+    shelf_known = 1U;
     power_event_disabled = 0;
     next_power_event_retry = 0;
     ok &= check(idle_background_poll_timeout(1U, (u64)-1) == 0U &&

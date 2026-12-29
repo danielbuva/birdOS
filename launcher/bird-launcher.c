@@ -10545,6 +10545,9 @@ static u64 idle_background_poll_timeout(int startup_ready, u64 timeout_ms) {
     u64 now;
     u64 retry_wait;
     if (!startup_ready || !timeout_ms) return 0U;
+    /* A slide takes every turn, so other work waits for its end. Asking for no
+     * wait on its behalf would spin from one step to the next. */
+    if (beside == BESIDE_SLIDING) return timeout_ms;
     if ((!STORAGE_READY_SIGNAL[0] && !storage_probe_attempted) ||
         (power_event_fd < 0 && !power_event_disabled &&
          !next_power_event_retry) ||
