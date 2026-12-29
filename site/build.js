@@ -48,7 +48,9 @@ var birdBuild = (function () {
       new Set([...Object.keys(meta), ...Object.keys(looks), ...Object.keys(card)]).forEach(id => {
         const l = looks[id], c = card[id], p = Object.assign({ needs: [], about: "", name: "", rows: [] }, l && { about: l.about, menu: 1 }, meta[id], c);
         // A release's offer has only the cleared looks, and a card's own list adds none.
-        if (l && l.off || p.menu && !l && (!c || offer.download)) return;
+        if (l && l.off || p.menu && !l && (!c || offer.download && !B.testing)) return;
+        // A testers' build offers only what its card holds, cleared or not.
+        if (B.testing && !c) return;
         // The card's list has the rows as lines (docs/APPS.md).
         if (c && c.lines) p.rows = c.lines.map(t => t.split("\t")).filter(t => t[0] === "row").map(t => [t[2], t[3]]);
         p.roots = p.rows.map(r => r[0].split(".")[0]);
@@ -214,6 +216,9 @@ var birdBuild = (function () {
     B.total = function () {
       let n = bytes(B.S.sel), later = 0;
       B.S.apps.forEach(id => { if (pkgs[id]) { n += pkgs[id].size || 0; later += pkgs[id].later || 0; } });
+      // The chosen theme's first start is a few files more in the card file (compose.js).
+      const first = B.image && B.image.first, start = first && B.S.apps.has(B.S.look) && Object.hasOwn(first.looks, B.S.look) && first.looks[B.S.look];
+      if (start) start.pieces.forEach(p => { if (p[0]) n += first.files[p[0]].bytes; });
       B.S.langs.forEach(c => { n += B.image && B.image.sizes["lang:" + c] || 0; });
       return { file: n, card: n + later };
     };
@@ -251,7 +256,8 @@ var birdBuild = (function () {
       B.refresh();
       const state = history.state || {}, seen = stored("birdos-guest") || state.guest, mine = seen || stored("birdos-choices") || state.c;
       const r = mine && /^#p/.test(mine) && read(mine);
-      B.S = r ? r.s : fresh(first);
+      // Testers who choose nothing get more to try.
+      B.S = r ? r.s : fresh(B.testing && preset("standard") ? "standard" : first);
       B.guest = !!r && !!seen;
       const tried = stored("birdos-look") || state.look;
       if (!r && B.isLook(tried)) { B.S.apps.add(tried); B.S.look = tried; }

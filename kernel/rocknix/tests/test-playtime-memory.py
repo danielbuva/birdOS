@@ -172,7 +172,15 @@ with tempfile.TemporaryDirectory(prefix="bird-playtime-memory-") as name:
     source = folder / "count.c"
     source.write_text(SOURCE)
     program = folder / "count"
-    subprocess.run([CC, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", f"-I{ROOT / 'apps/playtime'}",
+    san = ["-fsanitize=undefined", "-fno-sanitize-recover=undefined"]
+    probe = folder / "probe"
+    built = subprocess.run([CC, *san, "-x", "c", "-", "-o", probe],
+                           input=b"int main(void) { return 0; }\n",
+                           capture_output=True, timeout=60)
+    if built.returncode or subprocess.run([probe], capture_output=True, timeout=30).returncode:
+        print("NOTE: UBSan unavailable; running the ordinary accounting checks")
+        san = []
+    subprocess.run([CC, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", *san, f"-I{ROOT / 'apps/playtime'}",
                     source, "-o", program], check=True, timeout=60)
     for n, (label, zone, anchor, _, screen, games) in enumerate(CASES):
         expected = reference(zone, anchor, screen, games)

@@ -176,6 +176,113 @@ class SourceBundle(Repo):
             self.assertTrue([n for n in files if ".orig." not in n and not n.endswith(".dsc")], row)
 
 
+class SourceDifference(Repo):
+    """Only generated stand-ins: no build volume or upstream download."""
+
+    @staticmethod
+    def files(directory):
+        return {p.relative_to(directory).as_posix(): p.read_bytes()
+                for p in directory.rglob("*") if p.is_file()}
+
+    def pair(self):
+        self.earlier = self.temp/"earlier"
+        self.current = self.temp/"current"
+        self.delta = self.temp/"delta"
+        # A larger unchanged original file, copied into each of the three
+        # legal-info folders. Counts below are uncompressed file bytes.
+        (self.legal/"sources/zlib-1/unchanged.dat").write_bytes(bytes(range(256)) * 256)
+        self.make("earlier")
+        self.config.write_text("CONFIG_X=n\n")
+        (self.legal/"sources/zlib-1/0001.patch").unlink()
+        (self.legal/"sources/zlib-1/0002.patch").write_text("new patch\n")
+        self.make("current")
+        bundle.difference(self.delta, self.earlier, self.current)
+
+    def test_full_difference_round_trip(self):
+        self.pair()
+        before, target = self.files(self.earlier), self.files(self.current)
+        delta = self.files(self.delta)
+        self.assertEqual(delta["MANIFEST.tsv"], target["MANIFEST.tsv"])
+        self.assertEqual(delta["README.md"], target["README.md"])
+        self.assertNotIn("locked/engine.tgz", delta)
+        self.assertIn(b"locked/engine.tgz", delta["REUSED.tsv"])
+        self.assertIn("config/linux.config", delta)
+        self.assertIn("buildroot/base/sources/zlib-1/0002.patch", delta)
+        restored = self.temp/"restored"
+        subprocess.run([sys.executable, "-B", SYSTEM/"source-bundle.py", restored,
+                        "--reconstruct", self.earlier, self.delta], check=True)
+        self.assertEqual(self.files(restored), target)
+        self.assertNotIn("buildroot/base/sources/zlib-1/0001.patch", self.files(restored))
+        self.assertEqual(self.files(self.earlier), before)
+        again = self.temp/"delta-again"
+        subprocess.run([sys.executable, "-B", SYSTEM/"source-bundle.py", again,
+                        "--difference", self.earlier, self.current], check=True)
+        self.assertEqual(self.files(again), delta)
+        payload = set(target) - bundle.BUNDLE_METADATA
+        saved = sum(len(target[name]) for name in payload - set(delta))
+        overhead = sum(len(delta[name]) for name in bundle.DIFFERENCE_METADATA)
+        self.assertGreater(saved, overhead)
+        self.assertEqual(sum(map(len, target.values())) - sum(map(len, delta.values())),
+                         saved - overhead)
+        print(f"Source difference: {saved} payload bytes reused, {overhead} metadata bytes")
+
+    def test_metadata_only_difference(self):
+        earlier, current = self.temp/"earlier", self.temp/"current"
+        delta, restored = self.temp/"delta", self.temp/"restored"
+        self.make("earlier")
+        self.make("current")
+        manifest = current/"MANIFEST.tsv"
+        lines = manifest.read_text().splitlines()
+        engine = next(i for i, line in enumerate(lines) if line.startswith("locked/engine.tgz\t"))
+        row = lines[engine].split("\t")
+        row[3:] = ["fixture license label", "fixture origin"]
+        lines[engine] = "\t".join(row)
+        manifest.write_text("\n".join(lines)+"\n")
+        (current/"README.md").write_text((current/"README.md").read_text()+"\nFixture note.\n")
+        before, target = self.files(earlier), self.files(current)
+        payload = set(target) - bundle.BUNDLE_METADATA
+        self.assertEqual({name: before[name] for name in payload},
+                         {name: target[name] for name in payload})
+        self.assertNotEqual(before["MANIFEST.tsv"], target["MANIFEST.tsv"])
+        self.assertNotEqual(before["README.md"], target["README.md"])
+        omitted = b"locked/providers/PortMaster.zip\t-\t-\tnot included"
+        self.assertIn(omitted, target["MANIFEST.tsv"])
+        bundle.difference(delta, earlier, current)
+        offered = self.files(delta)
+        self.assertEqual(set(offered), bundle.BUNDLE_METADATA | bundle.DIFFERENCE_METADATA)
+        self.assertEqual(offered["MANIFEST.tsv"], target["MANIFEST.tsv"])
+        self.assertEqual(offered["README.md"], target["README.md"])
+        self.assertNotIn("locked/engine.tgz", offered)
+        self.assertIn(b"locked/engine.tgz", offered["REUSED.tsv"])
+        self.assertNotIn(b"locked/providers/PortMaster.zip", offered["REUSED.tsv"])
+        bundle.reconstruct(restored, earlier, delta)
+        self.assertEqual(self.files(restored), target)
+        self.assertEqual(self.files(earlier), before)
+
+    def test_missing_earlier_file(self):
+        self.pair()
+        (self.earlier/"locked/engine.tgz").unlink()
+        out = self.temp/"restored"
+        with self.assertRaises(ValueError):
+            bundle.reconstruct(out, self.earlier, self.delta)
+        self.assertFalse(out.exists())
+        with self.assertRaises(ValueError):
+            bundle.difference(out, self.earlier, self.current)
+        self.assertFalse(out.exists())
+
+    def test_changed_earlier_file(self):
+        self.pair()
+        path = self.earlier/"locked/engine.tgz"
+        path.write_bytes(b"a" * path.stat().st_size)
+        out = self.temp/"restored"
+        with self.assertRaises(ValueError):
+            bundle.reconstruct(out, self.earlier, self.delta)
+        self.assertFalse(out.exists())
+        with self.assertRaises(ValueError):
+            bundle.difference(out, self.earlier, self.current)
+        self.assertFalse(out.exists())
+
+
 class Apps(unittest.TestCase):
     def test_every_replaced_x86_file_has_its_package(self):
         debs = {name for _, name, _ in locked.rows((SYSTEM/"x86.lock").read_text())}

@@ -2,8 +2,10 @@
 """Use the published site in an offline browser: site/publish.py writes it, and only its files are served.
 
 One look, LIVE, runs on the page here as all do online (tools/look-web, needs clang and wasm-ld). The others are clips."""
+import base64
 import gzip
 import hashlib
+import hmac
 import importlib.util
 import json
 import os
@@ -139,7 +141,9 @@ class Chooser(unittest.TestCase):
             document.body.append(a); a.click(); a.remove() }""", name)
 
     def texts(self):
-        return self.page.locator("[data-page]").evaluate_all("e => e.map(a => a.dataset.page)")
+        # All that anyone can open: the testers' two pages are there only with their link.
+        return [n for n in self.page.locator("[data-page]").evaluate_all("e => e.map(a => a.dataset.page)")
+                if n not in ("testers", "updates")]
 
     VIEWS = ["setup", "make-start", "make-look", "make-games", "make-apps", "make-prefs", "make-review", "make-ready", "install",
              "install-keep-1", "install-keep-9", "install-fresh-7"]
@@ -294,7 +298,7 @@ class Chooser(unittest.TestCase):
             self.go(name)
             links |= set(self.page.locator('a[href^="#"]').evaluate_all("e => e.map(a => a.getAttribute('href').slice(1))"))
         self.assertGreater(len(links), 30)
-        for link in sorted(links):
+        for link in sorted(links - {"testers", "updates"}):  # Only the testers' own links lead there.
             with self.subTest(link):
                 self.go("ask")
                 self.sees("ask")
@@ -655,6 +659,231 @@ class Chooser(unittest.TestCase):
         self.files["card/card.json"] = data
         self.offer.update(download=dict(release=plan["name"], sha256=hashlib.sha256(data).hexdigest()))
         return ids
+
+    def encrypted_card(self, apps=True, change=None, apart=False):
+        """The made-up card of card() as configurator/testers.py leaves it, and the testers' key."""
+        ids = self.card()
+        plan = self.plan()
+        plan["name"] = "v0.1.0-dev.1-i0000000"
+        if not apps:
+            plan.pop("apps", None)
+        if change:
+            change(plan)
+        self.republish(plan)
+        self.offer["download"] = None
+        with tempfile.TemporaryDirectory() as tmp:
+            parts, out = Path(tmp) / "parts", Path(tmp) / "out"
+            parts.mkdir()
+            for name in [n for n in self.files if n.startswith("card/")]:
+                (parts / name.removeprefix("card/")).write_bytes(self.files.pop(name))
+            tool = runpy.run_path(str(ROOT / "configurator/testers.py"))
+            tool["encrypt"].__globals__["HERE"] = ROOT / "configurator"
+            key = tool["key_from"](Path(tmp) / "key")
+            source = Path(tmp) / "loader.tar.xz"
+            source.write_bytes(b"the changed loader")
+            tool["encrypt"](parts, out, key, source, apart)
+            with self.assertRaises(SystemExit):  # a key in the repository would be public
+                tool["key_from"](ROOT / "key")
+            release = json.loads((parts / "card.json").read_text()) | {"name": "v0.1.0-alpha.1-i0000000"}
+            (parts / "card.json").write_text(json.dumps(release))
+            with self.assertRaises(SystemExit):  # a release goes out through offer.download
+                tool["encrypt"](parts, Path(tmp) / "not", key, source)
+            self.files.update({"testers/" + p.name: p.read_bytes() for p in out.iterdir()})
+        return ids, plan, base64.urlsafe_b64encode(key).decode().rstrip("=")
+
+    def test_testers_get_the_development_build_with_their_link_and_nobody_else(self):
+        ids, plan, key = self.encrypted_card()
+        # Without the link the testers' pages are not there.
+        for page in ("testers", "updates"):
+            self.open("#" + page)
+            expect(self.page.locator(f'article[data-page="{page}"]')).to_be_hidden()
+        # Without the link the page is the public one, and asks for nothing.
+        self.open("#make-ready")
+        expect(self.page.locator("#soon")).to_contain_text("Coming soon.")
+        expect(self.key("make")).to_have_count(0)
+        self.assertFalse([r for r in self.requests if r.startswith("testers/")])
+        self.open("#testers=" + key)
+        expect(self.page.locator("#soon")).to_contain_text("Development build 0.1.0-dev.1 for testers.")
+        # A tester who chooses nothing starts on Standard, and is told what DS games need.
+        self.step("review")
+        expect(self.page.locator("#what-list")).to_contain_text("Standard")
+        expect(self.page.locator("#what-list")).to_contain_text("Not included. Add your own copy to the card, or choose DSperate")
+        self.assertNotIn(key, self.page.url)
+        # A link to a setup doesn't pass the key on, and it is remembered here.
+        self.step("review")
+        self.assertNotIn(key, self.page.evaluate("JSON.stringify(history.state)"))
+        self.open("#make-ready")
+        expect(self.page.locator("#ticket")).to_be_empty()
+        # The card file is the main way, with what to do with it below.
+        expect(self.key("make")).to_have_text("Create the card file")
+        expect(self.key("make")).to_have_class("btn")
+        expect(self.page.locator("#test-how")).to_contain_text("choose Ignore or Eject")
+        self.key("make").click()
+        expect(self.key("get")).to_have_class("btn")
+        with self.page.expect_download() as event:
+            self.key("get").click()
+        self.assertEqual(event.value.suggested_filename, "birdOS-0.1.0-dev.1.img.gz")
+        self.assertEqual(len(gzip.decompress(event.value.path().read_bytes())), plan["raw"])
+        # The bootloader's source, for them alone, beside the card file and in the banner.
+        for place in ("#build-fine", "#soon"):
+            with self.page.expect_download() as event:
+                self.page.locator(place).get_by_role("button", name="Download the bootloader source").click()
+            self.assertEqual(event.value.suggested_filename, "birdOS-0.1.0-dev.1-bootloader-source.tar.xz")
+            self.assertEqual(event.value.path().read_bytes(), b"the changed loader")
+        self.assertNotIn(b"the changed loader", self.files["testers/source"])
+        # Writing the card: no installer, which can't fetch a build that is no release.
+        self.page.locator("#next").click()
+        expect(self.page.locator("#install-title")).to_have_text("Get your card file")
+        for title in ("Put a new card in your computer", "Write the card", "Put the card in your handheld", "Turn it on", "Add your games"):
+            self.page.locator("#install-next").click()
+            expect(self.page.locator("#install-title")).to_have_text(title)
+        self.page.get_by_role("button", name="Leave test mode").click()
+        self.ready()
+        expect(self.page.locator("#soon")).not_to_contain_text("Development")
+
+    def test_testers_are_told_only_what_is_true_of_their_build(self):
+        _, _, key = self.encrypted_card(apps=False)
+        self.open("#testers=" + key)
+        expect(self.page.locator("#soon")).to_contain_text("Development build")
+        for gone in ("#move", "#steps .map"):
+            expect(self.page.locator(gone)).to_be_hidden()
+        expect(self.page.locator("#steps")).not_to_contain_text("Run the installer", use_inner_text=True)
+        # A card without apps has no Apps step, from either side or by its address.
+        self.step("games")
+        expect(self.page.locator("#progressbar .steps")).not_to_contain_text("Apps")
+        self.page.locator("#next").click()
+        expect(self.page.locator('section[data-step="prefs"]')).to_be_visible()
+        self.page.locator("#prev").click()
+        expect(self.page.locator('section[data-step="games"]')).to_be_visible()
+        self.open("#make-apps")
+        expect(self.page.locator('section[data-step="prefs"]')).to_be_visible()
+
+    def test_a_testers_card_names_the_channel_and_no_other_card_does(self):
+        def room(plan):
+            at = plan["raw"]
+            body = b" " * 511 + b"\n"
+            self.files["card/channel"] = body
+            plan["parts"].append(dict(file="channel", bytes=len(body), raw=len(body), at=at,
+                                      sha256=hashlib.sha256(body).hexdigest()))
+            plan.update(raw=at + 512, testers=[at, 512])
+
+        _, _, key = self.encrypted_card(change=room)
+        self.open("#testers=" + key)
+        self.step("ready")
+        link = base64.urlsafe_b64decode(key + "=")
+        theirs = hmac.new(link, b"birdOS testers updates", hashlib.sha256).digest()
+        word = base64.urlsafe_b64encode(theirs).decode().rstrip("=")
+        out = gzip.decompress(self.make())[-512:]
+        self.assertEqual(out.split(), [b"bird-testers", b"1",
+                         b"https://github.com/danielbuva/birdOS/releases/download/update-files", word.encode()])
+        self.assertEqual((len(out), out[-1:]), (512, b"\n"))
+        self.assertNotIn(key.encode(), out)
+
+    def test_testers_turn_a_downloaded_file_into_the_update_file(self):
+        _, _, key = self.encrypted_card()
+        theirs = hmac.new(base64.urlsafe_b64decode(key + "="), b"birdOS testers updates", hashlib.sha256).digest()
+        step = runpy.run_path(str(ROOT / "configurator/publish-update.py"))
+        update = os.urandom(2500)
+        build = dict(build=40, release="v0.1.0-dev.2-i0000000", line="Faster start", piece=1000, bytes=len(update))
+        sealed = [step["seal"](theirs, f"update 40 {n} 3", update[n * 1000:(n + 1) * 1000]) for n in range(3)]
+        self.files["testers/builds"] = step["seal"](theirs, "builds", json.dumps([build]).encode())
+        self.open("#testers=" + key)
+        expect(self.page.locator("#soon")).to_contain_text("Development build")
+        self.page.locator("#soon").get_by_role("link", name="Testers\u2019 guide").click()
+        guide = self.page.locator('article[data-page="testers"]')
+        for said in ("wait about 10 seconds", "Hold L2 and R2", "Report a problem", "Software update"):
+            expect(guide).to_contain_text(said)
+        self.page.locator("#soon").get_by_role("link", name="Updates").click()
+        box = self.page.locator("#updates")
+        expect(box).to_contain_text("v0.1.0-dev.2-i0000000: Faster start")
+        expect(box.get_by_role("link", name="Download the update")).to_have_attribute(
+            "href", "https://github.com/danielbuva/birdOS/releases/download/update-files/update-40")
+        chooser = box.get_by_label("The downloaded file").first
+        whole = b"".join(sealed)
+        for body in (whole[:100] + bytes([whole[100] ^ 1]) + whole[101:], sealed[1] + sealed[0] + sealed[2], whole[:-5]):
+            chooser.set_input_files(files=[dict(name="update-40", mimeType="application/octet-stream", buffer=body)])
+            expect(box).to_contain_text("damaged, incomplete or another one")
+            chooser.set_input_files(files=[])
+        chooser.set_input_files(files=[dict(name="update-40", mimeType="application/octet-stream", buffer=whole)])
+        with self.page.expect_download() as event:
+            box.get_by_role("link", name="Save birdOS-v0.1.0-dev.2-i0000000.birdupdate").click()
+        self.assertEqual(event.value.path().read_bytes(), update)
+
+    def test_testers_theme_is_in_the_very_first_start(self):
+        made = {"head": os.urandom(600_000), "look-night": b"night" * 40}
+        where = {}
+
+        def themed(plan):
+            at = plan["raw"]
+            texts = b" " * 999 + b"\n" + b" " * 31 + b"\n" + b"-" * 8
+            where.update(list=at, look=at + 1000, named=at + 1032, first=at + len(texts))
+            self.files["card/list"] = texts
+            plan["parts"].append(dict(file="list", bytes=len(texts), raw=len(texts), at=at,
+                                      sha256=hashlib.sha256(texts).hexdigest()))
+            body = gzip.compress(b"night" * 1000, mtime=0)
+            self.files["card/night"] = body
+            plan["parts"].append(dict(file="night", bytes=len(body), raw=5000, pack="app:night",
+                                      sha256=hashlib.sha256(body).hexdigest()))
+            plan["parts"].append(dict(file="", bytes=0, raw=700_000, first=True))
+            plan["apps"] = {"night": dict(bytes=len(body), entries=[at + 1036], bits=[at + 1037, 0, 1], name="Night",
+                                          about="A theme", needs=[], later=0, job=None, menu="1",
+                                          lines=["app\tnight\t1\t1.0\t5000\tNIGHT"])}
+            files = {}
+            for key, raw in made.items():
+                packed = gzip.compress(raw, mtime=0)
+                self.files[f"card/first-{key}.gz"] = packed
+                files[key] = dict(file=f"first-{key}.gz", bytes=len(packed), raw=len(raw),
+                                  sha256=hashlib.sha256(packed).hexdigest())
+            pieces = [["head", len(made["head"])], ["look-night", len(made["look-night"])], [None, 100]]
+            plan.update(list=[at, 1000], look=[at + 1000, 32], raw=at + len(texts) + 5000 + 700_000,
+                        first=dict(files=files, looks={"night": dict(pieces=pieces, chain=[],
+                                                                      write=[[at + 1032, "4f4b"]])}))
+
+        _, _, key = self.encrypted_card(change=themed)
+        self.open("#testers=" + key)
+        expect(self.page.locator("#soon")).to_contain_text("Development build")
+        room = lambda out: out[-700_000:]
+
+        def made_with(link, size):
+            self.open(link)
+            self.step("ready")
+            expect(self.page.locator("#build-fine")).to_contain_text("The card file is " + size)
+            self.requests.clear()
+            return gzip.decompress(self.make()), [r for r in self.requests if r.startswith("testers/first-")]
+
+        # No theme: the room stays empty and nothing of it is fetched.
+        out, fetched = made_with("#p=standard&to=me", "")
+        self.assertEqual((room(out), fetched), (bytes(700_000), []))
+        self.assertEqual(out[where["named"]:where["named"] + 2], b"--")
+        # A theme, then a theme with parts left out: its start is there, and the size counts it.
+        for preset in ("standard", "ultra-minimal"):
+            out, fetched = made_with(f"#p={preset}&apps=night&look=night&to=me", "606 KB" if preset == "ultra-minimal" else "")
+            start = made["head"] + made["look-night"]
+            self.assertEqual(room(out), start + bytes(700_000 - len(start)))
+            self.assertEqual(sorted(fetched), ["testers/first-head.gz", "testers/first-look-night.gz"])
+            self.assertEqual(out[where["look"]:where["look"] + 32], b"night".ljust(31) + b"\n")
+            self.assertEqual(out[where["named"]:where["named"] + 2], b"OK")
+        self.page.locator("#next").click()
+        for _ in range(4):
+            self.page.locator("#install-next").click()
+        expect(self.page.locator("#install-title")).to_have_text("Turn it on")
+        expect(self.page.locator("#install-text")).not_to_contain_text("appears after")
+
+    def test_a_loader_source_sent_apart_is_named_and_not_put_online(self):
+        _, _, key = self.encrypted_card(apart=True)
+        self.assertNotIn("testers/source", self.files)
+        self.open("#testers=" + key)
+        expect(self.page.locator("#soon")).to_contain_text("Development build")
+        expect(self.page.get_by_role("button", name="Download the bootloader source")).to_have_count(0)
+        self.step("ready")
+        expect(self.page.locator("#build-fine")).to_contain_text("birdOS-0.1.0-dev.1-bootloader-source.tar.xz, sent to you with your link")
+
+    def test_a_wrong_testers_link_says_so(self):
+        self.encrypted_card()
+        self.open("#testers=" + "A" * 43)
+        expect(self.page.locator("#soon")).to_contain_text("This test link doesn\u2019t work any more.")
+        self.step("ready")
+        expect(self.key("make")).to_have_count(0)
 
     def republish(self, plan):
         data = json.dumps(plan).encode()
