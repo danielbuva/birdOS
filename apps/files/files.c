@@ -170,9 +170,10 @@ static void measure(int folder, const char *name)
 static void copy_tree(int folder, const char *name, const char *to)
 {
     struct stat info;
-    if (stop || fstatat(folder, name, &info, AT_SYMLINK_NOFOLLOW))
+    if (stop)
         return;
-    int fd = openat(folder, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    int fd = fstatat(folder, name, &info, AT_SYMLINK_NOFOLLOW) ? -1 :
+             openat(folder, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) {
         trouble(to, "it can't be read");
         return;
@@ -184,8 +185,8 @@ static void copy_tree(int folder, const char *name, const char *to)
         return;
     }
     DIR *dir = S_ISDIR(info.st_mode) ? fdopendir(fd) : NULL;
-    bool empty = true;
-    for (struct dirent *entry; dir && (entry = readdir(dir));) {
+    bool empty = true, failed = S_ISDIR(info.st_mode) && !dir;
+    for (struct dirent *entry; dir && (entry = files_next(dir, &failed));) {
         char *path;
         if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..") || asprintf(&path, "%s/%s", to, entry->d_name) < 0)
             continue;
@@ -193,6 +194,8 @@ static void copy_tree(int folder, const char *name, const char *to)
         copy_tree(fd, entry->d_name, path);
         free(path);
     }
+    if (failed)     /* a part of a folder must not pass for all of it */
+        trouble(to, "it can't be read");
     if (dir && empty) {
         char *path;
         const char *leaf;
@@ -224,9 +227,12 @@ static char *free_name(const char *folder, const char *source)
             snprintf(count, sizeof(count), " (%d)", i);
         if (asprintf(&path, "%s/%.*s%s%s", folder, (int)(dot - leaf), leaf, count, dot) < 0)
             return NULL;
-        if (files_stat(files.root, path, &info) && errno == ENOENT)
+        bool taken = !files_stat(files.root, path, &info);
+        if (!taken && errno == ENOENT)
             return path;
         free(path);
+        if (!taken)
+            return NULL;        /* nobody can say whether that name is free */
     }
     return NULL;
 }
@@ -269,7 +275,8 @@ static void job_copy(char **paths, int count, bool move)
             if (fd >= 0) {
                 copy_tree(fd, leaf, to);
                 close(fd);
-            }
+            } else
+                trouble(paths[i], "it can't be read");
         }
         free(to);
     }

@@ -603,18 +603,26 @@ static bool q_calm(void)
     return !busy;
 }
 
-/* As he is the moment he has landed there, having flown in: for a screen that takes over from
- * one that flew him in (welcome.c --landed). The flight's own steps, run without drawing, so
- * that his turn, tuft and settling go on from where they were. */
-__attribute__((unused)) static void quail_landed(int x, int y, int64_t now)
+/* The rest of a flight at once: the person pressed A and he is there. */
+__attribute__((unused)) static void quail_arrive(int64_t now)
 {
-    quail_do(QUAIL_FLY_IN, x, y, now);
+    if (!q.flying)
+        return;
     while (q.flying) {
         q.clock += 8;
         q_step();
     }
     int64_t ahead = q.clock - now;
     q.clock -= ahead, q.begun -= ahead, q.blink -= ahead, q.fidget -= ahead;
+}
+
+/* As he is the moment he has landed there, having flown in: for a screen that takes over from
+ * one that flew him in (welcome.c --landed). The flight's own steps, run without drawing, so
+ * that his turn, tuft and settling go on from where they were. */
+__attribute__((unused)) static void quail_landed(int x, int y, int64_t now)
+{
+    quail_do(QUAIL_FLY_IN, x, y, now);
+    quail_arrive(now);
 }
 
 static int quail_draw(int64_t now)
