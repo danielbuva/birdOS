@@ -582,7 +582,8 @@ static bool menu_runs(void)
         int fd = open(path, O_RDONLY | O_CLOEXEC);
         if (fd < 0)
             continue;
-        found = read(fd, name, sizeof(name) - 1) > 0 && !strcmp(name, "bird-launcher\n");
+        /* After a game a theme runs its own program, bin/menu. */
+        found = read(fd, name, sizeof(name) - 1) > 0 && (!strcmp(name, "bird-launcher\n") || !strcmp(name, "menu\n"));
         close(fd);
     }
     if (d)

@@ -1,0 +1,37 @@
+--- a/src/core/gpu/texcache.cpp
++++ b/src/core/gpu/texcache.cpp
+@@ -3,7 +3,7 @@
+ #include "core/gpu/alpha_grid.h"
+ #include "core/profile.h"
+
+-#if DSPERATE_PACKED5
++#if DSPERATE_NEON && defined(__aarch64__)
+ #include <arm_neon.h>
+ #include <new>
+ #endif
+@@ -282,6 +282,17 @@
+         u32 threes = 0;
+ #endif
+ #endif
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_TEX5_ROWS) && !defined(DS_NO_TEX5_TABLE)
++        const uint8x16_t colors = vreinterpretq_u8_u32(vld1q_u32(palette));
++        u32* const dst = out + t * w + s;
++        const int8x16_t shifts{2,2,2,2,0,0,0,0,-2,-2,-2,-2,-4,-4,-4,-4};
++        const uint8x16_t lanes{0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3};
++        for (u32 y = 0; y < 4; ++y) {
++          const uint8x16_t a = vshlq_u8(vdupq_n_u8(rows[y]), shifts);
++          const uint8x16_t j = vorrq_u8(vandq_u8(a, vdupq_n_u8(12)), lanes);
++          vst1q_u32(dst + y*w, vreinterpretq_u32_u8(vqtbl1q_u8(colors, j)));
++        }
++#else
+         for (u32 y = 0; y < 4; ++y) {
+ #ifndef DS_NO_TEX5_ROWS
+           const u32 b = rows[y];
+@@ -295,6 +306,7 @@
+           row[0] = palette[b & 3]; row[1] = palette[(b >> 2) & 3];
+           row[2] = palette[(b >> 4) & 3]; row[3] = palette[b >> 6];
+         }
++#endif
+ #ifndef DS_NO_TEX5_HOLES
+         // Only selector 3 in modes 0 or 1 can make a transparent texel.
+         const u64 hole = (mode < 2) & ((threes & 0x55555555u) != 0);

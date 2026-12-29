@@ -42,7 +42,7 @@ def measure(args, binary, arguments, *, seed=None):
                 or arguments[2] in ("strip", "wide") or not 1 <= seed < 2**32):
             raise SystemExit("use a nonzero 32-bit seed with a generated shape in drawing raster or geometry")
         env["DS_LAB_SEED"] = str(seed)
-    if binary.name in ("dispatch", "workers"):
+    if binary.name in ("dispatch", "workers", "mixed_workers"):
         if args.bins:
             raise SystemExit(f"{binary.name} uses the real worker pool and does not take --bins")
         env.update(DS_HOST_CORES="3", DS_R3D_BANDS="3")

@@ -3,6 +3,9 @@
 // Train the core on real submissions. Replay one deterministic distribution
 // of their bins on the caller, where the A53 reader can count instructions.
 #include "shapes.h"
+#ifdef DS_LAB_MIXED_WORKERS
+#include "mixed.h"
+#endif
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -77,16 +80,28 @@ int main(int argc, char** argv) {
   auto machine = std::make_unique<NDS>();
   auto& gx = machine->gpu3d;
   gx.set_ahead(false);
+#ifdef DS_LAB_MIXED_WORKERS
+  u32 seed = 1187201;
+#else
   u32 seed = 12345;
+#endif
   texture(*machine, seed);
   for (int i = 1; i <= count; ++i) {
+#ifdef DS_LAB_MIXED_WORKERS
+    scene::varied(*machine, seed, i, !std::strcmp(shape, "long"));
+#else
     shapes(*machine, seed, shape);
+#endif
     gx.vblank();
     gx.render_frame();
     const auto frame = gx.frame_ref(false);
     gx.sync_raster();
     if (i == count && !replay(gx.renderer(), frame, static_cast<unsigned>(argv[3][0] - '0'))) return 1;
+#ifdef DS_LAB_MIXED_WORKERS
+    u64 hash = 0xcbf29ce484222325ULL;
+#else
     u64 hash = 1469598103934665603ull;
+#endif
     for (u32 y = 0; y < SCREEN_H; ++y)
       for (u32 j = 0; j < SCREEN_W; ++j) hash = (hash ^ frame.line(y)[j]) * 1099511628211ull;
     std::printf("%s %d polygons %u %016llx", shape, i, gx.render_polygon_count(),
