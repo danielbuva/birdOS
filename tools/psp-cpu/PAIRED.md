@@ -225,49 +225,48 @@ other inputs.
 ## Generated vertex loop
 
 Step compares off with [`--vertexstep`](STRIDES.md). Step after
-both adds `--vertexstep` to `--mapped --decode`. All eight pairs
-use GLES. The two timing builds in each pair have identical
-settings and ELF input.
+both adds `--vertexstep` to `--mapped --decode`. These eight
+pairs use GLES on the [merged builds](CURRENT.md#coverage-of-the-paired-runs).
 
-On pictures 2–16, step alone removed about 88,800 instructions
-per picture on the direct and queued strips and 84,500 on
-packed strips. The same pattern remained after enabling the
-two upload switches. SDK skin is a control. Its decoder did
-not use the new addressing mode. Differences of 117 and 175
-instructions per picture there are too small to attribute
-to the generated loop.
+On pictures 2–16, folding the two pointer updates into the loop
+removed about 88,800 instructions per picture on Direct and
+Queued, and 84,600 on Packed. The reductions were similar with
+both upload switches enabled. The SDK skin control kept the
+original addressing mode. Its later means differed by fewer
+than 100 instructions per picture in each direction.
 
-On direct strips the later peak CPU sample increased from
-100.87 to 134.43 ms for step alone. When both upload switches
-were enabled it fell from 154.62 to 106.97 ms. Both packed
-comparisons had lower CPU means and peaks. Compare these with
-the [separate counts for the decoder](STRIDES.md#measured-on-gles)
-before drawing conclusions about the rest of the picture.
+The worst CPU sample increased in five of the six comparisons
+that used the new loop. On Packed after both upload changes,
+the mean fell from 95.97 to 85.89 ms while the peak rose from
+221.97 to 298.30 ms. The SDK control with Step alone had a
+large change in peak CPU time too. The [guarded decoder
+checks](CURRENT.md#what-disappeared-from-flush) examine the
+generated code in isolation.
 
 <details>
-<summary>Direct, queued, packed and SDK skin, with and without the two upload switches</summary>
+<summary>Four weighted inputs on GLES, with and without the upload changes</summary>
 
 | Input | Pictures | Instructions | CPU ms | Wall ms |
 |---|---|---:|---:|---:|
-| Direct step | 1 | 5,446,504 → 5,360,345 | 149.87 / 221.30 → 99.15 / 122.39 | 155.95 / 236.94 → 102.35 / 123.42 |
-| Direct step after both | 1 | 5,253,045 → 5,168,273 | 117.46 / 128.82 → 178.21 / 241.08 | 121.97 / 133.61 → 179.93 / 243.50 |
-| Queued step | 1 | 5,597,602 → 5,512,782 | 98.82 / 111.53 → 132.85 / 184.79 | 103.21 / 115.62 → 136.58 / 192.14 |
-| Queued step after both | 1 | 5,421,597 → 5,336,692 | 116.27 / 131.78 → 103.20 / 119.18 | 118.09 / 133.45 → 105.77 / 124.60 |
-| Packed step | 1 | 7,822,412 → 7,749,197 | 148.81 / 172.74 → 182.58 / 248.22 | 156.01 / 174.91 → 186.90 / 253.92 |
-| Packed step after both | 1 | 7,661,871 → 7,588,551 | 168.50 / 270.21 → 167.22 / 231.46 | 172.59 / 271.15 → 171.13 / 236.91 |
-| SDK skin step | 1 | 6,466,074 → 6,466,284 | 130.95 / 143.87 → 119.30 / 139.36 | 135.13 / 148.56 → 121.73 / 143.20 |
-| SDK skin step after both | 1 | 6,424,510 → 6,424,624 | 156.31 / 228.18 → 135.73 / 152.34 | 162.91 / 230.80 → 141.96 / 157.79 |
+| Direct step | 1 | 5,445,136 → 5,360,316 | 124.83 / 217.42 → 109.04 / 129.86 | 129.30 / 222.44 → 115.00 / 139.55 |
+| Direct step after both | 1 | 5,253,029 → 5,168,231 | 111.68 / 159.97 → 113.92 / 170.17 | 115.78 / 160.70 → 121.60 / 182.90 |
+| Queued step | 1 | 5,598,011 → 5,513,191 | 114.11 / 142.05 → 112.17 / 123.95 | 116.57 / 144.19 → 117.42 / 136.26 |
+| Queued step after both | 1 | 5,421,958 → 5,337,291 | 112.02 / 130.95 → 117.19 / 135.24 | 115.65 / 133.29 → 120.07 / 139.37 |
+| Packed step | 1 | 7,823,029 → 7,749,740 | 149.38 / 175.09 → 155.71 / 171.64 | 153.61 / 181.43 → 159.26 / 177.93 |
+| Packed step after both | 1 | 7,662,383 → 7,589,203 | 212.93 / 284.53 → 187.25 / 204.36 | 216.84 / 289.34 → 191.84 / 212.66 |
+| SDK skin step | 1 | 6,466,071 → 6,466,233 | 96.63 / 121.43 → 102.64 / 116.92 | 99.43 / 122.31 → 104.64 / 121.52 |
+| SDK skin step after both | 1 | 6,424,459 → 6,424,761 | 123.88 / 157.21 → 112.32 / 119.49 | 126.96 / 162.49 → 115.85 / 122.56 |
 
 | Input | Pictures | Mean instructions | Peak instructions | CPU ms | Wall ms |
 |---|---|---:|---:|---:|---:|
-| Direct step | 2–16 | 2,040,780 → 1,951,961 | 3,035,549 (#2) → 2,950,066 (#2) | 34.84 / 100.87 (#2) → 46.26 / 134.43 (#9) | 1,214.68 / 2,338.55 (#13) → 1,332.36 / 2,715.35 (#13) |
-| Direct step after both | 2–16 | 1,841,040 → 1,752,203 | 2,843,400 (#2) → 2,757,990 (#2) | 44.20 / 154.62 (#12) → 47.66 / 106.97 (#12) | 1,271.17 / 2,231.59 (#13) → 1,380.97 / 3,456.43 (#2) |
-| Queued step | 2–16 | 2,034,390 → 1,945,551 | 3,030,538 (#2) → 2,945,084 (#2) | 33.90 / 77.46 (#12) → 42.25 / 99.17 (#12) | 1,142.91 / 1,703.22 (#2) → 1,182.79 / 2,132.45 (#2) |
-| Queued step after both | 2–16 | 1,850,947 → 1,762,119 | 2,854,485 (#2) → 2,769,075 (#2) | 42.55 / 91.28 (#12) → 38.83 / 102.25 (#14) | 1,177.50 / 2,156.84 (#13) → 1,172.26 / 1,975.00 (#2) |
-| Packed step | 2–16 | 3,859,061 → 3,774,585 | 5,737,216 (#12) → 5,614,133 (#12) | 69.21 / 147.24 (#3) → 63.85 / 120.48 (#3) | 1,159.23 / 1,956.77 (#2) → 1,118.42 / 1,777.68 (#13) |
-| Packed step after both | 2–16 | 3,692,403 → 3,607,660 | 5,484,867 (#12) → 5,361,077 (#12) | 69.47 / 259.03 (#2) → 64.06 / 164.30 (#11) | 1,164.02 / 1,846.08 (#13) → 1,133.62 / 1,761.32 (#16) |
-| SDK skin step | 2–16 | 1,667,579 → 1,667,462 | 2,715,610 (#2) → 2,715,610 (#2) | 24.11 / 57.11 (#2) → 22.00 / 85.43 (#2) | 905.43 / 1,753.60 (#2) → 872.94 / 1,594.69 (#2) |
-| SDK skin step after both | 2–16 | 1,626,025 → 1,625,850 | 2,674,065 (#2) → 2,673,994 (#2) | 30.88 / 94.93 (#2) → 22.30 / 62.01 (#2) | 865.48 / 1,770.00 (#2) → 840.95 / 1,927.37 (#2) |
+| Direct step | 2–16 | 2,040,690 → 1,951,867 | 3,036,021 (#2) → 2,950,563 (#2) | 37.17 / 125.79 (#5) → 37.32 / 104.31 (#14) | 1,180.98 / 3,199.14 (#2) → 1,282.76 / 2,242.10 (#13) |
+| Direct step after both | 2–16 | 1,840,889 → 1,752,164 | 2,843,897 (#2) → 2,758,574 (#2) | 32.91 / 120.84 (#7) → 41.62 / 142.54 (#12) | 1,168.53 / 1,897.94 (#13) → 1,392.61 / 2,889.50 (#13) |
+| Queued step | 2–16 | 2,034,316 → 1,945,452 | 3,030,463 (#2) → 2,945,044 (#2) | 37.32 / 70.68 (#2) → 33.59 / 79.15 (#16) | 1,207.54 / 2,013.59 (#2) → 1,153.44 / 1,866.84 (#13) |
+| Queued step after both | 2–16 | 1,850,874 → 1,762,107 | 2,854,406 (#2) → 2,769,039 (#2) | 35.28 / 98.41 (#3) → 42.18 / 148.40 (#11) | 1,208.29 / 1,848.01 (#2) → 1,207.88 / 1,989.04 (#13) |
+| Packed step | 2–16 | 3,859,024 → 3,774,448 | 5,737,203 (#12) → 5,613,099 (#12) | 63.75 / 125.80 (#12) → 72.24 / 194.20 (#13) | 1,107.09 / 1,748.82 (#2) → 1,277.87 / 2,581.77 (#15) |
+| Packed step after both | 2–16 | 3,692,328 → 3,607,752 | 5,484,771 (#12) → 5,360,867 (#12) | 95.97 / 221.97 (#12) → 85.89 / 298.30 (#2) | 1,285.12 / 1,932.30 (#13) → 1,254.78 / 2,053.83 (#11) |
+| SDK skin step | 2–16 | 1,667,592 → 1,667,521 | 2,716,362 (#2) → 2,716,394 (#2) | 20.76 / 111.32 (#7) → 18.62 / 38.94 (#11) | 772.18 / 1,856.04 (#2) → 768.25 / 1,514.10 (#2) |
+| SDK skin step after both | 2–16 | 1,625,982 → 1,626,077 | 2,674,790 (#2) → 2,674,789 (#2) | 24.17 / 48.02 (#12) → 21.12 / 45.85 (#9) | 749.40 / 1,259.27 (#2) → 677.71 / 1,392.99 (#2) |
 
 </details>
 
