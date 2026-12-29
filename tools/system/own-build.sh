@@ -14,6 +14,10 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 out=$1; number=$2; follows=$3; card=$4
 shift 4
+if ! [[ $number =~ ^[0-9]+$ && $follows =~ ^[0-9]+$ ]]; then
+    echo "NUMBER and FOLLOWS are whole numbers, such as 39 38, not '$number' and '$follows' (docs/BUILDING.md)"; exit 2
+fi
+((10#$number > 10#$follows)) || { echo "NUMBER ($number) has to be higher than FOLLOWS ($follows)"; exit 2; }
 [[ -s $card ]] || { echo "no card keys in $card"; exit 2; }
 keys=${BIRD_OWN_KEYS:-$HOME/.config/birdos/build-keys}
 mkdir -p "$keys"
@@ -32,7 +36,7 @@ for source in sources:
 if len(keys) < 2:
     sys.exit(f"no other public key in {sources[-1]}")
 if len(keys) > 3:
-    sys.exit(f"{len(keys)} keys, and a build trusts at most three: take the older ones out of {sources[-1]}")
+    sys.exit(f"{len(keys)} keys, and a build trusts at most three: take out of {sources[-1]} a key that neither signed the build on your card nor signs official updates")
 open(target, "w").write("".join(keys.values()))
 PY
 # Where Homebrew does not put them (build-stock-root-early-initramfs.sh).

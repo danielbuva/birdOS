@@ -20,19 +20,31 @@ A handheld that already runs birdOS from a card, and a USB data cable. Keep a co
 | --- | --- |
 | Mac with Apple silicon | What we build on |
 | Linux on ARM64 | Should work, not tried |
-| Linux or Windows (WSL2) on Intel or AMD | Should work through emulation, very slowly: a test compile took 15 times as long. Plan on a day or more. Not tried to the end |
+| Linux on Intel or AMD | Should work through emulation, very slowly: a test compile took 15 times as long. Plan on a day or more. Not tried to the end |
+
+On Windows with WSL2 the build may work, but installing over USB probably will not, because the USB
+network belongs to Windows and not to WSL2. Not tried.
 
 - Docker, able to run `linux/arm64`.
-- `git`, `bash`, `python3`, `openssl`, `curl`, `shasum`, `cpio`, an SSH client.
+- `git`, `bash`, `python3`, `openssl`, `curl`, `shasum`, `cpio`, `file`, an SSH client.
 - `clang`, `lld` and `llvm`, and `qemu-system-aarch64`. On a Mac:
   `brew install llvm lld qemu`. On Ubuntu: `sudo apt install clang lld llvm qemu-system-arm qemu-user-static`.
 - A fast network connection. Everything is downloaded from its own project and checked against a
   recorded hash.
-- Free disk space. We have not measured what one build needs; start with 100 GB.
+- Free disk space. We have not measured what one build needs; start with 100 GB. Docker Desktop has
+  its own disk limit in its settings.
+- On the card, at least 2 GB free on `BIRD-DATA`: an install holds the new build twice for a while.
 
 On an Apple silicon Mac the first build takes about two and a half hours, plus the downloads.
 
 ## Once: let your computer reach the handheld
+
+Get the source. Every command on this page runs in this folder:
+
+```sh
+git clone https://github.com/danielbuva/birdOS
+cd birdOS
+```
 
 Make an SSH key:
 
@@ -54,16 +66,20 @@ Then:
 `card.pubs` holds the public keys your card trusts. Your builds will trust them too, so that
 official update files still install.
 
-The first command shows the build on your card (`bird_release=`). Its build number is under
-Settings > System > Software update, or in the name of the update file you installed.
+Then read the number of the build on your card:
+
+```sh
+./bird-usb.sh ssh 'r=$(sed "s/.*bird_release=//;s/ .*//" /proc/cmdline); grep -o "\"build\":[0-9]*" /storage/bird-data/Bird/runtime/$r.build.json'
+```
+
+It prints something like `"build":38`. The screen under Settings > System > Software update shows the
+version and the commit, not this number.
 
 (`./bird-usb.sh setup` is for our own development cards. Use the steps above instead.)
 
 ## Build
 
 ```sh
-git clone https://github.com/danielbuva/birdOS
-cd birdOS
 tools/system/own-build.sh ~/birdos-build/39 39 38 card.pubs
 ```
 
@@ -76,7 +92,11 @@ signed with it update the handheld after your first one. It never needs to leave
 
 The build starts the result in an emulator before it signs it. If a step fails, its log is in the
 output folder. Fix the cause and give the step's name as a fifth argument to go on from there:
-`prepare fetch base boot cores apps providers dsperate system sign`.
+`prepare fetch base boot cores apps providers dsperate system sign`. If the fix needed a new commit,
+use a new output folder too.
+
+Your build is named `own` and its number, such as `v0.1.0-own.39-ia5ad4d8`. It is a development
+build: Auto sleep is off until you choose a time, and Software update does not look online by itself.
 
 To run a single stage by hand with [build.sh](../tools/system/build.sh), download its sources first:
 `fetch`, then `fetch-boot`, `fetch-cores`, `fetch-providers`, `fetch-reader`, `fetch-dsperate` and
@@ -93,7 +113,7 @@ itself.
 The build you had stays on the card. When the new one works:
 
 ```sh
-./bird-update.py accept ~/.config/birdos/build-keys/key.pub    # deletes the old build
+./bird-update.py accept ~/.config/birdos/build-keys/key.pub    # deletes the other build
 ```
 
 or go back before that:
@@ -103,8 +123,15 @@ or go back before that:
 ./bird-usb.sh reboot
 ```
 
+After going back, the build that failed is still on the card, and the next install is refused while it
+is there. When the handheld has started the old build again, run `accept`: it deletes the other one.
+
 Holding L2 + R2 while the handheld starts offers the way back too. If it does not start at all,
 make the card again. Copy your saves off first.
+
+**An official update over your build can't be taken back with L2 + R2,** because the official build
+does not trust your key at that point of the start. Go back in Settings > System > Software update or
+with `revert` over USB.
 
 **Going back to official builds** after `accept`: install an official update file as usual, from
 Settings > System > Software update. Its number has to be higher than yours, so wait for one that

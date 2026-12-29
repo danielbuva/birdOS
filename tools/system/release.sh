@@ -52,6 +52,7 @@ done
 if [[ -n ${BIRD_OWN:-} && -f $keys/release ]]; then
     echo 'BIRD_OWN makes no release build'; exit 2
 fi
+[[ -z ${BIRD_OWN:-} ]] || export BIRD_OWN_NUMBER=$number  # version.py
 if [[ $(grep -c '^-----BEGIN' "$keys/key.pub") -gt 1 && ! -f $keys/release && -z ${BIRD_OWN:-} ]]; then
     echo "release keys without the file $keys/release"; exit 2
 fi
