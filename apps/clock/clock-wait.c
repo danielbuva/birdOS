@@ -5,6 +5,7 @@
  * (docs/APPS.md, "on waiting") while $HOME/waiting exists, and ends it before the clock
  * opens. The *_ALARM clocks also wake a handheld that sleeps deeply, should birdOS do that. */
 #define _GNU_SOURCE
+#include "wake.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -103,6 +104,7 @@ int main(int argc, char **argv)
     int64_t left = since ? since - now(CLOCK_BOOTTIME) : INT64_MAX;
     if (real && real - now(CLOCK_REALTIME) < left)
         left = real - now(CLOCK_REALTIME);
+    wake_set(left);                     /* this start cleared the chip's alarm */
     int soon = left <= DAY * 1000LL;
     if (soon && lock >= 0)
         flock(lock, LOCK_SH);

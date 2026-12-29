@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "clock-data.h"
+#include "wake.h"
 #include "../kit/bird-read.h"
 #include "../kit/bird-write.h"
 #include <fcntl.h>
@@ -161,6 +162,7 @@ bool clock_save(const struct clock_data *data)
     int64_t alarm = earliest_alarm(data);
     if (!alarm && data->timer != TIMER_RUNS) {
         unlink(home("waiting", path, sizeof(path)));
+        wake_set(0);
         return ok;
     }
     n = snprintf(text, sizeof(text), "bird-wait 1\n");
@@ -169,7 +171,9 @@ bool clock_save(const struct clock_data *data)
     if (data->timer == TIMER_RUNS)
         ADD("boot %s %" PRId64 " %" PRId64 "\n", data->boot, data->end_boot, data->end);
 #undef ADD
-    return replace("waiting", text) && ok;
+    ok = replace("waiting", text) && ok;
+    wake_set(clock_next(data));
+    return ok;
 }
 
 unsigned long clock_saved_as(void)

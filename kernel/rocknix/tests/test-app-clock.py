@@ -88,11 +88,13 @@ class Clock(unittest.TestCase):
         self.run_folder = self.home / "run"
         self.run_folder.mkdir()
         self.pcm = self.home / "pcm"
+        self.chip = self.home / "wakealarm"
+        self.chip.write_text("")
         os.mkfifo(self.home / "keys")
         self.keys = os.open(self.home / "keys", os.O_RDWR)
         self.env = {"HOME": str(self.home), "BIRD_APP": str(self.build), "CLOCK_SOUND_FILE": str(self.pcm),
                     "CLOCK_PACTL": str(self.build / "pactl"), "CLOCK_KEYS": str(self.home / "keys"),
-                    "CLOCK_MOTOR": "/nonexistent"}
+                    "CLOCK_MOTOR": "/nonexistent", "CLOCK_WAKEALARM": str(self.chip)}
         self.waiter = None
 
     def tearDown(self):
@@ -369,6 +371,42 @@ class Clock(unittest.TestCase):
         self.until(self.pcm.exists)
         self.key(114)
         self.assertEqual(self.waiter.wait(5), 0)
+
+    def chip_set_for(self, seconds):
+        said = self.chip.read_text()
+        self.assertTrue(said.startswith("+"), said)
+        self.assertAlmostEqual(int(said), seconds - 15, delta=3)     # 15 s to start in
+
+    def test_the_chip_is_set_to_switch_it_on(self):
+        # Every start clears the chip's alarm, so the waiter sets it again.
+        self.soon(3600)
+        self.start(self.build / "bin/clock-wait")
+        self.until(lambda: self.chip.read_text().startswith("+"))
+        self.chip_set_for(3600)
+
+    def test_the_chip_takes_the_timer_if_it_is_first(self):
+        when = int(time.time())
+        self.data(f"alarm\t1\t7\t30\t127\t{when + 3600}", f"timer\tanother-start\t5\t{when + 600}")
+        (self.home / "waiting").write_text(f"bird-wait 1\nreal {when + 3600}\nboot another-start 5 {when + 600}\n")
+        self.start(self.build / "bin/clock-wait")
+        self.until(lambda: self.chip.read_text().startswith("+"))
+        self.chip_set_for(600)
+
+    def test_after_ringing_the_chip_has_the_next_time(self):
+        self.soon()
+        self.start(self.build / "bin/clock-wait")
+        self.until(self.pcm.exists)
+        self.key(115)       # nine more minutes, sooner than tomorrow's alarm
+        self.until(lambda: self.chip.read_text().startswith("+5"))
+        self.chip_set_for(540)
+
+    def test_nothing_left_clears_the_chip(self):
+        old = int(time.time()) - 7200
+        self.chip.write_text("+100\n")
+        self.data("zone\tUTC", f"alarm\t1\t7\t30\t0\t{old}")
+        (self.home / "waiting").write_text(f"bird-wait 1\nreal {old}\n")
+        self.assertEqual(self.start(self.build / "bin/clock-wait").wait(5), 0)
+        self.assertEqual(self.chip.read_text(), "0\n")
 
     def test_the_app_ends_the_waiting(self):
         self.soon(3600)

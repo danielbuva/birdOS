@@ -576,7 +576,7 @@ static void alarm_page(enum page *page)
         list.selected = list.count - 1;
     head(ALARM);
     kit_list_draw(&list);
-    kit_status("RINGS WITH LID CLOSED, NOT WHEN TURNED OFF");
+    kit_status("RINGS WITH LID CLOSED AND WHEN TURNED OFF");
     while (!quit) {
         row = list.selected;
         bool fresh = row == data.alarms;
