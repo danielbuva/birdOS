@@ -237,6 +237,9 @@ struct tv_guide *tv_guide_open(const char *path)
     }
     close(fd);
     g->text[st.st_size] = 0;
+    /* A block that never reached the card reads as zeros. The lines after it still count. */
+    for (char *p = g->text, *end = p + st.st_size; (p = memchr(p, 0, (size_t)(end - p))); )
+        *p++ = '\n';
     int lines = 0;
     for (const char *p = g->text; (p = strchr(p, '\n')); p++)
         lines++;

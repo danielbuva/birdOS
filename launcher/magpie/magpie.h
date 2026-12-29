@@ -21,6 +21,7 @@
  * Both exist to be measured against the plain build. */
 
 #include "assets.generated.h"
+#include "../kit/kept.h"
 
 #ifndef MAGPIE_MOTION
 #define MAGPIE_MOTION 1
@@ -81,6 +82,7 @@ static struct {
     u32 banner;    /* 1 + the thing just found */
     u32 banner_page, banner_row;
     u64 burst_ends;
+    u8 kept;       /* the card's file (kept.h) */
 } mp_things;
 
 static const char mp_thing_name[MP_THINGS][16] = {
@@ -448,12 +450,16 @@ static void mp_load(void) {
     char text[16];
     long count = read_small_file(person_path(MP_KEPT), text, sizeof(text));
     u32 found = 0U;
+    /* As mp_keep writes it: anything more or less is damage (kept.h). */
+    int whole = count == 13 && string_starts_with(text, "magpie 1 ") && text[12] == '\n';
     if (count >= 12 && string_starts_with(text, "magpie 1 "))
         for (u32 i = 9U; i < 12U; i++) {
             u32 c = (u8)text[i];
             found = found << 4 | (c - '0' < 10U ? c - '0' : c - 'a' < 6U ? c - 'a' + 10U : 0U);
+            whole &= c - '0' < 10U || c - 'a' < 6U;
         }
     mp_things.found |= found;
+    mp_things.kept = kept_after(count, whole);
     mp_things.loaded = 1U;
 }
 
@@ -461,7 +467,7 @@ static void mp_keep(void) {
     char text[16] = "magpie 1 000\n";
     for (u32 i = 0U; i < 3U; i++)
         text[9U + i] = "0123456789abcdef"[mp_things.found >> (8U - 4U * i) & 15U];
-    log_text(store_setting(person_path(MP_KEPT_TEMP), person_path(MP_KEPT), text)
+    log_text(kept_store(person_path(MP_KEPT_TEMP), person_path(MP_KEPT), text, 13U, &mp_things.kept)
                  ? "magpie_nest result=failed\n" : "magpie_nest result=ready\n");
 }
 

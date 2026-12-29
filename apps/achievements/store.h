@@ -64,6 +64,7 @@ static const char *bc_path(char *out, size_t size, const char *name)
 static char *bc_read_fd(int fd, size_t max, size_t *length)
 {
     struct stat st;
+    errno = 0;
     if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0 || (uint64_t)st.st_size > max)
         return NULL;
     size_t size = st.st_size, used = 0;
@@ -86,14 +87,29 @@ static char *bc_read_fd(int fd, size_t max, size_t *length)
     return data;
 }
 
+/* NULL with ENOENT: there is none. With any other error it is there and can't be
+ * read, so nothing may be written over it. */
 static char *bc_read(const char *path, size_t max, size_t *length)
 {
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0)
         return NULL;
     char *data = bc_read_fd(fd, max, length);
+    int error = data || (errno && errno != ENOENT) ? errno : EIO;
     close(fd);
+    errno = error;
     return data;
+}
+
+/* The same for lines of text. A power cut can leave zeros where bytes were
+ * promised: they must not hide what follows. */
+static char *bc_read_lines(const char *path, size_t max)
+{
+    size_t length = 0;
+    char *text = bc_read(path, max, &length);
+    for (char *zero = text; zero && (zero = memchr(zero, 0, length - (zero - text)));)
+        *zero++ = '?';
+    return text;
 }
 
 /* The next column of a line whose columns are separated by tabs. */
@@ -135,7 +151,7 @@ static int bc_find_game(const char *rom, struct bc_game *game)
 {
     char path[512];
     struct stat st;
-    char *text = bc_read(bc_path(path, sizeof(path), "games"), 16u << 20, NULL);
+    char *text = bc_read_lines(bc_path(path, sizeof(path), "games"), 16u << 20);
     int found = 0;
     if (!text)
         return -1;
@@ -173,7 +189,8 @@ struct bc_unlock {
     long long wall, uptime;     /* seconds, wall clock and since the start `boot` */
 };
 
-struct bc_queue { struct bc_unlock *items; size_t count, lines; bool failed; };
+/* bad: lines whose checksum is wrong. One that a power cut tore is among them. */
+struct bc_queue { struct bc_unlock *items; size_t count, lines, bad; bool failed; };
 
 static void bc_line(char *out, size_t size, const char *format, ...)
 {
@@ -206,13 +223,17 @@ static struct bc_queue bc_parse_queue(char *text, size_t length)
         if (!text[i])
             text[i] = '?';
     for (char *line = text, *next; line && *line; line = next) {
-        if (!(next = strchr(line, '\n')))
-            break;                                  /* torn */
+        if (!(next = strchr(line, '\n'))) {
+            q.bad++;                                /* torn */
+            break;
+        }
         *next++ = 0;
         char *mark = strrchr(line, '\t'), *end;
         if (!mark || strlen(mark + 1) != 8 ||
-            strtoul(mark + 1, &end, 16) != bc_crc(line, mark - line) || *end)
+            strtoul(mark + 1, &end, 16) != bc_crc(line, mark - line) || *end) {
+            q.bad += *line != 0;
             continue;
+        }
         *mark = 0;
         q.lines++;
         const char *kind = bc_column(&line);

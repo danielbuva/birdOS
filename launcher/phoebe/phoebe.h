@@ -375,8 +375,10 @@ static int pb_read(int fd, u32 want) {
  * the card and are read only once applications are ready, so that they are
  * never in the start's way. Until then the first stands in. */
 static void pb_want(u32 which) {
+    /* A bit for each picture the card could not give: a frame doesn't ask again. */
+    static u32 bad;
     if (pb_art_held == (int)which) return;
-    if (which && storage_ready) {
+    if (which && storage_ready && !(bad >> which & 1U)) {
         long fd = fixed_open(PB_APPS_READY, O_RDONLY);
         if (fd >= 0) {
             int from = pb_open("art.phb", 1);
@@ -385,9 +387,12 @@ static void pb_want(u32 which) {
                 pb_art_held = pb_read(from, which) ? (int)which : -1;
                 if (pb_art_held >= 0) return;
             }
+            bad |= 1U << which;
         }
     }
-    if (pb_art_held) pb_art_held = pb_read(pb_open("first.phb", storage_ready), 0U) ? 0 : -1;
+    if (!pb_art_held) return;
+    pb_art_held = !(bad & 1U) && pb_read(pb_open("first.phb", storage_ready), 0U) ? 0 : -1;
+    if (pb_art_held && storage_ready) bad |= 1U;
 }
 
 static void dp_show(struct dp_box box) {

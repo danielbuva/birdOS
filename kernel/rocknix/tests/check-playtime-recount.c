@@ -6,6 +6,20 @@
 
 int main(void)
 {
+    struct title_day rows[] = { {20261222, 20, title_path("One")}, {20261221, 10, title_path("Two")},
+                                {20261222, 25, title_path("One")} };
+    struct title_day *first = &rows[0], *second = &rows[2];
+    assert(by_day_and_path(&first, &first) == 0);
+    assert(by_day_and_path(&first, &second) < 0);
+    assert(by_day_and_path(&second, &first) > 0);
+    totals.title_days.at = rows;
+    totals.title_days.n = 3;
+    drop_repeated();
+    assert(totals.damaged && totals.title_days.n == 2 && rows[0].seconds == 20 && rows[1].seconds == 10);
+    free(rows[0].path);
+    free(rows[1].path);
+    memset(&totals, 0, sizeof(totals));
+
     read_now();
     for (int i = 0; i < 64; i++) {
         read_only = i % 2;

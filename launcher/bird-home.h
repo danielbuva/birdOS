@@ -37,12 +37,31 @@ static int item_can_be_home(u32 item) {
     return item_can_be_favorite(item);
 }
 
+/* Whether the card's file may be replaced. One that can't be read may not. One
+ * with something wrong in it, which shows as the usual nine, goes beside the new
+ * one first. Set *kept to 1 only when this call moved the file. */
+static __attribute__((noinline, minsize)) int home_file_is_free(int *kept) {
+    char text[HOME_TEXT_MAX];
+    u8 tile[HOME_MAX];
+    long size = read_small_file(HOME_TILES_PATH, text, sizeof(text)), at = 0;
+    *kept = 0;
+    if (home_unread || size < 0) return size == -ENOENT;
+    /* The configurator leaves blanks for the usual nine. */
+    while (at < size && (text[at] == ' ' || text[at] == '\n' || text[at] == '\r')) at++;
+    if (at == size) return 1;
+    for (at = 0; at < size && text[at];) at++;
+    if (at == size && size < (long)sizeof(text) - 1 && read_home_text(text, tile, 0)) return 1;
+    *kept = keep_bad_setting(HOME_TILES_PATH, HOME_TILES_PATH ".damaged");
+    return *kept >= 0;
+}
+
 /* Writes a list of tiles. 0: written. */
 static __attribute__((noinline, minsize)) int write_home(const u8 *tile, u32 count,
                                                          const char *address,
                                                          const char *name) {
     static char text[HOME_TEXT_MAX];
     u32 length = 0U, was_root = 0U;
+    int kept;
     for (u32 i = 0U; i < count; i++) {
         u32 node = tile[i], root = node && node <= MENU_ROOTS;
         /* A root's id is its key without menu-. */
@@ -63,7 +82,11 @@ static __attribute__((noinline, minsize)) int write_home(const u8 *tile, u32 cou
         was_root = root;
     }
     (void)append_text(text, length, "\n");
-    if (store_setting(HOME_TILES_TEMP, HOME_TILES_PATH, text)) return 1;
+    if (!home_file_is_free(&kept)) return 1;
+    if (store_setting(HOME_TILES_TEMP, HOME_TILES_PATH, text)) {
+        if (kept) (void)move_to_free_name(HOME_TILES_PATH ".damaged", HOME_TILES_PATH);
+        return 1;
+    }
     /* A changed tile keeps what was on screen and ends a made Home. */
     const char *style = menu_setting[SETTING_HOME_STYLE].path;
     if (read_setting(SETTING_HOME_STYLE)) (void)fixed_unlink(style);

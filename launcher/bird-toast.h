@@ -195,7 +195,7 @@ static __attribute__((noinline)) void toast_compose(void) {
     for (int y = 0; y < high; y++) {
         const u32 *hold = saver_hold + (toast_at.y0 + y) * (int)RG34XX_FB_WIDTH + toast_at.x0;
         volatile u32 *to = screen + (toast_at.y0 + y) * (int)RG34XX_FB_WIDTH + toast_at.x0;
-        const u32 *ink = toast_ink + (y - below) * TOAST_W;
+        const u32 *ink = toast_ink + (y < below ? 0 : y - below) * TOAST_W;
         for (int x = 0; x < wide; x++) {
             u32 cover = y < below ? 0U : ink[x] >> 24;
             to[x] = cover == 16U ? ink[x] & 0xffffffU : cover ? quick_mix(ink[x], hold[x], cover) : hold[x];
@@ -408,10 +408,14 @@ static __attribute__((noinline, minsize)) void toast_service(void) {
 
 static __attribute__((noinline, minsize)) u64 toast_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), due = now + TOAST_STEP_MS;
-    if (toast_phase == TOAST_STANDS) due = toast_now.stay_ms ? toast_since_ms + toast_now.stay_ms : now + timeout_ms;
-    else if (!toast_now.kind || saver || menu_dim_level || level_up == LEVEL_BAR)
-        due = toast_look ? toast_look_ms : now + timeout_ms;
-    else if (toast_rows) due = now;
+    /* What waits behind something else has no time of its own, and timeout_ms may be "forever". */
+    if (!toast_now.kind || saver || menu_dim_level || level_up == LEVEL_BAR || beside == BESIDE_SLIDING) {
+        if (!toast_look) return timeout_ms;
+        due = toast_look_ms;
+    } else if (toast_phase == TOAST_STANDS) {
+        if (!toast_now.stay_ms) return timeout_ms;
+        due = toast_since_ms + toast_now.stay_ms;
+    } else if (toast_rows) due = now;
     due = due > now ? due - now : 0U;
     return due < timeout_ms ? due : timeout_ms;
 }

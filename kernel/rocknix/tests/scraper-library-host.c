@@ -396,10 +396,19 @@ static void blocked(void)
     strcpy(systems[0].directory, "ok");
     strcpy(systems[1].directory, "blocked");
     strcpy(systems[2].directory, "later");
+    /* One system's files can't be opened: it alone waits, and the run is to be
+     * done again. With none that opens, there is nothing to do. */
+    games = calloc(2, sizeof(*games));
+    games[0] = (struct game){ .path = "/storage/roms/blocked/a.x", .system = 1, .next = -1, .place = -1 };
+    systems[1].count = systems[2].first = game_count = 1;
     assert(!mkdir("blocked.pix", 0755));
     plan(NULL);
-    assert(systems[0].open && !systems[1].open && !systems[2].open);
-    assert(planned && !open_jobs && full && stop);
+    assert(systems[0].open && !systems[1].open && systems[2].open);
+    assert(planned && !open_jobs && !full && !stop && given_up == 1);
+    systems[0] = systems[1];
+    system_count = 1;
+    plan(NULL);
+    assert(planned && full && stop);
 }
 
 static void short_write(void)

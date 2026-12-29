@@ -316,7 +316,14 @@ name every look can use, run [`check-default.sh`](../tools/look/check-default.sh
 | `look_service()` | Each turn of the loop | Draws the frame that is due |
 
 A tick while something moves is a shorter time from `look_poll_timeout` and a frame in `look_service`. At rest,
-return `ms` unchanged: no periodic wake-ups.
+return `ms` unchanged: no periodic wake-ups. A reason to wake in the one must be a reason to work in the other. Under a
+game's page or the panel (`saver`) most looks do neither.
+
+**What a look remembers on the card** is read once and saved with [`kit/kept.h`](../launcher/kit/kept.h). It never
+writes over a file that is there but could not be read, and sets a damaged one aside as `NAME.damaged`. Check what a file
+holds when you read it, not while you draw, and don't ask for one that was refused again with every picture.
+[`tools/damaged/looks/host.py NAME`](../tools/damaged/looks/host.py) runs a look's tour with its files damaged and on a
+card that fails.
 
 **Small messages** ("Opening Lizard", "Update available") come by themselves, in the quick panel's colors and letters.
 A look with a panel of its own names `LOOK_TOAST_COLOURS` and its letters. Rows that go down to y 395 call

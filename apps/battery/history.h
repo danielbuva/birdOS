@@ -14,6 +14,8 @@
 #include "../kit/bird-write.h"
 
 #define PLAUSIBLE 1700000000LL
+#define LAST_EPOCH 4102444800LL /* 2100: a later one is damage */
+#define LONGEST_UP (LAST_EPOCH / 2)
 #define LONGEST_STEP 3600       /* one percent never lasts this long awake */
 #define RECENT_SECONDS (6 * 3600)
 #define ENOUGH_PERCENT 5
@@ -68,9 +70,11 @@ static inline void history_marks(struct history *h, const char *path, long limit
         struct mark m = {0};
         if (line[0] == '\n' || !strchr(line, '\n') ||
             sscanf(line, "%c %8s %ld %lld %d %c", &m.type, m.boot, &m.up, &m.epoch, &m.percent, &m.state) != 6 ||
-            !strchr("asw", m.type) || strlen(m.boot) != 8 || m.up < 0 || m.percent < 0 || m.percent > 100 ||
+            !strchr("asw", m.type) || strlen(m.boot) != 8 || m.up < 0 || m.up > LONGEST_UP || m.percent < 0 || m.percent > 100 ||
             (m.state != 'c' && m.state != 'd'))
             continue;
+        if (m.epoch < 0 || m.epoch > LAST_EPOCH)
+            m.epoch = 0;        /* as before the clock was set */
         h->marks = history_more(h->marks, h->count, sizeof(m));
         h->marks[h->count++] = m;
     }
@@ -264,7 +268,8 @@ static inline FILE *history_open(const char *path, long limit)
         bool ok = fputc('\n', out) == '\n';
         while (ok && (n = fread(block, 1, sizeof(block), f)))
             ok = fwrite(block, 1, n, out) == n;
-        ok = !ferror(f) && ok;
+        /* On the card before it takes the old one's place. */
+        ok = !ferror(f) && ok && !fflush(out) && !fsync(fileno(out));
         ok = !fclose(out) && ok;
         if (!ok || rename(temp, path))
             remove(temp);

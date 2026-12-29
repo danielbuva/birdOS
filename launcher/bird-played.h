@@ -107,14 +107,18 @@ static __attribute__((noinline, minsize)) void played_log_line(const char *line)
     }
 }
 
+/* Years of play are under 1 MB. A press waits for this, so a damaged length ends here. */
+#define PLAYED_MOST (4U << 20)
+
 static __attribute__((noinline, minsize)) void played_lines(const char *path,
                                                              void (*each)(const char *)) {
     static char block[4096];
     char line[CATALOG_PATH_MAX_BYTES + 64U];
-    u32 used = 0U;
-    long got, fd = fixed_open(path, O_RDONLY | O_CLOEXEC);
+    u32 used = 0U, all = 0U;
+    long got, fd = fixed_open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) return;
-    while ((got = sys_read((int)fd, block, sizeof(block))) > 0)
+    while (all < PLAYED_MOST && (got = sys_read((int)fd, block, sizeof(block))) > 0) {
+        all += (u32)got;
         for (long i = 0; i < got; i++) {
             if (block[i] != '\n') {
                 if (used < sizeof(line) - 1U) line[used++] = block[i];
@@ -124,6 +128,7 @@ static __attribute__((noinline, minsize)) void played_lines(const char *path,
             if (used) each(line);
             used = 0U;
         }
+    }
     sys_close((int)fd);
 }
 

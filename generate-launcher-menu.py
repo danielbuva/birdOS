@@ -379,8 +379,10 @@ def language_file(key: list[int], own: list[str], screens: dict[str, str]) -> by
     pages = [screens[p] for p in page_phrases() if p in screens]
     menu = menu_block(key, own, pages)
     letters = "".join(menu_letters(own, pages)) if screens else ""
-    words = "".join(f"{english}\t{said}\n" for english, said in
-                    [*screens.items(), *([("MENU LETTERS", letters)] if letters else [])]).encode()
+    # Same tab-separated records as older files. A screen can now look
+    # up a label by binary search without building a table at launch.
+    pairs = [*screens.items(), *([("MENU LETTERS", letters)] if letters else [])]
+    words = "".join(f"{english}\t{said}\n" for english, said in sorted(pairs)).encode()
     table = glyphs() if screens else {}
     used = sorted({c for said in screens.values() for c in said if c in table})
     rows = "".join(f"U+{ord(c):04X} " + " ".join(f"{r:x}" for r in table[c]) + "\n" for c in used).encode()
@@ -500,7 +502,9 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
             f"#define HOME_MAX {HOME_MAX}U",
             f"#define MENU_SERVED {SERVED}U",
             f"#define MENU_ROOTS {len(order[0].children)}U /* nodes 1 to this */",
-            f"#define MENU_TEXT_MAX {MAX_TEXT}U", ""]
+            f"#define MENU_TEXT_MAX {MAX_TEXT}U",
+            f"#define MENU_NOTE_MAX {MAX_NOTE}U /* a note, or a word that is several */",
+            f"#define MENU_WORD_MAX {MAX_WORD}U", ""]
     out += ["/* The texts a language file can replace: the nodes, each choice's label and",
             " * note, then the words. Each has the key it is found by, or 0. */",
             f"#define MENU_TEXT_COUNT {len(english)}U",

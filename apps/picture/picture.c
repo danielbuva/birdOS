@@ -94,11 +94,19 @@ static bool read_text(const char *path, struct text *text, bool optional)
             have += n;
         }
     close(fd);
-    if (!data || have != (size_t)st.st_size || memchr(data, 0, have)) {
+    if (!data || have != (size_t)st.st_size) {
         free(data);
         return false;
     }
     data[have] = 0;
+    /* A block that never reached the card reads as zeros. The line it cut ends there. */
+    if (memchr(data, 0, have)) {
+        size_t kept = 0;
+        for (size_t i = 0; i < have; i++)
+            if (data[i] || (kept && data[kept - 1] != '\n'))
+                data[kept++] = data[i] ? data[i] : '\n';
+        data[kept] = 0;
+    }
     free(text->data);
     *text = (struct text){ .data = data };
     return true;

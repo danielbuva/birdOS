@@ -6,28 +6,43 @@
 #ifndef BIRD_WORDS_H
 #define BIRD_WORDS_H
 
-static const char *words_text;  /* English, 0, translation, 0, ... */
+static const char *words_text;  /* English, tab, translation, 0, ... */
 static const char *words_end;
 static const char *words_glyphs; /* glyph rows as in glyphs.txt, 0 ended, or 0 */
 static const char *words_glyphs_end; /* its closing 0 */
 
-/* Takes a catalogue of size bytes, turns it into pairs where it is, and keeps it.
- * The buffer has room for one byte more. */
+/* The text rows in a language file are in English byte order. Older
+ * files have the same rows in any order. Keep those readable too. */
+static int words_sorted;
+
+/* The caller keeps the buffer and allows one extra byte for the last 0. */
 static void words_use(char *file, long size) {
-    char *out = file;
-    for (long at = 0; at < size;) {
-        long tab = -1, end = at;
-        while (end < size && file[end] != '\n') {
-            if (file[end] == '\t' && tab < 0) tab = end;
+    char *out = file, *previous = 0;
+    words_sorted = 1;
+    for (char *line = file, *limit = file + size; line < limit;) {
+        char *end = line, *tab = 0;
+        while (end < limit && *end && *end != '\n') {
+            if (*end == '\t' && !tab) tab = end;
             end++;
         }
-        if (file[at] != '#' && tab > at && tab + 1 < end) {
-            while (at < tab) *out++ = file[at++];
-            *out++ = 0;
-            for (at = tab + 1; at < end;) *out++ = file[at++];
+        if (!tab || tab == line || tab + 1 == end || *line == '#' ||
+            (end < limit && !*end)) {
+            while (end < limit && *end != '\n') end++;
+        } else {
+            if (words_sorted && previous) {
+                const char *a = previous, *b = line;
+                while (*a != '\t' && *a == *b) a++, b++;
+                if ((u8)*a >= (u8)*b) words_sorted = 0;
+            }
+            previous = out;
+            /* The usual file has no comments or broken lines to skip.
+             * Leave its rows in place, ending each translation with 0. */
+            if (out == line) out = end;
+            else while (line < end) *out++ = *line++;
             *out++ = 0;
         }
-        at = end + 1;
+        if (end == limit) break;
+        line = end + 1;
     }
     words_text = file;
     words_end = out;
@@ -59,15 +74,22 @@ static int words_file(char *file, long size) {
 
 /* The text in the person's language, or itself. */
 static const char *words_of(const char *english) {
-    for (const char *at = words_text; at < words_end;) {
-        const char *a = at, *b = english;
-        while (*a && *a == *b) a++, b++;
-        int same = *a == *b;
-        while (*a) a++;
-        a++;
-        if (same) return a;
-        while (*a) a++;
-        at = a + 1;
+    const char *low = words_text, *high = words_end;
+    while (low != high) {
+        const char *line = low;
+        if (words_sorted) {
+            line += (high - low) / 2;
+            while (line > low && line[-1]) line--;
+        }
+        const char *a = line, *b = english;
+        while (*a != '\t' && *a == *b) a++, b++;
+        if (*a == '\t' && !*b) return a + 1;
+        if (words_sorted && *a != '\t' && (u8)*a > (u8)*b)
+            high = line;
+        else {
+            while (*a) a++;
+            low = a + 1;
+        }
     }
     return english;
 }

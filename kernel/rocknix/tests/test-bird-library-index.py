@@ -74,6 +74,38 @@ class IndexerTests(unittest.TestCase):
         line = output.strip().splitlines()[-1]
         return dict(part.split("=", 1) for part in line.split() if "=" in part)
 
+    def test_keep_what_was_read(self) -> None:
+        self.card.mkdir()
+        note = self.card / "marks"
+        kept = self.card / "marks.damaged"
+        before = b'{"line": [1],\r\n"torn":\xff'
+        note.write_bytes(before)
+        with patch.object(pathlib.Path, "read_bytes", side_effect=AssertionError("read a second time")):
+            value, damaged = INDEX.read_record(note, bool)
+        self.assertIsNone(value)
+        self.assertEqual(INDEX.whole_rows(damaged), {"line": [1]})
+        self.assertEqual(kept.read_bytes(), before)
+        with patch.object(pathlib.Path, "lstat", side_effect=OSError(errno.EIO, "card")), self.assertRaises(OSError):
+            INDEX.keep_damaged(note, b"other")
+        self.assertEqual(kept.read_bytes(), before)
+        with patch.object(os, "fsync", side_effect=OSError(errno.EIO, "card")), self.assertRaises(OSError):
+            INDEX.keep_damaged(note, b"other")
+        kept.unlink()
+        kept.mkdir()
+        with self.assertRaises(OSError):
+            INDEX.keep_damaged(note, before)
+        self.assertEqual(note.read_bytes(), before)
+
+    def test_record_limit(self) -> None:
+        self.card.mkdir()
+        note = self.card / "marks"
+        with note.open("wb") as stream:
+            stream.truncate(INDEX.RECORD_LIMIT + 1)
+        with self.assertRaises(OSError) as why:
+            INDEX.read_record(note, bool)
+        self.assertEqual(why.exception.errno, errno.EFBIG)
+        self.assertFalse((self.card / "marks.damaged").exists())
+
     def export_catalog(self, name: str, paths) -> None:
         # The guest runner gets real catalogue bytes, not a regenerated host
         # model. The independent expected paths come from the fixture.
@@ -216,8 +248,13 @@ class IndexerTests(unittest.TestCase):
         self.assertEqual(listed(), [])
         touch(self.card / "ROMS/NDS/B/pair.nds")
         (self.card / "ROMS/NDS/B/pair.nds").write_bytes(b"two")
+        # Some cards and hosts have one directory entry for both spellings.
+        folded = (self.card / "ROMS/NDS/A/pair.nds").exists()
+        def check_both():
+            self.assertEqual(listed(), ["Pair.dsv"] if folded else ["Pair.dsv", "pair.dsv"])
+            self.assertEqual((names / "Pair.dsv").read_bytes(), (names / "pair.dsv").read_bytes())
         run_index(str(self.card))
-        self.assertEqual(listed(), ["Pair.dsv", "pair.dsv"])
+        check_both()
         # Where they lie tells a new version of one from another game.
         self.assertEqual((names / "Pair.dsv").read_text(), "NDS/A/Pair.nds\nNDS/B/pair.nds\n")
         (self.card / "ROMS/NDS/A").rename(self.card / "ROMS/NDS/C")
@@ -227,19 +264,20 @@ class IndexerTests(unittest.TestCase):
         with patch.object(INDEX, "fingerprint", side_effect=OSError(5, "I/O")):
             touch(self.card / "ROMS/NDS/More.nds")
             run_index(str(self.card))
-        self.assertEqual(listed(), ["Pair.dsv", "pair.dsv"])
+        check_both()
         # An index from before it knew this looks once more, with no folder changed.
         state = self.card / "Bird/library/index-state.json"
         if not state.exists():
             state = next(p for p in (self.card / "Bird/library").glob("*.json") if "same_names" in p.read_text())
-        (names / "Pair.dsv").unlink(), (names / "pair.dsv").unlink()
+        for name in listed():
+            (names / name).unlink()
         run_index(str(self.card))
         self.assertEqual(listed(), [])
         facts = json.loads(state.read_text())
         del facts["same_names"]
         state.write_text(json.dumps(facts))
         run_index(str(self.card))
-        self.assertEqual(listed(), ["Pair.dsv", "pair.dsv"])
+        check_both()
         (self.card / "ROMS/NDS/B/pair.nds").unlink()
         run_index(str(self.card))
         self.assertEqual(listed(), [])
@@ -1570,18 +1608,13 @@ index["main"](["--no-normalize", str(card)])
                 before = catalog.read_bytes(), cache.read_bytes(), marks.read_bytes()
                 (games / "Before.md").rename(games / "After.md")
                 os.utime(games, (OLD + 60,) * 2)
-                write, read, read_text = CATALOG.write_atomic, pathlib.Path.read_bytes, pathlib.Path.read_text
+                write, read, whole = CATALOG.write_atomic, pathlib.Path.read_bytes, INDEX.whole_list
                 seen, launches = [], []
 
                 def read_list(path):
-                    if fault == "list read" and path == recent:
+                    if (fault == "list read" and path == recent) or (fault == "marks read" and path == marks):
                         raise OSError(errno.EIO, "read")
-                    return read(path)
-
-                def read_marks(path, *args, **kwargs):
-                    if fault == "marks read" and path == marks:
-                        raise OSError(errno.EIO, "read")
-                    return read_text(path, *args, **kwargs)
+                    return whole(path)
 
                 def observe(path, data, expected=None):
                     if path == recent:
@@ -1596,8 +1629,7 @@ index["main"](["--no-normalize", str(card)])
                         seen.append((read(favorites), read(recent), read(group)))
                     return result
 
-                with patch.object(pathlib.Path, "read_bytes", read_list), \
-                     patch.object(pathlib.Path, "read_text", read_marks), \
+                with patch.object(INDEX, "whole_list", read_list), \
                      patch.object(CATALOG, "write_atomic", observe):
                     run_index(*behind, str(card))
                     failed = fault not in ("none", "one launch")
@@ -1934,6 +1966,62 @@ index["main"](["--no-normalize", str(card)])
         with patch.object(CATALOG, "write_atomic", side_effect=AssertionError("rewrote an unchanged file")):
             run_index("--no-normalize", str(self.card))
 
+    def test_es_de_retries_a_list_the_card_could_not_read(self) -> None:
+        touch(self.card / "ROMS/MD/One.md")
+        source = self.card / "ES-DE/gamelists/megadrive/gamelist.xml"
+        source.parent.mkdir(parents=True)
+        source.write_text("<game><path>./One.md</path><favorite>true</favorite></game>")
+        read = pathlib.Path.read_text
+
+        def fail(path, *args, **kwargs):
+            if path == source:
+                raise OSError(errno.EIO, "card")
+            return read(path, *args, **kwargs)
+
+        favorites = self.card / "Bird/state/favorites.txt"
+        with patch.object(pathlib.Path, "read_text", fail):
+            run_index(str(self.card))
+        self.assertFalse(favorites.exists())
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_text(), "/storage/roms/MD/One.md\n")
+
+    def test_es_de_favorites_use_the_names_visible_in_the_menu(self) -> None:
+        for name in ("MD/One.md", "megadrive/One.md", "megadrive/Cafe\u0301.md",
+                     "megadrive/Local/Three.md", "megadrive/images/Hidden.md"):
+            touch(self.card / "ROMS" / name)
+        source = self.card / "ES-DE/gamelists/megadrive/gamelist.xml"
+        source.parent.mkdir(parents=True)
+        source.write_text("".join(f"<game><path>./{name}</path><favorite>true</favorite></game>"
+                                  for name in ("One.md", "Cafe\u0301.md", "images/Hidden.md",
+                                               "local/THREE.md", "One.md")))
+        run_index(str(self.card))
+        favorites = self.card / "Bird/state/favorites.txt"
+        expected = ["/storage/roms/MD/One.md", "/storage/roms/MD/.as/megadrive/Café.md",
+                    "/storage/roms/MD/.as/megadrive/Local/Three.md"]
+        self.assertEqual(favorites.read_text().splitlines(), expected)
+        for name in expected:
+            self.assertIn(name.encode(), self.catalog.read_bytes())
+        # The game is still off the list when a copy in MD takes over.
+        favorites.write_text("")
+        touch(self.card / "ROMS/MD/Local/Three.md")
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_text(), "")
+
+    def test_es_de_finds_a_few_favorites_in_a_large_folder(self) -> None:
+        for i in range(80):
+            touch(self.card / f"ROMS/MD/Games/One{i:02}.md")
+        source = self.card / "gamelists/megadrive/gamelist.xml"
+        source.parent.mkdir(parents=True)
+        favorites = self.card / "Bird/state/favorites.txt"
+        for names in [("One07.md",), ("One79.md", "ONE00.MD", "Gone.md")]:
+            source.write_text("".join(f"<game><path>Games/{name}</path><favorite>true</favorite></game>"
+                                      for name in names))
+            run_index(str(self.card))
+        self.assertEqual(favorites.read_text().splitlines(),
+                         [f"/storage/roms/MD/Games/One{i:02}.md" for i in (7, 79, 0)])
+        with patch.object(INDEX, "es_addresses", side_effect=AssertionError("read an unchanged list")):
+            run_index(str(self.card))
+
     def test_es_de_favorites_and_media_are_taken_over(self) -> None:
         for name in ("megadrive/Sonic.md", "megadrive/Hacks/Streets & Rage.md", "megadrive/Plain.md",
                      "SNES/Super.sfc"):
@@ -1997,6 +2085,34 @@ index["main"](["--no-normalize", str(card)])
         noted.unlink()
         self.assertEqual(listed("--force"), before)
         self.assertEqual(noted.read_text(), "handheld\tGBA\n")
+
+    def test_unreadable_choices_and_a_damaged_old_folder_name(self) -> None:
+        touch(self.card / "ROMS/handheld/One.gba")
+        touch(self.card / "ROMS/More/Two.zip")
+        choices = self.card / "Bird/state/folder-consoles"
+        choices.parent.mkdir(parents=True)
+        choices.write_text("More\tSNES\n")
+        run_index(str(self.card))
+        state_path = self.card / "Bird/library/index-state.json"
+        state = json.loads(state_path.read_bytes())
+        del state["sum"]  # older cards
+        original = state["dirs"].copy()
+        choices.unlink()
+        choices.mkdir()
+        for key in ("ROMS", "ROMS/LOST/.as/handheld"):
+            with self.subTest(key=key):
+                state["dirs"] = original.copy()
+                if key == "ROMS":
+                    state["dirs"][key] = [None, [], []]
+                else:
+                    state["dirs"][key] = state["dirs"].pop("ROMS/GBA/.as/handheld")
+                state_path.write_text(json.dumps(state))
+                (self.card / "Bird/library/inventory.tsv").unlink(missing_ok=True)
+                run_index(str(self.card))
+                inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+                self.assertIn("GBA/.as/handheld/One.gba", inventory)
+                self.assertIn("SNES/.as/More/Two.zip", inventory)
+                self.assertTrue(choices.is_dir())
 
     def test_only_the_player_can_name_a_folder(self) -> None:
         for name in ("Favs/Packed.zip", "Sonic/Sonic.md", "mystery/game.zip", "Docs/notes.doc"):

@@ -39,6 +39,7 @@
 #include "../../launcher/bird-notice.h"
 #include "auto-words.h"
 #include "bird-kit.h"
+#include "bird-write.h"
 #include "bird-online.h"
 #include "match.h"
 #include "picture.h"
@@ -163,17 +164,16 @@ static int setting(void)
 }
 
 /* HOME is on ext4: a rename replaces the file in one step. */
-static void home_write(const char *name, const char *text)
+static bool home_write(const char *name, const char *text)
 {
     const char *path = home_file(name);
     char temp[520];
     snprintf(temp, sizeof(temp), "%s.new", path);
     int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
     if (fd < 0)
-        return;
+        return false;
     bool ok = write(fd, text, strlen(text)) == (ssize_t)strlen(text) && !fsync(fd);
-    if (!close(fd) && ok)
-        rename(temp, path);
+    return !close(fd) && ok && !rename(temp, path);
 }
 
 /* HOME/shots, "on" or anything else: a second picture for each game, from
@@ -944,7 +944,7 @@ static void describe(int g, const char *stem, const struct match_answer *a)
         char text[sizeof(about.text)];
         memcpy(text, about.text, sizeof(text));
         memset(&about, 0, sizeof(about));
-        memcpy(about.text, text, sizeof(text));
+        memcpy(about.text, text, sizeof(text) - 1);
     } else
         memset(&about, 0, sizeof(about));
     about.year = f->year, about.players = f->players;
@@ -974,6 +974,12 @@ static void want_shot(int g, int set, uint32_t picture, int *seen)
 {
     if (!shots || match_kind(&list, picture) == 'S')     /* its box is one already */
         return;
+    if (!systems[games[g].system + system_count].open) {
+        pthread_mutex_lock(&lock);
+        extras_failed++;
+        pthread_mutex_unlock(&lock);
+        return;
+    }
     struct job j = { .system = games[g].system + system_count, .set = set, .name = picture, .kind = 'S' };
     char file[1100];
     snprintf(file, sizeof(file), "%s/S/%s", list.sets[set].name, index_real_name(picture));
@@ -1159,16 +1165,23 @@ static void *plan(void *unused)
         goto out;
     for (int s = 0; s < store_count(); s++) {
         systems[s].open = prepare_store(s);
-        if (!systems[s].open)
-            goto out;
+        opened |= systems[s].open;
     }
+    if (!opened && store_count())
+        goto out;
     opened = true;
     mark_first("favorites.txt");
     mark_first("recent.txt");
     /* Names first: they cost no reading, so pictures come at once. */
     for (int turn = 0; turn < 3; turn++)
         for (int s = 0; s < system_count && !stop; s++) {
-            if (turn == 0) {
+            if (turn == 0 && !systems[s].open) {
+                /* One system's files can't be read: only that one waits. */
+                own[s].failed = true;
+                pthread_mutex_lock(&lock);
+                given_up += systems[s].count;
+                pthread_mutex_unlock(&lock);
+            } else if (turn == 0) {
                 find_locals(&own[s], systems[s].directory);
                 if (!strcasecmp(systems[s].directory, "Ports"))
                     find_port_pictures(&own[s], systems[s].directory);

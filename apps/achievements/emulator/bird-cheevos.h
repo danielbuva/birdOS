@@ -174,9 +174,9 @@ static unsigned bc_unlocked(struct bc_text *out, unsigned game)
     char name[32], path[512];
     unsigned count = 0, notice = 0;
     snprintf(name, sizeof(name), "done/%u", game);
-    char *text = bc_read(bc_path(path, sizeof(path), name), 4u << 20, NULL);
+    char *text = bc_read_lines(bc_path(path, sizeof(path), name), 4u << 20);
     unsigned *seen = NULL;
-    size_t room = 0;
+    size_t room = 0, lines = 0;
 #define BC_ONE(one, when) do { \
         bool twice = false; \
         for (unsigned i = 0; i < count; i++) \
@@ -191,7 +191,9 @@ static unsigned bc_unlocked(struct bc_text *out, unsigned game)
             seen[count++] = (one); \
         } \
     } while (0)
-    for (char *line = text, *next; line && *line && !out->failed; line = next) {
+    /* Each is looked for among those before it. No game has more than a few
+     * thousand, so a longer file is damaged. */
+    for (char *line = text, *next; line && *line && !out->failed && lines < 8192; line = next, lines++) {
         if ((next = strchr(line, '\n')))
             *next++ = 0;
         unsigned id = strtoul(bc_column(&line), NULL, 10);

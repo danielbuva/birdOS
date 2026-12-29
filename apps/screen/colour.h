@@ -9,6 +9,7 @@
 #ifndef BIRD_SCREEN_COLOUR_H
 #define BIRD_SCREEN_COLOUR_H
 
+#include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -150,15 +151,16 @@ static inline void screen_path(char *path, size_t size, const char *name)
     snprintf(path, size, "%s/%s", home ? home : ".", name);
 }
 
-/* "night=1\nwhen=0\n..." in the app's home. Anything wrong is the plain screen. */
-static inline void screen_load(struct screen *s)
+/* "night=1\nwhen=0\n..." in the app's home. Anything wrong is the plain screen.
+ * False: the file is there and can't be read, so it must stay as it is. */
+static inline bool screen_load(struct screen *s)
 {
     char path[512], line[64];
     memset(s, 0, sizeof(*s));
     screen_path(path, sizeof(path), "screen");
     FILE *f = fopen(path, "r");
     if (!f)
-        return;
+        return errno == ENOENT;
     while (fgets(line, sizeof(line), f)) {
         char *value = strchr(line, '=');
         if (!value)
@@ -171,7 +173,9 @@ static inline void screen_load(struct screen *s)
                     s->value[i] = n;
             }
     }
+    bool good = !ferror(f);
     fclose(f);
+    return good;
 }
 
 #endif
