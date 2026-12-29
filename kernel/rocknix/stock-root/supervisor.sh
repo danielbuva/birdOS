@@ -2008,7 +2008,6 @@ dispatch_handoff_action() {
 		22) consume_handoff_action && run_sleep ;;
 		23) consume_handoff_action && run_app ;;
 		24) consume_handoff_action && run_licenses ;;
-		32) consume_handoff_action && run_about ;;
 		25) consume_handoff_action && run_together ;;
 		26) consume_handoff_action && run_collection_name ;;
 		27) consume_handoff_action && run_players ;;
@@ -2016,6 +2015,7 @@ dispatch_handoff_action() {
 		29) consume_handoff_action && run_emulators ;;
 		30) consume_handoff_action && run_downloads ;;
 		31) consume_handoff_action && run_folders ;;
+		32) consume_handoff_action && run_about ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -2644,16 +2644,16 @@ while :; do
 		home_write_wait
 		[ -z "${THEME_FAILED:-}" ] || theme_refused "$RESULT"
 	fi
-	case "$RESULT" in 1[0-9]|2[0-9]|3[01]) MENU_CRASHES=0 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-9]|3[0-2]) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
-	case "$RESULT" in 1[0-9]|2[0-9]|3[01]) update_note "$RESULT" || RESULT=13 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-9]|3[0-2]) update_note "$RESULT" || RESULT=13 ;; esac
 	# A reload and sleep don't wait for a port that still closes, and switching off
 	# has its own word when one doesn't end. The menu has asked before all others.
 	case "$RESULT" in
 		11|13|14|22) ;;
-		1[0-9]|2[0-9]|3[01])
+		1[0-9]|2[0-9]|3[0-2])
 			closing_wait || {
 				rm -f "$REQUEST"
 				continue
@@ -2678,7 +2678,6 @@ while :; do
 		22) run_sleep ;;
 		23) run_app ;;
 		24) run_licenses ;;
-		32) run_about ;;
 		25) run_together ;;
 		26) run_collection_name ;;
 		27) run_players ;;
@@ -2686,6 +2685,7 @@ while :; do
 		29) run_emulators ;;
 		30) run_downloads ;;
 		31) run_folders ;;
+		32) run_about ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			# A refused theme may have replaced the menu that stopped already: the

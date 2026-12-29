@@ -106,7 +106,7 @@ int main(int argc,char **argv)
     catalog=folder/"made-up.h"
     subprocess.run([sys.executable, ROOT/"kernel/rocknix/tests/made-up-library.py",catalog,folder/"same.catalog"],check=True)
     menu=folder/"menu"
-    subprocess.run([cc,"-std=c11","-O1","-Wall","-Wextra","-Werror","-Wno-unused-function","-Wno-unused-variable",
+    subprocess.run([os.environ.get("CC","clang"),"-std=c11","-O1","-Wall","-Wextra","-Werror","-Wno-unused-function","-Wno-unused-variable",
                     f'-DBIRD_CATALOG_HEADER="{catalog}"',f'-DBIRD_TEST_LANGUAGES="{words}"',
                     ROOT/"kernel/rocknix/tests/about-menu-host.c","-o",menu],check=True)
     if args.shots: args.shots.mkdir(parents=True,exist_ok=True)

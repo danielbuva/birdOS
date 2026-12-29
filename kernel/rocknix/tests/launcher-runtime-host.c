@@ -6591,6 +6591,12 @@ static int run_menu_tree_tests(void) {
     for (u32 node = 1U; node < MENU_NODE_COUNT; node++) {
         if (menu_node[node].kind != MENU_KIND_PAGE || !menu_node_leads_somewhere(node))
             continue;
+        if (node == MENU_NODE_MANAGE_SYSTEM_ABOUT) { /* A opens its own screen */
+            static const char none[] = "";
+            ok &= check(press_row(menu_parent(node), node, none) == ACTION_ABOUT,
+                        "About did not open its screen");
+            continue;
+        }
         open_test_page(menu_parent(node), node);
         ok &= check(on_node(menu_parent(node), node), "a page is not listed on its parent");
         reset_fake_file(-ENOENT, 0, 0);

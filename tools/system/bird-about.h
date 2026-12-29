@@ -79,7 +79,7 @@ static bool about_space(const char *root, const char *place, unsigned maj, unsig
 }
 static void about_cards(struct about_snapshot *s, const char *root, about_free_reader read_free)
 {
-    char folder[512], path[128], full[512], link[512];
+    char folder[512], path[320], full[512], link[512];
     if (!about_path(folder, sizeof(folder), root, "/sys/class/block")) return;
     DIR *dir = opendir(folder);
     if (!dir) return;
