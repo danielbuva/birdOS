@@ -1,5 +1,5 @@
 #define _GNU_SOURCE
-#include "clock-data.h"
+#include "clock-events.h"
 #include "wake.h"
 #include "../kit/bird-read.h"
 #include "../kit/bird-write.h"
@@ -55,52 +55,54 @@ void clock_zone(const char *zone)
     tzset();
 }
 
+/* One line. False: it is not understood. */
+static bool load_line(struct clock_data *data, const char *line)
+{
+    char zone[64];
+    int a, end = 0;
+    int64_t when;
+    if (clock_event(data, line))
+        return true;
+    if (sscanf(line, "zone\t%63[A-Za-z0-9_+/-]%n", zone, &end) == 1 && !line[end] && !strstr(zone, ".."))
+        strcpy(data->zone, zone);
+    else if (sscanf(line, "hours\t%d", &a) == 1)
+        data->twelve = a == 12;
+    else if (sscanf(line, "week\t%d", &a) == 1)
+        data->monday = a == 1;
+    else if (sscanf(line, "sound\t%d", &a) == 1)
+        data->sound = a;
+    else if (sscanf(line, "length\t%d", &a) == 1 && a > 0 && a < 360000)
+        data->length = a;
+    else if (sscanf(line, "missed\t%d\t%" SCNd64, &a, &when) == 2 && data->misses < MISSED &&
+             (a == RING_ALARM || a == RING_TIMER) && when >= 0 && when < CLOCK_LIMIT)
+        data->missed[data->misses++] = (struct missed){ a, when };
+    else
+        return false;
+    return true;
+}
+
 void clock_load(struct clock_data *data)
 {
-    char path[512], line[256], zone[64];
+    char path[512], line[256];
     *data = (struct clock_data){ .zone = "UTC", .length = 300 };
     FILE *file = bird_read(home("clock.tsv", path, sizeof(path)));
     if (!file && errno != ENOENT)
         exit(1);                /* Leave unreadable settings alone. */
-    if (file && fgets(line, sizeof(line), file) && !strcmp(line, "bird-clock 1\n"))
-        while (fgets(line, sizeof(line), file)) {
-            int a, b, c, d;
-            int64_t when, more;
-            char boot[40];
-            if (sscanf(line, "zone\t%63[A-Za-z0-9_+/-]", zone) == 1 && !strstr(zone, ".."))
-                strcpy(data->zone, zone);
-            else if (sscanf(line, "hours\t%d", &a) == 1)
-                data->twelve = a == 12;
-            else if (sscanf(line, "week\t%d", &a) == 1)
-                data->monday = a == 1;
-            else if (sscanf(line, "sound\t%d", &a) == 1)
-                data->sound = a;
-            else if (sscanf(line, "length\t%d", &a) == 1 && a > 0 && a < 360000)
-                data->length = a;
-            else if (sscanf(line, "alarm\t%d\t%d\t%d\t%d\t%" SCNd64, &a, &b, &c, &d, &when) == 5 &&
-                     data->alarms < ALARMS && b >= 0 && b < 24 && c >= 0 && c < 60)
-                data->alarm[data->alarms++] = (struct alarm){ a, b, c, d & 127, when };
-            else if (sscanf(line, "timer\t%39s\t%" SCNd64 "\t%" SCNd64, boot, &when, &more) == 3) {
-                strcpy(data->boot, boot);
-                data->end_boot = when;
-                data->end = more;
-                data->timer = TIMER_RUNS;
-            } else if (sscanf(line, "paused\t%" SCNd64, &when) == 1 && when > 0) {
-                data->left = when;
-                data->timer = TIMER_PAUSED;
-            } else if (sscanf(line, "snooze\t%" SCNd64 "\t%d", &when, &a) == 2) {
-                data->snooze = when;
-                data->snoozes = a;
-            } else if (sscanf(line, "missed\t%d\t%" SCNd64, &a, &when) == 2 && data->misses < MISSED &&
-                       (a == RING_ALARM || a == RING_TIMER))
-                data->missed[data->misses++] = (struct missed){ a, when };
-        }
     if (file) {
+        struct bird_lines in = { file, 1 << 20, false };
+        bool first = true;
+        for (; bird_line(&in, line, sizeof(line)); first = false)
+            if (!(first && !strcmp(line, "bird-clock 1")) && !load_line(data, line))
+                data->damaged = true;
         if (ferror(file))
             exit(1);
+        data->damaged |= in.damaged;
         fclose(file);
     }
     clock_zone(data->zone);
+    for (int i = 0; i < data->alarms; i++)
+        if (data->alarm[i].on && !data->alarm[i].due)
+            data->alarm[i].due = clock_alarm_next(&data->alarm[i], clock_now());
 }
 
 /* A new file beside the old one, on the card, then in its place. */
@@ -119,22 +121,20 @@ static bool replace(const char *name, const char *text)
         unlink(fresh);
         return false;
     }
-    *strrchr(path, '/') = 0;
-    fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (fd >= 0) {
-        fsync(fd);
-        close(fd);
-    }
-    return true;
+    return bird_keep_synced(path);
 }
 
-static int64_t earliest_alarm(const struct clock_data *data)
+/* An earlier version of the clock also reads times from the hook file. */
+static bool waiting_note(const struct clock_data *data, int64_t alarm)
 {
-    int64_t next = data->snooze;
-    for (int i = 0; i < data->alarms; i++)
-        if (data->alarm[i].on && data->alarm[i].due && (!next || data->alarm[i].due < next))
-            next = data->alarm[i].due;
-    return next;
+    char text[160];
+    int n = snprintf(text, sizeof(text), "bird-wait 1\n");
+    if (alarm)
+        n += snprintf(text + n, sizeof(text) - n, "real %" PRId64 "\n", alarm);
+    if (data->timer == TIMER_RUNS)
+        snprintf(text + n, sizeof(text) - n, "boot %s %" PRId64 " %" PRId64 "\n",
+                 data->boot, data->end_boot, data->end);
+    return replace("waiting", text);
 }
 
 static bool refused;            /* the chip didn't take the last time */
@@ -164,23 +164,26 @@ bool clock_save(const struct clock_data *data)
         ADD("snooze\t%" PRId64 "\t%d\n", data->snooze, data->snoozes);
     for (int i = 0; i < data->misses; i++)
         ADD("missed\t%d\t%" PRId64 "\n", data->missed[i].what, data->missed[i].when);
-    bool ok = replace("clock.tsv", text);
-
-    int64_t alarm = earliest_alarm(data);
-    if (!alarm && data->timer != TIMER_RUNS) {
-        unlink(home("waiting", path, sizeof(path)));
-        refused = !wake_set(0);
-        return ok;
-    }
-    n = snprintf(text, sizeof(text), "bird-wait 1\n");
-    if (alarm)
-        ADD("real %" PRId64 "\n", alarm);
-    if (data->timer == TIMER_RUNS)
-        ADD("boot %s %" PRId64 " %" PRId64 "\n", data->boot, data->end_boot, data->end);
 #undef ADD
-    ok = replace("waiting", text) && ok;
+    if (data->damaged && !bird_keep_damaged(home("clock.tsv", path, sizeof(path))))
+        return false;
+
+    /* A power cut may leave a hook with nothing to do. It must never leave
+     * an alarm that no one will start. Keep the hook until a pause is safe. */
+    int64_t alarm = earliest_alarm(data);
+    bool active = alarm || data->timer == TIMER_RUNS;
+    home("waiting", path, sizeof(path));
+    bool first = active && access(path, F_OK);
+    if (first && (errno != ENOENT || !waiting_note(data, alarm)))
+        return false;
+    if (!replace("clock.tsv", text))
+        return false;          /* clock-wait sets the chip from what the file holds */
     refused = !wake_set(clock_next(data));
-    return ok;
+    if (active)
+        return first || waiting_note(data, alarm);
+    if (unlink(path))
+        return errno == ENOENT;
+    return bird_keep_synced(path);
 }
 
 unsigned long clock_saved_as(void)

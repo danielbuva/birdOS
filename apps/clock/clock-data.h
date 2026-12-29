@@ -38,9 +38,11 @@ struct clock_data {
     int snoozes;
     struct missed missed[MISSED];
     int misses;
+    bool damaged;               /* a part of the file was not understood: save keeps a copy */
 };
 
-/* $HOME/clock.tsv. A file that is missing or broken gives the defaults. */
+/* $HOME/clock.tsv. Without one: the defaults. Every line of a damaged one that is
+ * whole counts, and the first save leaves the damaged one as clock.tsv.damaged. */
 void clock_load(struct clock_data *data);
 /* Also writes $HOME/waiting, or removes it when nothing is to ring. */
 bool clock_save(const struct clock_data *data);
