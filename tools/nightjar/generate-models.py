@@ -11,7 +11,7 @@ bytes, u32 where its model starts and u32 its length (two folders may share
 one). A model:
 u16 vertices, u16 triangles, u8 poses, u8 texture rows, u16 loop in ms; u16 moving vertices, u8 Home size, u8 reserved; 256 u32 colors;
 128 bytes per texture row (at most 192 rows); per pose two bytes, where a screen's picture is moved
-to; per vertex u8 u, v, surface (0 paint, 1 screen, 2 cover, 3 printed disc), 0; per triangle three u16; one full pose and then
+to; per vertex u8 u, v, surface (0 paint, 1 screen, 2 cover, 3 printed disc), gloss; per triangle three u16; one full pose and then
 only the moving vertices (first in each array) for each remaining pose.
 Each vertex is i16 x, y, z (1/64) and i8 nx, ny, nz, 0. y is down, z is toward the viewer."""
 import itertools
@@ -1128,27 +1128,37 @@ def gbc():
 
 
 def gba():
-    indigo, lens, black, grey = (84, 72, 160), (30, 30, 40), (28, 28, 34), (186, 188, 196)
-    half = [(30, -31), (48, -28), (56, -17), (56, 7), (50, 22), (37, 31), (22, 27)]
-    outline = [(-x, y) for x, y in half[::-1]] + half
+    indigo, lens, black = (88, 78, 179), (31, 30, 40), (32, 31, 50)
+    silver, white = (178, 181, 197), (241, 244, 250)
+    half = [(29, -31), (47, -28), (53, -25), (55, -20), (56, 13), (55, 19),
+            (51, 23), (33, 28), (18, 31), (0, 32)]
+    outline = [(-x, y) for x, y in half[-2::-1]] + half
 
     def front(d, at, box_, disc_, line_):
-        box_(-56, -31, -38, -25, grey)
-        box_(38, -31, 56, -25, grey)
-        box_(-31, -25, 31, 16, lens, 5)
-        d.polygon((at(-27, 15), at(27, 15), at(12, 20.5), at(-12, 20.5)), fill=lens)
-        box_(-26, -21, 26, 13, (130, 170, 200))
-        box_(-26, 2, 26, 13, (80, 140, 80))
-        box_(-10, -8, -2, 2, (220, 90, 60))
-        letters(d, at, -14, 14.5, 28, 2.6, (200, 204, 214), (.22, .2, .28, .26))
-        cross(box_, -43.5, -6, 8.5, 3, black)
-        disc_(48, -10, 5, (150, 150, 164))
-        disc_(37, -3, 5, (150, 150, 164))
-        for y in (9, 16):
-            line_(-40, y + 2, -34, y, black, 3)
-        for k in range(4):
-            line_(35 + k * 3.6, 18 - k, 38 + k * 3.6, 10 - k, shade(indigo, .55), 1.6)
-    return handheld_model("gba", 2600, outline, 9, indigo, front)
+        for sign in (-1, 1):
+            pts = [(28, -31), (55, -28), (55, -20), (39, -23)]
+            d.polygon([at(x * sign, y) for x, y in pts], fill=silver)
+            line_(54 * sign, -17, 55 * sign, 14, silver, 2)
+        box_(-29, -24, 29, 21, lens, 4)
+        d.polygon([at(-27, 20), at(27, 20), at(12, 23), at(-12, 23)], fill=lens)
+        box_(-25, -20, 25, 12, (104, 152, 197))
+        letters(d, at, -14, 15, 28, 2.6, silver, (.22, .2, .28, .26))
+        box_(-9, -30, 9, -26, shade(indigo, .75), 2)
+        cross(box_, -42, -5, 8.6, 3.4, black)
+        cross(box_, -42, -5, 7.6, 2.6, silver)
+        cross(box_, -42, -6, 7, 2.3, white)
+        for x, y in [(46, -7), (36, -3)]:
+            disc_(x, y, 5.1, black)
+            disc_(x, y-.6, 4.3, silver)
+            disc_(x, y-1.2, 3.8, white)
+        disc_(35, -19, 2, black)
+        disc_(35, -19, 1, (83, 255, 117))
+        for y in (9, 15):
+            line_(-44, y - 2, -34, y, shade(indigo, .68), 3.6)
+            disc_(-34, y, 2, white)
+        for k in range(5):
+            line_(34, 8 + k * 3, 47, 4 + k * 3, black, 1.5)
+    return handheld_model("gba", 2600, outline, 8, indigo, front, silver)
 
 
 def gamegear():
@@ -1391,9 +1401,11 @@ def dreamcast():
     base = rounded(-48, -44, 48, 40, (9, 9, 14, 14), 3)
     lid = [(33 * math.cos(math.radians(a)), 33 * math.sin(math.radians(a))) for a in range(-60, 241, 20)]
     lid += [(-16, -31), (16, -31)]
-    pad = [(-22, -14), (-9, -16), (9, -16), (22, -14), (31, -7), (35, 8), (35, 26), (32, 32),
-           (24, 32), (18, 26), (12, 7), (-12, 7), (-18, 26), (-24, 32), (-32, 32), (-35, 26),
-           (-35, 8), (-31, -7)]
+    # The top is the arc of the round face. Its two narrow grips
+    # continue below the shallow arch where the cable leaves the pad.
+    half = [(0, -27), (9, -25), (17, -19), (24, -17), (27, -10), (27, 4),
+            (25, 19), (22, 27), (19, 30), (16, 22), (10, 21), (0, 20)]
+    pad = half + [(-x, y) for x, y in half[-2:0:-1]]
 
     def deck(d, at, box_, disc_, line_):
         disc_(0, -12, 36, (120, 120, 130))
@@ -1423,17 +1435,36 @@ def dreamcast():
             d.rectangle((x + w * .03, h * .42, x + w * .14, h * .56), fill=(120, 120, 130))
 
     def face(d, at, box_, disc_, line_):
-        box_(-9, -12, 9, 3, black, 2)
-        box_(-6.5, -10, 6.5, 0, (130, 190, 150))
-        disc_(-22, -5, 5.2, mid)
-        disc_(-22, -5, 2.6, (120, 120, 130))
-        cross(box_, -20, 8, 5.4, 1.9, (90, 90, 102))
-        for x, y, c in ((22, -10, (60, 170, 80)), (28, -4, (60, 110, 210)), (22, 2, (214, 60, 60)), (16, -4, (236, 190, 50))):
-            disc_(x, y, 2.9, c)
+        # Paint the circular seam, VMU well and all the controls.
+        ivory = (250, 249, 245)
+        for sign in (-1, 1):
+            pts = [(sign*x, y) for x, y in [(10, 6), (21, -10), (28, -7),
+                                            (29, 17), (21, 29), (17, 22)]]
+            d.polygon([at(x, y) for x, y in pts], fill=ivory)
+            line_(10 * sign, 8, 17 * sign, 22, (191, 189, 186), 1.3)
+        disc_(0, -6, 21, (126, 126, 132))
+        disc_(0, -6.8, 20.7, ivory)
+        box_(-10, -28, 10, 2, (112, 112, 118), 9)
+        box_(-9.3, -28, 9.3, 1, (212, 211, 207), 8)
+        letters(d, at, -5, -22, 10, 2, mid, (.32, .35, .33))
+        box_(-7.6, -17.5, 7.6, -4, (112, 113, 118), 2.4)
+        box_(-7, -16, 7, -5, (29, 61, 67), 1)
+        box_(-6, -14.7, 6, -6, (79, 160, 159), 1)
+        disc_(-20, -8, 6.8, (198, 198, 199))
+        disc_(-20, -8, 5.2, (97, 96, 98))
+        disc_(-20, -9, 4.2, ivory)
+        cross(box_, -16, 4, 5.4, 2.5, black)
+        cross(box_, -16, 3.5, 4.2, 1.45, white)
+        d.polygon([at(0, 10), at(-3.2, 16), at(3.2, 16)], fill=(123, 124, 131))
+        for x, y, c in ((18, -10, (42, 229, 139)), (23, -5, (26, 158, 255)),
+                        (18, 0, (255, 68, 73)), (13, -5, (255, 208, 30))):
+            disc_(x, y, 2.75, shade(c, .46))
+            disc_(x, y-.5, 2.35, c)
+            disc_(x-.7, y-1.5, .75, ivory)
 
     charts = {"deck": flat(white, base, deck, .7), "lid": flat((214, 212, 208), lid, top, .9),
               "inner": flat((200, 200, 206), lid, under, .5), "front": Chart(shade(white, .93), 56, 14, front),
-              "side": Chart(shade(white, .86), 8, 8), "pad": flat(white, pad, face, 1.1),
+              "side": Chart(shade(white, .86), 8, 8), "pad": flat(white, pad, face, 1.45),
               "padside": Chart(shade(white, .82), 8, 8), "cord": Chart((150, 150, 158), 6, 6),
               "disc": Chart((190, 196, 210), 24, 24, lambda d, w, h, r: (
                   d.ellipse((0, 0, w, h), fill=(186, 190, 200)), d.ellipse((w * .36, h * .36, w * .64, h * .64), fill=(60, 62, 74))))}
@@ -1448,7 +1479,11 @@ def dreamcast():
              Part("disc", cylinder(26, .1, 16, "disc", "disc", axis="y"), at=(0, -4.62, -12)),
              Part("lid", cover, at=(0, -5.1, -12)),
              Part("front", quad(32, 8, "front"), at=(0, 8, 40.4))]
-    plug_pad(pad, "pad", (0, 32, 48), parts, (-20, 9, 40))
+    charts["pad"].gloss = .26
+    parts.append(Part("pad", rimmed(pad, -6, 4, 1.5, "pad", "side", "padside"),
+                      at=(0, 42, 51), turn=(("x", .036),)))
+    parts.append(Part("cord", tube(((-32, 8, 40), (-29, 14, 44), (-10, 18, 41),
+                                    (-10, 60, 45), (-6, 66, 49), (0, 66, 52), (0, 57, 54)), 1.15, "cord")))
 
     def pose(name, t):
         opened = min(1.0, max(0.0, math.sin(math.pi * min(1, max(0, (t - .08) / .84))) * 1.8))
