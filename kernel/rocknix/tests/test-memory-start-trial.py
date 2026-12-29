@@ -2,6 +2,7 @@
 """The feeder trial.py leaves on the handheld: a lease nobody renews ends in an orderly restart."""
 import gzip
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -11,6 +12,7 @@ import subprocess
 import tempfile
 import time
 from types import SimpleNamespace
+from unittest.mock import patch
 
 TRIAL = runpy.run_path(str(Path(__file__).resolve().parents[2] / "uboot-fast/jump/trial.py"), run_name="trial")
 
@@ -45,6 +47,55 @@ def early_script(files):
     """The last /bird-early.sh, the one Linux keeps."""
     at = files.rindex(b"bird-early.sh\0")
     return files[at + 14:files.rindex(b"070701")].strip(b"\0")
+
+
+with tempfile.TemporaryDirectory() as name, patch.dict(os.environ):
+    tmp = Path(name)
+    sid = tmp / "sys/bus/nvmem/devices/fake-sid/nvmem"
+    sid.parent.mkdir(parents=True)
+    sid.write_bytes(bytes(range(32)))
+    identity = tmp / "chip.json"
+    os.environ["CHIP_JSON"] = str(identity)
+    identity.write_text('{"sid": "invalid"}')
+    try:
+        TRIAL["for_unit"]("exit 0")
+    except SystemExit as error:
+        assert "invalid chip" in str(error)
+    else:
+        raise AssertionError("accepted a malformed chip digest")
+    identity.write_text(json.dumps({"sid": hashlib.sha256(sid.read_bytes()[:16]).hexdigest()}))
+    if not shutil.which("sha256sum"):
+        program(tmp, "sha256sum", "exec shasum -a 256\n")
+    remote = lambda: TRIAL["for_unit"]("echo reached")[2]
+    assert on_host(tmp, remote()).stdout == "reached\n"
+    sid.write_bytes(b"x" * 16)
+    identity.write_text(json.dumps({"sid": hashlib.sha256(sid.read_bytes()).hexdigest()}))
+    assert on_host(tmp, remote()).returncode == 78
+    sid.unlink()
+    assert on_host(tmp, remote()).returncode == 78
+
+    gate = TRIAL["gate"]
+    healthy = "70 3920000 1 Good 0 1 1 Good 4990000 44000 42314600 0x00000000 Discharging".split()
+    def try_power(readings):
+        with patch.dict(gate.__globals__, ssh=lambda line: "\n".join(readings) if line == TRIAL["HEALTH"] else ""):
+            return gate()
+    assert "USB 4.990 V" in try_power(healthy)
+    for i, bad in enumerate(("29", "3300000", "0", "Cold", "2", "0", "0", "Fault", "4500000", "65001", "42315000", "0xB1", "Unknown")):
+        changed = healthy.copy()
+        changed[i] = bad
+        try:
+            try_power(changed)
+        except SystemExit as error:
+            assert "unsafe trial" in str(error)
+        else:
+            raise AssertionError((i, bad))
+    try:
+        try_power(["71", *healthy[1:-1], "Charging"])
+    except SystemExit as error:
+        assert "unsafe trial" in str(error)
+    else:
+        raise AssertionError("charging above the development limit")
+print("ok - a different chip on the cable, unsuitable power and an armed timer all prevent a trial")
 
 
 # The late code of a kernel in two parts ends the archive's file, and only its own kernel starts with it.

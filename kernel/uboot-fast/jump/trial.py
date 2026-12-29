@@ -51,10 +51,12 @@ restarts itself the normal way, with everything unmounted. A reported card
 error stops both the normal restart and the restart at lease expiry. A kernel
 that hangs after the card is mounted still ends in a hard restart.
 
-Set BIRDJUMP_KO to the built module, and the unit for bird-usb.sh as usual.
+Set BIRDJUMP_KO to the built module, BIRD_USB_SLOT to the card's USB slot
+and CHIP_JSON to the intended unit's identity file (as for beside.py).
 PAYLOAD comes from build.sh, see README.md, "Trying a build from memory".
 """
 import argparse, contextlib, gzip, hashlib, json, os, re, runpy, shlex, struct, subprocess, sys, tempfile, threading, time, zlib
+from functools import cache
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -70,8 +72,29 @@ FORM = "0x0700010c"  # which kernel START takes (kernel/bird-boot/README.md, "Th
 FEED = 45  # Seconds one feeding lasts. The Mac renews it while all is well.
 
 
+@cache
+def expected_chip():
+    """Keep the same identity until the trial ends, even across a disconnect."""
+    path = os.environ.get("CHIP_JSON")
+    if not path:
+        raise SystemExit("set CHIP_JSON to the intended unit's identity file")
+    sid = json.loads(Path(path).read_bytes()).get("sid")
+    if not isinstance(sid, str) or not re.fullmatch("[0-9a-f]{64}", sid):
+        raise SystemExit("invalid chip digest")
+    return sid
+
+
+def for_unit(command):
+    """A USB slot follows its card. Check the chip in the same shell that acts."""
+    guard = ('[ "$(head -c16 /sys/bus/nvmem/devices/*sid*/nvmem | sha256sum | cut -c1-64)" = '
+             + expected_chip() + ' ] || { echo "Wrong or unreadable chip" >&2; exit 78; }\n')
+    return [ROOT / "bird-usb.sh", "ssh", guard + command]
+
+
 def ssh(command, data=None, check=True, timeout=600):
-    done = subprocess.run([ROOT / "bird-usb.sh", "ssh", command], input=data, capture_output=True, timeout=timeout)
+    done = subprocess.run(for_unit(command), input=data, capture_output=True, timeout=timeout)
+    if done.returncode == 78:
+        raise SystemExit("wrong or unreadable chip")
     if check and done.returncode:
         raise SystemExit(f"on the unit: {command[:60]}: {done.stderr.decode(errors='replace').strip()[-400:]}")
     return done.stdout.decode(errors="replace").strip()
@@ -424,13 +447,31 @@ def uptime():
     return float(ssh("cut -d' ' -f1 /proc/uptime"))
 
 
+HEALTH = r"""set -eu
+b=/sys/class/power_supply/battery
+u=/sys/class/power_supply/axp20x-usb
+cat $b/capacity $b/voltage_now $b/present $b/health $b/charge_faults $u/online $u/present $u/health $u/voltage_now
+cat /sys/class/thermal/thermal_zone*/temp | sort -n | tail -1
+od -An -tx1 /storage/bird-data/Bird/state/battery-policy | tr -d ' \n'; echo
+devmem 0x030090b8 32
+cat $b/status
+test -f /run/bird-powerstate/charge-ready || test -f /run/bird-battery-policy/ready
+test ! -e /run/bird/content-session.pid
+"""
+
+
 def gate():
     ssh(CARD_CHECK)
-    battery, power, heat = ssh("cat /sys/class/power_supply/battery/capacity /sys/class/power_supply/axp20x-usb/online"
-                               " /sys/class/thermal/thermal_zone0/temp").split()
-    if int(battery) < 30 or power != "1" or int(heat) > 65000:
-        raise SystemExit(f"needs external power, 30 % and 65 degrees at most: {battery} %, {heat}")
-    return f"{battery} %, {int(heat) / 1000:.0f} degrees"
+    state = ssh(HEALTH).splitlines()
+    if len(state) != 13:
+        raise SystemExit("incomplete power or watchdog reading")
+    battery, cell, present, health, faults, online, cable, supply, usb, heat, policy, timer, status = state
+    if not (30 <= int(battery) <= 100 and 3400000 <= int(cell) <= 4250000 and 4750000 <= int(usb) <= 5250000
+            and present == online == cable == "1" and health == supply == "Good" and faults == "0"
+            and 0 < int(heat) <= 65000 and policy == (b"B1" + bytes((70, 0))).hex() and int(timer, 16) == 0
+            and status in ("Charging", "Not charging", "Full", "Discharging") and not (int(battery) > 70 and status == "Charging")):
+        raise SystemExit(f"unsafe trial conditions: {state}")
+    return f"{battery} %, {int(cell)/1e6:.3f} V, USB {int(usb)/1e6:.3f} V, {status}, {int(heat)/1000:.1f} degrees"
 
 
 def jump(payload, module, before=""):
@@ -441,9 +482,9 @@ def jump(payload, module, before=""):
         ssh(f"cat >/run/birdjump/{name}", data)
     working, ran = boot_id(), uptime()
     # Writing the image itself can have cost the card its fast clock.
-    ssh(CARD_CHECK)
+    gate()
     # The restart can close the link before ssh reports: 255 is not a failure.
-    done = subprocess.run([ROOT / "bird-usb.sh", "ssh", "sh /run/birdjump/start.sh"], capture_output=True, timeout=60)
+    done = subprocess.run(for_unit("sh /run/birdjump/start.sh"), capture_output=True, timeout=60)
     if done.returncode not in (0, 255):
         raise SystemExit(f"start.sh failed: {done.stderr.decode(errors='replace').strip()[-400:]}")
     return working, ran
@@ -554,7 +595,7 @@ def run_trial(args, payload, module, release, selected, kind):
             good = "application-contract-ready" in ready and len(ready.split()) >= 2
             good = good and took == kind
             if good and args.check:
-                good = subprocess.run([ROOT / "bird-usb.sh", "ssh", args.check]).returncode == 0
+                good = subprocess.run(for_unit(args.check)).returncode == 0
                 # A check that ends in a restart: the working build is up, and must not be restarted once more.
                 if not good and wait("", 120) != trial:
                     raise SystemExit("the trial restarted")
@@ -656,7 +697,7 @@ def main():
     if ssh(same).split() != ours:
         raise SystemExit("the build on the card is another one")
     args.out.mkdir(parents=True)
-    gate()
+    print("Before the trial:", gate(), flush=True)
     keep(args.out / "before.txt", "dmesg; cat /run/bird/log/init")
     if args.installed:
         return own_build(args, payload, module, selected)

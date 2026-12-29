@@ -1535,8 +1535,14 @@ qualification.
 
 ## Trying a build from memory
 
-`trial.py` starts a build that is on the card but not selected, on A or B only.
-It has not run on a unit yet. Any restart returns to the selected build, because
+`trial.py` starts a build on the card without selecting it. Set `BIRD_USB_SLOT`
+for the card and `CHIP_JSON` to the intended handheld's identity file. Its
+`sid` field is the SHA-256 digest of the chip's first 16 identifier bytes.
+The remote shell compares that digest before each trial command. The trial
+also checks the power supplies, charge limit, temperature and watchdog
+before writing its image and again before starting it.
+
+Any restart returns to the selected build, because
 the selector never changes. The trial's device tree disables Linux's watchdog
 driver, so the loader's 16 s timer keeps running and the Mac feeds it over USB.
 A hang before the USB link is up restarts the unit without anyone touching it.
