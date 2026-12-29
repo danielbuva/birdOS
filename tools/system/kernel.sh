@@ -516,7 +516,14 @@ if [ "$zstd_halves" = 1 ]; then
 fi
 # Two kernels were only ever tried with these, and card.py couldn't tell a START for the other kind.
 [ "$both_kernels" = 0 ] || [ "$zstd_halves" = 1 ]
-# order.py moves single functions, which drop_unreached compiles, and START reads only two halves.
+# Only FAST and the middle part use the small frames. Even the largest
+# whole kernel stays one checked zstd frame for START and U-Boot below.
+four_cores=0
+if [ "$four_cores" = 1 ]; then
+    [ "$both_kernels$kernel_split$middle_part$zstd_halves" = 1111 ]
+    packer=frames
+fi
+# order.py moves single functions, which drop_unreached compiles.
 [ "$kernel_split" = 0 ] || [ "$drop_unreached$held_core" = 11 ]
 # These drivers probe on the other cores (docs/BOOT_TECHNIQUES.md#drivers-side-by-side). None of them hands out a number a program knows:
 # buttons, sound, display, serial ports and USB keep their turn, or their numbers would

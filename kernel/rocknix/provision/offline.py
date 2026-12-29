@@ -448,8 +448,9 @@ def check_kernels(boot, files, start):
 # menu, with these 64 bytes in front (tools/kernel-split/split.py): a name, its
 # size, the KERNEL it belongs to and its own sum. Linux finds it from the end.
 LATE, LATE_HEAD, LATE_PAGE = b"BIRDLATE", 64, 4096
-# A KERNEL in two halves (kernel/bird-boot/pair.h) says how long its late part is.
+# The headers for two and four cores have the same last 16 bytes (kernel/bird-boot/pair.h).
 HALVES = bytes.fromhex("5b2a4d1838000000") + b"arm64-2\0"
+FRAMED = HALVES[:8] + b"arm64-f\0"
 
 
 def apart(archive):
@@ -468,7 +469,7 @@ def belong(head, digest, late):
 
     With another kernel's part, or without its own, Linux restarts before the
     menu, and U-Boot starts the same two files again."""
-    size = int.from_bytes(head[48:56], "little") if head[:16] == HALVES else 0
+    size = int.from_bytes(head[48:56], "little") if head[:16] in (HALVES, FRAMED) else 0
     if late is None:
         return not size
     return LATE_HEAD + size == len(late) and late[16:48].hex() == digest
@@ -476,7 +477,26 @@ def belong(head, digest, late):
 
 def middle(head):
     """So many bytes in front of the start archive are this KERNEL's (kernel/bird-boot/pair.h). Mostly 0."""
-    return int.from_bytes(head[60:64], "little") if head[8:16] == b"arm64-2\0" else 0
+    return int.from_bytes(head[60:64], "little") if head[:16] in (HALVES, FRAMED) else 0
+
+
+def check_frames(start, head, archive=None):
+    """Only the split kernel beside the whole one may use frames.c."""
+    framed = head[:16] == FRAMED
+    require(framed == (start is not None and FRAMED in start), "START and the kernel frame format don't match")
+    before = middle(head)
+    if archive is not None and before:
+        require((archive[16:24] == b"BMIDDLE2") == framed, "FAST and the middle part don't match")
+    if not framed:
+        return
+    require(int.from_bytes(start[8:12], "little") == 2 and FAST_KNOWN in start
+            and b"bird,middle\0" in start and len(head) >= 64 and before,
+            "four cores need FAST and a middle part")
+    image, count = struct.unpack_from("<2I", head, 16)
+    require(0 < count <= 128 and count == -(-image // 65536), "invalid FAST frame count")
+    if archive is not None:
+        require(before % 4096 == 0 and archive.startswith(b"\x1f\x8b", before),
+                "FAST and the middle part don't match")
 
 
 def laid(files):
@@ -562,7 +582,9 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
     readable = signed is None or not inside
     archive, late = apart(regular(boot/"bird-initramfs.cpio.gz").read_bytes())
     with (boot/split).open("rb") as src:
-        require(belong(src.read(64), files[split][1], late), "the kernel's two parts don't belong together")
+        head = src.read(64)
+    check_frames(loader, head, archive)
+    require(belong(head, files[split][1], late), "the kernel's two parts don't belong together")
     with gzip.open(io.BytesIO(archive)) as src:
         overlay = src.read((16 << 20) + 1)
     require(len(overlay) <= 16 << 20 and
@@ -1467,6 +1489,10 @@ def sign_build(bundle, key, number, follows, packs=None, extras=()):
                 f"earlier updaters refuse this START: the build has to follow {START_SINCE.get(asked)}")
     require(FAST not in target["boot"] or follows >= FAST_SINCE,
             f"earlier updaters refuse a second kernel: the build has to follow {FAST_SINCE}")
+    # No released updater can match a framed FAST to its late part.
+    if FAST in target["boot"]:
+        with (bundle/"boot"/FAST).open("rb") as src:
+            require(src.read(16) != FRAMED, "earlier updaters refuse a framed FAST")
     if extras:
         require(set(extras) <= set(target.get("packs", {})), "an extra is not a part of this build")
         target = dict(target, extras=sorted(extras))

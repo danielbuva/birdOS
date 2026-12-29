@@ -125,25 +125,22 @@ def manifest_rows(work, release, profile, identity):
                                     str(path.stat().st_size), digest(path)]))
     return lines
 
-def two_halves(data):
-    """Is this KERNEL one of kernel/bird-boot/pair.py?"""
-    return data[:16] == bytes.fromhex("5b2a4d1838000000") + b"arm64-2\0"
-
 def start_part(work, card, selector):
     """The loader's part of this build, and the word that tells the locked part it is there."""
+    import offline
     body = (work / "start/START").read_bytes()
     if body[:4] != b"STRT" or int.from_bytes(body[4:8], "little") != zlib.crc32(body[8:]):
         raise ValueError("damaged START")
     # With two kernels (both_kernels in kernel.sh) START has to know so, or it would leave FAST alone and nobody would notice.
-    fast = card / "FAST"
-    if fast.exists() != (b"bird,boot-form\0" in body):
-        raise ValueError("START and the number of kernels don't belong together")
-    # One of version 2 brings the second core. The kernel it is made for is of its own kind of halves (start.sh).
-    kernel = (fast if fast.exists() else card / "KERNEL").read_bytes()[:68]
-    halves, zstd = two_halves(kernel), bytes.fromhex("28b52ffd")
-    if (int.from_bytes(body[8:12], "little") > 1) != halves or halves and not fast.exists() and (zstd in body) != (kernel[64:] == zstd):
+    name = offline.check_kernels(card, {p.name for p in card.iterdir()}, body)
+    with (card / name).open("rb") as src:
+        kernel = src.read(68)
+    offline.check_frames(body, kernel)
+    # Version 2 brings the other cores. Without FAST, check the decoder of the two halves too.
+    shared, zstd = kernel[:16] in (offline.HALVES, offline.FRAMED), bytes.fromhex("28b52ffd")
+    if (int.from_bytes(body[8:12], "little") > 1) != shared or shared and name == "KERNEL" and (zstd in body) != (kernel[64:] == zstd):
         raise ValueError("START and KERNEL don't belong together")
-    if int.from_bytes(kernel[60:64], "little") and halves and b"bird,middle\0" not in body:
+    if offline.middle(kernel) and b"bird,middle\0" not in body:
         raise ValueError("this START leaves out KERNEL's middle part")
     install(work / "start/START", card / "START")
     text = selector.read_text()
