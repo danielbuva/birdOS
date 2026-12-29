@@ -681,7 +681,7 @@ def playstation():
 
     def top(d, w, h, rng):
         cx, cy, r = w * .5, h * .44, w * .30
-        d.ellipse((cx - r * 1.1, cy - r * 1.1, cx + r * 1.1, cy + r * 1.1), fill=shade(grey, .72))
+        d.ellipse((cx - r * 1.1, cy - r * 1.1, cx + r * 1.1, cy + r * 1.1), fill=shade(grey, .54))
         d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=shade(grey, .9))
         for x0 in (.02, .83):  # the slats at the back corners
             for k in range(6):
@@ -708,7 +708,7 @@ def playstation():
 
     def lid(d, w, h, rng):
         cx, cy = w / 2, h / 2
-        d.ellipse((w * .06, h * .06, w * .94, h * .94), outline=shade(grey, .72), width=8)
+        d.ellipse((w * .06, h * .06, w * .94, h * .94), outline=shade(grey, .58), width=9)
         d.ellipse((w * .36, h * .36, w * .64, h * .64), outline=shade(grey, .8), width=4)
         d.line((w * .30, h * .24, w * .70, h * .24), fill=(92, 94, 104), width=6)  # where a name would be
 
@@ -735,8 +735,8 @@ def playstation():
             d.polygon([at(a, b) for a, b in pts], fill=shade(grey, 1.13))
             line_(sign * 30, 8, sign * 32, 23, shade(grey, 1.25), 3.6)
             box_(x - 7, -18, x + 7, -8, shade(grey, .68), 2)
-            disc_(x, 0, 13.4, shade(grey, .68))
-            disc_(x, -.8, 12.6, shade(grey, 1.22))
+            disc_(x, 0, 13.4, shade(grey, .86))
+            disc_(x, -.6, 12.6, shade(grey, 1.22))
             disc_(x, 0, 11.6, shade(grey, 1.12))
         # Four separate petals, with a narrow line between them.
         petal = np.array([[-3, -9], [3, -9], [3, -5], [0, -2], [-3, -5]])
@@ -1453,14 +1453,14 @@ def dreamcast():
         disc_(-20, -8, 6.8, (198, 198, 199))
         disc_(-20, -8, 5.2, (97, 96, 98))
         disc_(-20, -9, 4.2, ivory)
-        cross(box_, -16, 4, 5.4, 2.5, black)
-        cross(box_, -16, 3.5, 4.2, 1.45, white)
+        cross(box_, -16, 4, 6.1, 2.9, (38, 42, 53))
+        cross(box_, -16, 3.6, 4.4, 1.35, (182, 187, 191))
         d.polygon([at(0, 10), at(-3.2, 16), at(3.2, 16)], fill=(123, 124, 131))
-        for x, y, c in ((18, -10, (42, 229, 139)), (23, -5, (26, 158, 255)),
-                        (18, 0, (255, 68, 73)), (13, -5, (255, 208, 30))):
-            disc_(x, y, 2.75, shade(c, .46))
-            disc_(x, y-.5, 2.35, c)
-            disc_(x-.7, y-1.5, .75, ivory)
+        for x, y, c in ((18, -11, (20, 238, 113)), (24, -5, (16, 128, 255)),
+                        (18, 1, (255, 54, 60)), (12, -5, (255, 220, 20))):
+            disc_(x, y, 3.5, shade(c, .40))
+            disc_(x, y-.4, 2.95, c)
+            disc_(x-.8, y-1.5, .66, ivory)
 
     charts = {"deck": flat(white, base, deck, .7), "lid": flat((214, 212, 208), lid, top, .9),
               "inner": flat((200, 200, 206), lid, under, .5), "front": Chart(shade(white, .93), 56, 14, front),
