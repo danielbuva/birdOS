@@ -1489,6 +1489,8 @@ def number_pad(body, plate, key, head):
         box_(-10, -22, 10, -10, plate, 3)
         disc_(0, -16, 4.6, head)
         keypad(box_, disc_, -8.6, -6, key, 6.2)
+        for x in (-13, 9):
+            box_(x, -12, x + 4, 2, (214, 56, 50), 1)
     return board(13, 24, face, body, 1.2)
 
 
@@ -1515,6 +1517,9 @@ def atari5200():
                    lambda z, y: "lid" if y < -11 else "slope" if -6 < y < 2 and z > 0 else "front" if z > 34 else None)
     parts = [Part("base", body)]
     plug_pad(rounded(-13, -24, 13, 24, (5,) * 4, 2), "pad", (24, 24, 58), parts, (-6, 8, 46))
+    charts.update({"post": Chart((150, 152, 164), 6, 6), "knob": Chart((14, 14, 18), 8, 8)})
+    parts.append(Part("pad", cylinder(3, 6, 6, "post", "post"), at=(24, -5, 58)))   # the stick stands over the pad
+    parts.append(Part("pad", cylinder(8, 4.5, 8, "knob", "knob"), at=(24, -13, 58)))
     return wired("atari5200", 3200, charts, parts, 12)
 
 
@@ -1577,6 +1582,7 @@ def coleco():
         d.rectangle((0, h * .12, w, h * .5), fill=silver)
         for k, c in enumerate(((220, 60, 50), (240, 200, 60), (70, 180, 90), (60, 120, 220))):
             d.rectangle((w * (.08 + k * .045), h * .2, w * (.115 + k * .045), h * .42), fill=c)
+        d.rectangle((w * .62, h * .04, w * .92, h * .9), fill=(6, 6, 8), outline=(110, 112, 124), width=3)
 
     knobs = [("knob%d" % i, cylinder(4.4, 4, 8, "knob", "knob"), (x, -8, -12), {"knob": Chart((150, 152, 164), 8, 8)})
              for i, x in enumerate((-37.5, -13.5))]
@@ -1624,7 +1630,7 @@ def channelf():
         d.rectangle((0, h * .2, w, h * .8), fill=(92, 58, 32))
 
     grips = [("grip%d" % i, cylinder(3.2, 22, 8, "grip", "cap", axis="x"), (x, -8, -25),
-              {"grip": Chart((52, 52, 60), 10, 10), "cap": Chart((160, 162, 172), 8, 8)}) for i, x in enumerate((-28, 28))]
+              {"grip": Chart((52, 52, 60), 10, 10), "cap": Chart((66, 68, 78), 8, 8)}) for i, x in enumerate((-28, 28))]
     grips += [("tip%d" % i, cylinder(6.5, 4, 8, "cap", "cap", axis="x"), (x, -8, -25), {}) for i, x in enumerate((-54, 54))]
     return docked("channelf", black, deck, black, grips, side=(92, 58, 32), outline=rounded(-48, -38, 48, 38, (4,) * 4, 1), front=front)
 
@@ -1659,7 +1665,7 @@ def sega32x():
     black, red, white = (52, 54, 62), (210, 52, 56), (222, 224, 232)
     base = rounded(-52, -40, 52, 40, (7, 7, 14, 14), 3)
     neck = [(-18, -12), (18, -12), (18, 14), (-18, 14)]
-    cap = [(-32, -10), (-24, -18), (24, -18), (32, -10), (32, 10), (24, 20), (-24, 20), (-32, 10)]
+    cap = [(-33, -5), (-30, -13), (-21, -19), (21, -19), (30, -13), (33, -5), (33, 6), (29, 14), (19, 20), (-19, 20), (-29, 14), (-33, 6)]
 
     def deck(d, at, box_, disc_, line_):
         disc_(5, -2, 37, (130, 134, 148))
@@ -1672,9 +1678,7 @@ def sega32x():
 
     def mark(d, w, h, rng):   # blocks where its name is: nothing that can be read
         d.rectangle((0, 0, w, h), fill=(54, 56, 68))
-        for k, wide in enumerate((.24, .24, .28)):
-            x = .08 + k * .29
-            d.rectangle((w * x, h * .14, w * (x + wide * .8), h * .68), fill=white)
+        d.rounded_rectangle((w * .22, h * .3, w * .78, h * .6), 6, fill=(132, 136, 150))
         d.rectangle((0, h * .86, w, h), fill=red)
 
     def front(d, w, h, rng):
@@ -1686,7 +1690,7 @@ def sega32x():
               "side": Chart(shade(black, .86), 8, 8)}
     parts = [Part("base", lying(base, -3, 15, "deck", "side")),
              Part("neck", lying(neck, -14, -3, "podside", "podside")),
-             Part("cap", sloped(cap, -27, -14, .12, "podtop", "podside")),
+             Part("cap", sloped(cap, -27, -14, .24, "podtop", "podside")),
              Part("mark", quad(20, 6, "mark"), at=(0, -20, 19.4)),
              Part("front", quad(32, 7, "front"), at=(0, 7, 40.4))]
     return Model("sega32x", 3000, charts, parts, lambda part, t: still(), foot=15, fit=True)
@@ -1900,9 +1904,10 @@ def arduboy():
     outline = rounded(-32, -52, 32, 52, (6,) * 4, 2)
 
     def front(d, at, box_, disc_, line_):
-        box_(-29, -49, 29, 49, (210, 226, 238), 5)
-        box_(-25, -45, 25, 45, (84, 104, 124), 3)
-        box_(-25, -42, 25, -13, lens, 1)
+        box_(-30, -50, 30, 50, (206, 222, 234), 5)
+        box_(-27, -47, 27, 47, (30, 36, 44), 3)
+        box_(-25, -42, 25, -13, (90, 104, 120), 1)
+        box_(-23, -40, 23, -15, lens, 1)
         box_(-17, -36, 3, -31, (236, 240, 250))
         box_(-8, -25, 16, -20, (236, 240, 250))
         cross(box_, -11, 15, 14, 5, gold)
@@ -1911,7 +1916,7 @@ def arduboy():
         box_(-9, 37, 9, 43, lens, 1)
         for x in (-27, 27):
             for y in (-46, 46):
-                disc_(x, y, 2.6, (60, 64, 76))
+                disc_(x, y, 2.6, (170, 180, 196))
 
     return handheld_model("arduboy", 2600, outline, 3, card, front, (170, 180, 200))
 
