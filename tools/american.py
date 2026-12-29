@@ -43,6 +43,9 @@ WORDS = [
 DATE = re.compile(r"\b([0-3]?\d) (January|February|March|April|May|June|July|August|September|October|November|December)"
                   r"\b( 20\d\d\b)?")
 ANY = re.compile("|".join(f"(?:{a})" for a, _ in WORDS), re.I)
+# What each pattern begins with. A text without any of these needs no slow look.
+STEMS = [re.match(r"(?:\\b)?([a-z]+)", british)[1] for british, _ in WORDS]
+FORMS = [(re.compile(british, re.I), plain) for british, plain in WORDS]
 # Names that are spelled as their owners spell them.
 NAMES = ("Rumours - Fleetwood Mac", "harbourmaster", "Harbourmaster", "HarbourMaster", "LICENCE.",
          "info/catalogue", '"Favourites"')  # folders and lists of other systems, which the installer reads
@@ -52,6 +55,11 @@ PROGRAMS = ("apps/", "launcher/", "tools/system/", "converter/", "configurator/"
             "generate-launcher-menu.py")
 SKIP = re.compile(r"(^|/)tests?/|(^|/)test[-_][^/]*$|_test\.go$|\.generated\.|^tools/american\.py$|source-review\.json$"
                   r"|^docs/loader-web/|^site/codes\.json$|(^|/)check[-_/][^/]*")
+
+
+def may_be_british(text):
+    folded = text.casefold()
+    return any(stem in folded for stem in STEMS)
 
 
 def american(text):
@@ -64,15 +72,16 @@ def american(text):
 
     def one(match):
         word = match.group(0)
-        for british, plain in WORDS:
+        for british, plain in FORMS:
             # match in place, so that what follows the stem is seen
-            if re.compile(british, re.I).match(match.string, match.start()):
+            if british.match(match.string, match.start()):
                 if word.isupper():
                     return plain.upper()
                 return plain[0].upper() + plain[1:] if word[0].isupper() else plain
         return word
 
-    text = ANY.sub(one, text)
+    if may_be_british(text):
+        text = ANY.sub(one, text)
     text = DATE.sub(lambda m: f"{m[2]} {m[1]}" + (f",{m[3]}" if m[3] else ""), text)
     for i, name in enumerate(held):
         text = text.replace(f"\0{i}\0", name)
@@ -208,7 +217,7 @@ def main():
             text = file.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        if not ANY.search(text) and not DATE.search(text):
+        if not (may_be_british(text) and ANY.search(text)) and not DATE.search(text):
             continue
         new = rewritten(path, text)
         if new == text:

@@ -6,7 +6,9 @@ root=$(cd "$(dirname "$0")/../../.." && pwd)
 script=$root/kernel/rocknix/stock-root/run-content.sh
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-source <(sed -n '/^bios_any() {/,/^prepare_fmsx_bios() {/p' "$script" | sed '$d')
+# Bash 3 can finish sourcing a pipe before sed has written the functions.
+sed -n '/^bios_any() {/,/^prepare_fmsx_bios() {/p' "$script" | sed '$d' >"$tmp/.functions"
+source "$tmp/.functions"
 export BIRD_BIOS_DIR=$tmp
 
 check() { # core platform content files... -> expected message ('' is run)
@@ -44,7 +46,6 @@ check '' picodrive segacd a.chd bios_CD_E.bin
 check '' gambatte gb a.gb
 echo "missing BIOS: named for each core that needs one"
 
-source <(sed -n '/^missing_disc_file() {/,/^}/p' "$script")
 disc() { # expected list
 	local got=
 	if missing_disc_file "$tmp/$2"; then got=$DISC_NEEDED; fi

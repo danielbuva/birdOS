@@ -41,9 +41,11 @@ class StoragePolicy(unittest.TestCase):
 
     def test_normal_card_is_not_written(self):
         files = [self.config, *(self.retroarch / name for name in FILES)]
-        before = [(p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes()) for p in files]
-        self.run_script()
-        self.assertEqual(before, [(p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes()) for p in files])
+        for contents in (GOOD, "".join(reversed(GOOD.splitlines(keepends=True)))):
+            self.config.write_text(contents)
+            before = [(p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes()) for p in files]
+            self.run_script()
+            self.assertEqual(before, [(p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes()) for p in files])
 
     def test_each_wrong_missing_or_repeated_setting(self):
         for key, value in KEYS.items():
@@ -65,6 +67,52 @@ class StoragePolicy(unittest.TestCase):
                     self.assertEqual((self.retroarch / name).read_text(), "stock " + name)
                     self.assertEqual((self.retroarch / other).read_text(), "owner " + other)
                     (self.retroarch / name).write_text("owner " + name)
+
+    def test_failed_filter_or_sort_leaves_the_original_intact(self):
+        before = GOOD.replace("system.suspendmode=off", "system.suspendmode=on")
+        for step in ("grep -v", "sort"):
+            with self.subTest(step=step):
+                self.config.write_text(before)
+                self.busybox.write_text(f'''#!/bin/sh
+case "$*" in
+    "{step}"*) echo "audio.volume=30"; exit 2 ;;
+esac
+exec "$@"
+''')
+                self.run_script(1)
+                self.assertEqual(self.config.read_text(), before)
+
+    def test_filter_reads_the_complete_copy(self):
+        self.config.write_text(GOOD.replace("system.suspendmode=off", "system.suspendmode=on"))
+        self.busybox.write_text('''#!/bin/sh
+# A fresh read of the card stops after the first line without reporting a failure.
+if [ "$1" = grep ] && [ "$2" = -v ] && [ "$5" = "$BIRD_SUSPEND_CONFIG" ]; then
+    echo "audio.volume=30"
+    exit 0
+fi
+exec "$@"
+''')
+        self.run_script()
+        self.assertEqual(self.config.read_text(), GOOD)
+
+    def test_only_fixed_settings_remain(self):
+        self.config.write_text("system.suspendmode=on\n")
+        self.run_script()
+        self.assertEqual(self.config.read_text(), "".join(sorted(f"{k}={v}\n" for k, v in KEYS.items())))
+
+    def test_a_directory_cannot_hold_the_damaged_copy(self):
+        before = b"audio.volume=30\ncut\0line\nsystem.hostname=H700\n"
+        self.config.write_bytes(before)
+        copy = self.config.with_suffix(".cfg.damaged")
+        copy.mkdir()
+        self.run_script(1)
+        self.assertEqual(self.config.read_bytes(), before)
+        self.assertEqual(list(copy.iterdir()), [])
+        copy.rmdir()
+        self.run_script()
+        self.assertEqual(copy.read_bytes(), before)
+        self.assertIn("audio.volume=30\n", self.config.read_text())
+        self.assertIn("system.hostname=H700\n", self.config.read_text())
 
     def test_missing_settings_are_left_to_the_setup(self):
         self.config.unlink()

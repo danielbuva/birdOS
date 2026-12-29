@@ -18,8 +18,8 @@ fi
 sh "$ROOT/apps/nightingale/build.sh" "$TMP/theme"
 grep -q nightingale "$TMP/theme/early/menu"
 [ -s "$TMP/theme/sounds/move.wav" ]
-sh "$ROOT/tools/look/build.sh" nightingale "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
-sh "$ROOT/tools/look/build.sh" nightingale "$TMP/still" -DNIGHTINGALE_MOTION=0
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" nightingale "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" nightingale "$TMP/still" -DNIGHTINGALE_MOTION=0
 
 # The moon, against the published times of 2026 and 2027 (UTC). Its angle from
 # the sun may be two degrees out, which is four hours.

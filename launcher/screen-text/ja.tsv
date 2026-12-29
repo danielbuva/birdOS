@@ -221,7 +221,7 @@ OCTOBER	10月
 NOVEMBER	11月
 DECEMBER	12月
 NOT SAVED	未保存
-Couldn't write to the card. Alarms and timers will be lost when you exit.	カードに書けません。終了するとアラームとタイマーは消えます。
+Couldn't save your changes. Open Clock again to check your alarms and timer.	変更を保存できませんでした。時計をもう一度開いて、アラームとタイマーを確認してください。
 A SAVE   B CANCEL   ARROWS CHANGE	A 保存   B やめる   十字で変更
 AT %s	%s
 A STOP   X SNOOZE 9 MINUTES	A 停止   X 9分後にもう一度
@@ -878,6 +878,7 @@ PLAYER %.9s	プレイヤー%.9s
 A game's last save isn't on the card yet, and it's unclear whose it is. Restart the handheld to save it to the card.	あるゲームの最後のセーブが未保存で、誰のものか不明です。再起動すればセーブは残ります。
 The card doesn't have room for a game's last save. Free up space and try again. If that doesn't help, open that game again and quit it.	あるゲームの最後のセーブが入りません。空きを作って選び直してください。だめならそのゲームをもう一度起動して終了してください。
 NOT CHANGED	変更していません
+Couldn't check the menu lock.	メニューロックを確認できませんでした。
 Couldn't write to the card. It may be full.	カードが受け付けません。いっぱいかもしれません。
 GUEST	ゲスト
 ADD A PLAYER	プレイヤー追加
@@ -931,13 +932,13 @@ NO CONNECTION	接続なし
 %.1f MB	%.1f MB
 %s OF %s	%s / %s
 CONNECTING	接続中
- THE PARTIAL DOWNLOAD IS SAVED.	 取得済みの分は残ります。
+PART OF THE FILE IS SAVED. TRY AGAIN.	一部を保存しました。もう一度お試しください。
 NEW VERSION %s, YOU HAVE %s	新版 %s、現在 %s
 VERSION %s	バージョン %s
 %s, AND A DOWNLOAD OF %s	%s、追加ダウンロード%s
 %s, AND A DOWNLOAD OF %s TO %s	%s、追加ダウンロード%s〜%s
-%s FREE ON THE CARD%s	カードの空き %s%s
-, NOT ENOUGH	、足りません
+%s FREE ON THE CARD	カードの空き %s
+FREE UP %llu MB. %s IS RESERVED FOR SAVES.	%llu MB 空けてください。セーブ用に %s 確保します。
 IN THE MENU UNDER %s	メニューの%sの中
 NEEDS WI-FI	WI-FIが必要
 RECOMMENDED: %s	おすすめ：%s
@@ -985,9 +986,8 @@ NOT SIGNED FOR THIS HANDHELD	このシステム向けの署名がありません
 A NEWER VERSION IS ALREADY ADDED	もっと新しい版があります
 ALREADY ADDED	インストール済みです
 TOO MANY APPS AND THEMES. REMOVE SOME	アプリとテーマが多すぎます。いくつか削除してください
-THE CONNECTION WAS LOST	接続が切れました
+COULDN'T DOWNLOAD THE FILE	ダウンロードできませんでした
 TRYING AGAIN	再試行中
-IT'S NOT AVAILABLE ANYMORE	もう存在しません
 THIS CARD HAS NO WI-FI PART	このカードにWI-FI部品はありません
 DOWNLOADING	ダウンロード中
 Bluetooth: slower to connect, a bit more lag	BLUETOOTH：参加が遅く、遅延が少し増えます
@@ -1213,6 +1213,16 @@ ADD	追加
 SECOND NUMBER	数字2
 THIRD NUMBER	数字3
 FOURTH NUMBER	数字4
+CONTINUE WITHOUT THE SAVES?	セーブなしで続けますか？
+The saves stay with the old name and folder, so the game will start without them. If you move it back, the saves return.	セーブは元のフォルダに元の名前で残ります。ゲームはセーブなしで始まります。ゲームを元に戻すとセーブをまた使えます。
+USE THE EXISTING SAVES?	今あるセーブを使いますか？
+Saves with the new name already exist, and the game will use them. Do they belong to this game?	新しい名前のセーブがすでにあるので、ゲームはそれを使います。このゲームのセーブですか？
+PC GAMES	PCゲーム
+SAVE STATES CAN'T BE TRANSFERRED	ステートは移せません
+Save states from %s don't work in %s. They're kept, and you can use them again if you switch back.	%sのステートは%sでは使えません。削除されないので、元のエミュレーターに戻すとまた使えます。
+VIDEO WINDOW	動画ウィンドウ
+MENU + A MOVES IT. A HERE CLOSES IT	MENU + Aで移動。ここでAで閉じる
+PLAYS YOUR LAST VIDEO OVER THE GAME	最後の動画をゲームに重ねて再生
 TOOLS	ツール
 A SELECT   B BACK	A 選ぶ   B 戻る
 A SELECT   B BACK TO THE MENU	A 選ぶ   B メニューに戻る
@@ -1264,4 +1274,3 @@ Good	正常
 Hot	あつい
 Cold	つめたい
 Dead	使用不可
-Couldn't save your changes. Open Clock again to check your alarms and timer.	変更を保存できませんでした。時計をもう一度開いて、アラームとタイマーを確認してください。

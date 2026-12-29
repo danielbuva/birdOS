@@ -105,6 +105,14 @@ static bool pointer_held(const struct kiosk *kiosk) {
 	return kiosk->menu_pid || kiosk->left;
 }
 
+/* Either the window or the mouse can appear first, even while paused.
+ * A click or lock should work on return without an extra move. */
+static inline void pointer_ready(struct kiosk *kiosk) {
+	struct kiosk_pointer *p = kiosk->pointer;
+	if (p && p->devices && !kiosk->seat->pointer_state.focused_surface && !pointer_held(kiosk))
+		pointer_focus(p, 0);
+}
+
 static void pointer_motion(struct wl_listener *listener, void *data) {
 	struct kiosk_pointer *p = wl_container_of(listener, p, motion);
 	const struct wlr_pointer_motion_event *event = data;
@@ -283,5 +291,5 @@ static void new_mouse(struct kiosk *kiosk, struct wlr_input_device *device) {
 	wlr_cursor_attach_input_device(kiosk->pointer->cursor, device);
 	kiosk->pointer->devices++;
 	seat_capabilities(kiosk);
-	pointer_focus(kiosk->pointer, 0);
+	pointer_ready(kiosk);
 }

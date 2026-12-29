@@ -10,6 +10,7 @@
  * for something else (docs/GAME_MENU.md, "Ready before the release"). */
 #ifndef BIRD_MENU_H
 #define BIRD_MENU_H
+#include <errno.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stddef.h>
@@ -44,6 +45,12 @@ void bird_pip_wake(void);   /* bird-frame.h, in drm_ctx.c */
 #ifndef BIRD_LOCK
 #define BIRD_LOCK "/storage/bird-data/Bird/state/lock"
 #endif
+
+static bool bird_menu_locked(void)
+{
+   return !access(BIRD_LOCK, F_OK) || errno != ENOENT;
+}
+
 #ifndef BIRD_SHORTCUTS      /* somebody's own buttons, bird-session.h */
 #define BIRD_SHORTCUTS "/storage/bird-data/Bird/state/shortcuts"
 #endif
@@ -396,7 +403,7 @@ static void bird_menu_pick(const char *id)
       bird_menu_fast = true;
    else if (!strcmp(id, "reset"))
       command_event(CMD_EVENT_RESET, NULL);
-   else if (!strcmp(id, "settings") && access(BIRD_LOCK, F_OK))
+   else if (!strcmp(id, "settings") && !bird_menu_locked())
    {
       /* Its quick menu, wherever it was left the last time. */
       menu_driver_ctl(RARCH_MENU_CTL_SET_PENDING_QUICK_MENU, NULL);
@@ -751,7 +758,7 @@ static void bird_menu_asked(runloop_state_t *runloop_st, settings_t *settings)
          command_event(CMD_EVENT_MENU_TOGGLE, NULL);
       return;
    }
-   locked = !access(BIRD_LOCK, F_OK);
+   locked = bird_menu_locked();
    if (wish)
    {
       if (!locked)

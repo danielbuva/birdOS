@@ -32,6 +32,7 @@ build time.
 | Follow a TV | An attached TV outranks the codec; unplugged, the codec returns. The connector decides ([HDMI](HDMI.md#sound)) |
 | Connect streams | Named target or default, moved when either changes |
 | Close idle devices | Five seconds after the last sound, as WirePlumber did |
+| Retry a busy output | Start after 10 ms and double the wait at each retry ([why](#when-the-player-still-has-the-speaker)) |
 | Hold its place in a busy game | The server's main thread runs at round-robin 5 while a Pulse program plays ([why](SCHEDULING.md#sound-under-load)) |
 
 It works from events and has no periodic wakeup. Node names match
@@ -315,6 +316,23 @@ Nobody has listened to the first note, or tried headphones that come while it re
 
 With clicks on, `bird-click` opens the codec directly before the service starts, and the service waits for it in
 place of its own `aplay` job ([MENU](MENU.md#the-first-press)).
+
+### When the player still has the speaker
+
+[The small player](../apps/player/README.md) uses the codec directly. The menu can take a
+press before the player closes it. If the first click finds the codec busy, PipeWire
+leaves the output in an error state. The menu keeps one stream open for eight seconds
+after the last press. Each press used to extend the silence.
+
+On a failed start, `bird-audio` closes the device and reconnects only the streams still
+waiting for it. The first wait is 10 ms. Each wait doubles, up to 5.12 seconds for the
+tenth and last retry. A successful start or a new stream resets the count. An idle
+device still closes after five seconds. The session uses the existing timer and
+schedules no checks while the device plays.
+
+`check-audio.sh` gives the codec to `aplay`, checks which process owns it while a
+second stream waits, then checks that the same stream plays after `aplay` leaves.
+A running card alone can be misleading. It can still be playing the game's sound.
 
 ## If the sound process dies in a game
 

@@ -231,6 +231,8 @@ end	4
   `on`, `use` and `opens`: id, then the rest of the app's own line. A base hook looks here, so without the app it finds nothing.
 - `end` counts the lines between the first and itself. Without a right `end` the file is half written: the
   menu shows no app rows, and opening the store writes it again from the packages.
+- If the card cannot read an installed app during that check, the store keeps its entry,
+  the previous version and any partial download. It can clean up after a successful read.
 - **An address** is the id, or the id, a slash and the row's word. Recent and Favorites keep `app:clock/timer`. If the
   app is removed, that line waits, as for a missing game. Apps under Settings are in neither, like settings.
 - App rows stand after the page's own rows, in file order. On Listen, Read and Watch they come first, before the albums. A page birdOS doesn't have becomes the
@@ -340,7 +342,13 @@ Rules for the screen: free space and size before A, what is kept before removing
 leaves every wait, nothing runs after it closes. It opens at once with what is installed, also without Wi-Fi.
 
 Downloads, updates and new lists come behind the first picture. Without Wi-Fi the installed apps and the last
-list are there. After adding, A opens the app at once.
+list are there. After adding, A opens the app at once. If a download stops,
+the store says when part of the file is on the card. Try again to continue
+the download. The store checks the whole file before installing it.
+
+The store leaves 16 MiB (about 17 MB) free for saves when it adds or updates
+an app. If space is short, the app page shows how much to free up, rounded
+up to the next MB. You can still open an installed app on a full card.
 
 **Without Wi-Fi:** copy a `.birdapp` to the top of the games drive, as with an update, and open the store. It
 stands first in the list as "ADD FROM CARD", and the copy is removed once the app is in. Big downloads can lie beside it.

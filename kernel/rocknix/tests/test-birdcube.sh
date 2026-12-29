@@ -11,9 +11,9 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-birdcube.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/birdcube/build.sh" "$TMP/theme"
 grep -q birdcube "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" birdcube "$TMP/still" -DCUBE_SWAY_MS=0U -DCUBE_INTRO_MS=0U -DCUBE_BURST_MS=0U
-sh "$ROOT/tools/look/build.sh" birdcube "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
-sh "$ROOT/tools/look/build.sh" birdcube "$TMP/faithful" -DCUBE_DIVE_FAITHFUL=1
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" birdcube "$TMP/still" -DCUBE_SWAY_MS=0U -DCUBE_INTRO_MS=0U -DCUBE_BURST_MS=0U
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" birdcube "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" birdcube "$TMP/faithful" -DCUBE_DIVE_FAITHFUL=1
 clang -std=gnu11 -O2 -Wno-macro-redefined "$ROOT/tools/birdcube/test-menu.c" -o "$TMP/test-menu"
 mkdir -p "$TMP/card/run/bird"
 env -u FILM_SINCE_MS "$TMP/test-menu" "$TMP/card" "$TMP/card/run/bird/application-contract-ready"

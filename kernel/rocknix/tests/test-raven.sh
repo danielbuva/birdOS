@@ -12,8 +12,8 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-raven.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/raven/build.sh" "$TMP/theme"
 grep -q raven "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" raven "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
-sh "$ROOT/tools/look/build.sh" raven "$TMP/still" -DRAVEN_REST_MS=0U
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" raven "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" raven "$TMP/still" -DRAVEN_REST_MS=0U
 cat >"$TMP/look.c" <<'EOF'
 #define BIRD_LOOK_READER 1
 #include <stdio.h>

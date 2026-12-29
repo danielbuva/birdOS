@@ -15,6 +15,8 @@
 #define _GNU_SOURCE
 #include "bird-kit.h"
 #include "bird-player.h"
+#include "bird-read.h"
+#include "bird-write.h"
 #include <dirent.h>
 #include <errno.h>
 #include <ftw.h>
@@ -46,6 +48,7 @@ enum { PLAYER, KID, IS_GUEST, REMOVED };
 static const char *const kinds[] = { "player", "kid", "guest", "removed" };
 static struct person { char id[PLAYER_ID + 1], name[NAME * 4 + 1]; int kind; bool was_kid; } people[PEOPLE];
 static int people_count;
+static bool names_unread, names_damaged;    /* the list of them: not to be written, not all understood */
 
 /* A player's own folder, and where it is seen. The first person's place is
  * made if it is missing, because something has to be covered. */
@@ -324,24 +327,37 @@ static int by_number(const void *a, const void *b)
 static void load_names(void)
 {
     char line[256];
-    FILE *f = fopen(NAMES, "re");
+    FILE *f = bird_read(NAMES);
+    struct bird_lines in = { .file = f, .left = 1 << 20 };
     people_count = 0;
-    while (f && people_count < PEOPLE && fgets(line, sizeof(line), f)) {
-        struct person p = { .kind = PLAYER };
-        char *at = line, *id = strsep(&at, "\t\n"), *name = strsep(&at, "\t\n"), *kind = strsep(&at, "\t\n"),
-             *was = strsep(&at, "\t\n");
-        if (!name || !*name || !player_id_valid(id))
-            continue;
-        strcpy(p.id, id);
-        snprintf(p.name, sizeof(p.name), "%s", name);
+    names_unread = !f && errno != ENOENT;
+    while (f && bird_line(&in, line, sizeof(line))) {
+        struct person p = { .kind = -1 };
+        char *at = line, *id = strsep(&at, "\t"), *name = strsep(&at, "\t"), *kind = strsep(&at, "\t"),
+             *was = strsep(&at, "\t");
         for (int i = 0; kind && i <= REMOVED; i++)
             if (!strcmp(kind, kinds[i]))
                 p.kind = i;
-        p.was_kid = p.kind == REMOVED && was && !strcmp(was, "kid");
-        people[people_count++] = p;
+        bool good = name && *name && strlen(name) < sizeof(p.name) && p.kind >= 0 && !at &&
+                    (!was || (p.kind == REMOVED && !strcmp(was, "kid")));
+        struct person *again = player_id_valid(id) ? find(id) : NULL;
+        in.damaged |= !good || again;
+        if (!name || !*name || !player_id_valid(id) || (again ? !good : people_count == PEOPLE)) {
+            in.damaged = true;
+            continue;
+        }
+        if (p.kind < 0)
+            p.kind = PLAYER;
+        p.was_kid = good && was;
+        strcpy(p.id, id);
+        snprintf(p.name, sizeof(p.name), "%s", name);
+        *(again ? again : &people[people_count++]) = p;
     }
-    if (f)
+    if (f) {
+        names_unread = ferror(f);
         fclose(f);
+    }
+    names_damaged = in.damaged;
     /* Without the file, or with a damaged one, nobody's saves get lost to sight. */
     if (!find(FIRST)) {
         if (people_count == PEOPLE)
@@ -367,6 +383,8 @@ static bool save_names(void)
 {
     static char text[PEOPLE * 128];
     size_t n = 0;
+    if (names_unread || (names_damaged && !bird_keep_damaged(NAMES)))
+        return false;
     *text = 0;
     for (int i = 0; i < people_count; i++)
         /* A removed child keeps that in a fourth column: a build that doesn't
@@ -388,24 +406,36 @@ static struct person *person(const char *id, const char *name, int kind)
     return p;
 }
 
-/* A number that no name and no folder has had, so nobody meets old saves. */
-static void new_id(char id[PLAYER_ID + 1])
+/* A longer one is none that was given here. */
+static long id_number(const char *name)
 {
-    int highest = 1;
+    size_t n = strlen(name);
+    return n < PLAYER_ID && strspn(name, "0123456789") == n ? atol(name) : 0;
+}
+
+/* A number that no name and no folder has had, so nobody meets old saves. False:
+ * the card doesn't say which folders there are. */
+static bool new_id(char id[PLAYER_ID + 1])
+{
+    long highest = 1;
+    bool known = true;
     for (int i = 0; i < people_count; i++)
-        if (atoi(people[i].id) > highest)
-            highest = atoi(people[i].id);
+        if (id_number(people[i].id) > highest)
+            highest = id_number(people[i].id);
     static const char *const roots[] = { PLAYERS, PRIVATE };
     for (int r = 0; r < 2; r++) {
         DIR *dir = opendir(roots[r]);
         struct dirent *e;
-        while (dir && (e = readdir(dir)))
-            if (strspn(e->d_name, "0123456789") == strlen(e->d_name) && atoi(e->d_name) > highest)
-                highest = atoi(e->d_name);
-        if (dir)
+        known &= dir || errno == ENOENT;
+        while (dir && (errno = 0, e = readdir(dir)))
+            if (id_number(e->d_name) > highest)
+                highest = id_number(e->d_name);
+        if (dir) {
+            known &= !errno;
             closedir(dir);
+        }
     }
-    snprintf(id, PLAYER_ID + 1, "%d", highest + 1);
+    return known && snprintf(id, PLAYER_ID + 1, "%ld", highest + 1) < PLAYER_ID;
 }
 
 /* ---- Changing ---- */
@@ -546,6 +576,10 @@ static bool change_to(const struct person *to)
     if (hand_over("play", to->id))
         return true;
     bool locked = !access(LOCK_FILE, F_OK);
+    if (!locked && errno != ENOENT) {
+        kit_message("NOT CHANGED", "Couldn't check the menu lock.");
+        return false;
+    }
     if (!saves_finished())
         return false;
     int films = stop_films();
@@ -555,20 +589,26 @@ static bool change_to(const struct person *to)
               (strcmp(to->id, FIRST) ? store(CHOICE, line) : drop(CHOICE));
     if (films >= 0)
         close(films);
-    if (ok) {
-        /* The menu starts on Home and reads whose lists it shows. */
-        unlink(MENU_STATE);
-        unlink(MENU_PICTURE);
-        return true;
+    if (!ok) {
+        /* A rename may have worked even if syncing its directory failed.
+         * Use the player on the card and keep the lock until we know. */
+        char id[PLAYER_ID + 1];
+        bool ready = chosen(id) && put_in_place(id);
+        bool unchanged = ready && !strcmp(id, now);
+        if (!ready) {
+            nobody();
+            *now = 0;
+        }
+        if (unchanged && to->kind == KID && !locked)
+            drop(LOCK_FILE);
+        kit_message(unchanged ? "NOT CHANGED" : "NOT SAVED", "Couldn't write to the card. It may be full.");
+        if (!ready || unchanged)
+            return false;
     }
-    /* What the card says decides, now as at the next start. */
-    char id[PLAYER_ID + 1];
-    if (!chosen(id) || !put_in_place(id))
-        nobody();
-    if (to->kind == KID && !locked)
-        drop(LOCK_FILE);
-    kit_message("NOT CHANGED", "Couldn't write to the card. It may be full.");
-    return false;
+    /* The menu starts on Home and reads whose lists it shows. */
+    unlink(MENU_STATE);
+    unlink(MENU_PICTURE);
+    return true;
 }
 
 static int remove_one(const char *path, const struct stat *st, int type, struct FTW *ftw)
@@ -711,7 +751,10 @@ static int add(void)
     char id[PLAYER_ID + 1], name[NAME * 4 + 1] = "";
     if (!room_for_person() || hand_over("add", FIRST) || !ask_name("WHO IS PLAYING?", name))
         return -1;
-    new_id(id);
+    if (!new_id(id)) {
+        not_saved();
+        return -1;
+    }
     struct person *p = person(id, name, PLAYER);
     if (!p) {
         kit_message("PROFILE LIMIT REACHED", "This card has reached its profile limit.");

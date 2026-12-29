@@ -41,6 +41,11 @@ For Play > Multiplayer, never tried on a radio with a game, five more, fixed wit
 | A guest's session of a supervisor that died switched the saves off for that game, played alone | Rare |
 | A resume point that could not go back at the start (a second cut, a card that refused) was thrown away by the next link. A cut while it moved could lose it on exFAT | Two faults at once, or a cut within a moment |
 
+The linked game model now covers 16,607 states, including an unreadable save and a missing, damaged or misplaced record.
+It tracks whether each player has an unresolved folder. The actual names, numbered folders and recovery after a failed
+comparison are checked by `test-netplay.py`. The model treats a folder left for manual recovery as kept. It does not
+decide which bytes a card will retain after it loses power.
+
 For joining over Bluetooth, five more. Four are shown by the tests with the real program, the first also with BlueZ on two
 emulated adapters. No handheld has tried them:
 
@@ -82,7 +87,7 @@ Assumed: a game that works ends before the last limit, the owner alone starts wh
 
 ## The video window
 
-[Picture in picture](../../docs/PIP.md), 88 states. Reading its code for the model found six faults, repaired with tests that fail on
+[Picture in picture](../../docs/PIP.md), 108 states. Reading its code for the model found six faults, repaired with tests that fail on
 the old code, except the last, which only the model shows. It is in no build yet.
 
 | Found, 2026-12-26 | How likely |
@@ -93,6 +98,10 @@ the old code, except the last, which only the model shows. It is in no build yet
 | With many of them, a button counted as held for good and the game never got the buttons back | The same, less often |
 | An in-game menu that could not open left the video standing still | Rare |
 | Closed and opened again while the first still saved its place: a video that nobody could see or close | A second or less |
+
+The model also checks the time between closing the lid and entering standby. A closed lid stops the stick and
+blocks button presses immediately. If the power button starts standby while the stick is held, the next movement
+step stops it even without another input report. The model assumes standby lasts at least one movement step.
 
 ## The menu that is drawn before the release
 
@@ -113,6 +122,10 @@ Only read: a button program that starts again between press and release leaves t
 ## Assumed or left out
 
 - One waiting film stands for all, player 2 stands for every child. Songs are not in it.
+- The model knows which player is active and whether the menu is locked.
+  In the program, a failed lock lookup stops a change of player. If the
+  choice was renamed and the directory failed to sync, the program reads
+  the choice back before it can drop a Kids lock. See [Players](../../docs/PLAYERS.md).
 - Listing a clip is one step. In the code the file `clip/saved` goes to whoever removes it first.
 - The relay: three connections of the guest's game, two messages on the air each way. Wi-Fi has a stream of its own for
   each connection and needs none of this. RetroArch's own netplay is taken as it is: its guest never opens its save.

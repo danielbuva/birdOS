@@ -3,11 +3,15 @@
 """The common start of every trial on a handheld (tools/a53/gaming-trial/shadow.sh): what a game or a person writes while the covers are on stays off
 the card, by each of the paths that lead there, and what gets through is named. In a mount namespace of its own, with the folders of a real card."""
 import os
+import shutil
 import subprocess as sp
 import sys
 from pathlib import Path
 
 if os.environ.get("COVER_TEST") != "inside":
+    if not shutil.which("unshare"):
+        print("SKIP: unshare is needed for a private mount namespace")
+        sys.exit(77)
     run = sp.run(["unshare", "-m" if os.geteuid() == 0 else "-rm", "--propagation", "private", sys.executable, "-B", __file__],
                  env=dict(os.environ, COVER_TEST="inside"))
     if run.returncode == 1 and sp.run(["unshare", "-m" if os.geteuid() == 0 else "-rm", "true"], capture_output=True).returncode:

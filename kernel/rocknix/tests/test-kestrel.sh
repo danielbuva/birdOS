@@ -17,8 +17,8 @@ else
 fi
 sh "$ROOT/apps/kestrel/build.sh" "$TMP/theme"
 grep -q kestrel "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" kestrel "$TMP/atonce" -DKES_DRAW_MS=0
-sh "$ROOT/tools/look/build.sh" kestrel "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" kestrel "$TMP/atonce" -DKES_DRAW_MS=0
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" kestrel "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
 cat >"$TMP/look.c" <<'END'
 #define BIRD_LOOK_READER 1
 #include <stdio.h>

@@ -5,6 +5,7 @@ shows in the lens, and the lever click under each press. The click is only in th
 film: no build plays menu sounds for a theme yet.
 usage: demo.py OUT [SCRIPT]   Needs clang, ffmpeg, Pillow."""
 import importlib.util
+import os
 import pathlib
 import shutil
 import struct
@@ -122,6 +123,7 @@ def main():
 
     demo.make_card = with_art
     sys.argv = [sys.argv[0], "lookout", str(out), str(script)]
+    os.environ["BIRD_FILM_VIDEO"] = "1"  # The clicks go into the video, also in a test.
     demo.main()
     add_clicks(out / "lookout.mp4", script)
 

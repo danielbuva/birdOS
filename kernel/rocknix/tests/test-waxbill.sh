@@ -16,7 +16,7 @@ else
 	echo "skip - no Pillow, the icons and letters were not checked"
 fi
 for variant in -DLOOK_ANIMATE_AFTER_APPS -DWAXBILL_MOTION=0; do
-	sh "$ROOT/tools/look/build.sh" waxbill "$TMP/variant" "$variant"
+	BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" waxbill "$TMP/variant" "$variant"
 done
 cat >"$TMP/look.c" <<'END'
 #define BIRD_LOOK_READER 1

@@ -80,10 +80,17 @@ B always returns to the menu and changes nothing, so the question comes again. D
 ## GBA saved positions
 
 arqGBA opens mGBA's positions: our patch `arqgba-states.patch` converts one in memory as it loads. So before arqGBA first starts a game
-after a switch, bird-carry copies mGBA's numbered positions and their pictures into arqGBA's folder for that game. The originals are only
-read. A folder's `.carried` names each copy with its size and time, and only such a file, unchanged, is ever replaced by a newer one: a
-position saved in arqGBA is never touched. The one a game resumes from by itself is left alone. The copy is not converted until it is
-loaded, and loading writes nothing to the card, the in-game save included.
+after a switch, bird-carry copies mGBA's numbered positions and their pictures into arqGBA's folder for that game. The originals and the
+automatic resume point stay where they are. Conversion happens in memory when you load a position. Loading writes nothing to the card,
+including the in-game save.
+
+Two positions can have the same size and time, especially on a card that rounds the time to two seconds. The file `.carried` in the
+destination folder records each copy's SHA-256, size, time and name. Before replacing a copy with a newer one or deciding that there
+are no arqGBA positions to leave behind, bird-carry checks the file's contents. It keeps a position you saved in arqGBA. An older
+list without hashes can identify a copy only while the two files still match.
+
+The list goes on the card before the copies. When a position is about to change, the list describes both versions so either one
+can be recognized after a power cut. If bird-carry cannot read the list or finish a copy, you can go back or start without it.
 
 arqGBA refuses a state with a plain message when it is from another game or another mGBA state version, was made with a GBA BIOS file,
 stopped inside a BIOS routine, or is a cartridge kind it lacks (the few with their own memory chips). What can't be exact: the two

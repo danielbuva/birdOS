@@ -14,8 +14,8 @@ trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/magpie/build.sh" "$TMP/theme"
 grep -q magpie "$TMP/theme/early/menu"
 [ -s "$TMP/theme/sounds/move.wav" ] && [ -s "$TMP/theme/sounds/extra2.wav" ] || false
-sh "$ROOT/tools/look/build.sh" magpie "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
-sh "$ROOT/tools/look/build.sh" magpie "$TMP/still" -DMAGPIE_MOTION=0
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" magpie "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" magpie "$TMP/still" -DMAGPIE_MOTION=0
 # Pillow and its font engine differ between hosts: only a note.
 if python3 -c 'import PIL' 2>/dev/null; then
 	python3 -B "$ROOT/tools/magpie/generate-assets.py" --check || echo "skip - this Pillow draws the art differently"
@@ -27,7 +27,7 @@ grep -q 'frame .* 15-map' "$TMP/log"
 grep -q 'magpie_nest result=ready' "$TMP/log"
 [ -s "$TMP/out/09-found-game.png" ]
 BIRD_LOOK_FLAGS=-DMAGPIE_WHOLE timeout 600 python3 -B "$ROOT/tools/look/demo.py" magpie "$TMP/whole" >/dev/null
-picture() { ffmpeg -loglevel error -i "$1" -f framemd5 - | grep -v '^#' | cksum; }
-[ "$(picture "$TMP/out/magpie.mp4")" = "$(picture "$TMP/whole/magpie.mp4")" ] ||
+[ -s "$TMP/out/magpie.frames" ]
+cmp "$TMP/out/magpie.frames" "$TMP/whole/magpie.frames" ||
 	{ echo "drawing only what changed left something behind"; exit 1; }
 echo "magpie: ok"

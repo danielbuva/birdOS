@@ -96,7 +96,7 @@ def main():
         source = review.adapter(ROOT, work, hdr)
         instrument(work, source)
         exe = work / "film"
-        subprocess.run([os.environ.get("CC", "clang"), "-std=gnu11", "-O2", "-w",
+        subprocess.run([os.environ.get("CC", "clang"), "-std=gnu11", "-O0", "-w",
                         '-DBIRD_LOOK="courser/look.h"', "-o", str(exe), str(source)],
                        check=True, timeout=180)
         base = work / "base"

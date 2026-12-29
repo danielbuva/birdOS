@@ -91,6 +91,11 @@ is one file test at each launch. No port is open unless a session is running.
   and returned only if the save did not change. If it did, the next start boots
   the game from its save. After a power cut or a kill, `bird-link tidy` does the same behind the
   next start's menu (`Bird/state/link-resume` names the game).
+  If that record is missing or damaged, the resume point and its matching save stay together.
+  The next link uses a numbered folder under `link-backup` if necessary. Only a completed link
+  can leave a `.settled` folder to say that a newer save or state took the older one's place.
+  If listing the folders or comparing saves fails, the record stays in place for another try.
+  In either direction only the files copied and synced can be removed.
   Another [player](PLAYERS.md) has that record and `link-backup` in `Bird/players/ID/`, and gets the resume point back once chosen. It also puts Bluetooth and PPSSPP's lines back.
 - **The last game's progress** may still be on its way from memory to the card. A linked game waits for
   it. If the card refused it, the link refuses that game: open it from Play first.

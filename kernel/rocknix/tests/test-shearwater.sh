@@ -12,7 +12,7 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-shearwater.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/shearwater/build.sh" "$TMP/theme"
 grep -q shearwater "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" shearwater "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" shearwater "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
 [ -s "$TMP/theme/sounds/open.wav" ]
 if python3 -c "import PIL" 2>/dev/null; then
 	python3 -B "$ROOT/tools/shearwater/generate-assets.py" --check

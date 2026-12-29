@@ -105,7 +105,7 @@ class Host:
         self.environment = {
             **os.environ, "KIT_PAD": str(self.folder / "pad"), "KIT_RUN": str(self.folder),
             "KIT_LIGHT": str(self.folder / "light"), "KIT_DIMMING": str(self.folder / "dimming"),
-            "BIRD_LOCK": str(self.folder / "lock"), "MENU_KEYS": str(self.keys),
+            "BIRD_LOCK": str(self.folder / ("lock/mode" if lock == "error" else "lock")), "MENU_KEYS": str(self.keys),
             "BIRD_MEDIA": str(self.folder / "media"), "BIRD_GUIDE_STATE": str(self.folder / "places"),
             "BIRD_GUIDE_SHARE": str(self.folder),
             "MENU_SCOPE": str(self.folder / "scope"), "MENU_ROMS": str(self.folder / "roms"),
@@ -515,6 +515,9 @@ class Menu(unittest.TestCase):
         steps.remove("settings")            # the row the menu was told to open on
         self.assertEqual(steps, ["hide", "sound", "toggle", "toggle", "deep0", "first1", "again0",
                                  "still", "quiet", "frame", "frame", "show", "hide", "sound"])
+        error = subprocess.run([work / "host", "settings"], check=True, capture_output=True, text=True,
+                               env={**os.environ, "MENU_TEST_LOCK": str(work / "host/lock")}, timeout=10)
+        self.assertNotIn("toggle", error.stdout.split())
 
     def test_the_menu_is_drawn_before_menu_is_let_go(self):
         work = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -551,7 +554,7 @@ class Menu(unittest.TestCase):
 
     def test_the_game_is_heard_again_however_a_video_window_ends(self):
         work = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for name in ("bird-menu.h", "bird-pip.h"):
+        for name in ("bird-menu.h", "bird-pip.h", "bird-player.h"):
             shutil.copy(ROOT / "tools/system" / name, work)
         shutil.copy(ROOT / "apps/game-menu/game-menu.h", work / "bird-game-menu.h")
         def ways(how):
@@ -824,12 +827,13 @@ class Menu(unittest.TestCase):
         host.end()
 
     def test_lock_leaves_only_its_rows(self):
-        host = self.ready(lock=True)            # CONTINUE, save, load, QUIT GAME
-        host.press("down", "down", "down", "a")
-        self.assertEqual(host.hear(), ["quit", ""])
-        self.assertEqual(host.hear(), [])
-        self.assertEqual(len(host.injected()), 4)
-        host.end()
+        for lock in (True, "error"):
+            host = self.ready(lock=lock)            # CONTINUE, save, load, QUIT GAME
+            host.press("down", "down", "down", "a")
+            self.assertEqual(host.hear(), ["quit", ""])
+            self.assertEqual(host.hear(), [])
+            self.assertEqual(len(host.injected()), 4)
+            host.end()
 
     def test_ends_with_its_host(self):
         host = self.ready()

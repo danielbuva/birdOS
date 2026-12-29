@@ -33,6 +33,8 @@ Files on the card (`BIRD-DATA`, seen as `/storage/bird-data` on device):
 - `Bird/library/report.txt`: last summary, files it could not place, conflicts.
 - `Bird/library/moves.tsv`: every file the indexer moved or followed (from, to), for undo.
 - `Bird/library/same-name/NDS/`: a file for each save name that several different DS games would share, with a line for where each of them lies ([SECOND_CARD](SECOND_CARD.md#saves)).
+  The indexer records conflicts before publishing the games even if a folder could not be read.
+  A failed comparison keeps the saves separate. Only a complete scan retires older entries.
 - `Bird/dev/no-library-index`: create it to stop the background run entirely.
 
 A patch dropped beside a game is made into a game of its own in the same run ([PATCHES](PATCHES.md)).
@@ -112,7 +114,9 @@ alone) are copied to the games drive.
   without downloading. The indexer notes where they are (`Bird/library/es-media`). A picture of the person's own
   still wins. Like all pictures, they show once the scraper is installed and has run.
 - **Favorites:** games marked favorite in a `gamelist.xml` are added to the first player's favorites, each once
-  (`Bird/state/es-de-imported.json`). One taken off on the handheld stays off. Nothing of ES-DE's is written.
+  (`Bird/state/es-de-imported.json`). Each favorite uses the copy listed in the menu. Removing a favorite on
+  the handheld keeps it off the list, even if a copy in another folder takes its place. A list the card
+  could not read is tried again on the next scan. The ES-DE files stay as they are.
 
 - The folder is mounted at that address **read-only**, and under `/storage/roms` and `/storage/media` only: by
   `bird-scope` just before a game starts, a few system calls once a start, and by the indexer after each run
@@ -135,7 +139,7 @@ alone) are copied to the games drive.
   The folder cache keeps the names left out of the catalog so the warning
   stays in the report until the conflict is gone.
 - RetroArch's settings by folder go by the folder's own name. Box art a person keeps in `ROMS/<folder>/images`
-  is found by the box art app. ES-DE keeps its own media outside `ROMS`, and that is not read yet.
+  is found by the box art app. It takes priority over pictures in `ES-DE/downloaded_media`.
 - Save import looks in these folders too and files a save under the system's name. Sync and backup were not
   checked with such folders, and RomM downloads into birdOS's own folder, beside the other one.
 

@@ -18,6 +18,23 @@ spec = importlib.util.spec_from_file_location("changed_steps", ROOT/"tools/syste
 steps = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(steps)
 
+# Thirty commits here, and all but a file or two of each are the same. What a file names
+# hangs on its text, the names of all files, the mounts and the list of emulators: worked
+# out once for the same four.
+named, known = steps.Tree.named, {}
+
+
+def named_once(tree, name, text):
+    if not hasattr(tree, "alike"):
+        tree.alike = hash((frozenset(tree.seen), tuple(tree.mounts.items()), tree.texts.get(S+"cores.lock")))
+    key = tree.alike, name, text
+    if key not in known:
+        known[key] = frozenset(named(tree, name, text))
+    return set(known[key])
+
+
+steps.Tree.named = named_once
+
 ALL = {"boot", "cores", "apps", "providers", "dsperate"}
 S = "tools/system/"
 CASES = {
@@ -46,7 +63,7 @@ CASES = {
 
 
 def git(*args):
-    subprocess.run(["git", "-C", str(steps.ROOT), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+    subprocess.run(["git", "-C", str(steps.ROOT), "-c", "commit.gpgsign=false", "-c", "user.name=t", "-c", "user.email=t@t", *args],
                    check=True, stdout=subprocess.DEVNULL)
 
 
@@ -62,6 +79,7 @@ with tempfile.TemporaryDirectory(prefix="bird-steps.") as tmp:
             (steps.ROOT/name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT/name, steps.ROOT/name)
     git("init", "-q")
+    git("config", "core.compression", "0")  # Each commit is read back whole.
     git("add", "-A", "-f")
     git("commit", "-qm", "one")
     first = steps.at("HEAD").commit

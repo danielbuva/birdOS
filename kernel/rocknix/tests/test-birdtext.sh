@@ -11,7 +11,7 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-birdtext.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/birdtext/build.sh" "$TMP/theme"
 grep -q birdtext "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" birdtext "$TMP/atonce" -DTTX_ROW_MS=0
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" birdtext "$TMP/atonce" -DTTX_ROW_MS=0
 cat >"$TMP/look.c" <<'END'
 #define BIRD_LOOK_READER 1
 #include <stdio.h>

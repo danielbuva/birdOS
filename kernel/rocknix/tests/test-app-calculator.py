@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as folder:
     import try_app
 
     app = try_app.App([str(folder / "calculator")])
-    time.sleep(0.4)
+    app.settle(0.4)
     empty = app.pixels()
     app.press("a")          # 7
     seven = app.pixels()

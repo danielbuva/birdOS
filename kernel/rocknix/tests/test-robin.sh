@@ -13,8 +13,8 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-robin.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/robin/build.sh" "$TMP/theme"
 grep -q robin "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" robin "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
-sh "$ROOT/tools/look/build.sh" robin "$TMP/still" -DROBIN_REST_MS=0U
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" robin "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" robin "$TMP/still" -DROBIN_REST_MS=0U
 cat >"$TMP/look.c" <<'END'
 #define BIRD_LOOK_READER 1
 #include <stdio.h>
@@ -35,11 +35,8 @@ command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run";
 timeout 300 python3 -B "$ROOT/tools/look/demo.py" robin "$TMP/out" >"$TMP/log" 2>&1
 BIRD_LOOK_FLAGS=-DROBIN_ALWAYS_WHOLE timeout 300 python3 -B "$ROOT/tools/look/demo.py" robin "$TMP/whole" >"$TMP/log2" 2>&1
 grep -q 'frame .* 12-back' "$TMP/log"
-frames() { ffmpeg -loglevel error -i "$1" -f framemd5 - | grep -v '^#'; }
-frames "$TMP/out/robin.mp4" >"$TMP/a"
-frames "$TMP/whole/robin.mp4" >"$TMP/b"
-[ -s "$TMP/a" ]
-cmp "$TMP/a" "$TMP/b" || { echo "robin: a partial redraw left something behind"; exit 1; }
+[ -s "$TMP/out/robin.frames" ]
+cmp "$TMP/out/robin.frames" "$TMP/whole/robin.frames" || { echo "robin: a partial redraw left something behind"; exit 1; }
 # A press, 61 s of nothing, then two pictures 5 s apart, a press and two more.
 printf '2000 .\n100 d\n62000 p rest1\n5000 p rest2\n100 u\n500 p woke1\n500 p woke2\n' >"$TMP/rest.txt"
 BIRD_FILM_CRF=0 timeout 300 python3 -B "$ROOT/tools/look/demo.py" robin "$TMP/rest" "$TMP/rest.txt" >/dev/null 2>&1

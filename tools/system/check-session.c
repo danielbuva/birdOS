@@ -247,6 +247,12 @@ static void check_lock(void)
    /* With the buttons set by hand too, on the handheld's own. */
    bird_game.hotkeys = false;
    assert(!board()[RARCH_MENU_TOGGLE].valid);
+   /* A failed lookup says nothing about whether there is a lock. */
+   size_t length = strlen(bird_test_lock);
+   strcat(bird_test_lock, "/mode");
+   cfg = (config_file_t){0};
+   assert(bird_hotkey_config(&cfg) && bird_locked);
+   bird_test_lock[length] = 0;
    assert(!unlink(bird_test_lock));
    cfg = (config_file_t){0};
    assert(bird_hotkey_config(&cfg) && !cfg.n);

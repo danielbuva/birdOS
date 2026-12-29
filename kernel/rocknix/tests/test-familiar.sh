@@ -11,7 +11,7 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-familiar.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/familiar/build.sh" "$TMP/theme"
 grep -q familiar "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" familiar "$TMP/slide" -DFAMILIAR_SLIDE_MS=100U
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" familiar "$TMP/slide" -DFAMILIAR_SLIDE_MS=100U
 if python3 -c "import PIL" 2>/dev/null; then python3 -B "$ROOT/tools/familiar/generate-assets.py" --check; fi
 python3 -c "import PIL" 2>/dev/null && command -v ffmpeg >/dev/null ||
 	{ echo "skip - no ffmpeg or Pillow, the tour did not run"; exit 0; }

@@ -581,12 +581,7 @@ static void toplevel_commit(struct wl_listener *listener, void *data) {
 	struct kiosk_toplevel *view = wl_container_of(listener, view, commit);
 	view->kiosk->frames++;
 	if (!view->toplevel->base->initial_commit) {
-		/* A mouse that was there before the window's first picture has
-		 * it now: a program may lock it before anyone moves it. */
-		struct kiosk_pointer *pointer = view->kiosk->pointer;
-		if (pointer && pointer->devices &&
-				!view->kiosk->seat->pointer_state.focused_surface)
-			pointer_focus(pointer, 0);
+		pointer_ready(view->kiosk);
 		return;
 	}
 	wlr_xdg_toplevel_set_fullscreen(view->toplevel, true);
@@ -755,6 +750,7 @@ static void game_menu_close(struct kiosk *kiosk, const char *picked) {
 	menu_hold(false);
 	kill(kiosk->menu_pid, SIGCONT);
 	kiosk->menu_pid = 0;
+	pointer_ready(kiosk);
 }
 
 /* A program that stands still doesn't hear that it should end, and a power off

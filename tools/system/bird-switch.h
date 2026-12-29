@@ -69,8 +69,12 @@ static int switch_games(char *text, char *games[], int limit)
         return 0;
     ssize_t n = fstat(fd, &st) ? -1 : pread(fd, text, SWITCH_LOG, st.st_size > SWITCH_LOG ? st.st_size - SWITCH_LOG : 0);
     close(fd);
-    if (n <= 0 || memchr(text, 0, n))
+    /* What never reached the card in a power cut is zeros. Later games stand behind them.
+     * With none behind, nobody can say what was played last. */
+    if (n <= 0 || !text[n - 1])
         return 0;
+    for (char *zero = text; (zero = memchr(zero, 0, text + n - zero));)
+        *zero = '\n';
     text[n] = 0;
     /* A cut first line is no whole path. One cut at the end fails access(). */
     char *first = st.st_size > SWITCH_LOG ? strchr(text, '\n') : text;

@@ -25,6 +25,9 @@ test "a link nobody ends" { linked("a link nobody ends", .{ ends_stale: false },
 test "a link starts while a resume point is still aside" { linked("a link starts while a resume point is still aside", .{ looks: false }, true) }
 test "one record for all players" { linked("one record for all players", .{ apart: false }, true) }
 test "the resume point stays" { linked("the resume point stays", .{ puts_aside: false }, true) }
+test "a folder without its record" { linked("a folder without its record", .{ keeps_unknown: false }, true) }
+test "a record from another player" { linked("a record from another player", .{ checks_owner: false }, true) }
+test "a comparison that failed" { linked("a comparison that failed", .{ retries_read: false }, true) }
 
 test "a join" { join("a join", .{}, false) }
 test "a host left alone" { join("a host left alone", .{ again: false }, true) }
@@ -58,6 +61,9 @@ test "nobody waits for its player" { window("nobody waits for its player", .{ re
 test "silent after a refused video" { window("silent after a refused video", .{ sounds: false }, true) }
 test "covered by no menu" { window("covered by no menu", .{ covers_late: false }, true) }
 test "a window in a bag" { window("a window in a bag", .{ drops: false }, true) }
+test "a press before standby" { window("a press before standby", .{ checks_lid: false }, true) }
+test "the old push" { window("the old push", .{ clears_stick: false }, true) }
+test "standby without a report" { window("standby without a report", .{ checks_tick: false }, true) }
 test "a button held for good" { window("a button held for good", .{ looks_again: false }, true) }
 test "a window opened again at once" { window("a window opened again at once", .{ file_first: false }, true) }
 

@@ -62,7 +62,7 @@ class Picture(unittest.TestCase):
         app = App([str(self.app)], {"BIRD_CONFIG": str(self.config), "BIRD_ROMS": str(self.top / "roms"),
                                     "BIRD_CONFIG_USUAL": str(self.top / "usual.cfg"),
                                     "BIRD_LOOK": str(self.top / "picture-look")})
-        time.sleep(0.3)
+        app.settle(0.3)
         return app
 
     def use(self, *buttons, shot=None):
@@ -175,7 +175,7 @@ class Picture(unittest.TestCase):
         lock = os.open(self.config.parent, os.O_RDONLY)
         fcntl.flock(lock, fcntl.LOCK_EX)
         app.press("a")
-        time.sleep(0.2)
+        app.settle(0.2)
         self.assertNotIn("full", self.config.read_text())
         self.config.write_text(self.config.read_text().replace("audio.volume=35", "audio.volume=40"))
         os.close(lock)

@@ -157,7 +157,7 @@ def player(folder):
                         "-metadata", f"title=Tone {i}", media / f"LISTEN/Album/0{i}.mp3"], check=True)
     env = dict(BIRD_HOME=str(home), BIRD_APP=str(app), BIRD_MEDIA=str(media), BIRD_WARBLER_RUN=str(run),
                BIRD_WARBLER_AO="--ao=null", BIRD_WARBLER_LIGHT=str(folder / "none"),
-               BIRD_PYTHON=sys.executable)
+               BIRD_WARBLER_MPV=shutil.which("mpv"), BIRD_PYTHON=sys.executable)
     deck = App([str(folder / "deck"), str(media / "LISTEN/Album/01.mp3")], env=env)
 
     def lit_bars():

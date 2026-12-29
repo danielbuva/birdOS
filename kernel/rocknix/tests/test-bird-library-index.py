@@ -236,6 +236,40 @@ class IndexerTests(unittest.TestCase):
         self.assertIn(b"A.sfc", self.catalog.read_bytes())
         self.assertEqual(favorites.read_text(), "/storage/roms/SNES/.sd2/sfc/Zelda.sfc\n")
 
+    def test_save_names_on_an_incomplete_first_scan(self) -> None:
+        for sub, text in (("A", b"one"), ("B", b"two")):
+            game = self.card / "ROMS/NDS" / sub / "Pair.nds"
+            touch(game)
+            game.write_bytes(text)
+        missing = self.card / "ROMS/GBA"
+        missing.mkdir()
+        notes = self.card / "Bird/library/same-name/NDS"
+        touch(notes / "Earlier.dsv")
+        listing = INDEX.list_dir
+
+        def except_one(directory):
+            if directory == missing:
+                raise OSError(errno.EIO, "card")
+            return listing(directory)
+
+        with patch.object(INDEX, "list_dir", except_one):
+            self.assertIn("can't read ROMS/GBA", run_index(str(self.card)))
+        self.assertTrue((notes / "Earlier.dsv").exists())
+        self.assertEqual(self.catalog.read_bytes().count(b"/Pair.nds"), 2)
+        marker = notes / "Pair.dsv"
+        places = "NDS/A/Pair.nds\nNDS/B/Pair.nds\n"
+        self.assertEqual(marker.read_text(), places)
+        marker.write_text("NDS/C/Pair.nds\n")
+        with patch.object(INDEX, "list_dir", except_one):
+            run_index("--force", str(self.card))
+        self.assertEqual(marker.read_text(), places + "NDS/C/Pair.nds\n")
+        marker.unlink()
+        with patch.object(INDEX, "fingerprint", side_effect=OSError(errno.EIO, "card")):
+            run_index(str(self.card))
+        self.assertEqual(marker.read_text(), places)
+        run_index(str(self.card))
+        self.assertFalse((notes / "Earlier.dsv").exists())
+
     def test_ds_games_of_one_name(self) -> None:
         """Their saves would be one file, so the start is told (bird-owner.h)."""
         names = self.card / "Bird/library/same-name/NDS"
@@ -260,10 +294,13 @@ class IndexerTests(unittest.TestCase):
         (self.card / "ROMS/NDS/A").rename(self.card / "ROMS/NDS/C")
         run_index(str(self.card))
         self.assertEqual((names / "Pair.dsv").read_text(), "NDS/B/pair.nds\nNDS/C/Pair.nds\n")
-        # Can't be read: neither forgotten nor made up.
+        # Two copies may share only after both were read. Try again
+        # even with no names changed once the card can read them.
         with patch.object(INDEX, "fingerprint", side_effect=OSError(5, "I/O")):
             touch(self.card / "ROMS/NDS/More.nds")
             run_index(str(self.card))
+        self.assertIn("Twice.dsv", listed())
+        run_index(str(self.card))
         check_both()
         # An index from before it knew this looks once more, with no folder changed.
         state = self.card / "Bird/library/index-state.json"

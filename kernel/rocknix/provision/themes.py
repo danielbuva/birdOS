@@ -616,7 +616,7 @@ def installed(data, theme, release=None):
         except (OSError, ValueError):
             return None
     try:
-        lines = (data/"Bird/apps/installed.tsv").read_text().splitlines()
+        lines = (data/"Bird/apps/installed.tsv").read_text(errors="replace").splitlines()
     except FileNotFoundError:
         return None
     numbers = [f[2] for f in (line.split("\t") for line in lines) if f[:2] == ["app", theme] and len(f) == 6]
@@ -1135,7 +1135,8 @@ def choose_picture(card, desc_boot):
     signed_archive = start_archive(desc_boot/ARCHIVE)
     choices = []
     staged = card.data/STAGED
-    if staged.is_file():
+    ready = staged.is_file() and staged.stat().st_size == SCREEN[0]*SCREEN[1]*3  # Any other size is damage.
+    if ready:
         choices.append(("YOUR PHOTO", u.regular(staged).read_bytes()))
     choices.append(("DARK BLUE", bytes(FLAT)*(SCREEN[0]*SCREEN[1])))
     choices.append(("BLACK", bytes(SCREEN[0]*SCREEN[1]*3)))
@@ -1153,7 +1154,7 @@ def choose_picture(card, desc_boot):
         if not photo and now == (PICTURE, number_of(fitted(signed_archive, rgb, shade=shade)[0])):
             continue
         note = ("THE CHOSEN MENU THEME IS LEFT",) if now and now[0] != PICTURE else ()
-        hint = () if staged.is_file() else ("FOR YOUR OWN: OPEN IT IN PHOTOS, PRESS SELECT",)
+        hint = () if ready else ("FOR YOUR OWN: OPEN IT IN PHOTOS, PRESS SELECT",)
         if not console.ask(f"USE {name} BEHIND THE MENU?", "", *note, *hint, "", "A  USE IT", "B  SHOW ANOTHER"):
             continue
         # Off unless asked for, and only a photo has colours to give. They come
@@ -1237,8 +1238,8 @@ def run(card, argv):
                 return 0
             u.require(card.charged(), "charge the battery first")
             return act()
-        lines = (card.data/"Bird/apps/installed.tsv").read_text().splitlines()
-        name = next(f[5] for f in (line.split("\t") for line in lines) if f[:2] == ["app", theme])
+        lines = (card.data/"Bird/apps/installed.tsv").read_text(errors="replace").splitlines()
+        name = next(f[5] for f in (line.split("\t") for line in lines) if f[:2] == ["app", theme] and len(f) == 6)
         # One package draws the converted theme it brings, or the person's own.
         kind = next((k for k, app in OWNERS.items() if app == theme), None)
         pick = kind if kind and os.path.lexists(card.data/FILES_OF[kind]) else theme
@@ -1260,7 +1261,7 @@ def run(card, argv):
         if not console.ask(f"USE {name}?", "", "A  USE IT", "B  CANCEL"):
             return 0
         return switch_to(card, pick)
-    except (OSError, ValueError, KeyError, UnicodeError, StopIteration, json.JSONDecodeError,
+    except (OSError, ValueError, KeyError, UnicodeError, StopIteration, json.JSONDecodeError, zlib.error,
             subprocess.SubprocessError) as error:
         print(f"bird theme: {error}", flush=True)
         if argv not in (["renew"], ["failed"], ["start"]):

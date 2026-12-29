@@ -15,8 +15,8 @@ if python3 -c "import PIL" 2>/dev/null; then
 fi
 sh "$ROOT/apps/finch/build.sh" "$TMP/theme"
 grep -q finch "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" finch "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
-sh "$ROOT/tools/look/build.sh" finch "$TMP/still" -DFINCH_REST_MS=0U
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" finch "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" finch "$TMP/still" -DFINCH_REST_MS=0U
 cat >"$TMP/look.c" <<'EOF'
 #define BIRD_LOOK_READER 1
 #include <stdio.h>

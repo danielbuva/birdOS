@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A demo card and a tour of a look, filmed with film.c. What is on the card is below.
 usage: demo.py LOOK OUT [SCRIPT]   writes OUT/LOOK.mp4 and a PNG for each "p NAME" line.
+OUT/LOOK.frames has a line for every frame, the same only for the same picture.
 SCRIPT is tools/LOOK/tour.txt if it is not named.
 A line "WAIT j X,Y" holds the left stick there (-1800 to 1800; 0,0 lets go).
 BIRD_LOOK_FLAGS adds compiler flags, to film a variant. Needs clang, ffmpeg."""
@@ -119,6 +120,23 @@ def create_card(card):
     (clock / "clock.tsv").write_text("bird-clock 1\nzone\tEurope/Madrid\n")
 
 
+def put_covers(card):
+    if not os.environ.get("BIRD_TEST_FIXTURES"):
+        return library.dress(card)
+    import host_fixtures
+    snaps = (card / "bird-data/Bird/want-snaps").exists()
+
+    def make(new):
+        (new / "bird-data/Bird").mkdir(parents=True)
+        if snaps:
+            (new / "bird-data/Bird/want-snaps").touch()
+        library.dress(new)
+
+    said = {name: value for name, value in os.environ.items() if name.startswith("BIRD_COVERS")}
+    made = host_fixtures.once("covers", [snaps, library.BOX, said], make)
+    shutil.copytree(made / "bird-data/Bird/app-files", card / "bird-data/Bird/app-files", dirs_exist_ok=True)
+
+
 def build_film(look, tmp):
     source = HERE / "film.c"
     flags = os.environ.get("BIRD_LOOK_FLAGS", "").split()
@@ -140,16 +158,56 @@ def build_film(look, tmp):
     return tmp / "film"
 
 
+def names(said):
+    """The menu's marks: (frame number, name), in the order of the script."""
+    marks = [line.split()[1:3] for line in said.splitlines() if line.startswith("frame ")]
+    return [(int(number), name) for number, name in marks]
+
+
+def filmed(said):
+    """How many frames the menu said it drew."""
+    count = re.search(r"(?:filmed|menu left with -?\d+ after) (\d+) frames", said)
+    return int(count[1]) if count else None
+
+
+def look_on(program, tmp, script, video):
+    """The menu's marked pictures and its list of frames, without a video. A test
+    compares films by their lists, which hold every pixel. Its pictures still take
+    the film's colours (yuv420p), so what is close enough stays the same."""
+    frames = video.with_suffix(".frames")
+    with tempfile.TemporaryDirectory(dir=video.parent) as folder:
+        folder = pathlib.Path(folder)
+        with tempfile.TemporaryFile() as log:
+            with subprocess.Popen([program, tmp, script], stdout=subprocess.PIPE, stderr=log,
+                                  env=dict(os.environ, FILM_FRAMES=str(frames), FILM_MARKED="1")) as film:
+                encoder = subprocess.run(["ffmpeg", "-loglevel", "error", "-xerror", "-f", "rawvideo", "-pix_fmt", "bgr0",
+                                          "-s", "720x480", "-r", "30", "-i", "-", "-vf", "format=yuv420p,format=rgb24",
+                                          "-threads", "1", "-start_number", "0", folder / "%d.png"],
+                                         stdin=film.stdout)
+            log.seek(0)
+            said = log.read().decode()
+        if film.returncode:
+            raise subprocess.CalledProcessError(film.returncode, film.args)
+        marks = names(said)
+        # Without a mark there is nothing to encode, and ffmpeg calls that an error.
+        if marks:
+            encoder.check_returncode()
+        if len(list(folder.glob("*.png"))) != len(marks):
+            raise ValueError(f"{video.name} did not contain every marked frame")
+        with frames.open("rb") as lines:
+            if not filmed(said) or sum(1 for _ in lines) != filmed(said):
+                raise ValueError(f"{video.name}: frame count differs between the menu and its list")
+        for i, (_, name) in enumerate(marks):
+            os.replace(folder / f"{i}.png", video.parent / f"{name}.png")
+    print(said, end="")
+
+
 def record(program, tmp, script, video):
-    settings = ["-crf", os.environ.get("BIRD_FILM_CRF", "20")]
-    check_frames = os.environ.get("BIRD_TEST_FIXTURES")
-    if check_frames:
-        # Test films are short-lived. Keep every YUV sample for the redraw
-        # comparisons and spend less time trying to make a small file.
-        settings = ["-preset", "ultrafast", "-threads", "1", "-crf", "0", "-xerror", "-progress", "pipe:1"]
+    settings = ["-crf", os.environ.get("BIRD_FILM_CRF", "20"), "-progress", "pipe:1"]
     # Save the menu log separately so a full pipe can never block the next frame.
     with tempfile.TemporaryFile() as log:
-        with subprocess.Popen([program, tmp, script], stdout=subprocess.PIPE, stderr=log) as film:
+        with subprocess.Popen([program, tmp, script], stdout=subprocess.PIPE, stderr=log,
+                              env=dict(os.environ, FILM_FRAMES=str(video.with_suffix(".frames")))) as film:
             encoder = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt",
                                       "bgr0", "-s", "720x480", "-r", "30", "-i", "-", "-pix_fmt", "yuv420p",
                                       *settings, video], stdin=film.stdout, stdout=subprocess.PIPE, text=True)
@@ -158,21 +216,15 @@ def record(program, tmp, script, video):
     if film.returncode:
         raise subprocess.CalledProcessError(film.returncode, film.args)
     encoder.check_returncode()
-    if check_frames:
-        sent = re.search(r"(?:filmed|menu left with -?\d+ after) (\d+) frames", said)
-        written = re.findall(r"^frame= *(\d+)$", encoder.stdout, re.M)
-        if not sent or not written or sent[1] != written[-1]:
-            raise ValueError(f"{video.name}: frame count differs between the menu and the encoder")
+    written = re.findall(r"^frame= *(\d+)$", encoder.stdout, re.M)
+    if not written or filmed(said) != int(written[-1]):
+        raise ValueError(f"{video.name}: frame count differs between the menu and the encoder")
     print(said, end="")
     return said
 
 
 def pictures(video, said):
-    marks = []
-    for line in said.splitlines():
-        words = line.split()
-        if words and words[0] == "frame":
-            marks.append((int(words[1]), video.parent / f"{words[2]}.png"))
+    marks = [(number, video.parent / f"{name}.png") for number, name in names(said)]
     if not marks:
         return
 
@@ -222,7 +274,7 @@ def main():
             subprocess.run([sys.executable, "-B", extra, tmp / "storage"], check=True,
                            env={**os.environ, "BIRD_LOOK_HEADER": str(tmp / "look-art.h")})
         if library.wanted() and importlib.util.find_spec("PIL"):
-            library.dress(tmp / "storage")
+            put_covers(tmp / "storage")
         else:
             print("demo: the card has no covers", file=sys.stderr)
         make_handheld(tmp)
@@ -231,8 +283,10 @@ def main():
             (tmp / "opt/bird/theme/home").write_text(os.environ["BIRD_HOME_BUILT"] + "\n")
         program = build_film(look, tmp)
         video = out / f"{look}.mp4"
-        said = record(program, tmp, script, video)
-    pictures(video, said)
+        if os.environ.get("BIRD_TEST_FIXTURES") and not os.environ.get("BIRD_FILM_VIDEO"):
+            look_on(program, tmp, script, video)
+        else:
+            pictures(video, record(program, tmp, script, video))
 
 
 if __name__ == "__main__":

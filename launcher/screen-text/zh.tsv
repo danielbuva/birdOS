@@ -221,7 +221,7 @@ OCTOBER	十月
 NOVEMBER	十一月
 DECEMBER	十二月
 NOT SAVED	未保存
-Couldn't write to the card. Alarms and timers will be lost when you exit.	无法写卡。离开后闹钟和倒计时会丢失。
+Couldn't save your changes. Open Clock again to check your alarms and timer.	无法保存更改。请重新打开时钟，检查闹钟和倒计时。
 A SAVE   B CANCEL   ARROWS CHANGE	A 保存   B 取消   方向键更改
 AT %s	%s
 A STOP   X SNOOZE 9 MINUTES	A 停止   X 9分钟后再响
@@ -878,6 +878,7 @@ PLAYER %.9s	玩家 %.9s
 A game's last save isn't on the card yet, and it's unclear whose it is. Restart the handheld to save it to the card.	某游戏最后的存档还没写到卡上，且无法确定是谁的。请重启：存档会保留。
 The card doesn't have room for a game's last save. Free up space and try again. If that doesn't help, open that game again and quit it.	某游戏最后的存档放不下。请腾出空间后重选。若无效，再启动那个游戏一次并退出。
 NOT CHANGED	未更改
+Couldn't check the menu lock.	无法检查菜单锁。
 Couldn't write to the card. It may be full.	卡没有接受。可能已满。
 GUEST	访客
 ADD A PLAYER	添加玩家
@@ -931,13 +932,13 @@ NO CONNECTION	无连接
 %.1f MB	%.1f MB
 %s OF %s	%s / %s
 CONNECTING	正在连接
- THE PARTIAL DOWNLOAD IS SAVED.	 已下载部分会保留。
+PART OF THE FILE IS SAVED. TRY AGAIN.	已保存部分文件。请重试。
 NEW VERSION %s, YOU HAVE %s	新版本 %s，当前 %s
 VERSION %s	版本 %s
 %s, AND A DOWNLOAD OF %s	%s，另需下载%s
 %s, AND A DOWNLOAD OF %s TO %s	%s，另需下载%s到%s
-%s FREE ON THE CARD%s	卡上可用 %s%s
-, NOT ENOUGH	，不够
+%s FREE ON THE CARD	卡上可用 %s
+FREE UP %llu MB. %s IS RESERVED FOR SAVES.	请腾出 %llu MB。游戏存档需预留 %s。
 IN THE MENU UNDER %s	在菜单的 %s 中
 NEEDS WI-FI	需要WI-FI
 RECOMMENDED: %s	推荐选：%s
@@ -985,9 +986,8 @@ NOT SIGNED FOR THIS HANDHELD	未经本系统签名
 A NEWER VERSION IS ALREADY ADDED	已安装更新版本
 ALREADY ADDED	已经安装
 TOO MANY APPS AND THEMES. REMOVE SOME	应用和主题太多。请删除一些
-THE CONNECTION WAS LOST	连接断开
+COULDN'T DOWNLOAD THE FILE	无法下载文件
 TRYING AGAIN	正在重试
-IT'S NOT AVAILABLE ANYMORE	它已经不在了
 THIS CARD HAS NO WI-FI PART	此卡没有WI-FI部分
 DOWNLOADING	正在下载
 Bluetooth: slower to connect, a bit more lag	蓝牙：加入较慢，延迟略高
@@ -1213,6 +1213,16 @@ ADD	添加
 SECOND NUMBER	第2位
 THIRD NUMBER	第3位
 FOURTH NUMBER	第4位
+CONTINUE WITHOUT THE SAVES?	不使用存档继续吗？
+The saves stay with the old name and folder, so the game will start without them. If you move it back, the saves return.	存档仍以原名保存在原文件夹中。游戏启动时不会读取这些存档。把游戏移回原处就能再次使用存档。
+USE THE EXISTING SAVES?	使用已有的存档吗？
+Saves with the new name already exist, and the game will use them. Do they belong to this game?	新名称下已有存档，游戏会使用它们。这些是这个游戏的存档吗？
+PC GAMES	电脑游戏
+SAVE STATES CAN'T BE TRANSFERRED	即时存档无法转移
+Save states from %s don't work in %s. They're kept, and you can use them again if you switch back.	%s 的即时存档无法在 %s 中使用。这些存档会保留，切换回原来的模拟器后就能继续使用。
+VIDEO WINDOW	画中画
+MENU + A MOVES IT. A HERE CLOSES IT	MENU + A 移动，在这里按 A 关闭
+PLAYS YOUR LAST VIDEO OVER THE GAME	在游戏上方播放上次的视频
 TOOLS	工具
 A SELECT   B BACK	A 选择   B 返回
 A SELECT   B BACK TO THE MENU	A 选择   B 返回菜单
@@ -1264,4 +1274,3 @@ Good	正常
 Hot	过高
 Cold	过低
 Dead	失效
-Couldn't save your changes. Open Clock again to check your alarms and timer.	无法保存更改。请重新打开时钟，检查闹钟和倒计时。

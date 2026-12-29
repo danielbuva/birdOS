@@ -5,6 +5,7 @@ The existing finder is replaced at link time with a local no-host result.
 No address is probed, no host is contacted, and the client is never started.
 """
 import argparse
+from functools import partial
 import os
 from pathlib import Path
 import shutil
@@ -16,7 +17,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 APP, KIT = ROOT / "apps/moonlight", ROOT / "apps/kit"
 sys.path.insert(0, str(KIT))
-from try_app import App  # noqa: E402
+from try_app import App, beside  # noqa: E402
 
 CC = shutil.which(os.environ["CC"]) if "CC" in os.environ else shutil.which("clang") or shutil.which("gcc")
 GUIDE = "Set up Wi-Fi in Settings > Network > Wi-Fi"
@@ -112,7 +113,7 @@ def expected(witness, env, kind, message, guide):
     ui = App([str(witness), kind, message, guide], env=env)
     try:
         wait_for(lambda: any(ui.pixels()), "reference screen")
-        time.sleep(.08)
+        ui.settle(2)
         assert ui.process.poll() is None
         return region(ui.pixels(), kind)
     finally:
@@ -189,26 +190,19 @@ def main():
         return 77
     if args.pictures:
         args.pictures.mkdir(parents=True, exist_ok=True)
-    failed = total = 0
     with tempfile.TemporaryDirectory(prefix="bird-moonlight-network-") as tmp:
         folder = Path(tmp)
         subprocess.run([sys.executable, "-B", ROOT / "generate-launcher-menu.py", "--languages", folder / "languages"],
                        check=True, timeout=60)
         app, witness, tools = build(folder)
         languages = args.language or ["en", *sorted(p.stem for p in (folder / "languages").glob("*.birdlang"))]
+        cases = {}
         for language in languages:
             for kind in ("home", "pc", "play"):
                 for status in (*CASES, "retry") if kind != "pc" else CASES:
-                    total += 1
                     name = f"{language}-{kind}-{status}"
-                    try:
-                        exercise(folder / name, app, witness, tools, language, status, kind, args.pictures)
-                        print(f"ok: {name}", flush=True)
-                    except AssertionError as error:
-                        failed += 1
-                        print(f"FAIL: {error}", flush=True)
-    print(f"{total - failed} passed, {failed} failed")
-    return bool(failed)
+                    cases[name] = partial(exercise, folder / name, app, witness, tools, language, status, kind, args.pictures)
+        return bool(beside(cases))
 
 
 if __name__ == "__main__":

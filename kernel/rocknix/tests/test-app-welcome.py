@@ -53,10 +53,10 @@ with tempfile.TemporaryDirectory() as folder:
     env = {"KIT_WORDS": str(words), "KIT_LANGUAGE": "", "KIT_LOOK": str(folder / "no-look"),
            "WELCOME_STILL": "1", "WELCOME_CATALOG": str(folder / "no-list"), "WELCOME_SOUND_FILE": str(folder / "sound")}
 
-    def run(flags, presses):
+    def run(flags, presses, listen=False):
         """The exit status (None: still up), what it printed and each screen."""
         app = try_app.App([str(binary), *flags], env=env, stdout=subprocess.PIPE, text=True)
-        time.sleep(0.3)
+        app.settle(0.3)
         screens = [app.pixels()]
         for button in presses:
             if button == "skip":            # SELECT held, START pressed
@@ -67,6 +67,8 @@ with tempfile.TemporaryDirectory() as folder:
                 app.press(button, settle=0.15)
             screens.append(app.pixels())
         running = app.process.poll() is None
+        if running and not listen:  # nothing more is asked of it, and a bird that moves never rests
+            app.process.terminate()
         status = app.end()
         return None if running else status, app.process.stdout.read(), screens
 
@@ -173,14 +175,14 @@ with tempfile.TemporaryDirectory() as folder:
     assert run(["--again", "--has", "wifi,bluetooth,books,wifi-update"], [])[2][0] != again[0]
     # Asked to leave before the person was through: show it again another time.
     app = try_app.App([str(binary)], env=env)
-    time.sleep(0.3)
+    app.settle(0.3)
     assert app.end(timeout=0.5) == 124 and app.process.returncode == 1
     # The words type in: a press shows them all and goes nowhere. The voice was worked out, at the
     # menu's loudness. The 3D quail moves by itself, also when pressed in the middle of a hop.
     del env["WELCOME_STILL"]
     sound = folder / "sound"
     sound.unlink()
-    status, said, screens = run([], ["a", "a"])
+    status, said, screens = run([], ["a", "a"], listen=True)
     assert screens[1] != screens[0] and screens[2] != screens[1] and status is None
     samples = memoryview(sound.read_bytes()).cast("h")
     assert 0 < max(samples) <= 7000 and min(samples) >= -7000, (max(samples), min(samples))

@@ -11,12 +11,13 @@ trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/roadrunner/build.sh" "$TMP/theme"
 grep -q roadrunner "$TMP/theme/early/menu"
 [ -s "$TMP/theme/sounds/move.wav" ]
-sh "$ROOT/tools/look/build.sh" roadrunner "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" roadrunner "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" roadrunner "$TMP/out" >"$TMP/log" 2>&1
 grep -q 'frame .* 17-typed' "$TMP/log"
 # The last second has no press: nothing moves in it. (The video is lossy, so
 # pictures are compared within its noise.)
-ffmpeg -loglevel info -sseof -1 -i "$TMP/out/roadrunner.mp4" -vf freezedetect=n=0.001:d=0.8 -f null - 2>&1 |
-	grep -q freeze_start || { echo "roadrunner: still moving at rest"; exit 1; }
+# 25 frames are 0.8 s of the same picture.
+[ "$(tail -n 25 "$TMP/out/roadrunner.frames" | sort | uniq -c | tr -s " " | cut -d" " -f2)" = 25 ] ||
+	{ echo "roadrunner: still moving at rest"; exit 1; }
 echo "roadrunner: ok"

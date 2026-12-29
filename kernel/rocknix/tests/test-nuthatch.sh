@@ -11,25 +11,20 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-nuthatch.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/nuthatch/build.sh" "$TMP/theme"
 grep -q nuthatch "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" nuthatch "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" nuthatch "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 # The tour walks the nine roots, so the card says Home is Everything.
 export BIRD_HOME_STYLE=everything
 python3 -B "$ROOT/tools/look/demo.py" nuthatch "$TMP/out" >"$TMP/log" 2>&1
 BIRD_LOOK_FLAGS=-DNUTHATCH_ALWAYS_WHOLE python3 -B "$ROOT/tools/look/demo.py" nuthatch "$TMP/whole" >"$TMP/log2" 2>&1
 grep -q 'frame .* 16-typed' "$TMP/log"
-frames() { ffmpeg -loglevel error -i "$1" -f framemd5 - | grep -v '^#'; }
-frames "$TMP/out/nuthatch.mp4" >"$TMP/a"
-frames "$TMP/whole/nuthatch.mp4" >"$TMP/b"
-[ -s "$TMP/a" ]
-cmp "$TMP/a" "$TMP/b" || { echo "nuthatch: a partial redraw left something behind"; exit 1; }
+[ -s "$TMP/out/nuthatch.frames" ]
+cmp "$TMP/out/nuthatch.frames" "$TMP/whole/nuthatch.frames" || { echo "nuthatch: a partial redraw left something behind"; exit 1; }
 # And the Home it has until the card says otherwise, drawn both ways.
 unset BIRD_HOME_STYLE
 printf '1500 p 01-home\n500 r\n500 d\n500 r\n500 r\n500 a\n900 r\n900 b\n900 d\n900 p 02-home\n.\n' >"$TMP/home.txt"
 python3 -B "$ROOT/tools/look/demo.py" nuthatch "$TMP/made" "$TMP/home.txt" >"$TMP/log3" 2>&1
 BIRD_LOOK_FLAGS=-DNUTHATCH_ALWAYS_WHOLE python3 -B "$ROOT/tools/look/demo.py" nuthatch "$TMP/made-whole" "$TMP/home.txt" >"$TMP/log4" 2>&1
-frames "$TMP/made/nuthatch.mp4" >"$TMP/c"
-frames "$TMP/made-whole/nuthatch.mp4" >"$TMP/d"
-[ -s "$TMP/c" ]
-cmp "$TMP/c" "$TMP/d" || { echo "nuthatch: a partial redraw of Home left something behind"; exit 1; }
+[ -s "$TMP/made/nuthatch.frames" ]
+cmp "$TMP/made/nuthatch.frames" "$TMP/made-whole/nuthatch.frames" || { echo "nuthatch: a partial redraw of Home left something behind"; exit 1; }
 echo "nuthatch: ok"

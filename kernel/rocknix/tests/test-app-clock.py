@@ -443,7 +443,8 @@ class Clock(unittest.TestCase):
         self.start(self.build / "bin/clock-wait")
         self.until(self.pcm.exists)
         self.key(115)       # nine more minutes, sooner than tomorrow's alarm
-        self.until(lambda: self.chip.read_text().startswith("+5"))
+        # Not "starts with +5": the seconds to tomorrow's alarm do too, from 14:50 to 17:30 UTC.
+        self.until(lambda: self.chip.read_text().startswith("+5") and int(self.chip.read_text()) < 600)
         self.chip_set_for(540)
 
     def test_nothing_left_clears_the_chip(self):

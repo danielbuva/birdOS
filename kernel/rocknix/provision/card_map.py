@@ -24,6 +24,7 @@ import struct
 import sys
 
 HEAL_BYTES = 16 << 20
+FOLDER_BYTES = 64 << 20  # Over 300,000 files in one folder. A damaged size would fill the memory.
 END = 0xFFFFFFF8
 OURS = re.compile(r"/Bird/(incoming|update|parts-kept|room-for-saves|choices\.txt\.new|runtime/\.[^/]+\.(?:installing|deleting)|(?:runtime/(?:[^/]+/)?|log/|state/|apps/|languages/)\.bird-write|apps/\.(?:new|get)-[^/]+)(?=/|$)")
 LOST = re.compile(r"/Bird/\.lost-\d+")
@@ -52,9 +53,13 @@ class Volume:
         if boot[3:11] != b"EXFAT   ":
             raise ValueError("not an exFAT volume")
         fat, _, heap, self.count, root = struct.unpack_from("<IIIII", boot, 80)
+        if not 9 <= boot[108] <= 12 or boot[108] + boot[109] > 25:
+            raise ValueError("not an exFAT volume")
         sector = 1 << boot[108]
         self.cluster = sector << boot[109]
         self.heap = heap * sector
+        if self.at(self.count + 2) > os.lseek(self.fd, 0, os.SEEK_END):
+            raise ValueError("the card ended early")
         self.fat = memoryview(self.read(fat * sector, (self.count + 2) * 4)).cast("I")
         self.bitmap = None
         self.files = {}  # path: (bytes, [(first, last)])
@@ -64,7 +69,7 @@ class Volume:
         chain = self.chain(root, None)
         self.fixed.append(("", chain))
         self.walk(chain)
-        if self.bitmap is None:
+        if self.bitmap is None or len(self.bitmap) * 8 < self.count:
             raise ValueError("no free-space record")
 
     def at(self, cluster):
@@ -81,7 +86,7 @@ class Volume:
             if first + need > self.count + 2:
                 raise ValueError("a file points outside the card")
             return [(first, first + need - 1)]
-        runs, start, at = [], first, first
+        runs, start, at, starts = [], first, first, {first}
         while need > 1:
             following = self.fat[at]
             if following >= END and size is None:
@@ -89,6 +94,9 @@ class Volume:
             if not 2 <= following < self.count + 2:
                 raise ValueError("a file's chain is broken")
             if following != at + 1:
+                if following in starts:  # It leads back to itself.
+                    raise ValueError("a file's chain is broken")
+                starts.add(following)
                 runs.append((start, at))
                 start = following
             at = following
@@ -106,8 +114,10 @@ class Volume:
             if not runs or runs[0][0] in seen:
                 continue
             seen.add(runs[0][0])
-            data = self.content(runs)
             try:
+                if sum(b - a + 1 for a, b in runs) * self.cluster > FOLDER_BYTES:
+                    raise ValueError("a folder is too large")
+                data = self.content(runs)
                 self.entries(folder, data, waiting)
             except (ValueError, IndexError, struct.error) as error:
                 # A new folder's entry can reach the card before its contents.

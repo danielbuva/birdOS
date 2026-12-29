@@ -144,7 +144,7 @@ static const char *size_text(u64 bytes)
     char *t = text[turn++ & 3];
     if (bytes >= 1000000000ull)
         snprintf(t, 16, kit_word("%.1f GB"), (double)bytes / 1e9);
-    else if (bytes >= 10000000)
+    else if (!bytes || bytes >= 10000000)
         snprintf(t, 16, kit_word("%.0f MB"), (double)bytes / 1e6);
     else
         snprintf(t, 16, kit_word("%.1f MB"), bytes < 100000 ? 0.1 : (double)bytes / 1e6);
@@ -489,23 +489,37 @@ static bool open_app(const char *id)
 
 static void say(const struct entry *e, const char *why)
 {
-    char text[128];
     if (!why || !strcmp(why, SAY_STOPPED) || quit)
         return;
-    snprintf(text, sizeof(text), "%s.%s", why, !strcmp(why, SAY_NETWORK) ? " THE PARTIAL DOWNLOAD IS SAVED." : "");
-    kit_message(e->app.name, text);
+    kit_message(e->app.name, why);
 }
 
-static bool enough(const struct entry *e)
+/* The reserve is for writes. Opening an installed app only needs a request in RAM. */
+static u64 short_by(const struct entry *e, u64 available)
 {
-    u64 need = (e->offered || *e->file ? e->bytes : 0) + e->least;
-    return store_free() >= need + STORE_MARGIN;
+    bool add = e->offered || *e->file;
+    if (e->problem || (!add && !e->incomplete))
+        return 0;
+    u64 need;
+    if (__builtin_add_overflow(e->least, STORE_MARGIN, &need) ||
+        (add && __builtin_add_overflow(need, e->bytes, &need)))
+        return ~0ull;
+    if (need > available && e->offered) {
+        /* A retry only needs the rest of this version's package. */
+        char path[512];
+        struct stat st;
+        store_partial(path, sizeof(path), e->app.id, e->app.number);
+        if (!lstat(path, &st) && S_ISREG(st.st_mode) && (u64)st.st_size <= e->bytes)
+            need -= (u64)st.st_size;
+    }
+    return need > available ? need - available : 0;
 }
 
 static void draw_entry(const struct entry *e)
 {
     char line[160];
     bool add = e->offered || *e->file;
+    u64 available = store_free(), missing = short_by(e, available);
     int y;
     kit_page(e->app.name);
     y = kit_text_wrap(50, 84, 620, 3, KIT_TEXT, *e->about ? e->about : e->app.name) + 14;
@@ -521,8 +535,10 @@ static void draw_entry(const struct entry *e)
              size_text(e->bytes), size_text(e->least), size_text(e->most));
     else
         LINE(KIT_TEXT, "%s", size_text(e->bytes));
-    LINE(enough(e) ? KIT_TEXT : KIT_BAD, kit_word("%s FREE ON THE CARD%s"), size_text(store_free()),
-         enough(e) ? "" : kit_word(", NOT ENOUGH"));
+    LINE(KIT_TEXT, kit_word("%s FREE ON THE CARD"), size_text(available));
+    if (missing)
+        LINE(KIT_BAD, kit_word("FREE UP %llu MB. %s IS RESERVED FOR SAVES."),
+             1ull + (missing - 1) / 1000000, size_text(STORE_MARGIN));
     if (*e->place)
         LINE(KIT_QUIET, kit_word("IN THE MENU UNDER %s"), place_text(e->place));
     if (e->wifi)
@@ -536,7 +552,7 @@ static void draw_entry(const struct entry *e)
     if (*e->license && y < 385)
         LINE(KIT_QUIET, kit_word("LICENSE %s"), e->license);
 #undef LINE
-    snprintf(line, sizeof(line), kit_word("%s%s%sB BACK"), e->problem || !enough(e) ? "" : !add && !e->incomplete ? kit_word("A OPEN   ") :
+    snprintf(line, sizeof(line), kit_word("%s%s%sB BACK"), e->problem || missing ? "" : !add && !e->incomplete ? kit_word("A OPEN   ") :
              add && !e->installed ? kit_word("A ADD   ") : add ? kit_word("A UPDATE   ") : kit_word("A FINISH   "),
              e->installed && !*e->file ? kit_word("X REMOVE   ") : "",
              e->installed && e->choice && !*e->file ? kit_word("Y DOWNLOADS   ") : "");
@@ -607,9 +623,13 @@ static bool show_entry(const char *id, const char *file)
         bool add = e->offered || *e->file;
         if (event.code == KIT_B)
             return false;
-        if (event.code == KIT_A && !e->problem && enough(e)) {
+        if (event.code == KIT_A && !e->problem) {
             if (!add && !e->incomplete)
                 return open_app(e->app.id);
+            if (short_by(e, store_free())) {
+                draw = true;
+                continue;
+            }
             if (add_entry(*e))
                 return true;
             load_entries();

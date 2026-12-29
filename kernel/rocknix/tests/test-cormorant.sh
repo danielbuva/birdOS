@@ -7,8 +7,8 @@ command -v clang >/dev/null && command -v ld.lld >/dev/null || { echo "SKIP: nee
     { echo "SKIP: the film runner needs Linux"; exit 77; }
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-cormorant-clip.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
-clang -std=gnu11 -O2 -w -o "$TMP/clip" "$ROOT/launcher/cormorant/clip-test.c"
+clang -std=gnu11 -O0 -w -o "$TMP/clip" "$ROOT/launcher/cormorant/clip-test.c"
 "$TMP/clip"
-clang -std=gnu11 -O2 -w -DINK_SW=640 -DINK_SX=40 -o "$TMP/clip-narrow" "$ROOT/launcher/cormorant/clip-test.c"
+clang -std=gnu11 -O0 -w -DINK_SW=640 -DINK_SX=40 -o "$TMP/clip-narrow" "$ROOT/launcher/cormorant/clip-test.c"
 "$TMP/clip-narrow"
 sh "$ROOT/tools/flock/test.sh" cormorant

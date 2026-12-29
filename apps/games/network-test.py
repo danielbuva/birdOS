@@ -5,6 +5,7 @@ Synthetic catalog, local bird-phone and curl stand-ins; no game files, remote
 requests or network connection are needed.
 """
 import argparse
+from functools import partial
 import os
 from pathlib import Path
 import shutil
@@ -16,7 +17,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 APP, KIT = ROOT / "apps/games", ROOT / "apps/kit"
 sys.path.insert(0, str(KIT))
-from try_app import App  # noqa: E402
+from try_app import App, beside  # noqa: E402
 
 CC = shutil.which(os.environ["CC"]) if "CC" in os.environ else shutil.which("clang") or shutil.which("gcc")
 GUIDE = "Set up Wi-Fi in Settings > Network > Wi-Fi"
@@ -98,7 +99,7 @@ def expected(witness, env, message, guide):
     ui = App([str(witness), message, guide], env=env)
     try:
         wait_for(lambda: any(ui.pixels()), "reference screen")
-        time.sleep(.08)
+        ui.settle(2)
         assert ui.process.poll() is None
         return region(ui.pixels())
     finally:
@@ -179,26 +180,20 @@ def main():
         return 77
     if args.pictures:
         args.pictures.mkdir(parents=True, exist_ok=True)
-    failed = total = 0
     with tempfile.TemporaryDirectory(prefix="bird-games-network-") as tmp:
         folder = Path(tmp)
         subprocess.run([sys.executable, "-B", ROOT / "generate-launcher-menu.py", "--languages", folder / "languages"],
                        check=True, timeout=60)
         app, witness, tools = build(folder)
         languages = args.language or ["en", *sorted(p.stem for p in (folder / "languages").glob("*.birdlang"))]
+        cases = {}
         for language in languages:
             for kind in ("single", "all"):
                 for status, message, guide in CASES:
-                    total += 1
                     name = f"{language}-{kind}-{status}"
-                    try:
-                        exercise(folder / name, app, witness, tools, language, status, message, guide, kind, args.pictures)
-                        print(f"ok: {name}", flush=True)
-                    except AssertionError as error:
-                        failed += 1
-                        print(f"FAIL: {error}", flush=True)
-    print(f"{total - failed} passed, {failed} failed")
-    return bool(failed)
+                    cases[name] = partial(exercise, folder / name, app, witness, tools, language, status, message, guide, kind,
+                                          args.pictures)
+        return bool(beside(cases))
 
 
 if __name__ == "__main__":

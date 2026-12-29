@@ -20,12 +20,13 @@ assert on != plain
 cores = [row.split()[1] for row in (system/"cores.lock").read_text().splitlines() if row.split()[3] == "."]
 
 STUBS = r'''
+real_mkdir=$(type -P mkdir)
 command_not_found_handle() {
     local line
     printf -v line '%q ' "$@"
     case $1 in
         make) line+=" | ${CFLAGS-} | ${CXXFLAGS-} | ${LDFLAGS-}"
-              /usr/bin/mkdir -p "$TOP/built"; : >"$TOP/built/so" ;;
+              "$real_mkdir" -p "$TOP/built"; : >"$TOP/built/so" ;;
         find) [[ $* != *-name*.so* ]] || echo "$TOP/built/so"; [[ $* != *.gcda* ]] || echo counts ;;
         cmp|sha256sum) [[ ${!#} != - ]] || while read -r _; do :; done ;;
         grep|sort) [[ -t 0 || $* == */* ]] || while read -r _; do :; done ;;
@@ -38,7 +39,7 @@ command_not_found_handle() {
 }
 function /usr/bin/python3 { command_not_found_handle python3 "$@"; }
 function /lib/ld { command_not_found_handle ld "$@"; }
-for name in mkdir; do eval "$name() { echo $name \"\$*\" >>\"\$LOG\"; /usr/bin/$name \"\$@\"; }"; done
+mkdir() { echo "mkdir $*" >>"$LOG"; "$real_mkdir" "$@"; }
 test() { echo "test $*" >>"$LOG"; }
 awk() { command_not_found_handle awk "$@"; }
 '''
@@ -56,15 +57,21 @@ def trace(script, core, top):
 {STUBS}
 TOP={top} LOG={log}
 eval "real_$(declare -f cores_prepare_source)"
-cores_prepare_source() {{ /usr/bin/mkdir -p deps/inih backends/platform/libretro/scripts; real_cores_prepare_source "$1" {system} "${{@:3}}"; }}
+cores_prepare_source() {{ "$real_mkdir" -p deps/inih backends/platform/libretro/scripts; real_cores_prepare_source "$1" {system} "${{@:3}}"; }}
 PATH=/nothing
-/usr/bin/mkdir -p "$TOP/w/info" "$TOP/w/games" "$TOP/cores"
+"$real_mkdir" -p "$TOP/w/info" "$TOP/w/games" "$TOP/cores"
 base=$TOP/cores work=$TOP/w arch=aarch64 prefix=cross- CC=cross-gcc CXX=cross-g++ AR=cross-ar RANLIB=cross-ranlib STRIP=cross-strip
 CFLAGS=-O2 CXXFLAGS=-O2 BUILD_SYSROOT=/sysroot lib=/lib loader=(/lib/ld) o3=(-O3)
-mapfile() {{ eval "${{!#}}=(object)"; }}
+# Drain the pipe before supplying one object. A closed reader can stop a
+# stand-in at its first write, before it records the command.
+mapfile() {{
+    local line
+    while IFS= read -r line; do :; done
+    eval "${{!#}}=(object)"
+}}
 one {core}
 '''
-    done = subprocess.run(["/bin/bash", "-c", run], capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+    done = subprocess.run(["bash", "-c", run], capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
     text = log.read_text().replace(str(top), "TOP")
     text += done.stderr.replace(str(top), "TOP")
     assert done.returncode == 0, f"{core} from {script.name}: {done.returncode}\n{done.stderr[-2000:]}\n{text[-2000:]}"

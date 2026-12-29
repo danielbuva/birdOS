@@ -52,7 +52,7 @@ def encode(own, value):
 with tempfile.TemporaryDirectory(prefix="bird-date-") as d:
     root = pathlib.Path(d)
     runner = root / "date"
-    subprocess.run(["clang", "-O2", "-std=gnu11", "-w", "-I", ROOT / "launcher",
+    subprocess.run(["clang", "-O0", "-std=gnu11", "-w", "-I", ROOT / "launcher",
                     ROOT / "kernel/rocknix/tests/launcher-date-host.c", "-o", runner],
                    check=True, timeout=60)
     subprocess.run([sys.executable, ROOT / "tools/generate-date-text.py", "--check"], check=True)

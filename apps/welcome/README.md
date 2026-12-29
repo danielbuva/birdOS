@@ -11,7 +11,13 @@ fetched by themselves (Yes chosen; written to the scraper's own `auto` file, nev
 hides box art). The first line is the one place on the handheld that
 says birdOS. It takes the colors of the look in use.
 
-**State: wired on a branch, in no build.** A new card opens it once. Seen and heard on a computer only.
+The menu opens Welcome once on a new card. Select + Start skips the
+introduction. Settings > System > Welcome opens it again.
+
+The game count comes from the catalog when the talk reaches that point.
+With no games, Welcome explains how to copy them. If the catalog is not
+ready yet, the talk ends without waiting for the scan. The
+[installation guide](../../docs/INSTALL.md#add-your-games) has the steps.
 
 ## What opens it
 

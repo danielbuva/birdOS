@@ -60,7 +60,7 @@ def skip(why):
 
 
 def cc(*words, check=True):
-    return subprocess.run([CC, "-g", "-O1", "-std=gnu11", "-Wall", "-Wextra", *map(str, words)], check=check,
+    return subprocess.run([CC, "-g", "-O0", "-std=gnu11", "-Wall", "-Wextra", *map(str, words)], check=check,
                           capture_output=not check).returncode == 0
 
 

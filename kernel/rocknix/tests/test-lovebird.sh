@@ -10,8 +10,8 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-lovebird.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/lovebird/build.sh" "$TMP/theme"
 grep -q lovebird "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" lovebird "$TMP/later" -DLOOK_ANIMATE_AFTER_APPS
-sh "$ROOT/tools/look/build.sh" lovebird "$TMP/still" -DLV_HOP_MS=0U -DLV_PAGE_MS=0U
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" lovebird "$TMP/later" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" lovebird "$TMP/still" -DLV_HOP_MS=0U -DLV_PAGE_MS=0U
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" lovebird "$TMP/out" >"$TMP/log" 2>&1
 grep -q 'frame .* 01c-typed' "$TMP/log"

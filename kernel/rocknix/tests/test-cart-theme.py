@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "firmware"))
@@ -25,10 +26,28 @@ THEMES = ("cart-original", "cart-bird", "cart-3d")
 _PACKS: dict[str, bytes] = {}
 
 
+_DRAWN: dict[bytes, tuple] = {}
+
+
+def once(work):
+    """A drawing step that gives the same again for the same: a theme's variants share
+    most of their shells. Only a plain ct.build() draws everything itself."""
+    def step(*given):
+        key = ct.hashlib.sha256(repr((work.__name__, *(bytes(g) if isinstance(g, bytearray) else g
+                                                       for g in given))).encode()).digest()
+        if key not in _DRAWN:
+            _DRAWN[key] = work(*given)
+        made = _DRAWN[key]
+        return tuple(bytearray(part) if isinstance(part, bytearray) else part for part in made)
+    return step
+
+
 def pack_for(theme_id: str, variant: str | None = None) -> bytes:
     key = f"{theme_id}/{variant}"
     if key not in _PACKS:
-        _PACKS[key] = ct.build(theme_id, variant)[0]
+        with patch.object(ct, "scale_rgba", once(ct.scale_rgba)), patch.object(ct, "read_png", once(ct.read_png)), \
+                patch.object(ct, "drawn_shells", once(ct.drawn_shells)):
+            _PACKS[key] = ct.build(theme_id, variant)[0]
     return _PACKS[key]
 
 
@@ -83,7 +102,8 @@ class Layout(unittest.TestCase):
         pack = ct.Pack(pack_for("cart-bird"))
         self.assertTrue(pack.backdrop_off & ct.RUNS_FLAG)
         self.assertEqual(pack.shell_name(pack.shell_for_folder("NO_SUCH_SYSTEM")), "wide-plum")
-        theme = ct.load("cart-bird")
+        with patch.object(ct, "drawn_shells", once(ct.drawn_shells)):
+            theme = ct.load("cart-bird")
         self.assertTrue(theme["licence"].startswith("GPL-2.0-or-later"))
 
     def test_3d_pack_is_reproducible_and_small(self):

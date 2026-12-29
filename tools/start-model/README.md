@@ -148,6 +148,8 @@ already pulled, the menu shows for a moment before the handheld goes off.
 ### Swapping the second card
 
 Up to three cards one after another, pulled at any moment, with one game chosen meanwhile.
+The model uses the card identity and partition list after decoding. Escaping a
+name in the JSON file leaves the comparison in `bird-second-card.py` unchanged.
 
 - **Nobody waits for ever, and the menu ends up with the card that is in** (111,798 states). This does not explain the
   emulator run of 2026-12-24 that stood still after a swap: there even the test's own script, which waits for none of

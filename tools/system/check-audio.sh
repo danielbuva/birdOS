@@ -211,6 +211,20 @@ ok "an ALSA client plays" until_ok 200 running
 kill $client; wait $client 2>/dev/null
 
 if [ "$arm" = bird ]; then
+    # Stand in for the player while the menu starts its first click.
+    ok "the codec is free for the player" until_ok 400 idle
+    aplay -q -N -D hw:Codec,0 -t raw -r 48000 -c 2 -f S16_LE /dev/zero & hold=$!
+    ok "the player holds the codec" until_ok 100 running
+    play click & client=$!
+    ok "the menu sends sound to the busy codec" until_ok 150 stream_on click "$codec"
+    sleep .3
+    ok "the player still owns the codec" grep -Eq "^owner_pid[[:space:]]*:[[:space:]]+$hold$" /proc/asound/card0/pcm0p/sub0/status
+    kill $hold; wait $hold 2>/dev/null
+    ok "the same stream plays once the codec is free" until_ok 100 advancing
+    ok "on the speaker" until_ok 50 stream_on click "$codec"
+    kill $client; wait $client 2>/dev/null
+    ok "and the output closes after it" until_ok 400 idle
+
     # Something holds the card's PCM while the daemon starts. A client that
     # comes first plays on the dummy output, then moves to the speaker.
     kill "${pids[@]}"; wait 2>/dev/null

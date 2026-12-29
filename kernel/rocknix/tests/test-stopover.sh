@@ -12,8 +12,8 @@ trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/stopover/build.sh" "$TMP/theme"
 grep -q stopover "$TMP/theme/early/menu"
 [ -s "$TMP/theme/sounds/move.wav" ]
-sh "$ROOT/tools/look/build.sh" stopover "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
-sh "$ROOT/tools/look/build.sh" stopover "$TMP/still" -DSP_FLIPS=0U
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" stopover "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" stopover "$TMP/still" -DSP_FLIPS=0U
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" stopover "$TMP/out" >"$TMP/log"
 grep -q 'frame .* 12-recent' "$TMP/log"

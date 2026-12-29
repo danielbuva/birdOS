@@ -35,15 +35,60 @@ diff --git a/src/dos/drive_union.cpp b/src/dos/drive_union.cpp
  		for (Union_Modification* m : modifications)
  			delete m;
  		if (autodelete_under)
-@@ -310,6 +316,7 @@ struct unionDriveImpl
+@@ -274,13 +280,17 @@
+ 			zipDrive* zip;
+ 			unionDriveImpl* impl;
+ 			bool strict_mode;
++			Bit32u seen = 0;
++			bool complete = true;
+ 			Loader(zipDrive* _zip, unionDriveImpl* _impl, bool _strict_mode) : zip(_zip), impl(_impl), strict_mode(_strict_mode) {}
+ 			static void LoadFiles(const char* path, bool is_dir, Bit32u size, Bit16u date, Bit16u time, Bit8u attr, Bitu data)
+ 			{
+ 				Loader& l = *(Loader*)data;
++				if (!is_dir) ++l.seen;
+ 				DOS_File* df;
+-				if (path[0] == 'F' && size && !strcmp(path, "FILEMODS.DBP") && l.zip->FileOpen(&df, (char*)path, 0))
++				if (path[0] == 'F' && size && !strcmp(path, "FILEMODS.DBP"))
+ 				{
++					if (!l.zip->FileOpen(&df, (char*)path, 0)) { l.complete = false; return; }
+ 					df->AddRef();
+ 					std::vector<char> mods;
+ 					mods.resize(size+sizeof('\0'));
+@@ -288,10 +298,11 @@
+ 					for (Bit16u read; size; size -= read, buf += read)
+ 					{
+ 						read = (Bit16u)(size > 0xFFFF ? 0xFFFF : size);
+-						if (!df->Read(buf, &read)) { DBP_ASSERT(0); }
++						if (!df->Read(buf, &read) || !read) break;
+ 					}
+ 					df->Close();
+ 					delete df;
++					if (size) { l.complete = false; return; }
+ 
+ 					const char* ptr = &mods[0];
+ 					while (Union_Modification::Deserialize(ptr, l.impl->modifications)) {}
+@@ -306,16 +317,18 @@
+ 					if (ext && (!memcmp(ext, ".EXE", 4) || !memcmp(ext, ".COM", 4) || !memcmp(ext, ".BAT", 4) || !strcmp(path, "DOS.YML"))) return;
+ 				}
+ 				CreateParentDirs(*l.impl->save_mem, path);
+-				if (!l.impl->save_mem->CloneEntry(l.zip, path)) { DBP_ASSERT(0); }
++				if (!l.impl->save_mem->CloneEntry(l.zip, path)) { l.complete = false; return; }
  				l.impl->save_size += size;
  			}
  		};
-+		saver.Open(save_file.c_str());
++		Bit32u files = saver.Open(save_file.c_str());
  		FILE* zip_file_h = fopen_wrap(save_file.c_str(), "rb");
- 		if (!zip_file_h) return;
+-		if (!zip_file_h) return;
++		if (!zip_file_h) { saver.Incomplete(); return; }
  
-@@ -356,23 +363,28 @@ struct unionDriveImpl
+ 		Loader l(new zipDrive(new rawFile(zip_file_h, false)), this, strict_mode);
+ 		const Bit16u save_errorcode = dos.errorcode;
+ 		DriveFileIterator(l.zip, Loader::LoadFiles, (Bitu)&l);
++		if (l.seen != files || !l.complete || ferror(zip_file_h)) saver.Incomplete();
+ 
+ 		// Forget delete modifications that have been re-added as files/directories to the save ZIP
+ 		for (Union_Modification* m : modifications)
+@@ -356,23 +369,28 @@ struct unionDriveImpl
  		}};
  
  		unionDriveImpl* impl = (unionDriveImpl*)implPtr;
@@ -80,7 +125,7 @@ diff --git a/src/dos/drive_union.cpp b/src/dos/drive_union.cpp
  
  		// Sort files by age so oldest files (which don't change anymore) are at the front of the save file.
  		// This is so most of the save file can be kept as is when updating a (potentially large) existing save.
-@@ -385,10 +397,8 @@ struct unionDriveImpl
+@@ -385,10 +403,8 @@ struct unionDriveImpl
  			Local::QueueFile("FILEMODS.DBP", false, (Bit32u)-1, impl->modification_date, impl->modification_time, 0, (Bitu)&save_files);
  
  		std::string sbuf;
@@ -93,7 +138,7 @@ diff --git a/src/dos/drive_union.cpp b/src/dos/drive_union.cpp
  		for (SaveFile& sf : save_files)
  		{
  			Bit32u size = sf.size;
-@@ -460,73 +470,12 @@ struct unionDriveImpl
+@@ -460,73 +476,12 @@ struct unionDriveImpl
  			if (sf.is_dir)
  				lfh[lfhlen - 1] = '/';
  
@@ -170,3 +215,30 @@ diff --git a/src/dos/drive_union.cpp b/src/dos/drive_union.cpp
  		impl->save_size = save_size;
  		impl->dirty = false;
  	}
+diff --git a/src/dos/drive_memory.cpp b/src/dos/drive_memory.cpp
+--- a/src/dos/drive_memory.cpp
++++ b/src/dos/drive_memory.cpp
+@@ -445,18 +445,20 @@
+ 	{
+ 		e = new Memory_File(stat.attr, name, stat.date, stat.time);
+ 		DOS_File* df;
+-		if (stat.size && src_drv->FileOpen(&df, (char*)src_path, 0))
+-		{
++		if (stat.size)
++		{
++			if (!src_drv->FileOpen(&df, (char*)src_path, 0)) { delete e->AsFile(); return false; }
+ 			df->AddRef();
+ 			e->AsFile()->mem_data.resize(stat.size);
+ 			Bit8u* buf = &e->AsFile()->mem_data[0];
+ 			for (Bit16u read; stat.size; stat.size -= read, buf += read)
+ 			{
+ 				read = (Bit16u)(stat.size > 0xFFFF ? 0xFFFF : stat.size);
+-				if (!df->Read(buf, &read)) { DBP_ASSERT(0); }
++				if (!df->Read(buf, &read) || !read) break;
+ 			}
+ 			df->Close();
+ 			delete df;
++			if (stat.size) { delete e->AsFile(); return false; }
+ 		}
+ 	}
+ 	dir->entries.Put(name, e);

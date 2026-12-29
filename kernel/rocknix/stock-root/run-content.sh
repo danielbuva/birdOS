@@ -229,21 +229,46 @@ retroarch_netplay() {
 			mark=$own/link-resume
 		fi
 		# An earlier resume point that could not go back yet is the only one.
-		if [ -e "$mark" ]; then
+		if [ -e "$mark" ] || [ -L "$mark" ]; then
 			printf 'bird together an earlier resume point is still aside\n'
 			return 1
 		fi
+		# Remove exactly the files put aside. A second expansion can see
+		# names the first one missed when a card read failed.
+		local -a moving
+		mapfile -d '' -t moving < <(find "$RAD_STATE/." -maxdepth 1 -name '*.state.auto*' -print0) || return 1
+		wait "$!" || return 1
+		# A missing or damaged record can leave the only resume point here.
+		# Keep it and the matching save together until recovery is certain.
+		local slot=1 settled=
 		copy=$own/link-backup/$RAD_CORE/$RAD_TITLE
-		rm -rf "$copy" "$copy.resume" && mkdir -p "$copy" "$copy.resume" &&
-			cp -a "$RAD_SAVE/." "$copy/" || return 1
+		while [ -e "$copy.resume" ] || [ -L "$copy.resume" ]; do
+			if [ ! -L "$copy.resume" ] && [ -d "$copy.resume/.settled" ] && [ ! -L "$copy.resume/.settled" ]; then
+				settled=$copy.resume
+				break
+			fi
+			(( ++slot <= 99 )) || return 1
+			copy=$own/link-backup/kept-$slot/$RAD_CORE/$RAD_TITLE
+		done
+		if [ -n "$settled" ]; then
+			rm -rf "$copy" "$settled" && mkdir "$copy.resume" || return 1
+		elif [ -d "$copy" ]; then
+			# First prove the resume folder was free, even after a read error.
+			mkdir "$copy.resume" && rm -rf "$copy" || return 1
+		else
+			mkdir -p "${copy%/*}" && mkdir "$copy" "$copy.resume" || return 1
+		fi
+		cp -a "$RAD_SAVE/." "$copy" || { rmdir "$copy.resume"; return 1; }
 		# On the card before anything moves: bird-link gives it back after
 		# the game, or at the next start when the power went.
 		mkdir -p "${mark%/*}" &&
 			printf '%s\n' "$copy" "$RAD_SAVE" "$RAD_STATE" >"$mark" && sync || return 1
-		for file in "$RAD_STATE"/*.state.auto*; do
-			[ ! -e "$file" ] || cp -p "$file" "$copy.resume/" || return 1
+		for file in "${moving[@]}"; do
+			[ -f "$file" ] && cp -p "$file" "$copy.resume/" || return 1
 		done
-		sync && rm -f "$RAD_STATE"/*.state.auto* && sync || return 1
+		if (( ${#moving[@]} )); then
+			sync && rm -- "${moving[@]}" && sync || return 1
+		fi
 	fi
 }
 

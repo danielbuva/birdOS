@@ -141,7 +141,7 @@ def setUpModule():
     phone = WORK / "bird-phone"
     phone.write_text("#!/bin/sh\necho 'ready 127.0.0.1 locked'\nexec cat\n")
     phone.chmod(0o755)
-    subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", "-O1", "-fsanitize=address,undefined",
+    subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", "-O0", "-fsanitize=address,undefined",
                     f'-DBIRD_PHONE="{phone}"', "-DGUIDE_PAGE_TIMEOUT_MS=1250", "-I", str(ROOT / "apps/kit"),
                     "-o", str(WORK / "bird-guide"), str(GUIDE / "guide-main.c"), str(GUIDE / "guide.c"),
                     str(ROOT / "apps/kit/bird-kit.c"), str(ROOT / "apps/kit/qrcodegen.c"), "-lm"], check=True)
@@ -149,7 +149,7 @@ def setUpModule():
     # the static library, with the rest of the libraries listed separately.
     if pathlib.Path("/usr/include/mupdf/fitz.h").exists():
         parts = "mupdf-third freetype harfbuzz jpeg openjp2 jbig2dec gumbo mujs z m".split()
-        command = [CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O1",
+        command = [CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O0",
                    "-o", str(WORK / "bird-page"), str(GUIDE / "page.c"), "-lmupdf"]
         if subprocess.run(command, stderr=subprocess.DEVNULL).returncode:
             subprocess.run([*command, *(f"-l{p}" for p in parts)], stderr=subprocess.DEVNULL)
@@ -181,7 +181,7 @@ class Reader(unittest.TestCase):
 
     def start(self, *words, env=None):
         app = App([str(WORK / "bird-guide"), str(self.game), *words], env={**self.env, **(env or {})})
-        time.sleep(0.4)
+        app.settle(0.4)
         return app
 
     def has(self):

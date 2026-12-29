@@ -43,6 +43,22 @@ log_uptime() {
  printf '%s%s\n' "$UPTIME_PREFIX" "$UPTIME_VALUE"
 }
 
+# Whether these settings are damaged: a last line that was cut, a byte that no
+# text has, or no host name. Letters like é are fine: a game's name can be in a key.
+damaged() {
+ last=$(tail -c 1 "$1") || return 0
+ [ -z "$last" ] || return 0
+ # Pass a failed first read through the pipe as one bad byte.
+ bad=$({ LC_ALL=C tr -d '\011\012\040-\176\200-\377' <"$1" || printf x; } |
+       LC_ALL=C tr '\000-\377' x) || return 0
+ [ -z "$bad" ] || return 0
+ grep -q '^system\.hostname' "$1" && return 1
+ [ "$?" -eq 1 ] || return 0
+ # A missing host name is allowed only if the backup lacks it too.
+ grep -q '^system\.hostname' "$BACKUP"
+ [ "$?" -ne 1 ]
+}
+
 [ -d "$LOG_DIR" ] || mkdir -p "$LOG_DIR" || exit 70
 exec >>"$LOG" 2>&1 || exit 71
 trap cleanup EXIT
@@ -97,6 +113,11 @@ if [ ! -s "$TEMP" ] || ! cmp -s "$SOURCE" "$TEMP"; then
  fail verify 78 byte-mismatch
 fi
 printf 'config stage=verify result=identical\n'
+
+# The older copy is what the next start repairs damaged settings with.
+if [ -s "$BACKUP" ] && damaged "$TEMP"; then
+ fail source-check 84 source-damaged
+fi
 
 if sync "$TEMP" 2>/dev/null; then
  printf 'config stage=flush result=complete method=file\n'

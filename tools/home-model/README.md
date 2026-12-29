@@ -37,6 +37,9 @@ the catalog. It skips drawing, file parsing, label changes, early startup
 caches, the other choices on Add to and edits to Favorites or collections.
 What a made Home holds, and the note for the first picture, are left out too.
 `can_save` includes the space for the text and the result of writing the file.
+The replay card supports moving a broken tile file aside without replacing
+an earlier copy and moving it back if the write fails. The model checks
+the resulting Home. It does not count the copies.
 
 ## Run it
 

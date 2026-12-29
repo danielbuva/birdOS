@@ -45,7 +45,7 @@ python3 -B "$ROOT/generate-launcher-emulators.py" --check || {
 build_and_run() {
 	NAME=$1
 	shift
-	"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
+	"$CC" -std=c11 -O0 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
 		-Wno-unused-function -Wno-unused-variable "$@" \
 		-DBIRD_TEST_CARD_CATALOG=\"$TMP/card.catalog\" \
 		-DBIRD_TEST_GROWN_CATALOG=\"$TMP/grown.catalog\" \
@@ -62,13 +62,13 @@ for START in early return; do
 	[ "$START" = return ] || set -- \
 		-DSTORAGE_READY_SIGNAL='"/run/bird/bird-storage-ready"' \
 		-DHANDOFF_ACTION_PATH='"/run/bird/bird-launch-action"'
-	"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
+	"$CC" -std=c11 -O0 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
 		-Wno-unused-function -Wno-unused-variable "$@" \
 		"$ROOT/kernel/rocknix/tests/menu-dim-host.c" \
 		-o "$TMP/menu-dim-host-$START"
 	"$TMP/menu-dim-host-$START"
 	# The same menu as people get it: it sleeps until someone turns that off.
-	"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_RELEASE_BUILD=1 -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
+	"$CC" -std=c11 -O0 -Wall -Wextra -Werror -DBIRD_RELEASE_BUILD=1 -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
 		-Wno-unused-function -Wno-unused-variable "$@" \
 		"$ROOT/kernel/rocknix/tests/menu-dim-host.c" \
 		-o "$TMP/menu-dim-host-$START-people"
@@ -77,21 +77,21 @@ done
 
 # Recent games from play to resume, over several menus and power cuts.
 python3 -B "$ROOT/generate-launcher-menu.py" --languages "$TMP/languages"
-"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
+"$CC" -std=c11 -O0 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
 	-Wno-unused-function -Wno-unused-variable \
 	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \
 	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
 	-o "$TMP/recent-games-host"
 "$TMP/recent-games-host"
 # The same with the empty battery's switch on (docs/LOW_BATTERY.md).
-"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
+"$CC" -std=c11 -O0 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
 	-Wno-unused-function -Wno-unused-variable -DBIRD_BATTERY_EMPTY=1 \
 	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \
 	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
 	-o "$TMP/recent-games-host-empty"
 "$TMP/recent-games-host-empty"
 # A start straight into a game, which no build has yet (launcher/bird-straight.h).
-"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
+"$CC" -std=c11 -O0 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
 	-Wno-unused-function -Wno-unused-variable -DBIRD_STRAIGHT \
 	-DSTORAGE_READY_SIGNAL=\"/run/bird/bird-storage-ready\" \
 	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \

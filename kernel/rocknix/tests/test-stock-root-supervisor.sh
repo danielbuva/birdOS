@@ -526,6 +526,9 @@ grep -Eq '^		10\|.*\|27\|28\|29\|30\|31\|32\) return 0 ;;' "$SUPERVISOR"
 	[ -z "$(radio_free)" ]
 )
 
+# Bash runs our EXIT trap in a background part that is ended before it has traps
+# of its own, which would remove the folder here.
+trap - EXIT INT TERM HUP
 # A limit runs the gate, a watcher that is stopped again, and the fold. A
 # refusal starts nothing and notes nothing.
 cat >"$PLAY_LIMITER" <<'EOF'
@@ -556,9 +559,6 @@ rm "$APPS_LIST"
 run_content "$REQUEST" >/dev/null || :
 ! grep -q limiter "$CALLS" || false
 rm -f "$APPS_LIST" "$REQUEST" "$PLAY_LIMIT"
-# Bash runs our EXIT trap in a background part that is ended before it has traps
-# of its own, which would remove the folder here.
-trap - EXIT INT TERM HUP
 # After a game, apps that asked get its address, once the menu has been up for a
 # while, and are stopped before anything else runs. Without one nothing is started.
 cat >"$TMP/after" <<'EOF'
@@ -693,7 +693,7 @@ EOF
 chmod 0755 "$TMP/switching"
 CONTENT_CLIENT=$TMP/switching SWITCH_NEXT=$TMP/switch-next SWITCH_STOP=$TMP/switch-stop
 RECENT_LOG=$TMP/recent.txt LAUNCHER=$TMP/ours OUR_LAUNCHER=$TMP/ours
-export SWITCH_NEXT
+export SWITCH_NEXT SWITCH_STOP
 rm -f "$CALLS.lease" "$SWITCH_NEXT" "$SWITCH_STOP"
 switching() {
 	STATUS=0 SWITCHED= AFTER_GAME=
@@ -724,6 +724,7 @@ echo 0 >"$CALLS.status"
 # A power off asked for from outside, or a cut file: no game follows.
 : >"$CALLS.off"
 switching '1\ng\nTWO\n/storage/roms/GB/Two.gb\n'
+[ -e "$SWITCH_STOP" ] && [ -e "$SWITCH_NEXT" ] && [ ! -s "$CALLS.next" ] || false
 [ "$PLAYED:$SWITCHED" = '/storage/roms/GB/One.gb;:' ] && [ ! -s "$SWITCH_NEXT" ] || false
 rm "$CALLS.off"
 # That power off was refused, or an earlier supervisor left its choice behind.
@@ -1011,6 +1012,8 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 (
 	eval "$(sed -n '/^settle_selectors() {$/,/^}$/p;/^update_note() {/,/^}$/p;/^adopt_early_launcher() {$/,/^}$/p;/^service_handoff_action() {$/,/^}$/p;/^accept_completed_early_action() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
 	EXTLINUX=$TMP/extlinux RELEASE_ID=v2 FIRST_FRAME=$TMP/drawn HANDOFF_ACTION=$TMP/try-action
+	CLOSING=$TMP/no-game-closing
+	eval "$(sed -n '/^closing_wait() {$/,/^}$/p' "$SUPERVISOR")"
 	mkdir -p "$EXTLINUX"
 	echo old >"$EXTLINUX/extlinux.conf"
 	echo new >"$EXTLINUX/trial.conf"
@@ -1111,6 +1114,8 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 
 # The menu's list is renewed after PortMaster only when Ports changed.
 eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^preview_open() {$/,/^}$/p;/^own_look() {$/,/^}$/p;/^switch_menu() {$/,/^}$/p;/^use_menu() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p;/^home_write_start() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"
+PAGE_RADIO=$TMP/no-page-radio
+eval "$(sed -n '/^radio_free() {$/,/^}$/p' "$SUPERVISOR")"
 ART_ASK=$TMP/art-ask ART_GROUP=$TMP/art-group
 LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py HOME_WRITER=
 LIBRARY_CHANGED=$TMP/changed
@@ -1686,6 +1691,14 @@ awk '
 	/^leaving\(\) \{/ {print; next}
 	/^not_leaving\(\) \{/,/^}/ {print; next}
 ' "$SUPERVISOR" >"$SHUTDOWN_FUNCTIONS"
+if [[ $OSTYPE == darwin* ]]; then
+	# macOS cannot open the read end of a pipe for writing through
+	# /dev/fd. Use a named pipe to exercise the same timed read.
+	mkfifo "$TMP/card-wait"
+	sed 's|<> <(:)|<> "$TMP/card-wait"|' "$SHUTDOWN_FUNCTIONS" >"$TMP/mac-functions.sh"
+	SHUTDOWN_FUNCTIONS=$TMP/mac-functions.sh
+	echo 'skip - opening a process substitution read and write needs Linux'
+fi
 FAKE_BIN=$TMP/fake-bin
 EVENTS=$TMP/shutdown-events
 mkdir -p "$FAKE_BIN"

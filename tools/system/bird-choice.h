@@ -11,6 +11,29 @@ static const char *perf_override;
 /* Every extra is wanted for this game, so not our small player (small_player). */
 static bool all_extras;
 
+/* load() for a list of lines: damage costs the lines that it hit. A zero byte ends one,
+ * and what has no room stays out. */
+static ssize_t load_lines(const char *path, char *text, size_t size)
+{
+    size_t used = 0;
+    ssize_t n = -1;
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0)
+        return -1;
+    while (used + 1 < size && (n = read(fd, text + used, size - 1 - used)) > 0)
+        used += n;
+    close(fd);
+    if (n < 0)
+        return -1;
+    for (char *zero = text; (zero = memchr(zero, 0, text + used - zero));)
+        *zero = '\n';
+    if (n)      /* more than fits: whole lines only */
+        while (used && text[used - 1] != '\n')
+            used--;
+    text[used] = 0;
+    return used;
+}
+
 /* The game's own line counts, then its system's, field by field. */
 static void read_choice(const char *path, const char *folder, char *core, char *mode)
 {
@@ -21,7 +44,7 @@ static void read_choice(const char *path, const char *folder, char *core, char *
     char system_core[32] = "", system_mode[16] = "";
     int extras = -1, system_extras = 0;
     all_extras = false;
-    if (load(PLAY_CHOICES, text, sizeof(text)) <= 0)
+    if (load_lines(PLAY_CHOICES, text, sizeof(text)) <= 0)
         return;
     for (line = text; *line; line = next) {
         next = line + strcspn(line, "\n");

@@ -46,11 +46,12 @@ static long read_small_file(const char *path, char *text, u64 size)
 	char at[256];
 	long got;
 	int fd;
+	text[0] = 0;
 	snprintf(at, sizeof at, "%s%s", card, path);
 	if ((fd = open(at, O_RDONLY | O_CLOEXEC)) < 0) return -errno;
 	got = read(fd, text, size - 1);
 	close(fd);
-	if (got >= 0) text[got] = 0;
+	text[got >= 0 ? got : 0] = 0;
 	return got;
 }
 

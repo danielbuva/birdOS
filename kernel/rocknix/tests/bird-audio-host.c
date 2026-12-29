@@ -30,6 +30,13 @@ static int saved(const char *text)
 int main(void)
 {
     char s[256];
+    uint32_t failures = 0;
+    for (uint32_t ms = 10; ms <= 5120; ms *= 2)
+        assert(bird_retry_ms(&failures) == ms);
+    assert(!bird_retry_ms(&failures) && failures > BIRD_START_RETRIES);
+    assert(!bird_retry_ms(&failures) && failures == BIRD_START_RETRIES + 1);
+    failures = 0;
+    assert(bird_retry_ms(&failures) == 10);
     /* bird-volume.sh's precedence, last value per key, and its default. */
     assert(bird_saved_volume("missing") == 50);
     assert(saved("") == 50);

@@ -581,6 +581,7 @@ EOF
     fi
     runner=$OLDPWD/kernel/rocknix/stock-root/run-content.sh
     sed -n -e '/^retroarch_save_profile() {$/,/^}$/p' \
+        -e '/^missing_disc_file() {/,/^}$/p' \
         -e '/^set_retroarch_key() {$/,/^}$/p' -e '/^prepare_retroarch_osd() {$/,/^}$/p' \
         -e '/^run_selected() {$/,/^}$/p' "$runner" |
         sed -e 's|/storage/bird-data|data|g' -e 's|/storage/roms/bezels|bezels|g' \
@@ -1437,11 +1438,14 @@ PY
     chmod +x "$old/bin/curl"
     cd "$old"
     # As build.sh runs it: the first wrong checksum ends everything.
-    { echo 'set -euo pipefail; cmd=$1 hash=$2'
+    { echo 'set -euo pipefail; cmd=$1 hash=$2 inputs=$PWD'
       sed -n '/^archive() {$/,/^}$/p' "$OLDPWD/$dir/build.sh"
       echo 'archive "$hash" lib.tar https://x'; } >run.sh
     export PATH=$old/bin:$PATH
     hash=$(printf new | shasum -a 256 | cut -d' ' -f1)
+    if bash run.sh reader "$hash" >log 2>&1; then exit 1; fi
+    grep -Fq "$old/lib.tar is not downloaded yet" log
+    [[ ! -e calls ]]
     printf old >lib.tar
     if SERVED=new bash run.sh reader "$hash" >/dev/null 2>&1; then exit 1; fi
     [[ $(cat lib.tar) = old && ! -e calls ]]

@@ -283,7 +283,7 @@ def main():
             time.sleep(0.4)
             app.press("up")
             app.press("a")                                  # Desktop, while Hades runs: asks first
-            time.sleep(0.2)
+            app.settle(0.2)
             assert not did("quit")
             app.press("a")
             wait_for(lambda: did("quit") and len(did("stream")) > len([stream]) + 1)

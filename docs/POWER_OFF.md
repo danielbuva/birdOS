@@ -36,6 +36,8 @@ don't shorten it.
    is what `bird-scope` gives a live save. The old "10 s" lasted 11 to 13 E, since it also read `/proc` every round.
 2. **Settings compared without a program** (step 5). bash compares the two files itself. A difference, a missing or empty
    file or a zero byte starts the script as before. The log keeps its lines, so `bird-bench.py shutdown` reads it.
+   Before replacing a settings backup, the script checks the copy for a complete last line,
+   invalid bytes and a missing host name. A failed check leaves the previous backup in place.
 3. **No `timeout` around `systemctl --force`** (step 6). The client now gives up by itself after 2 s for asking and 2 s for
    the answer. That also holds for its other calls.
 4. **Off by default: the panel sleeps from the press** (step 10). The same 120 ms, beside steps 3 to 7 instead of after

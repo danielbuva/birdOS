@@ -2,6 +2,7 @@
 """One-build bundles (docs/ONE_BUILD_UPDATE.md step 2) on disposable directories."""
 import contextlib
 import hashlib
+import host_files
 import importlib
 import io
 import itertools
@@ -237,10 +238,10 @@ class Exchanging(BuildFixture):
             raise ValueError("this system can not replace a file safely")
 
         def unchanged(action, *args):
-            before = [u.inventory(root) for root in (self.flash, self.data)]
+            before = [host_files.inventory(u, root) for root in (self.flash, self.data)]
             with patch.object(u, "exchange", refused), self.assertRaisesRegex(ValueError, "replace a file safely"):
                 action(self.flash, self.data, *args)
-            self.assertEqual([u.inventory(root) for root in (self.flash, self.data)], before)
+            self.assertEqual([host_files.inventory(u, root) for root in (self.flash, self.data)], before)
         unchanged(u.install_build, v2, self.pub)
         u.install_build(self.flash, self.data, v2, self.pub)
         unchanged(u.revert_build, self.pub)
@@ -1128,16 +1129,16 @@ class OneBuild(BuildFixture):
             with patch.object(u, "LOADERS", {only: 1}):
                 path = self.bundle(release, 3, 1)
             u.verify_build(path, self.pub, only)
-            before = u.inventory(self.root)
+            before = host_files.inventory(u, self.root)
             for refused in (other, "0"*64):
                 self.assertRaisesRegex(ValueError, "not signed for this card's loader", u.install_build,
                                        self.flash, self.data, path, self.pub, loader=refused)
                 self.assertRaisesRegex(ValueError, "not signed for this card's loader", u.repair_build,
                                        self.flash, self.data, path, self.pub, loader=refused)
-            self.assertEqual(u.inventory(self.root), before)
+            self.assertEqual(host_files.inventory(u, self.root), before)
 
     def test_refusals_leave_the_card_unchanged(self):
-        before = u.inventory(self.root)
+        before = host_files.inventory(u, self.root)
         cases = [
             (self.bundle("v0", 0, 0), "older build"),
             (self.bundle("v3", 3, 2), "build skipped"),
@@ -1149,7 +1150,7 @@ class OneBuild(BuildFixture):
                 self.assertRaisesRegex(ValueError, reason, u.install_build,
                                        self.flash, self.data, bundle, self.pub)
                 self.assertEqual(self.active(), "v1")
-        after = u.inventory(self.root)
+        after = host_files.inventory(u, self.root)
         self.assertEqual({k: v for k, v in after.items() if k.startswith(("boot/", "data/"))},
                          {k: v for k, v in before.items() if k.startswith(("boot/", "data/"))})
 
@@ -1171,10 +1172,10 @@ class OneBuild(BuildFixture):
         put(self.flash, u.SELECTOR, (boot/u.PANEL2).read_bytes())  # as bird-rescue leaves it
         self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.PANEL2))
         # A build that would leave this handheld dark is refused before any change.
-        before = u.inventory(self.flash), u.inventory(self.data)
+        before = host_files.inventory(u, self.flash), host_files.inventory(u, self.data)
         with self.assertRaisesRegex(ValueError, "does not support this handheld's screen"):
             u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
-        self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), before)
+        self.assertEqual((host_files.inventory(u, self.flash), host_files.inventory(u, self.data)), before)
         shutil.rmtree(self.root/"bundle-v2")
         u.install_build(self.flash, self.data, self.bundle("v2", 2, 1, panel2=True), self.pub)
         now = (self.flash/u.SELECTOR).read_bytes()
@@ -1193,10 +1194,10 @@ class OneBuild(BuildFixture):
         self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.RG_SP))
         # The revised RG34XX-SP's tree would light its screen, and have sticks.
         for other in (False, True):
-            before = u.inventory(self.flash), u.inventory(self.data)
+            before = host_files.inventory(u, self.flash), host_files.inventory(u, self.data)
             with self.assertRaisesRegex(ValueError, "does not support this handheld's screen"):
                 u.install_build(self.flash, self.data, self.bundle("v2", 2, 1, panel2=other), self.pub)
-            self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), before)
+            self.assertEqual((host_files.inventory(u, self.flash), host_files.inventory(u, self.data)), before)
             shutil.rmtree(self.root/"bundle-v2")
         u.install_build(self.flash, self.data, self.bundle("v2", 2, 1, panel2=u.RG_SP), self.pub)
         self.assertEqual((self.active(), u.start_file(self.flash)), ("v2", u.RG_SP))
@@ -1281,16 +1282,16 @@ class OneBuild(BuildFixture):
         steps = []
         v2 = self.bundle("v2", 2, 1)
         probe = self.root/"probe"
-        shutil.copytree(self.root/"boot", probe/"boot")
-        shutil.copytree(self.root/"data", probe/"data")
+        host_files.copytree(self.root/"boot", probe/"boot")
+        host_files.copytree(self.root/"data", probe/"data")
         u.install_build(probe/"boot", probe/"data", v2, self.pub, checkpoint=steps.append)
         self.assertIn("activated", steps)
         self.assert_config_unchanged(probe/"boot")
         for stop in range(len(steps)):
             with self.subTest(stop=steps[stop]):
                 flash, data = self.root/f"cut{stop}/boot", self.root/f"cut{stop}/data"
-                shutil.copytree(self.root/"boot", flash)
-                shutil.copytree(self.root/"data", data)
+                host_files.copytree(self.root/"boot", flash)
+                host_files.copytree(self.root/"data", data)
                 seen = []
 
                 def cut(step):
@@ -1319,12 +1320,12 @@ class OneBuild(BuildFixture):
         def save():
             shutil.rmtree(snapshot, ignore_errors=True)
             for part in ("boot", "data"):
-                shutil.copytree(self.root/part, snapshot/part)
+                host_files.copytree(self.root/part, snapshot/part)
 
         def restore():
             for part in ("boot", "data"):
                 shutil.rmtree(self.root/part)
-                shutil.copytree(snapshot/part, self.root/part)
+                host_files.copytree(snapshot/part, self.root/part)
 
         cuts, died = 0, set()
         for action, end in (("build-install", "v2"), ("build-revert", "v1"),

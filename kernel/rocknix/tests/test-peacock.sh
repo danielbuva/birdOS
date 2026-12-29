@@ -12,7 +12,7 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-peacock.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/peacock/build.sh" "$TMP/theme"
 grep -q peacock "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" peacock "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" peacock "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
 python3 -c 'import PIL' 2>/dev/null || { echo "skip - no PIL, the tour did not run"; exit 0; }
 # The frames themselves, not a film of them: a film's compression would hide or
 # invent differences.
@@ -32,7 +32,7 @@ def stills(name, *flags):
     (battery / "status").write_text("Discharging\n")
     (at / "run/bird").mkdir(parents=True)
     (at / "run/bird/application-contract-ready").touch()
-    subprocess.run(["clang", "-std=gnu11", "-O2", "-w", '-DBIRD_LOOK="peacock/look.h"', *flags, "-o",
+    subprocess.run(["clang", "-std=gnu11", "-O0", "-w", '-DBIRD_LOOK="peacock/look.h"', *flags, "-o",
                     at / "film", root / "tools/look/film.c"], check=True)
     film = subprocess.Popen([at / "film", at, root / "tools/peacock/tour.txt"], stdout=subprocess.PIPE,
                             stderr=(at / "said").open("w"))

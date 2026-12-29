@@ -169,7 +169,7 @@ run() {
 		BIRD_NM_TIMESTAMPS="$CASE/timestamps" \
 		BIRD_LS_PROGRAM=/bin/ls BIRD_HEAD_PROGRAM=head \
 		BIRD_USLEEP_PROGRAM="$TMP/bin/usleep" \
-		"$SCRIPT" "$@" >"$CASE/out" || STATUS=$?
+		"$BASH" "$SCRIPT" "$@" >"$CASE/out" || STATUS=$?
 	if [ "$STATUS" -ne "$EXPECTED" ]; then
 		printf 'case %s: status %s, expected %s\n' "${CASE##*/}" "$STATUS" "$EXPECTED" >&2
 		cat "$CASE/network.log" >&2

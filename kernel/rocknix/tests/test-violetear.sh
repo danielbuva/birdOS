@@ -11,8 +11,8 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-violetear.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/violetear/build.sh" "$TMP/theme"
 grep -q violetear "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" violetear "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
-sh "$ROOT/tools/look/build.sh" violetear "$TMP/still" -DVT_STEP_MS=0
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" violetear "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" violetear "$TMP/still" -DVT_STEP_MS=0
 cat >"$TMP/look.c" <<'END'
 #define BIRD_LOOK_READER 1
 #include <stdio.h>

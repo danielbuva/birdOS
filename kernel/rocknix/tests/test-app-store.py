@@ -380,6 +380,24 @@ class Store(unittest.TestCase):
         for path in self.web.iterdir():
             path.unlink()
 
+    def test_download_messages(self):
+        self.release(self.one)
+        self.assertEqual(self.run_tool("refresh"), 0, self.said)
+        path = self.web / self.one.name
+        partial = self.apps / (".get-" + self.one.name)
+        path.unlink()
+        self.assertEqual(self.run_tool("get", "clock"), 1)
+        self.assertFalse(partial.exists())
+        self.assertEqual(self.said, "COULDN'T DOWNLOAD THE FILE")
+        shutil.copy(self.one, self.web)
+        Server.drop = 4
+        self.assertEqual(self.run_tool("get", "clock"), 1)
+        self.assertTrue(0 < partial.stat().st_size < path.stat().st_size)
+        self.assertEqual(self.said, "PART OF THE FILE IS SAVED. TRY AGAIN.")
+        self.assertEqual(self.run_tool("get", "clock"), 0, self.said)
+        self.assertEqual(self.installed(), {"clock": 1})
+        self.assertTrue(Server.asked[-1][1].startswith("bytes="))
+
     def test_extra_files(self):
         (self.web/"m.bin").write_bytes(self.model)
         digest = hashlib.sha256(self.model).hexdigest()
@@ -403,10 +421,11 @@ class Store(unittest.TestCase):
         (self.web/"m.bin").unlink()
 
     # ---- the screen ----
-    def screen(self, phone="echo 'ready 192.0.2.1 open'; read x", word=None):
+    def screen(self, phone="echo 'ready 192.0.2.1 open'; read x", word=None, space=None):
         (self.at/"phone").write_text("#!/bin/sh\n" + phone + "\n")
         (self.at/"phone").chmod(0o755)
-        self.app = APP.App([self.tool, *([word] if word else [])], stderr=subprocess.PIPE, text=True)
+        env = {"STORE_FREE": str(space)} if space is not None else {}
+        self.app = APP.App([self.tool, *([word] if word else [])], env=env, stderr=subprocess.PIPE, text=True)
         self.addCleanup(self.close)
         time.sleep(0.6)
 
@@ -597,6 +616,40 @@ class Store(unittest.TestCase):
         self.assertTrue((self.storage/".config/bird-apps/clock").exists())
         self.look("removed")
 
+    def test_screen_space(self):
+        source = self.copy(self.one)
+        self.screen("exit 78", space=11000000)
+        self.app.press("a")
+        self.look("space")
+        before = self.app.pixels()
+        self.app.press("a")
+        self.assertEqual(self.app.pixels(), before)
+        self.assertTrue(source.exists())
+        self.assertEqual(self.installed(), {})
+        self.close()
+        # The reserve applies to an installation, never to opening what is there.
+        self.assertEqual(self.run_tool("add", source), 0, self.said)
+        self.screen("exit 78", space=0)
+        self.app.press("a")
+        self.look("open-full")
+        self.app.press("a")
+        self.assertEqual(self.app.end(2), 23)
+        self.assertEqual((self.at / "request").read_text(), "clock\n")
+
+    def test_screen_space_to_resume(self):
+        self.release(self.one)
+        self.apps.mkdir(parents=True)
+        partial = self.apps / (".get-" + self.one.name)
+        partial.write_bytes(self.one.read_bytes()[:-4096])
+        self.screen(space=(16 << 20) + 4096)
+        self.until(lambda: (self.storage/".cache/bird-store/apps.tsv").exists())
+        self.app.press("a")
+        self.look("space-resume")
+        self.app.press("a")
+        self.until(lambda: "clock" in self.installed())
+        self.assertIn("bytes=%d-" % (self.one.stat().st_size - 4096), [r for p, r, _ in Server.asked])
+        self.app.press("b")
+
     def test_screen_without_wifi(self):
         self.screen("exit 78")
         self.look("empty")
@@ -653,7 +706,7 @@ class Store(unittest.TestCase):
         self.addCleanup(setattr, Server, "hang", False)
         self.app.press("a")
         self.app.press("a")
-        time.sleep(1)
+        self.app.settle(1)
         self.look("download")
         began = time.monotonic()
         self.app.press("b")

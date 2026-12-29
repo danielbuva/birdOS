@@ -70,7 +70,7 @@ printf 'answers\\nnote\\t  Key is behind the waterfall  \\n'
         def run(*buttons, path=game, shot=None):
             """Presses the buttons; the status, 124 while it is still open."""
             app = App([str(program), path], env=env)
-            time.sleep(0.3)
+            app.settle(0.3)
             for button in buttons:
                 if button == "wait":
                     time.sleep(1)
@@ -121,6 +121,9 @@ printf 'answers\\nnote\\t  Key is behind the waterfall  \\n'
         lock.touch()
         before = saved.read_text()
         check("locked: Y and A change nothing", run("y", "a", "a", "y", "a", "b", "b") == 0 and saved.read_text() == before)
+        env["BIRD_LOCK"] = str(lock / "mode")
+        check("lock lookup failed", run("y", "a", "a", "y", "a", "b", "b") == 0 and saved.read_text() == before)
+        env["BIRD_LOCK"] = str(lock)
         lock.unlink()
 
         saved.write_text("x" * 700 + "\n")
@@ -129,7 +132,7 @@ printf 'answers\\nnote\\t  Key is behind the waterfall  \\n'
         def read_first(text):
             saved.write_bytes(text)
             app = App([str(program), game], env=env)
-            time.sleep(0.3)
+            app.settle(0.3)
             pixels = app.pixels()
             for key in ("down", "down", "a"):
                 app.press(key, settle=0.15)

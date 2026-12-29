@@ -18,8 +18,8 @@ fi
 sh "$ROOT/apps/gannet/build.sh" "$TMP/theme"
 grep -q gannet "$TMP/theme/early/menu"
 [ -s "$TMP/theme/sounds/move.wav" ]
-sh "$ROOT/tools/look/build.sh" gannet "$TMP/still" -DGANNET_MOTION=0
-sh "$ROOT/tools/look/build.sh" gannet "$TMP/later" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" gannet "$TMP/still" -DGANNET_MOTION=0
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" gannet "$TMP/later" -DLOOK_ANIMATE_AFTER_APPS
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 timeout 300 python3 -B "$ROOT/tools/look/demo.py" gannet "$TMP/out" >"$TMP/log"
 grep -q 'frame .* 12-value' "$TMP/log"

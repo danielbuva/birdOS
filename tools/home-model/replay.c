@@ -4,9 +4,9 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "host.inc"
 
-enum { CARD_READ = 61, CARD_WRITE = 62, STYLE_READ = 63 };
-static char card[HOME_TEXT_MAX], half[HOME_TEXT_MAX];
-static u32 card_size, half_size, card_at;
+enum { CARD_READ = 61, CARD_WRITE = 62, STYLE_READ = 63, ASIDE_READ = 64 };
+static char card[HOME_TEXT_MAX], half[HOME_TEXT_MAX], aside[HOME_TEXT_MAX];
+static u32 card_size, half_size, aside_size, card_at;
 static int refuses;
 static const char *style; /* a Home made from the card's games or systems, or none */
 
@@ -15,6 +15,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
     if (number == 56 && strstr((const char *)a1, "home-tiles")) {
         if ((int)a2 & O_CREAT) { half_size = 0U; return CARD_WRITE; }
         card_at = 0U;
+        if (strstr((const char *)a1, "home-tiles.damaged")) return aside_size ? ASIDE_READ : -ENOENT;
         return card_size ? CARD_READ : -ENOENT;
     }
     if (number == 56 && strstr((const char *)a1, "home-style")) {
@@ -31,11 +32,23 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
         style = 0;
         return 0;
     }
-    if (number == 63 && a0 == CARD_READ) {
-        u32 n = card_size - card_at < (u32)a2 ? card_size - card_at : (u32)a2;
-        memcpy((void *)a1, card + card_at, n);
+    if (number == 63 && (a0 == CARD_READ || a0 == ASIDE_READ)) {
+        u32 left = (a0 == CARD_READ ? card_size : aside_size) - card_at;
+        u32 n = left < (u32)a2 ? left : (u32)a2;
+        memcpy((void *)a1, (a0 == CARD_READ ? card : aside) + card_at, n);
         card_at += n;
         return n;
+    }
+    /* A broken file moves aside before publication and back on a refusal. */
+    if (number == 276 && strstr((const char *)a1, "home-tiles") && strstr((const char *)a3, "home-tiles")) {
+        int back = strstr((const char *)a1, "home-tiles.damaged") != NULL;
+        u32 *from = back ? &aside_size : &card_size, *to = back ? &card_size : &aside_size;
+        if (!*from) return -ENOENT;
+        if (*to) return -17; /* EEXIST */
+        memcpy(back ? card : aside, back ? aside : card, *from);
+        *to = *from;
+        *from = 0;
+        return 0;
     }
     if (number == 64 && a0 == CARD_WRITE) {
         memcpy(half + half_size, (const void *)a1, (size_t)a2);
@@ -225,7 +238,7 @@ static void make_card(void) {
     char line[20][CATALOG_PATH_MAX_BYTES + 40U];
     u32 lines = 0U, chance = (u32)one_of(4) * 2U + 2U;
     int broken = !one_of(8);
-    card_size = 0U;
+    card_size = aside_size = 0U;
     if (!one_of(4)) return;
     for (u32 i = 0U; i < 11U; i++)
         if (i == 7U || i == 8U ? !(broken && !one_of(2)) : (u32)one_of(9) < chance) strcpy(line[lines++], ids[i]);

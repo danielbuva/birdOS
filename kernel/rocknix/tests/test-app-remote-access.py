@@ -258,7 +258,7 @@ try:
     if os.environ.get("REMOTE_SHOTS"):
         app.shot(os.environ["REMOTE_SHOTS"] + "/connected.png")
     app.press("b")
-    time.sleep(0.5)
+    app.settle(0.5)
     check("B asks first while someone is connected", listening(PORT) and app.process.poll() is None)
     app.press("a")
     check("and then ends it", app.process.wait(10) == 0 and not listening(PORT))
@@ -287,7 +287,7 @@ try:
     (WORK / "wifi").write_text("open")
     app = screen()
     app.press("a")
-    time.sleep(1)
+    app.settle(1)
     check("a network without a password is asked about first", not listening(PORT))
     app.press("a")
     until("and then it opens", lambda: listening(PORT))
@@ -299,7 +299,7 @@ try:
 
     app = screen()
     app.press("a")
-    time.sleep(1)
+    app.settle(1)
     app.press("b")
     check("B at that question leaves it off", app.process.wait(10) == 0 and not listening(PORT))
     app.end(0)

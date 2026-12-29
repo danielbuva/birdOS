@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import zipfile
@@ -37,6 +38,26 @@ static int step(void)
 }
 #define NEXT(name) __typeof__(&name) next = (__typeof__(&name))dlsym(RTLD_NEXT, #name)
 static int broken(const char *path) { return getenv("BROKEN") && strstr(path, getenv("BROKEN")); }
+static int short_fd = -1, started;
+static int watch(const char *path, int fd)
+{
+    if (getenv("SHORT_READ") && strstr(path, getenv("SHORT_READ"))) {
+        short_fd = fd;
+        started = 0;
+    }
+    return fd;
+}
+ssize_t read(int fd, void *p, size_t n)
+{
+    NEXT(read);
+    if (fd >= 0 && fd == short_fd && n) {
+        if (!started++)
+            return next(fd, p, 1);
+        short_fd = -1;
+        if (getenv("FAIL_LATER")) { errno = EIO; return -1; }
+    }
+    return next(fd, p, n);
+}
 int rename(const char *a, const char *b) { NEXT(rename); step(); return next(a, b); }
 int unlink(const char *a) { NEXT(unlink); step(); return next(a); }
 int mkdir(const char *a, mode_t m) { NEXT(mkdir); step(); return next(a, m); }
@@ -56,13 +77,13 @@ int open(const char *path, int flags, ...)
     va_end(args);
     if (flags & O_CREAT) step();
     if (broken(path)) { errno = EIO; return -1; }
-    return next(path, flags, mode);
+    return watch(path, next(path, flags, mode));
 }
 int openat(int dir, const char *path, int flags, ...)
 {
     NEXT(openat);
     if (broken(path)) { errno = EIO; return -1; }
-    return next(dir, path, flags);
+    return watch(path, next(dir, path, flags));
 }
 int access(const char *path, int how)
 {
@@ -151,11 +172,12 @@ class Card:
     def ask(self, title, new, old="-", answers="", cut=0, full=False, **env):
         rom = self.data / "ROMS" / title
         env = dict(os.environ, ANSWERS=answers, TZ="UTC", **env)
-        if "BROKEN" in env or "UNREAD" in env:
+        if "BROKEN" in env or "UNREAD" in env or "SHORT_READ" in env:
             env.update(LD_PRELOAD=str(self.shim), CUT="0")
         if cut:
             env.update(LD_PRELOAD=str(self.shim), CUT=str(cut), **({"FULL": "1"} if full else {}))
-        run = subprocess.run([self.tool, title.split("/")[0], title, rom, new, old], capture_output=True, text=True, env=env)
+        run = subprocess.run([self.tool, title.split("/")[0], title, rom, new, old], capture_output=True, text=True, env=env,
+                             timeout=10)
         asked = [line.split()[1] for line in run.stdout.splitlines() if line.startswith("ASK")]
         return run.returncode, asked, run.stdout
 
@@ -206,6 +228,9 @@ def main(tmp):
                     "-o", tmp / "checked", ROOT / "tools/system/bird-carry.c", "-lz"], check=True)
     subprocess.run([CC, "-std=gnu11", "-O1", "-w", "-DCARRY_TEST", f'-DCLIENT="{client}"', *common, "-o", tool,
                     ROOT / "tools/system/bird-carry.c", "-lz"], check=True)
+    if sys.platform != "linux":
+        print("SKIP: built bird-carry for tests, need Linux input headers and LD_PRELOAD for the app and power cuts")
+        raise SystemExit(77)
     # And as it ships.
     subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation", *common[2:],
                     "-o", tmp / "shipped", ROOT / "tools/system/bird-carry.c", ROOT / "apps/kit/bird-kit.c",
@@ -381,9 +406,88 @@ def main(tmp):
     (card.data / f"{arq}.state").mkdir(parents=True)
     assert card.ask(title, "arq_gba", answers="s")[1] in ([], ["positions"])
 
+    # A single byte of the list can't tell us whether a position is a copy.
+    card.tool = tool
+    carried = f"{Path(arq).parent}/.carried"
+    copy_hash = b"@" + hashlib.sha256(b"copy").hexdigest().encode() + b" "
+    for fail in (True, False):
+        card.fresh()
+        card.put(f"{kept_mgba}.state", b"mgba later", when=1_700_000_100)
+        card.put(f"{kept_mgba}.state1", b"other")
+        card.put(f"{arq}.state", b"copy")
+        card.put(carried, copy_hash + b"4 1700000000 Pet.state\n")
+        before = card.files("States")
+        trouble = {"FAIL_LATER": "1"} if fail else {}
+        result = card.ask(title, "arq_gba", "mgba", "b", SHORT_READ=".carried", **trouble)
+        if fail:
+            assert result[:2] == (3, ["positions"]) and card.files("States") == before, result
+        else:
+            assert result[:2] == (0, []) and card.files("States")[f"{arq[7:]}.state"] == b"mgba later", result
+
+    # A damaged line must never turn arqGBA's own position into a replaceable copy.
+    card.tool = tmp / "checked"
+    for bad in (b"4 1700000000Pet.state\n", b"4 1700000000  Pet.state\n", b"04 1700000000 Pet.state\n",
+                b"4 1700000000\nPet.state\n", b"4 -9223372036854775808 Pet.state\n", b"4 " + b"9" * 80 + b" Pet.state\n",
+                b"4 1700000000 Pet.state\0broken\n", b"x\0" + b"4 1700000000 Pet.state\n"):
+        card.fresh()
+        for n in ("", "1", "2"):
+            card.put(f"{kept_mgba}.state{n}", b"mgba later", when=1_700_000_100)
+            card.put(f"{arq}.state{n}", b"copy" if n else b"mine")
+        mine_hash = b"@" + hashlib.sha256(b"mine").hexdigest().encode() + b" "
+        card.put(carried, copy_hash + b"4 1699999998 Pet.state1\n" + mine_hash + bad + copy_hash + b"4 1700000002 Pet.state2\n")
+        assert card.ask(title, "arq_gba", "mgba")[:2] == (0, []), bad
+        after = card.files("States")
+        assert after[f"{arq[7:]}.state"] == b"mine", bad
+        assert all(after[f"{arq[7:]}.state{n}"] == b"mgba later" for n in "12"), bad
+
+    # On a card that rounds to two seconds, a new position and its picture can both have
+    # the old size and time. Neither may be replaced, even when the other slot is renewed.
+    for elapsed in (0, 1, 2, 3):
+        card.fresh()
+        for n in ("", ".png", "1"):
+            card.put(f"{kept_mgba}.state{n}", b"copy")
+        assert card.ask(title, "arq_gba")[:2] == (0, [])
+        for n in ("", ".png"):
+            card.put(f"{arq}.state{n}", b"mine", when=1_700_000_000 + elapsed)
+        assert card.ask(title, "mgba", "arq_gba", "s")[:2] == (0, ["positions"]), elapsed
+        for n in ("", ".png", "1"):
+            card.put(f"{kept_mgba}.state{n}", b"mgba later", when=1_700_000_100)
+        assert card.ask(title, "arq_gba", "mgba")[:2] == (0, [])
+        after = card.files("States")
+        assert all(after[f"{arq[7:]}.state{n}"] == b"mine" for n in ("", ".png"))
+        assert after[f"{arq[7:]}.state1"] == b"mgba later"
+
+    # An old list without hashes is useful only while both emulators have identical bytes.
+    card.fresh()
+    for n in ("", "1"):
+        card.put(f"{kept_mgba}.state{n}", b"copy")
+        card.put(f"{arq}.state{n}", b"copy" if n else b"mine")
+    card.put(carried, b"4 1700000000 Pet.state\n4 1700000000 Pet.state1\n")
+    assert card.ask(title, "arq_gba", "mgba")[:2] == (0, [])
+    assert (data / carried).read_bytes() == copy_hash + b"4 1700000000 Pet.state1\n"
+    for n in ("", "1"):
+        card.put(f"{kept_mgba}.state{n}", b"mgba later", when=1_700_000_100)
+    assert card.ask(title, "arq_gba", "mgba")[:2] == (0, [])
+    after = card.files("States")
+    assert after[f"{arq[7:]}.state"] == b"mine" and after[f"{arq[7:]}.state1"] == b"mgba later"
+
+    # Same size and a difference of a second. Either record could be the one left after a cut.
+    card.tool = tool
+    for previous in (b"copy", b"next"):
+        card.fresh()
+        card.put(f"{kept_mgba}.state", b"last", when=1_700_000_010)
+        card.put(f"{arq}.state", previous)
+        both = copy_hash + b"4 1700000000 Pet.state\n@" + hashlib.sha256(b"next").hexdigest().encode()
+        card.put(carried, both + b" 4 1700000001 Pet.state\n")
+        before = card.files("States")
+        for path in (f"{kept_mgba}.state", f"{arq}.state"):
+            assert card.ask(title, "arq_gba", "mgba", "b", SHORT_READ=path, FAIL_LATER="1")[:2] == (3, ["positions"])
+            assert card.files("States") == before
+        assert card.ask(title, "arq_gba", "mgba")[:2] == (0, [])
+        assert card.files("States")[f"{arq[7:]}.state"] == b"last"
+
     # A cut at any change, and a card that is full from there on: mGBA's positions and arqGBA's own are never
     # touched, a copy is whole or absent, and it is still known as one, so a newer position replaces it later.
-    card.tool = tool
     for full in (False, True):
         for cut in range(1, 80):
             card.fresh()
@@ -403,6 +507,20 @@ def main(tmp):
             assert card.files("States")[f"{arq[7:]}.state1"] == b"mgba later", (cut, full)
             if done[0] != 99 and not full:
                 break
+    # The hashes and a long title take the list past 64 KiB well before the last slot.
+    card.fresh()
+    long_name = "s" * 224
+    long_game = f"GBA/{long_name}.gba"
+    source_dir = f"States/mgba_p2_s1/{long_game}"
+    dest_dir = f"States/arq_gba_p2_s1/{long_game}"
+    for slot in range(220):
+        card.put(f"{source_dir}/{long_name}.state{slot}", b"copy")
+    assert card.ask(long_game, "arq_gba", "mgba")[:2] == (0, [])
+    assert (data / dest_dir / ".carried").stat().st_size > 65536
+    assert card.ask(long_game, "mgba", "arq_gba")[:2] == (0, [])
+    card.put(f"{source_dir}/{long_name}.state219", b"later", when=1_700_000_100)
+    assert card.ask(long_game, "arq_gba", "mgba")[:2] == (0, [])
+    assert (data / dest_dir / f"{long_name}.state219").read_bytes() == b"later"
     card.tool = tmp / "checked"
     card.fresh()            # an empty file is no position, and stops no other one
     for n, held in (("", b""), ("1", b"one"), ("2", b"two")):
@@ -585,6 +703,30 @@ def main(tmp):
     card.put(f"Saves/{gambatte}.srm", c)
     assert card.ask(pet, "mgba", answers="b")[1] == ["either"]
 
+    # Keep another save even if the temporary name is a hard link to it.
+    game()
+    stage = data / "Saves/.bird-carry"
+    other = data / "Saves/another.srm"
+    other.write_bytes(c)
+    os.link(other, stage)
+    assert card.ask(pet, "mgba", "gambatte", "c")[0] == 3 and other.read_bytes() == c
+    assert stage.samefile(other)
+    game()
+    stage.write_bytes(b"interrupted")
+    assert card.ask(pet, "mgba", "gambatte", "c")[0] == 0 and not stage.exists()
+    game()
+    os.mkfifo(stage)
+    assert card.ask(pet, "mgba", "gambatte", "c")[0] == 3 and stage.is_fifo()
+    game()
+    source = data / f"Saves/{gambatte}.srm"
+    source.unlink()
+    os.mkfifo(source)
+    assert card.ask(pet, "mgba", "gambatte", "b")[0] == 3 and source.is_fifo()
+    game()
+    (data / "ROMS" / pet).unlink()
+    os.mkfifo(data / "ROMS" / pet)
+    assert card.ask(pet, "mgba", "gambatte", "b")[0] == 3
+
     # What can't be read is not missing: back to the menu, and nothing noted.
     card.tool = tool
     def unread(asked=(), **env):
@@ -595,9 +737,14 @@ def main(tmp):
     unread(BROKEN=".state.auto")
     unread(BROKEN="Pet & Go.srm")
     game(mine=None)
-    card.claim("a", target % ("gambatte", pet), "failed")
+    claim = card.claim("a", target % ("gambatte", pet), "failed")
+    unread(SHORT_READ="0.path", FAIL_LATER="1")
+    unread(["first-there"], SHORT_READ="0.path")
     for env in ({"BROKEN": "0.path"}, {"BROKEN": "/unsaved-"}, {"UNREAD": "0.path"}, {"UNREAD": "unsaved-" + "a" * 32}):
         unread(**env)
+    for bad_path in (b"", b"/other\0" + target.encode(), b"x" * 4096):
+        (claim / "0.path").write_bytes(bad_path)
+        unread()
     card.fresh()
     card.put("ROMS/CPS1/sf2.zip", b"x")
     card.put("Saves/fbneo_p2/CPS1/sf2.zip/sf2.fs", save("fs"))

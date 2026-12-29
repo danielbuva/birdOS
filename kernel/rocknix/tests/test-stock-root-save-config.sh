@@ -68,6 +68,19 @@ case ${0##*/} in
 	cmp)
 		exec "$BIRD_TEST_REAL_CMP" "$@"
 		;;
+	tail)
+		exit 2
+		;;
+	tr)
+		[ "$1" != -d ] || exit 2
+		exec "$BIRD_TEST_REAL_TR" "$@"
+		;;
+	grep)
+		# No match in the new settings, then an error on the old ones.
+		for file do :; done
+		[ "$file" != "$BIRD_TEST_BACKUP" ] || exit 2
+		exit 1
+		;;
 	cut|wc)
 		# Uptime uses read and comparison verifies length as well as bytes.
 		exit 27
@@ -215,6 +228,23 @@ assert_child_count cmp 1
 assert_child_count wc 0
 assert_child_count sync 2
 assert_no_temporary "$BACKUP_FILE"
+
+# A failed validation must not count as a clean end or a missing key.
+for reader in tail tr grep; do
+	prepare_case "failed-$reader"
+	BIRD_TEST_REAL_TR=$(command -v tr)
+	BIRD_TEST_BACKUP=$BACKUP_FILE
+	export BIRD_TEST_REAL_TR BIRD_TEST_BACKUP
+	ln -s "$SELF" "$MOCK_BIN/$reader"
+	case $reader in
+		tail) printf 'system.hostname=H700\naudio.volume=' >"$SOURCE_FILE" ;;
+		tr) printf 'system.hostname=H700\nx=\000bad\n' >"$SOURCE_FILE" ;;
+		grep) printf 'system.hostname=H700\n' >"$EXPECTED_OLD"; cp "$EXPECTED_OLD" "$BACKUP_FILE" ;;
+	esac
+	run_checkpoint success success success
+	assert_failed_checkpoint 84 'source-damaged'
+	unlink "$MOCK_BIN/$reader"
+done
 
 prepare_case missing-directory
 mv "$CONFIG_DIR" "$CASE_DIR/moved"

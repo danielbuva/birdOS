@@ -170,31 +170,46 @@ def scale_rgba(src: bytes, w: int, h: int, scale: float) -> tuple[int, int, byte
         pre[i * 4 + 2] = src[i * 4 + 2] * a
         pre[i * 4 + 3] = a * 255.0
     sx, sy = w / dw, h / dh
+
+    def steps(count: int, step: float, limit: int) -> list[tuple[int, int, float]]:
+        """For each target line the two source lines around it and the second one's share."""
+        found = []
+        for at in range(count):
+            exact = (at + 0.5) * step - 0.5
+            first = min(max(math.floor(exact), 0), limit - 1)
+            found.append((first, min(first + 1, limit - 1), min(max(exact - first, 0.0), 1.0)))
+        return found
+
+    columns = [(x0 * 4, x1 * 4, tx, 1 - tx) for x0, x1, tx in steps(dw, sx, w)]
+    rows: dict[int, list[tuple[float, float, float, float]]] = {}
+
+    def across(y: int) -> list[tuple[float, float, float, float]]:
+        """A source row at the target's width. Several target rows need the same one."""
+        if y not in rows:
+            row = pre[y * w * 4:(y + 1) * w * 4]
+            rows[y] = [(row[i] * kx + row[j] * tx, row[i + 1] * kx + row[j + 1] * tx,
+                        row[i + 2] * kx + row[j + 2] * tx, row[i + 3] * kx + row[j + 3] * tx)
+                       for i, j, tx, kx in columns]
+        return rows[y]
+
     out = bytearray(dw * dh * 4)
-    for y in range(dh):
-        fy = (y + 0.5) * sy - 0.5
-        y0 = min(max(int(math.floor(fy)), 0), h - 1)
-        y1 = min(y0 + 1, h - 1)
-        ty = min(max(fy - y0, 0.0), 1.0)
-        for x in range(dw):
-            fx = (x + 0.5) * sx - 0.5
-            x0 = min(max(int(math.floor(fx)), 0), w - 1)
-            x1 = min(x0 + 1, w - 1)
-            tx = min(max(fx - x0, 0.0), 1.0)
-            i00, i01 = (y0 * w + x0) * 4, (y0 * w + x1) * 4
-            i10, i11 = (y1 * w + x0) * 4, (y1 * w + x1) * 4
-            px = [0.0] * 4
-            for c in range(4):
-                top = pre[i00 + c] * (1 - tx) + pre[i01 + c] * tx
-                bottom = pre[i10 + c] * (1 - tx) + pre[i11 + c] * tx
-                px[c] = top * (1 - ty) + bottom * ty
-            a = px[3] / 255.0
-            o = (y * dw + x) * 4
+    o = 0
+    for y0, y1, ty in steps(dh, sy, h):
+        ky = 1 - ty
+        for (r0, g0, b0, a0), (r1, g1, b1, a1) in zip(across(y0), across(y1)):
+            a = (a0 * ky + a1 * ty) / 255.0
             if a > 0:
-                out[o] = min(255, round(px[0] / a))
-                out[o + 1] = min(255, round(px[1] / a))
-                out[o + 2] = min(255, round(px[2] / a))
-            out[o + 3] = min(255, round(a))
+                r = round((r0 * ky + r1 * ty) / a)
+                g = round((g0 * ky + g1 * ty) / a)
+                b = round((b0 * ky + b1 * ty) / a)
+                out[o] = r if r < 255 else 255
+                out[o + 1] = g if g < 255 else 255
+                out[o + 2] = b if b < 255 else 255
+                a = round(a)
+                out[o + 3] = a if a < 255 else 255
+            o += 4
+        for y in [y for y in rows if y < y0]:
+            del rows[y]
     return dw, dh, out
 
 
@@ -223,6 +238,14 @@ def over(dst_bgrx: bytearray, stride_px: int, x0: int, y0: int,
 # Theme model
 
 
+def drawn_shells(name: str, path: pathlib.Path, shells: dict):
+    """The module that draws a theme's shells, and what it drew."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module, module.faces(shells)
+
+
 def load(theme_id: str, variant: str | None = None) -> dict:
     """A theme definition; variant (theme["variants"]) puts every system in one shell."""
     path = THEMES / theme_id / "theme.json"
@@ -233,11 +256,8 @@ def load(theme_id: str, variant: str | None = None) -> dict:
         raise CartThemeError(f"{path}: screen must be 720x480 (the RG34XX-SP panel)")
     theme["_dir"] = path.parent
     if "procedural" in theme:
-        spec = importlib.util.spec_from_file_location(f"cart_shells_{theme_id.replace('-', '_')}",
-                                                      path.parent / theme["procedural"])
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        drawn = module.faces(theme["shells"])
+        module, drawn = drawn_shells(f"cart_shells_{theme_id.replace('-', '_')}",
+                                     path.parent / theme["procedural"], theme["shells"])
         theme["_module"] = module
         theme["_drawn"] = drawn
         faces = {name: {"w": w, "h": h, "label": list(label)} for name, (w, h, _, label) in drawn.items()}

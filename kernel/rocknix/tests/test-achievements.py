@@ -211,6 +211,13 @@ def build(url):
 
     with ThreadPoolExecutor(os.cpu_count()) as pool:
         objects = list(pool.map(one, [(f, ["-w"]) for f in theirs] + [(f, strict) for f in ours]))
+    # PPSSPP takes the same two files as C++, which is stricter about pointers.
+    plus = subprocess.run(["c++", "-std=gnu++17", *flags[7:], f"-I{work}", f"-I{APP}/emulator", "-w",
+                           "-x", "c++", "-fsyntax-only", "-"], text=True, capture_output=True,
+                          input="#define _GNU_SOURCE\n#include <stdint.h>\n#include <stdio.h>\n#include <string.h>\n"
+                                "#include <time.h>\n#include <unistd.h>\n#include <rc_client.h>\n"
+                                "#define BIRD_CHEEVOS_BODY\n#include \"bird-cheevos.h\"\n")
+    assert not plus.returncode, plus.stderr
     theirs, app, play = objects[:len(theirs)], objects[len(theirs):-1], objects[-1]
     link = ["cc", *flags[:5], "-Wl,--gc-sections"]
     subprocess.run([*link, *app, *theirs, "-lcurl", "-lpthread", "-lm",

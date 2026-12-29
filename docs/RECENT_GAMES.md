@@ -107,7 +107,8 @@ background save survives and there is no note.
 
 **The note** is `Bird/state/resume`: the path of the game, the last line of the log. It is written after the saves
 and only for a PSP game or a RetroArch game other than DOS, because nothing else opens where it was left.
-Quit > Shutdown leaves none, since no game runs then.
+If the last line contains zero bytes or the card returns a short read, there is no note.
+An older line cannot identify the game that just closed. Quit > Shutdown leaves no note either.
 
 **The next start.** The menu comes up exactly as it always does. When the card is ready it looks for the note, removes it
 first (so a game that hangs is not opened twice), selects the game in its list and queues it as a

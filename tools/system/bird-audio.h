@@ -6,6 +6,7 @@
 #define BIRD_AUDIO_H
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +17,16 @@
 #define BIRD_SETTINGS "/storage/.config/system/configs/system.cfg"
 #endif
 #define BIRD_MAX_DEVICES 64
+
+/* Give a busy device 10.23 seconds in all. Zero leaves only the usual close
+ * timer. A successful start or a new stream clears the count. */
+#define BIRD_START_RETRIES 10
+static inline uint32_t bird_retry_ms(uint32_t *failures)
+{
+    if (*failures <= BIRD_START_RETRIES)
+        (*failures)++;
+    return *failures > BIRD_START_RETRIES ? 0 : 10u << (*failures - 1);
+}
 
 /* The rules of saved_volume and normalize_volume in bird-volume.sh: the
  * last value of each key, system before local before global, 50 otherwise. */

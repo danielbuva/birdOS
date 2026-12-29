@@ -40,7 +40,7 @@ def until(holds, what, seconds=10):
 with tempfile.TemporaryDirectory(prefix="bird-pip-") as temporary:
     top = Path(temporary)
     paths = {"BIRD_PIP_FILE": top / "pip", "BIRD_PIP_PLACE": top / "place", "BIRD_PIP_INPUT": top / "pad",
-             "BIRD_PIP_RECENT": top / "recent.txt", "BIRD_PIP_ASLEEP": top / "standby.state"}
+             "PLAYER_ROOT": f"{top}/", "PLAYER_NOW": top / "player", "BIRD_PIP_ASLEEP": top / "standby.state"}
     program = top / "bird-pip"
     # Notes the order of the two calls that decide whether the video's place is saved.
     (top / "order.c").write_text(f'''#include <mpv/render.h>
@@ -66,7 +66,10 @@ void __wrap_mpv_render_context_free(mpv_render_context *render) {{ note("free");
                     "-c:v", "libx264", "-preset", "ultrafast", str(video)], check=True)
     (top / "film one.srt").write_text("1\n00:00:00,000 --> 00:02:00,000\nSUBTITLES SURVIVE\n")
     # The log of launches: the video watched last, then games.
-    (top / "recent.txt").write_text(f"/gone/old.mkv\n{video}\n/storage/roms/GB/a.gb\napp:clock\n")
+    (top / "players/2").mkdir(parents=True)
+    (top / "player").write_text("2\n")
+    recent = top / "players/2/recent.txt"
+    recent.write_text(f"/gone/old.mkv\n{video}\n/storage/roms/GB/a.gb\napp:clock\n")
 
     os.mkfifo(top / "pad")
     pad = os.open(top / "pad", os.O_RDWR)
@@ -109,6 +112,12 @@ void __wrap_mpv_render_context_free(mpv_render_context *render) {{ note("free");
         time.sleep(seconds)
         return shared()["seq"] == before
 
+    # A torn setting must not take effect. The first adjustment keeps all its bytes.
+    window = paths["BIRD_PIP_PLACE"]
+    damaged = b"0 301 42\n\0old"
+    window.write_bytes(damaged)
+    (top / "other").write_text("kept")
+    (top / "place.new").symlink_to(top / "other")
     # No file named: the last video in the log.
     player = subprocess.Popen([str(program)], env=environment, stderr=subprocess.DEVNULL)
     until(lambda: shared().get("w"), "no picture")
@@ -153,6 +162,19 @@ void __wrap_mpv_render_context_free(mpv_render_context *render) {{ note("free");
     time.sleep(0.1)
     moved = shared()["x"]
     assert 60 < moved < 300, moved
+    # The same push on a pad that reports often must not send the window to the far edge.
+    press(LEFT)
+    end = time.monotonic() + 0.25
+    high = 32767
+    while time.monotonic() < end:
+        event(3, 0, high)
+        event(0, 0, 0)
+        high ^= 1
+        time.sleep(0.002)
+    event(3, 0, 0)
+    time.sleep(0.1)
+    moved = shared()["x"]
+    assert 60 < moved < 300, moved
     event(3, 1, 20000)
     time.sleep(0.25)
     event(3, 1, 0)
@@ -167,11 +189,43 @@ void __wrap_mpv_render_context_free(mpv_render_context *render) {{ note("free");
     press(A)
     assert not still(), "A did not play again"
     # Pressed in a bag: nothing. The window has the buttons alone, so standby can't take them away.
+    before = shared()
     paths["BIRD_PIP_ASLEEP"].touch()
+    event(3, 0, -32768)
     press(R1)
     press(X)
+    event(3, 0, 0)
+    time.sleep(0.15)
     paths["BIRD_PIP_ASLEEP"].unlink()
     assert shared()["w"] == 220 and player.poll() is None, "a press in a bag reached the window"
+    assert shared()["x"] == before["x"], "the stick moved the window in standby"
+    # Standby can start halfway through a push, with no further input report.
+    event(3, 0, -32768)
+    until(lambda: shared()["x"] < before["x"], "the stick did not start moving")
+    paths["BIRD_PIP_ASLEEP"].touch()
+    time.sleep(0.08)
+    stopped = shared()["x"]
+    time.sleep(0.15)
+    assert 11 < stopped == shared()["x"], "the window kept moving during standby"
+    paths["BIRD_PIP_ASLEEP"].unlink()
+    time.sleep(0.1)
+    assert stopped == shared()["x"], "an old push came back after standby"
+    event(3, 0, 0)
+    press(RIGHT)
+    # Closing the lid can happen before the standby marker appears.
+    event(5, 0, 1)
+    time.sleep(0.2)
+    event(3, 0, -32768)
+    press(L1)
+    press(X)
+    event(3, 0, 0)
+    event(5, 0, 0)
+    time.sleep(0.15)
+    assert player.poll() is None and shared()["x"] == before["x"], "the window changed under a closed lid"
+    event(3, 0, -32768)
+    until(lambda: shared()["x"] < before["x"], "the stick did not work after opening the lid")
+    event(3, 0, 0)
+    press(RIGHT)
     # Of too many events the kernel keeps none: a button that came up among them isn't held any more.
     event(1, L2, 1)
     event(0, 3, 0)
@@ -182,7 +236,11 @@ void __wrap_mpv_render_context_free(mpv_render_context *render) {{ note("free");
     assert shared()["focus"] == 1
     event(1, B, 0)
     until(lambda: shared()["focus"] == 0, "B did not give the buttons back")
-    assert (top / "place").read_text().split()[0] == "0"
+    until(lambda: window.read_bytes() != damaged, "the window was not saved")
+    assert window.read_text().split()[0] == "0"
+    assert (top / "place.damaged").read_bytes() == damaged
+    assert (top / "other").read_text() == "kept"
+    saved = window.stat()
 
     # The in-game menu covers the game: the video waits for it.
     poke("covered", 1)
@@ -211,6 +269,25 @@ void __wrap_mpv_render_context_free(mpv_render_context *render) {{ note("free");
     player.send_signal(signal.SIGTERM)
     player.wait(10)
     assert player.returncode == 0 and not paths["BIRD_PIP_FILE"].exists()
+    assert (window.stat().st_ino, window.stat().st_mtime_ns) == (saved.st_ino, saved.st_mtime_ns)
+
+    # A pipe in place of the setting must neither delay the player nor be replaced.
+    window.unlink()
+    os.mkfifo(window)
+    with subprocess.Popen([str(program)], env=environment, stderr=subprocess.DEVNULL) as player:
+        try:
+            until(lambda: shared().get("w"), "waiting for a setting")
+            poke("focus", 1)
+            time.sleep(0.3)
+            press(R1)
+            assert shared()["w"] == 400
+            player.send_signal(signal.SIGTERM)
+            assert player.wait(10) == 0
+        finally:
+            if player.poll() is None:
+                player.kill()
+    assert window.is_fifo()
+    window.unlink()
 
     # The game ends without closing the window: the player goes with it.
     subprocess.run(["sh", "-c", f'"{program}" 2>/dev/null & sleep 1.5'], env=environment, check=True)
@@ -239,7 +316,7 @@ void __wrap_mpv_render_context_free(mpv_render_context *render) {{ note("free");
     bad = subprocess.run([str(program), str(top / "bad.mp4")], env=environment, timeout=20,
                          stderr=subprocess.DEVNULL)
     assert not paths["BIRD_PIP_FILE"].exists(), bad
-    (top / "recent.txt").write_text("/storage/roms/GB/a.gb\n")
+    recent.write_text("/storage/roms/GB/a.gb\n")
     assert subprocess.run([str(program)], env=environment, timeout=5).returncode == 1
 
 print("ok")

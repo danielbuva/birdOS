@@ -39,8 +39,9 @@ It runs completely from the memory card. Nothing on your console is changed.
    the card, so this can take a few minutes.
 5. **Turn your console off.** Take out the card it came with and keep it safe.
 6. **Put the birdOS card in slot TF1.** Leave the other slot empty.
-7. **Turn it on.** You should see the birdOS menu. The first start takes a
-   little longer.
+7. **Turn it on.** The first start takes a little longer. When **Welcome**
+   opens, press **A** to continue or **Select + Start** to skip the
+   introduction. You can open it again under **Settings > System > Welcome**.
 
 ## Add your games
 
@@ -82,6 +83,24 @@ birdOS does not come with any games.
 5. **Eject** the card, put it back in the console and turn it on.
 
 Games not showing? Wait a minute, then choose **Quit**, then **Restart**.
+
+### Bring your favorites and pictures from ES-DE
+
+Copy your game folders into `ROMS` as described above. Copy the `ES-DE`
+folder containing `gamelists` and `downloaded_media` to **BIRD-DATA**,
+beside `ROMS`. For example, a Sega Genesis game could have these three files.
+
+- `ROMS/megadrive/One.md`
+- `ES-DE/gamelists/megadrive/gamelist.xml`
+- `ES-DE/downloaded_media/megadrive/covers/One.png`
+
+When the games appear in the menu, the first profile gets the favorites
+from your lists. If you remove a favorite on the handheld, it stays off
+the list the next time the games are scanned.
+
+If you have the Scraper app, open **Tools > Scraper** to add the pictures.
+It uses your own pictures first, then ES-DE covers, then pictures from
+`miximages`. It can use those files without a connection.
 
 ## Buttons to know
 

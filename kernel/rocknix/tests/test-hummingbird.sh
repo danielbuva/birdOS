@@ -15,8 +15,6 @@ command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run";
 python3 -B "$ROOT/tools/look/demo.py" hummingbird "$TMP/out" >"$TMP/log"
 [ -s "$TMP/out/17-rows.png" ]
 BIRD_LOOK_FLAGS=-DHB_WHOLE python3 -B "$ROOT/tools/look/demo.py" hummingbird "$TMP/whole" >"$TMP/log-whole"
-for film in out whole; do
-	ffmpeg -loglevel error -i "$TMP/$film/hummingbird.mp4" -f framemd5 - >"$TMP/$film.md5"
-done
-cmp "$TMP/out.md5" "$TMP/whole.md5" || { echo "a rectangle left something behind"; exit 1; }
+[ -s "$TMP/out/hummingbird.frames" ]
+cmp "$TMP/out/hummingbird.frames" "$TMP/whole/hummingbird.frames" || { echo "a rectangle left something behind"; exit 1; }
 echo "hummingbird: ok"

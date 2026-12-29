@@ -5,6 +5,7 @@ import contextlib
 import errno
 import importlib
 import hashlib
+import host_files
 import io
 import multiprocessing
 import os
@@ -584,9 +585,9 @@ raise SystemExit({full})  # as bird-store when not all fit
                          (0, "1 THEME NEEDS A NEW VERSION / linnet-2.birdapp / COPY TO THE TOP OF BIRD-DATA"))
         self.assertEqual((self.data/"linnet-2.birdapp").read_bytes(), b"bad")
         self.beside("linnet-2.birdapp", "jay-2.birdapp")
-        before = u.inventory(self.data)
+        before = host_files.inventory(u, self.data)
         self.assertEqual(self.press(False)[0], 0)
-        self.assertEqual(u.inventory(self.data), before)
+        self.assertEqual(host_files.inventory(u, self.data), before)
         # The list of apps can't be written: the file stays where it is and is offered again.
         with patch.object(h, "STORE", shutil.which("false")):
             self.assertIn("COULD NOT BE WRITTEN", self.press(True)[1][-1])
@@ -625,10 +626,10 @@ raise SystemExit({full})  # as bird-store when not all fit
         self.press(True, False)  # Keep it. It offers the look at once.
         # The new build's takes it, also without the copy: it is in its place already.
         saved = self.root/"saved"
-        shutil.copytree(self.data, saved)
+        host_files.copytree(self.data, saved)
         for copy in (True, False):
             shutil.rmtree(self.data)
-            shutil.copytree(saved, self.data)
+            host_files.copytree(saved, self.data)
             if not copy:
                 (self.data/"linnet-2.birdapp").unlink()
             with self.store(), patch.object(u, "publish", side_effect=AssertionError("written twice")):
@@ -638,7 +639,7 @@ raise SystemExit({full})  # as bird-store when not all fit
             self.assertTrue((self.data/"Bird/apps/linnet-2.birdapp").exists())
         # One that is never taken does not stand in the way of the rest of Updates.
         shutil.rmtree(self.data)
-        shutil.copytree(saved, self.data)
+        host_files.copytree(saved, self.data)
         self.copy("v3", 3, 1)
         self.assertEqual(self.press(True)[0], h.RESTART)
         self.assertEqual(self.active(), "v3")
@@ -786,15 +787,15 @@ raise SystemExit({full})  # as bird-store when not all fit
 
     def test_cancel_changes_nothing(self):
         self.copy("v2", 2, 1)
-        before = u.inventory(self.flash), u.inventory(self.data)
+        before = host_files.inventory(u, self.flash), host_files.inventory(u, self.data)
         self.assertEqual(self.press(False)[0], 0)
-        self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), before)
+        self.assertEqual((host_files.inventory(u, self.flash), host_files.inventory(u, self.data)), before)
 
     def refused(self, words, *answers):
-        before = u.inventory(self.flash)
+        before = host_files.inventory(u, self.flash)
         status, shown = self.press(*answers)
         self.assertIn(words, shown[-1], shown)
-        self.assertEqual(u.inventory(self.flash), before)
+        self.assertEqual(host_files.inventory(u, self.flash), before)
         self.assertEqual(self.active(), "v1")
         self.assertFalse((self.data/"Bird/incoming/update").exists())
         return status
@@ -847,12 +848,12 @@ raise SystemExit({full})  # as bird-store when not all fit
         self.press(False, True)
         put(self.data, "Bird/runtime/half/file", b"x")
         self.copy("v3", 3, 1)
-        before = u.inventory(self.flash), u.inventory(self.data)
+        before = host_files.inventory(u, self.flash), host_files.inventory(u, self.data)
         with patch.object(u, "start_file", lambda flash: u.PANEL2):
             status, shown = self.press()
         self.assertEqual((status, self.active()), (0, "v1"), shown)
         self.assertIn("SUPPORT THIS SCREEN", shown[-1])
-        self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), before)
+        self.assertEqual((host_files.inventory(u, self.flash), host_files.inventory(u, self.data)), before)
         self.assertEqual(u.stored_builds(self.data), ["v1", "v2"])
 
     def test_battery_and_space(self):
@@ -891,14 +892,14 @@ raise SystemExit({full})  # as bird-store when not all fit
         update = self.copy("v3", 3, 2, needs=needs, sizes={"compat32": big})
         with zipfile.ZipFile(update) as archive:
             rest = sum(i.file_size for i in archive.infolist()) - big
-        before = u.inventory(self.flash), u.inventory(self.data)
+        before = host_files.inventory(u, self.flash), host_files.inventory(u, self.data)
         # Room for all of the update but the libraries.
         short = shutil._ntuple_diskusage(1 << 30, 1 << 30, h.SPARE + 2*rest)
         with patch.object(h.shutil, "disk_usage", lambda path: short):
             status, shown = self.press(True)
         self.assertIn("free up ", shown[-1])
-        self.assertEqual((self.active(), u.inventory(self.flash)), ("v2", before[0]), shown)
-        self.assertEqual(u.inventory(self.data), before[1])
+        self.assertEqual((self.active(), host_files.inventory(u, self.flash)), ("v2", before[0]), shown)
+        self.assertEqual(host_files.inventory(u, self.data), before[1])
         status, shown = self.press(True)  # With room: the part comes along.
         self.assertEqual(status, h.RESTART, shown)
         self.assertEqual(sorted(p.stem for p in (self.data/"Bird/runtime/v3/packs").iterdir()), sorted(needs))
@@ -1333,12 +1334,12 @@ raise SystemExit({full})  # as bird-store when not all fit
         self.copy("v2", 2, 1)
         saved = self.root/"saved"
         for tree in (self.flash, self.data):
-            shutil.copytree(tree, saved/tree.name)
+            host_files.copytree(tree, saved/tree.name)
 
         def reset():
             for tree in (self.flash, self.data):
                 shutil.rmtree(tree)
-                shutil.copytree(saved/tree.name, tree)
+                host_files.copytree(saved/tree.name, tree)
 
         total, died = 0, set()
         for operation in ("fsync", "replace", "mkdir", "unlink", "rmdir", "copyfileobj"):

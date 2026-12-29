@@ -3,28 +3,65 @@
 ## Run the tests
 
 `./run-host-tests.sh` runs the tests in file name order. Set
-`BIRD_TEST_JOBS=2` to overlap independent tests. The runner accepts one to
+`BIRD_TEST_JOBS=4` to overlap tests. The runner accepts one to
 four workers. `BIRD_TEST_PART=1/4` selects a quarter of the suite. The other
 three quarters still need to run.
 
-With two or more workers, the longer independent tests start first.
-The report and the time table stay in file name order. The list in
-`kernel/rocknix/tests/host_schedule.py` names tests that can overlap.
-Keep a test off the list if it uses a fixed port or socket, looks at
-other processes, mounts files, or starts several large jobs of its own.
-New tests run alone.
+With two or more workers, the longer tests and those that mostly wait start
+first. The report and the time table stay in file name order. The lists in
+`kernel/rocknix/tests/host_schedule.py` say how a test runs:
 
-The runner prepares sample folders and cover tables the first time a
-menu tour needs them. It generates the pictures locally. Tours use their
-own copies and run the real menu each time. When the run ends, the runner
-removes the shared files. Making a film outside the suite still uses the
+| List | What it means |
+| --- | --- |
+| `PARALLEL` | It can overlap others. **A new test isn't on it and runs alone.** Add it once you have checked its files, sockets and child processes. |
+| `WAITING` | It mostly waits, for a timer or a program's time limit, and uses about a third of a processor at most. Four of these take one job between them. |
+| `ADDRESSES` | It uses an address that a computer has once, such as port 55355 or the menu's socket. It gets a network of its own. |
+| `SHARED` | It makes the computer's own `system.slice`. These take turns. |
+| `FIRST` | It measures the clock while it works. It goes ahead of the others at the processor. |
+| `GREEDY` | It goes ahead and takes three processors, so nothing on `WAITING` runs beside it. |
+| `DISK` | It needs its folder on a disk. |
+
+**Run the suite as root on Linux for the short time.** Only root can keep each
+test's folder in memory, give a test a network of its own and put one first.
+The folders in memory are mounted for the run alone, under their usual names in
+`/tmp`, and need 6 GB of free memory. `BIRD_TEST_DISK=1` keeps them on the disk.
+Without root, tests that need the same address take turns, and those that
+measure the clock run alone.
+
+The menu tours run the real menu on a clock of our own. In the suite they make
+no video: the film program writes a line for every frame, a sum of its pixels,
+and a tour compares two films by these lines. **One pixel in one frame is
+enough to fail.** Only the named pictures become PNG files. Sample folders,
+cover tables and film programs are made once a run and shared. A tour's covers
+are drawn here, not downloaded. Making a film outside the suite still uses the
 usual sample library.
 
-To keep the times and logs from a run, choose a new folder outside the checkout.
+A theme's menu is built as it ships. Its early program, and a variant that a tour
+only wants to see build, are built without the optimizer (`BIRD_LOOK_CHECK=1`,
+`tools/look/build.sh`): the same warnings, code for the handheld and link.
+
+## Write a test that doesn't wait longer than it must
+
+- **An app on a pretend screen:** `App.press()` and `App.settle()` in
+  `apps/kit/try_app.py` go on as soon as every thread of the app waits with no
+  time limit. A helper that leaves the app's process tree can still draw.
+  On Linux, it inherits a descriptor for the test folder, so the test waits
+  for it too. Where the app's waits cannot be read, the test gives it the
+  full time. Use `time.sleep` only where the test is that nothing happens.
+- **Cases that wait for a program:** `host_beside.main()` in place of
+  `unittest.main()` runs them side by side, each in its own process. `beside()` in
+  `apps/kit/try_app.py` does the same for a script with a table of cases.
+- **A card with the settings image:** `host_files.copytree()` and
+  `host_files.inventory()` skip what was never written in it. Every byte still
+  counts.
+
+## Keep the times and logs
+
+Choose a new folder outside the checkout.
 
 ```sh
 out=$(mktemp -d)
-BIRD_TEST_JOBS=2 BIRD_TEST_LOGS="$out/logs" BIRD_TEST_TIMES="$out/times.tsv" ./run-host-tests.sh
+BIRD_TEST_JOBS=4 BIRD_TEST_LOGS="$out/logs" BIRD_TEST_TIMES="$out/times.tsv" ./run-host-tests.sh
 ```
 
 Each row in `times.tsv` gives the test path, exit code and elapsed seconds,

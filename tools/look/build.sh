@@ -24,11 +24,14 @@ mkdir -p "$out"
 CC=${CC:-clang}
 # shellcheck disable=SC2086
 set -- "$@" ${BIRD_LOOK_FLAGS:-}
+speed=-O2
+check='-O0 -mllvm -global-isel=0 -mllvm -fast-isel=0'
+[ -z "${BIRD_LOOK_CHECK:-}" ] || speed=$check
 # shellcheck disable=SC2086
 compile() {
 	output=$1
 	shift
-	"$CC" --target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections \
+	"$CC" --target=aarch64-linux-gnu -mcpu=cortex-a53 $speed -ffreestanding -ffunction-sections \
 		-fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables \
 		-fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra \
 		-Werror -Wno-unused-function -static -fuse-ld=lld -s -Wl,--gc-sections -Wl,--build-id=none \
@@ -43,8 +46,10 @@ compile() {
 # After a game it keeps RESUME GAME: LAST off a game that ran into its starter's time
 # limit (launcher/bird-straight.h). The early one draws no black start yet.
 compile "$out/bird-launcher" -DBIRD_STRAIGHT "$@"
+[ -z "${BIRD_TEST_FIXTURES:-}" ] || speed=$check
 compile "$out/bird-launcher-early" '-DHANDOFF_ACTION_PATH="/run/bird/bird-launch-action"' \
 	'-DSTORAGE_ANCHOR_MARKER="/run/bird/bird-storage-anchor-ready"' \
 	'-DSTORAGE_READY_SIGNAL="/run/bird/bird-storage-ready"' -DDEVICE_WAIT_MS=20000UL "$@"
 # The look's picture at Shutdown (launcher/bird-goodbye.h), in no package yet.
+[ -n "${BIRD_LOOK_CHECK:-}" ] || speed=-O2
 [ -z "${BIRD_GOODBYE_PROGRAM:-}" ] || compile "$out/bird-goodbye" -DBIRD_GOODBYE "$@"

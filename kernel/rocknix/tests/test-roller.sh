@@ -11,14 +11,11 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-roller.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/roller/build.sh" "$TMP/theme"
 grep -q roller "$TMP/theme/early/menu"
-sh "$ROOT/tools/look/build.sh" roller "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
+BIRD_LOOK_CHECK=1 sh "$ROOT/tools/look/build.sh" roller "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" roller "$TMP/out" >"$TMP/log" 2>&1
 BIRD_LOOK_FLAGS=-DROLLER_ALWAYS_WHOLE python3 -B "$ROOT/tools/look/demo.py" roller "$TMP/whole" >"$TMP/log2" 2>&1
 grep -q 'frame .* 16-typed' "$TMP/log"
-frames() { ffmpeg -loglevel error -i "$1" -f framemd5 - | grep -v '^#'; }
-frames "$TMP/out/roller.mp4" >"$TMP/a"
-frames "$TMP/whole/roller.mp4" >"$TMP/b"
-[ -s "$TMP/a" ]
-cmp "$TMP/a" "$TMP/b" || { echo "roller: a partial redraw left something behind"; exit 1; }
+[ -s "$TMP/out/roller.frames" ]
+cmp "$TMP/out/roller.frames" "$TMP/whole/roller.frames" || { echo "roller: a partial redraw left something behind"; exit 1; }
 echo "roller: ok"

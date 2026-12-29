@@ -3,7 +3,7 @@
 #
 # Always: source contract greps. With the kiosk sysroot, clang/lld and a
 # ROCKNIX SYSTEM tree present: build the exact release binary. With
-# qemu-aarch64 also present (Linux hosts): run it on wlroots' headless
+# AArch64 Linux or qemu-aarch64 also present: run it on wlroots' headless
 # backend against the pinned ROCKNIX libraries, connect a real xdg-shell
 # client, and check readiness, fullscreen sizing, first frame, presentation
 # feedback, the OSD
@@ -90,14 +90,29 @@ else
 	printf '%s\n' 'skip - kiosk keymap check: no libxkbcommon'
 fi
 
-# The lab frame-queue client (tools/a53/kiosk-latency.c) still compiles
-# against the kiosk sysroot. Running it needs a unit.
+# Use the pinned compositor headers for both the host pointer test and the
+# handheld's frame-queue client (tools/a53/kiosk-latency.c).
 PROBE_CLANG=$(command -v clang || :)
 PROBE_SYSROOT=$ROOT/kernel/rocknix/kiosk/bird-kiosk-sysroot-v1.tar.gz
-if [ -n "$PROBE_CLANG" ] && [ -f "$PROBE_SYSROOT" ]; then
-	mkdir -p "$TMP/probe-sysroot"
-	tar -xzf "$PROBE_SYSROOT" -C "$TMP/probe-sysroot"
-	PSR=$TMP/probe-sysroot
+PSR=$TMP/probe-sysroot
+if [ -f "$PROBE_SYSROOT" ]; then
+	mkdir -p "$PSR"
+	tar -xzf "$PROBE_SYSROOT" -C "$PSR"
+fi
+if [ -n "$HOST_CC" ] && [ -d "$PSR" ]; then
+	# Leave the host's libc headers in place.
+	INC=$PSR/usr/include
+	mkdir "$TMP/headers"
+	cp -R "$INC"/wayland-*.h "$INC/xkbcommon" "$TMP/headers/"
+	"$HOST_CC" -std=gnu11 -O1 -Wall -Wextra -Werror \
+		-I "$ROOT/kernel/rocknix/stock-root/kiosk-protocols" -isystem "$TMP/headers" \
+		-isystem "$INC/wlroots-0.19" -isystem "$INC/pixman-1" \
+		"$ROOT/kernel/rocknix/tests/check-kiosk-pointer.c" -o "$TMP/check-kiosk-pointer"
+	"$TMP/check-kiosk-pointer"
+else
+	printf '%s\n' 'skip - kiosk pointer: host compiler or kiosk sysroot absent'
+fi
+if [ -n "$PROBE_CLANG" ] && [ -d "$PSR" ]; then
 	"$PROBE_CLANG" --target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -std=c11 \
 		-Wall -Wextra -Werror --sysroot="$PSR" -isystem "$PSR/usr/include" \
 		-I "$PSR/gen" -c "$ROOT/tools/a53/kiosk-latency.c" -o "$TMP/kiosk-latency.o"
@@ -125,8 +140,17 @@ CLANG=$CLANG LLD=$LLD READELF=$READELF SYSTEM_TREE=$SYSTEM_TREE \
 BIRD_KIOSK_SYSROOT_TARBALL=$SYSROOT \
 	sh "$ROOT/kernel/rocknix/build-bird-kiosk.sh" "$TMP/bird-kiosk"
 
-QEMU=$(command -v qemu-aarch64 || :)
-if [ -z "$QEMU" ]; then
+LIB=$SYSTEM_TREE/usr/lib
+if [ "$(uname -s)-$(uname -m)" = Linux-aarch64 ]; then
+	# Use the same loader and libraries on a native ARM64 test host.
+	set -- "$LIB/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$LIB"
+elif QEMU=$(command -v qemu-aarch64); then
+	QROOT=$TMP/qroot
+	mkdir -p "$QROOT/usr"
+	ln -s "$LIB" "$QROOT/lib"
+	ln -s ../lib "$QROOT/usr/lib"
+	set -- "$QEMU" -L "$QROOT"
+else
 	printf '%s\n' 'skip - run: qemu-aarch64 absent' 'bird-kiosk tests: build PASS'
 	exit 0
 fi
@@ -135,7 +159,6 @@ fi
 mkdir -p "$TMP/sysroot"
 tar -xzf "$SYSROOT" -C "$TMP/sysroot"
 SR=$TMP/sysroot
-LIB=$SYSTEM_TREE/usr/lib
 CRT=$SR/usr/lib/aarch64-linux-gnu
 "$CLANG" --target=aarch64-linux-gnu -O1 -std=c11 -Wall -Wextra -Werror \
 	--sysroot="$SR" -isystem "$SR/usr/include" -I "$SR/gen" \
@@ -148,12 +171,8 @@ CRT=$SR/usr/lib/aarch64-linux-gnu
 	"$LIB/libwayland-client.so.0" "$LIB/libc.so.6" "$CRT/libc_nonshared.a" \
 	"$LIB/ld-linux-aarch64.so.1" "$CRT/crtn.o" --allow-shlib-undefined
 
-# qemu-user root: the pinned ROCKNIX /usr/lib, with /usr/lib -> /lib.
-QROOT=$TMP/qroot
-mkdir -p "$QROOT/usr" "$TMP/xdg"
+mkdir -p "$TMP/xdg"
 chmod 0700 "$TMP/xdg"
-ln -s "$LIB" "$QROOT/lib"
-ln -s ../lib "$QROOT/usr/lib"
 
 SOCKET_PROBE=$ROOT/kernel/rocknix/tests/probe-host-socket.py
 STREAM_STATUS=0
@@ -166,7 +185,7 @@ fi
 XDG_RUNTIME_DIR=$TMP/xdg WLR_BACKENDS=headless WLR_RENDERER=pixman \
 WLR_HEADLESS_OUTPUTS=1 BIRD_KIOSK_TEST_OUTPUT=HEADLESS-1 \
 BIRD_KIOSK_TEST_READY=$TMP/ready BIRD_GAME='/x/A Port.sh' BIRD_GAME_KIND=port \
-	"$QEMU" -L "$QROOT" "$TMP/bird-kiosk" >"$TMP/kiosk.log" 2>&1 &
+	"$@" "$TMP/bird-kiosk" >"$TMP/kiosk.log" 2>&1 &
 KIOSK_PID=$!
 COUNT=0
 while [ ! -e "$TMP/ready" ] && [ "$COUNT" -lt 300 ]; do
@@ -178,7 +197,7 @@ done
 [ -S "$TMP/xdg/wayland-1" ]
 
 XDG_RUNTIME_DIR=$TMP/xdg WAYLAND_DISPLAY=wayland-1 \
-	timeout 60 "$QEMU" -L "$QROOT" "$TMP/kiosk-client" >"$TMP/client.log" 2>&1 || {
+	timeout 60 "$@" "$TMP/kiosk-client" >"$TMP/client.log" 2>&1 || {
 	cat "$TMP/client.log" "$TMP/kiosk.log" >&2
 	exit 1
 }
@@ -209,7 +228,7 @@ PY
 # The menu first (docs/RETURN_PATH.md): the port loses the panel and goes on with paced
 # pictures, which the compositor counts. This backend has no real panel to give back.
 XDG_RUNTIME_DIR=$TMP/xdg WAYLAND_DISPLAY=wayland-1 python3 - \
-	"$QEMU" -L "$QROOT" "$TMP/kiosk-client" go-on <<'PY'
+	"$@" "$TMP/kiosk-client" go-on <<'PY'
 import socket
 import subprocess
 import sys
