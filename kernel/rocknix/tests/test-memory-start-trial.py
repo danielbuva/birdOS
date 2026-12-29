@@ -400,6 +400,26 @@ os.execvp(sys.argv[1], sys.argv[1:])' "$@"
         assert (result.returncode == 0) == ok and ("reboot" in log.read_text()) == ok, result
         held.unlink(missing_ok=True)
 
+    # The last read can go wrong after the sample. The shell about to
+    # restart must notice it too, before stopping the timer.
+    messages.write_text("mmcblk0: error -84")
+    log.write_text("")
+    result = on_host(tmp, sent[0])
+    assert result.returncode and held.is_file() and not log.read_text(), result
+    messages.write_text(clean)
+    held.unlink()
+
+    # If allocation fails, dd must never start. Exercise the exact command
+    # with a directory in place of the card.
+    program(tmp, "fallocate", "exit 1\n")
+    program(tmp, "dd", f"echo copied >>{tmp}/copy\n")
+    sent = []
+    with patch.dict(TRIAL["on_card"].__globals__, ssh=lambda command, data: sent.append(command) or
+                    "4096 " + hashlib.sha256(b"image").hexdigest()):
+        TRIAL["on_card"](b"image", False)
+    result = on_host(tmp, sent[0])
+    assert result.returncode and not (tmp/"copy").exists(), result
+
     # A lost link cannot turn an unsuccessful disarm into permission to reboot.
     program(tmp, "devmem", f'[ $# = 2 ] && {{ cat {tmp}/timer; exit; }}\n'
             f'[ "$3" != 0 ] || echo 0x000000B0 >{tmp}/timer\n')
@@ -460,7 +480,7 @@ def answers(command, data=None, **_):
     if command == TRIAL["CARD_CHECK"] and unit.get("fault"):
         raise SystemExit("card error")
     build, line = ("v1", "bird.trial=1") if unit["runs"] == "trial" else ("v0", "")
-    if "bird,boot-form" in command and "tr -d" in command:
+    if command.startswith("tr -d") and "bird,boot-form" in command:
         return unit["took"]
     if "reboot.target" in command:
         unit["runs"] = "own"

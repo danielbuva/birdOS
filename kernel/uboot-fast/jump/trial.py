@@ -291,7 +291,8 @@ def on_card(disk, again):
     if again:
         found = ssh(f'[ "$(stat -c %s {IMAGE} 2>/dev/null)" = {len(disk)} ] || exit 0; exec python3 -', EXTENT.encode()).split()
     if found[1:] != [want]:
-        ssh(f"mkdir -p {folder} && rm -f {IMAGE} {folder}/trial-ended && fallocate -l {len(disk)} {IMAGE}; dd of={IMAGE} bs=64k conv=notrunc 2>/dev/null && sync", disk)
+        ssh(CARD_CHECK + f"mkdir -p {folder} && rm -f {IMAGE} {folder}/trial-ended && "
+            f"fallocate -l {len(disk)} {IMAGE} && dd of={IMAGE} bs=64k conv=notrunc && sync", disk)
         found = ssh("python3 -", EXTENT.encode()).split()
     if found[1:] != [want]:
         raise SystemExit("the card holds other bytes than were sent")
@@ -300,6 +301,7 @@ def on_card(disk, again):
 
 START = r"""set -eu
 cd /run/birdjump
+[ "$(devmem 0x030090b8 32)" = 0x00000000 ]
 grep -q 'rg34xx-sp' /proc/device-tree/compatible
 dmesg | grep -q 'All CPU(s) started at EL2'
 insmod ./birdjump.ko payload=/run/birdjump/payload.bin
@@ -487,10 +489,12 @@ def jump(payload, module, before=""):
     for name, data in (("birdjump.ko", module), ("payload.bin", payload), ("start.sh", script.encode())):
         ssh(f"cat >/run/birdjump/{name}", data)
     working, ran = boot_id(), uptime()
+    if not working:
+        raise SystemExit("cannot confirm the start being replaced")
     # Writing the image itself can have cost the card its fast clock.
     gate()
     # The restart can close the link before ssh reports: 255 is not a failure.
-    done = subprocess.run(for_unit("sh /run/birdjump/start.sh"), capture_output=True, timeout=60)
+    done = subprocess.run(for_unit(same_boot(working) + CARD_CHECK + "sh /run/birdjump/start.sh"), capture_output=True, timeout=60)
     if done.returncode not in (0, 255):
         raise SystemExit(f"start.sh failed: {done.stderr.decode(errors='replace').strip()[-400:]}")
     return working, ran
@@ -552,10 +556,10 @@ def hold(previous):
     return 1
 
 
-def restart(previous, stop_timer):
+def restart(previous, stop_timer, *, uboot=False):
     # The firmware can hang if it resets with the watchdog running. The
     # command may close its own link. Only a new boot proves it ran.
-    command = same_boot(previous) + 'test ! -e /run/bird-trial-hold || exit 1\n'
+    command = same_boot(previous) + (UBOOT_CHECK if uboot else CARD_CHECK)
     if stop_timer:
         command += 'devmem 0x030090b8 32 0 || { : >/run/bird-trial-hold; exit 1; }\n'
     command += """[ "$(devmem 0x030090b8 32)" = 0x00000000 ] || {
@@ -610,7 +614,7 @@ def own_build(args, payload, module, selected):
         print(f"{name}: {'ready' if fine else 'NOT READY'}, before it {state}", flush=True)
         if not fine:
             return hold(now)
-    restart(now, False)
+    restart(now, False, uboot=not how["loader"])
     # The counter starts again with a real restart. The card's loader may be either.
     how = started()
     if how["entered"] > 5 or how["unfinished"]:
