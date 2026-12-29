@@ -444,6 +444,9 @@ class Model:
         out += colors.tobytes()[:rows * TEX]
         out += b"".join(struct.pack("<bb", *self.frames(k)) for k in range(len(poses)))
         out += b"".join(struct.pack("<BBBB", *uvs[i], flags[i], gloss[i]) for i in order)
+        # The label hides most of a cartridge face. Write its triangles
+        # first so the depth test rejects the plastic behind the picture.
+        tris.sort(key=lambda tri: flags[tri[0]] != 2)
         out += b"".join(struct.pack("<HHH", *(number[remap[i]] for i in tri)) for tri in tris)
         for k in range(len(poses)):
             out += b"".join(struct.pack("<hhhbbbB", *points[i, k], 0) for i in (order[:moving] if k else order))
