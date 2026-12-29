@@ -45,7 +45,7 @@ Play the way you normally would. These help us most:
 - Save in a game, turn the console off, and check the save is there.
 - Play at least one game on every system you care about.
 - Use your own headphones, controller, Wi-Fi and memory card.
-- Install the next version with Settings > System > Software update.
+- Install the next version with Settings > System > Updater.
 
 Tell us what felt slow, too. Speed is what birdOS is for.
 
@@ -85,7 +85,7 @@ specific file.
 
 ## Updating an alpha
 
-Testers copy one file to BIRD-DATA and choose **Settings > System > Software update**
+Testers copy one file to BIRD-DATA and choose **Settings > System > Updater**
 ([how it works](ONE_BUILD_UPDATE.md#updating-on-the-handheld)). It works on C
 and A. The alpha waits for it (decided 2026-12-22). This is why:
 

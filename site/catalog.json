@@ -2238,6 +2238,24 @@
     "depth": 0
    },
    {
+    "id": "menu-manage-applications-downloads",
+    "name": "Downloads",
+    "root": "tools",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-players",
+    "name": "Profiles",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-system-notifications",
+    "name": "Notifications",
+    "root": "manage",
+    "depth": 0
+   },
+   {
     "id": "menu-manage-screen",
     "name": "Screen & sound",
     "root": "manage",
@@ -2299,7 +2317,7 @@
    },
    {
     "id": "menu-manage-screen-pip",
-    "name": "Video window",
+    "name": "Picture-in-picture",
     "root": "manage",
     "depth": 1
    },
@@ -2329,7 +2347,13 @@
    },
    {
     "id": "menu-manage-appearance-tiles",
-    "name": "Home tiles",
+    "name": "Edit home tiles",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-appearance-reset",
+    "name": "Reset theme",
     "root": "manage",
     "depth": 1
    },
@@ -2370,8 +2394,8 @@
     "depth": 1
    },
    {
-    "id": "menu-manage-appearance-saver",
-    "name": "Screensaver",
+    "id": "menu-manage-games-recent",
+    "name": "Recent list",
     "root": "manage",
     "depth": 1
    },
@@ -2394,14 +2418,20 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-controls-color",
+    "name": "Color",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-controls-tester",
-    "name": "Test buttons",
+    "name": "Input tester",
     "root": "manage",
     "depth": 1
    },
    {
     "id": "menu-manage-battery",
-    "name": "Power & sleep",
+    "name": "Battery",
     "root": "manage",
     "depth": 0
    },
@@ -2425,7 +2455,7 @@
    },
    {
     "id": "menu-manage-battery-plugin",
-    "name": "Plug turns on",
+    "name": "Auto power on",
     "root": "manage",
     "depth": 1
    },
@@ -2443,19 +2473,19 @@
    },
    {
     "id": "menu-manage-battery-auto",
-    "name": "Idle sleep",
+    "name": "Auto sleep",
     "root": "manage",
     "depth": 1
    },
    {
     "id": "menu-manage-battery-off",
-    "name": "Off after",
+    "name": "Auto shutdown",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-battery-resume",
-    "name": "Resume game",
+    "id": "menu-manage-appearance-saver",
+    "name": "Screensaver",
     "root": "manage",
     "depth": 1
    },
@@ -2466,14 +2496,20 @@
     "depth": 0
    },
    {
-    "id": "menu-manage-games-power",
-    "name": "Power",
+    "id": "menu-manage-applications-emulators",
+    "name": "Emulators",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-games-recent",
-    "name": "Recent list",
+    "id": "menu-manage-battery-resume",
+    "name": "Resume game",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-games-power",
+    "name": "Performance mode",
     "root": "manage",
     "depth": 1
    },
@@ -2502,78 +2538,6 @@
     "depth": 1
    },
    {
-    "id": "menu-manage-applications",
-    "name": "Applications",
-    "root": "manage",
-    "depth": 0
-   },
-   {
-    "id": "menu-manage-applications-emulators",
-    "name": "Emulators",
-    "root": "manage",
-    "depth": 1
-   },
-   {
-    "id": "menu-manage-applications-downloads",
-    "name": "Downloads",
-    "root": "manage",
-    "depth": 1
-   },
-   {
-    "id": "menu-manage-players",
-    "name": "Profiles",
-    "root": "manage",
-    "depth": 0
-   },
-   {
-    "id": "menu-manage-system-language",
-    "name": "Language",
-    "root": "manage",
-    "depth": 0
-   },
-   {
-    "id": "menu-manage-system-notifications",
-    "name": "Notifications",
-    "root": "manage",
-    "depth": 0
-   },
-   {
-    "id": "menu-manage-system-storage",
-    "name": "Storage",
-    "root": "manage",
-    "depth": 0
-   },
-   {
-    "id": "menu-manage-system-storage-cards",
-    "name": "Card 2",
-    "root": "manage",
-    "depth": 1
-   },
-   {
-    "id": "menu-manage-system-menulock",
-    "name": "Menu lock",
-    "root": "manage",
-    "depth": 0
-   },
-   {
-    "id": "menu-manage-system-menulock-mode",
-    "name": "Lock mode",
-    "root": "manage",
-    "depth": 1
-   },
-   {
-    "id": "menu-manage-system-menulock-code",
-    "name": "Unlock code",
-    "root": "manage",
-    "depth": 1
-   },
-   {
-    "id": "menu-manage-system-welcome",
-    "name": "Welcome",
-    "root": "manage",
-    "depth": 0
-   },
-   {
     "id": "menu-manage-system-about",
     "name": "About",
     "root": "manage",
@@ -2596,6 +2560,48 @@
     "name": "Licenses",
     "root": "manage",
     "depth": 1
+   },
+   {
+    "id": "menu-manage-system-storage",
+    "name": "Storage",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-system-storage-cards",
+    "name": "Tf slot 2",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-system-menulock",
+    "name": "Menu lock",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-system-menulock-mode",
+    "name": "Lock mode",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-system-menulock-code",
+    "name": "Unlock code",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-system-language",
+    "name": "Language",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-system-welcome",
+    "name": "Replay intro",
+    "root": "manage",
+    "depth": 0
    },
    {
     "id": "menu-manage-system-report",

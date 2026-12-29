@@ -595,7 +595,9 @@ class MenuPaths(unittest.TestCase):
         root = ROOT
         rows = [line.split("\t") for line in (root/"launcher/menu.tsv").read_text().split("\n# setting\t")[0].splitlines()]
         labels = {r[0]: r[1].lower() for r in rows if len(r) > 2 and not r[0].startswith("#")}
-        below = lambda parent: {v: k for k, v in labels.items() if k.rpartition(".")[0] == parent}
+        # A row may sit on another page than its name says (the seventh column).
+        place = {r[0]: r[6] if len(r) > 6 and r[6] else r[0].rpartition(".")[0] for r in rows if len(r) > 2}
+        below = lambda parent: {v: k for k, v in labels.items() if place[k] == parent}
         found = 0
         for name in ("index.html", "create.html", "app.js", "create.js", "menu.js", "build.js"):
             text = html.unescape((root/"site"/name).read_text())

@@ -585,10 +585,10 @@
       const b = builds[0], link = h("a", { class: "btn", href: UPDATES + "/update-" + b.build }, "Download the update");
       const files = h("div");
       box.replaceChildren(
-        h("p", null, "Your handheld can get updates itself: Settings > System > Software update. To copy one by hand instead, follow these steps."),
+        h("p", null, "Your handheld can get updates itself: Settings > System > Updater. To copy one by hand instead, follow these steps."),
         h("p", { class: "acts" }, link),
         ...opener("update " + b.build, b.bytes, b.piece, "birdOS-" + b.release + ".birdupdate"),
-        h("p", null, "Copy the saved file to the top of the BIRD-DATA drive. Put the card back and open Software update."),
+        h("p", null, "Copy the saved file to the top of the BIRD-DATA drive. Put the card back and open Updater."),
         h("h2", null, "What changed"),
         h("ul", null, builds.map(x => h("li", null, x.release + ": " + x.line))),
         h("details", { ontoggle: e => { if (e.target.open && !files.firstChild) drawSources(files, b); } }, h("summary", null, "Source code of this build"), files));
