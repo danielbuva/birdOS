@@ -144,6 +144,13 @@ comes online, and allows one cancellable selection. Moving the menu earlier
 changed which work the user waits for. A static screenshot would fail the
 same test because it cannot respond.
 
+Apply the same test to [menu themes](docs/FRONTENDS.md#adding-a-look).
+[Nightjar](apps/nightjar/README.md) can accept a selection before its
+models or covers arrive. Measure the first usable frame, applications
+ready and the response to a press during a picture read separately.
+Compare a cold start with the return from a game, when the package is
+already mounted.
+
 Use these examples to generate alternatives. Proposed experiments still
 need matched measurements before adoption.
 
