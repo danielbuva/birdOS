@@ -6,11 +6,11 @@ baked into them and posed loops. All shapes and pictures are our own.
 usage: generate-models.py OUT [--sheet PNG]     OUT gets models.nj
 Needs Pillow and numpy.
 
-models.nj, little endian: "NJM3", u32 rows, then per row a folder's name in 12
+models.nj, little endian: "NJM4", u32 rows, then per row a folder's name in 12
 bytes, u32 where its model starts and u32 its length (two folders may share
 one). A model:
-u16 vertices, u16 triangles, u8 poses, u8 0, u16 loop in ms; u16 moving vertices, u16 reserved; 256 u32 colors;
-128x192 bytes of texture; per pose two bytes, where a screen's picture is moved
+u16 vertices, u16 triangles, u8 poses, u8 texture rows, u16 loop in ms; u16 moving vertices, u16 reserved; 256 u32 colors;
+128 bytes per texture row (at most 192 rows); per pose two bytes, where a screen's picture is moved
 to; per vertex u8 u, v, surface (0 paint, 1 screen, 2 cover), 0; per triangle three u16; one full pose and then
 only the moving vertices (first in each array) for each remaining pose.
 Each vertex is i16 x, y, z (1/64) and i8 nx, ny, nz, 0. y is down, z is toward the viewer."""
@@ -424,9 +424,11 @@ class Model:
         order = sorted(distinct.values(), key=lambda i: not changes[i])
         moving = sum(bool(changes[i]) for i in order)
         number = {old: new for new, old in enumerate(order)}
-        out = struct.pack("<HHBBHHH", len(order), len(tris), len(poses), 0, self.loop, moving, 0)
+        # Keep the last chart's guard row. Empty shelves cost no card read or RAM.
+        rows = min(TALL, max(at[key][1] + chart.h + 1 for key, chart in self.charts.items()))
+        out = struct.pack("<HHBBHHH", len(order), len(tris), len(poses), rows, self.loop, moving, 0)
         out += b"".join(struct.pack("<BBBB", palette[i * 3 + 2], palette[i * 3 + 1], palette[i * 3], 0) for i in range(256))
-        out += colors.tobytes()
+        out += colors.tobytes()[:rows * TEX]
         out += b"".join(struct.pack("<bb", *self.frames(k)) for k in range(len(poses)))
         out += b"".join(struct.pack("<BBBB", *uvs[i], flags[i], 0) for i in order)
         out += b"".join(struct.pack("<HHH", *(number[remap[i]] for i in tri)) for tri in tris)
@@ -2359,13 +2361,13 @@ def main():
         blobs.append(blob + b"\0" * (-len(blob) % 4))
         atlases.append(atlas)
         names.append(FOLDERS.get(model.name, ("@" + model.name,)))
-    # "NJM3", how many names, then each folder's name with where its model is
+    # "NJM4", how many names, then each folder's name with where its model is
     rows = [(folder, k) for k, folders in enumerate(names) for folder in folders]
     at, places = 8 + 20 * len(rows), []
     for blob in blobs:
         places.append((at, len(blob)))
         at += len(blob)
-    head = struct.pack("<4sI", b"NJM3", len(rows))
+    head = struct.pack("<4sI", b"NJM4", len(rows))
     for folder, k in rows:
         head += struct.pack("<12sII", folder.encode(), *places[k])
     if at > 2 << 20 or len(rows) > 128 or any(len(name.encode()) > 12 for name, _ in rows):

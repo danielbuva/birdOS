@@ -29,7 +29,7 @@ cp -R "$TMP/theme/card/." "$data/"
 "$TMP/models" "$root" card
 head -c 4096 "$TMP/theme/card/$models" >"$data/$models"
 "$TMP/models" "$root" short
-printf 'NJM3' >"$data/$models"
+printf 'NJM4' >"$data/$models"
 "$TMP/models" "$root" broken
 
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }

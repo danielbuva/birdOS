@@ -53,7 +53,7 @@ static long ni_open(void) {
     return fixed_open(LIVE_STORAGE_ROOT "/bird-data/" NI_FILE, O_RDONLY | O_CLOEXEC);
 }
 #define NI_ROWS 128U
-static u32 ni_heads[2U + 5U * NI_ROWS]; /* "NJM3", a folder's name and where its model is */
+static u32 ni_heads[2U + 5U * NI_ROWS]; /* "NJM4", a folder's name and where its model is */
 static u32 ni_models[2048U * 1024U / 4U]; /* only what is read takes memory */
 static u32 ni_at[NI_ROWS];           /* where a row's model was put, in words, plus one */
 static u32 ni_model_count, ni_used;
@@ -71,7 +71,7 @@ static int ni_load_models(void) {
     while (got < (long)sizeof(ni_heads) &&
            (n = sys_pread((int)fd, (u8 *)ni_heads + got, sizeof(ni_heads) - (u32)got, (u64)got)) > 0)
         got += n;
-    if (got < 8 || ni_heads[0] != 0x334d4a4eU /* NJM3 */ || ni_heads[1] > NI_ROWS ||
+    if (got < 8 || ni_heads[0] != 0x344d4a4eU /* NJM4 */ || ni_heads[1] > NI_ROWS ||
         8U + 20U * ni_heads[1] > (u32)got) {
         sys_close((int)fd);
         return 0;
@@ -94,7 +94,8 @@ static const u8 *ni_read_model(u32 row) {
     const u8 *m = (const u8 *)(ni_models + ni_used);
     u32 verts = ns_word(m), tris = ns_word(m + 2), poses = m[4];
     if (!verts || verts > NS_MESH_MOST || !poses || !ns_word(m + 6) ||
-        ns_word(m + 8) > verts || NS_MESH_HEAD + poses * 2U + verts * 14U + tris * 6U +
+        !m[5] || m[5] > 192U || ns_word(m + 8) > verts ||
+        NS_MESH_HEAD + NS_TEXTURE_BYTES(m) + poses * 2U + verts * 14U + tris * 6U +
         ns_word(m + 8) * (poses - 1U) * 10U > bytes) return 0;
     ni_at[row] = ni_used + 1U;
     ni_used += (bytes + 3U) / 4U;

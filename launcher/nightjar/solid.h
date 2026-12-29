@@ -98,6 +98,7 @@ static void ns_make_paint(void) {
 }
 
 /* One triangle, a span a row. */
+static int ns_last_row;
 static const u8 *ns_index;           /* a modelled thing's texture, by number */
 static const u32 *ns_palette;
 
@@ -150,7 +151,7 @@ static void ns_triangle(const struct ns_vertex *a, const struct ns_vertex *b,
             if (ns_index && !tex) {
                 int tu = u >> 16, tv = v >> 16;
                 tu = tu < 0 ? 0 : tu > 127 ? 127 : tu;
-                tv = tv < 0 ? 0 : tv > 191 ? 191 : tv;
+                tv = tv < 0 ? 0 : tv > ns_last_row ? ns_last_row : tv;
                 base = ns_palette[ns_index[tv * 128 + tu]];
             } else if (!tex && paint) {
                 u32 shade = paint[(v >> 16 & (NS_TEX - 1)) * NS_TEX + (u >> 16 & (NS_TEX - 1))];
@@ -398,7 +399,8 @@ static void ns_ball(const struct ns_part *part, const struct ns_move *move, u32 
 /* ---- modelled things (tools/nightjar/generate-models.py) ---- */
 
 #define NS_MESH_MOST 2048
-#define NS_MESH_HEAD (12 + 256 * 4 + 128 * 192)
+#define NS_MESH_HEAD (12 + 256 * 4)
+#define NS_TEXTURE_BYTES(m) (128U * (m)[5])
 static struct ns_vertex ns_mesh_vertex[NS_MESH_MOST];
 
 static u32 ns_word(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8; }
@@ -408,7 +410,7 @@ static void ns_mesh(const u8 *m, u32 t, const u32 *cover) {
     u32 verts = ns_word(m), tris = ns_word(m + 2), poses = m[4], loop = ns_word(m + 6);
     if (verts > NS_MESH_MOST || !poses || !loop) return;
     u32 moving = ns_word(m + 8);
-    const u8 *shift = m + NS_MESH_HEAD, *uv = shift + poses * 2U, *tri = uv + verts * 4U;
+    const u8 *shift = m + NS_MESH_HEAD + NS_TEXTURE_BYTES(m), *uv = shift + poses * 2U, *tri = uv + verts * 4U;
     const u8 *pose = tri + tris * 6U;
     u32 place = (t % loop) * poses, from = place / loop, to = (from + 1U) % poses;
     float share = (float)(place % loop) / (float)loop;
@@ -444,7 +446,8 @@ static void ns_mesh(const u8 *m, u32 t, const u32 *cover) {
         }
     }
     ns_palette = (const u32 *)(m + 12);
-    ns_index = m + 12 + 256 * 4;
+    ns_index = m + NS_MESH_HEAD;
+    ns_last_row = m[5] - 1;
     for (u32 i = 0U; i < tris; i++) {
         u32 a = ns_word(tri + i * 6U), b = ns_word(tri + i * 6U + 2U), c = ns_word(tri + i * 6U + 4U);
         if (a < verts && b < verts && c < verts)
