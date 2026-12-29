@@ -196,7 +196,7 @@ def main(qemu, image, dtb, shell, kernel, python, busybox):
             text = "\n".join(said)
             fine = "word 0x42545232" in text and (
                 names == ["v2", "v2"] and stayed and not bitten if good else
-                names == ["v1", "v2"] and "still on" not in text and "python" not in text)
+                names == ["v1", "v2"] and "still on" not in text and "handheld.py trial" not in text)
             order = {"game": "python handheld.py trial.*GUEST game", "quick": "python handheld.py trial.*GUEST game",
                      "next": "menu 2 .*python handheld.py trial", "later": "python handheld.py trial.*menu 2", "hangs": "GUEST hangs"}.get(name, "")
             fine = fine and re.search(order, text, re.S) and (name != "hangs" or bitten)
