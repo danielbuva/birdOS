@@ -138,6 +138,7 @@ our own: the save code, the pacing, the settings reader and RetroArch's formulas
 
 ```sh
 ./run-host-tests.sh app-player          # a made-up core: which games it takes, saves, becoming RetroArch
+tools/system/check-player.py --open-all --cores DIR                # a picture and a state with every core
 tools/system/check-player.py --retroarch RETROARCH --cores DIR     # both ways with RetroArch, one core in about 20 s
 apps/player/guest/run.py --kernel DIR --cores DIR CORE...           # the emulated machine, about 40 s each
 ```

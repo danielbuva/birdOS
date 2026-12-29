@@ -4,6 +4,11 @@
 
 usage: check-player.py --retroarch FILE --cores FOLDER [--run "qemu-aarch64 -L ..."]
                        [--cc "cc FLAGS"] [CORE...]
+       check-player.py --open-all --cores FOLDER [--run "..."] [--cc "cc FLAGS"]
+
+--open-all needs every core supported by the player. It starts each with its
+own small program, with no RetroArch to fall back to, and checks for pictures
+and a state. The longer comparison below uses the six counting games.
 
 FILE is birdOS's RetroArch with its null drivers (for snes9x its null video driver must
 say that it draws, RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, or that run never ends), FOLDER holds *_libretro.so for the
@@ -14,6 +19,8 @@ leaves, the other goes on from, through the claim that the card's writer takes o
 """
 import argparse
 import os
+import re
+import runpy
 import shlex
 import shutil
 import signal
@@ -74,7 +81,7 @@ def parts(state):
 class Card:
     def __init__(self, tmp, ask, core, zipped=False):
         self.tmp, self.ask, self.core = tmp / core / "card", ask, core
-        self.platform, ending, folder, library = GAMES[core]
+        self.platform, ending, folder, library = ask.games[core]
         self.run = self.tmp / "run"
         self.saves, self.states = self.tmp / "Saves/game", self.tmp / "States/game"
         self.root = self.tmp / "root"
@@ -121,7 +128,8 @@ class Card:
         script.write_text("\n".join(steps) + "\n")
         env["PLAY_SCRIPT"] = str(script)
         p = subprocess.run([*self.ask.run, self.ask.player, "--bird-session", self.platform, self.core, self.game,
-                            self.saves, self.states], env=env, capture_output=True, text=True, timeout=300)
+                            self.saves, self.states], env=env, capture_output=True, text=True, timeout=300,
+                           cwd=self.tmp if self.ask.open_all else None)
         self.log = p.stdout + p.stderr
         assert p.returncode == status, (self.core, p.returncode, self.log[-3000:])
         return self.settle(env, writer)
@@ -137,7 +145,7 @@ class Card:
 
     def settle(self, env, writer):
         """The card's writer, which bird-scope starts behind the menu."""
-        claim = Path("/run/bird") / f"unsaved-{env['INVOCATION_ID']}"
+        claim = (self.run if self.ask.open_all else Path("/run/bird")) / f"unsaved-{env['INVOCATION_ID']}"
         self.claim = sorted(p.name for p in claim.iterdir()) if claim.exists() else []
         if writer and self.claim:
             subprocess.run([*self.ask.run, self.ask.retroarch, "--bird-write-save", env["INVOCATION_ID"]],
@@ -334,23 +342,54 @@ def check_zip(make):
 CHECKS = check_same, check_ways, check_slots, check_harm, check_leave, check_zip
 
 
+def check_open(card):
+    card.player("run 240", "sum", writer=False)
+    drew = re.search(r"^pictures (\d+) of 240,", card.log, re.MULTILINE)
+    if not drew or not int(drew[1]) or not re.search(r"^picture [1-9]\d* ", card.log, re.MULTILINE):
+        raise SystemExit(f"{card.core}: expected a picture from the player\n{card.log[-2000:]}")
+    if not card.auto.is_file() or not blocks(unpacked(card.auto)).get(b"MEM "):
+        raise SystemExit(f"{card.core}: no automatic state")
+    good(f"opened, {drew[1]} pictures, automatic state")
+
+
 def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ask.add_argument("--retroarch", type=Path, required=True)
+    mode = ask.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--retroarch", type=Path)
+    mode.add_argument("--open-all", action="store_true")
     ask.add_argument("--cores", type=Path, required=True)
     ask.add_argument("--run", type=shlex.split, default=[])
     ask.add_argument("--cc", type=shlex.split, default=["cc", "-O1", "-g", "-fsanitize=address,undefined"])
     ask.add_argument("--keep", type=Path)
     ask.add_argument("core", nargs="*")
     ask = ask.parse_args()
-    ask.retroarch, ask.cores = ask.retroarch.resolve(), ask.cores.resolve()
-    tmp = ask.keep or Path(tempfile.mkdtemp(prefix="check-player-"))
-    shutil.rmtree(tmp, ignore_errors=True)
-    tmp.mkdir()
-    Path("/run/bird").mkdir(exist_ok=True)
-    subprocess.run([sys.executable, HERE / "save-count/rom.py", "write", tmp / "games"], check=True)
+    ask.cores = ask.cores.resolve()
+    ask.games = dict(GAMES)
+    if ask.open_all:
+        if ask.core:
+            raise SystemExit("--open-all does not accept a subset of cores")
+        ask.games["pcsx_rearmed"] = ("psx", "exe", "PSX", "PCSX-ReARMed")
+        missing = [c for c in ask.games if not (ask.cores / f"{c}_libretro.so").is_file()]
+        if missing:
+            raise SystemExit("missing cores: " + ", ".join(missing))
+        ask.cc.append('-DBIRD_SAVE_RUN="run"')
+    else:
+        ask.retroarch = ask.retroarch.resolve()
+        Path("/run/bird").mkdir(exist_ok=True)
+    cores = ask.core or [c for c in ask.games if (ask.cores / f"{c}_libretro.so").is_file()]
+    if not cores:
+        raise SystemExit("no cores to check")
+    if ask.keep:
+        tmp = ask.keep.resolve()
+        tmp.mkdir(parents=True)
+    else:
+        tmp = Path(tempfile.mkdtemp(prefix="check-player-"))
     try:
-        for core in ask.core or [c for c in GAMES if (ask.cores / f"{c}_libretro.so").exists()]:
+        subprocess.run([sys.executable, HERE / "save-count/rom.py", "write", tmp / "games"], check=True)
+        if ask.open_all:
+            psx = runpy.run_path(str(HERE / "check-pcsx.py"))
+            (tmp / "games/still.exe").write_bytes(psx["program"]())
+        for core in cores:
             print(core, flush=True)
             folder = tmp / core
             folder.mkdir()
@@ -365,8 +404,11 @@ def main():
                 if last.exists():
                     last.rename(folder / f"card-{time.monotonic_ns()}")
                 return Card(tmp, ask, core, zipped)
-            for check in CHECKS:
-                check(make)
+            if ask.open_all:
+                check_open(make())
+            else:
+                for check in CHECKS:
+                    check(make)
     finally:
         if not ask.keep:
             shutil.rmtree(tmp)

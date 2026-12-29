@@ -66,4 +66,5 @@ def main():
     print("check-pcsx: a still picture is there again after a load, and nothing is left beside the game")
 
 
-main()
+if __name__ == "__main__":
+    main()

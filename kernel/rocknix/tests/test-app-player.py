@@ -169,6 +169,22 @@ class Player(unittest.TestCase):
             subprocess.run([CC, "-DWHOLE", "-I", whole, "-I", PLAYER, PLAYER / "check-libretro.c", "-o", self.tmp / "theirs"], check=True)
             self.assertEqual(*(subprocess.check_output([self.tmp / n]) for n in ("ours", "theirs")))
 
+    def test_open_all_requires_every_player_core(self):
+        # Keep the opening check in step with both consumers of the list.
+        player = (PLAYER / "play-fit.h").read_text()
+        owner = (ROOT / "tools/system/bird-run.h").read_text().split("static bool small_player(", 1)[1]
+
+        def names(source):
+            entries = source.split("const cores[] = {", 1)[1].split("}", 1)[0]
+            return set(re.findall(r'"(\w+)"', entries))
+
+        self.assertEqual(names(player), names(owner))
+        p = subprocess.run([sys.executable, ROOT / "tools/system/check-player.py", "--open-all",
+                            "--cores", self.root], text=True, capture_output=True)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertTrue(p.stderr.startswith("missing cores: "), p.stderr)
+        self.assertEqual(set(p.stderr.strip().split(": ")[1].split(", ")), names(player))
+
     def test_what_it_takes(self):
         self.assertEqual(self.fit(), "bird-play plays this")
         self.system("global.ratio=4/3\nglobal.analogue=0\nglobal.rewind=0\nglobal.smooth=none\n")
