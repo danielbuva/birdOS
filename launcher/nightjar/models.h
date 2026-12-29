@@ -722,20 +722,24 @@ static void ns_reel_face(u32 *tex) {
 
 /* A game's own picture, the middle of it, cut to the shape of its label. */
 static void ns_picture(u32 *tex, const u32 *art, u32 stride, u32 w, u32 h,
-                       u32 want_w, u32 want_h, int high) {
+                       u32 want_w, u32 want_h, int high, int wide) {
     u32 cw = w, ch = w * want_h / want_w;
     if (ch > h) ch = h, cw = h * want_w / want_h;
     u32 left = (w - cw) / 2U, top = high ? 0U : (h - ch) / 2U;
-    for (u32 y = 0U; y < NS_TEX; y++)
-        for (u32 x = 0U; x < NS_TEX; x++) {
-            /* The mean of four places, so a small label stays smooth. */
-            u32 rb = 0U, g = 0U;
-            for (u32 j = 0U; j < 2U; j++)
-                for (u32 i = 0U; i < 2U; i++) {
-                    u32 p = art[(top + (y * 2U + j) * ch / (NS_TEX * 2U)) * stride + left +
-                                (x * 2U + i) * cw / (NS_TEX * 2U)];
-                    rb += p & 0xff00ffU, g += p & 0x00ff00U;
-                }
-            tex[y * NS_TEX + x] = (rb >> 2 & 0xff00ffU) | (g >> 2 & 0x00ff00U);
+    u32 span = wide ? 2U * NS_TEX : NS_TEX;
+    /* Sample the centers of four quadrants per texel. Use the same
+     * horizontal positions in every row of the label. */
+    u16 columns[4 * NS_TEX];
+    for (u32 i = 0; i < span * 2U; i++)
+        columns[i] = (u16)(left + (2U * i + 1U) * cw / (span * 4U));
+    for (u32 y = 0U; y < NS_TEX; y++) {
+        const u32 *a = art + (top + (4U * y + 1U) * ch / (NS_TEX * 4U)) * stride;
+        const u32 *b = art + (top + (4U * y + 3U) * ch / (NS_TEX * 4U)) * stride;
+        for (u32 x = 0U; x < span; x++) {
+            u32 l = columns[x * 2U], r = columns[x * 2U + 1U];
+            u32 rb = (a[l] & 0xff00ffU) + (a[r] & 0xff00ffU) + (b[l] & 0xff00ffU) + (b[r] & 0xff00ffU);
+            u32 g = (a[l] & 0x00ff00U) + (a[r] & 0x00ff00U) + (b[l] & 0x00ff00U) + (b[r] & 0x00ff00U);
+            tex[y * span + x] = (rb >> 2 & 0xff00ffU) | (g >> 2 & 0x00ff00U);
         }
+    }
 }

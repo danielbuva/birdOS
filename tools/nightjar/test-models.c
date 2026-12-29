@@ -85,6 +85,33 @@ static void check_model(const char *name, u32 kind) {
     }
 }
 
+/* A close-up can use the storage of both ordinary textures. The
+ * two halves of each row must meet in the middle of the label. */
+static void check_banner(void) {
+    struct ni_slot *s = &ni_slot[0];
+    s->model = "@wide";
+    s->thing.mesh = ni_model(s->model);
+    s->thing.tex[0] = s->banner;
+    s->thing.wide = 1;
+    s->thing.shell = 0U;
+    s->game = 1U;
+    s->kind = NS_K_CART_WIDE;
+    for (int y = 0; y < 128; y++)
+        for (int x = 0; x < 256; x++)
+            ns_colour[y * 256 + x] = x < 128 ? 0xff0000U : 0x0000ffU;
+    ns_picture(s->banner, ns_colour, 256, 256, 128, 2, 1, 0, 1);
+    for (int y = 0; y < NS_TEX; y++) {
+        assert(s->banner[y * 2 * NS_TEX + NS_TEX - 1] == 0xff0000U);
+        assert(s->banner[y * 2 * NS_TEX + NS_TEX] == 0x0000ffU);
+    }
+    for (u32 t = 0; t < 4000U; t += 237U) {
+        ni_turn(s, NI_CELL, 94.0f, t);
+        u32 at = (NI_CELL / 2 - 6) * NI_CELL + NI_CELL / 2;
+        assert((ni_front[at - 15] >> 16 & 255U) > 160U);
+        assert((ni_front[at + 15] & 255U) > 160U);
+    }
+}
+
 /* Changing the hour must renew the dial. A partial frame must erase all
  * of the previous pose, even where a corner catches a bright reflection. */
 static void check_dial(void) {
@@ -213,6 +240,8 @@ static void check_choices(void) {
 /* Changing pages cannot clear, paint or present an evicted picture. */
 static void check_slot(void) {
     struct ni_slot *s = &ni_slot[0];
+    ni_make(s, ITEM_NODE | MENU_NODE_PLAY);
+    assert(!s->thing.wide && s->thing.tex[0] == s->tex[0]);
     s->model = "@advance";
     s->kind = NS_K_CART_WIDE;
     for (int i = 0; i < NS_TEX * NS_TEX; i++) s->tex[0][i] = 0x8f8f8fU;
@@ -224,7 +253,7 @@ static void check_slot(void) {
     s->sprite[0] = 0xfeedbeefU;
     s->tex[0][0] = 0x123456U;
     ni_make(s, ITEM_NODE | MENU_NODE_PLAY);
-    assert(!s->drawn && !s->fine && !s->art_kind && !s->thing.print && !s->thing.shell);
+    assert(!s->drawn && !s->fine && !s->art_kind && !s->thing.print && !s->thing.shell && !s->thing.wide);
     assert(s->sprite[0] == 0xfeedbeefU && s->tex[0][0] == 0x123456U);
     ni_draw(s);
     assert(s->drawn && s->fine && s->thing.mesh && !s->sprite[0]);
@@ -301,6 +330,7 @@ int main(int argc, char **argv) {
     assert(!strcmp(nj_case("CPU. SOUND AT 65 KHZ", label, sizeof(label), 1), "CPU. Sound at 65 kHz"));
     assert(!strcmp(nj_case("RAMP", label, sizeof(label), 0), "Ramp"));
     check_prints();
+    check_banner();
     check_slot();
     check_ink();
     check_rows();

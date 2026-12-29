@@ -16,7 +16,10 @@ struct ni_slot {
     u32 seed, own;
     u8 used, kind, drawn, fine; /* drawn for this item, fine when up to date */
     u8 art_due, game, model_due, detail_due, art_kind;
-    u32 tex[2][NS_TEX * NS_TEX];
+    union {
+        u32 tex[2][NS_TEX * NS_TEX];
+        u32 banner[2 * NS_TEX * NS_TEX];
+    };
     u32 sprite[NI_CELL * NI_CELL];
 };
 static struct ni_slot ni_slot[NI_SLOTS];
@@ -191,7 +194,8 @@ static void ni_make(struct ni_slot *s, u32 item) {
     s->thing.tex[0] = s->tex[0], s->thing.tex[1] = s->tex[1];
     s->thing.piece[1].part = 0;
     s->thing.mesh = 0;
-    s->thing.print = s->thing.shell = 0U;
+    s->thing.print = s->thing.wide = 0U;
+    s->thing.shell = 0U;
     s->model_due = 0U;
     if (item < ITEM_MEDIA) {
         const struct ns_system *sys = ni_system(catalog_entry_system(item));
@@ -205,7 +209,7 @@ static void ni_make(struct ni_slot *s, u32 item) {
     } else if (item < ITEM_NODE) {
         u32 category = catalog_media_entry_category(index);
         u32 section = catalog_media_category_section(category);
-        s->thing.print = index + 3U * (category + 1U);
+        s->thing.print = (u8)(index + 3U * (category + 1U));
         s->model = section == CATALOG_MEDIA_SECTION_LISTEN ? "#track" :
                    section == CATALOG_MEDIA_SECTION_READ ? "#volume" : "#tape";
         s->seed = nj_hash(catalog_media_entry_name(index));
@@ -225,7 +229,7 @@ static void ni_make(struct ni_slot *s, u32 item) {
         s->own = sys ? sys->shell : 0x60b0b4bcU;
     } else if (item < ITEM_COLLECTION) {
         u32 section = catalog_media_category_section(index);
-        s->thing.print = index;
+        s->thing.print = (u8)index;
         s->model = section == CATALOG_MEDIA_SECTION_LISTEN ? "#album" :
                    section == CATALOG_MEDIA_SECTION_READ ? "#books" : "#films";
         s->seed = nj_hash(catalog_media_category_name(index)), s->kind = NS_K_FOLDER;
@@ -280,7 +284,7 @@ static u32 ni_plastic(const struct ni_slot *s) {
     u32 best = 0U;
     for (u32 y = 5U; y < NS_TEX; y += 7U)
         for (u32 x = 5U; x < NS_TEX; x += 7U) {
-            u32 pixel = s->tex[0][y * NS_TEX + x];
+            u32 pixel = s->thing.tex[0][(y * NS_TEX + x) << s->thing.wide];
             u32 c[3] = {pixel >> 16 & 255U, pixel >> 8 & 255U, pixel & 255U};
             u32 hi = c[0] > c[1] ? 0U : 1U, lo = 1U - hi;
             if (c[2] > c[hi]) hi = 2U;
@@ -418,12 +422,12 @@ static void ni_label(struct ni_slot *s, const struct art_entry *entry, u32 w, u3
     u32 want_w, want_h;
     art_draw(ns_colour, w, picture_blocks, w, h);
     s->art_kind = entry && entry->kind == 'B' ? 'B' : 1U;
-    static const u8 shape[][2] = {{34, 28}, {34, 20}, {20, 30}, {33, 26}, {36, 34}, {39, 38},
+    static const u8 shape[][2] = {{34, 28}, {35, 22}, {20, 30}, {33, 26}, {36, 34}, {39, 38},
                                   {1, 1}, {35, 24}, {20, 19}};
     u32 kind = s->kind - NS_K_CART_SMALL;
     want_w = shape[kind][0], want_h = shape[kind][1];
     int advance = string_equal(s->model, "@advance"), arch = string_equal(s->model, "@arch");
-    if (advance) want_w = 40U, want_h = 17U;
+    if (advance) want_w = 40U, want_h = 19U;
     if (arch) want_w = 33U, want_h = 23U;
     /* Use the title end of a box for wide labels. Leave personal art alone. */
     u32 left = 0U, right = 0U;
@@ -435,15 +439,21 @@ static void ni_label(struct ni_slot *s, const struct art_entry *entry, u32 w, u3
             /* A pocket cartridge has room for the picture under the
              * title. On the wide, shallow label keep the title end. */
             if (!advance) want_h = 38U;
-            else high = 1;
+            else want_h = 22U, high = 1;
         }
         if (arch && w > h) right = w / 5U;
         if (string_equal(s->model, "@wide") && w * 10U >= h * 13U) {
-            right = w * 22U / 100U;
+            right = w * 20U / 100U;
+            want_h = 26U;
             high = 1;
         }
     }
-    ns_picture(s->tex[0], ns_colour + left, w, w - left - right, h, want_w, want_h, high);
+    /* A cartridge has no printed disc. Its label can use that space
+     * for the close-up once the full picture has arrived. */
+    s->thing.wide = s->thing.mesh && w > art_small(ART_WIDTH) && s->kind != NS_K_CASE;
+    u32 *tex = s->thing.wide ? s->banner : s->tex[0];
+    s->thing.tex[0] = tex;
+    ns_picture(tex, ns_colour + left, w, w - left - right, h, want_w, want_h, high, s->thing.wide);
 }
 
 static void ni_read_art(struct ni_slot *s) {

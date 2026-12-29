@@ -54,7 +54,7 @@ struct ns_thing {
     struct ns_piece piece[2];
     const u32 *tex[2];               /* NS_TEX square each */
     u32 shell;                       /* plastic tint in units of 1/128 */
-    u32 print;                       /* which jacket on a media shelf */
+    u8 print, wide;                  /* jacket index, double-width game label */
 };
 
 /* ---- the room it is drawn in ---- */
@@ -104,7 +104,7 @@ static const u8 *ns_index;           /* a modelled thing's texture, by number */
 static const u32 *ns_palette;
 
 static void ns_triangle(const struct ns_vertex *a, const struct ns_vertex *b,
-                        const struct ns_vertex *c, const u32 *tex, u32 flat, const u8 *paint) {
+                        const struct ns_vertex *c, const u32 *tex, int span, u32 flat, const u8 *paint) {
     float area = (b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y);
     if (area <= 0.01f) return;       /* away from the viewer, or nothing */
     const struct ns_vertex *top = a, *mid = b, *low = c, *swap;
@@ -163,9 +163,9 @@ static void ns_triangle(const struct ns_vertex *a, const struct ns_vertex *b,
             }
             if (tex) {
                 int tu = u >> 16, tv = v >> 16;
-                tu = tu < 0 ? 0 : tu > NS_TEX - 1 ? NS_TEX - 1 : tu;
+                tu = tu < 0 ? 0 : tu >= span ? span - 1 : tu;
                 tv = tv < 0 ? 0 : tv > NS_TEX - 1 ? NS_TEX - 1 : tv;
-                base = tex[tv * NS_TEX + tu];
+                base = tex[tv * span + tu];
                 if (base >> 24 == 0xffU) continue; /* a hole */
             }
             near[x] = z;
@@ -284,8 +284,8 @@ static void ns_fill(u32 ni, u32 nj, const u32 *tex, u32 flat, const u8 *paint) {
     for (u32 j = 0U; j + 1U < nj; j++)
         for (u32 i = 0U; i + 1U < ni; i++) {
             const struct ns_vertex *a = &ns_grid[j * ni + i], *b = a + 1, *c = a + ni, *d = c + 1;
-            ns_triangle(a, b, d, tex, flat, paint);
-            ns_triangle(a, d, c, tex, flat, paint);
+            ns_triangle(a, b, d, tex, NS_TEX, flat, paint);
+            ns_triangle(a, d, c, tex, NS_TEX, flat, paint);
         }
 }
 
@@ -371,8 +371,8 @@ static void ns_drum(const struct ns_part *part, const struct ns_move *move, u32 
             const struct ns_vertex *a = &ns_grid[j * NS_SIDES + i], *b = a + 1, *c = a + NS_SIDES,
                                    *e = c + 1;
             /* Rings run from the near face back; wind so the outside shows. */
-            if (upright) ns_triangle(a, e, b, wear, flat, grain), ns_triangle(a, c, e, wear, flat, grain);
-            else ns_triangle(a, b, e, wear, flat, grain), ns_triangle(a, e, c, wear, flat, grain);
+            if (upright) ns_triangle(a, e, b, wear, NS_TEX, flat, grain), ns_triangle(a, c, e, wear, NS_TEX, flat, grain);
+            else ns_triangle(a, b, e, wear, NS_TEX, flat, grain), ns_triangle(a, e, c, wear, NS_TEX, flat, grain);
         }
     }
 }
@@ -457,6 +457,7 @@ static void ns_mesh(const struct ns_thing *thing, u32 t) {
             }
         }
         if (st[2] == 2U || st[2] == 3U) { /* printed label, shaded without bleaching the picture */
+            if (st[2] == 2U && thing->wide) out->u *= 2.0f;
             out->r = 184 + out->r * .28f;
             out->g = 184 + out->g * .28f;
             out->b = 184 + out->b * .28f;
@@ -472,9 +473,11 @@ static void ns_mesh(const struct ns_thing *thing, u32 t) {
     ns_last_row = m[5] - 1;
     for (u32 i = 0U; i < tris; i++) {
         u32 a = ns_word(tri + i * 6U), b = ns_word(tri + i * 6U + 2U), c = ns_word(tri + i * 6U + 4U);
-        if (a < verts && b < verts && c < verts)
-            ns_triangle(&ns_mesh_vertex[a], &ns_mesh_vertex[b], &ns_mesh_vertex[c],
-                        uv[a * 4U + 2U] == 2U ? cover : uv[a * 4U + 2U] == 3U ? disc : 0, 0U, 0);
+        if (a >= verts || b >= verts || c >= verts) continue;
+        u32 surface = uv[a * 4U + 2U];
+        ns_triangle(&ns_mesh_vertex[a], &ns_mesh_vertex[b], &ns_mesh_vertex[c],
+                    surface == 2U ? cover : surface == 3U ? disc : 0,
+                    thing->wide && surface == 2U ? 2 * NS_TEX : NS_TEX, 0U, 0);
     }
     ns_index = 0;
 }
