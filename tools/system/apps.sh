@@ -205,7 +205,11 @@ frontend() (
     export PKG_CONFIG_SYSROOT_DIR=$sdk PKG_CONFIG_LIBDIR=$sdk/usr/lib/pkgconfig:$sdk/usr/share/pkgconfig
     apps_prepare_frontend_inputs /inputs
     install -Dm644 'retroarch-joypads/gamepads/H700 Gamepad.cfg' "$dest/usr/share/libretro/autoconfig/H700 Gamepad.cfg"
-    tar --strip-components=1 -xf /inputs/assets.tgz -C "$dest/usr/share" --wildcards '*/rgui/*'
+    # Keep the client stage's RGUI subset aligned with the reviewed
+    # final-stage exclusions in assets.sh (checked by the host test).
+    tar --strip-components=1 -xf /inputs/assets.tgz -C "$dest/usr/share" \
+        --exclude='*/rgui/wallpaper/gadsby_*' --exclude='*/rgui/wallpaper/c1902*' \
+        --exclude='*/rgui/wallpaper/jcpenny*' --wildcards '*/rgui/*'
     mkdir "$dest/usr/share/retroarch-assets"
     mv "$dest/usr/share/rgui" "$dest/usr/share/retroarch-assets/"
     cd retroarch
