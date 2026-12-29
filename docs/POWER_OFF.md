@@ -60,7 +60,8 @@ in next.
 
 Now the supervisor tells PID 1 by a signal at step 2 that a power off (50) or a restart (51) begins. PID 1 starts a small
 process that keeps all of its code in memory and looks every 50 ms whether `/sys/block/mmcblk0` is still there. If it
-isn't, nothing is left to write and it asks the kernel to switch off (or restart) at once. After a refusal (52) it looks
+isn't, nothing is left to write and 0.3 s later it asks the kernel to switch off (or restart). Not sooner: Linux takes the
+disk away first and the rest of the card after it, and a power off in between stops the kernel, which then restarts. After a refusal (52) it looks
 for three more seconds, since Linux takes a pulled card away a moment after its reads begin to fail, and the light stays
 out for that long if the program could not be started at all. Without a request to switch off nothing of this runs.
 

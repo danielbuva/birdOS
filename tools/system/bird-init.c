@@ -766,9 +766,16 @@ static bool runs_from_card(void)
     return found;
 }
 
+/* Its disk goes first and the rest of the card some milliseconds later. A power
+ * off in between meets half a card and stops the kernel (mmc_sd_suspend, seen in
+ * the emulator), which then restarts instead. */
+#ifndef CARD_GONE_MS
+#define CARD_GONE_MS 300
+#endif
 static void leave_without_card(int how)
 {
     off_mark("the card was pulled, nothing left to write");
+    usleep(CARD_GONE_MS * 1000);
     reboot(how);
 }
 
@@ -1279,6 +1286,7 @@ static void finish_shutdown(void)
     all_ended(SHUTDOWN_KILL_MS);
     off_mark("all ended");
     card_watcher = 0;
+    bool card = runs_from_card();
     watch_card(shutdown_how);  /* Again for what follows. */
     pid_t panel = panel_sleep();
 
@@ -1289,6 +1297,8 @@ static void finish_shutdown(void)
     off_mark("card put away, on to the kernel");
     if (panel)
         done &= panel_asleep(panel);
+    if (card && !first_card_there())
+        leave_without_card(shutdown_how);
     if (done)
         reboot(shutdown_how);  /* The usual end. */
     /* The kernel's own way out also stops the card first and may never return.
