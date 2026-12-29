@@ -190,11 +190,12 @@ checking this on hardware.
 
 </details>
 
-## Earlier provider comparisons
+## Comparing the individual changes and combinations
 
-The following groups use the [earlier header](README.md#which-build-was-measured).
-Compare each candidate against its own control. The [previous
-27-switch and control pairs](https://github.com/danielbuva/birdOS/blob/3df4cc33a/tools/psp-cpu/PAIRED.md)
+Compare each candidate against its own control. Each group
+below that uses the [merged builds](CURRENT.md) says so.
+The other groups use the [earlier header](README.md#which-build-was-measured).
+The [original tables](https://github.com/danielbuva/birdOS/blob/3df4cc33a/tools/psp-cpu/PAIRED.md)
 are in Git history.
 
 ## Projection after clipping
@@ -366,100 +367,91 @@ bytes still need to be written.
 
 ## Weighted vertex uploads
 
-Each pair starts with both switches off. Map enables
-[`--mapped`](STREAMS.md#write-to-a-mapped-vertex-buffer).
+These [merged builds](CURRENT.md#coverage-of-the-paired-runs)
+start from the same GLES control with all performance patches
+off. Map enables [`--mapped`](STREAMS.md#write-to-a-mapped-vertex-buffer).
 Decode enables `--decode`. Both enables the two together.
-Leave `--vertexstep` off for all these comparisons. Each uses
-the GLES renderer.
+Leave `--vertexstep` off throughout this comparison.
 
-* Mapping alone changed the later means by at most 207
-  emulation-thread instructions per picture. Mapping affects the
-  upload on the drawing thread. Profile both threads on hardware.
-* On the direct strips, decoding alone removed 199,627
-  instructions per later picture. Both switches together
-  removed 199,765. This agrees with the
-  [large copy trace](STREAMS.md#both-switches-together).
-  In all eight comparisons with direct decoding, across the
-  four inputs, the later mean and peak CPU samples **increased**
-  on the host. In a [second pass](#reversing-the-upload-order)
-  this held for decoding alone. With mapping as well, only
-  Direct repeated both increases.
-* Packed strips with both switches went from 3,858,999 to
-  3,692,330 instructions per later picture. CPU rose from
-  64.68 to 98.17 ms on average and from 200.35 to 340.44 ms
-  at the peak. The extra [stores to mapped
-  memory](STREAMS.md#stores-to-driver-memory) deserve a device
-  check. These runs do not establish the cause of a clock change.
+* On pictures 2–16, all 12 comparisons showed fewer instructions
+  on the emulation thread. Three had lower mean host CPU time
+  and five had a lower peak. Mapping alone changed the mean by
+  at most 280 instructions. The drawing thread handles the GL
+  upload and is outside these measurements.
+* On Direct, decoding alone saved 199,662 instructions per
+  later picture. Mean CPU rose from 31.15 to 42.56 ms and the
+  slowest sample went from 83.98 to 159.60 ms. Both switches
+  together saved 199,735 instructions. The mean rose from
+  34.84 to 38.37 ms but the peak fell from 99.79 to 93.58 ms.
+* Packed with both switches showed the opposite timing pattern.
+  The mean fell from 86.20 to 82.40 ms while the peak rose from
+  259.47 to 328.35 ms. These timings cannot establish the cost of
+  the [additional stores to mapped memory](CURRENT.md#writing-vertices-into-gl-memory).
 
 <details>
-<summary>The three upload comparisons for four weighted inputs</summary>
+<summary>Map, Decode and Both on four weighted inputs</summary>
 
 | Input | Pictures | Instructions | CPU ms | Wall ms |
 |---|---|---:|---:|---:|
-| Direct map | 1 | 5,445,117 → 5,444,981 | 100.53 / 113.86 → 143.65 / 209.46 | 103.13 / 115.15 → 147.38 / 214.34 |
-| Queued map | 1 | 5,597,646 → 5,597,466 | 130.73 / 171.22 → 130.09 / 166.10 | 134.01 / 172.38 → 133.09 / 167.23 |
-| Packed map | 1 | 7,822,412 → 7,822,276 | 189.15 / 300.49 → 152.43 / 182.46 | 191.07 / 301.42 → 157.51 / 188.41 |
-| SDK skin map | 1 | 6,465,993 → 6,465,846 | 205.74 / 276.74 → 130.96 / 167.08 | 212.28 / 285.31 → 133.92 / 173.84 |
-| Direct decode | 1 | 5,445,117 → 5,253,146 | 114.69 / 172.25 → 109.66 / 140.80 | 119.11 / 177.86 → 113.67 / 146.08 |
-| Queued decode | 1 | 5,597,646 → 5,421,742 | 115.98 / 119.25 → 184.72 / 309.50 | 122.23 / 125.40 → 192.55 / 315.93 |
-| Packed decode | 1 | 7,822,412 → 7,662,031 | 154.07 / 167.03 → 179.27 / 212.87 | 157.10 / 171.42 → 181.26 / 216.68 |
-| SDK skin decode | 1 | 6,465,934 → 6,424,523 | 110.91 / 144.53 → 126.25 / 191.47 | 113.11 / 147.33 → 130.83 / 203.65 |
-| Direct both | 1 | 5,445,069 → 5,253,045 | 115.96 / 162.29 → 98.57 / 105.41 | 118.41 / 162.94 → 102.75 / 112.37 |
-| Queued both | 1 | 5,597,646 → 5,421,597 | 110.39 / 135.25 → 117.19 / 132.47 | 115.08 / 144.89 → 122.36 / 133.48 |
-| Packed both | 1 | 7,822,467 → 7,661,827 | 154.42 / 182.48 → 202.84 / 364.04 | 156.57 / 185.13 → 208.46 / 372.87 |
-| SDK skin both | 1 | 6,465,951 → 6,424,374 | 165.40 / 307.31 → 128.05 / 197.30 | 168.62 / 314.46 → 130.61 / 198.08 |
+| Direct map | 1 | 5,445,088 → 5,444,952 | 97.59 / 106.33 → 103.85 / 118.00 | 101.08 / 111.38 → 109.11 / 123.31 |
+| Queued map | 1 | 5,599,532 → 5,597,888 | 141.75 / 185.98 → 107.75 / 120.12 | 144.56 / 189.61 → 111.74 / 127.01 |
+| Packed map | 1 | 7,823,016 → 7,822,828 | 144.12 / 171.73 → 144.39 / 156.57 | 147.47 / 179.80 → 146.89 / 157.18 |
+| SDK skin map | 1 | 6,466,061 → 6,465,900 | 110.83 / 124.30 → 119.53 / 173.02 | 113.71 / 125.94 → 122.21 / 177.44 |
+| Direct decode | 1 | 5,445,075 → 5,253,165 | 90.85 / 100.16 → 110.27 / 128.79 | 92.27 / 102.62 → 116.14 / 138.13 |
+| Queued decode | 1 | 5,598,011 → 5,422,046 | 116.14 / 152.05 → 118.52 / 158.95 | 122.77 / 162.91 → 121.03 / 159.13 |
+| Packed decode | 1 | 7,823,016 → 7,662,519 | 220.57 / 397.83 → 155.72 / 210.42 | 226.11 / 402.73 → 159.17 / 216.30 |
+| SDK skin decode | 1 | 6,466,087 → 6,424,595 | 109.80 / 118.59 → 126.72 / 152.21 | 112.15 / 120.85 → 133.49 / 156.01 |
+| Direct both | 1 | 5,445,136 → 5,253,016 | 96.36 / 101.53 → 144.10 / 254.98 | 98.38 / 103.86 → 149.27 / 261.30 |
+| Queued both | 1 | 5,598,011 → 5,421,958 | 99.82 / 118.19 → 116.45 / 132.69 | 103.71 / 121.90 → 119.95 / 140.31 |
+| Packed both | 1 | 7,823,060 → 7,662,383 | 188.57 / 305.57 → 179.09 / 270.02 | 192.55 / 307.73 → 185.26 / 275.03 |
+| SDK skin both | 1 | 6,466,126 → 6,424,459 | 109.42 / 141.48 → 119.67 / 176.10 | 112.06 / 145.45 → 123.77 / 182.48 |
 
 | Input | Pictures | Mean instructions | Peak instructions | CPU ms | Wall ms |
 |---|---|---:|---:|---:|---:|
-| Direct map | 2–16 | 2,040,858 → 2,040,651 | 3,035,476 (#2) → 3,035,340 (#2) | 37.45 / 91.93 (#8) → 30.65 / 78.16 (#2) | 1,220.75 / 1,879.93 (#3) → 1,241.51 / 2,518.99 (#2) |
-| Queued map | 2–16 | 2,034,389 → 2,034,235 | 3,030,489 (#2) → 3,030,358 (#2) | 66.27 / 752.31 (#15) → 48.26 / 169.38 (#12) | 1,248.34 / 2,177.22 (#2) → 1,461.38 / 4,064.66 (#13) |
-| Packed map | 2–16 | 3,859,003 → 3,858,921 | 5,737,477 (#12) → 5,737,072 (#12) | 70.93 / 141.47 (#12) → 77.79 / 285.31 (#6) | 1,165.54 / 1,771.30 (#2) → 1,194.56 / 2,246.83 (#2) |
-| SDK skin map | 2–16 | 1,667,461 → 1,667,505 | 2,715,605 (#2) → 2,715,469 (#2) | 37.82 / 113.70 (#11) → 24.54 / 82.02 (#5) | 846.26 / 2,686.10 (#2) → 837.03 / 1,563.77 (#2) |
-| Direct decode | 2–16 | 2,040,777 → 1,841,150 | 3,035,476 (#2) → 2,843,536 (#2) | 37.89 / 79.79 (#12) → 47.47 / 160.32 (#16) | 1,248.82 / 1,856.97 (#2) → 1,223.52 / 1,894.72 (#13) |
-| Queued decode | 2–16 | 2,034,387 → 1,851,119 | 3,030,489 (#2) → 2,854,616 (#2) | 40.16 / 115.37 (#5) → 47.60 / 147.64 (#2) | 1,989.18 / 4,612.87 (#13) → 1,950.32 / 5,076.81 (#13) |
-| Packed decode | 2–16 | 3,859,072 → 3,692,393 | 5,737,216 (#12) → 5,485,341 (#12) | 75.13 / 183.44 (#13) → 78.35 / 257.25 (#16) | 1,286.77 / 2,640.61 (#13) → 1,281.63 / 2,903.84 (#14) |
-| SDK skin decode | 2–16 | 1,667,667 → 1,626,069 | 2,715,799 (#2) → 2,674,222 (#2) | 21.81 / 41.62 (#11) → 22.77 / 47.94 (#10) | 737.56 / 1,295.25 (#2) → 759.59 / 1,908.29 (#3) |
-| Direct both | 2–16 | 2,040,794 → 1,841,029 | 3,035,494 (#2) → 2,843,400 (#2) | 38.33 / 97.86 (#2) → 39.45 / 139.15 (#8) | 1,282.58 / 2,159.54 (#3) → 1,295.16 / 2,261.29 (#13) |
-| Queued both | 2–16 | 2,034,378 → 1,850,957 | 3,030,528 (#2) → 2,854,485 (#2) | 32.74 / 74.32 (#9) → 35.73 / 91.89 (#11) | 1,203.24 / 2,017.47 (#2) → 1,181.97 / 2,020.10 (#2) |
-| Packed both | 2–16 | 3,858,999 → 3,692,330 | 5,737,477 (#12) → 5,484,944 (#12) | 64.68 / 200.35 (#3) → 98.17 / 340.44 (#12) | 1,296.87 / 2,623.73 (#13) → 1,189.04 / 2,145.21 (#2) |
-| SDK skin both | 2–16 | 1,667,584 → 1,625,852 | 2,715,610 (#2) → 2,674,081 (#2) | 18.63 / 57.28 (#2) → 20.43 / 65.37 (#6) | 790.91 / 2,456.58 (#2) → 753.94 / 1,445.22 (#2) |
+| Direct map | 2–16 | 2,040,692 → 2,040,510 | 3,036,000 (#2) → 3,035,837 (#2) | 41.81 / 140.48 (#8) → 38.72 / 81.22 (#12) | 1,208.89 / 1,923.05 (#13) → 1,137.43 / 1,827.99 (#2) |
+| Queued map | 2–16 | 2,034,326 → 2,034,133 | 3,030,575 (#2) → 3,030,258 (#2) | 42.76 / 97.89 (#12) → 40.28 / 97.08 (#12) | 1,228.01 / 2,061.07 (#2) → 1,172.31 / 1,690.37 (#2) |
+| Packed map | 2–16 | 3,859,011 → 3,858,847 | 5,737,582 (#12) → 5,737,303 (#12) | 62.16 / 138.94 (#2) → 81.18 / 143.52 (#2) | 1,115.84 / 1,654.07 (#13) → 1,051.61 / 1,953.13 (#13) |
+| SDK skin map | 2–16 | 1,667,683 → 1,667,403 | 2,716,442 (#2) → 2,716,258 (#2) | 17.63 / 36.17 (#2) → 25.33 / 55.49 (#15) | 688.91 / 1,415.00 (#2) → 767.81 / 1,457.79 (#2) |
+| Direct decode | 2–16 | 2,040,690 → 1,841,028 | 3,036,021 (#2) → 2,844,072 (#2) | 31.15 / 83.98 (#4) → 42.56 / 159.60 (#12) | 1,265.41 / 2,352.66 (#2) → 1,201.03 / 2,232.34 (#2) |
+| Queued decode | 2–16 | 2,034,289 → 1,851,008 | 3,030,463 (#2) → 2,854,581 (#2) | 41.03 / 100.43 (#12) → 42.85 / 183.80 (#12) | 1,137.11 / 1,838.99 (#2) → 1,141.58 / 2,118.37 (#2) |
+| Packed decode | 2–16 | 3,858,996 → 3,692,445 | 5,737,203 (#12) → 5,486,013 (#12) | 63.57 / 221.76 (#2) → 66.66 / 134.99 (#16) | 1,193.07 / 2,673.55 (#12) → 1,119.71 / 1,611.31 (#2) |
+| SDK skin decode | 2–16 | 1,667,620 → 1,626,102 | 2,716,442 (#2) → 2,674,962 (#2) | 19.79 / 49.28 (#2) → 22.04 / 81.44 (#4) | 722.83 / 1,384.87 (#2) → 762.01 / 1,517.70 (#2) |
+| Direct both | 2–16 | 2,040,692 → 1,840,957 | 3,036,021 (#2) → 2,843,897 (#2) | 34.84 / 99.79 (#12) → 38.37 / 93.58 (#2) | 1,220.09 / 2,353.08 (#2) → 1,485.01 / 2,590.72 (#3) |
+| Queued both | 2–16 | 2,034,295 → 1,850,882 | 3,030,502 (#2) → 2,854,445 (#2) | 36.27 / 89.24 (#12) → 37.31 / 81.45 (#15) | 1,183.64 / 2,015.31 (#2) → 1,369.40 / 3,372.64 (#13) |
+| Packed both | 2–16 | 3,859,039 → 3,692,231 | 5,737,211 (#12) → 5,485,159 (#12) | 86.20 / 259.47 (#5) → 82.40 / 328.35 (#12) | 1,192.46 / 3,773.31 (#2) → 1,285.24 / 2,953.79 (#13) |
+| SDK skin both | 2–16 | 1,667,677 → 1,625,959 | 2,716,437 (#2) → 2,674,826 (#2) | 22.73 / 58.02 (#9) → 26.56 / 72.24 (#12) | 753.54 / 1,612.70 (#2) → 763.98 / 1,747.17 (#3) |
 
 </details>
 
 ### Check the order of the four rounds
 
-One slow picture can change a mean. The queued map control, for
-example, reached 752.31 ms on picture 15. This table keeps every
-sample and shows the median too. Each column uses pictures 2–16.
-
-* **Rounds lower** counts the rounds whose mean CPU time was
-  lower with the experiment. **Pictures lower** compares each
-  picture with the same number in the other build in that round.
-  The 60 pairs share four process runs per build.
-* The last column gives the change in mean ms within each round,
-  candidate minus control. The order is AB, BA, AB, BA. Positive
-  means higher CPU time with the experiment. This is a check
-  on variation across runs. It gives no statistical guarantee.
+For pictures 2–16 the median includes all 60 CPU samples.
+**Rounds lower** counts rounds where the candidate had a lower
+mean. **Pictures lower** compares matching picture numbers in
+the two processes for each round. The last column shows the
+candidate mean minus the control mean, in the order AB, BA,
+AB, BA. The process runs for each build contribute 15 samples
+apiece, so the 60 comparisons are correlated.
 
 | Input | Switches | Median CPU ms | Rounds lower | Pictures lower | Four changes in mean CPU ms |
 |---|---|---:|---:|---:|---|
-| Direct | Map | 32.89 → 27.26 | 3/4 | 37/60 | -5.06 / -15.07 / -9.78 / +2.73 |
-| Queued | Map | 44.05 → 35.40 | 2/4 | 38/60 | -6.97 / +0.07 / +39.47 / -104.61 |
-| Packed | Map | 65.07 → 59.45 | 2/4 | 23/60 | +26.77 / -22.72 / -6.66 / +30.04 |
-| SDK skin | Map | 33.86 → 22.48 | 3/4 | 46/60 | -9.20 / -39.95 / +9.71 / -13.67 |
-| Direct | Decode | 35.04 → 43.32 | 0/4 | 21/60 | +8.39 / +8.18 / +18.39 / +3.37 |
-| Queued | Decode | 34.46 → 39.31 | 0/4 | 22/60 | +9.03 / +19.18 / +0.66 / +0.91 |
-| Packed | Decode | 63.16 → 74.08 | 2/4 | 26/60 | -0.24 / -20.10 / +9.55 / +23.68 |
-| SDK skin | Decode | 21.72 → 21.04 | 1/4 | 28/60 | +3.98 / -7.65 / +0.91 / +6.62 |
-| Direct | Both | 33.15 → 32.07 | 2/4 | 32/60 | -2.00 / -2.68 / +2.67 / +6.50 |
-| Queued | Both | 27.48 → 30.71 | 1/4 | 22/60 | +1.87 / -6.03 / +12.32 / +3.79 |
-| Packed | Both | 54.26 → 88.82 | 0/4 | 15/60 | +37.71 / +93.79 / +2.01 / +0.45 |
-| SDK skin | Both | 16.24 → 16.68 | 1/4 | 27/60 | +0.99 / +10.79 / +1.90 / -6.49 |
+| Direct | Map | 37.72 → 37.25 | 2/4 | 27/60 | -15.92 / -3.70 / +5.02 / +2.25 |
+| Queued | Map | 41.84 → 38.58 | 2/4 | 31/60 | +16.34 / +5.54 / -16.43 / -15.39 |
+| Packed | Map | 53.03 → 80.07 | 0/4 | 14/60 | +1.47 / +29.60 / +11.61 / +33.40 |
+| SDK skin | Map | 16.12 → 21.21 | 1/4 | 21/60 | +7.85 / +22.01 / -0.11 / +1.05 |
+| Direct | Decode | 26.71 → 40.39 | 0/4 | 16/60 | +10.21 / +1.66 / +16.14 / +17.64 |
+| Queued | Decode | 36.79 → 38.06 | 2/4 | 30/60 | +3.11 / +10.00 / -3.31 / -2.51 |
+| Packed | Decode | 51.80 → 54.22 | 2/4 | 23/60 | -0.56 / -5.26 / +1.49 / +16.66 |
+| SDK skin | Decode | 16.85 → 15.66 | 2/4 | 33/60 | -4.86 / -3.76 / +15.52 / +2.13 |
+| Direct | Both | 28.98 → 33.87 | 2/4 | 28/60 | +2.41 / -1.78 / -1.19 / +14.69 |
+| Queued | Both | 33.46 → 33.87 | 1/4 | 25/60 | +10.13 / +6.47 / +9.94 / -22.37 |
+| Packed | Both | 56.56 → 64.16 | 2/4 | 25/60 | +41.53 / -4.29 / +4.25 / -56.71 |
+| SDK skin | Both | 21.10 → 18.47 | 2/4 | 32/60 | +23.07 / -5.31 / +4.06 / -6.49 |
 
-Direct and queued strips with decoding alone and packed strips
-with both switches had higher means in **all four rounds**.
-Keep those cases in a hardware test even if a combined build
-has a lower instruction count.
+Packed with mapping alone and Direct with decoding alone
+had higher means in all four rounds. For Direct with both
+switches the fourth round alone accounts for the increase
+in the overall mean. Retain these cases for a hardware test.
 
 ## Translated calls and exits
 
@@ -765,7 +757,7 @@ to isolate that change.
 
 ## Reversing the upload order
 
-Repeat the [12 weighted pairs](#weighted-vertex-uploads) in
+Repeat the [original 12 weighted pairs](https://github.com/danielbuva/birdOS/blob/3df4cc33a/tools/psp-cpu/PAIRED.md#weighted-vertex-uploads) in
 **B A A B B A A B** order. A is the control. Add an unchanged
 A/A pair for each input. Use the [same executables and
 audits](WINDOWS.md#reverse-the-first-timing-round) and exchange
