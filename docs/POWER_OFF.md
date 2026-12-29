@@ -51,6 +51,26 @@ half are orphans, one that writes its save 400 ms after TERM, or 12 s, and one t
 next start and the volume was marked clean after every orderly ending. The host test covers the settings,
 the refusals and the panel. No unit has run it.
 
+## A card pulled after the dark
+
+The screen is dark at step 2, and the card is still written to until step 9. Somebody who takes the card out in between
+to copy games did nothing wrong. Until build 36 the program of step 6 could then not be read from the card any more, the
+supervisor took that for a refusal, and the menu came back from memory, with the light on and over whatever card was put
+in next.
+
+Now the supervisor tells PID 1 by a signal at step 2 that a power off (50) or a restart (51) begins. PID 1 starts a small
+process that keeps all of its code in memory and looks every 50 ms whether `/sys/block/mmcblk0` is still there. If it
+isn't, nothing is left to write and it asks the kernel to switch off (or restart) at once. After a refusal (52) it looks
+for three more seconds, since Linux takes a pulled card away a moment after its reads begin to fail, and the light stays
+out for that long if the program could not be started at all. Without a request to switch off nothing of this runs.
+
+The pull itself is like a power cut at that moment: what holds for a save then holds here
+too ([DATA_V1](DATA_V1.md)). What only the memory still had is gone.
+
+[check-card-pulled.py](../tools/cloud/check-card-pulled.py) starts a finished build whole in the emulator, chooses Quit >
+Shutdown with the buttons and takes the card away at different moments. A card pulled while the menu runs, with nobody
+switching off, is not covered by this.
+
 ## A goodbye on the screen (in no build)
 
 The owner asked for it on 2026-12-24, and on 2026-12-25 saw every look's picture and likes them all. The picture is a small program of its own: `bird-launcher.c` built with

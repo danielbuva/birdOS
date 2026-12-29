@@ -1009,11 +1009,28 @@ use_start_look() {
 	card_work 120 python3 -B "$THEMES" start || :
 }
 
+# Tells PID 1 that a power off (50) or a restart (51) begins, or that it was refused
+# (52). It watches the card meanwhile: pulled while the last things are written, there
+# is no program left to ask with, and the menu came back from memory (bird-init.c). A
+# signal needs no program and nobody waits for it.
+INIT_PID=${BIRD_INIT_PID:-1}
+leaving() { kill "-$1" "$INIT_PID" 2>/dev/null || :; }
+
+# After an ask that failed. 126 and more: the program itself could not run, as from a
+# card that was pulled. Linux may see that only a moment later, and PID 1 then switches
+# off. The light stays out until then, so the menu doesn't show once more.
+not_leaving() {
+	leaving 52
+	[ "$1" -lt 126 ] || read -rt "${BIRD_CARD_GONE_WAIT:-3}" _ <> <(:) || :
+	panel_wake
+}
+
 request_reboot() {
 	local result
 	CARD_GIVEN_UP=
 	close_game || return $?
 	select_shutdown_mode writing || return $?
+	leaving 51
 	uptime_now "bird reboot requested mode=$SHUTDOWN_MODE uptime="
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		backlight_power 4
@@ -1023,7 +1040,7 @@ request_reboot() {
 	settle_logs
 	read_apps
 	play_note q
-	finish_saves || return $?
+	finish_saves || { result=$?; leaving 52; return "$result"; }
 	after_game_keep
 	home_write_wait
 	theme_write_again
@@ -1038,7 +1055,7 @@ request_reboot() {
 		uptime_now 'bird reboot dispatch ready uptime='
 		exit 0
 	fi
-	panel_wake
+	not_leaving "$result"
 	uptime_now "bird reboot dispatch failed result=$result; resuming launcher uptime="
 	return "$result"
 }
@@ -1062,6 +1079,7 @@ request_poweroff() {
 	CARD_GIVEN_UP=
 	close_game || return $?
 	select_shutdown_mode writing || return $?
+	leaving 50
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
 	[ "$SHUTDOWN_MODE" = ordered ] || { [ "${1:-}" = menu ] && goodbye_start; } ||
 		{ backlight_power 4; panel_sleep; }
@@ -1071,7 +1089,7 @@ request_poweroff() {
 	[ "$SHUTDOWN_MODE" = ordered ] || transition_boost
 	read_apps
 	play_note q
-	finish_saves || return $?
+	finish_saves || { result=$?; leaving 52; return "$result"; }
 	after_game_keep
 	home_write_wait
 	theme_write_again
@@ -1087,7 +1105,7 @@ request_poweroff() {
 			>>"$SHUTDOWN_LOG"
 		exit 0
 	fi
-	panel_wake
+	not_leaving "$result"
 	uptime_now "Bird shutdown dispatch failed boot_id=$BOOT_ID exit=$result uptime=" \
 		>>"$SHUTDOWN_LOG"
 	uptime_now "bird shutdown dispatch failed result=$result; resuming launcher uptime="
