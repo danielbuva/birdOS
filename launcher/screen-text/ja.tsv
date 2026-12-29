@@ -1212,3 +1212,11 @@ ADD	追加
 SECOND NUMBER	数字2
 THIRD NUMBER	数字3
 FOURTH NUMBER	数字4
+A SELECT   B BACK	A 選ぶ   B 戻る
+A SELECT   B BACK TO THE MENU	A 選ぶ   B メニューに戻る
+A SELECT   X FORGET   B BACK	A 選ぶ   X 削除   B 戻る
+A SELECT CONSOLE   B BACK	A 本体を選ぶ   B 戻る
+A SELECT	A 選ぶ
+A SELECT   B CANCEL	A 選ぶ   B 取消
+A SELECT   B LATER	A 選ぶ   B 後で
+A SELECT   X ADD #   B BACK	A 選ぶ   X # 追加   B 戻る

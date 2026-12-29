@@ -698,11 +698,15 @@ static int hint_letters(int x, int y, unsigned color, const char *text, int byte
 }
 #define HINT_PIXEL(x, y, color) fb[(unsigned)(y) * FB_STRIDE + (unsigned)(x)] = (color)
 #define HINT_LETTERS hint_letters
+#define HINT_MEASURE(text, bytes) ((void)(text), (bytes) * 12)
 #include "bird-hint.h"
 
 static void draw_hint(int y, unsigned color, unsigned behind, const char *text)
 {
-    hint_draw(108, y, color, behind, hint_mix(color, behind, 5), color, text);
+    int left, right;
+    hint_span(text, &left, &right);
+    int gap = BIRD_DEVICE_FB_WIDTH - (right - left);
+    hint_draw((gap > 0 ? gap / 2 : 0) - left, y, color, behind, hint_mix(color, behind, 5), color, text);
 }
 
 static const char *hint(void)
@@ -1096,7 +1100,7 @@ static bool open_panel(void)
     bird_screen_fill(fb, FB_STRIDE, 0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
     bird_screen_fill(fb, FB_STRIDE, 88, 54, 544, 52, PAPER);
     bird_screen_draw(fb, FB_STRIDE, 108, 70, "NETWORK / BLUETOOTH", 3, PANEL);
-    draw_hint(432, MUTED, 0x000a0e14U, "A CHOOSE   X FORGET   B BACK");
+    draw_hint(432, MUTED, 0x000a0e14U, "A SELECT   X FORGET   B BACK");
     return true;
 }
 

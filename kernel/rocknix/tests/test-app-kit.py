@@ -70,9 +70,16 @@ class Kit(unittest.TestCase):
     def test_help_shows_buttons(self):
         app = try_app.App([self.demo])
         self.wait_pixel(app, 719, 479, BACK)             # the help is near the bottom
-        # The help starts at 50, 440: a round button around its first letter.
-        self.assertNotIn(self.pixel(app, 46, 447), (0xefe2d9, BACK))
-        self.assertEqual(self.pixel(app, 43, 435), BACK)        # its corner
+        # Center the actual hint, including circular button caps rather than
+        # counting the characters in its unrendered text.
+        pixels = app.pixels()
+        xs = [x for y in range(435, 469) for x in range(720)
+              if struct.unpack_from("<I", pixels, (y * 720 + x) * 4)[0] != BACK]
+        self.assertTrue(xs)
+        left, right = min(xs), max(xs)
+        self.assertLessEqual(abs(left + right - 719), 8)
+        self.assertNotEqual(self.pixel(app, left + 3, 447), BACK)
+        self.assertEqual(self.pixel(app, left, 435), BACK)
         app.press("b")
         app.end()
 

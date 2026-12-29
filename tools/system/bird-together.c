@@ -202,7 +202,7 @@ static bool ask_code(char code[5])
             kit_page_row(KIT_ROW_CHANGES | (i ? 0 : KIT_ROW_FIRST), place[i], digit);
         }
         kit_page_row(0, "JOIN", NULL);
-        kit_help("A CHOOSE   B BACK");
+        kit_help("A SELECT   B BACK");
         struct kit_event event = kit_wait_press(-1);
         if (event.type == KIT_QUIT || (event.type == KIT_PRESS && event.code == KIT_B))
             return false;
@@ -399,7 +399,7 @@ static enum waited show_code(const struct game *g, const char *code, bool shared
     kit_help("A START THE GAME   B CANCEL");
     if (kit_is_page()) {
         kit_page_row(KIT_ROW_FIRST, "START THE GAME", NULL);
-        kit_help("A CHOOSE   B BACK");
+        kit_help("A SELECT   B BACK");
         kit_status("WAITING FOR THE OTHER HANDHELD");
     }
     for (;;) {
@@ -541,7 +541,7 @@ static int choose_link(const struct game *g)
         kit_list_draw(&list);
         if (blue)
             kit_status(LINK_NOTE);
-        kit_help("A CHOOSE   B BACK");
+        kit_help("A SELECT   B BACK");
         struct kit_event event = kit_wait_press(-1);
         if (event.type == KIT_QUIT || (event.type == KIT_PRESS && event.code == KIT_B))
             return -1;
@@ -668,7 +668,7 @@ int main(int argc, char **argv)
         for (;;) {
             kit_page("MULTIPLAYER");
             kit_list_draw(&list);
-            kit_help("A CHOOSE   B BACK");
+            kit_help("A SELECT   B BACK");
             struct kit_event event = kit_wait_press(-1);
             if (event.type == KIT_QUIT)
                 break;

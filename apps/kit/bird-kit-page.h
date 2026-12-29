@@ -61,7 +61,7 @@ static void page_send(void)
     page_tell("Page");
 }
 
-/* "A CHOOSE   X CHANGE   B BACK": what is said of one button. */
+/* "A SELECT   X CHANGE   B BACK": what is said of one button. */
 static const char *page_word(char button, char *out, size_t size)
 {
     const char *at = on_page.help;
@@ -218,7 +218,7 @@ static int page_box(const char *title, const char *text, const char *const *item
         page_text(title);
     if (text)
         page_text(text);
-    snprintf(on_page.help, sizeof(on_page.help), "A CHOOSE");
+    snprintf(on_page.help, sizeof(on_page.help), "A SELECT");
     list.label = page_item;
     list.data = (void *)items;
     on_page.list = &list;

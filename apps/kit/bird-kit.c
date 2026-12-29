@@ -389,8 +389,15 @@ static int hint_letters(int x, int y, uint32_t color, const char *text, int byte
     snprintf(part, sizeof(part), "%.*s", bytes, text);
     return draw_letters(x, y, 2, color, part, letters(part));
 }
+static int hint_measure(const char *text, int bytes)
+{
+    char part[128];
+    snprintf(part, sizeof(part), "%.*s", bytes, text);
+    return letters(part) * 12;
+}
 #define HINT_PIXEL(x, y, color) paint(x, y, 1, 1, color)
 #define HINT_LETTERS hint_letters
+#define HINT_MEASURE hint_measure
 #include "../../launcher/bird-hint.h"
 
 /* The person's button layout (bird-layout.h), read as the app opens. */
@@ -416,6 +423,25 @@ void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text)
               kit_look.buttons ? kit_look.button_text : color, text);
     /* "PS" is a letter wider than the M it stands for. */
     kit_changed(x - 7, y - 5, letters(text) * 12 + 26, HINT_BUTTON);
+}
+
+int kit_hint_width(const char *text)
+{
+    int left, right;
+    hint_span(words_of(text), &left, &right);
+    return right - left;
+}
+
+void kit_hint_center(int left, int width, int y, uint32_t color, uint32_t behind, const char *text)
+{
+    int low, high;
+    text = words_of(text);
+    hint_span(text, &low, &high);
+    int gap = width - (high - low);
+    int x = left + (gap > 0 ? gap / 2 : 0) - low;
+    hint_draw(x, y, color, behind, kit_look.buttons ? kit_look.button : hint_mix(color, behind, 5),
+              kit_look.buttons ? kit_look.button_text : color, text);
+    kit_changed(x + low, y - 5, high - low, 27);
 }
 
 int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name)
@@ -1260,7 +1286,7 @@ static void one_line(int y, uint32_t color, const char *text)
 static void hint_line(int y, const char *text)
 {
     kit_fill(0, y - 5, KIT_W, 27, KIT_BACK);
-    kit_hint(50, y, KIT_BAR, KIT_BACK, text);
+    kit_hint_center(0, KIT_W, y, KIT_BAR, KIT_BACK, text);
 }
 
 void kit_status(const char *text)
