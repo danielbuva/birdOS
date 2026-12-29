@@ -6,12 +6,43 @@ import gzip
 import hashlib
 import re
 import runpy
+import struct
 import sys
 import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 needed = runpy.run_path(str(HERE / 'needed.py'))['needed']
+
+
+class Trail(unittest.TestCase):
+    reader = runpy.run_path(str(HERE / 'read-trail.py'))
+    log = (b'1 0 setup 3000 20 4 6\n1f 2 needs 3aa000 a 1\n20 2 own read 9010 44 0 1\n'
+           b'2b 3 needs 403f00 11\n2c 2 own read 9010 100 0 1\n2d 3 own read 9020 4004\n')
+    filed = log + reader['END']
+    raw = reader['START'] + filed
+
+    def test_a_request_on_another_core_does_not_replace_the_first(self):
+        answer = self.reader['report'](self.filed)
+        self.assertEqual(answer.count('sector 0x9010'), 2)
+        self.assertIn('32 us  core 2', answer)
+        self.assertIn('response CRC', answer)
+        self.assertIn('response timeout', answer)
+        self.assertIn('offset 0x3aa000, block 10', answer)
+        self.assertNotIn('0x403f00', answer)
+        self.assertNotIn('0x9020', answer)
+
+    def test_cleared_memory_needs_the_filed_record(self):
+        report = self.reader['report']
+        live = b'DBGC' + struct.pack('<II', 0, len(self.raw)) + self.raw
+        old = b'DBGC' + bytes(8) + self.raw
+        self.assertEqual(report(live), report(self.filed + b'ECC report\n', old))
+        for bad in (old, live[:-1], b'DBGC', self.raw[:-1], self.filed.replace(b' 100 ', b' x '),
+                    self.filed.replace(b' 0 1\n', b'\n')):
+            with self.assertRaises(ValueError):
+                report(bad)
+        with self.assertRaisesRegex(ValueError, 'differ'):
+            report(self.filed, old.replace(b' 9010 ', b' 9011 '))
 
 
 class Needed(unittest.TestCase):

@@ -35,6 +35,25 @@ proof. Never turn this inventory into a linker script.
 They are the lists for the split by function, where a miss waits instead of crashing.
 `order.py` links a real kernel with the never-run functions last and weighs what stays in front.
 
+## A failed read in a saved crash record
+
+With `BIRD_LATE_WHY` or `BIRD_LATE_RECORD`, Linux records the card controller's
+status when a read of late code fails. On a computer, use the saved dmesg
+record, optionally with a copy of the crash memory from the same start.
+
+```sh
+python3 -B tools/kernel-split/read-trail.py dmesg-ramoops-0 --memory ram.raw
+```
+
+The sector and status belong to the failed transfer. A core can also read
+ahead, so its last request only tells you which function it needed most
+recently. Another core can ask for a different block before the failure is
+recorded. The clock's last address then belongs to that other request.
+
+The crash collector removes the first line of the record. The reader
+accounts for that when it compares the two copies. A cleared memory header
+can leave old text behind. Use that text only to check a filed record.
+
 ## Build version A
 
 An experiment, in no build ([what it does](../../docs/KERNEL_SPLIT.md#version-a-as-built)). LINUX is a tree made by `kernel.sh` with `late_archive` and `kernel_split` on, with or without `nameless`, and
