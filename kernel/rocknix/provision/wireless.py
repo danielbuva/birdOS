@@ -12,7 +12,11 @@ on later from what is on the card.
 The place holds one small file: the signed description of the newest build with
 where its update file is and how long. So what the screen says before a
 download is already signed, and an unsigned word can only make a download fail.
+
+A tester's card names another place, with a key: everything there is encrypted,
+and the signature is checked as for any other update.
 """
+import base64
 import contextlib
 import fcntl
 import hashlib
@@ -23,6 +27,7 @@ import re
 import select
 import shutil
 import subprocess
+import textwrap
 import time
 import zipfile
 
@@ -31,6 +36,9 @@ import offline as u
 
 NEWEST = "update/newest"  # In a release: the address to look at.
 FOLDER = "Bird/update"    # On BIRD-DATA. File sharing empties Bird/incoming.
+CHANNEL = "Bird/state/testers"  # 512 bytes on BIRD-DATA, blank on every other card.
+PIECE = 8 << 20           # Of an encrypted file: nothing of it is used before its tag is right.
+SEAL = 28                 # Bytes that encrypting adds to each piece.
 PHONE, CURL, PROTO = "/usr/bin/bird-phone", "/usr/bin/curl", "=https"
 JOBS = Path("/storage/.config/bird-jobs")
 STATUS = Path("/run/bird/jobs")          # What the runner last said (bird-jobs.h).
@@ -56,8 +64,40 @@ class Damaged(ValueError):
     """What came is not what was announced: going on with it is no use."""
 
 
+def channel(card):
+    """(address, key) of a tester's card, or None: "bird-testers 1", the folder, the key."""
+    try:
+        said = (card.data/CHANNEL).read_bytes()[:512].decode("ascii").split()
+    except (OSError, ValueError):
+        return None
+    if len(said) != 4 or said[:2] != ["bird-testers", "1"] or not re.fullmatch(r"https?://[!-~]+", said[2]) \
+            or not re.fullmatch("[A-Za-z0-9_-]{43}", said[3]):
+        return None
+    return said[2].rstrip("/")+"/newest", base64.urlsafe_b64decode(said[3]+"=")
+
+
+def opened(key, name, sealed):
+    import unlock  # Only a tester's card pays for ctypes and libcrypto.
+    return unlock.piece(key, name, sealed)
+
+
+def key_of(card):
+    there = channel(card)
+    return there[1] if there else None
+
+
+def leave(card):
+    """Blank the room in place: it keeps its size and its block."""
+    with (card.data/CHANNEL).open("r+b", buffering=0) as out:
+        size = os.fstat(out.fileno()).st_size
+        out.write(b" "*(size-1)+b"\n")
+        os.fsync(out.fileno())
+
+
 def place(card):
     """The address this build looks at, or None: then nothing of this shows."""
+    if there := channel(card):
+        return there[0]
     path = card.flash/"bird-releases"/card.running/NEWEST
     return path.read_text().strip() if path.is_file() else None
 
@@ -141,20 +181,23 @@ def answered(status):
 def announced(card, url):
     """(description, address, size, archive) of the newest build, or None before there is one."""
     from handheld import ALONG_LIST, read_update, signed_text
+    key = key_of(card)
+    most = SMALL+SEAL if key else SMALL
     for n in range(TRIES):
         body = bytearray()
 
         def take(part):
             body.extend(part)
-            u.require(len(body) <= SMALL, "damaged answer")
-        status = curl(card.console, url, 0, SMALL, take)
+            u.require(len(body) <= most, "damaged answer")
+        status = curl(card.console, url, 0, most, take)
         if status in (0, *GONE):
             break
         wait(card.console, None, WAIT)  # Also until the clock is set over Wi-Fi.
     if status in GONE:
         return None
     answered(status)
-    desc, archive = read_update(io.BytesIO(bytes(body)), card.trust())
+    body = opened(key, "newest", bytes(body)) if key else bytes(body)
+    desc, archive = read_update(io.BytesIO(body), card.trust())
     lines = archive.read("where").decode("ascii").split("\n") if archive.getinfo("where").file_size < 2048 else []
     u.require(len(lines) >= 3 and re.fullmatch(r"https?://[!-~]+", lines[0]) and re.fullmatch("[1-9][0-9]{0,11}", lines[1]),
               "damaged answer")
@@ -222,15 +265,32 @@ class Part:
 def download(card, desc, url, size):
     """The whole update file, under its real name. Says how far it is."""
     from handheld import SUFFIX
-    console, folder = card.console, card.data/FOLDER
+    console, folder, key = card.console, card.data/FOLDER, key_of(card)
     part, shown, tries = Part(folder, desc["build"], size), 0, 0
+    count, sealed = -(-size//PIECE), bytearray()
+    if key and part.done < size:  # Only whole pieces are on the card for sure.
+        part.done = part.kept = part.done - part.done % PIECE
+        part.out.seek(part.done)
+    there = size + SEAL*count if key else size  # Bytes at the other end.
 
     def say():
         print(f"progress {part.done} {size}", flush=True)
 
     def take(data):
         nonlocal shown
-        part.take(data)
+        if not key:
+            part.take(data)
+        else:
+            sealed.extend(data)
+            while part.done < size and len(sealed) >= (whole := min(PIECE, size-part.done)+SEAL):
+                number = part.done//PIECE
+                try:
+                    plain = opened(key, f"update {desc['build']} {number} {count}", bytes(sealed[:whole]))
+                except ValueError as error:
+                    raise Damaged(str(error)) from None
+                for at in range(0, len(plain), STEP):  # A game that starts waits for no more than a step.
+                    part.take(plain[at:at+STEP])
+                del sealed[:whole]
         if time.monotonic() - shown >= 1:
             say()
             shown = time.monotonic()
@@ -238,7 +298,8 @@ def download(card, desc, url, size):
         say()
         while part.done < size:
             before = part.done
-            status = curl(console, url, before, size, take)
+            sealed.clear()
+            status = curl(console, url, before//PIECE*(PIECE+SEAL) if key else before, there, take)
             if part.done == size:
                 break
             if status in (0, 63, 416):  # It is shorter or longer than announced.
@@ -267,18 +328,24 @@ def fetch(card, address, files):
     older one of, under its own name. Returns the names that did not come. None of
     them can fail an update, so the reason is only written down. A lost connection
     or B ends it for all that are left."""
-    failed, folder = sorted(files), card.data/FOLDER
+    failed, folder, key = sorted(files), card.data/FOLDER, key_of(card)
     for number, (name, record) in enumerate(sorted(files.items()), 1):
         card.console.show("GETTING THE NEW VERSIONS", f"{number} OF {len(files)}", "", "B  GO ON WITHOUT THEM")
         file, body, status = Path(name).name, bytearray(), 0
 
+        most = record[0] + (SEAL if key else 0)
+        # A testers' place keeps one file for each theme, whatever its number.
+        asked = "along-"+re.sub(r"-\d+(?=\.birdapp$)", "", file) if key else file
+
         def take(part):
             body.extend(part)
-            if len(body) > record[0]:
+            if len(body) > most:
                 raise Damaged("damaged download, try again")
         try:
-            status = curl(card.console, address.rpartition("/")[0]+"/"+file, 0, record[0], take)
+            status = curl(card.console, address.rpartition("/")[0]+"/"+asked, 0, most, take)
             u.require(status == 0, trouble(status))
+            if key:
+                body = bytearray(opened(key, file, bytes(body)))
             if [len(body), hashlib.sha256(body).hexdigest()] != record:
                 raise Damaged("damaged download, try again")
             folder.mkdir(parents=True, exist_ok=True)
@@ -343,13 +410,21 @@ def get(card, url):
                 return
             missing = need(card, desc, archive, size) - shutil.disk_usage(card.data).free - u.held_room(card.data)
             u.require(missing <= 0, f"free up {-(-missing >> 20)} mb more on the card")
-            if not console.ask("DOWNLOAD IT?", *label(desc["release"]), f"{size >> 20} MB", "",
+            if not console.ask("DOWNLOAD IT?", *label(desc["release"]), f"{size >> 20} MB", *(news(archive) or [""]),
                                "SAVES AND GAMES ARE KEPT", "", "A  DOWNLOAD", "B  NOT NOW"):
                 return
             leave_job(desc["release"])
             console.tell("IT DOWNLOADS WHILE YOU DO OTHER THINGS", "", "OPEN UPDATES TO INSTALL IT")
     except Stopped:
         return
+
+
+def news(archive):
+    """What a testers' build changed, in two lines of the screen at most."""
+    with contextlib.suppress(KeyError, ValueError):
+        if archive.getinfo("news").file_size <= 80:
+            return textwrap.wrap(archive.read("news").decode("ascii").upper(), 30)[:2]
+    return []
 
 
 def leave_job(release):

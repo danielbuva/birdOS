@@ -67,7 +67,7 @@ def parts():
     """What a release carries in update/, beside its trusted keys (host)."""
     here = Path(__file__).resolve().parent
     names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh", "card_map.py",
-             "themes.py", "wireless.py")
+             "themes.py", "wireless.py", "unlock.py")
     return {**{n: here/n for n in names}, "catalog.json": here.parents[2]/"site/catalog.json",
             "parts.tsv": here.parents[2]/"tools/system/parts.tsv",
             # That it is there says the 32-bit libraries are in compat32 (offline.MOVED).
@@ -1017,7 +1017,16 @@ def offer(card):
         wireless.tidy(card, number)
         if not wireless.pending(card):
             return 0
-        if not card.console.ask(*why, "", "LOOK FOR A NEW VERSION?", "", "A  LOOK OVER WI-FI", "B  BACK"):
+        question = (*why, "", "LOOK FOR A NEW VERSION?", "", "A  LOOK OVER WI-FI", "B  BACK")
+        if wireless.channel(card):  # Only a tester's card has the way out.
+            button = card.console.choose(*question, "X  LEAVE TESTERS' UPDATES", buttons=(BTN_A, BTN_X, BTN_B))
+            if button == BTN_X and card.console.ask("LEAVE TESTERS' UPDATES?", "", "NEW TEST VERSIONS WILL NOT COME",
+                                                    "", "A  LEAVE", "B  BACK"):
+                wireless.leave(card)
+                card.console.tell("YOU LEFT TESTERS' UPDATES")
+            if button != BTN_A:
+                return 0
+        elif not card.console.ask(*question):
             return 0
         wireless.get(card, url)
         return 0

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Updates over Wi-Fi (provision/wireless.py): a real curl against a pretend
 release page that breaks off, lies and disappears, on disposable directories."""
+import base64
 import contextlib
 import functools
 import http.server
@@ -28,11 +29,12 @@ if sys.platform != "linux" or not all(map(shutil.which, ("openssl", "curl"))):
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 base = importlib.import_module("test-handheld")
 h, u, put, built = base.h, base.u, base.put, base.built
+from seal import seal  # noqa: E402 (needs the path that test-handheld.py sets)
 w = h.wireless
 
 
 class Page(http.server.BaseHTTPRequestHandler):
-    files, asked, status, breaks, ranges, hang = {}, [], {}, [], True, None
+    files, asked, status, breaks, ranges, hang, cut = {}, [], {}, [], True, None, None
 
     def log_message(self, *args):
         pass
@@ -66,7 +68,7 @@ class Page(http.server.BaseHTTPRequestHandler):
                 while cls.hang:
                     time.sleep(0.02)
                 return
-            if cls.breaks and self.path.endswith(h.SUFFIX):
+            if cls.breaks and (self.path.endswith(h.SUFFIX) or self.path == cls.cut):
                 body = body[:cls.breaks.pop(0)]
                 self.close_connection = True
             self.wfile.write(body)
@@ -707,6 +709,91 @@ exit {status}
             os._exit(0 if self.job() == 0 else 92)
 
 
+class Testers(Wireless):
+    """A tester's card (docs/ONE_BUILD_UPDATE.md, "A testers' channel"): encrypted files, pieces of 64 KB here."""
+    KEY = bytes(range(32))
+    PIECE = 64 << 10
+
+    def setUp(self):
+        super().setUp()
+        patcher = patch.object(w, "PIECE", self.PIECE)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def room(self):
+        return self.data/w.CHANNEL
+
+    def seal(self, name, data):
+        return seal(self.KEY, name, data)
+
+    def publish(self, release="v2", number=2, follows=1, **kwargs):
+        super().publish(release, number, follows, **kwargs)
+        self.room().parent.mkdir(parents=True, exist_ok=True)
+        words = f"bird-testers 1 {self.site}/t/ {base64.urlsafe_b64encode(self.KEY).decode().rstrip('=')}"
+        self.room().write_bytes(words.encode().ljust(511)+b"\n")
+        count = -(-len(self.update)//self.PIECE)
+        self.pieces = [self.seal(f"update {number} {n} {count}", self.update[n*self.PIECE:(n+1)*self.PIECE])
+                       for n in range(count)]
+        newest = self.root/"newest"
+        newest.unlink()
+        self.assertIsNone(h.main(["announce", str(self.root/f"birdOS-{release}{h.SUFFIX}"),
+                                  f"{self.site}/t/update-{number}", str(newest)]))
+        with zipfile.ZipFile(newest, "a") as z:
+            z.writestr("news", "Sound comes back after sleep")
+        Page.files = {"/t/newest": self.seal("newest", newest.read_bytes()),
+                      f"/t/update-{number}": b"".join(self.pieces)}
+        return f"/t/update-{number}"
+
+    def test_the_card_looks_at_its_own_place_and_installs(self):
+        path = self.publish()
+        status, shown = self.press(True, True)
+        self.assertIn("SOUND COMES BACK AFTER SLEEP", shown[-2])
+        self.assertEqual(self.job(), 0, self.said)
+        self.assertEqual([p for p, _, _ in Page.asked], ["/t/newest", "/t/newest", path])
+        self.assertEqual((self.data/w.FOLDER/("2"+h.SUFFIX)).read_bytes(), self.update)
+        (self.root/"jobs/update").unlink()
+        self.assertEqual(self.press(True)[0], h.RESTART)
+
+    def test_a_download_goes_on_at_a_whole_piece(self):
+        path = self.publish()
+        self.press(True, True)
+        with patch.object(w, "TRIES", 1):
+            Page.breaks, Page.cut = [2*(self.PIECE+w.SEAL)+100], path
+            self.job()
+        self.assertEqual(self.job(), 0, self.said)
+        self.assertEqual(self.ranges(path)[-1], f"bytes={2*(self.PIECE+w.SEAL)}-")
+        self.assertEqual((self.data/w.FOLDER/("2"+h.SUFFIX)).read_bytes(), self.update)
+
+    def test_a_changed_byte_a_swapped_piece_and_a_cut_piece_are_refused(self):
+        path = self.publish()
+        whole = Page.files[path]
+        self.press(True, True)
+        first, second = self.pieces[0], self.pieces[1]
+        for name, body in (("changed", whole[:100]+bytes([whole[100] ^ 1])+whole[101:]),
+                           ("swapped", second+first+b"".join(self.pieces[2:])),
+                           ("cut", whole[:-500])):
+            with self.subTest(name):
+                Page.files[path] = body
+                self.assertEqual(self.job(), 1, self.said)
+                self.assertIn("damaged download", self.said)
+                self.assertEqual(self.folder(), [])
+
+    def test_leaving_the_channel(self):
+        self.publish()
+        put(self.root, "jobs/none", b"")
+        status, shown = self.press(False, True)  # X, and yes.
+        self.assertIn("X  LEAVE TESTERS' UPDATES", shown[0])
+        self.assertIn("YOU LEFT", shown[-1])
+        self.assertEqual(self.room().read_bytes(), b" "*511+b"\n")
+        self.assertEqual((w.channel(self.card()), Page.asked), (None, []))
+
+    def test_a_blank_room_is_no_channel(self):
+        self.room().parent.mkdir(parents=True, exist_ok=True)
+        for body in (b" "*511+b"\n", b"bird-testers 2 https://x y\n", b"\xff"*512):
+            self.room().write_bytes(body)
+            self.assertIsNone(w.channel(self.card()))
+
+
 class Downloads(unittest.TestCase):
     """Manage > Software > Downloads: the list, pause and cancel."""
 
@@ -802,7 +889,9 @@ class Buttons(unittest.TestCase):
 
 def load_tests(loader, tests, pattern):
     names = [n for n in vars(Wireless) if n.startswith("test_")]  # Not test-handheld.py's again.
-    return unittest.TestSuite([*map(Wireless, names), *map(loader.loadTestsFromTestCase, (Release, Buttons))])
+    testers = [n for n in vars(Testers) if n.startswith("test_")]
+    return unittest.TestSuite([*map(Wireless, names), *map(Testers, testers),
+                               *map(loader.loadTestsFromTestCase, (Release, Buttons))])
 
 
 if __name__ == "__main__":
