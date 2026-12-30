@@ -60,9 +60,15 @@ static void matching(struct titles *out, const struct game *g, const char *list,
     fclose(f);
 }
 
+static void phone_heading(const char *title, const char *link)
+{
+    kit_page(title);
+    kit_qr(50, 84 + (KIT_H - 480)/2, 280, link);
+}
+
 static void phone_instructions(const char *text)
 {
-    kit_text_wrap(354, 84, KIT_W - 370, 2, KIT_TEXT, text);
+    kit_text_wrap(354, 84 + (KIT_H - 480)/2, KIT_W - 370, 2, KIT_TEXT, text);
     kit_help("B BACK");
 }
 
@@ -77,8 +83,7 @@ static void no_guide(const struct game *g, const char *title)
         else if (link[n - 1] != '+')
             link[n++] = '+';
     snprintf(link + n, sizeof(link) - (size_t)n, "%swalkthrough", link[n - 1] == '+' ? "" : "+");
-    kit_page(title);
-    kit_qr(50, 84, 280, link);
+    phone_heading(title, link);
     snprintf(text, sizeof(text), "Scan to search on your phone. Save a %s as \"%.60s\" in "
              "MEDIA/Read/Guides, with File sharing or a computer.",
              can_draw() ? "text, PDF or EPUB" : "text file", g->stem);
