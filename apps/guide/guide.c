@@ -127,20 +127,34 @@ static void search_folder(struct found *f, const char *folder, const struct game
     if (!dir)
         return;
     struct dirent *e;
+    size_t folder_length = strlen(folder);
     while (f->count < f->limit && (e = readdir(dir))) {
         const char *name = e->d_name;
         if (name[0] == '.')
             continue;
+        size_t name_length = strlen(name);
         char path[PATH], key[MATCH_KEY];
-        if (snprintf(path, sizeof(path), "%s/%s", folder, name) >= (int)sizeof(path))
+        /* Apply the same path bound before checking type/title, but only
+         * construct a path when stat or a retained match actually needs it. */
+        if (folder_length + 1 + name_length >= sizeof(path))
             continue;
+        bool path_ready = e->d_type == DT_UNKNOWN;
         struct stat st;
-        bool directory = e->d_type == DT_DIR || (e->d_type == DT_UNKNOWN && !stat(path, &st) && S_ISDIR(st.st_mode));
+        if (path_ready)
+            snprintf(path, sizeof(path), "%s/%s", folder, name);
+        bool directory = e->d_type == DT_DIR || (path_ready && !stat(path, &st) && S_ISDIR(st.st_mode));
         if (!directory && !is_guide(f, name))
             continue;
         const char *dot = directory ? NULL : strrchr(name, '.');
-        if (title_key(key, name, dot ? (int)(dot - name) : (int)strlen(name)) && !strcmp(key, g->key))
-            add(f, path);
+        if (!title_key(key, name, dot ? (int)(dot - name) : (int)name_length) || strcmp(key, g->key))
+            continue;
+        if (!f->path) {
+            add(f, "");
+            continue;
+        }
+        if (!path_ready)
+            snprintf(path, sizeof(path), "%s/%s", folder, name);
+        add(f, path);
     }
     closedir(dir);
 }

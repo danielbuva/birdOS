@@ -24,7 +24,7 @@ Subtitles never have a box behind them. A file with its own look (ASS styles, or
 is, so it gets small with the window. Plain text (SRT, WebVTT) is drawn white with a dark outline and enlarged so that
 it can be read.
 
-The window's size and place are kept. **Settings > Screen & sound > Video window** takes the row away.
+The window's size and place are kept. **Settings > Screen & sound > Picture-in-picture** takes the row away.
 Without a window open, Menu + A pauses the game as before.
 
 ## Which games

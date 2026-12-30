@@ -30,8 +30,7 @@ PortMaster always shows it: eight rows, and Create comes in between Watch and To
 - **Values stand in one column at the right** (2026-12-28): `< ON >`, what a row only tells, such as TIME LEFT, and the values
   in the [quick panel](#the-quick-panel). A value too long for the room beside its name is cut there, and runs through
   while its row is lit. Left and right show their chevrons on every row they change, dim until the row is lit.
-  A row whose name and value don't fit in the usual letters is drawn in narrower ones, whole (up to 28 letters,
-  2026-12-29).
+  Row names keep their normal letter size and end in two dots when cut. Values use smaller label letters and a quieter shade.
 - **Settings change where they stand.** Brightness and Volume in Settings > Screen & sound too: Brightness goes in the steps of
   Menu + volume. Volume asks `bird-fixed-controls`, which owns the level, over the abstract socket `bird-controls-volume`
   ("+", "-" or "?") when its page opens and at each press; the answer comes back on the level bar's socket.
@@ -309,8 +308,8 @@ digits, so the list changes with every letter. Code: `launcher/bird-search.h`.
 - **Matching:** every word typed must be somewhere in the name. Signs are left out, so PACMAN finds PAC-MAN. Names that begin with the first
   word come first, then names with a word that does, then the rest, each in library order. 18 letters at most.
 - **Keyboard:** the D-pad moves, A types, B erases, and leaves once nothing is typed. Up from the top row and Down from the bottom row go to the results.
-- **Results:** Up and Down move, L1 and R1 turn pages, A plays, Y marks a favorite, B goes back to the letters. The system of the lit game stands above the help line.
-- **After a game** the same search and the same row are there again. B from the keyboard then leads to Play.
+- **Results:** Up and Down move, L1 and R1 turn pages, A plays, Y opens Add to (Favorites or a collection), B goes back to the letters. The system of the lit game stands above the help line.
+- **After a game** the same search and the same row are there again. B from the empty keyboard returns to where Search was opened (Home in Kids).
 - **Cost** starts with the first letter. Search checks the whole name, including text past the first 96 letters and digits.
   The next letter checks only games that still match. Erasing a letter or replacing the catalog checks all names again.
   In Kids, the list also fills in when Favorites arrives. Results and the bits used to put them in order take up to
@@ -468,7 +467,7 @@ For all of them:
 
 ## Sounds, screensaver and clips
 
-Three rows under **Settings > Screen & sound** and **Appearance**, all off on a new card. Host-tested; the first three are in build 20 and later. The checks on a handheld are still owed (MS1 to MS12).
+Three rows under **Settings > Screen & sound** (Menu sound and Vibration) and **Settings > Battery** (Screensaver), all off on a new card. Host-tested; the first three are in build 20 and later. The checks on a handheld are still owed (MS1 to MS12).
 
 | Row | Choices | File in `Bird/state` |
 | --- | --- | --- |
@@ -586,9 +585,9 @@ order. Up to 128 places, any number of games. B from something opened there lead
 
 ## Themes
 
-**Settings > Appearance > Themes** holds one row for each added [theme](FRONTENDS.md#choosing-one-and-keeping-it) and is absent without one.
+**Settings > Appearance > Layout** holds one row for each added [theme](FRONTENDS.md#choosing-one-and-keeping-it) and is absent without one.
 A row asks, then puts that menu up [without a restart](FRONTENDS.md#switching-without-a-restart), and in the theme that is in use it leads back to ours. So a theme must
-show this page like any other.
+show this page like any other. The separate **Theme** row under Appearance changes the colors.
 
 ## Home style
 
@@ -829,7 +828,7 @@ So for a child: unlocked, press Y on the games, systems or albums they may have,
   If the card calls for a lock, a game page or quick panel opened before the card was ready closes.
 - **Inside a game** the menus are locked too: RetroArch's (its hold-button shortcuts to save, load and quit stay), the
   PSP pause menu and the DS menu button. The [game switcher](GAME_SWITCH.md) is off in Kids.
-- **Unlock code** (Settings > System > Unlock code, off by default): turning it on asks for four presses of A, B, X, Y,
+- **Unlock code** (Settings > System > Menu lock > Unlock code, off by default): turning it on asks for four presses of A, B, X, Y,
   the D-pad, L1 or R1. Unlocking then asks for the same four after the chord. A wrong one stays locked, Select or Menu gives up.
   It is kept in `Bird/state/lock-code`. It stops a child who has seen the buttons, not someone with a computer.
 - **A forgotten code:** hold L2+R2 as it starts (the card shows up on a computer) and delete `Bird/state/lock` and
@@ -859,18 +858,18 @@ The slot menu ([slot-launcher.c](../launcher/slot-launcher.c)) does not use the 
 
 | Before | Now |
 | --- | --- |
-| Play > Systems > Ports | Play > Ports, which opens the list |
+| Play > Systems > Ports | Play > Ports > Installed |
 | Play > Favorites | The same, or a tile |
 | Play > Ports > PortMaster | Tools > PortMaster again (2026-12-28) |
 | Settings > Games > Scraper | Tools > Scraper (2026-12-28) |
 | Play > Together | Play > Multiplayer (2026-12-28) |
-| Tools > Input tester | Settings > Hardware |
-| Tools > Battery, Power | Settings > Power & sleep |
-| Tools > Menu dimming | Settings > Screen & sound |
+| Tools > Input tester | Settings > Controls > Input tester |
+| Tools > Battery, Power | Settings > Battery and Settings > Games > Performance mode |
+| Tools > Menu dimming | Settings > Screen & sound > Dim the menu |
 | Tools > Bluetooth, Wi-Fi | Settings > Network |
-| Tools > Update | Settings > System > Software update |
-| Tools > Import saves | Settings > Games > Saves |
-| Tools > Recent games | Settings > Games > Recent list |
+| Tools > Update | Settings > System > Updater |
+| Tools > Import saves | Settings > Games > Saves > Import saves |
+| Tools > Recent games | Settings > Appearance > Recent list |
 | Tools > Problem report | Settings > System > Report a problem |
 | Tools > RAM reserve | Settings > System > About |
 | Quit > Reload | Gone. It restarted the menu to pick up new lists, which now happens by itself |

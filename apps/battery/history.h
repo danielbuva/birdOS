@@ -161,6 +161,8 @@ static inline void history_sum(struct history *h)
     size_t end = h->play_count;
     const char *boot = NULL;
     long last = 0;
+    struct play *previous_play = NULL;
+    int previous_title = 0;
     for (size_t i = h->count; i-- > 1;) {
         const struct mark *from = &h->marks[i - 1], *to = &h->marks[i];
         long seconds = to->up - from->up;
@@ -185,16 +187,23 @@ static inline void history_sum(struct history *h)
             history_add(recent, seconds, lost);
         if (!p)
             continue;
-        int t = 0;
-        while (t < h->title_count && strcmp(h->titles[t].path, p->path))
-            t++;
-        if (t == h->title_count) {
-            if (t == MAX_TITLES)
-                continue;
-            h->titles[h->title_count++].path = p->path;
-            p->named = true;
+        /* Adjacent gauge intervals commonly belong to the same play.
+         * The play array and title indices stay fixed while summing.
+         * Retain its resolved index (including the full-table result),
+         * without keeping a second index or another path allocation. */
+        if (p != previous_play) {
+            int t = 0;
+            while (t < h->title_count && strcmp(h->titles[t].path, p->path))
+                t++;
+            if (t == h->title_count && t < MAX_TITLES) {
+                h->titles[h->title_count++].path = p->path;
+                p->named = true;
+            }
+            previous_play = p;
+            previous_title = t;
         }
-        history_add(&h->titles[t].use, seconds, lost);
+        if (previous_title < MAX_TITLES)
+            history_add(&h->titles[previous_title].use, seconds, lost);
     }
     /* Only one name per game belongs to the list. No page uses the sessions. */
     for (size_t i = 0; i < h->play_count; i++)

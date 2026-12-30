@@ -2,7 +2,7 @@
 
 Apps are optional programs that a person adds to their handheld, such as a clock or a web browser. This page says
 how one is packaged, added, started and stored. None is preinstalled. A person adds an app in the configurator, in the app store on
-the handheld (**Settings > Applications > App Store**, once enabled) or by copying one file to the card
+the handheld (**Tools > App Store**, once enabled) or by copying one file to the card
 (2026-12-23).
 
 State: **format 1 is a draft to build against. No app and no key is in any build, and nothing is published.**
@@ -11,7 +11,7 @@ updating, removing, starting, the hooks and the store's screen. It is tested on 
 in an ARM guest with the real start-up, not yet tried on a handheld. What is firm and what may still move: [the list](#what-may-still-change).
 
 **The store is switched off until the owner says so.** Its App Store row in `launcher/menu.tsv` is `later`;
-Settings > Applications also holds the Emulators and Downloads rows. No build holds `apps.pubs`, so it would refuse every package. Switching it on takes the apps key
+Emulators is under Settings > Games and Downloads under Tools. No build holds `apps.pubs`, so it would refuse every package. Switching it on takes the apps key
 beside the build's (`apps.pub`, see `tools/system/release.sh`) and `open	app:store` in that row. In the configurator it is
 `offer.parts.apps`. A card without apps pays one failed open in the menu and one lookup after it.
 
@@ -238,8 +238,7 @@ end	4
 - App rows stand after the page's own rows, in file order. On Listen, Read and Watch they come first, before the albums. A page birdOS doesn't have becomes the
   nearest one above it, or Tools. Never Quit or the home tiles. A page may have more than nine rows.
 - At most 8 KB, 64 rows and 64 apps. Themes count too, one row each. Each package that fits is listed, and a line
-  `left	N` counts those that did not; the menu then says so under Settings > Appearance > Layout and Settings >
-  Applications. When not all fit, `bird-store index` takes the chosen theme first, then apps that do something by
+  `left	N` counts those that did not; the menu then says so on or inside Settings > Appearance > Layout. When not all fit, `bird-store index` takes the chosen theme first, then apps that do something by
   themselves (an `on`, `use` or `opens` line), then what the list had already, then the rest, each by the alphabet.
 - A on a row writes the address and a newline to `/run/bird/bird-launch-request` and leaves with action 23. The supervisor
   runs `bird-scope app REQUEST`. The store is a fixed row with the address `store`, so no app may have that id.
