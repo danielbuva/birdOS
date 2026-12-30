@@ -199,6 +199,10 @@ compile_launcher() {
 			;;
 	esac
 	[ -z "$LAUNCHER_PROFILE_FLAGS" ] || set -- "$@" "$LAUNCHER_PROFILE_FLAGS"
+	# Another handheld's screen (devices/README.md).
+	[ -z "${BIRD_DEVICE:-}" ] || set -- "$@" \
+		"-DBIRD_CONTRACT_HEADER=\"$ROOT/devices/$BIRD_DEVICE/bird-device-contract.h\"" \
+		"-DBIRD_THEME_HEADER=\"$ROOT/devices/$BIRD_DEVICE/theme.generated.h\""
 	case "${BIRD_BACKGROUND_COLOR:-}" in
 		'') ;;
 		*) set -- "$@" "-DBIRD_SOLID_BACKGROUND=0x$BIRD_BACKGROUND_COLOR" ;;

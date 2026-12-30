@@ -15,8 +15,21 @@ A 640x480 screen is as high as ours, so the default menu is the middle of the 72
 
 | Folder | State |
 | --- | --- |
-| `rg35xxsp` | First pass. The default menu draws at 640x480 on a computer, and `tools/device/tree.sh` builds its device tree. No kernel or card build, never started. Not done: looks, apps, the pages of other programs, Scraper pictures for the narrower panel. |
+| `rg35xxsp` | First card build. In the emulator with 1 GB it starts up to ready applications and the menu draws at 640x480. Never on a handheld. Not done: looks, apps, the pages of other programs, Scraper pictures for the narrower panel. |
 
 The RG35XX SP comes with two different panels. The tree and panel file for the second one
 (`rg35xx-sp-v2-panel`) have the timings of the stock system on the unit that was read:
 24 MHz, 720 x 560 total. The first one's are 800 x 500.
+
+## A card build
+
+`BIRD_DEVICE=rg35xxsp` goes to the `kernel` and `boot-test` steps of `tools/system/build.sh`
+and to the signing of the card files; `start` needs nothing. Sign with a key made for that
+device only: such a card then refuses every RG34XX-SP update.
+
+With 1 GB, bird-boot hands every start to U-Boot, which is slower
+([when U-Boot starts instead](../kernel/bird-boot/README.md#when-u-boot-starts-instead)).
+
+To look at it without a handheld, `tools/cloud/check-loader-build.py --card IMAGE --release NAME
+--ram 1024 --memory FILE` starts the image and keeps the memory and the display's registers.
+The check then fails with "U-Boot started it", which is what 1 GB should do.

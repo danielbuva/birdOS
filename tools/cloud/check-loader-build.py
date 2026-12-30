@@ -54,7 +54,7 @@ def run(*args, **more):
     return subprocess.run([str(a) for a in args], check=True, **more)
 
 
-def parts(body, work):
+def parts(body, work, ram=2048):
     """bird-boot and its device tree, from the FIT of this very file."""
     length, = struct.unpack_from("<I", body, 16)
     front = max(length, 32768)      # the first stage. The FIT with the rest follows (rom-length.py).
@@ -75,7 +75,7 @@ def parts(body, work):
     if value("uboot", "load") != 0x4a000000:
         raise SystemExit("bird-boot belongs at 0x4a000000")
     sram = bytearray(body[:length])
-    struct.pack_into("<I", sram, 0x24, 2048)  # The memory's size, which the first stage leaves there.
+    struct.pack_into("<I", sram, 0x24, ram)  # The memory's size, which the first stage leaves there.
     return bytes(sram), data("uboot")+data("fdt-1")
 
 
@@ -87,7 +87,7 @@ def start(options, work, name, card, sram, boot, stage, release, ours):
     (work/"bird-boot").write_bytes(boot)
     before = lines(card)
     guest = subprocess.Popen([str(x) for x in (
-        options.qemu, "-M", "h700", "-m", "2G", "-display", "none", "-serial", f"file:{console}",
+        options.qemu, "-M", "h700", "-m", f"{options.ram}M", "-display", "none", "-serial", f"file:{console}",
         "-monitor", f"unix:{talk},server,nowait", "-no-reboot", "-drive", f"if=sd,index=0,format=raw,file={card}",
         "-device", f"loader,file={work/'sram'},addr=0x20000,force-raw=on",
         "-device", f"loader,file={work/'bird-boot'},addr=0x4a000000,force-raw=on",
@@ -105,7 +105,8 @@ def start(options, work, name, card, sram, boot, stage, release, ours):
             with socket.socket(socket.AF_UNIX) as ask:
                 ask.connect(str(talk))
                 ask.settimeout(600)
-                ask.sendall(f'stop\npmemsave 0x40000000 0x80000000 "{memory}"\ncont\ninfo status\n'.encode())
+                screen = f'pmemsave 0x1000000 0x400000 "{options.memory}.display"\n' if options.memory else ""  # the display engine's registers
+                ask.sendall(f'stop\npmemsave 0x40000000 {options.ram << 20:#x} "{memory}"\n{screen}cont\ninfo status\n'.encode())
                 said = b""
                 while b"VM status" not in said:
                     said += ask.recv(4096)
@@ -119,6 +120,8 @@ def start(options, work, name, card, sram, boot, stage, release, ours):
     finally:
         guest.kill()
         guest.wait()
+        if options.memory and memory.exists():
+            memory.replace(options.memory)
         memory.unlink(missing_ok=True)
     said = console.read_text(errors="replace").replace("\r", "")
     problems = [f"the console says: {line}" for line in said.splitlines() if re.search(r"Kernel panic|\bOops\b|fatal", line)]
@@ -145,6 +148,8 @@ def main():
     parser.add_argument("--start", type=lambda x: Path(x).resolve())
     parser.add_argument("--limit", type=int, default=600, help="seconds until applications have to be ready")
     parser.add_argument("--settle", type=int, default=20, help="seconds it has to stay up after that")
+    parser.add_argument("--ram", type=int, default=2048, help="the handheld's memory in MiB")
+    parser.add_argument("--memory", type=lambda x: Path(x).resolve(), help="keep the last copy of the memory here, and the display's registers beside it")
     parser.add_argument("--fill-qemu", default="qemu-system-aarch64")
     parser.add_argument("inputs", nargs="+", type=lambda x: Path(x).resolve())
     options = parser.parse_args()
@@ -189,7 +194,7 @@ def main():
             has_start = b"/START" in run("mdir", "-b", "-i", f"{copy}@@{16 << 20}", f"::/bird-releases/{release}", capture_output=True,
                                          env={**os.environ, "MTOOLS_SKIP_CHECK": "1"}).stdout
             for at in (0, COPY) if body[COPY+4:COPY+12] == b"eGON.BT0" else (0,):
-                sram, boot = parts(body[at:], work)
+                sram, boot = parts(body[at:], work, options.ram)
                 ours = b"bird-boot 1\0" in boot or has_start and b"bird.start=1" in boot  # U-Boot alone passes over START
                 if at:
                     with copy.open("r+b") as f:

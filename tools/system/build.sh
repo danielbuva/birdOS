@@ -186,7 +186,8 @@ esac
 extra=()
 # Another handheld's screen goes into the kernel (kernel.sh, devices/README.md).
 if [[ -n ${BIRD_DEVICE:-} ]]; then
-    [[ $cmd = kernel ]] || { echo "BIRD_DEVICE is for the kernel step only" >&2; exit 2; }
+    [[ $BIRD_DEVICE = rg35xxsp ]] && [[ $cmd = kernel || $cmd = boot-test ]] ||
+        { echo "BIRD_DEVICE=rg35xxsp is for the kernel and boot-test steps" >&2; exit 2; }
     extra+=(-e "BIRD_DEVICE=$BIRD_DEVICE")
 fi
 if [[ -n ${BIRD_ALPHA_PARTS:-} ]]; then
@@ -371,6 +372,10 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
     if grep -q '^START = 1' "$here/card.py"; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
             "$image" tar cf - -C /work/boot start/START | extract_guest
+    fi
+    if [[ -n ${BIRD_DEVICE:-} ]]; then
+        docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
+            "$image" tar cf - -C /work/boot linux/sun50i-h700-anbernic-rg35xx-sp-v2-panel.dtb | extract_guest
     fi
     init_check
     if [[ $# = 1 ]]; then

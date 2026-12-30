@@ -86,11 +86,11 @@ esac
 
 validate_early_launcher_static_assets() {
 	EARLY_BASE=$PAYLOAD/opt/bird/launcher-base.xrgb
-	if [ "$EARLY_STATIC_ASSET_BYTES" -eq 852848 ]; then
+	if [ "$EARLY_STATIC_ASSET_BYTES" -gt 0 ]; then
 		[ -f "$EARLY_BASE" ] && [ ! -L "$EARLY_BASE" ] || \
 			fail 'early launcher fallback base is missing or unsafe'
 		[ "$(stat -c %s "$EARLY_BASE" 2>/dev/null || stat -f %z "$EARLY_BASE")" \
-			-eq 852848 ] || fail 'early launcher fallback base size changed'
+			-eq "$EARLY_STATIC_ASSET_BYTES" ] || fail 'early launcher fallback base size changed'
 		[ "$(sha256 "$EARLY_BASE")" = \
 			${BIRD_STATIC_BASE_SHA256:-017dfa6aade7a27340bb5f92965067d3cb4c1ef948bddcb7febf6f8194b6091d} ] || \
 			fail 'early launcher fallback base digest changed'
@@ -169,6 +169,19 @@ if [ -n "${BIRD_BACKDROP:-}" ]; then
 else
 	set --
 fi
+# Another handheld (devices/README.md): its own picture behind the menu, made by
+# tools/device/screen.py, and no frame for U-Boot.
+if [ -n "${BIRD_DEVICE:-}" ]; then
+	[ -z "${BIRD_BACKDROP:-}${BIRD_BACKGROUND_COLOR:-}" ] && [ "${BIRD_REUSE_UBOOT_FRAME:-0}" = 0 ] || \
+		fail 'BIRD_DEVICE builds the default menu only'
+	python3 -B "$ROOT/tools/device/screen.py" --check --base "$BOOT_FRAME_STATIC_BASE" "$BIRD_DEVICE"
+	EARLY_STATIC_ASSET_BYTES=$(wc -c <"$BOOT_FRAME_STATIC_BASE" | tr -d ' ')
+	BIRD_STATIC_BASE_SHA256=$(sha256 "$BOOT_FRAME_STATIC_BASE")
+	printf '%s\t%s\n' schema bird-boot-frame-v4 static-base-layout fixed-visible-regions-v1 \
+		early-static-asset-bytes "$EARLY_STATIC_ASSET_BYTES" \
+		final-root-static-asset-bytes "$EARLY_STATIC_ASSET_BYTES" \
+		final-root-static-asset-sha256 "$BIRD_STATIC_BASE_SHA256" >"$BOOT_FRAME_CONTRACT"
+else
 python3 "$ROOT/firmware/generate-launcher-bootlogo.py" "$BOOT_FRAME_BMP" \
 	--contract "$BOOT_FRAME_CONTRACT" \
 	--static-base-output "$BOOT_FRAME_STATIC_BASE" \
@@ -180,6 +193,9 @@ set --
 chmod 0644 "$BOOT_FRAME_CONTRACT"
 [ -f "$BOOT_FRAME_CONTRACT" ] && [ ! -L "$BOOT_FRAME_CONTRACT" ] || \
 	fail 'generated boot-frame contract missing or unsafe'
+fi
+chmod 0644 "$BOOT_FRAME_CONTRACT"
+if [ -z "${BIRD_DEVICE:-}" ]; then
 BOOT_FRAME_ASSET_SHA=$(awk -F '\t' '$1 == "asset-sha256" {print $2}' \
 	"$BOOT_FRAME_CONTRACT")
 BOOT_FRAME_VISIBLE_HASH_A=$(awk -F '\t' '$1 == "visible-hash-a" {print $2}' \
@@ -190,6 +206,7 @@ case "$BOOT_FRAME_ASSET_SHA:$BOOT_FRAME_VISIBLE_HASH_A:$BOOT_FRAME_VISIBLE_HASH_
 	0b8a6f8757124244e78e467fdc62d93d1e557046330a35f538c3c28aa782aa15:842c5af723111629:678b43e39f3ccf5c) ;;
 	*) [ -n "${BIRD_BACKDROP:-}" ] || fail 'generated boot-frame contract identity changed' ;;
 esac
+fi
 # U-Boot frame reuse is verified against the default frame's identity only.
 [ -z "${BIRD_BACKDROP:-}" ] || [ "${BIRD_REUSE_UBOOT_FRAME:-0}" = 0 ] || \
 	fail 'BIRD_BACKDROP cannot be combined with BIRD_REUSE_UBOOT_FRAME'
@@ -264,7 +281,7 @@ INIT_DIRS="dev proc sys tmp flash sysroot storage run update"
 for DIR in $INIT_DIRS; do
 	mkdir "$PAYLOAD/$DIR"
 done
-if [ "$EARLY_STATIC_ASSET_BYTES" -eq 852848 ]; then
+if [ "$EARLY_STATIC_ASSET_BYTES" -gt 0 ]; then
 	cp -fp "$BOOT_FRAME_STATIC_BASE" "$PAYLOAD/opt/bird/launcher-base.xrgb"
 chmod 0644 "$PAYLOAD/opt/bird/launcher-base.xrgb"
 fi
@@ -906,7 +923,7 @@ cmp "$PAYLOAD/opt/bird/bird-wait-tf1" "$VERIFY/opt/bird/bird-wait-tf1" || \
 	fail 'verified TF1 wait helper changed'
 cmp "$LAUNCHER" "$VERIFY/opt/bird/bird-launcher" || \
 	fail 'verified early launcher changed'
-if [ "$EARLY_STATIC_ASSET_BYTES" -eq 852848 ]; then
+if [ "$EARLY_STATIC_ASSET_BYTES" -gt 0 ]; then
 	cmp "$PAYLOAD/opt/bird/launcher-base.xrgb" \
 		"$VERIFY/opt/bird/launcher-base.xrgb" || \
 		fail 'verified early launcher fallback base changed'

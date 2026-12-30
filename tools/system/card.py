@@ -1,6 +1,7 @@
 """Private source test fixture. No signing authority, card access or deployment."""
 from pathlib import Path
 import json
+import os
 import runpy
 import shutil
 import subprocess
@@ -223,7 +224,9 @@ def compose(work, release, hdmi, profile="console-full"):
     install(work / "overlay/card/bird/boot-frame.contract", bird / "boot-frame.contract")
     install(work / "overlay/build/boot-frame/launcher-base.xrgb", bird / "launcher-base.xrgb")
     dev["verify_boot_frame_static_asset"](bird / "boot-frame.contract", bird / "launcher-base.xrgb")
-    display(card / "dtb.img", work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", hdmi)
+    # Another handheld (devices/README.md) starts with its own tree under the same name.
+    board = {None: "rg34xx-sp", "rg35xxsp": "rg35xx-sp-v2-panel"}[os.environ.get("BIRD_DEVICE") or None]
+    display(card / "dtb.img", work / f"linux/sun50i-h700-anbernic-{board}.dtb", hdmi)
     if KERNEL_FIRST:
         kernel_first(card, selector, release)
     dev["verify_selector_for_release"](selector.read_bytes(), release)
