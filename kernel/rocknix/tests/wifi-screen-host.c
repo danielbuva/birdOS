@@ -32,6 +32,10 @@
 #define FD_WRITTEN 71
 #define FD_ASK 72
 #define FD_TURN 73
+#define FD_HEARD 74
+/* /run/bird/wifi-heard, the last list. Each script starts without it, unless kept. */
+static u8 heard_file[4096], heard_new[4096];
+static int heard_length, heard_new_length, keep_heard;
 static int turn_held; /* tries until the page before has stopped its radio */
 static int turn_asked;
 static int turn_left;  /* the page is left in that time */
@@ -281,6 +285,8 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         if (strings_equal(path, PAGE_OUT_TEMP)) return written.length = 0, FD_WRITTEN;
         if (strings_equal(path, PAGE_OUT_RADIO)) return FD_TURN;
         if (strings_equal(path, WIFI_ASK_FILE ".new")) return FD_ASK;
+        if (strings_equal(path, WIFI_HEARD_FILE ".new")) return FD_HEARD;
+        if (strings_equal(path, WIFI_HEARD_FILE) && heard_length) return FD_HEARD;
         if (strings_equal(path, WIFI_ASK_FILE) && ask_text[0]) return FD_ASK;
         return -ENOENT;
     }
@@ -288,7 +294,20 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     if (number == 32 && a0 == FD_TURN) return turn_asked++ < turn_held ? -EAGAIN : 0;
     if (number == 35) {
         if (strings_equal((const char *)a1, WIFI_ASK_FILE)) ask_text[0] = 0;
+        if (strings_equal((const char *)a1, WIFI_HEARD_FILE)) heard_length = 0;
         return 0;
+    }
+    if (number == 38 && strings_equal((const char *)a3, WIFI_HEARD_FILE)) {
+        memcpy(heard_file, heard_new, (size_t)(heard_length = heard_new_length));
+        return 0;
+    }
+    if (number == 64 && a0 == FD_HEARD) {
+        memcpy(heard_new, (const void *)a1, (size_t)a2);
+        return heard_new_length = (int)a2;
+    }
+    if (number == 63 && a0 == FD_HEARD) {
+        memcpy((void *)a1, heard_file, (size_t)heard_length);
+        return heard_length;
     }
     if (number == 38) {
         if (strings_equal((const char *)a3, PAGE_OUT_FILE)) page_there = written, page_late += page_quit;
@@ -493,6 +512,7 @@ static void script(const u16 *codes, int count) {
     memset(press_after, 0, sizeof(press_after));
     wifi_page_left = wifi_page_asks = 0; /* a new process has them so */
     wifi_page_sent.length = 0;
+    if (!keep_heard) heard_length = 0;
     waits = stage_left = triggers = interfaces_made = start_count = start_waited = 0;
     sockets = busy_answers = 0;
 }
@@ -744,6 +764,70 @@ int main(void) {
             press_after[0] = 0;
             wifi_application(envp, 0);
             ok &= check(start_count == 0 && join_count == 0, "leaving at once starts no service");
+        }
+        /* The last whole list shows at once, in RAM only, and the next search
+         * corrects it. */
+        {
+            static const u16 leave[] = {BIRD_BUTTON_B};
+            static const struct air fewer[] = {{"Near", -45 * 100, WIFI_PSK, 0, 2},
+                                               {"Mine", -70 * 100, WIFI_PSK, 1, 2}};
+            const int one = (int)sizeof(wifi_networks[0]);
+            script(leave, 1);
+            press_after[0] = 16;
+            wifi_application(envp, 0);
+            ok &= check(heard_length == 8 * one, "a whole search is remembered");
+            keep_heard = 1;
+            air = fewer;
+            air_count = 2;
+            script(leave, 1);
+            wifi_application(envp, 0);
+            ok &= check(wifi_page_screen->count == 8 && heard_length == 8 * one,
+                        "listed again before anything is heard; leaving early forgets nothing");
+            script(leave, 1);
+            press_after[0] = 16;
+            wifi_application(envp, 0);
+            ok &= check(wifi_page_screen->count == 2 && heard_length == 2 * one,
+                        "what the search did not hear is gone");
+            /* A pick of one that has gone: it says so, and stays until another search. */
+            air = sky;
+            air_count = 10;
+            keep_heard = 0;
+            script(leave, 1);
+            press_after[0] = 16;
+            wifi_application(envp, 0);
+            keep_heard = 1;
+            air = fewer + 1; /* only Mine is left */
+            air_count = 1;
+            {
+                static const u16 codes[] = {BTN_DPAD_DOWN, BIRD_BUTTON_A,
+                    BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A,
+                    BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A,
+                    BTN_START, BIRD_BUTTON_B};
+                script(codes, 12);
+                join_status = 70;
+                press_after[11] = 16;
+                wifi_application(envp, 0);
+                ok &= check(join_count == 1 && !strcmp(joined[3], "4E656172") && press_next == 12 &&
+                                wifi_page_screen->trying == WIFI_TRY_FAILED && wifi_page_screen->count == 2,
+                            "a network that is not there fails; the search drops the rest but it");
+                join_status = 0;
+            }
+            keep_heard = 0;
+            air = sky;
+            air_count = 10;
+        }
+        {
+            static struct wifi_network full[WIFI_MAX_NETWORKS], one_more;
+            int length = 0;
+            for (int index = 0; index < WIFI_MAX_NETWORKS; index++) {
+                full[index].remembered = 1;
+                snprintf(full[index].hex, sizeof(full[index].hex), "%02X", index);
+            }
+            length = WIFI_MAX_NETWORKS;
+            snprintf(one_more.hex, sizeof(one_more.hex), "FF");
+            ok &= check(radio_merge(full, &length, &one_more) && length == WIFI_MAX_NETWORKS &&
+                            !strcmp(full[WIFI_MAX_NETWORKS - 1].hex, "FF"),
+                        "a full remembered list makes room for what is heard");
         }
         waits = 99;
         ok &= check(radio_open(&radio) && radio_collect(&radio, list, &heard) && heard == 8,
