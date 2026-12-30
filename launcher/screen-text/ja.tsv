@@ -1338,3 +1338,7 @@ The old one stops working and anyone connected is disconnected.	前のパスワ�
 NEW PASSWORD	新しくする
 SSH couldn't be turned on.	SSH をオンにできませんでした。
 The password couldn't be saved.	パスワードを保存できませんでした。
+NEXT TRACK	次の曲
+LEFT RIGHT SELECT  UP DOWN GAIN  X RESET  B BACK	左右 選択  上下 ゲイン  X リセット  B 戻る
+LEFT RIGHT SELECT  A ON/OFF  X RESET  B BACK	左右 選択  A オン/オフ  X リセット  B 戻る
+COULD NOT START GAME	ゲームを開始できません

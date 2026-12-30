@@ -141,7 +141,7 @@ static void music_rows(void)
     char volume[16];
     snprintf(volume, sizeof(volume), "%s%%", music.volume);
     add("music", music.paused ? "PLAY MUSIC" : "PAUSE MUSIC", "", "k", music.title);
-    add("music-next", "NEXT SONG", "", "k", music.title);
+    add("music-next", "NEXT TRACK", "", "k", music.title);
     add("music-volume", "MUSIC VOLUME", volume, "k<", "");
     add("music-games", "IN GAMES", games_word(), "<", "MUSIC WHILE A GAME PLAYS");
 }

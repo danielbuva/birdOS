@@ -1338,3 +1338,7 @@ The old one stops working and anyone connected is disconnected.	СТАРЫЙ П�
 NEW PASSWORD	НОВЫЙ ПАРОЛЬ
 SSH couldn't be turned on.	НЕ УДАЛОСЬ ВКЛЮЧИТЬ SSH.
 The password couldn't be saved.	НЕ УДАЛОСЬ СОХРАНИТЬ ПАРОЛЬ.
+NEXT TRACK	СЛЕДУЮЩИЙ ТРЕК
+LEFT RIGHT SELECT  UP DOWN GAIN  X RESET  B BACK	ЛЕВ ПРАВ ВЫБОР  ВВЕРХ ВНИЗ УРОВЕНЬ  X СБРОС  B НАЗАД
+LEFT RIGHT SELECT  A ON/OFF  X RESET  B BACK	ЛЕВ ПРАВ ВЫБОР  A ВКЛ/ВЫКЛ  X СБРОС  B НАЗАД
+COULD NOT START GAME	НЕ УДАЛОСЬ ЗАПУСТИТЬ ИГРУ

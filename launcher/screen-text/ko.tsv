@@ -1338,3 +1338,7 @@ The old one stops working and anyone connected is disconnected.	이전 비밀번
 NEW PASSWORD	새 비밀번호
 SSH couldn't be turned on.	SSH를 켤 수 없습니다.
 The password couldn't be saved.	비밀번호를 저장할 수 없습니다.
+NEXT TRACK	다음 곡
+LEFT RIGHT SELECT  UP DOWN GAIN  X RESET  B BACK	좌우 선택  상하 게인  X 초기화  B 뒤로
+LEFT RIGHT SELECT  A ON/OFF  X RESET  B BACK	좌우 선택  A 켜기/끄기  X 초기화  B 뒤로
+COULD NOT START GAME	게임을 시작하지 못함
