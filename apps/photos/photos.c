@@ -586,8 +586,8 @@ static void draw_info(void)
     int state = entry[chosen].fit == NOTHING ? EMPTY : fit[entry[chosen].fit].picture->state;
     int panel_h = 50;
 #if KIT_NARROW
-    if (kit_hint_width(viewer_help()) > KIT_W)
-        panel_h = 76;
+    /* Wide glyphs need more room below the Latin baseline. */
+    panel_h = kit_hint_width(viewer_help()) > KIT_W ? 76 : 54;
 #endif
     kit_fill(0, KIT_H - panel_h, KIT_W, panel_h, KIT_PANEL);
     snprintf(text, sizeof(text), kit_word("%d OF %d%s"), chosen + 1, count, state == DONE || state < 0 ? "" : "  OPENING");
@@ -597,8 +597,10 @@ static void draw_info(void)
 #if KIT_NARROW
     if (panel_h == 76 && kit_hint_two_lines(0, KIT_W, KIT_H - 49, KIT_QUIET, KIT_PANEL, viewer_help()))
         return;
-#endif
+    kit_hint_center(0, KIT_W, KIT_H - 24, KIT_QUIET, KIT_PANEL, viewer_help());
+#else
     kit_hint_center(0, KIT_W, KIT_H - 20, KIT_QUIET, KIT_PANEL, viewer_help());
+#endif
 }
 
 static void draw_picture(void)
