@@ -24,12 +24,23 @@ with tempfile.TemporaryDirectory(prefix="bird-app-render-memory-") as tmp:
     terminal, = re.findall(r"static void draw_help\(void\)\n\{.*?\n\}",
                            (ROOT / "apps/terminal/terminal.c").read_text(), re.S)
     (temp / "terminal-help-fixture.h").write_text(terminal+"\n")
-    for app in ("FILES", "PHOTOS", "NOTES", "TERMINAL"):
+    cases = ("FILES", "PHOTOS", "NOTES", "TERMINAL")
+    if sys.argv[1:] == ["--settings"]:
+        cases = ("CLOCK", "CALCULATOR", "PICTURE", "SCREEN", "BATTERY")
+    elif sys.argv[1:]:
+        raise SystemExit("expected --settings or no arguments")
+    for app in cases:
         exe = temp / app
+        extra = []
+        if app == "CLOCK":
+            clock = ROOT / "apps/clock"
+            extra = [clock / "clock-data.c", clock / "ring.c",
+                     *["-Wl,--wrap="+n for n in ("clock_gettime","clock_next","clock_saved_as",
+                                                "clock_timer_left","clock_boot_ms","clock_wakes")]]
         subprocess.run([CC, "-std=gnu11", "-O2", "-ffunction-sections",
                         "-fdata-sections", "-Wl,--gc-sections", "-I", KIT, "-I", ROOT / "tools/phone", "-I", temp,
                         f"-D{app}_CASE", "-o", exe,
                         Path(__file__).with_name("app-render-memory-host.c"),
-                        KIT / "bird-kit.c", KIT / "qrcodegen.c", "-lm", "-pthread"], check=True)
+                        KIT / "bird-kit.c", KIT / "qrcodegen.c", "-lm", "-pthread", *extra], check=True)
         print(app, flush=True)
         subprocess.run([exe], check=True, timeout=90)

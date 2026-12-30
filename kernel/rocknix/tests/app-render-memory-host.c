@@ -79,12 +79,99 @@ static void render_step(unsigned i) {
     kit_fill(0,0,KIT_W,KIT_H,KIT_BACK);
     draw_help();
 }
+#elif defined(CLOCK_CASE)
+#include "../../../apps/clock/clock.c"
+int __real_clock_gettime(clockid_t,struct timespec *);
+int __wrap_clock_gettime(clockid_t id,struct timespec *ts) {
+    if(id==CLOCK_REALTIME){*ts=(struct timespec){1767229323,0};return 0;}
+    return __real_clock_gettime(id,ts);
+}
+int64_t __wrap_clock_next(const struct clock_data *unused){(void)unused;return -1;}
+unsigned long __wrap_clock_saved_as(void){return 1;}
+int64_t __wrap_clock_timer_left(const struct clock_data *unused){(void)unused;return 5025000;}
+int64_t __wrap_clock_boot_ms(void){return 5000;}
+bool __wrap_clock_wakes(void){return false;}
+static struct tm today={.tm_year=126,.tm_mon=0,.tm_mday=3,.tm_hour=12};
+static void prepare(void) {
+    data=(struct clock_data){.zone="UTC",.length=5025,.end=1767234348};
+    clock_zone("UTC");saved_as=1;mktime(&today);
+}
+static void render_step(unsigned i) {
+    quit=false;
+    enum page p=CLOCK;
+    if(i%2){data.twelve=(i%4==1);clock_page(&p);}
+    else {data.monday=(i%4==2);month_draw(56*12+(i/2)%12,&today);}
+}
+#elif defined(CALCULATOR_CASE)
+#include "../../../apps/calculator/calculator.c"
+static void prepare(void) {}
+static void render_step(unsigned i) {
+    static const char *examples[]={"12+34","1234567890123456789012345","98765432101234567890"};
+    kit_page("CALCULATOR");
+    snprintf(line,sizeof line,"%s",examples[i%3]);
+    snprintf(above,sizeof above,"%s =",examples[i%3]);
+    row=i%ROWS;column=i%COLUMNS;
+    for(int r=0;r<ROWS;r++)for(int c=0;c<COLUMNS;c++)key(r,c);
+    display();kit_help("A SELECT  X DELETE  Y =  SELECT AC  B BACK");
+}
+#elif defined(PICTURE_CASE)
+#include "../../../apps/picture/picture.c"
+static void prepare(void) {
+    for(int i=0;i<ALL;i++){
+        if(!strcmp(all[i].folder,"ARDUBOY"))shown[0]=i;
+        if(!strcmp(all[i].folder,"SUPERVISION"))shown[1]=i;
+    }
+    systems=2;
+    now.data="arduboy.ratio=full\narduboy.integerscale=1\narduboy.smooth=1\nsupervision.ratio=squarepixel\n";
+    usual.data="";look.data="glow scanlines ARDUBOY\noff off SUPERVISION\n";
+    list=(struct kit_list){.count=3,.label=list_label,.value=list_value};
+}
+static void render_step(unsigned i) {
+    if(i%2){at=SYSTEMS;list.selected=i%3;}
+    else {
+        at=PAGE;open_row=(i/2)%3;
+        page=(struct kit_list){.count=open_row?ROWS:ONE_GAME,.label=page_label,.value=page_value};
+        page.selected=(i/2)%page.count;
+    }
+    draw("");
+}
+#elif defined(SCREEN_CASE)
+#include "../../../apps/screen/screen.c"
+static void prepare(void){list=(struct kit_list){.count=SETTINGS,.label=label,.value=value};}
+static void render_step(unsigned i){
+    list.selected=i%SETTINGS;
+    screen.value[list.selected]=(i/SETTINGS)%setting_count[list.selected];
+    draw(NULL);
+}
+#elif defined(BATTERY_CASE)
+#include "../../../apps/battery/battery.c"
+static struct mark marks[] = {
+    {.type='a',.boot="original",.state='d',.percent=100,.epoch=1799913600},
+    {.type='a',.boot="original",.state='d',.percent=74,.epoch=1799956800},
+    {.type='a',.boot="original",.state='c',.percent=63,.epoch=1800000000}
+};
+static void prepare(void) {
+    percent=63;epoch=1800000000;
+    history.games=(struct use){7200,20};history.menu=(struct use){10800,12};
+    history.asleep=(struct use){14400,3};history.marks=marks;history.count=3;
+    history.title_count=2;
+    history.titles[0]=(struct title_use){"/original/Original Alpha",{7200,20}};
+    history.titles[1]=(struct title_use){"/original/Original Beta",{7200,10}};
+}
+static void render_step(unsigned i) {
+    cable=(i%2)!=0;list.label=NULL;draw(i%PAGES);
+}
 #else
 #error choose an app
 #endif
 #undef main
 static struct kit_event back_event(int limit,void *data) {
-    (void)limit;(void)data;return (struct kit_event){KIT_PRESS,KIT_B};
+    (void)limit;(void)data;
+#ifdef CLOCK_CASE
+    return (struct kit_event){KIT_QUIT,0};
+#else
+    return (struct kit_event){KIT_PRESS,KIT_B};
+#endif
 }
 int main(void)
 {

@@ -59,3 +59,34 @@ when the fixture ends. The shared sampler was factored out of Q1;
 its 10,000-transition test passed again. This does not measure
 directory scanning, decoding, shell lifecycle, PTY, writes, background
 workers or hardware; those are separate paths. No app code changed.
+
+## Q3: Clock/Calendar, Calculator, Picture, Screen and Battery
+
+**Verified / host render routes only.**
+`python3 kernel/rocknix/tests/test-app-settings-memory.py` reuses
+the shared Q2 harness. In each of five processes it executes 1,000
+warm-up and 10,000 measured iterations. The Clock/Calendar process
+alternates real clock-face and month draws at fixed fictional UTC time,
+both clock formats and week starts, with no scheduled alarm and a
+QUIT-only callback. Calculator draws varied original expression
+lengths and key selections. Picture alternates system and option
+lists with generated settings. Screen cycles visible choice values
+without touching registers. Battery draws the three ordinary pages
+from original synthetic marks and usage, no journal or gauge.
+
+Each sample retains four descriptors including the sampler. From
+sample 1,000 through 10,000 the measured live heap and RSS are flat
+in each host process:
+
+| Route | Used heap bytes | RSS KiB |
+| --- | ---: | ---: |
+| Clock/Calendar | 7,552 | 2,404 |
+| Calculator | 6,288 | 2,252 |
+| Picture | 6,288 | 2,284 |
+| Screen | 6,288 | 2,256 |
+| Battery | 6,288 | 2,260 |
+
+Live heap increases by 4,112 bytes on first reporting and no further.
+These are 50,000 measured draws/returns, not a full app lifecycle
+test or evidence about hardware power, timing, alarm scheduling,
+journal scans, writes or actual user settings. No product changes.
