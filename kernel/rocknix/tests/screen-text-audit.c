@@ -26,6 +26,11 @@ void screen_text_box(int x,int y,int w,int h) {
 }
 void screen_text_allow_cut(bool allow) { allow_cut=allow; }
 struct screen_text_result screen_text_result(void) { return result; }
+void screen_text_report(const char *fixture,int state) {
+    printf("TEXT_AUDIT %s %d %u %u %u %u %u %u %u %u\n",fixture,state,
+           result.runs,result.screen,result.box,result.overlaps,result.missing,
+           result.substitutes,result.cuts,result.allowed_cuts);
+}
 
 void kit_audit_begin(int x,int y,int scale,const char *text,int cells) {
     (void)scale;

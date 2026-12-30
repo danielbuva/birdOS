@@ -92,3 +92,32 @@ findings in these fixtures. The regression checks permit fewer existing
 findings, but reject new ones. A layout change common to both displays
 requires review under the default-pixel restriction. No normal rendering
 code changes here; no device measurements.
+
+
+## E4: Files, Photos, Notes, Terminal
+
+**Verified / host only.** Reused the existing native screen-size
+fixtures with the text observer (including extra valid long labels).
+Across ten locales at each width: 40 Files states / 700 text runs,
+60 Photos states / 659 default or 666 narrow text runs, 30 Notes
+states / 420 runs (including the full 480-character note), and 50 Terminal
+help states / 410 runs (including the existing 2,000-line history limit).
+The previous exact 720 golden frames still match. No file actions,
+media decoding, shell, PTY, real storage or actual settings were used.
+
+The audit exposed clipped bottom ink in Photos' single-line wide-glyph
+viewer help on both displays. **Fixed for 640 only:** reserve 54px, not 50,
+for the single-line footer; move the help baseline up four pixels.
+The actual narrow button and glyph mask now equals a complete reference
+drawn at an unclipped position (30 independent comparisons, including
+the long name). Nine formerly physical-crossing narrow states (45 text
+runs) now have none. The 720 pixels remain untouched.
+
+**Existing findings / needs-owner-review.** The 720 Photos viewer retains
+those nine states. Terminal's default 720 help has 22 known box-crossing
+states, 13 of which also cross the display; the previously adapted 640
+Terminal has zero. Long generated file and folder names have three
+cuts in the Files long-name state, and long Photos album/file captions
+have one cut each; these are intentionally shortened by their renderers,
+not lost file content. No new findings or increases are accepted. Notes
+had no findings in the tested ordinary states at either width.
