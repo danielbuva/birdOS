@@ -17,7 +17,8 @@ import sys
 import zlib
 
 USB = Path(__file__).resolve().parents[2]/"bird-usb.sh"
-WIDTH, HEIGHT = (640 if os.environ.get("BIRD_DEVICE") in ("rg35xxsp", "rg35xxh") else 720), 480
+WIDTH, HEIGHT = (640 if os.environ.get("BIRD_DEVICE") in ("rg35xxsp", "rg35xxh") else 720,
+                 720 if os.environ.get("BIRD_DEVICE") == "rgcubexx" else 480)
 PRESS = r'''
 import struct, sys, time
 from pathlib import Path

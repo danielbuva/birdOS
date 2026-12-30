@@ -394,7 +394,8 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 	# Only the fixed single-page panel skips the stock fbset query.
 	/^    hres=.*fbset .*geometry/ {
 		width = ENVIRON["BIRD_DEVICE"] ~ /^rg35xx(sp|h)$/ ? 640 : 720
-		print "    if IFS= read -r hres </sys/class/graphics/fb0/virtual_size && [ \"$hres\" = " width ",480 ]; then"
+		height = ENVIRON["BIRD_DEVICE"] == "rgcubexx" ? 720 : 480
+		print "    if IFS= read -r hres </sys/class/graphics/fb0/virtual_size && [ \"$hres\" = " width "," height " ]; then"
 		print "      hres=" width
 		print "    else"
 		print "  " $0
