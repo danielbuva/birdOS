@@ -11,7 +11,7 @@ At every step a cut drops the current operation. A pull does the same and takes 
 until it is put back. A retry starts from the durable state. First start has an intermediate
 step where the loader has changed and setup is still pending.
 
-Blood 0.0.21 explored **173 reachable states** on 2026-12-27. With backups enabled, either
+Blood 0.0.28 explored **173 reachable states** on 2026-12-30. With backups enabled, either
 the original card is whole or a verified backup is registered on the computer. Before the
 first destructive write the installer must save, verify and record the file. A partial
 write is hidden by a mark naming its backup. After writing and read-back the final sector
