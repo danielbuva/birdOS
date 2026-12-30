@@ -450,7 +450,7 @@ compression, installation and any device timing.
 
 The embedded ROCKNIX archive is from May. It cannot satisfy birdOS's
 [July provider manifest](../kernel/rocknix/stock-root/portmaster-provider.manifest.tsv).
-Pass the exact [2026.07.28-1212 archive](https://github.com/PortsMaster/PortMaster-GUI/releases/download/2026.07.28-1212/PortMaster.zip)
+Pass the exact [2026.12.16-1557 archive](https://github.com/PortsMaster/PortMaster-GUI/releases/download/2026.12.16-1557/PortMaster.zip)
 to the pack builder. The local example below assumes an unpacked Tier 1 SYSTEM.
 Add `--koreader-archive` and `--hdmi-dtb` when building those packs.
 

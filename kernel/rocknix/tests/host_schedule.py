@@ -63,7 +63,7 @@ source-release-inventory start-code start-cost start-order start-part start-pict
 state-slots stock-root-compat-log-prune stock-root-storage-policy storage-seed sum-check
 sunxi-mmc-deferred-wifi-transform sync-cards sync-dav sync-engine sync-screens syncthing-app
 system-trial systemd-users tailscale-app terminal-font themes thermal-cooling-dtb tv-out two-lines
-uboot-boot0-dram uboot-check uboot-cpu-idle uboot-dram-known uboot-dram-probe uboot-fel
+uboot-boot0-dram uboot-check uboot-cpu-idle uboot-dram-probe uboot-fel
 uboot-fixed-xor-kernel-transform uboot-flash uboot-frame uboot-lpddr3 uboot-mmc uboot-sdlat uboot-sleep
 uboot-spl unit-logins update-path update-selected-step va39-config video-decoder volume-later warbler-deck wireless play-trace
 """.split())

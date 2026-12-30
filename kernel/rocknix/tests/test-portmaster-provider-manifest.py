@@ -30,13 +30,13 @@ PACK_SPEC = importlib.util.spec_from_file_location("bird_packs", ROOT / "configu
 PACKS = importlib.util.module_from_spec(PACK_SPEC)
 PACK_SPEC.loader.exec_module(PACKS)
 
-REVISION = "2026.07.28-1212"
+REVISION = "2026.12.16-1557"
 SOURCE_URL = (
     "https://github.com/PortsMaster/PortMaster-GUI/releases/download/"
     f"{REVISION}/PortMaster.zip"
 )
 PRODUCTION_MANIFEST_SHA256 = (
-    "f4cf394fcfe5ba8889e9c0e911aaae81b8aeeda006af2b3afed81a38807e10af"
+    "0d94ebbbc4b7324d5e497218c637d45fcda28194dca3c74f42f722839417eda8"
 )
 PRODUCTION_CHECKPOINT = (
     f"bird-portmaster-v3:{REVISION}:{PRODUCTION_MANIFEST_SHA256}"
@@ -348,8 +348,8 @@ class ProductionManifestContractTests(unittest.TestCase):
                 [
                     "optional-file",
                     "pylibs.zip",
-                    "11287432",
-                    "a38eabc5139dba7bb2906ee7ba7944f399227dda5c39590dad8e8ec3afe04f43",
+                    "11622921",
+                    "828146f2b7bd89c6ec64ba7ca1d04d2728c0d705ae9384ce32a74fa6abf20c1c",
                 ]
             ],
         )

@@ -102,12 +102,15 @@
       "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-innoextract.txt, sha256:7cd6f3bf0c83f2c3ce8438aab20a4827a5de934fb87dd7966f6f3f2651685127",
       "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-libmodplug.txt, sha256:8a064fd2f274f25aef3c1bbe17ac0245172079f24816a66b0abc131c3c441529",
       "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-libogg.txt, sha256:89ce280bcfcec3f2fc97993dd78c7ee4b274784e630e561c9ddc88ddc1ca75b3",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-libtheora.txt, sha256:c48ee9d12e799c4de4be0a55f51f31826c86826cd06a6d321b23e97193304ba1",
       "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-loguru.txt, sha256:b35d026cc7aca9d5859a02eb87ddf7a386a24c986838651bd1f283f94e003327",
       "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-love.txt, sha256:2d4d3101822c68c87c2a8397e1ac7c186a04aed967343cec17389146c4a42a58",
       "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-luajit.txt, sha256:5b79fb4754728487cf43d55b213bb68369912484f2dd7ab68380435e994bce39",
       "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-noto.txt, sha256:1778d919f28e548adab94a9dc3cf05549124e53d204c2f4c8164617734dc1a3a",
       "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-peaberry-otf.txt, sha256:ccd79a5c4f7ced882811d46a95bb9bfc7a6498b9239a6e256094df0b10f712a5",
-      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-port_gui.txt, sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-port_gui.txt, sha256:6355c9a04e10d14d74e0e4427ac181ea44f32895a7c14af26ad870e74855ab42",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-portmsg-sans.txt, sha256:6984071199f87460b245f97dd80afb58af0b972436ed29bac8294cdae2b7e503",
+      "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-portmsg.txt, sha256:a2acd4370308636f48df211e6e9b1b7b0ad9804fb88e2dc870b31d3678c25232",
       "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-pypng.txt, sha256:8dd127d87bb901ab9c8f584e98b7c7aa8539db27fe62ff01b1ee4be93b6a513a",
       "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-qrcode.txt, sha256:40dfb903c94ee3f789500131311186548ecba5cefd3557623d7700e2522ab994",
       "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-requests.txt, sha256:09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
@@ -115,17 +118,17 @@
       "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-urllib3.txt, sha256:c37bf186e27cf9dbe9619e55edfe3cea7b30091ceb3da63c7dacbe0e6d77907b",
       "providers/PortMaster-GUI.tgz:PortMaster/licenses/LICENSE-xdelta3.txt, sha256:6cf63d87586c7c25c3ab8e62eef5c75bbaa982b0a6f9c00c59e2720255aac9ec",
       "tools/system/install-providers.sh: compare bootstrap scripts and pylibs source; pugwash changes version and developer channel to beta",
-      "Exact locked PortMaster ZIP and normalized script correspondence verified; 26 bootstrap notices match source bytes; native binary source closure remains separate"
+      "Exact locked PortMaster ZIP and normalized script correspondence verified; 29 bootstrap notices match source bytes; native binary source closure remains separate"
     ],
     "license": "MIT GUI source; bundled dependency and asset notices separate",
     "patches": [],
     "restriction": "unknown",
-    "sha256": "7f67463088c746af588926baddfbbd93173c8c79e6c23c781b8acfee09e8ad69"
+    "sha256": "624e77c8260f973cc5809cbea136146ffa1fa6dab96e66b5083e82df4857cb60"
   },
   "providers/PortMaster.zip": {
     "evidence": [
       "tools/system/install-providers.sh: exact bootstrap script/pylib comparison passed, expected pugwash version/channel substitutions only",
-      "All 26 installed-bootstrap notices match the pinned GUI source tree",
+      "All 29 installed-bootstrap notices match the pinned GUI source tree",
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-7zzs.txt, sha256:fbf3d522bcc912ea9fa647c9b1196034be507d53ea7d5f25c5f785849982dd07",
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-aeromatics.txt, sha256:318c353168b0301263cf980709f9c23b5ae8a968739529bce4e6b381fad00346",
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-ansimarkup.txt, sha256:c37500fe2b30cf16e84a3db9b1fba59e684184452f3f00bc041f4b12c391f4bf",
@@ -140,12 +143,15 @@
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-innoextract.txt, sha256:7cd6f3bf0c83f2c3ce8438aab20a4827a5de934fb87dd7966f6f3f2651685127",
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-libmodplug.txt, sha256:8a064fd2f274f25aef3c1bbe17ac0245172079f24816a66b0abc131c3c441529",
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-libogg.txt, sha256:89ce280bcfcec3f2fc97993dd78c7ee4b274784e630e561c9ddc88ddc1ca75b3",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-libtheora.txt, sha256:c48ee9d12e799c4de4be0a55f51f31826c86826cd06a6d321b23e97193304ba1",
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-loguru.txt, sha256:b35d026cc7aca9d5859a02eb87ddf7a386a24c986838651bd1f283f94e003327",
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-love.txt, sha256:2d4d3101822c68c87c2a8397e1ac7c186a04aed967343cec17389146c4a42a58",
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-luajit.txt, sha256:5b79fb4754728487cf43d55b213bb68369912484f2dd7ab68380435e994bce39",
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-noto.txt, sha256:1778d919f28e548adab94a9dc3cf05549124e53d204c2f4c8164617734dc1a3a",
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-peaberry-otf.txt, sha256:ccd79a5c4f7ced882811d46a95bb9bfc7a6498b9239a6e256094df0b10f712a5",
-      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-port_gui.txt, sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-port_gui.txt, sha256:6355c9a04e10d14d74e0e4427ac181ea44f32895a7c14af26ad870e74855ab42",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-portmsg-sans.txt, sha256:6984071199f87460b245f97dd80afb58af0b972436ed29bac8294cdae2b7e503",
+      "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-portmsg.txt, sha256:a2acd4370308636f48df211e6e9b1b7b0ad9804fb88e2dc870b31d3678c25232",
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-pypng.txt, sha256:8dd127d87bb901ab9c8f584e98b7c7aa8539db27fe62ff01b1ee4be93b6a513a",
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-qrcode.txt, sha256:40dfb903c94ee3f789500131311186548ecba5cefd3557623d7700e2522ab994",
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-requests.txt, sha256:09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
@@ -158,7 +164,7 @@
       "configurator/build-packs.py: deterministic bootstrap packaging and provider manifest; gptokeyb, gptokeyb2, libinterpose and sdl_resolution replaced by birdOS's builds; oga_controls and retrodeck/ left out"
     ],
     "restriction": "unknown",
-    "sha256": "d004bc0c224663043299336f47f6306634c9f4a332c586cc6805bdfef5e31798"
+    "sha256": "08020f6bbe77421d87f32093d5672993c5f5e4f7a24fa9d9ce80b3b883d8c4cf"
   },
   "providers/box64.tgz": {
     "evidence": [
@@ -240,7 +246,7 @@
     "license": "GPL-2.0 (LICENSE.txt); inih BSD-3-Clause (LICENSE-inih.txt)",
     "patches": [],
     "restriction": "none-recorded",
-    "sha256": "7de37e1f39cda88691bd5c123ee4c97349b2ac96ef4c3091416da4c2160ec23b"
+    "sha256": "6d7d1d91cd625e65f8478f008498739e97124d2f23ab716ac5b724f1c8ca2027"
   },
   "providers/ko.tgz": {
     "evidence": [

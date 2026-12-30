@@ -91,14 +91,15 @@ if ! cmp portmaster/portmaster-provider.manifest.tsv /bird/portmaster-provider.m
     echo 'over kernel/rocknix/stock-root/, put its sha256 in test-portmaster-provider-manifest.py, and run providers again.' >&2
     exit 1
 fi
-/usr/bin/python3 -B - "$pm/release/PortMaster.zip" <<'PY'
+/usr/bin/python3 -B - "$pm/release/PortMaster.zip" \
+    "$(awk -F '\t' '$1=="revision"{print $2}' /bird/portmaster-provider.manifest.tsv)" <<'PY'
 from pathlib import Path
 import runpy
 import sys
 import zipfile
 
 bootstrap = runpy.run_path("/project/configurator/build-packs.py")["portmaster_bootstrap"]
-out = Path(sys.argv[1])
+out, revision = Path(sys.argv[1]), sys.argv[2].encode()
 print(bootstrap(Path("/inputs/providers/PortMaster.zip"), out,
                 Path("/bird/portmaster-provider.manifest.tsv"),
                 built=[Path("portmaster"), Path("/armhf/portmaster")]))
@@ -108,14 +109,14 @@ with zipfile.ZipFile(out) as z:
             str(p.relative_to(src)) for p in (src / "pylibs").rglob("*.py"))):
         data = (src / name).read_bytes()
         if name == "pugwash":
-            data = data.replace(b"'2023-01-07-1007'", b"'2026.07.28-1212'", 1)
+            data = data.replace(b"'2023-01-07-1007'", b"'%s'" % revision, 1)
             data = data.replace(b"'developer'", b"'beta'", 1)
         if data != z.read("PortMaster/" + name):
             raise ValueError(f"PortMaster source mismatch in {name}")
 PY
 unzip -q "$pm/release/PortMaster.zip" -d verify
 # Our control.txt knows this version's answers.
-grep -qx 'DEVICE_INFO_VERSION="0.1.15"' verify/PortMaster/device_info.txt
+grep -qx 'export DEVICE_INFO_VERSION="0.2.9"' verify/PortMaster/device_info.txt
 sh /bird/verify-portmaster-provider.sh /bird/portmaster-provider.manifest.tsv "$PWD/verify/PortMaster"
 rm -rf verify
 

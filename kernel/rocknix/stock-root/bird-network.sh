@@ -929,13 +929,14 @@ wifi_start_over() {
 	return "$status"
 }
 
-# The network the handheld is on before it tries another, to go back to.
+# The network the handheld is on, or on its way to as it is while it goes back
+# after a failed try, before it tries another: the one to go back to.
 wifi_note_current() {
 	local state
 	PREVIOUS=
 	state=$(bounded_command 4s "$NMCLI_PROGRAM" -g GENERAL.STATE,GENERAL.CON-UUID \
 		device show "$WIFI_DEV" 2>/dev/null) || return 0
-	[ "${state%% *}" != 100 ] || PREVIOUS=${state##*$'\n'}
+	case "${state%% *}" in 4?|5?|6?|7?|8?|9?|100) PREVIOUS=${state##*$'\n'} ;; esac
 }
 
 # The other network didn't work, or B stopped it: back to the one from before.
@@ -945,7 +946,10 @@ wifi_go_back() {
 	[ -n "$PREVIOUS" ] && [ ! -e "$UNWANTED" ] || return 0
 	state=$(bounded_command 4s "$NMCLI_PROGRAM" -g GENERAL.STATE,GENERAL.CON-UUID \
 		device show "$WIFI_DEV" 2>/dev/null) || state=
-	[ "${state%% *}" != 100 ] || [ "${state##*$'\n'}" != "$PREVIOUS" ] || return 0
+	# There, or still on its way: a second "up" would cancel that one.
+	case "${state%% *}" in
+		4?|5?|6?|7?|8?|9?|100) [ "${state##*$'\n'}" != "$PREVIOUS" ] || return 0 ;;
+	esac
 	bounded_command 4s "$NMCLI_PROGRAM" -w 0 connection up uuid "$PREVIOUS" \
 		ifname "$WIFI_DEV" || status=$?
 	printf 'Bird network step=wifi-go-back status=%s\n' "$status"
