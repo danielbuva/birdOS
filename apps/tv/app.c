@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #define _GNU_SOURCE
 #include <errno.h>
-#include "bird-kit.h"
+#include "bird-kit-layout.h"
 #include "bird-online.h"
 #include "bird-read.h"
 #include "bird-write.h"
@@ -1001,6 +1001,20 @@ static void toggle_favorite(void)
         note = keep ? "Kept in Favorites" : "Removed from Favorites";
 }
 
+static void watch_picture(const char *title)
+{
+    kit_page("TV");
+#if KIT_NARROW
+    if (kit_text_width(title, 3) > KIT_W - 48) {
+        int width = KIT_W - 48;
+        int height = kit_text_height(width, 3, title);
+        kit_text_wrap(24, KIT_H / 2 - height / 2, width, 3, KIT_TEXT, title);
+        return;
+    }
+#endif
+    kit_text_center(220, 3, KIT_TEXT, title);
+}
+
 /* The panel is the player's until B. False: the handheld wants the app gone. */
 static bool watch(struct tv_list *from, const uint32_t *channels, int count, int at)
 {
@@ -1016,8 +1030,7 @@ static bool watch(struct tv_list *from, const uint32_t *channels, int count, int
     /* The one screen change: it goes on beside the network's work. */
     player_command("{\"command\":[\"set_property\",\"force-window\",true]}\n");
     show_channel();
-    kit_page("TV");
-    kit_text_center(220, 3, KIT_TEXT, name);
+    watch_picture(name);
     kit_show();
     if (meter.out) {
         radio_warm(&player);
