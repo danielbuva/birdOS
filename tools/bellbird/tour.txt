@@ -21,6 +21,7 @@
 900 p 06-no-art
 700 y
 1100 p 07-add-to
+300 d
 700 a
 900 p 08-favourite
 700 b

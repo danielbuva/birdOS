@@ -1031,7 +1031,6 @@ REPLACES THE CURRENT SAVE	REMPLACE CELUI ENREGISTRÉ
 REPLACES THE SAVE FROM	REMPLACE CELLE FAITE
 OLDER SAVES ARE KEPT	LES ANCIENNES RESTENT
 THIS SLOT IS EMPTY	CET EMPLACEMENT EST VIDE
-NOTHING SAVED HERE	RIEN D'ENREGISTRÉ ICI
 UNDO LOAD	ANNULER LE CHARGEMENT
 BACK TO WHERE YOU WERE BEFORE LOADING	REVENIR AVANT LE CHARGEMENT
 LAST POSITION	DERNIÈRE POSITION
@@ -1352,3 +1351,4 @@ WATCH / TV	REGARDER / TV
 CHECKING...	VÉRIFICATION...
 For ports that need Vulkan. They find it from build 22 on.	Pour les ports qui ont besoin de Vulkan. Disponible dès le build 22.
 This is an experiment. Some games will not start, or draw wrong pictures.	C'est un essai. Certains jeux ne se lanceront pas ou afficheront des images incorrectes.
+D-PAD AS STICK	CROIX EN STICK

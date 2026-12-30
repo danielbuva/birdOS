@@ -228,7 +228,7 @@ static void own_rows(void)
     music_rows();
     int stick = dpad_stick();
     if (stick >= 0)
-        add("dpad", "D-PAD", stick ? "LEFT STICK" : "BUTTONS", "k<", "GAME SHORTCUT: MENU + X");
+        add("dpad", "D-PAD AS STICK", stick ? "ON" : "OFF", "k<", "GAME SHORTCUT: MENU + X");
     if (!access(MENU_CLIP_RING, F_OK))
         add("clip", "SAVE LAST 30 SECONDS", "", "k", "SAVES A VIDEO TO WATCH");
 #if HAS_GUIDE

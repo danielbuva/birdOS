@@ -1031,7 +1031,6 @@ REPLACES THE CURRENT SAVE	ЗАМЕНИТ СОХРАНЕННОЕ
 REPLACES THE SAVE FROM	ЗАМЕНИТ СОХРАНЕНИЕ:
 OLDER SAVES ARE KEPT	СТАРЫЕ СОХРАНЕНИЯ ОСТАЮТСЯ
 THIS SLOT IS EMPTY	ЭТОТ СЛОТ ПУСТ
-NOTHING SAVED HERE	ЗДЕСЬ ПУСТО
 UNDO LOAD	ОТМЕНИТЬ ЗАГРУЗКУ
 BACK TO WHERE YOU WERE BEFORE LOADING	ВЕРНУТЬСЯ ДО ЗАГРУЗКИ
 LAST POSITION	ПОСЛЕДНЕЕ МЕСТО
@@ -1352,3 +1351,4 @@ WATCH / TV	СМОТРЕТЬ / ТВ
 CHECKING...	ПРОВЕРКА...
 For ports that need Vulkan. They find it from build 22 on.	Для портов, которым нужен Vulkan. Он доступен со сборки 22.
 This is an experiment. Some games will not start, or draw wrong pictures.	Это эксперимент. Некоторые игры не запустятся или будут показывать неверное изображение.
+D-PAD AS STICK	КРЕСТ КАК СТИК

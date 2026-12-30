@@ -1031,7 +1031,6 @@ REPLACES THE CURRENT SAVE	保存済みを置き換え
 REPLACES THE SAVE FROM	上書き対象:
 OLDER SAVES ARE KEPT	前のセーブは残ります
 THIS SLOT IS EMPTY	このスロットは空です
-NOTHING SAVED HERE	セーブはありません
 UNDO LOAD	ロードを取り消す
 BACK TO WHERE YOU WERE BEFORE LOADING	ロード前に戻る
 LAST POSITION	前回の続き
@@ -1352,3 +1351,4 @@ WATCH / TV	観る / テレビ
 CHECKING...	確認中...
 For ports that need Vulkan. They find it from build 22 on.	Vulkanが必要な移植ゲーム向け。ビルド22から利用できます。
 This is an experiment. Some games will not start, or draw wrong pictures.	テスト中の機能です。一部のゲームは起動しないか、画像が正しく表示されません。
+D-PAD AS STICK	十字をスティック
