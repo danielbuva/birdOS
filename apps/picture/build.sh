@@ -5,7 +5,7 @@ out=$1
 here=$(cd "$(dirname "$0")" && pwd)
 CC=${CC:-aarch64-linux-gnu-gcc}
 layout=
-if [[ ${BIRD_DEVICE:-} == rg35xxsp ]]; then layout=-DKIT_PICTURE_LIST; fi
+if [[ ${BIRD_DEVICE:-} == rg35xx?* ]]; then layout=-DKIT_PICTURE_LIST; fi
 mkdir -p "$out/bin" "$out/LICENSES"
 "$CC" -mcpu=cortex-a53 -Os -std=gnu11 -Wall -Wextra -Werror -s -ffunction-sections -fdata-sections \
 	-Wl,--gc-sections ${layout:+"$layout"} -o "$out/bin/picture" "$here/picture.c" "$here"/../kit/{bird-kit,qrcodegen}.c

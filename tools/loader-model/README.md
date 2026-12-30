@@ -127,7 +127,7 @@ They pass while it is so. The table is about `da698e31`.
 | 11 | Dark until a person switches off and on: the first stage's fourth start in a row, U-Boot from the count 2 on. Also with a clock chip or watchdog that doesn't work | Three failures, or broken hardware | By design: nothing could end a loop there |
 | 03 | A clock chip that loses the words, or a bit of them: a read that hangs comes back for ever | Broken hardware | Can't be helped without another memory. The marks could be read back |
 | 12 | Kernel, archive and tree of a selector can name different builds | A person's edit | Not the writer's: it writes the whole file. `START` could ask |
-| 13 | 1 GB of memory: a try is used up without the new build | Another unit | `START` can be replaced |
+| 13 | 1 GB of memory: a try is used up without the new build | Another unit | `START` can be replaced. One built for 1 GB runs there, and only there ([other handhelds](../../devices/README.md)) |
 | 15 | A data line that stays high passes for an awake screen | Unproven | Not in the locked part |
 | 16 | With `trial-watchdog.patch`, which is off, a word that says *tried* and no second selector, or the same one: nobody stops the watchdog. Without it, a try that hangs after the driver has started stays dark | The switch | To settle before it is turned on |
 | 17, 18 | Writing: from or to `fe50103b` a moment without any loader. Between two loaders the one U-Boot fits only one of them | One power cut | Known, [below](#the-real-script) |
