@@ -54,6 +54,7 @@ class OtherScreens(unittest.TestCase):
         for colour in range(3):
             self.assertTrue(middle[colour::4] == shots[640][colour::4], "pixels differ")
 
+    @unittest.skipUnless(sys.platform == "linux", "the kit reads linux/input.h")
     def test_kit_fits(self):
         if not shutil.which("clang"):
             print("SKIP: needs clang")
