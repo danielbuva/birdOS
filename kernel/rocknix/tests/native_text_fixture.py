@@ -14,7 +14,7 @@ if not cc or sys.platform != "linux":
     print("SKIP: native text audit needs Linux and a compiler")
     sys.exit(77)
 
-def audit(cases, ceiling, prepare=None):
+def audit(cases, ceiling, prepare=None, extra=()):
     with tempfile.TemporaryDirectory(prefix="bird-native-text-audit-") as tmp:
         at = Path(tmp)
         if prepare is not None:
@@ -40,7 +40,7 @@ def audit(cases, ceiling, prepare=None):
                 exe = at / (name+str(width))
                 subprocess.run([cc,"-std=gnu11","-O1","-DKIT_TEXT_AUDIT",
                                 "-ffunction-sections","-fdata-sections","-Wl,--gc-sections",
-                                *flags,"-I",at,"-I",KIT,"-I",HERE,"-I",ROOT/"apps/radio","-I",ROOT/"tools/phone",
+                                *flags,*extra,"-I",at,"-I",KIT,"-I",HERE,"-I",ROOT/"apps/radio","-I",ROOT/"tools/phone",
                                 source,HERE/"screen-text-audit.c",KIT/"bird-kit.c",KIT/"qrcodegen.c",
                                 "-lm","-o",exe],check=True)
                 for lang in ("en","de","es","fr","it","ja","ko","pt","ru","zh"):
