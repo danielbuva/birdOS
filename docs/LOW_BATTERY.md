@@ -23,9 +23,9 @@ calculates candidate levels from a discharge trace.
 
 | | In play | Lid closed |
 | --- | --- | --- |
-| Warning | The light turns red at 35% (Settings > Power & sleep > BATTERY LIGHT) and "Battery low. Plug in." shows once. The menu shows the percent | None |
-| Saving | RetroArch writes changed battery saves [every 10 s](IDLE_MEMORY.md) | The game is frozen. After OFF AFTER (15 minutes) it is saved and the handheld is off |
-| At the end | The power goes, as if the battery were pulled | The same, if it comes before OFF AFTER ends |
+| Warning | The light turns red at 35% (Settings > Battery > BATTERY LIGHT) and "Battery low. Plug in." shows once. The menu shows the percent | None |
+| Saving | RetroArch writes changed battery saves [every 10 s](IDLE_MEMORY.md) | The game is frozen. After AUTO SHUTDOWN (15 minutes) it is saved and the handheld is off |
+| At the end | The power goes, as if the battery were pulled | The same, if it comes before AUTO SHUTDOWN ends |
 
 What the cut costs: the play since the last in-game save (at most about 10 s more for one RetroArch had not written),
 the place in the game, and no [note to go back into it](RECENT_GAMES.md#going-on-after-power-off). Ports and DOS keep
