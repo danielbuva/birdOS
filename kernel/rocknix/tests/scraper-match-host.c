@@ -57,6 +57,55 @@ static bool compare(const char *query)
     return yes;
 }
 
+/* Frozen cover IDs and explicit declines, independent of the shortlist score. */
+static void truth_labels(void)
+{
+    memset(&data, 0, sizeof(data));
+    memcpy(data.header.magic, MATCH_MAGIC, 8);
+    data.header.size = sizeof(data);
+    data.header.sets = 1;
+    data.header.set_at = offsetof(struct fixture, set);
+    data.header.text_at = offsetof(struct fixture, text);
+    data.set.title_at = offsetof(struct fixture, titles);
+    strcpy(data.set.name, "Synthetic");
+    static const char *const covers[] = {
+        "Blue Lantern (USA)", "Blue Lantern (Europe)",
+        "Fable Nest 2 (USA)", "Fable Nest 3 (USA)",
+        "Wisp Marsh Spring (USA)", "Wisp Marsh Autumn (USA)",
+        "Café Heron (France)", "林 하늘 طير 🐦 (Japan)",
+        "Outer Wind (USA)", "Outer Wind (USA) (Rev A)", "Outer Wind (USA) (Rev B)",
+        "Flight Atlas (USA)", "Flight Atlas (USA) (Disc A)", "Flight Atlas (USA) (Disc B)",
+    };
+    for (unsigned i = 0; i < sizeof(covers) / sizeof(*covers); i++) add(covers[i]);
+    qsort(data.titles, data.set.titles, sizeof(*data.titles), by_hash);
+    struct match_index x;
+    assert(match_open(&x, &data, sizeof(data)));
+    const struct match_system system = { "SYN", { "Synthetic" }, false };
+    static const struct { const char *query; int cover; } cases[] = {
+        { "0143 - Blue Lantern (E)", 1 }, { "blue_lantern (u)", 0 },
+        { "Fable Nest II", 2 }, { "Fable Nest 3", 3 }, { "Fable Nest 4", -1 },
+        { "Wisp Marsh", -1 }, { "Cafe\xcc\x81 Heron (F)", 6 },
+        { "林 하늘 طير 🐦 (J)", 7 },
+        { "Outer Wind (U)", 8 }, { "Outer Wind (U) (Rev A)", 9 },
+        { "Outer Wind (U) (Rev B)", 10 }, { "outer wind (u) (rev b)", 10 },
+        { "Flight Atlas (U)", 11 }, { "Flight Atlas (U) (Disc A)", 12 },
+        { "Flight Atlas (U) (Disc B)", 13 }, { "flight atlas (u) (disc b)", 13 },
+    };
+    unsigned correct = 0, wrong = 0, missed = 0;
+    for (unsigned i = 0; i < sizeof(cases)/sizeof(*cases); i++) {
+        struct match_answer a = match_game(&x, &system, cases[i].query, NULL, NULL);
+        int want = cases[i].cover;
+        if (!a.how) {
+            if (want < 0) correct++; else missed++;
+        } else if (want >= 0 && !strcmp(match_name(&x, a.picture), covers[want])) correct++;
+        else wrong++;
+    }
+    match_close(&x);
+    printf("truth labels: %u correct, %u wrong, %u missed\n", correct, wrong, missed);
+    fflush(stdout);
+    assert(correct == sizeof(cases)/sizeof(*cases) && !wrong && !missed);
+}
+
 int main(void)
 {
     memcpy(data.header.magic, MATCH_MAGIC, 8);
@@ -124,5 +173,6 @@ int main(void)
     match_close(&fast);
     match_close(&scan);
     printf("ok - Compared %u likeness matches and %u misses with a full scan\n", matched, missed);
+    truth_labels();
     return 0;
 }

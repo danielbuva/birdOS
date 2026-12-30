@@ -66,6 +66,43 @@ def compile_(out: Path, sources, extra=()):
 
 
 def parts(tmp: Path) -> None:
+    # An expired banner cannot hide while the stream is opening. Only the
+    # player's deadline can do anything then. Read the timer without sleeping.
+    clock = tmp / "banner.c"
+    clock.write_text(r"""
+#define main tv_main
+#include "app.c"
+#undef main
+#include <assert.h>
+int main(void)
+{
+    int timer = timerfd_create(CLOCK_BOOTTIME, TFD_NONBLOCK | TFD_CLOEXEC);
+    assert(timer >= 0);
+    watched[W_TIMER].fd = timer;
+    watching = banner_up = true;
+    banner_until = kit_now() - 1;
+    player.state = RADIO_RECONNECTING;
+    player.retry_at = kit_now() + 10000;
+    struct itimerspec remaining;
+    rearm();
+    assert(!timerfd_gettime(timer, &remaining) && remaining.it_value.tv_sec >= 8);
+    player.state = RADIO_CONNECTING;
+    player.retry_at = 0;
+    rearm();
+    assert(!timerfd_gettime(timer, &remaining));
+    assert(!remaining.it_value.tv_sec && !remaining.it_value.tv_nsec);
+    player.state = RADIO_PLAYING;
+    banner_until = kit_now() + BANNER_MS;
+    rearm();
+    assert(!timerfd_gettime(timer, &remaining));
+    assert(remaining.it_value.tv_sec >= 2 && remaining.it_value.tv_sec <= 4);
+    close(timer);
+}
+""")
+    compile_(tmp / "banner", [clock, APP / "list.c", APP / "guide.c", RADIO / "radio-player.c",
+                              RADIO / "radio-data.c", KIT / "bird-kit.c", KIT / "qrcodegen.c"])
+    subprocess.run([tmp / "banner"], check=True, timeout=5)
+
     cli = tmp / "tv-cli"
     compile_(cli, [APP / "tv-cli.c", APP / "list.c", APP / "guide.c", RADIO / "radio-data.c"])
 
