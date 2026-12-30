@@ -109,3 +109,58 @@ match. The reference direct-write model uses 307,200 stores for a full
 640×480 image, and 21 for the six dirty regions, in each direction.
 It does not exercise the launcher's renderer, actual controls or a
 driver; use it as an oracle when evaluating M3 or a future implementation.
+
+### M3 host plain-menu content replay
+
+**Experimental host trace**, before the port merge. Run
+`python3 -B kernel/rocknix/tests/test-rotated-menu-prototype.py`.
+The test copies the actual launcher to a private temporary folder and
+adds one trace hook at `rg34xx_rectangle`. It draws the real plain
+menu content rows over a full opaque background for four ordinary
+pages at 640×480. It then replays the clipped rectangles (including
+actual glyph runs) into upright and turned memory, using the existing
+`rg34xx_fill_span` unchanged. Upright replay equals the actual source
+canvas byte-for-byte; both turned canvases equal it under independent
+inverse readback. Original generated settings are unchanged.
+
+| Page | Rectangles | Pixel stores, each direction | Written bytes, each direction | Upright spans | Turned spans |
+|---|---:|---:|---:|---:|---:|
+| Settings | 801 | 329408 | 1317632 | 2882 | 4604 |
+| Games | 1148 | 332112 | 1328448 | 3687 | 5758 |
+| Battery | 1153 | 332984 | 1331936 | 3783 | 5954 |
+| Screen & sound | 1110 | 331956 | 1327824 | 3676 | 5578 |
+
+Overdraw is included in these stores. Turning rectangle extents
+before filling preserves logical destination bytes but increases
+the count of physical row spans, about 1.52–1.60× for this trace.
+A separate turn-after-draw would add a complete read and write,
+2,457,600 bytes, instead. These are logical bytes, not bus reads/writes.
+
+Two host runs, each 15 alternating samples of 20 replays, median
+process CPU microseconds per replay (upright / clockwise / counterclockwise):
+
+| Page | First run | Second run |
+|---|---|---|
+| Settings | 41.085 / 50.320 / 45.495 | 44.275 / 40.918 / 42.107 |
+| Games | 48.338 / 45.380 / 47.568 | 45.485 / 50.351 / 57.294 |
+| Battery | 43.882 / 45.046 / 43.660 | 53.499 / 45.951 / 52.910 |
+| Screen & sound | 43.434 / 45.341 / 46.163 | 46.387 / 49.512 / 50.342 |
+
+The direction of the CPU-time difference is not consistent, and
+the increased span count may be expensive on the A53. **Do not
+enable this.** An own-process retired-instruction counter probe
+returned ENOENT; perf, Valgrind and a suitable QEMU instruction
+counter are not present in this VM. Executed instruction counts
+are unmeasured; spans are not instructions. No claim of unchanged
+latency follows from the host numbers.
+
+The tested branch and reviewed port head have identical
+`rg34xx_fill_span`, `rg34xx_rectangle` and `draw_content_rows`
+implementations, but not identical glyph drawing sources. These
+results therefore describe the actual pre-merge review-branch
+content, not a complete run on the newer port. It does not replay
+the full header/footer, cached background, direct pixel/strip
+writes, transitions or renderer integration. Match those plus
+actual instruction counts and device timing after the owner
+resolves the canonical port interface. No production build was
+modified.
