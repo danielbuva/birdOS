@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """In every language, each setting's row on the pretend handheld of the films says its value, and
-each value and name stays in its own bounded place at normal menu size. The word for Back under the list is one the screens
+each value and name stays in its own bounded place. The word for Back under the list is one the screens
 of that language say, too (docs/LANGUAGES.md)."""
 import importlib.util
 import re
@@ -45,3 +45,13 @@ with tempfile.TemporaryDirectory() as name:
     said = subprocess.run([tmp/"host", root], capture_output=True, timeout=60)
     assert said.returncode == 0, said.stdout.decode(errors="replace")
     print("PASS every setting says its value:", said.stdout.decode(errors="replace").strip())
+
+    # Ordinary profile and three settings screens use the real plain menu.
+    profiles = root/"storage/bird-data/Bird/players"
+    profiles.mkdir(parents=True, exist_ok=True)
+    (profiles/"names").write_text("1\tDANI EXAMPLE\tplayer\n")
+    shots = tmp/"style"
+    shots.mkdir()
+    subprocess.run(["clang", "-std=gnu11", "-O2", "-w", "-o", tmp/"style-host",
+                    Path(__file__).with_name("menu-row-style-host.c")], check=True)
+    subprocess.run([tmp/"style-host", root, shots, "--check"], check=True, timeout=60)

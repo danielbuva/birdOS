@@ -27,7 +27,7 @@ static void check_row(const struct launcher_palette *pal, u32 row, int is_choice
         if (!val.label || val.label > full || !val.room || val.room > val.length ||
             text_scale_x != MENU_ITEM_SCALE_X ||
             left + (int)val.label * 6 * MENU_ITEM_SCALE_X >
-                right - (int)val.room * 6 * MENU_ITEM_SCALE_X)
+                right - (int)val.room * 6 * MENU_VALUE_SCALE)
             ok = 0;
     } else if (string_length(label) > row_text_limit()) {
         ok = 0;

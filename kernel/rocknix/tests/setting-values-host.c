@@ -1,5 +1,5 @@
 /* Every setting's row on every page of the menu, in every language: it says a value, and
- * each value has a bounded place beside its name, in the normal menu letters. Run by test-setting-values.py. */
+ * each value has a bounded place beside its name without squeezing the name. Run by test-setting-values.py. */
 #define FILM_PLAIN 1
 #define main film_main
 #include "../../../tools/look/film.c"
@@ -18,22 +18,26 @@ static int changing_value_scroll(void) {
     draw_screen();
     if(selected_text_scroll.length!=6 || selected_text_scroll.deadline_ms) return 0;
     show_setting(node,3); /* 4 HOURS */
-    if(selected_text_scroll.length!=7 || !selected_text_scroll.deadline_ms ||
+    if(selected_text_scroll.length!=7 ||
+       !!selected_text_scroll.deadline_ms != (selected_text_scroll.length > scroll_letters) ||
        selected_text_scroll.offset || strcmp(selected_text_scroll.text,"4 HOURS")) {
-        puts("selected value did not reset and arm scrolling");return 0;
+        puts("selected value did not reset its scroll binding");return 0;
     }
     static u8 before[RG34XX_FB_BYTES];
     memcpy(before,film_screen,sizeof(before));
     int y=MENU_CONTENT_Y+5+(int)(selection-viewport_first(view,selection))*MENU_ROW_SPACING;
     int x=scroll_x;
-    film_ms=selected_text_scroll.deadline_ms;
-    if(!service_selected_text_scroll()||selected_text_scroll.offset!=1) return 0;
-    for(int row=y;row<y+MENU_TEXT_WINDOW_H;row++){
-        size_t start=(size_t)row*RG34XX_FB_STRIDE+MENU_TEXT_X*4U;
-        if(memcmp(before+start,film_screen+start,(size_t)(x-MENU_TEXT_X)*4U))return 0;
+    if(selected_text_scroll.deadline_ms) {
+        film_ms=selected_text_scroll.deadline_ms;
+        if(!service_selected_text_scroll()||selected_text_scroll.offset!=1) return 0;
+        for(int row=y;row<y+MENU_TEXT_WINDOW_H;row++){
+            size_t start=(size_t)row*RG34XX_FB_STRIDE+MENU_TEXT_X*4U;
+            if(memcmp(before+start,film_screen+start,(size_t)(x-MENU_TEXT_X)*4U))return 0;
+        }
     }
-    /* An unchanged refresh must not restart the active scroll. */
-    if(set_setting_value(node,3)||selected_text_scroll.offset!=1)return 0;
+    /* An unchanged refresh must not restart the active binding. */
+    u32 offset=selected_text_scroll.offset;
+    if(set_setting_value(node,3)||selected_text_scroll.offset!=offset)return 0;
     show_setting(node,4); /* 5 MIN */
     if(selected_text_scroll.length!=5 || selected_text_scroll.deadline_ms ||
        selected_text_scroll.offset || strcmp(selected_text_scroll.text,"5 MIN"))return 0;
@@ -81,7 +85,7 @@ int main(int argc, char **argv) {
                     int left, right;
                     if (!menu_row_value(item_name(ITEM_NODE | node), &value, &left, &right) ||
                         !value.length || !value.room || value.room > value.length ||
-                        !value.label || value.label > label || value.label + value.room >= MENU_LIST_TEXT_LIMIT ||
+                        !value.label || value.label > label || value.label * 6U * MENU_ITEM_SCALE_X + value.room * 6U * MENU_VALUE_SCALE + MENU_VALUE_GAP > MENU_TEXT_WINDOW_WIDTH ||
                         left != MENU_TEXT_X || right != MENU_VALUE_RIGHT || text_scale_x != MENU_ITEM_SCALE_X) {
                         printf("%s: does not fit: %s\n", code, item_name(ITEM_NODE | node));
                         bad++;
@@ -94,7 +98,7 @@ int main(int argc, char **argv) {
         }
     }
     if(!changing_value_scroll()) {puts("normal AUTO SHUTDOWN value-scroll transition failed");bad++;}
-    else puts("PASS ordinary value change rebind, scroll, unchanged refresh and shrink");
+    else puts("PASS ordinary value change rebind, unchanged refresh and shrink");
     printf("%u rows, %u languages\n", rows, menu_setting[SETTING_LANGUAGE].count);
     return bad || rows < 200U;
 }

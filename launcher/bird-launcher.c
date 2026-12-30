@@ -5692,10 +5692,16 @@ static int row_value_of(const char *name, struct row_value *value) {
     return row_value_within(name, value, MENU_LIST_TEXT_LIMIT, 2U);
 }
 
-/* The menu's own rows keep the normal letters. Leave room for a value and
- * trim a long name rather than squeezing either side of the row. */
+/* Names keep their normal size; values use the smaller label letters.
+ * Reserve six value cells when possible and a gap for the left chevron. */
+#define MENU_VALUE_SCALE MENU_LABEL_SCALE
+#define MENU_VALUE_DY 4
+#define MENU_VALUE_GAP 24U
 static int menu_row_value(const char *name, struct row_value *value, int *left, int *right) {
     if (!row_value_within(name, value, MENU_LIST_TEXT_LIMIT, 2U)) return 0;
+    u32 room = (MENU_TEXT_WINDOW_WIDTH - MENU_VALUE_GAP - value->label * 6U * MENU_ITEM_SCALE_X) /
+               (6U * MENU_VALUE_SCALE);
+    value->room = value->length < room ? value->length : room;
     *left = MENU_TEXT_X;
     *right = MENU_VALUE_RIGHT;
     text_scale_x = MENU_ITEM_SCALE_X;
@@ -5727,7 +5733,7 @@ static const char *served_value(u32 node) {
 static __attribute__((noinline, minsize)) u32 served_letters(u32 node) {
     const struct served_row *row = &served[node - SERVED_FIRST];
     int width = (int)string_length(served_value(node)) *
-                (row->flags & SERVED_SMALL ? 6 * MENU_LABEL_SCALE : 6 * MENU_ITEM_SCALE_X);
+                6 * MENU_VALUE_SCALE;
     if (width) width += row->flags & SERVED_CHANGES ? 30 : 12;
     if (row->bars) width += SERVED_BARS_WIDTH;
     width = MENU_TEXT_WINDOW_WIDTH - width;
@@ -5735,6 +5741,7 @@ static __attribute__((noinline, minsize)) u32 served_letters(u32 node) {
 }
 
 static int scroll_scale_x = MENU_ITEM_SCALE_X;
+static int scroll_is_value;
 
 /* What moves when it is too long: the value of a row that has one. */
 static const char *current_selected_text(void) {
@@ -5743,17 +5750,18 @@ static const char *current_selected_text(void) {
     struct row_value value;
     scroll_x = row_text_x();
     scroll_letters = row_text_limit();
+    scroll_scale_x = MENU_ITEM_SCALE_X;
+    scroll_is_value = 0;
     if (item_is_served(item)) {
         name = served[(item & ITEM_INDEX) - SERVED_FIRST].label;
         scroll_letters = served_letters(item & ITEM_INDEX);
         return name;
     }
     int left, right;
-    scroll_scale_x = MENU_ITEM_SCALE_X;
     if (row_may_have_value(item) && menu_row_value(name, &value, &left, &right)) {
         scroll_letters = value.room;
-        scroll_scale_x = text_scale_x;
-        text_scale_x = MENU_ITEM_SCALE_X;
+        scroll_is_value = 1;
+        scroll_scale_x = MENU_VALUE_SCALE;
         scroll_x = right - (int)value.room * 6 * scroll_scale_x;
         return value.text;
     }
@@ -5804,6 +5812,41 @@ static void draw_row_text(int x, int y, const char *text, u32 tone,
         draw_item_text_limited(x, y, text, tone, letters);
 }
 
+/* The selected value stays distinct from the name while keeping contrast.
+ * Preserve the existing palette format, including a supplied picture palette. */
+static u32 row_value_tone(const struct launcher_palette *palette, int selected, u32 tone) {
+    if (!selected) return tone == palette->inert ? tone : palette->muted;
+    if (framebuffer_path == FRAMEBUFFER_PATH_DIAGNOSTIC) return tone;
+    u32 rb = ((palette->ink & 0xff00ffU) * 3U + (palette->selected & 0xff00ffU)) >> 2;
+    u32 g = ((palette->ink & 0x00ff00U) * 3U + (palette->selected & 0x00ff00U)) >> 2;
+    return (rb & 0xff00ffU) | (g & 0x00ff00U);
+}
+
+/* Match the normal row's pause, scroll, and two-dot truncation at the smaller
+ * scale; never mutate the name renderer's scale. */
+static void draw_value_text(int x, int y, const char *text, u32 tone,
+                            u32 length, u32 letters, int selected) {
+    y += MENU_VALUE_DY;
+    u32 offset = selected && selected_text_scroll.text == text
+                     ? selected_text_scroll.offset : 0U;
+    if (!offset) {
+        if (length <= letters) {
+            draw_text_limited(x, y, text, MENU_VALUE_SCALE, tone, length);
+            return;
+        }
+        u32 prefix = letters > 2U ? letters - 2U : 0U;
+        draw_text_limited(x, y, text, MENU_VALUE_SCALE, tone, prefix);
+        draw_text_limited(x + (int)prefix * 6 * MENU_VALUE_SCALE, y,
+                          "..", MENU_VALUE_SCALE, tone, letters - prefix);
+        return;
+    }
+    for (u32 i = 0; i < letters; i++) {
+        u32 source = (offset + i) % (length + MENU_SCROLL_GAP);
+        draw_character(x + (int)i * 6 * MENU_VALUE_SCALE, y,
+                       source < length ? text[source] : ' ', MENU_VALUE_SCALE, tone);
+    }
+}
+
 static void restore_selected_text_scroll(u32 offset) {
     bind_selected_text_scroll(current_selected_text());
     if (selected_text_scroll.length > scroll_letters &&
@@ -5848,14 +5891,14 @@ static __attribute__((noinline, minsize)) int draw_row_value(
     if (!menu_row_value(name, &value, &left, &right)) return 0;
     scale = text_scale_x;
     u32 name_length = (u32)(value.text - name) - 2U;
-    if (name_length > value.label && value.label >= 2U) {
-        u32 prefix = value.label - 2U;
-        draw_item_text_window(left, y, name, prefix, 0U, tone, prefix);
-        draw_item_text_limited(left + (int)prefix * 6 * scale, y, "..", tone, 2U);
-    } else
-        draw_item_text_window(left, y, name, value.label, 0U, tone, value.label);
-    from = right - (int)value.room * 6 * scale;
-    draw_row_text(from, y, value.text, tone, value.room, is_selected);
+    /* This span never scrolls. Avoid the scrolling window's per-cell modulo. */
+    for (u32 i = 0; i < value.label; i++) {
+        char c = name_length > value.label && value.label - i <= 2U ? '.' : name[i];
+        draw_character_scaled(left + (int)i * 6 * scale, y, c,
+                              MENU_ITEM_SCALE_X, MENU_ITEM_SCALE_Y, tone);
+    }
+    from = right - (int)value.room * 6 * MENU_VALUE_SCALE;
+    draw_value_text(from, y, value.text, row_value_tone(palette, is_selected, tone), value.length, value.room, is_selected);
     text_scale_x = MENU_ITEM_SCALE_X;
     if (node_changes_here(item & ITEM_INDEX))
         draw_chevrons(from, right + 3, y, is_selected ? palette->ink : palette->muted);
@@ -5866,7 +5909,7 @@ static __attribute__((noinline, minsize)) void draw_served_row(
     u32 node, int y, int is_selected, u32 tone, const struct launcher_palette *palette) {
     const struct served_row *row = &served[node - SERVED_FIRST];
     const char *value = served_value(node);
-    u32 letters = served_letters(node), small = row->flags & (SERVED_SMALL | SERVED_HEADING);
+    u32 letters = served_letters(node);
     int right = MENU_VALUE_RIGHT;
     int from;
     for (int bar = 0; row->bars && bar < 4; bar++) {
@@ -5875,9 +5918,8 @@ static __attribute__((noinline, minsize)) void draw_served_row(
                   bar < row->bars ? tone : is_selected ? palette->muted : palette->inert);
     }
     if (row->bars) right -= SERVED_BARS_WIDTH;
-    from = right - (int)string_length(value) * 6 * (small ? MENU_LABEL_SCALE : MENU_ITEM_SCALE_X);
-    if (small) draw_text(from, y + 6, value, MENU_LABEL_SCALE, is_selected ? tone : palette->muted);
-    else draw_item_text(from, y, value, tone);
+    from = right - (int)string_length(value) * 6 * MENU_VALUE_SCALE;
+    draw_text(from, y + MENU_VALUE_DY, value, MENU_VALUE_SCALE, row_value_tone(palette, is_selected, tone));
     if (row->flags & SERVED_HEADING) {
         draw_text(MENU_TEXT_X, y + 6, row->label, MENU_LABEL_SCALE, palette->muted);
         return;
@@ -6691,6 +6733,11 @@ static void draw_selected_text_scroll(const char *text,
     int y = MENU_CONTENT_Y + 5 +
             (int)(selection - viewport_first(view, selection)) *
                 MENU_ROW_SPACING;
+    if (scroll_is_value) {
+        rectangle(scroll_x, y - 1, (int)scroll_letters * 6 * MENU_VALUE_SCALE, 24, palette->selected);
+        draw_value_text(scroll_x, y, text, row_value_tone(palette, 1, palette->ink), selected_text_scroll.length, scroll_letters, 1);
+        return;
+    }
     rectangle(scroll_x, y, (int)scroll_letters * 6 * scroll_scale_x,
               MENU_TEXT_WINDOW_H, palette->selected);
     text_scale_x = scroll_scale_x;
