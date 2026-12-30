@@ -306,7 +306,12 @@ static int read_pages(const char *path)
             else if (sscanf(p.reply, "at %d %d%n", &hit, &down, &at) == 2 && !p.reply[at] &&
                      hit >= 0 && hit < p.count && down >= 0) {
                 p.page = hit;
+#if KIT_NARROW
                 p.y = search_row(down, p.zoom);
+#else
+                /* The 720 build's program stays byte for byte. */
+                p.y = down > 8192 ? 8192 : down * zoom_width[p.zoom] / KIT_W - 40;
+#endif
                 note = "SELECT NEXT";
             } else
                 failed = true;

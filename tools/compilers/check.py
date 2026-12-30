@@ -26,7 +26,8 @@ SYSTEM = ROOT / "tools/system"
 # Variables a recipe's compile line may hold, and what they stand for here.
 # A new one stops the run: say what it means.
 VARIABLES = {
-    '"${scope_flags[@]}"': "", '"${menu_flags[@]}"': "/kit/apps/guide/guide.c",
+    '"${scope_flags[@]}"': "", '"${panel[@]}"': "", '"${profile_panel[@]}"': "",
+    '"${menu_flags[@]}"': "/kit/apps/guide/guide.c",
     '${pieces:+"$pieces"}': "", '$([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME)': "",
     '"$((early_tables - 1))"': "1",    # with /storage's lists too, the longer program
     '$([[ ${BIRD_ALPHA_PARTS:-} != 1 ]] || echo -DBIRD_PARTS)': "",
