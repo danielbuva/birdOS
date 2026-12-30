@@ -25,6 +25,7 @@
 
 #include "bird-kit.h"
 #include "bird-pip.h"
+#include "bird-pip-hints.h"
 #include "bird-write.h"
 
 #ifndef BIRD_PIP_PLACE
@@ -253,9 +254,7 @@ static void help_draw(void)
             close(fd);
         return;
     }
-    kit_fill(0, 0, KIT_W, KIT_H, 0x101018);
-    kit_hint_center(0, KIT_W, 7, 0xffffff, 0x101018, "STICK MOVE  DPAD CORNER  L1 R1 SIZE  A PAUSE");
-    kit_hint_center(0, KIT_W, 31, 0xffffff, 0x101018, "L2 R2 SEEK  Y SWITCH AUDIO  X CLOSE  B BACK");
+    pip_hint_picture();
     kit_show();
     canvas = mmap(NULL, bytes, PROT_READ, MAP_SHARED, fd, 0);
     if (canvas != MAP_FAILED) {
