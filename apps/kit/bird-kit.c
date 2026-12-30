@@ -1359,6 +1359,17 @@ static void hint_line(int y, const char *text)
     kit_hint_center(0, KIT_W, y, KIT_BAR, KIT_BACK, text);
 }
 
+#if KIT_NARROW
+void kit_status_margin(const char *text, int margin)
+{
+#ifdef KIT_PAGE
+    page_line(0, text);
+#endif
+    kit_fill(0, 400, KIT_W, 26, KIT_BACK);
+    kit_text_cut(margin, 404, KIT_W - 2 * margin, 2, KIT_QUIET, words_of(text));
+}
+#endif
+
 void kit_status(const char *text)
 {
 #ifdef KIT_PAGE

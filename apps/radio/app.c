@@ -1,7 +1,7 @@
 /* Radio's screen, on the app kit (apps/radio/README.md).
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #define _GNU_SOURCE
-#include "bird-kit.h"
+#include "../kit/bird-kit-layout.h"
 #include "../../tools/phone/bird-wifi-ask.h"
 #include "radio.h"
 #include "../../tools/system/bird-music.h"
@@ -91,7 +91,11 @@ static void status(void)
                  player.state == RADIO_PAUSED ? "stopped, X to play" :
                  net == NET_JOINING ? "joining Wi-Fi..." :
                  player.state == RADIO_CONNECTING ? "connecting..." : "reconnecting...");
+#if KIT_NARROW
+    kit_status_margin(line, 12);
+#else
     kit_status(line);
+#endif
 }
 
 static void rearm(void)
@@ -468,6 +472,12 @@ static void empty_draw(void)
         kit_text_center(220, 2, KIT_QUIET, empty_text());
 }
 
+static void station_footer(void)
+{
+    status();
+    kit_help("A PLAY   X STOP   Y FAVORITE   L1 R1 NEXT   B BACK");
+}
+
 /* One station list. src is NULL for the favorites. */
 static bool station_list(const char *title, const struct source *src)
 {
@@ -486,8 +496,7 @@ static bool station_list(const char *title, const struct source *src)
                 empty_draw();
             else
                 kit_text_center(220, 2, KIT_QUIET, "Press Y on a station to add it to Favorites");
-            status();
-            kit_help("A PLAY   X STOP   Y FAVORITE   L1 R1 NEXT   B BACK");
+            station_footer();
             redraw = false;
         }
         struct kit_event e = kit_wait_press(-1);
@@ -553,6 +562,18 @@ static const char *choice_label(void *data, int row)
     return choices[row].name;
 }
 
+static void choice_picture(const char *title, struct kit_list *list)
+{
+    kit_page(title);
+    list->count = count;
+    if (count)
+        kit_list_draw(list);
+    else
+        empty_draw();
+    status();
+    kit_help("A OPEN   L1 R1 NEXT LETTER   X STOP   B BACK");
+}
+
 static bool choice_list(const char *title, enum radio_query q, const char *last_file)
 {
     struct source src;
@@ -572,14 +593,7 @@ static bool choice_list(const char *title, enum radio_query q, const char *last_
                     list.selected = i;
                     placed = true;
                 }
-            kit_page(title);
-            list.count = count;
-            if (count)
-                kit_list_draw(&list);
-            else
-                empty_draw();
-            status();
-            kit_help("A OPEN   L1 R1 NEXT LETTER   X STOP   B BACK");
+            choice_picture(title, &list);
             redraw = false;
         }
         struct kit_event e = kit_wait_press(-1);
@@ -699,6 +713,15 @@ static bool keep_off(void)
     return off;
 }
 
+static void home_picture(struct kit_list *list)
+{
+    kit_page("LISTEN / RADIO");
+    list->count = R_SLEEP + 1 - first_row();
+    kit_list_draw(list);
+    status();
+    kit_help(player.keeper ? "A OPEN   X STOP   B EXIT, KEEPS PLAYING" : "A OPEN   X STOP   B EXIT");
+}
+
 int main(int argc, char **argv)
 {
     const char *h = getenv("BIRD_HOME"), *media = getenv("BIRD_MEDIA"), *run = getenv("BIRD_RADIO_RUN");
@@ -740,11 +763,7 @@ int main(int argc, char **argv)
     bool redraw = true, warm = false, goes_on = false;
     for (;;) {
         if (redraw) {
-            kit_page("LISTEN / RADIO");
-            list.count = R_SLEEP + 1 - first_row();
-            kit_list_draw(&list);
-            status();
-            kit_help(player.keeper ? "A OPEN   X STOP   B EXIT, KEEPS PLAYING" : "A OPEN   X STOP   B EXIT");
+            home_picture(&list);
             redraw = false;
         }
         if (!warm) {

@@ -13,6 +13,8 @@ bool kit_hint_two_lines_gap(int left, int width, int y, int gap, uint32_t color,
 
 /* Height of the same wrapped text, without drawing. */
 int kit_text_height(int w, int scale, const char *text);
+
+void kit_status_margin(const char *text, int margin); /* app-owned wider status */
 #else
 #define KIT_NARROW 0
 #endif
