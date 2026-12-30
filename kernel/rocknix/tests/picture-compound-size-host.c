@@ -2,6 +2,7 @@
 #define main picture_program_main
 #include "../../../apps/picture/picture.c"
 #undef main
+#include "screen-text-audit.h"
 static struct kit_event wait_one(int limit,void *data) {
     (void)limit;(void)data;return (struct kit_event){KIT_QUIT,0};
 }
@@ -45,14 +46,42 @@ int main(int argc,char **argv) {
     usual.data="";
     look.data="glow scanlines ARDUBOY\noff off SUPERVISION\n";
     list=(struct kit_list){.count=3,.label=list_label,.value=list_value,.selected=1,.stack_long_value=KIT_W<720};
-    at=SYSTEMS;draw("");
+    at=SYSTEMS;screen_text_frame("picture systems");draw("");screen_text_report("picture",0);
     if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
     check_rows();
+    screen_text_frame("picture partial");
     if(!kit_list_event(&list,(struct kit_event){KIT_PRESS,KIT_DOWN})||list.selected!=2)return 4;
+    screen_text_report("picture",1);
     if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
     check_rows();
-    draw("");
+    screen_text_frame("picture redraw");draw("");screen_text_report("picture",2);
     if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
     check_rows();
+    int audit_state=3;
+    at=PAGE;
+    for(open_row=0;open_row<=systems;open_row++){
+        page=picture_options();
+        for(page.selected=0;page.selected<page.count;page.selected++){
+            screen_text_frame("picture options");draw("");
+            screen_text_report("picture",audit_state++);
+            if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
+        }
+    }
+    open_row=1;
+    static char *original_games[]={"Original game","Original fictional long game name with several words for the per-game picture options"};
+    games=original_games;game_count=2;
+    games_list=(struct kit_list){.count=game_count,.label=game_label,.value=game_value};
+    for(games_list.selected=0;games_list.selected<game_count;games_list.selected++){
+        at=GAMES;screen_text_frame("picture game list");draw("");
+        screen_text_report("picture",audit_state++);
+            if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
+        at=GAME;
+        game_page=picture_game_options();
+        for(game_page.selected=0;game_page.selected<game_page.count;game_page.selected++){
+            screen_text_frame("picture one game");draw("");
+            screen_text_report("picture",audit_state++);
+            if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
+        }
+    }
     return fclose(out)!=0;
 }

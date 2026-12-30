@@ -121,3 +121,35 @@ cuts in the Files long-name state, and long Photos album/file captions
 have one cut each; these are intentionally shortened by their renderers,
 not lost file content. No new findings or increases are accepted. Notes
 had no findings in the tested ordinary states at either width.
+
+## E5: Clock, Calendar, Calculator, Picture, Screen and Battery
+
+**Verified / host only.** The same native observer now covers 1,740
+ordinary generated display states over both widths and ten languages.
+Per width: 330 Clock/Calendar states (all twelve months, both week starts,
+fixed fictional date and existing clock/alarm/timer/watch pictures);
+30 Calculator states (all keys and original expressions); 260 Picture
+states (system lists, all/system choices, game list and per-game options,
+including long names); 190 Screen choice states; and 60 Battery states
+(synthetic readings/usage and long original game name). No alarms ring,
+no games, real power controls, settings or device are used.
+
+**Fixed for 640 only:** Picture's system and per-game option sheets now
+reuse the existing compact stacked-value rows when translations do not fit
+side by side. The audit previously found 26 extra cut runs (for example
+the Spanish visual-effect label, its French counterpart, and long
+inherited Portuguese/Russian values). All those runs now fit, while the
+four deliberately shortened long game-name states per language remain.
+All 260 normal 720 Picture frames are exact against the original renderer, including the expanded 23 states per language.
+
+**Existing findings / needs-owner-review.** 720: one long-expression
+Calculator state per language crosses the screen; the compound Picture
+list still has one physical crossing and two shortened runs per state
+(30 states). Previously adapted 640 Calculator and compound Picture list
+have neither. Battery's long game name is intentionally shortened at
+both widths. No findings in the tested Clock/Calendar and Screen states.
+The calendar month heading composes month plus year before the kit
+translation lookup; source language files have individual month keys
+but not those combined dynamic strings. A common localized-heading
+change needs review under the default-pixel restriction. No new or
+increased findings accepted by the regression tests.

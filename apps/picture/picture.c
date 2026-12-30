@@ -559,6 +559,20 @@ static const char *one_value(void *data, int row)
     return look_label(games_list.selected, row);
 }
 
+/* A translated value may be much longer than its English label. The
+ * narrow renderer can keep both at ordinary proportions on two lines. */
+static struct kit_list picture_options(void)
+{
+    return (struct kit_list){ .count = open_row ? ROWS : ONE_GAME, .label = page_label,
+                              .value = page_value, .stack_long_value = KIT_W < 720 };
+}
+
+static struct kit_list picture_game_options(void)
+{
+    return (struct kit_list){ .count = LOOKS, .label = one_label,
+                              .value = one_value, .stack_long_value = KIT_W < 720 };
+}
+
 static void draw(const char *failed)
 {
     char head[80];
@@ -627,7 +641,7 @@ static bool press(struct kit_event e)
     } else if (at == SYSTEMS && e.code == KIT_A) {
         open_row = list.selected;
         /* All systems have no games of their own. */
-        page = (struct kit_list){ .count = open_row ? ROWS : ONE_GAME, .label = page_label, .value = page_value };
+        page = picture_options();
         at = PAGE;
         draw("");
     } else if (at == PAGE && page.selected == ONE_GAME && e.code == KIT_A) {
@@ -638,7 +652,7 @@ static bool press(struct kit_event e)
     } else if (at == PAGE && page.selected != ONE_GAME && (act || e.code == KIT_Y)) {
         draw(change(e.code == KIT_Y ? 0 : e.code == KIT_LEFT ? -1 : 1));
     } else if (at == GAMES && e.code == KIT_A && game_count) {
-        game_page = (struct kit_list){ .count = LOOKS, .label = one_label, .value = one_value };
+        game_page = picture_game_options();
         at = GAME;
         draw("");
     } else if (at == GAME && act) {
