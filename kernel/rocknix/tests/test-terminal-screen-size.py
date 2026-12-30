@@ -32,8 +32,10 @@ with tempfile.TemporaryDirectory(prefix="bird-terminal-size-") as temp:
     subprocess.run([sys.executable, "-B", ROOT / "generate-launcher-menu.py", "--languages", languages], check=True)
     (at / "layout").write_text("normal\n")
     (at / "style").write_text("colour\n")
-    for w in (720, 640):
-        flags = [] if w == 720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
+    for w,h in ((720,480),(640,480),(720,720)):
+        flags = ([f'-DBIRD_CONTRACT_HEADER="{Path(__file__).with_name("square-display-contract.h")}"']
+                 if h==720 else [] if w==720 else
+                 [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
         subprocess.run([cc,"-DKIT_TEXT_AUDIT","-I",KIT, "-std=gnu11", "-O1", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                         *flags, "-I", KIT, "-o", at / str(w),
                         Path(__file__).with_name("terminal-screen-size-host.c"), Path(__file__).with_name("screen-text-audit.c"), KIT / "bird-kit.c", KIT / "qrcodegen.c"], check=True)
@@ -42,9 +44,9 @@ with tempfile.TemporaryDirectory(prefix="bird-terminal-size-") as temp:
             audit=subprocess.run([at / str(w), path], env={**os.environ, "KIT_WORDS": str(languages),
                            "KIT_LANGUAGE": language, "KIT_LAYOUT": str(at / "layout"),
                            "KIT_LAYOUT_STYLE": str(at / "style")}, check=True, timeout=20,capture_output=True,text=True)
-            check_text_audit(audit,w,language,"terminal",5,ceiling)
+            check_text_audit(audit,w,language,"terminal",5,ceiling if h==480 else lambda *_:(0,0,0,0,0))
             raw = path.read_bytes()
-            assert len(raw) == 4 * w * 480 * 4
-            if w == 720:
+            assert len(raw) == 4 * w * h * 4
+            if w == 720 and h==480:
                 assert hashlib.sha256(raw).hexdigest() == digest, language
-print("PASS 40 default help frames; 40 narrow complete-group ink comparisons")
+print("PASS 40 default help frames; 40 narrow and 40 square complete-group ink comparisons")

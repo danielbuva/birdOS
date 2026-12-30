@@ -1,6 +1,6 @@
 /* K2: original color swatches; no decoder, media, file or device operations. */
 #define main photos_main
-#include "photos-square.c"
+#include "../../../apps/photos/photos.c"
 #undef main
 #include <assert.h>
 static struct kit_event done(int ms,void *data){

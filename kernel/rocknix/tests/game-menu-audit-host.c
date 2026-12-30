@@ -46,7 +46,7 @@ int main(void){
     add("picture","GAME PICTURE","","","PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS");
     add("restart","RESTART GAME","","!","UNSAVED PROGRESS WILL BE LOST");
     add("settings","ALL SETTINGS","","","");
-    add("power","PERFORMANCE MODE","BALANCED","k<",""); 
+    add("power","PERFORMANCE MODE","BALANCED","k<","");
     for(int w=0;w<2;w++){
         top=0;
         for(selected=0;selected<count;selected++)menu_frame(w?440:720,w*count+selected);

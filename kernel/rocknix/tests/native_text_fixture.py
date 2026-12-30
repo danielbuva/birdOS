@@ -14,7 +14,7 @@ if not cc or sys.platform != "linux":
     print("SKIP: native text audit needs Linux and a compiler")
     sys.exit(77)
 
-def audit(cases, ceiling, prepare=None, extra=()):
+def audit(cases, ceiling, prepare=None, extra=(), narrow_extra=None):
     with tempfile.TemporaryDirectory(prefix="bird-native-text-audit-") as tmp:
         at = Path(tmp)
         if prepare is not None:
@@ -27,7 +27,7 @@ def audit(cases, ceiling, prepare=None, extra=()):
         findings = {}
         for name, (native, body, states) in cases.items():
             source = at / (name+".c")
-            include = (f'#include "{ROOT/"apps"/native}"\n' if isinstance(native,str) else native())
+            include = f'#include "{ROOT/"apps"/native}"\n'
             source.write_text('#define _GNU_SOURCE\n#include <stdio.h>\n#include "screen-text-audit.h"\n'
                               '#define main app_program_main\n'
                               +include+
@@ -37,6 +37,8 @@ def audit(cases, ceiling, prepare=None, extra=()):
                               'int main(void){kit_open_inside(done,NULL);\n'+body+'return 0;}\n')
             for width in (720,640):
                 flags = [] if width==720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
+                if width != 720 and narrow_extra:
+                    flags.extend(narrow_extra.get(name, ()))
                 exe = at / (name+str(width))
                 subprocess.run([cc,"-std=gnu11","-O1","-DKIT_TEXT_AUDIT",
                                 "-ffunction-sections","-fdata-sections","-Wl,--gc-sections",
@@ -46,7 +48,7 @@ def audit(cases, ceiling, prepare=None, extra=()):
                 for lang in ("en","de","es","fr","it","ja","ko","pt","ru","zh"):
                     result = subprocess.run([exe],env={**os.environ,"KIT_WORDS":str(words),"KIT_LANGUAGE":lang,
                         "KIT_LAYOUT":str(at/"layout"),"KIT_LAYOUT_STYLE":str(at/"style")},
-                        capture_output=True,text=True,timeout=20,check=True)
+                        capture_output=True,text=True,errors="replace",timeout=20,check=True)
                     seen = set()
                     for line in result.stdout.splitlines():
                         if not line.startswith("TEXT_AUDIT "):

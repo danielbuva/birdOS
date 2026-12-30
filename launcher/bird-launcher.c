@@ -407,7 +407,8 @@ static int frame_x = FRAME_HOME_X;
 #define MENU_CONTENT_Y SIDEBAR_Y
 #define MENU_CONTENT_RIGHT MENU_FRAME_RIGHT
 #define MENU_CONTENT_WIDTH (MENU_TOP_BAR_WIDTH - SIDEBAR_WIDTH)
-#define MENU_CONTENT_H 288
+/* Whole extra rows on taller compile-time displays. */
+#define MENU_CONTENT_H (288 + (((int)RG34XX_FB_HEIGHT - 480) / 32) * 32)
 #define MENU_SHADOW_H 3
 /* The panel for a game's picture, right of the list. */
 #define BESIDE_X (FRAME_ASIDE_X + MENU_TOP_BAR_WIDTH)
@@ -439,17 +440,17 @@ static int frame_x = FRAME_HOME_X;
     (MENU_LIST_TEXT_LIMIT * 6U * MENU_ITEM_SCALE_X)
 #define MENU_TEXT_WINDOW_H (7 * MENU_ITEM_SCALE_Y)
 #define MENU_FOOTER_X FRAME_HOME_X
-#define MENU_FOOTER_Y 404
+#define MENU_FOOTER_Y ((int)RG34XX_FB_HEIGHT - 76)
 #define MENU_FOOTER_H 76
 /* The note under the list. Two lines fill the gap; one line is centred in it. */
-#define MENU_STATUS_Y 407
-#define MENU_NOTE2_Y 429
+#define MENU_STATUS_Y ((int)RG34XX_FB_HEIGHT - 73)
+#define MENU_NOTE2_Y ((int)RG34XX_FB_HEIGHT - 51)
 #define MENU_STATUS_H (11 * MENU_LABEL_SCALE) /* spacing between the note lines */
 #define MENU_STATUS_INK_H (12 * MENU_LABEL_SCALE) /* 12 rows of wide glyph dots */
 #define MENU_STATUS_TEXT_LIMIT 30U
 #define MENU_HELP_X_OFFSET 2
 #define BREADCRUMB_TEXT_LIMIT 23U
-#define MENU_HELP_Y 453
+#define MENU_HELP_Y ((int)RG34XX_FB_HEIGHT - 27)
 #define MENU_HELP_TOP (MENU_HELP_Y - 1) /* wide letters start one pixel above the baseline */
 #define MENU_NOTE_CENTER_TOP ((MENU_CONTENT_Y + MENU_CONTENT_H + MENU_SHADOW_H + MENU_HELP_TOP - MENU_STATUS_INK_H + 1) / 2)
 #define MENU_NOTE_CENTER_Y (MENU_NOTE_CENTER_TOP + (MENU_STATUS_INK_H - 7 * MENU_LABEL_SCALE) / 2)

@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #define FILM_PLAIN 1
 #define main film_main
-#include "film-square.c"
+#include "../../../tools/look/film.c"
 #undef main
 int main(int argc,char **argv) {
     assert(argc==3);
