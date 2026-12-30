@@ -103,7 +103,8 @@ static void page_send(void)
     page_tell("Page");
 }
 
-static void page_draw(void)
+/* Compose the display data independently of its transport. */
+static void page_compose(void)
 {
     build();
     page_out_start(&page_now, "bluetooth", busy ? "b" : "", status);
@@ -128,6 +129,11 @@ static void page_draw(void)
                          busy || !d->paired ? NULL : "FORGET", sure ? "PRESS X AGAIN TO FORGET IT" : NULL);
         }
     }
+}
+
+static void page_draw(void)
+{
+    page_compose();
     page_send();
     changed = false;
 }
