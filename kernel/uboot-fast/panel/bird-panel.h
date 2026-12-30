@@ -1,11 +1,11 @@
 /*
- * Wake the RG34XX-SP's panel from the loader, so the time its controller needs
+ * Wake the panel from the loader, so the time its controller needs
  * after waking passes while the kernel is read (docs/BOOT_STAGES.md).
  *
  * The loader does exactly what Linux's panel-mipi driver does up to the wake:
- * supply on, reset, the panel file's commands, EXIT_SLEEP_MODE. It then asks
- * the panel for its power mode and reports success only if the panel answers
- * "awake". Only then may the caller mark the device tree, and Linux skips its
+ * supply on, reset, the panel file's commands, EXIT_SLEEP_MODE. On RG34XX-SP
+ * the panel must then answer "awake". The RG35XX SP v2 reads back zero, so
+ * its START goes by completion of the write, as Linux does. On success Linux skips its
  * own reset and set-up. In every other case nothing is marked and Linux does
  * the whole sequence as today.
  *
@@ -17,7 +17,7 @@
 #ifndef BIRD_PANEL_H
 #define BIRD_PANEL_H
 
-/* The board, from sun50i-h700-anbernic-rg34xx-sp.dts: port I of the pin controller. */
+/* Both boards' spi-gpio, panel reset and fixed LCD regulator are on port I. */
 enum { BIRD_PANEL_CS = 8, BIRD_PANEL_SCK = 9, BIRD_PANEL_SDA = 10, BIRD_PANEL_RESET = 14, BIRD_PANEL_VDD = 15 };
 
 /* What the loader or a test supplies. */
@@ -37,9 +37,17 @@ enum bird_panel_state {
 	BIRD_PANEL_STARTING,	/* reset released, the controller's own start */
 	BIRD_PANEL_SENDING,	/* only inside a step */
 	BIRD_PANEL_WOKEN,	/* EXIT_SLEEP_MODE sent */
-	BIRD_PANEL_AWAKE,	/* and the panel has said so */
+	BIRD_PANEL_AWAKE,	/* ready for Linux to take over */
 	BIRD_PANEL_FAILED,
 };
+
+/* State at the end of the EXIT_SLEEP_MODE transfer. */
+#ifdef RG35XXSP
+#define BIRD_PANEL_AFTER_WAKE BIRD_PANEL_AWAKE
+#define BIRD_PANEL_RG35XXSP 2
+#else
+#define BIRD_PANEL_AFTER_WAKE BIRD_PANEL_WOKEN
+#endif
 
 struct bird_panel {
 	struct bird_panel_io io;
@@ -53,13 +61,13 @@ struct bird_panel {
 int bird_panel_file(struct bird_panel *panel, const unsigned char *file, unsigned int size);
 /* Do what is due now. Never waits for a delay. */
 enum bird_panel_state bird_panel_step(struct bird_panel *panel);
-/* Bring it to an end, waiting only for what is left. 0 only if the panel says it is awake. */
+/* Bring it to an end, waiting only for what is left. 0 on success. */
 int bird_panel_finish(struct bird_panel *panel);
 
 #ifdef BIRD_PANEL_FDT
 /*
  * The panel file for this device tree: 0 for the original panel, 1 for the
- * revised one, negative when the tree names neither. Never a guess.
+ * revised one. RG35XXSP accepts only its own v2 (2). Negative for no match.
  */
 int bird_panel_which(const void *fdt);
 /*

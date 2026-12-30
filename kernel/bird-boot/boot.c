@@ -271,9 +271,14 @@ static void archive_share(void)
  */
 static int panel_named(const struct start_told *from)
 {
+#ifdef RG35XXSP
+	/* Neither RG34XX-SP selector word can replace the SP's tree. */
+	return -1;
+#else
 	if (from->unfinished)
 		return -1;
 	return says("bird.panel=original") ? 0 : says("bird.panel=revised") ? 1 : -1;
+#endif
 }
 
 static void unpack_one(void)
@@ -707,7 +712,11 @@ static int tell_rest(void)
 			   (told.supply >= 0 && fdt_nop_property(tree, told.supply, "regulator-boot-on"))) {
 			return ODD;
 		} else if (awake >= 0) {
+#ifdef RG35XXSP
+			fdt64_st(told.report, BIRD_PANEL_FAILED);
+#else
 			*(fdt64_t *)told.report = cpu_to_fdt64(BIRD_PANEL_FAILED);
+#endif
 		}
 	}
 	cpu_report(told.cpu);

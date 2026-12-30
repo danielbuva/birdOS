@@ -6,9 +6,7 @@
  *   bird_panel_start()  once the device tree is in RAM, before the kernel.
  *                       It names the panel. Without it nothing happens.
  *   bird_panel_poll()   in the card driver's wait for its own transfer.
- *   bird_panel_fdt()    before the jump. Marks the tree if the panel says it
- *                       is awake. It never waits for a panel that is not
- *                       there yet: then Linux does all of it, as before.
+ *   bird_panel_fdt()    before the jump. U-Boot marks the tree on a successful wake.
  *   bird_panel_result() the same without the tree, for bird-boot, which has
  *                       the places ready before the panel answers.
  */
@@ -19,7 +17,11 @@
 #include <linux/libfdt.h>
 #include <sunxi_gpio.h>
 #include "bird-panel.h"
+#ifdef RG35XXSP
+#include "panel-rg35xxsp.h"
+#else
 #include "panel-files.h"
+#endif
 
 /* Off in the same binary for the bench: last digit 0. */
 static volatile const char mode[] = "bird-panel-wake=1";
@@ -89,8 +91,13 @@ bool bird_panel_begin(int which)
 	if (bird_safe || mode[sizeof(mode) - 2] != '1' || which < 0)
 		return false;
 	panel.io = (struct bird_panel_io){ out, in, get, now_ns, wait_ns, NULL };
+#ifdef RG35XXSP
+	if (which != BIRD_PANEL_RG35XXSP ||
+	    bird_panel_file(&panel, bird_panel_rg35xxsp, sizeof(bird_panel_rg35xxsp)))
+#else
 	if (which ? bird_panel_file(&panel, bird_panel_revised, sizeof(bird_panel_revised)) :
 		    bird_panel_file(&panel, bird_panel_original, sizeof(bird_panel_original)))
+#endif
 		return false;
 	stats[0] = counter();
 	bird_panel_poll();
@@ -109,12 +116,23 @@ void bird_panel_poll(void)
 	if (panel.state == BIRD_PANEL_OFF || panel.state >= BIRD_PANEL_AWAKE)
 		return;
 	start = counter();
-	if (bird_panel_step(&panel) == BIRD_PANEL_WOKEN && !stats[1])
+	if (bird_panel_step(&panel) == BIRD_PANEL_AFTER_WAKE && !stats[1])
 		stats[1] = counter();
 	stats[3] += counter() - start;
 	stats[4]++;
 }
 
+#ifdef RG35XXSP
+/* The SP tree can put this property on a four-byte boundary. */
+static void report(void *cells)
+{
+	int i;
+
+	fdt64_st(cells, panel.state);
+	for (i = 0; i < 5; i++)
+		fdt64_st((unsigned char *)cells + (i + 1) * sizeof(fdt64_t), stats[i]);
+}
+#else
 static void report(fdt64_t *cells)
 {
 	int i;
@@ -123,13 +141,27 @@ static void report(fdt64_t *cells)
 	for (i = 0; i < 5; i++)
 		cells[i + 1] = cpu_to_fdt64(stats[i]);
 }
+#endif
 
 /* Milliseconds since the wake, or -1 for a panel that is Linux's to start. */
 int bird_panel_result(void *cells)
 {
+#ifdef RG35XXSP
+	/* FAST can finish well inside the 120 ms after reset. Finish only the
+	 * outstanding sequence here. The 120 ms after 0x11 belong to Linux. */
+	if (panel.state > BIRD_PANEL_OFF && panel.state < BIRD_PANEL_AWAKE) {
+		u64 start = counter();
+
+		bird_panel_finish(&panel);
+		stats[1] = counter();
+		stats[3] += stats[1] - start;
+		stats[4]++;
+	}
+#else
 	/* At most the 5 ms before the panel may be asked. Anything earlier is Linux's. */
 	if (panel.state == BIRD_PANEL_WOKEN)
 		bird_panel_finish(&panel);
+#endif
 	stats[2] = counter();
 	report(cells);
 	return panel.state == BIRD_PANEL_AWAKE ? (int)((now_ns(NULL) - panel.woke_ns) / 1000000) : -1;

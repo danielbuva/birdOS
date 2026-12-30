@@ -711,7 +711,8 @@ scripts/config --set-str EXTRA_FIRMWARE \
 case ${BIRD_DEVICE:-} in
     '') ;;
     rg35xxsp)
-        test -f 'external-firmware/panels/anbernic,rg35xx-sp-v2-panel.panel'
+        # The same file as START (kernel/uboot-fast/panel/files.py).
+        echo '2251794f1454376faac2c50438a517c1ef76501509b6f4d505a2c5d64bcf6e4f  external-firmware/panels/anbernic,rg35xx-sp-v2-panel.panel' | sha256sum -c -
         scripts/config --set-str EXTRA_FIRMWARE \
             "$(scripts/config --state EXTRA_FIRMWARE) panels/anbernic,rg35xx-sp-v2-panel.panel" ;;
     *) echo "unknown device: $BIRD_DEVICE" >&2; exit 2 ;;
