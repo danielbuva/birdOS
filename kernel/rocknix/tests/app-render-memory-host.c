@@ -232,6 +232,16 @@ static void render_step(unsigned i){
     /* B-only event source: read-only catalogue display, never GET or GET ALL. */
     shelf_screen(shelves[0]);
 }
+#elif defined(ACHIEVEMENTS_HELP_CASE)
+#include "../../../apps/achievements/achievements-help.h"
+static unsigned help_returns;
+static void prepare(void) {}
+static void render_step(unsigned i) {
+    (void)i;
+    unsigned before=help_returns;
+    what_counts();
+    assert(help_returns==before+1);
+}
 #elif defined(FILE_TRANSFER_CASE)
 #include "../../../apps/file-transfer/transfer.c"
 static void prepare(void){}
@@ -255,6 +265,9 @@ static struct kit_event back_event(int limit,void *data) {
 #ifdef CLOCK_CASE
     return (struct kit_event){KIT_QUIT,0};
 #else
+#ifdef ACHIEVEMENTS_HELP_CASE
+    help_returns++;
+#endif
     return (struct kit_event){KIT_PRESS,KIT_B};
 #endif
 }

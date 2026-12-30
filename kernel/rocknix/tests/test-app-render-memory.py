@@ -30,9 +30,9 @@ with tempfile.TemporaryDirectory(prefix="bird-app-render-memory-") as tmp:
         cases = ("RADIO", "TV", "MOONLIGHT", "BROWSER", "GUIDE")
     elif sys.argv[1:] == ["--tools-display"]:
         cases = ("SCRAPER", "PATCHES", "SHORTCUTS", "GAMES",
-                 "FILE_TRANSFER", "REMOTE_OFF")
-        # Achievements needs the real pinned rcheevos headers, not stand-ins.
-        print("skip - Achievements: pinned rcheevos headers not provided by this host fixture")
+                 "ACHIEVEMENTS_HELP", "FILE_TRANSFER", "REMOTE_OFF")
+        # Offline help is covered; full Achievements still requires the real SDK.
+        print("skip - Achievements full app: pinned rcheevos headers not provided by this host fixture")
         catalogue = temp / "catalog.tsv"
         catalogue.write_text("".join(
             f"GB\tOriginal{i}.gb\t1\t" + "0"*64 +
