@@ -1679,6 +1679,13 @@ static int text_height(const char *text, int w, int scale)
     return h;
 }
 
+#if KIT_NARROW
+int kit_text_height(int w, int scale, const char *text)
+{
+    return text_height(words_of(text), w < 12 * scale ? 12 * scale : w, scale);
+}
+#endif
+
 static bool box_ask(const char *title, const char *text, const char *yes, const char *no)
 {
     char line[128];
