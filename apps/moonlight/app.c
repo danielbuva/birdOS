@@ -405,7 +405,7 @@ static void net_list_status(const char *text)
 {
     if (net_guide()) {
         kit_text(50, 366, 2, KIT_QUIET, text);
-        kit_text_wrap(50, 388, 620, 2, KIT_QUIET, "Set up Wi-Fi in Settings > Network > Wi-Fi");
+        kit_text_wrap(50, 388, KIT_W - 100, 2, KIT_QUIET, "Set up Wi-Fi in Settings > Network > Wi-Fi");
     } else
         kit_status(text);
 }
@@ -448,14 +448,17 @@ static bool pair(struct pc *pc)
         return false;
 
     kit_page("PAIR");
-    int y = kit_text_wrap(50, 72, 410, 2, KIT_TEXT, "On the PC, open Sunshine from the tray icon, or this page in a browser:");
+    int left = KIT_W < 720 ? 24 : 50;
+    int wide = KIT_W < 720 ? KIT_W - 284 : 410;
+    int qr = KIT_W - 240;
+    int y = kit_text_wrap(left, 72, wide, 2, KIT_TEXT, "On the PC, open Sunshine from the tray icon, or this page in a browser:");
     char local[64];
     snprintf(local, sizeof(local), "https://localhost:%d/pin", pc->port + 1);
-    y = kit_text_wrap(50, y + 6, 410, 2, KIT_ACTIVE, local);
-    y = kit_text_wrap(50, y + 6, 410, 2, KIT_TEXT, "Your browser will show a warning once. This is normal. Then select this handheld and enter:");
-    kit_text(50, y + 20, 8, KIT_ACTIVE, pin);
-    kit_qr(480, 80, 200, link);
-    kit_text_wrap(480, 290, 220, 2, KIT_QUIET, "Or do it on your phone");
+    y = kit_text_wrap(left, y + 6, wide, 2, KIT_ACTIVE, local);
+    y = kit_text_wrap(left, y + 6, wide, 2, KIT_TEXT, "Your browser will show a warning once. This is normal. Then select this handheld and enter:");
+    kit_text(left, y + 20, 8, KIT_ACTIVE, pin);
+    kit_qr(qr, 80, 200, link);
+    kit_text_wrap(qr, 290, 220, 2, KIT_QUIET, "Or do it on your phone");
     kit_status("Waiting for the code...");
     kit_help("B STOP");
 
@@ -876,7 +879,8 @@ static const char *row_value(void *data, int row)
 static bool help(void)
 {
     kit_page("HELP");
-    int y = 70;
+    int y = 70, margin = KIT_W < 720 ? 12 : 50;
+    int gap = KIT_W < 720 ? 4 : 10;
     static const char *const text[] = {
         "Install Sunshine on your PC (free). PCs on the same network are found automatically.",
         "START + SELECT + L1 + R1 leaves the stream. The game keeps running on the PC until you close it here.",
@@ -885,7 +889,7 @@ static bool help(void)
         "For the least delay, connect the PC to the router with a cable and use 5 GHz Wi-Fi on the handheld.",
     };
     for (size_t i = 0; i < sizeof(text) / sizeof(*text); i++)
-        y = kit_text_wrap(50, y, 620, 2, KIT_TEXT, text[i]) + 10;
+        y = kit_text_wrap(margin, y, KIT_W - 2 * margin, 2, KIT_TEXT, text[i]) + gap;
     kit_help("B BACK");
     for (;;) {
         struct kit_event e = kit_wait_press(-1);
