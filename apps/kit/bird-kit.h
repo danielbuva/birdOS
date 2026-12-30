@@ -198,6 +198,7 @@ struct kit_list {
     void *data;
     int y, rows, scale;         /* 0 means 80, as many as fit, 3 */
     int top;                    /* the first row on screen, kept by the kit */
+    int margin;                 /* zero means the ordinary 50px side margin */
     bool stack_long_value;      /* System names with compound values, 44px rows. */
 };
 void kit_list_draw(struct kit_list *list);

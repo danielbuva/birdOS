@@ -1423,13 +1423,15 @@ void kit_list_row(struct kit_list *l, int row)
     if (row < l->top || row >= l->top + l->rows)
         return;
     int height = l->scale == 3 ? 44 : 32, y = l->y + (row - l->top) * height;
+    int margin = l->margin ? l->margin : 50;
+    int wide = KIT_W - 2 * margin;
     if (row >= l->count) {
-        kit_fill(50, y, KIT_W - 88, height, KIT_BACK);
+        kit_fill(margin, y, wide + 12, height, KIT_BACK);
         return;
     }
     bool on = row == l->selected;
-    int room = WIDE - 24, text_y = y + (height - 4 - 7 * l->scale) / 2;
-    kit_fill(50, y, WIDE, height - 4, on ? KIT_ACTIVE : KIT_BACK);
+    int room = wide - 24, text_y = y + (height - 4 - 7 * l->scale) / 2;
+    kit_fill(margin, y, wide, height - 4, on ? KIT_ACTIVE : KIT_BACK);
     const char *value = l->value ? l->value(l->data, row) : NULL;
     if (value && *value) {
         char copy[64];          /* label() may reuse value()'s buffer */
@@ -1438,15 +1440,15 @@ void kit_list_row(struct kit_list *l, int row)
             kit_text_width(l->label(l->data, row), l->scale) +
                 kit_text_width(copy, l->scale) + 6 * l->scale > room) {
             /* Two complete lines, still ordinary glyph proportions. */
-            kit_text_cut(62, y + 2, room, 2, on ? KIT_ACTIVE_TEXT : KIT_TEXT,
+            kit_text_cut(margin + 12, y + 2, room, 2, on ? KIT_ACTIVE_TEXT : KIT_TEXT,
                          l->label(l->data, row));
-            kit_text_right(KIT_W - 62, y + 18, 2, on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy);
+            kit_text_right(KIT_W - margin - 12, y + 18, 2, on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy);
             return;
         }
-        kit_text_right(KIT_W - 62, text_y, l->scale, on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy);
+        kit_text_right(KIT_W - margin - 12, text_y, l->scale, on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy);
         room -= kit_text_width(copy, l->scale) + 6 * l->scale;
     }
-    kit_text_cut(62, text_y, room, l->scale, on ? KIT_ACTIVE_TEXT : KIT_TEXT, l->label(l->data, row));
+    kit_text_cut(margin + 12, text_y, room, l->scale, on ? KIT_ACTIVE_TEXT : KIT_TEXT, l->label(l->data, row));
 }
 
 void kit_list_draw(struct kit_list *l)
@@ -1461,12 +1463,13 @@ void kit_list_draw(struct kit_list *l)
         kit_list_row(l, l->top + i);
     /* Where this page is in a longer list. */
     int height = l->rows * (l->scale == 3 ? 44 : 32) - 4;
-    kit_fill(KIT_W - 44, l->y, 6, height, l->count > l->rows ? KIT_PANEL : KIT_BACK);
+    int margin = l->margin ? l->margin : 50;
+    kit_fill(KIT_W - margin + 6, l->y, 6, height, l->count > l->rows ? KIT_PANEL : KIT_BACK);
     if (l->count > l->rows) {
         int size = height * l->rows / l->count;
         if (size < 12)
             size = 12;
-        kit_fill(KIT_W - 44, l->y + (height - size) * l->top / (l->count - l->rows), 6, size, KIT_QUIET);
+        kit_fill(KIT_W - margin + 6, l->y + (height - size) * l->top / (l->count - l->rows), 6, size, KIT_QUIET);
     }
 }
 
