@@ -7,7 +7,7 @@ static struct kit_event wait_one(int limit,void *data) {
 }
 static unsigned ink(void) {
     unsigned n=0;
-    for(int i=80*KIT_W;i<460*KIT_W;i++)n+=kit_canvas()[i]==KIT_TEXT;
+    for(int i=80*KIT_W;i<(KIT_H-20)*KIT_W;i++)n+=kit_canvas()[i]==KIT_TEXT;
     return n;
 }
 int main(int argc,char **argv) {
@@ -21,7 +21,7 @@ int main(int argc,char **argv) {
     for(int i=0;i<4;i++){
         watch_picture(titles[i]);
         if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
-        if(KIT_W<720){
+        if(KIT_NARROW || KIT_TALL){
             unsigned actual=ink();
             kit_fill(0,0,KIT_W,KIT_H,KIT_BACK);
             kit_text_wrap(24,100,KIT_W-48,3,KIT_TEXT,titles[i]);

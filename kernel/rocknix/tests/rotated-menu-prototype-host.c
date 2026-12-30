@@ -21,7 +21,7 @@ static void m3_record(int x,int y,int w,int h,uint32_t value)
 }
 #define FILM_PLAIN 1
 #define main film_main
-#include "film-m3.c"
+#include "../../../tools/look/film.c"
 #undef main
 #undef timespec
 #undef pollfd

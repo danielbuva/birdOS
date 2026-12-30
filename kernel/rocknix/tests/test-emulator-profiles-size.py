@@ -17,14 +17,8 @@ if sys.platform!="linux" or not cc:
     sys.exit(77)
 with tempfile.TemporaryDirectory(prefix="bird-emulator-profiles-") as tmp:
     at=Path(tmp)
-    # Only compile the Profiles list setup and drawing, without opening a
-    # profile, touching mounts or factoring a helper into the default program.
-    source = (ROOT / "tools/system/bird-players.c").read_text()
-    start = source.index("    struct kit_list list =", source.index("static int screen(bool page)"))
-    setup = source[start:source.index("    if (page)", start)]
-    draw = source.index("        fill_rows();", start)
-    (at / "profiles-picture.h").write_text(
-        setup + "    list.selected = i;\n" + source[draw:source.index("        if (page)", draw)])
+    # Include the same Profiles display helpers as the menu; no profile
+    # selection, mounts or writes are performed by the fixture.
     words=at/"words"
     subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",words],check=True)
     (at/"layout").write_text("normal\n")

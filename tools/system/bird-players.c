@@ -898,13 +898,36 @@ static const char *word(int row, bool x)
     return row == row_count ? "CREATE" : restore_item(row) ? "RESTORE" : "OPEN";
 }
 
-static int screen(bool page)
+/* Shared display-only profile list setup and drawing. */
+static struct kit_list profile_list(void)
 {
     struct kit_list list = { .label = label, .value = value };
 #if KIT_NARROW
     list.scale = 2;
     list.margin = 12;
 #endif
+    return list;
+}
+
+static void profile_picture(struct kit_list *list)
+{
+    fill_rows();
+    list->count = item_count();
+    if (list->selected >= list->count)
+        list->selected = list->count - 1;
+    kit_page("PROFILES");
+    kit_list_draw(list);
+#if KIT_NARROW
+    kit_status_margin(*now ? "EACH PROFILE HAS SEPARATE SAVES AND LISTS" : "CHOOSE WHO IS PLAYING", 20);
+#else
+    kit_status(*now ? "EACH PROFILE HAS SEPARATE SAVES AND LISTS" : "CHOOSE WHO IS PLAYING");
+#endif
+    kit_help("A SELECT   X EDIT   B BACK");
+}
+
+static int screen(bool page)
+{
+    struct kit_list list = profile_list();
     if (page)
         unlink(ASK);
     if (page ? !kit_open_page("players") : !kit_open(0)) {
@@ -923,18 +946,7 @@ static int screen(bool page)
         if (!strcmp(rows[i]->id, now))
             list.selected = i;
     for (;;) {
-        fill_rows();
-        list.count = item_count();
-        if (list.selected >= list.count)
-            list.selected = list.count - 1;
-        kit_page("PROFILES");
-        kit_list_draw(&list);
-#if KIT_NARROW
-        kit_status_margin(*now ? "EACH PROFILE HAS SEPARATE SAVES AND LISTS" : "CHOOSE WHO IS PLAYING", 20);
-#else
-        kit_status(*now ? "EACH PROFILE HAS SEPARATE SAVES AND LISTS" : "CHOOSE WHO IS PLAYING");
-#endif
-        kit_help("A SELECT   X EDIT   B BACK");
+        profile_picture(&list);
         if (page)
             kit_page_words(word);
         struct kit_event e = kit_wait_press(-1);

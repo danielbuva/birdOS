@@ -3,7 +3,7 @@
 #define BIRD_BROWSER_CONTROLS_H
 #include "../kit/bird-kit.h"
 
-#if defined(BIRD_CONTRACT_HEADER) && BIRD_DEVICE_FB_WIDTH < 720U
+#if KIT_NARROW || KIT_TALL
 #define CONTROL_X 24
 #define CAPTION_X 260
 #else
@@ -21,8 +21,8 @@ static void show_buttons(void)
     static const char *const lines[][2] = BROWSER_CONTROLS;
     kit_page("CONTROLS");
     for (int i = 0; i < 10; i++) {
-        kit_text(CONTROL_X, 84 + i * 32, 2, KIT_ACTIVE, lines[i][0]);
-        kit_text(CAPTION_X, 84 + i * 32, 2, KIT_TEXT, lines[i][1]);
+        kit_text(CONTROL_X, 84 + (KIT_H - 480)/2 + i * 32, 2, KIT_ACTIVE, lines[i][0]);
+        kit_text(CAPTION_X, 84 + (KIT_H - 480)/2 + i * 32, 2, KIT_TEXT, lines[i][1]);
     }
     kit_help("B BACK");
     for (;;) {

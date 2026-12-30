@@ -1,11 +1,11 @@
 /* Only original Terminal help panels, never a shell or a PTY. */
+#include <assert.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
 static bool typing, control;
 static int back;
-#define KEY_ROW 28
-#define KEYS_Y (KIT_H - 5 * (KEY_ROW + 6))
+#include "../../../apps/terminal/terminal-layout.h"
 #include "../../../apps/terminal/terminal-help.h"
 #include "screen-text-audit.h"
 static struct kit_event wait_one(int limit,void *data) {
@@ -54,6 +54,19 @@ int main(int argc,char **argv) {
     if(argc!=2)return 2;
     FILE *out=fopen(argv[1],"wb");if(!out)return 2;
     kit_open_inside(wait_one,NULL);
+    assert(ROWS==(KIT_TALL ? 45 : 30));
+    assert(COLUMNS==90 && KIT_W/8<=COLUMNS);
+    static const int expected[3][2][2] = {
+        {{19,28},{11,17}}, /* original 720×480 */
+        {{17,26},{10,16}}, /* narrow 640×480 */
+        {{27,41},{20,31}}, /* synthetic square */
+    };
+    unsigned shape=KIT_TALL?2:KIT_NARROW?1:0;
+    for(int keyboard=0;keyboard<2;keyboard++)
+        for(int tiny=0;tiny<2;tiny++){
+            int rows=terminal_rows(keyboard,HELP_H,tiny);
+            assert(rows==expected[shape][keyboard][tiny] && rows<=ROWS);
+        }
     for(int i=0;i<4;i++){
         kit_fill(0,0,KIT_W,KIT_H,KIT_BACK);
         typing=i!=1;back=i==2?15:0;control=i==3;
@@ -62,7 +75,7 @@ int main(int argc,char **argv) {
         draw_help();
         screen_text_report("terminal",i);
         if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
-        if(KIT_W<720){
+        if(KIT_NARROW || KIT_TALL){
             unsigned actual=ink(),expected=reference(i);
             if(actual!=expected){fprintf(stderr,"hint %d: %u != %u\n",i,actual,expected);return 4;}
         }

@@ -281,6 +281,43 @@ static const char *game_value(void *data, int row)
     return here[row] ? "ON CARD" : NULL;
 }
 
+/* The shelf display is also used by the host's original metadata fixture. */
+static void shelf_picture(const struct shelf *shelf, struct kit_list *list, const struct game *g,
+                          const char *note, bool redraw, bool status, bool *guidance)
+{
+#if KIT_NARROW
+    bool guide = note == wifi_failed || note == wifi_off;
+    if (guide != *guidance) {
+        list->rows = guide ? 6 : 0;
+        redraw = true;
+    }
+#endif
+    if (redraw) {
+        kit_page(names(shelf->system));
+        kit_list_draw(list);
+    }
+    if (redraw || status) {
+#if !KIT_NARROW
+        bool guide = note == wifi_failed || note == wifi_off;
+        if (!redraw && (guide || *guidance))
+            kit_fill(0, 384, KIT_W, 46, KIT_BACK);
+#endif
+        *guidance = guide;
+        if (guide) {
+            int margin = KIT_NARROW ? 12 : 50, y = KIT_NARROW ? 366 : 386;
+            kit_text(margin, y, 2, KIT_QUIET, note);
+            kit_text(margin, y + 22, 2, KIT_QUIET, "Set up Wi-Fi in Settings > Network > Wi-Fi");
+        } else if (!note && strcmp(g->author, "-")) {
+            char by[200];
+            snprintf(by, sizeof(by), "%s, %s", g->author, g->license);
+            kit_status(by);
+        } else
+            kit_status(note ? note : g->license);
+    }
+    if (redraw)
+        kit_help("A GET   X GET ALL   B BACK");
+}
+
 static void shelf_screen(struct shelf shelf)
 {
     struct kit_list list = { .count = shelf.count, .label = game_label, .value = game_value,
@@ -293,38 +330,7 @@ static void shelf_screen(struct shelf shelf)
     bool redraw = true, status = false, guidance = false;
     for (;;) {
         struct game g = game_at(&shelf, list.selected);
-#if KIT_NARROW
-        /* Reflow only when the guidance appears or disappears. */
-        bool guide = note == wifi_failed || note == wifi_off;
-        if (guide != guidance) {
-            list.rows = guide ? 6 : 0;
-            redraw = true;
-        }
-#endif
-        if (redraw) {
-            kit_page(names(shelf.system));
-            kit_list_draw(&list);
-        }
-        if (redraw || status) {
-#if !KIT_NARROW
-            bool guide = note == wifi_failed || note == wifi_off;
-            if (!redraw && (guide || guidance))
-                kit_fill(0, 384, KIT_W, 46, KIT_BACK);
-#endif
-            guidance = guide;
-            if (guide) {
-                int margin = KIT_NARROW ? 12 : 50, y = KIT_NARROW ? 366 : 386;
-                kit_text(margin, y, 2, KIT_QUIET, note);
-                kit_text(margin, y + 22, 2, KIT_QUIET, "Set up Wi-Fi in Settings > Network > Wi-Fi");
-            } else if (!note && strcmp(g.author, "-")) {
-                char by[200];
-                snprintf(by, sizeof(by), "%s, %s", g.author, g.license);
-                kit_status(by);
-            } else
-                kit_status(note ? note : g.license);
-        }
-        if (redraw)
-            kit_help("A GET   X GET ALL   B BACK");
+        shelf_picture(&shelf, &list, &g, note, redraw, status, &guidance);
         redraw = status = false;
         int previous = list.selected;
         struct kit_event event = kit_wait_press(-1);

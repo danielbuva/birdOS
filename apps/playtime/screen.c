@@ -6,6 +6,7 @@
 #define PLAYTIME_LIBRARY
 #define PLAYTIME_SCREEN
 #include "bird-lock.h"
+#include "bird-kit-layout.h"
 #include "bird-read.h"
 static size_t *title_slot(const char *path);
 #include "playtime.c"
@@ -499,7 +500,11 @@ static void draw_view(struct kit_list *list, enum view view, enum period period,
         duration(screen, sizeof(screen), today ? d->screen : 0);
         snprintf(status, sizeof(status), kit_word("%s. TODAY %s, SCREEN %s"), kit_word(periods[period]), play, screen);
     }
+#if KIT_NARROW
+    kit_status_margin(status, 12);
+#else
     kit_status(status);
+#endif
     kit_help(view == GAMES ? "A DETAILS   X PERIOD   L1 R1 VIEW   B BACK" :
              view == SYSTEMS ? "X PERIOD   L1 R1 VIEW   B BACK" :
                                "A OPEN   X DAY WEEK MONTH   L1 R1 VIEW   B BACK");

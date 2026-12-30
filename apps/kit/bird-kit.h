@@ -33,6 +33,12 @@ extern "C" {
 #define KIT_NARROW 0
 #endif
 
+#if defined(BIRD_CONTRACT_HEADER) && BIRD_DEVICE_FB_HEIGHT > 480U
+#define KIT_TALL 1
+#else
+#define KIT_TALL 0
+#endif
+
 /* birdOS's colours, or those of the frontend in use (bird-look.h). Known after
  * kit_open, so not for a static table. */
 #define KIT_BACK (kit_look.back)        /* behind everything */
@@ -210,7 +216,7 @@ struct kit_list {
 #if KIT_NARROW && defined(KIT_PROFILE_LIST)
     int margin;                 /* zero means the ordinary 50px side margin */
 #endif
-#if KIT_NARROW && defined(KIT_PICTURE_LIST)
+#if (KIT_NARROW || KIT_TALL) && defined(KIT_PICTURE_LIST)
     bool stack_long_value;      /* System names with compound values, 44px rows. */
 #endif
 };

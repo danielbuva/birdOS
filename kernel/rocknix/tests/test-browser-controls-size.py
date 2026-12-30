@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from screen_text_results import check_text_audit
 
 ROOT = Path(__file__).resolve().parents[3]
 KIT = ROOT / "apps/kit"
@@ -21,18 +22,25 @@ with tempfile.TemporaryDirectory(prefix="bird-browser-size-") as temp:
     subprocess.run([sys.executable, "-B", ROOT / "generate-launcher-menu.py", "--languages", languages], check=True)
     (at / "layout").write_text("normal\n")
     (at / "style").write_text("colour\n")
-    for w in (720, 640):
-        flags = [] if w == 720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
-        subprocess.run([cc, "-std=gnu11", "-O1", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
+    default={}
+    for w,h in ((720,480),(640,480),(720,720)):
+        flags=([f'-DBIRD_CONTRACT_HEADER="{Path(__file__).with_name("square-display-contract.h")}"']
+               if h==720 else [] if w==720 else
+               [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
+        subprocess.run([cc, "-DKIT_TEXT_AUDIT", "-std=gnu11", "-O1", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                         *flags, "-I", KIT, "-o", at / str(w),
-                        Path(__file__).with_name("browser-controls-size-host.c"), KIT / "bird-kit.c", KIT / "qrcodegen.c"], check=True)
+                        Path(__file__).with_name("browser-controls-size-host.c"), Path(__file__).with_name("screen-text-audit.c"), KIT / "bird-kit.c", KIT / "qrcodegen.c"], check=True)
         for language, digest in BEFORE.items():
             path = at / "frame.raw"
-            subprocess.run([at / str(w), path], env={**os.environ, "KIT_WORDS": str(languages),
+            audit=subprocess.run([at / str(w), path], env={**os.environ, "KIT_WORDS": str(languages),
                            "KIT_LANGUAGE": language, "KIT_LAYOUT": str(at / "layout"),
-                           "KIT_LAYOUT_STYLE": str(at / "style")}, check=True, timeout=20)
+                           "KIT_LAYOUT_STYLE": str(at / "style")}, check=True, timeout=20,capture_output=True,text=True)
+            check_text_audit(audit,w,language,"browser",1,lambda *_:(0,0,2 if h==480 and w==720 and language=="pt" else 0,0,0))
             raw = path.read_bytes()
-            assert len(raw) == w * 480 * 4
-            if w == 720:
-                assert hashlib.sha256(raw).hexdigest() == digest, language
-print("PASS 10 exact default controls frames; 10 narrow frames, 200 complete label/description ink checks")
+            assert len(raw) == w * h * 4
+            if w==720 and h==480:
+                assert hashlib.sha256(raw).hexdigest()==digest,language
+                default[language]=raw
+            elif h==720:
+                assert default[language][435*720*4:465*720*4]==raw[675*720*4:705*720*4],language
+print("PASS 10 exact default controls frames; 10 narrow and 10 square frames, 400 complete label/description ink checks")

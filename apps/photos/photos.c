@@ -25,7 +25,7 @@
 #include "decode.h"
 
 #define ACROSS 4
-#define DOWN 3
+#define DOWN (3 + (KIT_H - 480) / (CELL_H + 8))
 #define CELL_W ((KIT_W - 100 - (ACROSS - 1) * 12) / ACROSS)
 #define CELL_H 108
 #define GRID_Y 74

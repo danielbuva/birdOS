@@ -4,7 +4,7 @@
 #include "../kit/bird-kit-layout.h"
 #include <stdio.h>
 
-#if KIT_NARROW
+#if KIT_NARROW || KIT_TALL
 #define HELP_H 54
 #else
 #define HELP_H 24
@@ -23,7 +23,7 @@ static void draw_help(void)
     else
         snprintf(text, sizeof(text), "%s", kit_word("A ENTER  B ESC  Y CTRL+C  X LIST  SELECT KEYS  MENU EXIT"));
     kit_fill(0, y, KIT_W, HELP_H, KIT_PANEL);
-#if KIT_NARROW
+#if KIT_NARROW || KIT_TALL
     uint32_t color = back || control ? KIT_ACTIVE : KIT_QUIET;
     if (kit_hint_two_lines_gap(0, KIT_W, y + 5, 27, color, KIT_PANEL, text))
         return;

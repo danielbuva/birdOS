@@ -4,6 +4,14 @@
 #include "../../../apps/game-menu/game-menu.c"
 #undef main
 #include "screen-text-audit.h"
+#include <assert.h>
+static FILE *raster;
+static void capture_box(struct box b){
+    if(!raster)return;
+    int rect[]={b.x,b.y,b.w,b.h};
+    assert(fwrite(rect,1,sizeof(rect),raster)==sizeof(rect));
+    for(int y=b.y;y<b.y+b.h;y++)assert(fwrite(kit_canvas()+y*KIT_W+b.x,4,b.w,raster)==(size_t)b.w);
+}
 static unsigned frames,runs,cuts,issues;
 static struct kit_event none(int limit,void *data){
     (void)limit;(void)data;return (struct kit_event){KIT_QUIT,0};
@@ -22,7 +30,7 @@ static void menu_frame(int width,int state){
     screen_text_frame("game menu");
     screen_text_box(box.x,box.y,box.w,box.h);
     screen_text_allow_cut(true); /* original title may be shortened, check all selected rows separately */
-    draw();
+    draw();capture_box(box);
     check("menu",state);
     screen_text_frame("game menu selected row");
     int y=list_y+(selected-top)*ROW;
@@ -35,7 +43,9 @@ static void menu_frame(int width,int state){
     draw_note();
     check("note",state);
 }
-int main(void){
+int main(int argc,char **argv){
+    if(argc>2)return 2;
+    if(argc==2){raster=fopen(argv[1],"wb");assert(raster); }
     kit_open_inside(none,NULL);
     snprintf(name,sizeof(name),"%s","ORIGINAL FICTIONAL ADVENTURE WITH A VERY LONG DISPLAY TITLE");
     kit_look.x=kit_look.y=1;kit_look.border=4;kit_look.rows=7;
@@ -46,7 +56,7 @@ int main(void){
     add("picture","GAME PICTURE","","","PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS");
     add("restart","RESTART GAME","","!","UNSAVED PROGRESS WILL BE LOST");
     add("settings","ALL SETTINGS","","","");
-    add("power","PERFORMANCE MODE","BALANCED","k<",""); 
+    add("power","PERFORMANCE MODE","BALANCED","k<","");
     for(int w=0;w<2;w++){
         top=0;
         for(selected=0;selected<count;selected++)menu_frame(w?440:720,w*count+selected);
@@ -68,11 +78,12 @@ int main(void){
             screen_text_frame("switcher");
             screen_text_box(b.x,b.y,b.w,b.h);
             screen_text_allow_cut(true); /* selected game's long title */
-            draw_switcher((float)other_at,1,1);
+            draw_switcher((float)other_at,1,1);capture_box(b);
             check("switcher",paused*3+other_at);
             others[other_at].picture=picture;
         }
     }
     printf("frames=%u runs=%u allowed_cuts=%u findings=%u\n",frames,runs,cuts,issues);
+    if(raster)assert(!fclose(raster));
     return 0;
 }

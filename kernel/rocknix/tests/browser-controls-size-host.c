@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include "../../../apps/browser/controls.h"
+#include "screen-text-audit.h"
 static struct kit_event wait_one(int limit,void *data) {
     (void)limit;(void)data;return (struct kit_event){KIT_PRESS,KIT_B};
 }
@@ -14,13 +15,13 @@ int main(int argc,char **argv) {
     if(argc!=2)return 2;
     FILE *out=fopen(argv[1],"wb");if(!out)return 2;
     kit_open_inside(wait_one,NULL);
-    show_buttons();
+    screen_text_frame("browser controls");show_buttons();screen_text_report("browser",0);
     if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
-    if(KIT_W<720){
+    if(KIT_NARROW || KIT_TALL){
         static const char *const browser_controls[][2] = BROWSER_CONTROLS;
         unsigned actual[10][2];
         for(int i=0;i<10;i++){
-            int y=84+i*32;
+            int y=84+(KIT_H-480)/2+i*32;
             actual[i][0]=ink(y,KIT_ACTIVE);
             actual[i][1]=ink(y,KIT_TEXT);
             if(CONTROL_X+kit_text_width(browser_controls[i][0],2)>CAPTION_X ||

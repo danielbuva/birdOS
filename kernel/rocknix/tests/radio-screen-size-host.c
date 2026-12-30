@@ -37,5 +37,10 @@ int main(int argc,char **argv) {
     struct kit_list choice={.label=choice_label};
     strcpy(choices[0].name,"Original Genre A");strcpy(choices[1].name,"Original Genre B");
     choice_picture("GENRE",&choice);capture();
+    count=24;
+    for(int i=0;i<count;i++)snprintf(stations[i].name,sizeof(stations[i].name),"Original station %02d",i+1);
+    stations_list.top=0;stations_list.selected=2;stations_list.rows=0;
+    station_picture("FAVORITES",&stations_list,false);capture();
+    if(stations_list.rows!=(KIT_TALL?12:7))return 4;
     return fclose(out)!=0;
 }

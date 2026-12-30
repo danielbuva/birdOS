@@ -23,6 +23,7 @@
 #define COUNT(a) ((int)(sizeof(a) / sizeof(*(a))))
 #define DIGITS_Y 150
 #define CENTER_DIGITS_Y(scale) ((KIT_H - 7 * (scale)) / 2)
+#define BODY_Y ((KIT_H - 480) / 2)
 
 enum page { CLOCK, ALARM, TIMER, STOPWATCH, PAGES };
 static const char *const names[] = { "CLOCK", "ALARM", "TIMER", "STOPWATCH" };
@@ -485,12 +486,12 @@ static void clock_page(enum page *page)
             static const char *const days[] = { "SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY",
                 "SATURDAY" };
             if (day != -1)
-                kit_fill(0, 300, KIT_W, 80, KIT_BACK);
+                kit_fill(0, 300 + BODY_Y, KIT_W, 80, KIT_BACK);
             day = tm.tm_mday;
             snprintf(text, sizeof(text), "%s, %s %d", days[tm.tm_wday], month_names[tm.tm_mon], tm.tm_mday);
-            kit_text_center(306, 3, KIT_TEXT, text);
+            kit_text_center(306 + BODY_Y, 3, KIT_TEXT, text);
             snprintf(text, sizeof(text), kit_word("%s TIME"), zone_city());
-            kit_text_center(348, 2, KIT_QUIET, text);
+            kit_text_center(348 + BODY_Y, 2, KIT_QUIET, text);
         }
         struct kit_event e;
         clock_gettime(CLOCK_REALTIME, &now);
@@ -561,13 +562,13 @@ static int alarm_edit(struct alarm *alarm, bool fresh)
     kit_page(fresh ? "NEW ALARM" : "ALARM");
     kit_help(fresh ? "A SAVE   B CANCEL   DPAD CHANGE" : "A SAVE   B CANCEL   Y DELETE");
     for (;;) {
-        fields_draw(f, 2, at < 2 ? at : -1, 130, 12);
+        fields_draw(f, 2, at < 2 ? at : -1, 130 + BODY_Y, 12);
         for (int i = 0; i < 7; i++) {
             int day = (i + 1) % 7, x = 64 + (KIT_W - 720) / 2 + i * 86;
             bool on = days & 1 << day;
-            kit_fill(x - 4, 296, 82, 52, at == i + 2 ? KIT_ACTIVE : KIT_BACK);
-            kit_fill(x, 300, 74, 44, on ? KIT_GOOD : KIT_PANEL);
-            kit_text(x + 10, 309, 3, on ? KIT_BACK : KIT_QUIET, day_names[day]);
+            kit_fill(x - 4, 296 + BODY_Y, 82, 52, at == i + 2 ? KIT_ACTIVE : KIT_BACK);
+            kit_fill(x, 300 + BODY_Y, 74, 44, on ? KIT_GOOD : KIT_PANEL);
+            kit_text(x + 10, 309 + BODY_Y, 3, on ? KIT_BACK : KIT_QUIET, day_names[day]);
         }
         kit_status(at < 2 ? days ? "RINGS ON THE DAYS IN GREEN" : "RINGS ONCE. PRESS RIGHT TO CHOOSE DAYS"
                           : "UP OR DOWN TURNS A DAY ON OR OFF");
@@ -784,7 +785,7 @@ static void stopwatch_page(enum page *page)
         loaded = true;
     }
     struct digits time_digits = { .y = CENTER_DIGITS_Y(12), .scale = 12 };
-    struct kit_list list = { .count = watch.laps, .label = lap_label, .value = lap_value, .y = 294, .rows = 3 };
+    struct kit_list list = { .count = watch.laps, .label = lap_label, .value = lap_value, .y = 294 + BODY_Y, .rows = 3 };
     bool runs = watch.start;
     head(STOPWATCH);
     kit_help(runs ? "A STOP   X LAP   B BACK (KEEPS RUNNING)" : watch_ms() ? "A RESUME   Y RESET   L1 R1 TIMER, CLOCK   B BACK"
@@ -829,16 +830,16 @@ static void month_draw(int month, const struct tm *today)
     char text[32];
     kit_page("CALENDAR");
     snprintf(text, sizeof(text), "%s %d", month_names[first.tm_mon], 1900 + first.tm_year);
-    kit_text_center(70, 3, KIT_TEXT, text);
+    kit_text_center(70 + BODY_Y, 3, KIT_TEXT, text);
     const int cell_w = (KIT_W - 90) / 7;
     for (int i = 0; i < 7; i++) {
         const char *day = day_names[(i + data.monday) % 7];
         int offset = KIT_W == 720 ? 27 : (cell_w - kit_text_width(day, 2)) / 2;
-        kit_text(45 + i * cell_w + offset, 116, 2, KIT_QUIET, day);
+        kit_text(45 + i * cell_w + offset, 116 + BODY_Y, 2, KIT_QUIET, day);
     }
     int start = (first.tm_wday + 7 - data.monday) % 7;
     for (int day = 1; day <= last.tm_mday; day++) {
-        int cell = start + day - 1, x = 45 + cell % 7 * cell_w, y = 144 + cell / 7 * 44;
+        int cell = start + day - 1, x = 45 + cell % 7 * cell_w, y = 144 + BODY_Y + cell / 7 * 44;
         bool now = day == today->tm_mday && first.tm_mon == today->tm_mon && first.tm_year == today->tm_year;
         if (now)
             kit_fill(x + (cell_w - 62) / 2, y, 62, 38, KIT_ACTIVE);

@@ -693,9 +693,15 @@ static void draw_list(struct kit_list *list)
              net.joining || net.listing ? "B BACK" : "Y REFRESH   B BACK");
 }
 
+static struct kit_list store_rows(void)
+{
+    return (struct kit_list){ .label = row_label, .value = row_value,
+                              .scale = KIT_NARROW ? 2 : 0 };
+}
+
 static int screen(void)
 {
-    struct kit_list list = { .label = row_label, .value = row_value };
+    struct kit_list list = store_rows();
     char id[APP_ID + 1], file[sizeof(entries->file)];
     bool open_it = false;
     if (!kit_open(0))

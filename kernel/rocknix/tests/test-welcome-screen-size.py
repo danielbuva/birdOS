@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from screen_text_results import check_text_audit
 
 ROOT=Path(__file__).resolve().parents[3]
 KIT=ROOT/"apps/kit"
@@ -20,15 +21,27 @@ with tempfile.TemporaryDirectory(prefix="bird-welcome-size-") as tmp:
     subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",words],check=True)
     (at/"layout").write_text("normal\n")
     (at/"style").write_text("colour\n")
-    for w in (720,640):
-        flags=[] if w==720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
-        subprocess.run([cc,"-std=gnu11","-O1","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",*flags,
-                        "-I",KIT,"-o",at/str(w),Path(__file__).with_name("welcome-screen-size-host.c"),
+    default={}
+    for w,h in ((720,480),(640,480),(720,720)):
+        flags=([f'-DBIRD_CONTRACT_HEADER="{Path(__file__).with_name("square-display-contract.h")}"']
+               if h==720 else [] if w==720 else
+               [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
+        subprocess.run([cc,"-DKIT_TEXT_AUDIT","-std=gnu11","-O1","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",*flags,
+                        "-I",KIT,"-o",at/str(w),Path(__file__).with_name("welcome-screen-size-host.c"),Path(__file__).with_name("screen-text-audit.c"),
                         KIT/"bird-kit.c",KIT/"qrcodegen.c","-lm","-ldl","-lpthread"],check=True)
         for lang,digest in BEFORE.items():
             raw=at/"frames.raw"
-            subprocess.run([at/str(w),raw],env={**os.environ,"KIT_WORDS":str(words),"KIT_LANGUAGE":lang,
-                "KIT_LAYOUT":str(at/"layout"),"KIT_LAYOUT_STYLE":str(at/"style")},check=True,timeout=20)
-            data=raw.read_bytes();assert len(data)==24*w*480*4
-            if w==720: assert hashlib.sha256(data).hexdigest()==digest,lang
-print("PASS 240 exact default, 240 narrow; 200 speech/quail/help and 40 other-panel extent checks")
+            audit=subprocess.run([at/str(w),raw],env={**os.environ,"KIT_WORDS":str(words),"KIT_LANGUAGE":lang,
+                "KIT_LAYOUT":str(at/"layout"),"KIT_LAYOUT_STYLE":str(at/"style")},check=True,timeout=20,capture_output=True,text=True)
+            check_text_audit(audit,w,lang,"welcome",24,lambda *_:(0,0,0,0,0))
+            data=raw.read_bytes();assert len(data)==24*w*h*4
+            if w==720 and h==480:
+                assert hashlib.sha256(data).hexdigest()==digest,lang
+                default[lang]=data
+            elif h==720:
+                def part(raw,height,f,y0,y1):
+                    return raw[(f*height+y0)*720*4:(f*height+y1)*720*4]
+                for f in range(24):
+                    assert part(default[lang],480,f,0,432)==part(data,720,f,120,552),(lang,f,"body")
+                    assert part(default[lang],480,f,435,465)==part(data,720,f,675,705),(lang,f,"footer")
+print("PASS 240 exact default, 240 narrow and 240 square; exact tall body/footer and no new text findings")

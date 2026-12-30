@@ -22,23 +22,32 @@ with tempfile.TemporaryDirectory(prefix="bird-radio-size-") as temp:
     subprocess.run([sys.executable, "-B", ROOT / "generate-launcher-menu.py", "--languages", languages], check=True)
     (at / "layout").write_text("normal\n")
     (at / "style").write_text("colour\n")
-    for w in (720, 640):
-        flags = [] if w == 720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
+    shapes=((720,480),(640,480),(720,720))
+    for w,h in shapes:
+        flags=([f'-DBIRD_CONTRACT_HEADER="{Path(__file__).with_name("square-display-contract.h")}"']
+               if h==720 else [] if w==720 else
+               [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
         subprocess.run([cc, "-std=gnu11", "-O1", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
-                        *flags, "-I", KIT, "-I", ROOT / "tools/phone", "-o", at / str(w),
+                        *flags, "-I", KIT, "-I", ROOT / "tools/phone", "-o", at / f"{w}-{h}",
                         Path(__file__).with_name("radio-screen-size-host.c"), KIT / "bird-kit.c", KIT / "qrcodegen.c"], check=True)
     for language, digest in BEFORE.items():
         counts=[]
-        for w in (720,640):
+        frames=[]
+        for w,h in shapes:
             path=at/"frame.raw"
-            subprocess.run([at / str(w), path], env={**os.environ, "KIT_WORDS": str(languages),
+            subprocess.run([at / f"{w}-{h}", path], env={**os.environ, "KIT_WORDS": str(languages),
                            "KIT_LANGUAGE": language, "KIT_LAYOUT": str(at / "layout"),
                            "KIT_LAYOUT_STYLE": str(at / "style")}, check=True, timeout=20)
             raw=path.read_bytes()
-            assert len(raw)==6*w*480*4
-            if w==720: assert hashlib.sha256(raw).hexdigest()==digest,language
-            a=array("I");a.frombytes(raw)
-            counts.append(([sum(p==0xa6a6a6 for p in a[(i*480+400)*w:(i*480+426)*w]) for i in (0,3)],
-                           [sum(p!=0x111111 for p in a[(i*480+426)*w:(i+1)*480*w]) for i in range(6)]))
+            assert len(raw)==7*w*h*4
+            if w==720 and h==480: assert hashlib.sha256(raw[:6*w*h*4]).hexdigest()==digest,language
+            a=array("I");a.frombytes(raw);frames.append(a)
+            counts.append(([sum(p==0xa6a6a6 for p in a[(i*h+h-80)*w:(i*h+h-54)*w]) for i in (0,3)],
+                           [sum(p!=0x111111 for p in a[(i*h+h-54)*w:(i+1)*h*w]) for i in range(6)]))
         assert counts[0]==counts[1], (language,counts)
-print("PASS 60 exact default frames, 60 narrow, 20 full status and 60 help ink checks")
+        base,tall=frames[0],frames[2]
+        for y in range(80,388):
+            assert base[(6*480+y)*720+50:(6*480+y)*720+670]==tall[(6*720+y)*720+50:(6*720+y)*720+670],(language,y)
+        assert base[(6*480+435)*720:(6*480+465)*720]==tall[(6*720+675)*720:(6*720+705)*720],language
+        assert 0xf1f1f1 in tall[(6*720+480)*720:(6*720+608)*720],language
+print("PASS 60 exact default frames, 60 narrow, 7→12 square list rows and preserved visible row/footer pixels")

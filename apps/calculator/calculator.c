@@ -96,6 +96,8 @@ static const char *solve(const char *text, char *out, size_t size)
 
 /* ---- The screen ---- */
 
+#define BODY_Y ((KIT_H - 480) / 2)
+
 static char line[ROOM], above[ROOM + 16];
 static bool fresh;              /* the line is a result */
 static int row, column;
@@ -103,23 +105,23 @@ static int row, column;
 static void display(void)
 {
     int room = KIT_W - 112, right = KIT_W - 56;
-    kit_fill(40, 70, KIT_W - 80, 100, KIT_PANEL);
-    int above_scale = KIT_W < 720 && kit_text_width(above, 2) > room ? 1 : 2;
-    kit_text_right(right, 82, above_scale, KIT_QUIET, above);
+    kit_fill(40, 70 + BODY_Y, KIT_W - 80, 100, KIT_PANEL);
+    int above_scale = (KIT_NARROW || KIT_TALL) && kit_text_width(above, 2) > room ? 1 : 2;
+    kit_text_right(right, 82 + BODY_Y, above_scale, KIT_QUIET, above);
     const char *text = *line ? line : "0";
     int scale = strlen(text) > 25 ? 2 : 4;
     const char *end = text + (strlen(text) > 50 ? strlen(text) - 50 : 0);
-    if (KIT_W < 720) {
+    if (KIT_NARROW || KIT_TALL) {
         scale = kit_text_width(text, 4) <= room ? 4 : kit_text_width(text, 2) <= room ? 2 : 1;
         end = text;
     }
-    kit_text_right(right, 116, scale, KIT_TEXT, end);
+    kit_text_right(right, 116 + BODY_Y, scale, KIT_TEXT, end);
 }
 
 static void key(int r, int c)
 {
     int width = (KIT_W - 80 - (COLUMNS - 1) * 10) / COLUMNS;
-    int x = 40 + c * (width + 10), y = 182 + r * 58;
+    int x = 40 + c * (width + 10), y = 182 + BODY_Y + r * 58;
     bool chosen = r == row && c == column;
     kit_fill(x, y, width, 50, chosen ? KIT_ACTIVE : KIT_PANEL);
     kit_text(x + width / 2 - kit_text_width(keys[r][c], 3) / 2, y + 12, 3, chosen ? KIT_BACK : KIT_TEXT, keys[r][c]);
