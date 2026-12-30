@@ -127,7 +127,7 @@ static int screen(int count)
     if (!strcmp(kind, "list")) {
         struct kit_list list = { .label = label, .value = value, .selected = atoi(field(count, 2)) };
 #if KIT_NARROW
-        if (!strcmp(title, "ADD OR DELETE EMULATORS"))
+        if (!strcmp(title, "ADD OR DELETE EMULATORS") || !strcmp(title, "BACKUP"))
             list.scale = 2;
 #endif
         shown[0] = 0;
