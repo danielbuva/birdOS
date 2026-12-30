@@ -1,0 +1,3 @@
+#!/bin/sh
+# While SSH is switched on and Wi-Fi is on (on wifi).
+exec "${BIRD_APP:-${0%/*/*}}/bin/remote" keep

@@ -401,15 +401,10 @@ RADIO / FAVORITES	RÁDIO / FAVORITOS
 RADIO / COUNTRY	RÁDIO / PAÍS
 RADIO / STYLE	RÁDIO / ESTILO
 RADIO / SEARCH	RÁDIO / BUSCA
-REMOTE ACCESS	ACESSO REMOTO
 B TURN OFF	B DESLIGAR
-THIS WI-FI HAS NO PASSWORD	ESTE WI-FI NÃO TEM SENHA
 TURN ON	LIGAR
 BACK	VOLTAR
-SOMEONE IS CONNECTED	HÁ ALGUÉM CONECTADO
 TURN OFF	DESLIGAR
-TURN ON REMOTE ACCESS?	LIGAR O ACESSO REMOTO?
-REMOTE ACCESS IS OFF	O ACESSO REMOTO ESTÁ DESLIGADO
 WITHOUT A PICTURE	SEM IMAGEM
 SCRAPER	CAPAS
 NO GAMES ON THIS CARD YET	AINDA NÃO HÁ JOGOS NO CARTÃO
@@ -814,21 +809,8 @@ Press Y on a station to add it to Favorites	APERTE Y NUMA ESTAÇÃO PARA GUARDAR
 No stations found	NENHUMA ESTAÇÃO
 Couldn't save the favorite	NÃO DEU PARA SALVAR O FAVORITO
 Part of the station's name	PARTE DO NOME DA ESTAÇÃO
-On your computer, run this in a terminal	NO COMPUTADOR, NUM TERMINAL
-Password, new each time	SENHA, NOVA A CADA VEZ
 The first time, your computer should show	NA PRIMEIRA VEZ, O COMPUTADOR DEVE MOSTRAR
-Someone is	ALGUÉM ESTÁ
-Several are	VÁRIOS ESTÃO
-Anyone nearby can join this network and try to connect. Turn on remote access anyway?	QUALQUER UM PERTO PODE ENTRAR NA REDE E TENTAR. LIGAR O ACESSO REMOTO?
-Turning it off ends the connection.	DESLIGAR ENCERRA A CONEXÃO.
-Remote access turned off because the handheld went to sleep.	O PORTÁTIL DORMIU, ENTÃO FOI DESLIGADO.
-Remote access turned off because the handheld is locked.	O PORTÁTIL ESTÁ BLOQUEADO, ENTÃO FOI DESLIGADO.
-Remote access turned off because the Wi-Fi network changed or was lost.	A REDE WI-FI MUDOU OU CAIU, ENTÃO FOI DESLIGADO.
-Turned off after five wrong passwords.	DESATIVADO APÓS CINCO SENHAS ERRADAS.
-Remote access turned off after 30 minutes with no connection.	NINGUÉM CONECTOU EM MEIA HORA, ENTÃO FOI DESLIGADO.
-Remote access couldn't start or stopped.	O ACESSO REMOTO NÃO INICIOU OU PAROU.
 Not available while the handheld is locked.	INDISPONÍVEL COM O PORTÁTIL BLOQUEADO.
-Anyone with its password can read, change and delete everything here, saves too.	QUEM TIVER A SENHA PODE LER, MUDAR E APAGAR TUDO, SAVES TAMBÉM.
 A game is still saving. Try again in a moment.	UM JOGO AINDA ESTÁ SALVANDO. TENTE DAQUI A POUCO.
 To use your own, add images/NAME.png to the games folder	AS SUAS: IMAGES/NAME.PNG JUNTO DOS JOGOS
 The card is full or can't be written to. Downloaded pictures are saved.	O CARTÃO ESTÁ CHEIO OU NÃO GRAVA. O QUE FOI FEITO FICA.
@@ -992,7 +974,6 @@ Downloading...	BAIXANDO...
 Saved. Find it in Play	SALVO. ESTÁ EM JOGAR
 PC asleep? Press A to wake it	DORMINDO? A ACORDA
 Loading...	CARREGANDO...
-Waiting for a connection. Turns off when you exit.	AGUARDANDO. DESLIGA AO SAIR.
 Connected. Getting ready...	CONECTADOS. PREPARANDO...
 Connected. Waiting for the other handheld...	CONECTADOS. ESPERANDO O OUTRO JOGO...
 Starting...	INICIANDO...
@@ -1400,3 +1381,17 @@ A START   DPAD CHANGE   B BACK	A INICIAR   DPAD MUDA   B VOLTAR
 A RESUME   Y RESET   L1 R1 TIMER, CLOCK   B BACK	A SEGUIR   Y ZERAR   L1 R1 TEMPORIZADOR, RELÓGIO   B VOLTAR
 A START   L1 R1 TIMER, CLOCK   B BACK	A INICIAR   L1 R1 TEMPORIZADOR, RELÓGIO   B VOLTAR
 UPDATER	ATUALIZADOR
+SSH is off	SSH ESTÁ DESLIGADO
+Turn it on to run commands and copy files from a computer on the same Wi-Fi. It stays on until you turn it off, also while you play.	LIGUE PARA EXECUTAR COMANDOS E COPIAR ARQUIVOS DE UM COMPUTADOR NO MESMO WI-FI. FICA LIGADO ATÉ VOCÊ DESLIGAR, TAMBÉM ENQUANTO VOCÊ JOGA.
+Anyone with the password can read, change and delete everything here, saves too.	QUEM TIVER A SENHA PODE LER, MUDAR E APAGAR TUDO AQUI, SAVES TAMBÉM.
+SSH is on	SSH ESTÁ LIGADO
+This Wi-Fi has no password, so computers can't connect over it.	ESTE WI-FI NÃO TEM SENHA, ENTÃO NÃO DÁ PARA CONECTAR POR ELE.
+Wi-Fi isn't connected. Turn it on in Settings > Network > Wi-Fi.	WI-FI SEM CONEXÃO. LIGUE EM AJUSTES > REDE > WI-FI.
+Password	SENHA
+It works whenever Wi-Fi is on, also while you play a game.	FUNCIONA SEMPRE QUE O WI-FI ESTÁ LIGADO, TAMBÉM ENQUANTO VOCÊ JOGA.
+A TURN OFF   X NEW PASSWORD   B BACK	A DESLIGAR   X NOVA SENHA   B VOLTAR
+NEW PASSWORD?	NOVA SENHA?
+The old one stops working and anyone connected is disconnected.	A ANTIGA DEIXA DE VALER E QUEM ESTIVER CONECTADO É DESCONECTADO.
+NEW PASSWORD	NOVA SENHA
+SSH couldn't be turned on.	NÃO FOI POSSÍVEL LIGAR O SSH.
+The password couldn't be saved.	NÃO FOI POSSÍVEL SALVAR A SENHA.

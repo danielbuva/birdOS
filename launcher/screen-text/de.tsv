@@ -623,31 +623,12 @@ RADIO / COUNTRY	RADIO / LAND
 RADIO / STYLE	RADIO / STIL
 Part of the station's name	TEIL DES SENDERNAMENS
 RADIO / SEARCH	RADIO / SUCHE
-REMOTE ACCESS	FERNZUGRIFF
-On your computer, run this in a terminal	AM COMPUTER, IN EINEM TERMINAL
-Password, new each time	PASSWORT, JEDES MAL NEU
 The first time, your computer should show	BEIM ERSTEN MAL SOLL DER PC ZEIGEN
-Someone is	JEMAND IST
-Several are	MEHRERE SIND
-Waiting for a connection. Turns off when you exit.	WARTE. AUS, WENN DU GEHST.
 B TURN OFF	B AUSSCHALTEN
-THIS WI-FI HAS NO PASSWORD	DIESES WLAN HAT KEIN PASSWORT
-Anyone nearby can join this network and try to connect. Turn on remote access anyway?	JEDER IN DER NÄHE KANN BEITRETEN UND ES VERSUCHEN. FERNZUGRIFF TROTZDEM AN?
 TURN ON	EINSCHALTEN
-SOMEONE IS CONNECTED	JEMAND IST VERBUNDEN
-Turning it off ends the connection.	AUSSCHALTEN TRENNT DIE VERBINDUNG.
 TURN OFF	AUSSCHALTEN
-Remote access turned off because the handheld went to sleep.	DAS GERÄT IST EINGESCHLAFEN, DAHER AUSGESCHALTET.
-Remote access turned off because the handheld is locked.	DAS GERÄT IST GESPERRT, DAHER AUSGESCHALTET.
-Remote access turned off because the Wi-Fi network changed or was lost.	DAS WLAN HAT SICH GEÄNDERT ODER IST WEG, DAHER AUSGESCHALTET.
-Turned off after five wrong passwords.	NACH FÜNF FALSCHEN PASSWÖRTERN ABGESCHALTET.
-Remote access turned off after 30 minutes with no connection.	EINE HALBE STUNDE WAR NIEMAND VERBUNDEN, DAHER AUSGESCHALTET.
-Remote access couldn't start or stopped.	FERNZUGRIFF STARTETE NICHT ODER BRACH AB.
 Not available while the handheld is locked.	NICHT VERFÜGBAR, SOLANGE DAS GERÄT GESPERRT IST.
-TURN ON REMOTE ACCESS?	FERNZUGRIFF EINSCHALTEN?
-Anyone with its password can read, change and delete everything here, saves too.	WER DAS PASSWORT HAT, KANN HIER ALLES LESEN, ÄNDERN UND LÖSCHEN, AUCH SPIELSTÄNDE.
 A game is still saving. Try again in a moment.	EIN SPIEL SPEICHERT NOCH. GLEICH NOCH EINMAL.
-REMOTE ACCESS IS OFF	FERNZUGRIFF IST AUS
 WITHOUT A PICTURE	OHNE BILD
 To use your own, add images/NAME.png to the games folder	EIGENES: IMAGES/NAME.PNG NEBEN DEN SPIELEN
 SCRAPER	BILDER HOLEN
@@ -1342,3 +1323,17 @@ A START   DPAD CHANGE   B BACK	A START   DPAD ÄNDERN   B ZURÜCK
 A RESUME   Y RESET   L1 R1 TIMER, CLOCK   B BACK	A WEITER   Y AUF NULL   L1 R1 TIMER, UHR   B ZURÜCK
 A START   L1 R1 TIMER, CLOCK   B BACK	A START   L1 R1 TIMER, UHR   B ZURÜCK
 UPDATER	UPDATER
+SSH is off	SSH IST AUS
+Turn it on to run commands and copy files from a computer on the same Wi-Fi. It stays on until you turn it off, also while you play.	EINSCHALTEN, UM VON EINEM COMPUTER IM SELBEN WLAN BEFEHLE AUSZUFÜHREN UND DATEIEN ZU KOPIEREN. BLEIBT AN, AUCH BEIM SPIELEN.
+Anyone with the password can read, change and delete everything here, saves too.	WER DAS PASSWORT HAT, KANN HIER ALLES LESEN, ÄNDERN UND LÖSCHEN, AUCH SPIELSTÄNDE.
+SSH is on	SSH IST AN
+This Wi-Fi has no password, so computers can't connect over it.	DIESES WLAN HAT KEIN PASSWORT, DARÜBER IST KEINE VERBINDUNG MÖGLICH.
+Wi-Fi isn't connected. Turn it on in Settings > Network > Wi-Fi.	WLAN NICHT VERBUNDEN. UNTER EINSTELLUNGEN > NETZWERK > WLAN EINSCHALTEN.
+Password	PASSWORT
+It works whenever Wi-Fi is on, also while you play a game.	FUNKTIONIERT, SOLANGE WLAN AN IST, AUCH BEIM SPIELEN.
+A TURN OFF   X NEW PASSWORD   B BACK	A AUS   X NEUES PASSWORT   B ZURÜCK
+NEW PASSWORD?	NEUES PASSWORT?
+The old one stops working and anyone connected is disconnected.	DAS ALTE GILT NICHT MEHR UND ALLE VERBUNDENEN WERDEN GETRENNT.
+NEW PASSWORD	NEU
+SSH couldn't be turned on.	SSH LIESS SICH NICHT EINSCHALTEN.
+The password couldn't be saved.	DAS PASSWORT WURDE NICHT GESPEICHERT.

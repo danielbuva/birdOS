@@ -401,15 +401,10 @@ RADIO / FAVORITES	RADIO / FAVORITOS
 RADIO / COUNTRY	RADIO / PAÍS
 RADIO / STYLE	RADIO / ESTILO
 RADIO / SEARCH	RADIO / BUSCAR
-REMOTE ACCESS	ACCESO REMOTO
 B TURN OFF	B APAGAR
-THIS WI-FI HAS NO PASSWORD	ESTE WI-FI NO TIENE CONTRASEÑA
 TURN ON	ENCENDER
 BACK	ATRÁS
-SOMEONE IS CONNECTED	HAY ALGUIEN CONECTADO
 TURN OFF	APAGAR
-TURN ON REMOTE ACCESS?	¿ENCENDER EL ACCESO REMOTO?
-REMOTE ACCESS IS OFF	EL ACCESO REMOTO ESTÁ APAGADO
 WITHOUT A PICTURE	SIN IMAGEN
 SCRAPER	CARÁTULAS
 NO GAMES ON THIS CARD YET	AÚN NO HAY JUEGOS EN LA TARJETA
@@ -814,21 +809,8 @@ Press Y on a station to add it to Favorites	PULSA Y EN UNA EMISORA PARA GUARDARL
 No stations found	NO HAY EMISORAS
 Couldn't save the favorite	NO SE PUDO GUARDAR EL FAVORITO
 Part of the station's name	PARTE DEL NOMBRE DE LA EMISORA
-On your computer, run this in a terminal	EN TU ORDENADOR, EN UNA TERMINAL
-Password, new each time	CONTRASEÑA, NUEVA CADA VEZ
 The first time, your computer should show	LA PRIMERA VEZ, EL ORDENADOR DEBE MOSTRAR
-Someone is	ALGUIEN ESTÁ
-Several are	VARIOS ESTÁN
-Anyone nearby can join this network and try to connect. Turn on remote access anyway?	CUALQUIERA CERCA PUEDE UNIRSE E INTENTAR ENTRAR. ¿ENCENDER EL ACCESO REMOTO?
-Turning it off ends the connection.	AL APAGARLO SE CORTA LA CONEXIÓN.
-Remote access turned off because the handheld went to sleep.	LA CONSOLA SE DURMIÓ, ASÍ QUE SE APAGÓ.
-Remote access turned off because the handheld is locked.	LA CONSOLA ESTÁ BLOQUEADA, ASÍ QUE SE APAGÓ.
-Remote access turned off because the Wi-Fi network changed or was lost.	LA RED WI-FI CAMBIÓ O SE PERDIÓ, ASÍ QUE SE APAGÓ.
-Turned off after five wrong passwords.	DESACTIVADO TRAS CINCO CONTRASEÑAS ERRÓNEAS.
-Remote access turned off after 30 minutes with no connection.	NADIE SE CONECTÓ EN MEDIA HORA, ASÍ QUE SE APAGÓ.
-Remote access couldn't start or stopped.	EL ACCESO REMOTO NO ARRANCÓ O SE PARÓ.
 Not available while the handheld is locked.	NO DISPONIBLE CON LA CONSOLA BLOQUEADA.
-Anyone with its password can read, change and delete everything here, saves too.	QUIEN TENGA LA CONTRASEÑA PUEDE LEER, CAMBIAR Y BORRAR TODO, PARTIDAS TAMBIÉN.
 A game is still saving. Try again in a moment.	UN JUEGO AÚN SE GUARDA. PRUEBA EN UN MOMENTO.
 To use your own, add images/NAME.png to the games folder	LAS TUYAS: IMAGES/NAME.PNG JUNTO A LOS JUEGOS
 The card is full or can't be written to. Downloaded pictures are saved.	LA TARJETA ESTÁ LLENA O NO SE PUEDE ESCRIBIR. LO HECHO SE CONSERVA.
@@ -992,7 +974,6 @@ Downloading...	DESCARGANDO...
 Saved. Find it in Play	GUARDADO. ESTÁ EN JUGAR
 PC asleep? Press A to wake it	¿DORMIDO? A LO DESPIERTA
 Loading...	CARGANDO...
-Waiting for a connection. Turns off when you exit.	ESPERANDO. SE APAGA AL SALIR.
 Connected. Getting ready...	CONECTADOS. PREPARANDO...
 Connected. Waiting for the other handheld...	CONECTADOS. ESPERANDO AL OTRO JUEGO...
 Starting...	EMPEZANDO...
@@ -1401,3 +1382,17 @@ A START   DPAD CHANGE   B BACK	A EMPEZAR   DPAD CAMBIA   B ATRÁS
 A RESUME   Y RESET   L1 R1 TIMER, CLOCK   B BACK	A SEGUIR   Y A CERO   L1 R1 TEMPORIZADOR, RELOJ   B ATRÁS
 A START   L1 R1 TIMER, CLOCK   B BACK	A EMPEZAR   L1 R1 TEMPORIZADOR, RELOJ   B ATRÁS
 UPDATER	ACTUALIZADOR
+SSH is off	SSH ESTÁ APAGADO
+Turn it on to run commands and copy files from a computer on the same Wi-Fi. It stays on until you turn it off, also while you play.	ENCIÉNDELO PARA EJECUTAR ÓRDENES Y COPIAR ARCHIVOS DESDE UN ORDENADOR EN EL MISMO WI-FI. SIGUE ENCENDIDO HASTA QUE LO APAGUES, TAMBIÉN MIENTRAS JUEGAS.
+Anyone with the password can read, change and delete everything here, saves too.	QUIEN TENGA LA CONTRASEÑA PUEDE LEER, CAMBIAR Y BORRAR TODO LO QUE HAY AQUÍ, PARTIDAS TAMBIÉN.
+SSH is on	SSH ESTÁ ENCENDIDO
+This Wi-Fi has no password, so computers can't connect over it.	ESTE WI-FI NO TIENE CONTRASEÑA, ASÍ QUE NO SE PUEDE ENTRAR POR ÉL.
+Wi-Fi isn't connected. Turn it on in Settings > Network > Wi-Fi.	WI-FI SIN CONEXIÓN. ACTÍVALO EN AJUSTES > RED > WI-FI.
+Password	CONTRASEÑA
+It works whenever Wi-Fi is on, also while you play a game.	FUNCIONA SIEMPRE QUE EL WI-FI ESTÉ ACTIVADO, TAMBIÉN MIENTRAS JUEGAS.
+A TURN OFF   X NEW PASSWORD   B BACK	A APAGAR   X OTRA CONTRASEÑA   B ATRÁS
+NEW PASSWORD?	¿OTRA CONTRASEÑA?
+The old one stops working and anyone connected is disconnected.	LA ANTERIOR DEJA DE SERVIR Y SE DESCONECTA A QUIEN ESTÉ CONECTADO.
+NEW PASSWORD	OTRA CONTRASEÑA
+SSH couldn't be turned on.	NO SE PUDO ENCENDER SSH.
+The password couldn't be saved.	NO SE PUDO GUARDAR LA CONTRASEÑA.

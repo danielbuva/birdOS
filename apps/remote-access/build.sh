@@ -10,6 +10,8 @@ ${CC:-aarch64-linux-musl-gcc} ${CPU:--mcpu=cortex-a53} -Os -std=gnu17 -static -s
 	-ffunction-sections -fdata-sections -Wl,--gc-sections -I"$repo/tools/phone" -I"$repo/apps/kit" \
 	-o "$out/bin/remote" "$repo/apps/remote-access/remote.c" \
 	"$repo/apps/kit/bird-kit.c" "$repo/apps/kit/qrcodegen.c" -lcrypt
+cp "$repo/apps/remote-access/remote-wifi" "$out/bin/remote-wifi"
+chmod 755 "$out/bin/remote-wifi"
 cp "$repo/LICENSE" "$out/LICENSES/GPL-2.0"
 # The app kit carries Project Nayuki's QR code generator.
 sed -n '1,/\*\//p' "$repo/apps/kit/qrcodegen.c" >"$out/LICENSES/qrcodegen-MIT"

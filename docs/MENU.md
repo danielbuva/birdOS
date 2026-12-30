@@ -822,7 +822,7 @@ So for a child: unlocked, press Y on the games, systems or albums they may have,
   whether the lock exists, [changing players](PLAYERS.md) waits and RetroArch
   keeps its own settings closed. The lock survives a restart.
   Deleting the file on a computer unlocks the menu too.
-- **Other programs** that must not run while locked (a switcher, remote access) look for that file.
+- **Other programs** that must not run while locked (a switcher, SSH) look for that file.
 - **Cost:** a cold start reads that file once, when the card is there, before anything queued can start. A return from a game reads
   nothing: the mode travels in the return record. Nothing is added before the first picture, so for the moment until the card is
   there (about 0.3 s on A, estimate) a locked cold start still shows the usual Home. Nothing under Settings can be changed in that time.

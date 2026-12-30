@@ -32,7 +32,7 @@ SCREENS = {
     "apps/patches/patches.c": "Patches",
     "apps/photos/photos.c": "Photos", "apps/photos/decode.c": "Photos", "apps/photos/heic.c": "Photos",
     "apps/picture/picture.c": "Game picture", "apps/playtime/playtime.c": "Playtime",
-    "apps/playtime/screen.c": "Playtime", "apps/radio/app.c": "Radio", "apps/remote-access/remote.c": "Remote access",
+    "apps/playtime/screen.c": "Playtime", "apps/radio/app.c": "Radio", "apps/remote-access/remote.c": "SSH",
     "apps/scraper/auto-words.h": "Box art", "apps/scraper/settings.h": "Box art",
     "apps/scraper/settings-screen.h": "Box art", "apps/scraper/bird-scraper.c": "Box art", "apps/shortcuts/shortcuts.c": "Button shortcuts",
     "apps/sunvox/pad.c": "SunVox", "apps/terminal/terminal.c": "Terminal",
@@ -74,7 +74,7 @@ def is_text(value: str, marks: str) -> bool:
         return False
     if value == "WARN ":  # the kiosk shows only what follows the command
         return False
-    if "\\n" in value or re.match(r"Bird |Accepted |Failed password|Server listening", bare):
+    if "\\n" in value or re.match(r"Bird |Accepted |Disconnected from user|Server listening", bare):
         return False
     if re.match(r"[A-Z][A-Za-z'-]*([.,:?]? [A-Za-z0-9]|\.\.\.$)", bare) and re.search("[a-z]", bare):
         return not re.search(r"[_\\{}]|=%", value)

@@ -623,31 +623,12 @@ RADIO / COUNTRY	ラジオ / 国
 RADIO / STYLE	ラジオ / ジャンル
 Part of the station's name	局名の一部
 RADIO / SEARCH	ラジオ / 検索
-REMOTE ACCESS	リモートアクセス
-On your computer, run this in a terminal	パソコンのターミナルで
-Password, new each time	パスワードは毎回新しい
 The first time, your computer should show	初回はPCにこれが出ます
-Someone is	接続者1名
-Several are	接続者が複数
-Waiting for a connection. Turns off when you exit.	待機中。終了すると切れます。
 B TURN OFF	B オフにする
-THIS WI-FI HAS NO PASSWORD	このWI-FIはパスワードなしです
-Anyone nearby can join this network and try to connect. Turn on remote access anyway?	近くの誰でも参加して侵入を試せます。それでもオンにしますか？
 TURN ON	オンにする
-SOMEONE IS CONNECTED	誰かが接続中です
-Turning it off ends the connection.	オフにすると接続が切れます。
 TURN OFF	オフにする
-Remote access turned off because the handheld went to sleep.	本体がスリープしたのでオフにしました。
-Remote access turned off because the handheld is locked.	本体がロックされたのでオフにしました。
-Remote access turned off because the Wi-Fi network changed or was lost.	WI-FIが変わったか切れたのでオフにしました。
-Turned off after five wrong passwords.	パスワードが5回違ったため受付を終了しました。
-Remote access turned off after 30 minutes with no connection.	30分間接続がなかったのでオフにしました。
-Remote access couldn't start or stopped.	リモートアクセスを開始できないか停止しました。
 Not available while the handheld is locked.	ロック中は使えません。
-TURN ON REMOTE ACCESS?	リモートアクセスをオンに？
-Anyone with its password can read, change and delete everything here, saves too.	パスワードを知る人はここの全て(セーブ含む)を読み書き削除できます。
 A game is still saving. Try again in a moment.	ゲームを保存中です。少し後で再試行してください。
-REMOTE ACCESS IS OFF	リモートアクセスはオフです
 WITHOUT A PICTURE	画像なし
 To use your own, add images/NAME.png to the games folder	自分の画像：ゲーム横のIMAGES/名前.PNG
 SCRAPER	画像取得
@@ -1342,3 +1323,17 @@ A START   DPAD CHANGE   B BACK	A 開始   DPAD 変更   B 戻る
 A RESUME   Y RESET   L1 R1 TIMER, CLOCK   B BACK	A 再開   Y リセット   L1 R1 タイマー、時計   B 戻る
 A START   L1 R1 TIMER, CLOCK   B BACK	A 開始   L1 R1 タイマー、時計   B 戻る
 UPDATER	こうしん
+SSH is off	SSH はオフです
+Turn it on to run commands and copy files from a computer on the same Wi-Fi. It stays on until you turn it off, also while you play.	オンにすると、同じ WI-FI のパソコンからコマンドを実行したりファイルをコピーしたりできます。オフにするまで、ゲーム中もオンです。
+Anyone with the password can read, change and delete everything here, saves too.	パスワードを知る人は、セーブも含めてすべてを読み、変更し、削除できます。
+SSH is on	SSH はオンです
+This Wi-Fi has no password, so computers can't connect over it.	この WI-FI にはパスワードがないため、接続できません。
+Wi-Fi isn't connected. Turn it on in Settings > Network > Wi-Fi.	WI-FI 未接続です。設定 > ネットワーク > WI-FI でオンにしてください。
+Password	パスワード
+It works whenever Wi-Fi is on, also while you play a game.	WI-FI がオンなら、ゲーム中も使えます。
+A TURN OFF   X NEW PASSWORD   B BACK	A オフ   X 新しいパスワード   B 戻る
+NEW PASSWORD?	パスワードを変更？
+The old one stops working and anyone connected is disconnected.	前のパスワードは使えなくなり、接続中の相手は切断されます。
+NEW PASSWORD	新しくする
+SSH couldn't be turned on.	SSH をオンにできませんでした。
+The password couldn't be saved.	パスワードを保存できませんでした。

@@ -623,31 +623,12 @@ RADIO / COUNTRY	电台 / 国家
 RADIO / STYLE	电台 / 风格
 Part of the station's name	电台名称的一部分
 RADIO / SEARCH	电台 / 搜索
-REMOTE ACCESS	远程访问
-On your computer, run this in a terminal	在电脑的终端里
-Password, new each time	密码，每次都不同
 The first time, your computer should show	首次连接时电脑应显示
-Someone is	有人正在
-Several are	多人正在
-Waiting for a connection. Turns off when you exit.	等待中。离开即关闭。
 B TURN OFF	B 关闭
-THIS WI-FI HAS NO PASSWORD	此WI-FI没有密码
-Anyone nearby can join this network and try to connect. Turn on remote access anyway?	附近任何人都能加入并尝试进入。仍要开启远程访问吗？
 TURN ON	开启
-SOMEONE IS CONNECTED	有人已连接
-Turning it off ends the connection.	关闭将断开连接。
 TURN OFF	关闭
-Remote access turned off because the handheld went to sleep.	本机已休眠，远程访问已关闭。
-Remote access turned off because the handheld is locked.	本机已锁定，远程访问已关闭。
-Remote access turned off because the Wi-Fi network changed or was lost.	WI-FI网络已更换或丢失，远程访问已关闭。
-Turned off after five wrong passwords.	有人输错五次密码，已关闭入口。
-Remote access turned off after 30 minutes with no connection.	半小时无人连接，已关闭。
-Remote access couldn't start or stopped.	远程访问无法启动或已停止。
 Not available while the handheld is locked.	本机锁定时不可用。
-TURN ON REMOTE ACCESS?	开启远程访问？
-Anyone with its password can read, change and delete everything here, saves too.	知道密码的人可读取、修改和删除这里的一切，包括存档。
 A game is still saving. Try again in a moment.	有游戏仍在存档。请稍后再试。
-REMOTE ACCESS IS OFF	远程访问已关闭
 WITHOUT A PICTURE	没有封面
 To use your own, add images/NAME.png to the games folder	自备：游戏旁的 IMAGES/名称.PNG
 SCRAPER	封面下载
@@ -1342,3 +1323,17 @@ A START   DPAD CHANGE   B BACK	A 开始   DPAD 更改   B 返回
 A RESUME   Y RESET   L1 R1 TIMER, CLOCK   B BACK	A 继续   Y 清零   L1 R1 倒计时、时钟   B 返回
 A START   L1 R1 TIMER, CLOCK   B BACK	A 开始   L1 R1 倒计时、时钟   B 返回
 UPDATER	系统更新
+SSH is off	SSH 已关闭
+Turn it on to run commands and copy files from a computer on the same Wi-Fi. It stays on until you turn it off, also while you play.	开启后，可以从同一 WI-FI 下的电脑运行命令和复制文件。在关闭之前一直开启，游戏时也是如此。
+Anyone with the password can read, change and delete everything here, saves too.	知道密码的人可以读取、修改和删除这里的一切，包括存档。
+SSH is on	SSH 已开启
+This Wi-Fi has no password, so computers can't connect over it.	此 WI-FI 没有密码，电脑无法通过它连接。
+Wi-Fi isn't connected. Turn it on in Settings > Network > Wi-Fi.	WI-FI 未连接。请在设置 > 网络 > WI-FI 中开启。
+Password	密码
+It works whenever Wi-Fi is on, also while you play a game.	只要 WI-FI 开启就能使用，游戏时也可以。
+A TURN OFF   X NEW PASSWORD   B BACK	A 关闭   X 新密码   B 返回
+NEW PASSWORD?	更换密码？
+The old one stops working and anyone connected is disconnected.	旧密码将失效，已连接的设备会断开。
+NEW PASSWORD	新密码
+SSH couldn't be turned on.	无法开启 SSH。
+The password couldn't be saved.	无法保存密码。

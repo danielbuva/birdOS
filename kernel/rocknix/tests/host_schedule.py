@@ -20,7 +20,7 @@ PARALLEL.update(f"test-{name}.py" for name in """
 a53 a53-core-model a53-cycles a53-gpu-reads a53-kept a53-variants achievements ahead-rule ahead-screen
 alpha-parts american-english app-backup app-battery app-brattoi app-browser app-calculator app-clock
 app-cleanup app-games app-kit app-moonlight app-photos app-picture app-player app-playtime app-remote-access
-app-remote-access-crowd app-screen app-settle app-shortcuts app-start app-store app-terminal app-welcome
+app-screen app-settle app-shortcuts app-start app-store app-terminal app-welcome
 apps arcade-games arm64-fixed-xor-transform battery-empty battery-end battery-rest bench-biglist
 bench-cards bench-graphs bench-kit bench-results beside bird-audio bird-bench bird-bluetooth bird-boot
 bird-card-sync bird-chime bird-dev bird-frame bird-gain bird-grow bird-init bird-initcall-profile
@@ -99,10 +99,10 @@ PARALLEL.add("test-theme-page-waits.py")
 
 # These listen at, or send to, an address that a computer has once: the menu's and the
 # screen's abstract sockets, RetroArch's port 55355, and netplay's ports, which any other
-# connection may hold. test-app-remote-access.py reads the list of all connections. Each
+# connection may hold. Each
 # gets a network of its own (host_network.py). Where that isn't possible, they take turns.
 ADDRESSES = set("""
-test-app-clock.py test-app-remote-access.py test-bird-kiosk.sh test-bird-library-index.py
+test-app-clock.py test-bird-kiosk.sh test-bird-library-index.py
 test-bird-standby-awake.py test-bird-standby-deep.py test-bird-standby-perf.py test-charger-start.py
 test-clip.py test-closing-game.py test-dsperate-host.py test-fixed-control-exit-publication.sh
 test-fixed-controls-c.sh test-game-switch.py test-netplay.py test-playlimit.py test-save-queue.py
@@ -118,7 +118,7 @@ test-exit-chord.py test-game-switch.py test-menu-first.py test-shutdown-open-gam
 # These mostly wait, for a timer or a program's time limit, and use about a third of a
 # processor at most. Four of them take one job between them (host_runner.room).
 WAITING = {f"test-{name}" for name in """
-app-clock.py app-picture.py app-remote-access-crowd.py app-settle.py app-start.py app-store.py
+app-clock.py app-picture.py app-settle.py app-start.py app-store.py
 app-welcome.py bird-dev.py bird-init.py bird-phone.py bird-standby-awake.py bird-stats.py black-limit.py
 charger-start.py codec-rate.py drastic-menu.py emulators-screen.py exit-chord.py first-game.py
 fixed-controls-c.sh frame-power.py game-menu.py game-notes.py game-switch.py guide.py light-race.py
@@ -145,7 +145,7 @@ LONG = [f"test-{name}" for name in """
 app-clock.py exit-chord.py game-menu.py bird-phone.py uboot-flash.py plumage.sh packed.py cart-theme.py
 changed-steps.py app-store.py achievements.py handheld.py release-verify.py offline-build.py
 migration-card.py bird-init.py stock-root-supervisor.sh charger-start.py app-start.py netplay.py
-core-recipe.py app-remote-access-crowd.py light-race.py sync-cards.py game-switch.py sync-engine.py
+core-recipe.py light-race.py sync-cards.py game-switch.py sync-engine.py
 guide.py codec-rate.py shutdown-open-game.py bird-standby-awake.py drastic-menu.py uboot-fel.py
 sync-dav.py frame-power.py ahead-screen.py scraper.py desktop-migration.py installer-build.py
 update-path.py source-system.sh save-adoption.py menu-first.py a53-kept.py app-kit.py

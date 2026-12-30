@@ -818,7 +818,10 @@ static void heard(struct radio_player *p, const char *line)
 static void rearm(void)
 {
     long left = radio_player_timeout(&player), now = kit_now();
-    long const at[] = { settled_at, open_at, watching && banner_up ? banner_until : 0 };
+    /* A connecting banner stays up until the player answers. An expired
+     * deadline for it would otherwise wake us every millisecond. */
+    bool hide = watching && banner_up && player.state == RADIO_PLAYING;
+    long const at[] = { settled_at, open_at, hide ? banner_until : 0 };
     for (int i = 0; i < 3; i++)
         if (at[i] && (left < 0 || at[i] - now < left))
             left = at[i] > now ? at[i] - now : 0;

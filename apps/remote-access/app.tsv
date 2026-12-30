@@ -1,12 +1,12 @@
 birdapp	1
 id	remote-access
-number	2
-version	1.1
-name	Remote access
-about	Access the SD card over SSH and SFTP
+number	3
+version	2.0
+name	SSH
+about	SSH and SFTP from a computer on your Wi-Fi
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/remote
-row	manage.network	REMOTE ACCESS
+row	manage.network	SSH
 needs	wifi
-library
+on	wifi	on	bin/remote-wifi

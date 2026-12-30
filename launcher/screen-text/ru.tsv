@@ -623,31 +623,12 @@ RADIO / COUNTRY	РАДИО / СТРАНА
 RADIO / STYLE	РАДИО / СТИЛЬ
 Part of the station's name	ЧАСТЬ НАЗВАНИЯ СТАНЦИИ
 RADIO / SEARCH	РАДИО / ПОИСК
-REMOTE ACCESS	УДАЛЕННЫЙ ДОСТУП
-On your computer, run this in a terminal	НА КОМПЬЮТЕРЕ, В ТЕРМИНАЛЕ
-Password, new each time	ПАРОЛЬ, КАЖДЫЙ РАЗ НОВЫЙ
 The first time, your computer should show	В ПЕРВЫЙ РАЗ ПК ДОЛЖЕН ПОКАЗАТЬ
-Someone is	КТО-ТО
-Several are	НЕСКОЛЬКО
-Waiting for a connection. Turns off when you exit.	ОЖИДАНИЕ. ВЫКЛ. ПРИ ВЫХОДЕ.
 B TURN OFF	B ВЫКЛЮЧИТЬ
-THIS WI-FI HAS NO PASSWORD	У ЭТОЙ СЕТИ WI-FI НЕТ ПАРОЛЯ
-Anyone nearby can join this network and try to connect. Turn on remote access anyway?	ЛЮБОЙ РЯДОМ МОЖЕТ ВОЙТИ И ПРОБОВАТЬ. ВСЕ РАВНО ВКЛЮЧИТЬ УДАЛЕННЫЙ ДОСТУП?
 TURN ON	ВКЛЮЧИТЬ
-SOMEONE IS CONNECTED	КТО-ТО ПОДКЛЮЧЕН
-Turning it off ends the connection.	ВЫКЛЮЧЕНИЕ РАЗОРВЕТ СВЯЗЬ.
 TURN OFF	ВЫКЛЮЧИТЬ
-Remote access turned off because the handheld went to sleep.	КОНСОЛЬ УСНУЛА, ДОСТУП ВЫКЛЮЧЕН.
-Remote access turned off because the handheld is locked.	КОНСОЛЬ ЗАПЕРТА, ДОСТУП ВЫКЛЮЧЕН.
-Remote access turned off because the Wi-Fi network changed or was lost.	СЕТЬ WI-FI СМЕНИЛАСЬ ИЛИ ПРОПАЛА, ДОСТУП ВЫКЛЮЧЕН.
-Turned off after five wrong passwords.	ВЫКЛЮЧЕНО ПОСЛЕ ПЯТИ НЕВЕРНЫХ ПАРОЛЕЙ.
-Remote access turned off after 30 minutes with no connection.	ПОЛЧАСА НИКОГО НЕ БЫЛО, ДОСТУП ВЫКЛЮЧЕН.
-Remote access couldn't start or stopped.	УДАЛЕННЫЙ ДОСТУП НЕ ЗАПУСТИЛСЯ ИЛИ ОСТАНОВИЛСЯ.
 Not available while the handheld is locked.	НЕДОСТУПНО, ПОКА КОНСОЛЬ ЗАПЕРТА.
-TURN ON REMOTE ACCESS?	ВКЛЮЧИТЬ УДАЛЕННЫЙ ДОСТУП?
-Anyone with its password can read, change and delete everything here, saves too.	ЗНАЮЩИЙ ПАРОЛЬ МОЖЕТ ЧИТАТЬ, МЕНЯТЬ И УДАЛЯТЬ ЗДЕСЬ ВСЕ, И СОХРАНЕНИЯ.
 A game is still saving. Try again in a moment.	ИГРА ЕЩЕ СОХРАНЯЕТСЯ. ПОПРОБУЙТЕ ЧУТЬ ПОЗЖЕ.
-REMOTE ACCESS IS OFF	УДАЛЕННЫЙ ДОСТУП ВЫКЛЮЧЕН
 WITHOUT A PICTURE	БЕЗ КАРТИНКИ
 To use your own, add images/NAME.png to the games folder	СВОЯ: IMAGES/ИМЯ.PNG РЯДОМ С ИГРАМИ
 SCRAPER	ОБЛОЖКИ
@@ -1342,3 +1323,17 @@ A START   DPAD CHANGE   B BACK	A СТАРТ   DPAD МЕНЯТЬ   B НАЗАД
 A RESUME   Y RESET   L1 R1 TIMER, CLOCK   B BACK	A ДАЛЬШЕ   Y СБРОС   L1 R1 ТАЙМЕР, ЧАСЫ   B НАЗАД
 A START   L1 R1 TIMER, CLOCK   B BACK	A СТАРТ   L1 R1 ТАЙМЕР, ЧАСЫ   B НАЗАД
 UPDATER	ОБНОВЛЕНИЕ
+SSH is off	SSH ВЫКЛЮЧЕН
+Turn it on to run commands and copy files from a computer on the same Wi-Fi. It stays on until you turn it off, also while you play.	ВКЛЮЧИТЕ, ЧТОБЫ ВЫПОЛНЯТЬ КОМАНДЫ И КОПИРОВАТЬ ФАЙЛЫ С КОМПЬЮТЕРА В ТОЙ ЖЕ СЕТИ WI-FI. РАБОТАЕТ, ПОКА НЕ ВЫКЛЮЧИТЕ, И ВО ВРЕМЯ ИГРЫ.
+Anyone with the password can read, change and delete everything here, saves too.	ЗНАЯ ПАРОЛЬ, ЗДЕСЬ МОЖНО ЧИТАТЬ, МЕНЯТЬ И УДАЛЯТЬ ВСЁ, ВКЛЮЧАЯ СОХРАНЕНИЯ.
+SSH is on	SSH ВКЛЮЧЁН
+This Wi-Fi has no password, so computers can't connect over it.	У ЭТОЙ СЕТИ WI-FI НЕТ ПАРОЛЯ, ПОЭТОМУ ПОДКЛЮЧИТЬСЯ ПО НЕЙ НЕЛЬЗЯ.
+Wi-Fi isn't connected. Turn it on in Settings > Network > Wi-Fi.	WI-FI НЕ ПОДКЛЮЧЁН. ВКЛЮЧИТЕ ЕГО: НАСТРОЙКИ > СЕТЬ > WI-FI.
+Password	ПАРОЛЬ
+It works whenever Wi-Fi is on, also while you play a game.	РАБОТАЕТ, КОГДА ВКЛЮЧЁН WI-FI, И ВО ВРЕМЯ ИГРЫ.
+A TURN OFF   X NEW PASSWORD   B BACK	A ВЫКЛ   X НОВЫЙ ПАРОЛЬ   B НАЗАД
+NEW PASSWORD?	НОВЫЙ ПАРОЛЬ?
+The old one stops working and anyone connected is disconnected.	СТАРЫЙ ПЕРЕСТАНЕТ РАБОТАТЬ, А ВСЕ ПОДКЛЮЧЕНИЯ БУДУТ РАЗОРВАНЫ.
+NEW PASSWORD	НОВЫЙ ПАРОЛЬ
+SSH couldn't be turned on.	НЕ УДАЛОСЬ ВКЛЮЧИТЬ SSH.
+The password couldn't be saved.	НЕ УДАЛОСЬ СОХРАНИТЬ ПАРОЛЬ.
