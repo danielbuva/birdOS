@@ -443,7 +443,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | bird-kiosk copy | ? | Nobody. Every launch path runs /flash/bird/bird-kiosk | remove | A second copy of the compositor |
 | Audio session | ? | The pipewire process, at start | ours | Session and routes inside the daemon |
 | Saves of other systems | ? | The library index, only with a card in the second slot. Also Import saves | ours | Takes over the save another system left for a game ([SECOND_CARD](SECOND_CARD.md)) |
-| Import saves | 0.0 MB | Settings > Games > Saves | part | Already the save-import part |
+| Import saves | 0.0 MB | Settings > Games > Saves > Import saves | part | Already the save-import part |
 | Core identities, first-use copy | ? | Each RetroArch launch; first start of a card | ours | One small read for each core; seeds settings |
 
 ### Games and media

@@ -6,7 +6,7 @@ State: tested on a computer. **In no build, on no unit.** The half that reads th
 (`tools/system/bird-session.h`) is in build 17 (on A), not tried there.
 Build 16 and older save choices that no game follows.
 
-- **A**, then the new button. A button that was taken swaps places. **X** leaves the action without a button, **Y** brings the usual ones back.
+- **A**, then the new button. A button that was taken swaps places. **X** clears an optional action (not Hold), **Y** brings the usual ones back.
 - The button to hold is Select, L3 or R3. **Hold + Start always ends a game** and can't be given away, nor can Menu, which belongs to brightness.
 - Extra actions without a button at first: fast while held, screenshot, next and last save slot.
 - It holds for everything that plays in RetroArch, from the next game on. PSP and DS games have Menu + R2, R1 and L1 too, from build 24, but

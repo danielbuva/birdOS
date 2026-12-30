@@ -104,3 +104,53 @@ received targeted test-only fixes; the memory-trial owner has been
 notified. No failure was ignored to manufacture parity. Later main
 revisions require fresh testing. Needs Mac: unrestricted sanitizer
 and native host timing; no handheld latency claim.
+
+
+## Ordinary fixture scheduling (T1, host, 2026-12-30)
+
+Matched run on the Linux cloud checkout at `f77e7767` plus the
+`dot/stability` fixtures through Q7. Timings are **host only**, not
+handheld measurements. The run deliberately selected 25 reviewed ordinary
+positive fixtures (rendering, accounting, settings, generated libraries,
+and idle observations); this is not a ranking of the entire repository.
+Other tests need their own facility and scope review before benchmarking.
+
+Same test entrypoints, inputs, assertions, 240-second per-test deadline and
+toolchain in each run: serial (one worker) **119 s**, versus four workers
+after admitting 23 additional named fixtures to the existing parallel
+allowlist **36 s**. Both were 25 passed, 0 failed, 0 skipped. This is a
+single matched pair, not a universal speed estimate. Some individual cases
+take longer when workers compete; the overall run is approximately 3.3x
+faster. No cases, repetitions or assertions were removed. The four memory
+render groups start early; the 650 ms idle-poll observation remains serial.
+
+Twenty slowest **within this selected set**, seconds:
+
+| Test | Serial | Four workers (individual elapsed) |
+|---|---:|---:|
+| `test-app-tools-display-memory.py` | 22.360 | 26.804 |
+| `test-app-settings-memory.py` | 20.078 | 21.340 |
+| `test-app-media-display-memory.py` | 18.964 | 20.902 |
+| `test-app-render-memory.py` | 17.627 | 18.304 |
+| `test-menu-page-memory.py` | 5.541 | 5.585 |
+| `test-game-choice-identity.py` | 4.089 | 4.450 |
+| `test-game-choice-default.py` | 3.987 | 4.018 |
+| `test-files-select-work.py` | 3.653 | 3.819 |
+| `test-kit-idle-poll.py` | 3.210 | 3.407 |
+| `test-shortcuts-first-picture.py` | 3.152 | 2.506 |
+| `test-notes-first-picture.py` | 2.464 | 2.753 |
+| `test-games-first-picture.py` | 2.249 | 2.867 |
+| `test-calculator-first-picture.py` | 2.176 | 2.538 |
+| `test-large-library-menu.py` | 2.122 | 2.592 |
+| `test-stickless-navigation.py` | 2.003 | 1.939 |
+| `test-guide-search-work.py` | 1.129 | 1.297 |
+| `test-game-settings-reopen.py` | 0.877 | 1.020 |
+| `test-stickless-inventory.py` | 0.864 | 0.759 |
+| `test-game-provider-choice.py` | 0.696 | 0.879 |
+| `test-photo-album-work.py` | 0.621 | 0.612 |
+
+Other five included: `test-sync-display-memory.py`, `test-battery-title-work.py`, `test-stickless-defaults.py`, `test-idle-wait-inventory.py`, `test-game-settings-owners.py`.
+
+The scheduling-only change relies on each admitted fixture having private
+temporary output and process-local counts; no timing-sensitive case is
+newly parallelized. No full-suite acceleration claim follows from this run.

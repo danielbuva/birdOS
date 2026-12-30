@@ -1,0 +1,51 @@
+apps/battery/battery.c	struct kit_event e = kit_wait_press(page == NOW ? 60000 : -1);
+apps/browser/browse.c	g_timeout_add(120, field_again, NULL);
+apps/browser/browse.c	gliding = g_timeout_add(16, glide, NULL);
+apps/browser/browse.c	guint timer = limit_ms >= 0 ? g_timeout_add((guint)limit_ms, limit_over, &over) : 0;
+apps/browser/browse.c	moving = g_timeout_add(16, sticks, NULL);
+apps/browser/browse.c	repeating = g_timeout_add(300, repeat, GINT_TO_POINTER(1));
+apps/browser/browse.c	repeating = g_timeout_add(80, repeat, NULL);
+apps/browser/browse.c	settling = g_timeout_add((guint)ms, settle, NULL);
+apps/browser/browse.c	toasting = g_timeout_add(2500, toast_over, NULL);
+apps/clock/clock-wait.c	fd = timerfd_create(plain, TFD_CLOEXEC);
+apps/clock/clock-wait.c	if (fd < 0 || timerfd_settime(fd, TFD_TIMER_ABSTIME, &at, NULL)) {
+apps/clock/clock-wait.c	if (fd >= 0 && timerfd_settime(fd, TFD_TIMER_ABSTIME, &at, NULL)) {
+apps/clock/clock-wait.c	int fd = timerfd_create(wakes, TFD_CLOEXEC);
+apps/clock/clock.c	due.fd = timerfd_create(CLOCK_BOOTTIME, TFD_CLOEXEC | TFD_NONBLOCK);
+apps/clock/clock.c	if (page_wait(1001 - (int)(now.tv_nsec / 1000000), &e))
+apps/clock/clock.c	if (page_wait(60000, &e))
+apps/clock/clock.c	if (page_wait(runs ? (int)((ms - 1) % 1000) + 2 : -1, &e) || turn(e, page))
+apps/clock/clock.c	if (page_wait(runs ? 101 - (int)(ms % 100) : -1, &e) || turn(e, page))
+apps/clock/clock.c	if (timerfd_settime(due.fd, 0, &in, NULL))
+apps/clock/clock.c	kit_wait_press(2500);
+apps/clock/clock.c	struct kit_event e = kit_wait_press((int)(end - kit_now()));
+apps/files/files.c	struct kit_event e = kit_wait(shown ? -1 : (elapsed > 300 ? 0 : (int)(301 - elapsed)));
+apps/game-menu/game-menu.c	struct kit_event e = kit_wait(!late ? -1 : rest > 0 ? (int)rest : 0);
+apps/game-menu/switcher.h	if (kit_wait((int)left).type == KIT_QUIT)
+apps/game-menu/switcher.h	struct kit_event e = kit_wait(moving ? paced ? 0 : 16 : warm ? REST_MS : -1);
+apps/game-menu/switcher.h	while ((e = kit_wait(paced ? 0 : 16)).type != KIT_TIME && e.type != KIT_QUIT && !gone)
+apps/guide/guide-find.h	struct kit_event e = kit_wait(150);
+apps/guide/guide.c	struct kit_event e = kit_wait(unsaved ? 600 : -1);
+apps/kit/bird-kit.c	return page_wait(limit_ms);
+apps/kit/bird-kit.c	struct kit_event e = kit_wait(left);
+apps/kit/bird-lock.h	struct kit_event e = kit_wait(50);
+apps/moonlight/app.c	if (gone(kit_wait(100)))
+apps/moonlight/app.c	kit_wait(100);
+apps/moonlight/app.c	stay = !gone(kit_wait(200));
+apps/moonlight/app.c	struct kit_event e = kit_wait_press(net == NET_UP && !pc->answers ? 1000 : -1);
+apps/notes/notes.c	struct kit_event e = kit_wait(150);
+apps/patches/patches.c	struct kit_event e = kit_wait(0);
+apps/photos/photos.c	struct kit_event e = kit_wait_press(show ? delay : info && !asked ? 3000 : -1);
+apps/radio/app.c	timerfd_settime(watched[W_TIMER].fd, 0, &t, NULL);
+apps/radio/app.c	watched[W_TIMER].fd = timerfd_create(CLOCK_BOOTTIME, TFD_NONBLOCK | TFD_CLOEXEC);
+apps/scraper/bird-scraper.c	struct kit_event e = kit_wait(alone ? 10000 : (over && !filming) || problem ? -1 : 250);
+apps/scraper/bird-scraper.c	struct kit_event e = left > 0 ? kit_wait((int)left) : (struct kit_event){ KIT_TIME, 0 };
+apps/scraper/settings-screen.h	struct kit_event e = kit_wait(150);
+apps/screen/apply.c	if (timerfd_settime(timer, TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET, &at, NULL))
+apps/screen/apply.c	int timer = hours ? timerfd_create(CLOCK_REALTIME, TFD_CLOEXEC) : -1;
+apps/shortcuts/shortcuts.c	e = kit_wait(WAIT_MS);
+apps/tv/app.c	struct kit_event e = kit_wait(left > 0 ? (int)left : 0);
+apps/tv/app.c	timerfd_settime(watched[W_TIMER].fd, 0, &t, NULL);
+apps/tv/app.c	watched[W_TIMER].fd = timerfd_create(CLOCK_BOOTTIME, TFD_NONBLOCK | TFD_CLOEXEC);
+apps/warbler-deck/deck.c	struct kit_event event = kit_wait(limit);
+apps/welcome/welcome.c	struct kit_event e = kit_wait_press(wait);
