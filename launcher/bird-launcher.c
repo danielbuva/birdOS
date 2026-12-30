@@ -5692,24 +5692,13 @@ static int row_value_of(const char *name, struct row_value *value) {
     return row_value_within(name, value, MENU_LIST_TEXT_LIMIT, 2U);
 }
 
-/* The menu's own rows: a name and value too long for them are drawn in narrower
- * letters, whole, rather than cut. */
-#define NARROW_SCALE_X 2
-#define NARROW_LETTERS 28U
-#define NARROW_LEFT (MENU_TEXT_X - 4)
+/* The menu's own rows keep the normal letters. Leave room for a value and
+ * trim a long name rather than squeezing either side of the row. */
 static int menu_row_value(const char *name, struct row_value *value, int *left, int *right) {
     if (!row_value_within(name, value, MENU_LIST_TEXT_LIMIT, 2U)) return 0;
     *left = MENU_TEXT_X;
     *right = MENU_VALUE_RIGHT;
     text_scale_x = MENU_ITEM_SCALE_X;
-    /* Only where the usual letters would cut the name or the value. */
-    u32 whole = (u32)string_length(value->text), name_letters = (u32)(value->text - name) - 2U;
-    if (name_letters + 2U + whole > MENU_LIST_TEXT_LIMIT) {
-        (void)row_value_within(name, value, NARROW_LETTERS, 1U);
-        *left = NARROW_LEFT;
-        *right = NARROW_LEFT + (int)NARROW_LETTERS * 6 * NARROW_SCALE_X;
-        text_scale_x = NARROW_SCALE_X;
-    }
     return 1;
 }
 
@@ -5858,7 +5847,13 @@ static __attribute__((noinline, minsize)) int draw_row_value(
     if (is_selected) bind_selected_text_scroll(current_selected_text());
     if (!menu_row_value(name, &value, &left, &right)) return 0;
     scale = text_scale_x;
-    draw_item_text_window(left, y, name, value.label, 0U, tone, value.label);
+    u32 name_length = (u32)(value.text - name) - 2U;
+    if (name_length > value.label && value.label >= 2U) {
+        u32 prefix = value.label - 2U;
+        draw_item_text_window(left, y, name, prefix, 0U, tone, prefix);
+        draw_item_text_limited(left + (int)prefix * 6 * scale, y, "..", tone, 2U);
+    } else
+        draw_item_text_window(left, y, name, value.label, 0U, tone, value.label);
     from = right - (int)value.room * 6 * scale;
     draw_row_text(from, y, value.text, tone, value.room, is_selected);
     text_scale_x = MENU_ITEM_SCALE_X;
@@ -7107,6 +7102,9 @@ static __attribute__((noinline, minsize)) int set_setting_value(u32 node, u32 va
     u32 length;
     if (setting_value[index] == value && (text[0] || value == SETTING_UNKNOWN))
         return 0;
+    /* The selected value is rewritten in place; its address is unchanged. */
+    if (view == VIEW_MENU && selection < menu_row_count && menu_row[selection] == node)
+        reset_selected_text_scroll();
     setting_value[index] = (u8)value;
     text[0] = 0;
     if (value == SETTING_UNKNOWN) return 1;

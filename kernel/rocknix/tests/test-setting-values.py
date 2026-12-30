@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """In every language, each setting's row on the pretend handheld of the films says its value, and
-every value it can have fits beside its name. The word for Back under the list is one the screens
+each value and name stays in its own bounded place at normal menu size. The word for Back under the list is one the screens
 of that language say, too (docs/LANGUAGES.md)."""
 import importlib.util
 import re

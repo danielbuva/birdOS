@@ -22,8 +22,12 @@ static void check_row(const struct launcher_palette *pal, u32 row, int is_choice
     int ok = 1;
     if (row_may_have_value(item_on_row(row)) && menu_row_value(label, &val, &left, &right)) {
         unsigned full = (unsigned)(val.text - label) - 2U;
-        if (val.label != full || val.room != val.length ||
-            left + (int)full * 6 * text_scale_x > right - (int)val.length * 6 * text_scale_x)
+        /* Names and values use their ordinary letters. Long content has a
+         * bounded visible window instead of being horizontally squeezed. */
+        if (!val.label || val.label > full || !val.room || val.room > val.length ||
+            text_scale_x != MENU_ITEM_SCALE_X ||
+            left + (int)val.label * 6 * MENU_ITEM_SCALE_X >
+                right - (int)val.room * 6 * MENU_ITEM_SCALE_X)
             ok = 0;
     } else if (string_length(label) > row_text_limit()) {
         ok = 0;
