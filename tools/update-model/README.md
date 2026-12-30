@@ -25,6 +25,11 @@ the other one's tree, which would leave it black. A card made for the other scre
 update over USB if its build doesn't know the screen. Left out and found: a build without that start file is not refused, a new build starts with its
 usual file, nobody asks the screen.
 
+**The memory card's speed** ([CARD_1V8](../../docs/CARD_1V8.md#two-start-files), from build 45 on). The word in the same start file is the only
+record of what the owner chose. Between builds that have both speeds the choice survives everything here: updates, going back, themes,
+L2+R2 and any power loss (2026-12-30, 806,935 states). A build with one speed decides it. So a card that goes back from the usual speed to build 38 or 44, which
+always ask for the fast mode, is still fast after the next update. Left out and found: a new build that forgets the choice.
+
 ### Found
 
 1. **Half a description locks the updater** (fixed on main in cb8c4bc6, open in the builds before it). Power lost between
@@ -54,15 +59,15 @@ names, a damaged SYSTEM that can't be replaced, a lost flush.
 ## Compared with the real updater
 
 `replay.py` runs `handheld.py` and `offline.py` on disposable folders: random orders of install, Keep and go back, from
-the menu and over USB, half of them ended before one of their writes, on handhelds with either screen. The folders after each step have to be ones the
-model allows, and five variants of the model with one rule taken out have to be refused. A folder has no
+the menu and over USB, half of them ended before one of their writes, on handhelds with either screen, with the card's speed changed in between. The folders after each step have to be ones the
+model allows, and six variants of the model with one rule taken out have to be refused. A folder has no
 blocks or flushes, so their order is not compared (`check-update-writes.py` has them). Besides fault 4 it
 corrected the model in three places: the menu clears an interrupted update before it asks, drops a
 lone signature without asking, and a boot folder can stay half deleted under its own name.
 
 ## Run it
 
-Blood 0.0.21 (tag `v0.0.21`, early pre-alpha), in a container or throwaway directory:
+Blood 0.0.28 (tag `v0.0.28`, early pre-alpha), in a container or throwaway directory:
 
 ```sh
 blood pkg lock

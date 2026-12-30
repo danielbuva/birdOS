@@ -59,6 +59,22 @@ test "control: nobody asks the screen" { let m = second_screen(main_code(), 7u8)
     m.asks = false
     run("nobody asks", m, false) }
 
+// The memory card's speed (docs/CARD_1V8.md). The start file is the only record of that choice too.
+/// `both`: the builds with a start file for each speed. `only`: those whose one file asks for the fast mode.
+pub fn two_speeds(v: Code, both: u8, only: u8) -> M { .{ v0: v, v1: v, v2: v, both, only_fast: only, speed: true } }
+test "card speed" { let m = two_speeds(main_code(), 7u8, 0u8)
+    m.themes = true
+    run("card speed", m, true) }
+test "card speed, from a build that is always fast" { run("speed, 0 always fast", two_speeds(main_code(), 6u8, 1u8), true) }
+test "card speed, from a build without the fast mode" { run("speed, 0 never fast", two_speeds(main_code(), 6u8, 0u8), true) }
+test "card speed, revised screen" { let m = second_screen(main_code(), 7u8)
+    m.speed = true
+    m.themes = true
+    run("speed, revised", m, true) }
+test "control: a new build forgets the card speed" { let v = main_code()
+    v.same_speed = false
+    run("speed forgotten", two_speeds(v, 7u8, 0u8), false) }
+
 // Findings.
 test "before cb8c4bc6: half a description locks the updater" { let v = main_code()
     v.drops_half = false

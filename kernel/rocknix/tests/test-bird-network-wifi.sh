@@ -69,7 +69,8 @@ case "$*" in
 	'-w 30 connection up uuid '*' ifname wlan0')
 		# IWD would use its own copy and never look at the new password.
 		[ -z "$(ls -A "$BIRD_IWD_STATE_DIR" 2>/dev/null)" ] || printf 'iwd copy\n' >>"$STATE/ups-with-copy"
-		case "$BIRD_WIFI_TEST_MODE" in join-fail|gone) exit 4 ;; esac
+		# A login under way has left the network from before.
+		case "$BIRD_WIFI_TEST_MODE" in join-fail|gone) rm -f "$STATE/active"; exit 4 ;; esac
 		# As on the handheld: a profile that also connects by itself is
 		# cancelled by this "up", and the join fails.
 		[ -e "$STATE/autoconnect-off" ] || exit 4
@@ -87,6 +88,11 @@ case "$*" in
 		else
 			printf '%s\n' '30 (disconnected)' ''
 		fi
+		;;
+	'device disconnect wlan0') rm -f "$STATE/active" ;;
+	'-w 0 connection up uuid '*' ifname wlan0')
+		printf '%s\n' "$6" >>"$STATE/went-back"
+		printf '%s\n' "$6" >"$STATE/active"
 		;;
 	'connection delete uuid '*)
 		printf '%s\n' "$4" >>"$STATE/deleted"
@@ -350,6 +356,39 @@ run start-picked ready 0 wifi-start picked
 grep -Fxq 'device set wlan0 autoconnect no managed yes' "$TMP/start-picked/state/nmcli" || \
 	fail 'a picked network comes first'
 [ -e "$TMP/start-only/network-request" ] || fail 'wifi-start holds the network request'
+
+# Picking another network while on one leaves it alone: nothing is held back
+# until a join, so canceling at the password keeps the connection.
+mkdir -p "$TMP/pick-on/state" "$TMP/pick-on/iwd"
+printf '%s\n' old-uuid >"$TMP/pick-on/state/active"
+printf 'old\n' >"$TMP/pick-on/iwd/Home.psk"
+: >"$TMP/pick-on/network-request"
+run pick-on ready 0 wifi-start picked
+[ -f "$TMP/pick-on/iwd/Home.psk" ] || fail 'a pick moved the connected copy aside'
+! grep -q 'autoconnect no\|disconnect' "$TMP/pick-on/state/nmcli" || fail 'a pick held back the connection'
+
+# A join or a connect that fails goes back to the network from before, and so
+# does one that B stopped after it had left. One that works does not.
+for case in back-join back-connect; do
+	mkdir -p "$TMP/$case/state" "$TMP/$case/conn"
+	printf '%s\n' old-uuid >"$TMP/$case/state/active"
+done
+printf '%s\n' 'wrongpass' | run back-join join-fail 1 wifi-join "$(hex Hi)" psk
+[ "$(cat "$TMP/back-join/state/went-back")" = old-uuid ] || fail 'a failed join goes back'
+printf '%s\n' '[connection]' 'uuid=other-uuid' '[wifi]' 'ssid=79;116;104;101;114;' \
+	>"$TMP/back-connect/conn/bird-wifi-1.nmconnection"
+hex Other >"$TMP/back-connect/state/visible"
+run back-connect join-fail 1 wifi-connect "$(hex Other)" </dev/null
+[ "$(tail -n 1 "$TMP/back-connect/state/went-back")" = old-uuid ] || fail 'a failed connect goes back'
+[ ! -e "$TMP/join/state/went-back" ] || fail 'a join that worked went back'
+
+# B before the join has left the old network does not cut it.
+mkdir -p "$TMP/stop-early/state"
+printf '%s\n' old-uuid >"$TMP/stop-early/state/active"
+run stop-early ready 0 wifi-stop-join </dev/null
+! grep -q disconnect "$TMP/stop-early/state/nmcli" || fail 'B cut the old network'
+printf '%s\n' 'rightpass' | run stop-early ready 1 wifi-join "$(hex Hi)" psk
+! grep -q disconnect "$TMP/stop-early/state/nmcli" || fail 'a stopped join cut the old network'
 
 # One quick failure is not the password's: the join asks again by itself.
 printf '%s\n' 'rightpass' | run join-quick-fail join-quick-fail 0 wifi-join "$(hex Hi)" psk

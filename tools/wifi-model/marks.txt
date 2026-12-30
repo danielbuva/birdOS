@@ -1,4 +1,4 @@
-40be7205080d7439  kernel/rocknix/stock-root/bird-network.sh:wifi_start
+6a908e981c5558d9  kernel/rocknix/stock-root/bird-network.sh:wifi_start
 33dd40966dfb91cf  kernel/rocknix/stock-root/bird-network.sh:mark_held
 7f6315faee25d913  kernel/rocknix/stock-root/bird-network.sh:job_runs
 532ec7196fd52d20  kernel/rocknix/stock-root/bird-network.sh:wifi_kept
@@ -10,8 +10,8 @@ fa676208ddd931be  kernel/rocknix/stock-root/bird-network.sh:rest_radio
 e8c54960ca4d96da  kernel/rocknix/stock-root/bird-network.sh:wifi_unwant
 708f63c288829bd4  kernel/rocknix/stock-root/bird-network.sh:wifi_release_kept
 bae90412cb20cee1  kernel/rocknix/stock-root/bird-network.sh:wifi_start_over
-0bbee1bf2898c5c7  kernel/rocknix/stock-root/bird-network.sh:wifi_connect
-dfbdfbb393ce9ab4  kernel/rocknix/stock-root/bird-network.sh:wifi_join
+0069693e26a5a4e1  kernel/rocknix/stock-root/bird-network.sh:wifi_connect
+d8232165ce1a8de9  kernel/rocknix/stock-root/bird-network.sh:wifi_join
 beb3cd0588759841  kernel/rocknix/stock-root/supervisor.sh:radio_free
 c5a1e90912f72d78  kernel/rocknix/stock-root/supervisor.sh:wifi_page_stop
 d0f1443afce8fb3e  kernel/rocknix/stock-root/supervisor.sh:run_wifi
