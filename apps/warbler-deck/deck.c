@@ -761,6 +761,26 @@ static void draw_help(void)
     kit_changed(0, 0, WB_W, WB_H);
 }
 
+/* The EQ skin leaves only 16 pixels below its two windows. Preserve
+ * the two-pixel Latin face; wide glyphs need their own 12-pixel face
+ * rather than clipping their lower rows. The whole bottom bar is free. */
+static const char *eq_help(void)
+{
+    return lit < 0 ? "LEFT RIGHT SELECT  A ON/OFF  X RESET  B BACK"
+                   : "LEFT RIGHT SELECT  UP DOWN GAIN  X RESET  B BACK";
+}
+
+static int eq_help_scale(const char *help)
+{
+    int characters = 0;
+    for (const unsigned char *p = (const unsigned char *)kit_word(help); *p; p++)
+        characters += (*p & 0xc0U) != 0x80U;
+    /* Our localized hints use ordinary, non-combining glyphs. The kit
+     * counts wide ones as two cells at six pixels per cell. */
+    return kit_text_width(help, 1) > characters * 6 ||
+           kit_text_width(help, 2) > WB_W - 16 ? 1 : 2;
+}
+
 /* Everything, after a press or a change. */
 static void draw(void)
 {
@@ -776,7 +796,8 @@ static void draw(void)
     wb_main(fb, &skin, &now);
     if (eq_view) {
         wb_eq(fb, &skin, eq_on, gain, lit);
-        kit_text(WB_X, WB_UNDER_Y + 234, 2, KIT_QUIET, "LEFT RIGHT PICK  UP DOWN CHANGE  B GO BACK");
+        const char *help = eq_help();
+        kit_text_center(WB_UNDER_Y + 234, eq_help_scale(help), KIT_QUIET, help);
     } else {
         wb_eq_shut(fb, &skin);
         draw_rows();
