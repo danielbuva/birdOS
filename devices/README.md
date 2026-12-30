@@ -28,7 +28,8 @@ The RG35XX SP comes with two different panels. The tree and panel file for the s
 
 ## A card build
 
-`BIRD_DEVICE=rg35xxsp` goes to the `kernel`, `apps`, `dsperate`, system image (such as
+`BIRD_DEVICE=rg35xxsp` goes to the `kernel`, `apps`, `dsperate`, `providers` (or
+`native-apps` for `system-native`), system image (such as
 `system-full`) and `boot-test` steps of `tools/system/build.sh`
 and to the `start` step and the signing of the card files. Build the menu hosts
 and the system image for the same panel. They share the menu and video buffers.

@@ -316,7 +316,7 @@ static bool run(const struct pc *pc, const char *action, const char *app, const 
     if (app) {
         args[n++] = "-app", args[n++] = app;
         args[n++] = "-platform", args[n++] = "drm";
-        args[n++] = "-width", args[n++] = "720";
+        args[n++] = "-width", args[n++] = KIT_W == 640 ? "640" : "720";
         args[n++] = "-height", args[n++] = "480";
         args[n++] = "-fps", args[n++] = "60";
         args[n++] = "-bitrate", args[n++] = rate;
@@ -517,20 +517,29 @@ static void catch_leave(void)
 static void notice(const char *text)
 {
     static int file = -1;
-    static uint8_t mask[KIT_W * NOTICE_H];
+    /* The live network readings can take two lines on the SP. The KMS
+     * notice plane holds up to 64 rows. */
+    enum { MAX_NOTICE_H = KIT_W == 640 ? NOTICE_H + 22 : NOTICE_H };
+    static uint8_t mask[KIT_W * MAX_NOTICE_H];
     if (text) {
+        int h = NOTICE_H;
         int w = (kit_text_width(text, 2) + 32) & ~1;
-        if (w > KIT_W)
+        if (w > KIT_W) {
             w = KIT_W;
-        kit_fill(0, 0, KIT_W, NOTICE_H, 0);
-        kit_text_cut(16, 8, w - 16, 2, 0xffffff, text);
-        for (int y = 0; y < NOTICE_H; y++)
+            h = MAX_NOTICE_H;
+        }
+        kit_fill(0, 0, KIT_W, h, 0);
+        if (h > NOTICE_H)
+            kit_text_wrap(16, 8, w - 32, 2, 0xffffff, text);
+        else
+            kit_text_cut(16, 8, w - 16, 2, 0xffffff, text);
+        for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
                 mask[y * w + x] = (uint8_t)kit_canvas()[y * KIT_W + x];
         if (file < 0)
             file = memfd_create("notice", MFD_CLOEXEC);
-        if (pwrite(file, mask, (size_t)w * NOTICE_H, 0) == w * NOTICE_H)
-            dprintf(job.fd, "notice %d %d /proc/%d/fd/%d\n", w, NOTICE_H, getpid(), file);
+        if (pwrite(file, mask, (size_t)w * h, 0) == w * h)
+            dprintf(job.fd, "notice %d %d /proc/%d/fd/%d\n", w, h, getpid(), file);
     } else
         dprintf(job.fd, "notice\n");
 }

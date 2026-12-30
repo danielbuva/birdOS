@@ -110,6 +110,12 @@ ninja -C sdl3-ttf/build -j3 install
     git apply /recipe/psp-ahead.patch
     git apply /recipe/psp-early.patch
     git apply /recipe/psp-frames.patch
+    # StartEarly reads the desktop size before SDL has a display.
+    if [[ -f /contract/panel.h ]]; then
+        grep -qx '#define BIRD_DEVICE_FB_WIDTH 640U' /contract/panel.h
+        sed -i 's/g_DesktopWidth = 720;/g_DesktopWidth = 640;/' SDL/SDLMain.cpp
+        grep -qF 'g_DesktopWidth = 640;' SDL/SDLMain.cpp
+    fi
     # What a start runs, and then what games use, lies in one stretch (docs/SD_CARD.md,
     # "Programs laid out by use"). The rest can stay on the card, and what nothing calls goes.
     echo 'int main(void) { return 0; }' | "$CXX" -xc++ - -Wl,--verbose -o /dev/null |

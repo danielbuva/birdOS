@@ -220,7 +220,7 @@ frontend() (
     cd retroarch
     apps_patch_frontend /recipe /contract
     # Exercise the generated table against scoped settings on the builder.
-    /usr/bin/cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. /recipe/check-session.c -o ../check-session
+    /usr/bin/cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror "${panel[@]}" -I. /recipe/check-session.c -o ../check-session
     ../check-session
     /usr/bin/cc -std=gnu11 -DHAVE_REWIND -I. -Ilibretro-common/include /recipe/check-rewind.c -o ../check-rewind
     ../check-rewind

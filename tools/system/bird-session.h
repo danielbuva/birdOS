@@ -8,6 +8,9 @@
 #include <unistd.h>
 #include "bird_defaults.h"
 #include "bird-cheevos.h"
+#ifdef BIRD_CONTRACT_HEADER
+#include BIRD_CONTRACT_HEADER
+#endif
 
 #define BIRD_RA_CONFIG "/storage/.config/retroarch/retroarch.cfg"
 #define BIRD_SYSTEM_CONFIG "/storage/.config/system/configs/system.cfg"
@@ -547,10 +550,15 @@ static bool bird_session_apply(config_file_t *conf)
       BIRD_PUT(bird_paths[i][0], bird_paths[i][1]);
 
    BIRD_PUT("menu_driver", "rgui");
+#if defined(BIRD_CONTRACT_HEADER) && BIRD_DEVICE_FB_WIDTH == 640
+   /* RGUI's 4:3 setting gives 320 by 240, doubled on the panel. */
+   BIRD_PUT("rgui_aspect_ratio", "0");
+#else
    /* RetroArch's menu takes the game's shape unless it is locked to the
     * screen's: 3:2 (7), fitted (1), fills the panel at exactly twice its own
     * size in every game. It gives the game its shape back when it closes. */
    BIRD_PUT("rgui_aspect_ratio", "7");
+#endif
    BIRD_PUT("rgui_aspect_ratio_lock", "1");
    if (!bird_language(conf))
       return false;

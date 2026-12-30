@@ -73,6 +73,15 @@ pm=$dest/config/PortMaster
 mkdir -p "$pm/release" gui
 cp apps/portmaster/sources/mapper.txt "$pm/"
 install -m644 /recipe/portmaster-control.txt "$pm/control.txt"
+if [[ -f /contract/panel.h ]]; then
+    # Both supported device_info versions read these fixed answers. The
+    # newer one also filters games by the panel shape and built-in sticks.
+    sed -i -e 's/DEVICE_NAME=RG34XX-SP/DEVICE_NAME=RG35XX-SP/' \
+        -e 's/DISPLAY_WIDTH=720/DISPLAY_WIDTH=640/' \
+        -e 's/ASPECT_X=3 ASPECT_Y=2/ASPECT_X=4 ASPECT_Y=3/' \
+        -e 's/3:2 720x480/4:3 640x480/' -e 's/ analog_1 analog_2 / /' \
+        -e 's/rumble wide"/rumble"/' -e 's/ANALOG_STICKS=2/ANALOG_STICKS=0/' "$pm/control.txt"
+fi
 tar -xf "$inputs/PortMaster-GUI.tgz" -C gui --strip-components=1
 # The zip gets birdOS's builds of PortMaster's GPL helpers (portmaster-tools.sh), aarch64
 # from this stage and armhf from apps-armhf. The committed manifest names their sums.

@@ -190,7 +190,7 @@ if [[ -n ${BIRD_DEVICE:-} ]]; then
     [[ $BIRD_DEVICE = rg35xxsp ]] || { echo "Unknown device: $BIRD_DEVICE" >&2; exit 2; }
     case "$cmd" in
         kernel|start|boot-test) extra+=(-e "BIRD_DEVICE=$BIRD_DEVICE") ;;
-        apps|dsperate|system|system-native|system-full|system-multilib|system-packs)
+        apps|dsperate|providers|native-apps|system|system-native|system-full|system-multilib|system-packs)
             extra+=(-v "$repo/devices/$BIRD_DEVICE/bird-device-contract.h:/contract/panel.h:ro") ;;
         *) echo "BIRD_DEVICE is not supported for $cmd" >&2; exit 2 ;;
     esac
