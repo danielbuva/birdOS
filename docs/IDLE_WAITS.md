@@ -33,7 +33,7 @@ also exercise their normal event-driven initial listing paths.
 | Files | One delay before a job progress screen, subsequently waits for events | Retain; ordinary list is event-driven |
 | In-game menu/switcher | One late double-press deadline, movement animation and warm period | Retain semantics and animation; no boot or lifecycle change |
 | Guide | Unsaved reading position flush, active guide fetching display | Retain persistence and progress; saved reading wait indefinite |
-| Photos | Slideshow, one information timeout; ordinary view afterwards indefinite | Retain explicitly requested slideshow |
+| Photos | Slideshow, one information timeout; ordinary view afterward indefinite | Retain explicitly requested slideshow |
 | Patches | Nonblocking input check during an active scan | Keep responsiveness; no scan or file job exercised |
 | Radio/TV | Player timeout, status, playback/meter, standby detection while watching | Provider-owned activity; no media/network test |
 | Moonlight | Active pairing/job wait, one-second timeout while awaiting an answer, stream handoff | Provider-owned; no actual pairing/network test |

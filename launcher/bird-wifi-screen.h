@@ -1045,7 +1045,9 @@ static u16 wifi_wait_press(struct wifi_screen *screen) {
             if (screen->view == WIFI_VIEW_LIST) wifi_draw_page(screen, 0);
         } else {
             wifi_grow_list(screen);
-            if (screen->count && wifi_networks[0].in_use) radio->link_until = 0;
+            /* A list that began as the last one is not sorted: it may stand anywhere. */
+            for (int index = 0; index < screen->count; index++)
+                if (wifi_networks[index].in_use) radio->link_until = 0;
             if (radio->link_until && radio_now() > radio->link_until) {
                 /* Given up: the line stops saying that it is connecting. */
                 radio->link_until = 0;
@@ -1105,7 +1107,7 @@ static void wifi_now_on(struct wifi_screen *screen) {
  * pad said before this was aimed at another screen and is gone already. */
 static void wifi_attempt(struct wifi_screen *screen, const char *command, const char *kind,
                          const char *extra, const char *password, int length, int turn_on) {
-    int status;
+    int status = 1; /* stopped before the join: it did not happen */
     int index;
     /* Joining leaves the network it was on; the radio says which it is after. */
     for (index = 0; index < screen->count; index++) wifi_networks[index].in_use = 0;
