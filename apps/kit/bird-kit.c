@@ -88,6 +88,9 @@ static void page_line(int which, const char *text);
 static void page_list(struct kit_list *list);
 #endif
 
+/* A full-width row: 50 pixels stay free on each side of the panel. */
+#define WIDE (KIT_W - 100)
+
 /* ---- Drawing ---- */
 
 static uint32_t *write_row(int y)
@@ -1296,14 +1299,14 @@ void kit_page(const char *title)
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
     qr_shown = false;
     if (themed)
-        kit_fill(50, 18, 620, 46, KIT_BAR);
-    kit_text_cut(66, 26, 590, 3, themed ? KIT_BAR_TEXT : KIT_TEXT, words_of(title));
+        kit_fill(50, 18, WIDE, 46, KIT_BAR);
+    kit_text_cut(66, 26, WIDE - 30, 3, themed ? KIT_BAR_TEXT : KIT_TEXT, words_of(title));
 }
 
 static void one_line(int y, uint32_t color, const char *text)
 {
     kit_fill(0, y - 4, KIT_W, 26, KIT_BACK);
-    kit_text_cut(50, y, 620, 2, color, words_of(text));
+    kit_text_cut(50, y, WIDE, 2, color, words_of(text));
 }
 
 static void hint_line(int y, const char *text)
@@ -1330,9 +1333,9 @@ void kit_help(const char *text)
 
 void kit_progress(int y, int done, int all)
 {
-    int w = all > 0 ? (int)((int64_t)620 * (done < 0 ? 0 : done > all ? all : done) / all) : 0;
+    int w = all > 0 ? (int)((int64_t)WIDE * (done < 0 ? 0 : done > all ? all : done) / all) : 0;
     kit_fill(50, y, w, 20, KIT_ACTIVE);
-    kit_fill(50 + w, y, 620 - w, 20, KIT_PANEL);
+    kit_fill(50 + w, y, WIDE - w, 20, KIT_PANEL);
 }
 
 static void list_defaults(struct kit_list *l)
@@ -1355,17 +1358,17 @@ void kit_list_row(struct kit_list *l, int row)
         return;
     int height = l->scale == 3 ? 44 : 32, y = l->y + (row - l->top) * height;
     if (row >= l->count) {
-        kit_fill(50, y, 632, height, KIT_BACK);
+        kit_fill(50, y, KIT_W - 88, height, KIT_BACK);
         return;
     }
     bool on = row == l->selected;
-    int room = 596, text_y = y + (height - 4 - 7 * l->scale) / 2;
-    kit_fill(50, y, 620, height - 4, on ? KIT_ACTIVE : KIT_BACK);
+    int room = WIDE - 24, text_y = y + (height - 4 - 7 * l->scale) / 2;
+    kit_fill(50, y, WIDE, height - 4, on ? KIT_ACTIVE : KIT_BACK);
     const char *value = l->value ? l->value(l->data, row) : NULL;
     if (value && *value) {
         char copy[64];          /* label() may reuse value()'s buffer */
         snprintf(copy, sizeof(copy), "%s", value);
-        kit_text_right(658, text_y, l->scale, on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy);
+        kit_text_right(KIT_W - 62, text_y, l->scale, on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy);
         room -= kit_text_width(copy, l->scale) + 6 * l->scale;
     }
     kit_text_cut(62, text_y, room, l->scale, on ? KIT_ACTIVE_TEXT : KIT_TEXT, l->label(l->data, row));
@@ -1383,12 +1386,12 @@ void kit_list_draw(struct kit_list *l)
         kit_list_row(l, l->top + i);
     /* Where this page is in a longer list. */
     int height = l->rows * (l->scale == 3 ? 44 : 32) - 4;
-    kit_fill(676, l->y, 6, height, l->count > l->rows ? KIT_PANEL : KIT_BACK);
+    kit_fill(KIT_W - 44, l->y, 6, height, l->count > l->rows ? KIT_PANEL : KIT_BACK);
     if (l->count > l->rows) {
         int size = height * l->rows / l->count;
         if (size < 12)
             size = 12;
-        kit_fill(676, l->y + (height - size) * l->top / (l->count - l->rows), 6, size, KIT_QUIET);
+        kit_fill(KIT_W - 44, l->y + (height - size) * l->top / (l->count - l->rows), 6, size, KIT_QUIET);
     }
 }
 
@@ -1572,7 +1575,7 @@ void kit_log_free(struct kit_log *l)
 
 /* ---- Boxes ---- */
 
-#define BOX_X 90
+#define BOX_X ((KIT_W - BOX_W) / 2)
 #define BOX_W 540
 
 /* A watched file can change the picture outside a question, even opening
@@ -1693,7 +1696,7 @@ int kit_choose_rows(const char *title, const char *note, struct kit_list *list)
     kit_page(title);
     kit_list_draw(list);
     if (note)
-        kit_text_wrap(50, 300, 620, 2, KIT_QUIET, words_of(note));
+        kit_text_wrap(50, 300, WIDE, 2, KIT_QUIET, words_of(note));
     kit_help(help);
     for (;;) {
         struct kit_event e = kit_wait_press(-1);
@@ -1753,8 +1756,8 @@ int kit_choose(const char *title, const char *const *items, int count)
 
 #define KEY_WIDE 56
 #define KEY_GAP 6
-#define KEYS_X 53
 #define KEYS_W 614
+#define KEYS_X ((KIT_W - KEYS_W) / 2)
 
 static const char key_page[3][41] = {
     "1234567890qwertyuiopasdfghjkl-zxcvbnm_.@",
@@ -1866,7 +1869,7 @@ static int after(const char *text, int at)
 
 static void draw_field(const char *text, int at, bool hidden)
 {
-    enum { ROOM = 33 };
+    enum { ROOM = (WIDE - 26) / 18 };
     char shown[ROOM * 4 + 1];
     int first = 0, letters_before = 0, n = 0, count = 0;
     for (int i = 0; i < at; i += after(text, i))
@@ -1885,7 +1888,7 @@ static void draw_field(const char *text, int at, bool hidden)
         i += bytes;
     }
     shown[n] = 0;
-    kit_fill(50, 104, 620, 46, KIT_PANEL);
+    kit_fill(50, 104, WIDE, 46, KIT_PANEL);
     kit_text(62, 112, 3, KIT_TEXT, shown);
     kit_fill(60 + letters_before * 18, 110, 3, 31, KIT_ACTIVE);
 }
@@ -1897,7 +1900,7 @@ bool kit_ask(const char *title, const char *hint, char *text, size_t size, int f
     int length = (int)strlen(text), at = length;
     bool hidden = false, full = false;
     kit_page(title);
-    kit_text_cut(50, 76, 620, 2, KIT_QUIET, hint ? words_of(hint) : "");
+    kit_text_cut(50, 76, WIDE, 2, KIT_QUIET, hint ? words_of(hint) : "");
     kit_keys_draw(&keys);
     kit_help(flags & KIT_SECRET ? "A TYPE  B DELETE  Y PAGE  X HIDE  START DONE"
                                 : "A TYPE  B DELETE  Y PAGE  X SPACE  START DONE");

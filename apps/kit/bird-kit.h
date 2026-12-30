@@ -16,8 +16,16 @@
 extern "C" {
 #endif
 
+/* The panel's size. The RG34XX-SP's, unless the build names another handheld's
+ * contract (devices/README.md): KIT_FLAGS does that for every app. */
+#ifdef BIRD_CONTRACT_HEADER
+#include BIRD_CONTRACT_HEADER
+#define KIT_W ((int)BIRD_DEVICE_FB_WIDTH)
+#define KIT_H ((int)BIRD_DEVICE_FB_HEIGHT)
+#else
 #define KIT_W 720
 #define KIT_H 480
+#endif
 
 /* birdOS's colours, or those of the frontend in use (bird-look.h). Known after
  * kit_open, so not for a static table. */

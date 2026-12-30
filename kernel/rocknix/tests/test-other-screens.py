@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """The menu for a 640x480 handheld (devices/rg35xxsp): its made files are current, and on a
-computer its first pictures are the middle of the RG34XX-SP's, pixel for pixel."""
+computer its first pictures are the middle of the RG34XX-SP's, pixel for pixel. An app built
+for it draws 640 wide and keeps the kit's list, box and keyboard on the screen."""
+import os
 import pathlib
 import runpy
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCREEN = ROOT / "tools/device/screen.py"
@@ -49,6 +53,31 @@ class OtherScreens(unittest.TestCase):
         # The fourth byte of a pixel is not shown.
         for colour in range(3):
             self.assertTrue(middle[colour::4] == shots[640][colour::4], "pixels differ")
+
+    def test_kit_fits(self):
+        if not shutil.which("clang"):
+            print("SKIP: needs clang")
+            sys.exit(77)
+        header = ROOT / "devices" / NAME / "bird-device-contract.h"
+        with tempfile.TemporaryDirectory() as tmp:
+            demo = pathlib.Path(tmp) / "demo"
+            kit = ROOT / "apps/kit"
+            subprocess.run(["clang", "-std=gnu11", "-w", f'-DBIRD_CONTRACT_HEADER="{header}"', "-o", str(demo),
+                            str(kit / "demo.c"), str(kit / "bird-kit.c"), str(kit / "qrcodegen.c")], check=True)
+            # The list, a box over it and the keyboard.
+            for words in ([], ["a"], ["down", "down", "a"]):
+                shot = pathlib.Path(tmp) / "shot.png"
+                subprocess.run([sys.executable, "-B", str(kit / "try_app.py"), str(demo), *words, "wait:300",
+                                f"shot:{shot}"], env=dict(os.environ, KIT_W="640"), timeout=60, capture_output=True)
+                data = shot.read_bytes()
+                self.assertEqual(struct.unpack(">II", data[16:24]), (640, 480))
+                length = struct.unpack(">I", data[33:37])[0]
+                pixels = zlib.decompress(data[41:41 + length])
+                row = 1 + 640 * 3
+                # Nothing reaches the sides: the columns there are all the background.
+                for x in (*range(8), *range(632, 640)):
+                    colours = {pixels[y * row + 1 + x * 3:y * row + 4 + x * 3] for y in range(480)}
+                    self.assertEqual(colours, {pixels[1:4]}, f"column {x} after {words}")
 
 
 if __name__ == "__main__":

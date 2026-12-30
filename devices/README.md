@@ -11,11 +11,16 @@ decided while it runs.
   `-DBIRD_CONTRACT_HEADER='"../devices/NAME/bird-device-contract.h"'` and
   `-DBIRD_THEME_HEADER='"../devices/NAME/theme.generated.h"'`.
 
+An app built on the [kit](../apps/kit/README.md) takes the screen's size from the same header:
+build it with `BIRD_DEVICE=NAME CC=$PWD/tools/device/cc.sh`. The kit's title, lists, boxes and
+keyboard follow the width. What an app places itself is the app's to fit, and stays cut at the
+right edge until it does.
+
 A 640x480 screen is as high as ours, so the default menu is the middle of the 720 one.
 
 | Folder | State |
 | --- | --- |
-| `rg35xxsp` | First card build. In the emulator with 1 GB it starts up to ready applications and the menu draws at 640x480. Never on a handheld. Not done: looks, apps, the pages of other programs, Scraper pictures for the narrower panel. |
+| `rg35xxsp` | First card build. In the emulator with 1 GB it starts up to ready applications and the menu draws at 640x480. Never on a handheld. Not done: looks, the layouts of the apps, the pages of other programs, Scraper pictures for the narrower panel. |
 
 The RG35XX SP comes with two different panels. The tree and panel file for the second one
 (`rg35xx-sp-v2-panel`) have the timings of the stock system on the unit that was read:
