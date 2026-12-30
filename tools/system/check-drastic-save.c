@@ -226,9 +226,28 @@ static void cut_save(void)
     assert(!memcmp(got, data, TOTAL) && !unlink(SAVE ".damaged2"));
 }
 
+/* A cut left the file short: DraStic gets what is left and the rest of the
+ * cartridge empty, can save, and the short file stays beside the new one. */
+static void short_save(void)
+{
+    reset();
+    unlink(SAVE);
+    memset(data, 7, sizeof(data));
+    seed(SAVE, data, 600);
+    memset(got, 0, CART);
+    FILE *f = fopen(SAVE, "rb");
+    assert(f && fread(got, CART, 1, f) == 1 && !fclose(f));
+    assert(got[599] == 7 && got[600] == 0xff && got[CART - 1] == 0xff);
+    assert(!update(0, 9) && !drastic_save_failed);
+    int fd = open(SAVE ".damaged", O_RDONLY);
+    assert(fd >= 0 && read(fd, got, TOTAL) == 600 && !__real_close(fd));
+    assert(!unlink(SAVE ".damaged"));
+}
+
 int main(void)
 {
     assert(!mkdir("backup", 0700) && !mkdir("savestates", 0700));
+    short_save();
     cut_save();
     assert(!unlink(SAVE) && !unlink(SAVE ".damaged"));
     memset(data, 42, CART);
@@ -317,12 +336,16 @@ int main(void)
     assert(!__real_rename("replaced", SAVE));
     assert(update(0, 22));
     verify();
+    /* A file that really ends early is another matter: it is read whole, can
+     * be saved, and stays beside the new one. */
+    unlink(SAVE ".damaged");
     seed(SAVE, data, 1024);
     f = fopen(SAVE, "rb");
-    assert(f && !fread(got, CART, 1, f) && !fclose(f));
-    assert(update(0, 22));
+    assert(f && fread(got, CART, 1, f) == 1 && !fclose(f));
+    assert(!update(0, 22));
     struct stat st;
-    assert(!stat(SAVE, &st) && st.st_size == 1024);
+    assert(!stat(SAVE, &st) && st.st_size == CART);
+    assert(!stat(SAVE ".damaged", &st) && st.st_size == 1024 && !unlink(SAVE ".damaged"));
     assert(!unlink(SAVE) && !symlink("custom.dsv", SAVE));
     seed("./backup/custom.dsv", data, TOTAL);
     load();
