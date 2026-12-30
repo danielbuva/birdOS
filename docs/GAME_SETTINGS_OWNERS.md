@@ -122,3 +122,23 @@ may extend this table. Obtain their exact pinned source/defaults
 before calling this every possible provider preference. P2–P6 must
 exercise only original isolated positive records and exact scope/owner
 behavior; no physical card, real saves or external account.
+
+## P2: ordinary settings on fresh launch readers
+
+**Verified / host.** `python3 kernel/rocknix/tests/test-game-settings-reopen.py`
+uses the existing check-session command-line fixture and its existing
+provider-table stand-in. Three original platform/core pairs (GB, GBA,
+SNES) each start the mapping process twice against the same original
+settings file. All 84 value comparisons pass, including inherited
+global values, independent platform values, aspect/scale, rotation,
+audio latency, analogue mode, run-ahead/rewind and save-state preference
+values. Complete mapped settings match on each reopen and the original
+config bytes remain identical. This tests the real local native mapping
+with a host stand-in, not a launched emulator or all upstream settings.
+
+The four existing ordinary Picture app tests
+(`test_looking_changes_nothing`, `test_one_system`,
+`test_all_systems_and_back`, `test_frame_and_effect`) also passed
+with original card placeholders, real app reopen and exact retained
+choices. Their source fixture touches only its disposable tree.
+Other provider/application settings still need matched tests.
