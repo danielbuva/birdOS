@@ -79,3 +79,34 @@ not a hardware or wall-clock latency claim. The existing full Photos
 host app test explicitly skipped because this VM lacks the matching
 libjpeg-turbo/libpng/libwebp development facilities; no hardware or
 decoder result claimed.
+
+## Q6c — Files: stop selecting when the exact requested name is found
+
+**Verified / host.** When Files is opened with a requested filename
+(e.g. a newly downloaded file), `start_at()` invokes `read_folder`,
+which scans and sorts the directory and then finds the exact selected
+name. A directory cannot contain two equal entry names, and the fixed
+top-level names are unique. The new loop stops after the first exact
+match instead of comparing every remaining name. Nothing changes in
+metadata reads, sorting, default selection, case handling or storage.
+
+`python3 kernel/rocknix/tests/test-files-select-work.py` creates 20,001
+original name-only entries in a disposable Downloads directory, including
+two ordinary names differing only by case. It runs the actual native
+folder reader/sorter with four requested names and counts comparisons
+against the requested name only. The exact same rows and names were
+selected before/after:
+
+| Requested row | Exact selection comparisons before / after |
+| --- | --- |
+| 0 | 20,001 / 1 |
+| 10,000 | 20,001 / 10,001 |
+| 20,000 | 20,001 / 20,001 |
+| 10,001 (case-distinct) | 20,001 / 10,002 |
+
+The old implementation's selection is correct but exceeds the work
+ceiling for three cases. The new code retains no additional memory.
+This is just the selection loop's work, not the dominant directory
+scan/sort or measured app wall time. No actual user file, game,
+device or destructive operation is involved; the mixed file-job test
+is not needed for this independent read-only path.
