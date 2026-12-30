@@ -2,6 +2,7 @@
  * worker, file action, actual notes, input or device. */
 #define _GNU_SOURCE
 #include "host-resource-sample.h"
+#include <string.h>
 #define main app_main
 #if defined(FILES_CASE)
 #define fstatvfs fixture_statvfs
@@ -203,6 +204,62 @@ static void render_step(unsigned i){
     phone_picture("Search on your phone","https://example.invalid/original",
                   "Original Fictional Game",i%2!=0);
 }
+#elif defined(SCRAPER_CASE)
+#include "bird-kit.h"
+#include <stdarg.h>
+#include "scraper-status-fixture.h"
+static void prepare(void){}
+static void render_step(unsigned i){
+    kit_page("SCRAPER");
+    int got=1+(int)(i%37),game_count=40;
+    kit_progress(338,got,game_count);
+    line(364,3,KIT_TEXT,"%s OF %s GAMES",number(got),number(game_count));
+    line(398,2,KIT_QUIET,"Checking your games");
+    kit_help("X STOP   START SETTINGS   B LEAVE IT RUNNING");
+}
+#elif defined(PATCHES_CASE)
+#include "bird-kit.h"
+#include "patch-details-fixture.h"
+static void prepare(void){}
+static void render_step(unsigned i){
+    struct row original={.title="Original patch information",.about="An original display fixture."};
+    if(i%2)snprintf(original.page,sizeof original.page,"example.invalid/original");
+    details_picture(&original);
+}
+#elif defined(SHORTCUTS_CASE)
+#include "../../../apps/shortcuts/shortcuts.c"
+static void prepare(void){usual();list=(struct kit_list){.count=ACTIONS,.label=label,.value=value};}
+static void render_step(unsigned i){list.selected=i%ACTIONS;draw("");}
+#elif defined(GAMES_CASE)
+#include "bird-kit.h"
+#include "games-home-fixture.h"
+static void prepare(void){}
+static void render_step(unsigned i){
+    struct kit_list list={.count=sizeof(shelves)/sizeof(*shelves),.label=shelf_label,.value=shelf_value};
+    list.selected=i%list.count;
+    games_home(&list);
+}
+#elif defined(ACHIEVEMENTS_CASE)
+#include "bird-kit.h"
+#include "achievements-help-fixture.h"
+static void prepare(void){}
+static void render_step(unsigned i){(void)i;what_counts();}
+#elif defined(FILE_TRANSFER_CASE)
+#include "bird-kit.h"
+#include "transfer-progress-fixture.h"
+static void prepare(void){}
+static void render_step(unsigned i){
+    kit_page("FILE SHARING");
+    show.phone=true;show.moving=i%2!=0;show.count=2;show.bytes=12800;
+    show.done=1024+(i%10)*1024;show.whole=16384;
+    snprintf(show.file,sizeof show.file,"Original example.txt");
+    show_progress();
+}
+#elif defined(REMOTE_OFF_CASE)
+#include "bird-kit.h"
+#include "remote-off-fixture.h"
+static void prepare(void){}
+static void render_step(unsigned i){(void)i;remote_off();}
 #else
 #error choose an app
 #endif

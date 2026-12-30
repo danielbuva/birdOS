@@ -121,3 +121,45 @@ This contributes 50,000 measured ordinary display iterations. TV is
 only the watch-title picture; the others cover the routes described,
 not network discovery or the provider process lifecycle. No timing
 claim about a real handheld. No product implementation changed.
+
+## Q5: other tools display routes
+
+**Verified / host display only.**
+`python3 kernel/rocknix/tests/test-app-tools-display-memory.py`
+performs 7 x 10,000 iterations after their separate 1,000 warm-ups:
+Scraper ordinary progress text, Patches original detail display,
+Shortcuts actual default list, Free Games original two-shelf list,
+Achievements help, File Sharing original progress display, and
+Remote Access's **off screen only**. When a current source block is
+nested in an operational function, only its ordinary drawing
+statements are compiled, using local fictional inputs.
+There is no actual scraping, patching, download, sign-in, server,
+credential generation, transfer, networking, or device interaction.
+
+| Route | Used heap bytes | RSS KiB |
+| --- | ---: | ---: |
+| Scraper | 6,288 | 2,252 |
+| Patches | 6,288 | 2,288 |
+| Shortcuts | 6,288 | 2,256 |
+| Free Games | 6,288 | 2,256 |
+| Achievements | 6,288 | 2,268 |
+| File Sharing | 6,288 | 2,244 |
+| Remote Access off | 6,288 | 2,248 |
+
+Every process retains four descriptors (incl. sampler); after the
+first reporting buffer, the table's values remained identical at
+each 1,000-iteration sample.
+
+**Separate Python protocol check, not a renderer or sync engine:**
+`python3 -B kernel/rocknix/tests/test-sync-display-memory.py` uses
+the real `sync_screen.Screen.show` serialization and the Backup and
+Syncthing title constants without instantiating or running either app.
+A discard sink checks each of 22,000 messages (including 2,000
+warm-up) byte for byte. No child, filesystem state, account, backup,
+engine or daemon is opened. Both retain four sampled fds. The Python
+traced heap (including sampler/reporting allocations) stays bounded:
+Backup 23,044 B warm -> 23,099 B final; Syncthing 1,808 -> 4,317 B,
+less than the 32 KiB gate. Resident memory ends at 17,312/17,320 KiB;
+these are Python host process totals, not C/handheld memory or leak
+proof. Full worker/app/process lifecycles remain separate, and are
+not claimed by this display-only result.
