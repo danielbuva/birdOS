@@ -437,6 +437,22 @@ static const char *trouble(const char *what)
 
 /* ---- Pairing ---- */
 
+static inline void pair_picture(const char *pin, const char *link, const char *local)
+{
+    kit_page("PAIR");
+    int left = KIT_W < 720 ? 24 : 50;
+    int wide = KIT_W < 720 ? KIT_W - 284 : 410;
+    int qr = KIT_W - 240;
+    int y = kit_text_wrap(left, 72 + (KIT_H-480)/2, wide, 2, KIT_TEXT, "On the PC, open Sunshine from the tray icon, or this page in a browser:");
+    y = kit_text_wrap(left, y + 6, wide, 2, KIT_ACTIVE, local);
+    y = kit_text_wrap(left, y + 6, wide, 2, KIT_TEXT, "Your browser will show a warning once. This is normal. Then select this handheld and enter:");
+    kit_text(left, y + 20, 8, KIT_ACTIVE, pin);
+    kit_qr(qr, 80 + (KIT_H-480)/2, 200, link);
+    kit_text_wrap(qr, 290 + (KIT_H-480)/2, 220, 2, KIT_QUIET, "Or do it on your phone");
+    kit_status("Waiting for the code...");
+    kit_help("B STOP");
+}
+
 static bool pair(struct pc *pc)
 {
     char pin[5], link[64], result[256] = "";
@@ -447,20 +463,9 @@ static bool pair(struct pc *pc)
     if (!run(pc, "pair", NULL, pin))
         return false;
 
-    kit_page("PAIR");
-    int left = KIT_W < 720 ? 24 : 50;
-    int wide = KIT_W < 720 ? KIT_W - 284 : 410;
-    int qr = KIT_W - 240;
-    int y = kit_text_wrap(left, 72, wide, 2, KIT_TEXT, "On the PC, open Sunshine from the tray icon, or this page in a browser:");
     char local[64];
     snprintf(local, sizeof(local), "https://localhost:%d/pin", pc->port + 1);
-    y = kit_text_wrap(left, y + 6, wide, 2, KIT_ACTIVE, local);
-    y = kit_text_wrap(left, y + 6, wide, 2, KIT_TEXT, "Your browser will show a warning once. This is normal. Then select this handheld and enter:");
-    kit_text(left, y + 20, 8, KIT_ACTIVE, pin);
-    kit_qr(qr, 80, 200, link);
-    kit_text_wrap(qr, 290, 220, 2, KIT_QUIET, "Or do it on your phone");
-    kit_status("Waiting for the code...");
-    kit_help("B STOP");
+    pair_picture(pin, link, local);
 
     bool ok = false, stop = false;
     while (!ok && !stop && !*result) {
@@ -885,20 +890,21 @@ static const char *row_value(void *data, int row)
            row == R_DETAILS ? (set.details ? "ON" : "OFF") : NULL;
 }
 
+static const char *const help_text[] = {
+    "Install Sunshine on your PC (free). PCs on the same network are found automatically.",
+    "START + SELECT + L1 + R1 leaves the stream. The game keeps running on the PC until you close it here.",
+    "Hold START for a second to use the left stick as a mouse and A to click. Hold it again to switch back.",
+    "BUTTONS: BY LABEL matches the letters. BY POSITION makes the bottom button A, like an Xbox controller. RACING uses the right stick for gas and brake.",
+    "For the least delay, connect the PC to the router with a cable and use 5 GHz Wi-Fi on the handheld.",
+};
+
 static bool help(void)
 {
     kit_page("HELP");
-    int y = 70, margin = KIT_W < 720 ? 12 : 50;
+    int y = 70 + (KIT_H-480)/2, margin = KIT_W < 720 ? 12 : 50;
     int gap = KIT_W < 720 ? 4 : 10;
-    static const char *const text[] = {
-        "Install Sunshine on your PC (free). PCs on the same network are found automatically.",
-        "START + SELECT + L1 + R1 leaves the stream. The game keeps running on the PC until you close it here.",
-        "Hold START for a second to use the left stick as a mouse and A to click. Hold it again to switch back.",
-        "BUTTONS: BY LABEL matches the letters. BY POSITION makes the bottom button A, like an Xbox controller. RACING uses the right stick for gas and brake.",
-        "For the least delay, connect the PC to the router with a cable and use 5 GHz Wi-Fi on the handheld.",
-    };
-    for (size_t i = 0; i < sizeof(text) / sizeof(*text); i++)
-        y = kit_text_wrap(margin, y, KIT_W - 2 * margin, 2, KIT_TEXT, text[i]) + gap;
+    for (size_t i = 0; i < sizeof(help_text) / sizeof(*help_text); i++)
+        y = kit_text_wrap(margin, y, KIT_W - 2 * margin, 2, KIT_TEXT, help_text[i]) + gap;
     kit_help("B BACK");
     for (;;) {
         struct kit_event e = kit_wait_press(-1);

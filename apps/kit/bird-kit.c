@@ -1765,7 +1765,7 @@ static int text_height(const char *text, int w, int scale)
     return h;
 }
 
-#if KIT_NARROW
+#if KIT_NARROW || KIT_TALL
 int kit_text_height(int w, int scale, const char *text)
 {
     return text_height(words_of(text), w < 12 * scale ? 12 * scale : w, scale);
