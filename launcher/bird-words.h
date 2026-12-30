@@ -230,6 +230,9 @@ static void words_character(int x, int y, u32 c, int scale, u32 color) {
             label_character(x, y, (u8)"ABEKMHOPCTX"[i], scale, color);
             return;
         }
+#ifdef BIRD_WORDS_AUDIT_FALLBACK
+    BIRD_WORDS_AUDIT_FALLBACK(c, words_plain(c), wide);
+#endif
     if (words_columns(c)) label_character(x, y, words_plain(c), scale, color);
     if (wide) label_character(x + 6 * scale, y, '?', scale, color);
 }

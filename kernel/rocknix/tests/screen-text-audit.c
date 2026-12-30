@@ -1,0 +1,80 @@
+/* Real pre-clip glyph ink; a non-text paint clears previous text ownership.
+ * A new full frame clears all accounting. Images/direct writes are not
+ * observed: a fixture must start a new frame or clear its box before redrawing. */
+#include <stdio.h>
+#include <string.h>
+#include "bird-kit.h"
+#include "bird-kit-audit.h"
+#include "screen-text-audit.h"
+
+static unsigned ink[KIT_W*KIT_H];
+static struct screen_text_result result;
+static const char *frame,*current;
+static int left,top,right,bottom,origin_x,origin_y;
+static unsigned run;
+static bool lettering,allow_cut,off_screen,off_box,overlap;
+
+void screen_text_frame(const char *name) {
+    memset(ink,0,sizeof(ink));
+    memset(&result,0,sizeof(result));
+    frame=name;current="";run=0;lettering=false;allow_cut=false;
+    screen_text_box(0,0,KIT_W,KIT_H);
+}
+void screen_text_box(int x,int y,int w,int h) {
+    left=x;top=y;right=x+w;bottom=y+h;
+}
+void screen_text_allow_cut(bool allow) { allow_cut=allow; }
+struct screen_text_result screen_text_result(void) { return result; }
+
+void kit_audit_begin(int x,int y,int scale,const char *text,int cells) {
+    (void)scale;(void)cells;
+    current=text;origin_x=x;origin_y=y;
+    lettering=true;off_screen=off_box=overlap=false;
+    run++;result.runs++;
+}
+void kit_audit_end(void) {
+    lettering=false;
+    if(off_screen)result.screen++;
+    if(off_box)result.box++;
+    if(overlap)result.overlaps++;
+}
+static void say(const char *kind,int x,int y) {
+    fprintf(stderr,"%s: %s at %d,%d (text starts %d,%d: %.60s)\n",
+            frame?frame:"frame",kind,x,y,origin_x,origin_y,current?current:"");
+}
+void kit_audit_paint(int x,int y,int w,int h) {
+    int r=x+w,b=y+h;
+    if(lettering){
+        if(!off_screen&&(x<0||y<0||r>KIT_W||b>KIT_H)){
+            off_screen=true;say("text outside screen",x,y);
+        }
+        if(!off_box&&(x<left||y<top||r>right||b>bottom)){
+            off_box=true;say("text outside declared box",x,y);
+        }
+    }
+    if(x<0)x=0;
+    if(y<0)y=0;
+    if(r>KIT_W)r=KIT_W;
+    if(b>KIT_H)b=KIT_H;
+    for(int yy=y;yy<b;yy++)for(int xx=x;xx<r;xx++){
+        unsigned *at=&ink[yy*KIT_W+xx];
+        if(lettering){
+            if(*at && *at!=run && !overlap){overlap=true;say("text ink overlap",xx,yy);}
+            *at=run;
+        }else *at=0;
+    }
+}
+void kit_audit_fallback(unsigned code,unsigned replacement,int wide) {
+    if(!lettering)return;
+    if(replacement=='?'||wide){
+        result.missing++;
+        fprintf(stderr,"%s: missing glyph U+%04X (%.60s)\n",frame,code,current);
+    }else result.substitutes++;
+}
+void kit_audit_cut(const char *text,int shown,int total) {
+    if(allow_cut)result.allowed_cuts++;
+    else{
+        result.cuts++;
+        fprintf(stderr,"%s: cut text (%d/%d cells): %.60s\n",frame,shown,total,text);
+    }
+}

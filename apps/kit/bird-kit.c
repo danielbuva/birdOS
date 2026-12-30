@@ -185,8 +185,15 @@ bool kit_damage(int *x, int *y, int *w, int *h)
     return true;
 }
 
+#ifdef KIT_TEXT_AUDIT
+#include "bird-kit-audit.h"
+#endif
+
 static void paint(int x, int y, int w, int h, uint32_t color)
 {
+#ifdef KIT_TEXT_AUDIT
+    kit_audit_paint(x, y, w, h);
+#endif
     int right = x + w, bottom = y + h;
     if (x < 0) x = 0;
     if (y < 0) y = 0;
@@ -244,7 +251,13 @@ typedef uint32_t u32;
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #include "../../launcher/bird-label.h"
+#ifdef KIT_TEXT_AUDIT
+#define BIRD_WORDS_AUDIT_FALLBACK kit_audit_fallback
+#endif
 #include "../../launcher/bird-words.h"
+#ifdef KIT_TEXT_AUDIT
+#undef BIRD_WORDS_AUDIT_FALLBACK
+#endif
 #pragma GCC diagnostic pop
 #undef rectangle
 #undef string_length
@@ -340,6 +353,9 @@ static int draw_letters(int x, int y, int scale, uint32_t color, const char *tex
     int from = x;
     if (paged)
         return x;
+#ifdef KIT_TEXT_AUDIT
+    kit_audit_begin(x, y, scale, text, n);
+#endif
     while (*text && n > 0) {
         uint32_t c = words_decode(&text);
         int cells = words_columns(c);
@@ -353,6 +369,9 @@ static int draw_letters(int x, int y, int scale, uint32_t color, const char *tex
     }
     /* A mark stands above the letters, a wide one reaches below them. */
     kit_changed(from, y - scale, x - from, 13 * scale);
+#ifdef KIT_TEXT_AUDIT
+    kit_audit_end();
+#endif
     return x;
 }
 
@@ -372,6 +391,10 @@ void kit_text_cut(int x, int y, int w, int scale, uint32_t color, const char *te
 {
     text = words_of(text);
     int room = (w + scale) / (6 * scale), all = letters(text);
+#ifdef KIT_TEXT_AUDIT
+    if (all > room)
+        kit_audit_cut(text, room > 3 ? room - 3 : 0, all);
+#endif
     if (all <= room) {
         draw_letters(x, y, scale, color, text, all);
     } else if (room > 3) {

@@ -36,6 +36,7 @@ NAMES = (
     "test-radio-screen-size.py",
     "test-scraper-status-size.py",
     "test-screen-size.py",
+    "test-screen-text-audit.py",
     "test-shortcuts-screen-size.py",
     "test-terminal-screen-size.py",
     "test-tv-screen-size.py",
