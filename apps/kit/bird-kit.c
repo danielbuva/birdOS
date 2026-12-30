@@ -595,7 +595,8 @@ int kit_text_wrap_spacing(int x, int y, int w, int scale, int step, uint32_t col
 #else
 int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *text)
 {
-    const int step = 11 * scale;
+/* The plain expression: the 720 build's picture-in-picture program stays byte for byte. */
+#define step (11 * scale)
 #endif
     int room = (w + scale) / (6 * scale);
     if (room < 2)
@@ -613,6 +614,7 @@ int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *te
     }
     return y;
 }
+#undef step
 
 #if KIT_NARROW && defined(KIT_STATUS_SPACING)
 int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *text)
