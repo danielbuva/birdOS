@@ -225,9 +225,16 @@ def compose(work, release, hdmi, profile="console-full"):
     # Tools > Update. Outside bird/, so no boot reads or hashes it.
     (card / "update").mkdir()
     sys.path.insert(0, str(INTEGRATION / "provision"))
+    import device_model
     import handheld
     for name, source in handheld.parts().items():
         install(source, card / "update" / name)
+    # Another handheld's card says which it is, to the updater and in the contract.
+    other = os.environ.get("BIRD_DEVICE")
+    if other:
+        updater = card / "update/offline.py"
+        updater.write_text(device_model.updater(updater.read_text(), other))
+        (bird / "bird-device-contract.tsv").write_text(device_model.lines(other))
     install(work / "linux/names/KERNEL", card / "KERNEL", True)
     if (work / "linux/names/FAST").exists():
         install(work / "linux/names/FAST", card / "FAST", True)

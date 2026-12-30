@@ -126,6 +126,11 @@ def host(action, *args):
 
     ssh(f"rm -rf {work}/tool", stdin=subprocess.DEVNULL)
     send(ROOT/"kernel/rocknix/provision", PARTS, f"mkdir -p {work}/tool && tar -xf - -C {work}/tool")
+    other = os.environ.get("BIRD_DEVICE")
+    if other:  # Another handheld's updater names its own model (provision/device_model.py).
+        import device_model
+        sent = device_model.updater((ROOT/"kernel/rocknix/provision/offline.py").read_text(), other)
+        ssh(f"cat >{work}/tool/offline.py", input=sent.encode())
     ssh(f"cat >{work}/tool/bird-update.py", stdin=Path(__file__).open("rb"))
     ssh(f"cat >{work}/tool/catalog.json", stdin=(ROOT/"site/catalog.json").open("rb"))
     ssh(f"cat >{work}/tool/key.pub", stdin=public.open("rb"))

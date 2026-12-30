@@ -6,6 +6,7 @@ root=$(cd "$(dirname "$0")/../../.." && pwd)
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/repo/tools/system" "$work/bin" "$work/keys"
 cp "$root/tools/system/release.sh" "$work/repo/tools/system/"
+: >"$work/repo/tools/system/portmaster-newest.py"
 touch "$work/keys/key.pem" "$work/keys/key.pub"
 cat >"$work/repo/tools/system/build.sh" <<'STUB'
 #!/bin/bash
@@ -63,6 +64,16 @@ release g fetch fetch && release g cores cores || fail 'one step alone'
 ! FAIL=cores release g cores cores || fail 'a failed step passed'
 [[ $(tail -1 "$CALLS") = 'stage cores' ]] || fail 'a failed step left a record'
 # The older output goes first, in both volumes, only this step's, and only where the base has a record.
+# The Docker stand-in runs the volume cleanup locally, including GNU rm's mount guard.
+if ! rm -f --one-file-system "$work/absent" 2>/dev/null && command -v grm >/dev/null; then
+    ln -s "$(command -v grm)" "$work/bin/rm"
+    hash -r
+fi
+if ! rm -f --one-file-system "$work/absent" 2>/dev/null; then
+    echo 'skip - local volume cleanup and reuse need rm --one-file-system or grm'
+else
+cp "$work/bin/docker" "$work/docker-plain"
+cp "$work/repo/tools/system/changed-steps.py" "$work/steps-plain"
 cat >"$work/bin/docker" <<'STUB'
 #!/bin/bash
 if [[ $1 = ps ]]; then [[ $* != *"=${BUSY:-none}" ]] || echo abc; exit; fi
@@ -87,10 +98,7 @@ echo test-pair >"$VOLUMES/test-pair-armhf/built/pair"
 release i apps apps || fail 'a step again'
 [[ $(cd "$VOLUMES" && echo */*) = 'test-pair-armhf/built test-pair-armhf/cores test-pair-armhf/root test-pair/built test-pair/cores test-pair/root' ]] || {
     ls "$VOLUMES"/*; fail 'another output went, or an old one stayed'; }
-printf '#!/bin/bash\necho "docker $1 $2" >>"$CALLS"\n[[ "$*" != *" tar cf - "* ]] || tar cf - -T /dev/null\n' >"$work/bin/docker"
 # An emulator is kept while its key is the one it was built with, and built again when not.
-cp "$work/bin/docker" "$work/docker-plain"
-cp "$work/repo/tools/system/changed-steps.py" "$work/steps-plain"
 cat >"$work/bin/docker" <<'STUB'
 #!/bin/bash
 [[ $1 != ps ]] || exit 0
@@ -192,6 +200,7 @@ grep -q '^stage providers$' "$CALLS" && ! grep -q '^stage \(port-libs\|reader\)$
 [[ $(cat "$VOLUMES/test-pair/built/providers") = one ]] || fail 'the record of the step'
 cp "$work/docker-plain" "$work/bin/docker"; cp "$work/steps-plain" "$work/repo/tools/system/changed-steps.py"
 cp "$work/build-plain" "$work/repo/tools/system/build.sh"
+fi
 # Side by side: every step runs, and one that fails ends the run
 # after the others have finished.
 ( export BIRD_SIDE_BY_SIDE=1; release s boot dsperate ) || fail 'side by side'

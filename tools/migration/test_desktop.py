@@ -108,7 +108,7 @@ class DesktopWorkflowTest(unittest.TestCase):
 
     def test_simulated_whole_card_rehearsal_separate_paths_and_result(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             source, seed, second = (root / name for name in ("source.img", "seed.img", "second.img"))
             for path in (source, seed, second):
                 path.write_bytes(path.name.encode())

@@ -6,6 +6,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+from host_requirements import require_kit
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "apps/kit"))
@@ -97,6 +98,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--shots",type=pathlib.Path)
     a=p.parse_args()
+    require_kit(os.environ.get("CC", "cc"))
     with tempfile.TemporaryDirectory(prefix="bird-clock-layout-") as tmp:
         work=pathlib.Path(tmp)
         src=work/"fixture.c";src.write_text(SOURCE)

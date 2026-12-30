@@ -5,7 +5,7 @@
 is a reference for a future square layout, not a change to any provider
 or other screen's defaults. Inventory is the 86 `SYSTEMS` rows of
 `generate-launcher-catalog.py` on the review checkout. The historical
-catalogue provider field is not authoritative for the actual launch;
+catalog provider field is not authoritative for the actual launch;
 `run-content.sh:rocknix_tuple` and the native launch route determine it.
 
 For a square-pixel source grid W×H, the largest positive whole-number
@@ -146,7 +146,7 @@ app. No actual games, firmware or provider binaries were run.
 
 
 The model test `python3 -B kernel/rocknix/tests/test-square-game-fit.py`
-checks coverage of every current catalogue folder, exact largest fit
+checks coverage of every current catalog folder, exact largest fit
 and centered margins for each numeric mode, and rotation symmetry in
 the square. It is deliberately a geometry oracle, not a substitute for
 running each core's actual rendering path, and leaves the existing

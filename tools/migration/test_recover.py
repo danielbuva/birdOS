@@ -80,6 +80,10 @@ class OriginalRecovery(unittest.TestCase):
 
     def test_case_collisions_unportable_and_link_metadata_held(self):
         self.put(self.source, "games/A.gb", b"one")
+        if (self.source / "games/a.gb").exists():
+            reason = "source filesystem cannot store names differing only in case"
+            print("skip -", self._testMethodName, reason)
+            self.skipTest(reason)
         self.put(self.source, "games/a.gb", b"two")
         self.put(self.source, "names/bad?.gb", b"unportable ordinary host filename")
         self.put(self.source, "Folders/first/file", b"nested")

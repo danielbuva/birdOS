@@ -333,6 +333,11 @@ noticed '::5'
 sed -i.bak 's/exit 5/exit 143/' "$RUNNER"
 noticed ''
 sed -i.bak 's/exit 143/exit 5/' "$RUNNER"
+# Bash before 4.2 lacks printf's clock conversion. Supply the same epoch
+# seconds for its "now" argument, leaving the journal and its checks intact.
+if ! printf '%(%s)T' -1 >/dev/null 2>&1; then
+	eval "$(sed -n '/^play_note() {$/,/^}$/ { /%(%s)T/ { s/%(%s)T/%s/; s/ -1 / "$(date +%s)" /; }; p; }' "$SUPERVISOR")"
+fi
 # The playtime journal is written only while an installed app asks for it.
 printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
 rm -f "$APPS_LIST" "$PLAY_LOG" "$PLAYING"
@@ -437,7 +442,9 @@ run_content "$REQUEST" >/dev/null || :
 [ "$(grep -c '^runner ' "$CALLS")" = 2 ]
 CARD_ASKED= GAME_NOTICE_PROGRAM=$TMP/no-such-program
 : >"$CALLS"
-run_content "$REQUEST" >/dev/null 2>&1 || :
+# Use the supervisor's shell options. With errexit, Bash 3.2 returns 1
+# (the Back button) for a missing program instead of 127.
+(set +e; run_content "$REQUEST") >/dev/null 2>&1 || :
 grep -q '^runner ' "$CALLS"
 rm "$CARD_REFUSES"
 echo 1 >"$CALLS.players"
@@ -506,6 +513,10 @@ grep -Eq '^		10\|.*\|27\|28\|29\|30\|31\|32\) return 0 ;;' "$SUPERVISOR"
 # The radio's turn among the pages of the menu. The last stop holds it from before the
 # menu is back until it is done, and what it leaves running doesn't.
 (
+	if ! command -v flock >/dev/null || ! (exec {fd}>/dev/null) 2>/dev/null; then
+		echo 'skip - radio handoff needs flock and Bash descriptor allocation'
+		exit 0
+	fi
 	eval "$(sed -n '/^radio_free() {$/,/^}$/p;/^wifi_page_stop() {$/,/^}$/p' "$SUPERVISOR" | sed "s#/flash/bird/bird-network.sh#$TMP/page-stop#;s/-w 20/-w 1/")"
 	PAGE_RADIO=$TMP/page-radio
 	printf '#!/bin/sh\nsleep 5 &\nsleep .5\necho "$*" >>"%s"\n' "$CALLS" >"$TMP/page-stop"
@@ -873,6 +884,12 @@ LAUNCHER=/other/shelf
 unset -f timeout
 uptime_now() { echo 1.00; }
 
+# Bash 3.2 supports the pipe but needs a fixed descriptor. Reserve 9 in
+# this fixture for the menu program, including the two handoffs below.
+if ! (exec {fd}>/dev/null) 2>/dev/null; then
+	sed 's/exec {MENU_PROGRAM}< </MENU_PROGRAM=9; exec 9< </; s/exec {MENU_PROGRAM}/exec 9/' "$SUPERVISOR" >"$TMP/supervisor.sh"
+	SUPERVISOR=$TMP/supervisor.sh
+fi
 # Its own later program follows a menu that wrote its name and left properly.
 # choose NAME ACTION: what starts next.
 eval "$(sed -n '/^choose_launcher() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
@@ -1334,7 +1351,7 @@ THE MENU BEFORE IT IS BACK.;'
 	told ''
 	# The theme of the early menu, not yet settled, is the one before.
 	MENU_NAME=shelf
-	exec {MENU_PROGRAM}< <(echo "$TMP/menu-shelf")
+	MENU_PROGRAM=9; exec 9< <(echo "$TMP/menu-shelf")
 	chosen 'other other shelf - -'
 	[ "$THEME_BACK_NAME:$MENU_PROGRAM:$LAUNCHER" = "shelf::$TMP/menu-other" ]
 	# No program, or a note that is not one: nothing changes.
@@ -1691,13 +1708,13 @@ awk '
 	/^leaving\(\) \{/ {print; next}
 	/^not_leaving\(\) \{/,/^}/ {print; next}
 ' "$SUPERVISOR" >"$SHUTDOWN_FUNCTIONS"
-if [[ $OSTYPE == darwin* ]]; then
-	# macOS cannot open the read end of a pipe for writing through
+if ! ( : <> <(:) ) 2>/dev/null; then
+	# Some hosts cannot open the read end of a pipe for writing through
 	# /dev/fd. Use a named pipe to exercise the same timed read.
 	mkfifo "$TMP/card-wait"
 	sed 's|<> <(:)|<> "$TMP/card-wait"|' "$SHUTDOWN_FUNCTIONS" >"$TMP/mac-functions.sh"
 	SHUTDOWN_FUNCTIONS=$TMP/mac-functions.sh
-	echo 'skip - opening a process substitution read and write needs Linux'
+	echo 'skip - cannot open process substitution read/write, using a named pipe'
 fi
 FAKE_BIN=$TMP/fake-bin
 EVENTS=$TMP/shutdown-events
@@ -1713,6 +1730,13 @@ printf 'save bl_power=%s\n' "$(cat "$BIRD_TEST_BL_POWER")" >>"$BIRD_TEST_EVENTS"
 exit "${BIRD_TEST_SAVE_STATUS:-0}"
 FAKE
 chmod +x "$FAKE_BIN/systemctl" "$TMP/save-config"
+# The fixture and claim_running must see the same group inode.
+if ! stat -c %i "$TMP" >/dev/null 2>&1; then
+	stat() {
+		[ "$1 $2" = "-c %i" ] || { command stat "$@"; return; }
+		command stat -f %i "$3"
+	}
+fi
 run_shutdown_case() (
 	export PATH="$FAKE_BIN:$PATH" BIRD_TEST_EVENTS="$EVENTS" \
 		BIRD_TEST_BL_POWER="$TMP/bl_power" \
@@ -1966,12 +1990,17 @@ rm "$TMP"/save-told-*; touch -d '2026-01-01 09:59:59' "$TMP/Zelda.srm"
 run_shutdown_case save_notice >"$TMP/out"
 [ "$(cat "$EVENTS")" = 'notice bl_power=0 A SAVE IS NOT ON THE CARD' ] && [ ! -e "$TMP/menu-notice" ] || false
 # Dated later than now, by a clock that was ahead: nobody knows if it is newer.
-rm "$TMP"/save-told-*; : >"$EVENTS"; touch -d '+1 day' "$TMP/Zelda.srm"
+rm "$TMP"/save-told-*; : >"$EVENTS"; python3 -c 'import os, sys, time; os.utime(sys.argv[1], (time.time()+86400,)*2)' "$TMP/Zelda.srm"
 run_shutdown_case save_notice >"$TMP/out"
 [ "$(cat "$EVENTS")" = 'notice bl_power=0 A SAVE IS NOT ON THE CARD' ] && [ ! -e "$TMP/menu-notice" ] || false
 # A card that doesn't answer is given one moment, for two saves too. No CARD_SILENT stays from it.
 # Whoever is stuck in it outlives the KILL with its files open, like the sleep out of its reach here.
-printf '#!/bin/sh\nsetsid sleep 9 &\nexec sleep 30\n' >"$FAKE_BIN/cmp"; chmod +x "$FAKE_BIN/cmp"
+cat >"$FAKE_BIN/cmp" <<'FAKE'
+#!/bin/sh
+python3 -c 'import os, time; os.setsid(); time.sleep(9)' &
+exec sleep 30
+FAKE
+chmod +x "$FAKE_BIN/cmp"
 touch -d '2026-01-01 10:00:01' "$TMP/Zelda.srm"; cp -r "$full" "$later"
 rm "$TMP"/save-told-*; : >"$EVENTS"; SECONDS=0
 BIRD_CARD_ASK_LIMIT=2 run_shutdown_case save_notice >"$TMP/out" 2>/dev/null
@@ -2137,7 +2166,7 @@ for early in 0 1; do
 	(
 		if [ "$early" = 1 ]; then
 			LAUNCHER=ours OUR_LAUNCHER=ours
-			exec {MENU_PROGRAM}< <(echo "$TMP/theme/menu"); sleep 0.1
+			MENU_PROGRAM=9; exec 9< <(echo "$TMP/theme/menu"); sleep 0.1
 		else
 			LAUNCHER=$TMP/theme/menu OUR_LAUNCHER=ours
 		fi

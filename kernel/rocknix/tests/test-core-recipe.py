@@ -85,6 +85,12 @@ spec.loader.exec_module(steps)
 now = steps.git("stash", "create", text=True).strip() or "HEAD"
 keyed = {}
 assert sorted(steps.core_keys(now, "base", keyed)) == sorted(cores)
+# PATH is deliberately empty during the trace. The shell must dispatch
+# unknown programs (including sha256sum) to the recording function.
+if subprocess.run(["bash", "-c", 'command_not_found_handle() { [[ $1 == probe ]]; }; PATH=/nothing; probe'],
+                  capture_output=True).returncode:
+    print("SKIP: recipe tracing needs Bash command_not_found_handle")
+    raise SystemExit(77)
 apart = {"cores.sh", "cores.lock", "core-recipe.py"}
 
 

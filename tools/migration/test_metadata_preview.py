@@ -85,7 +85,9 @@ class PortableMetadata(unittest.TestCase):
         self.put("Roms/GB/B/boxart/Unused.png", b"unmatched art")
         self.put("Roms/GB/Tie.gb", b"tie game")
         self.put("Roms/GB/boxart/Tie.png", b"candidate one")
-        self.put("Roms/GB/boxart/tie.PNG", b"candidate two")
+        distinct = not (self.source / "Roms/GB/boxart/tie.PNG").exists()
+        if distinct:
+            self.put("Roms/GB/boxart/tie.PNG", b"candidate two")
         self.put("Roms/GB/Twin.gb", b"twin A")
         self.put("Roms/GB/Twin.gbc", b"twin B")
         self.put("Roms/GB/labels/Twin.jpg", b"ambiguous association")
@@ -105,7 +107,13 @@ class PortableMetadata(unittest.TestCase):
         self.assertEqual(sum(row["status"] == "alternate" for row in game_a["assets"]), 3)
         self.assertEqual(by_game["Roms/GB/B/Game.gb"]["assets"][0]["source_sha256"],
                          hashlib.sha256(b"other folder art").hexdigest())
-        self.assertTrue(all(a["status"] == "retained" for a in by_game["Roms/GB/Tie.gb"]["assets"]))
+        with self.subTest("same precedence"):
+            if not distinct:
+                reason = "source filesystem aliases Tie.png and tie.PNG"
+                print("skip -", self._testMethodName, reason)
+                self.skipTest(reason)
+            self.assertEqual(len(by_game["Roms/GB/Tie.gb"]["assets"]), 2)
+            self.assertTrue(all(a["status"] == "retained" for a in by_game["Roms/GB/Tie.gb"]["assets"]))
         for name in ("Twin.gb", "Twin.gbc"):
             self.assertTrue(all(a["status"] == "retained" for a in by_game["Roms/GB/" + name]["assets"]))
         self.assertEqual([row["source_path"] for row in report["paperplane_unassociated"]],

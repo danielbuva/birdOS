@@ -11,6 +11,7 @@ import signal
 import socket
 import struct
 import subprocess
+from host_requirements import bash_has_mapfile, kit_requirement, missing_headers
 from host_wait import process_wait, socket_read_until
 import sys
 import tempfile
@@ -31,6 +32,19 @@ def program(path, text):
 def check(value, message):
     if not value:
         sys.exit(f"FAIL: {message}")
+
+
+def stopped(pid):
+    if pathlib.Path("/proc/self/stat").exists():
+        try:
+            return pathlib.Path(f"/proc/{pid}/stat").read_text().split()[2] == "Z"
+        except FileNotFoundError:
+            return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
 
 
 def link_script(at):
@@ -67,6 +81,21 @@ def link_script(at):
         result = subprocess.run(["bash", LINK, *words], env=env)
         return result.returncode, calls.read_text()
 
+    direct = shutil.which("flock") and subprocess.run(
+        ["bash", "-c", "exec {turn}>/dev/null"], capture_output=True).returncode == 0
+    if direct:
+        wifi(at, run, calls, env, link)
+    else:
+        print("skip - direct Wi-Fi needs flock and Bash descriptor allocation")
+        # Normally left by radio_up, and needed to exercise forget on stop.
+        (at/"flag").touch()
+    shared_network(run, link)
+    if direct:
+        wifi_restore(at, calls, env, link)
+    sessions(at, run, env, link, stub)
+
+
+def wifi(at, run, calls, env, link):
     code, did = link("host", "4821")
     check(code == 0, f"host failed: {(at/'log').read_text()}")
     for line in ("systemctl start dbus.service iwd.service", "iwctl device wlan0 set-property Mode ap",
@@ -89,8 +118,7 @@ def link_script(at):
     server = int((run/"udhcpd.pid").read_text())
     link("stop")
     time.sleep(0.2)
-    check(not os.path.exists(f"/proc/{server}") or "Z" in open(f"/proc/{server}/stat").read().split()[2],
-          "the address server stayed after stop")
+    check(stopped(server), "the address server stayed after stop")
 
     def guarded(verdict):
         link("stop")
@@ -102,6 +130,8 @@ def link_script(at):
 
     check(not guarded("0") and guarded("3"), "the guard's verdict and the access point")
 
+
+def shared_network(run, link):
     code, did = link("lan")
     check(code == 0 and "network start" in did and (run/"address").read_text() == "192.168.7.23\n", did)
     check(link("session", "join", "netplay", "/g", "192.168.7.5")[0] == 0 and
@@ -114,6 +144,8 @@ def link_script(at):
     code, did = link("stop")
     check("ap wlan0" not in did and "set-property" not in did and "network stop" in did, did)
 
+
+def wifi_restore(at, calls, env, link):
     # Wi-Fi switched on: the link takes the radio, and gives it back.
     link("stop")
     (at/"wifi-on").write_text("")
@@ -141,6 +173,8 @@ def link_script(at):
     check(waiting.wait(timeout=20) == 0 and "iwd.service" in calls.read_text(), "and comes up after it")
     link("stop")
 
+
+def sessions(at, run, env, link, stub):
     ini = at/"ppsspp.ini"
     before = ("[General]\nFirstRun = False\n[Network]\nEnableWlan = False\nproAdhocServer = socom.cc\n"
               "NickName = Me\n[Graphics]\nVSync = True\n")
@@ -170,8 +204,7 @@ def link_script(at):
     code, did = link("stop")
     check("bluetooth off" in did and not (at/"bt-mark").exists(), did)
     time.sleep(0.2)
-    check(not os.path.exists(f"/proc/{relay_id}") or "Z" in open(f"/proc/{relay_id}/stat").read().split()[2],
-          "the relay stayed after stop")
+    check(stopped(relay_id), "the relay stayed after stop")
     check(link("bt-join", "0000")[0] == 1, "a refused join passed")
     check(link("bt-join", "4821")[0] == 0 and link("bt-wait", "netplay")[0] == 0, "bt join")
     check(link("bt-wait", "cable")[0] == 1, "waited for nothing")
@@ -804,17 +837,26 @@ def main():
     with tempfile.TemporaryDirectory(prefix="bird-netplay-") as temp:
         at = pathlib.Path(temp)
         link_script(at)
-        print("ok - the link: radio and iwd only, four-digit code, session files, all off again")
-        runner(at)
-        print("ok - a linked game: guest saves in RAM, a copy of every real save, other games untouched")
-        if sys.platform != "linux" or not shutil.which(os.environ.get("CC", "clang")):
-            print("skip - the screen needs Linux and clang")
-            return
-        relay(at)
-        guard(at)
-        print("ok - the Bluetooth relay: code, guesses, the wait and a megabyte each way")
-        screen(at)
-        print("ok - host, join and back out from the screen")
+        print("ok - shared network, Bluetooth, session files and cleanup")
+        if bash_has_mapfile():
+            runner(at)
+            print("ok - a linked game: guest saves in RAM, a copy of every real save, other games untouched")
+        else:
+            print("skip - linked game saves need Bash mapfile -d and process substitution waits")
+        cc = os.environ.get("CC", "clang")
+        missing = missing_headers(cc, "linux/genetlink.h", "linux/netlink.h", "linux/nl80211.h")
+        if missing:
+            print(f"skip - relay and guard need netlink headers ({missing})")
+        else:
+            relay(at)
+            guard(at)
+            print("ok - the Bluetooth relay: code, guesses, the wait and a megabyte each way")
+        missing = kit_requirement(cc)
+        if missing:
+            print(f"skip - app kit {missing}")
+        else:
+            screen(at)
+            print("ok - host, join and back out from the screen")
 
 
 if __name__ == "__main__":
