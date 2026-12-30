@@ -88,6 +88,36 @@ stock-root-unit-ordering stock-root-usb stopover swift tanager tern toucan treec
 uboot-panel violetear volume-lock wagtail warbler waxbill waxwing weaver wheelbird wifi-screen-c xmbird
 """.split())
 
+# Screen-size fixtures compile into separate temporary directories and draw
+# original frames in memory. No device or service is used.
+PARALLEL.update({
+    "test-app-kit-sizes.py",
+    "test-battery-screen-size.py",
+    "test-browser-controls-size.py",
+    "test-calculator-screen-size.py",
+    "test-clock-screen-size.py",
+    "test-collection-intro-size.py",
+    "test-emulator-profiles-size.py",
+    "test-external-game-menu-size.py",
+    "test-files-screen-size.py",
+    "test-free-games-screen-size.py",
+    "test-guide-phone-size.py",
+    "test-moonlight-screen-size.py",
+    "test-notes-screen-size.py",
+    "test-patches-screen-size.py",
+    "test-photos-screen-size.py",
+    "test-picture-compound-size.py",
+    "test-pip-hint-size.py",
+    "test-radio-screen-size.py",
+    "test-scraper-status-size.py",
+    "test-screen-size.py",
+    "test-shortcuts-screen-size.py",
+    "test-terminal-screen-size.py",
+    "test-tv-screen-size.py",
+    "test-welcome-screen-size.py",
+    "test-wifi-screen-size.py",
+})
+
 # Damaged files (tools/damaged): each case has its own folder and no other program.
 PARALLEL.update(f"test-damaged-{name}.py" for name in """
 achievements app-patches app-settings battery browser carry cartridges choices clock copying deck
