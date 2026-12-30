@@ -16,8 +16,8 @@ grep -Fq 'KEY_VOLUMEDOWN' "$SOURCE"
 grep -Fq 'KEY_VOLUMEUP' "$SOURCE"
 grep -Fq 'KEY_POWER' "$SOURCE"
 grep -Fq 'set_auxiliary_exclusive(fd, 1)' "$SOURCE"
-grep -Fq 'draw_text(20, 12, "INPUT TEST", 2' "$SOURCE"
-grep -Fq 'draw_text(20, 42, "EVENT", 2' "$SOURCE"
+grep -Fq 'draw_text(20 + LAYOUT_SIDE, 12, "INPUT TEST", 2' "$SOURCE"
+grep -Fq 'draw_text(20 + LAYOUT_SIDE, 42, "EVENT", 2' "$SOURCE"
 if grep -Eq 'RG34XX-SP INPUT TEST|PRESS EVERY CONTROL|MOVE STICKS TO EDGES' "$SOURCE"; then
 	printf '%s\n' 'removed tester UI copy must stay absent' >&2
 	exit 1

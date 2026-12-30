@@ -24,6 +24,7 @@ PREFIX = r'''
 #include <unistd.h>
 #include <poll.h>
 enum { KIT_QUIT, KIT_PRESS, KIT_B, KIT_TIME, KIT_POSTED, KIT_BACK, KIT_TEXT };
+enum { KIT_W = 720 };
 struct kit_event { int type, code; };
 static struct { pid_t pid; int in,out; struct pollfd set; bool fresh; unsigned long long done,all; char name[64],question[64],message[64]; } work;
 static int64_t now, finish_at, page_at, question_at, answer_at;

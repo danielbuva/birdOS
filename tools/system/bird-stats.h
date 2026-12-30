@@ -420,7 +420,7 @@ static void bird_stats_step_at(int fd, uint32_t crtc, int screen_w, int screen_h
    shared = bird_frame_read(content);
    pthread_mutex_lock(&bird_stats.lock);
    /* RetroArch's menu draws on the whole panel; a TV has other sizes. */
-   if (menu || fd < 0 || screen_w != 720 || screen_h != 480)
+   if (menu || fd < 0 || screen_w != BIRD_PIP_PANEL_W || screen_h != 480)
       bird_stats_shut();
    else if (bird_stats.fd != fd || bird_stats.crtc != crtc || bird_stats.shared != shared)
    {

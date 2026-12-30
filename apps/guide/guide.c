@@ -389,16 +389,22 @@ static int fitting_size(const struct text *t)
             if (!n)
                 continue;
             all++;
-            narrow += n <= 58;
+            narrow += n <= (KIT_W - 16) / 12;
             wide += n > 100;
         }
     return !all || narrow * 100 >= all * 95 || wide * 20 >= all;
 }
 
+/* An 80-column map fits edge to edge in the small font on the SP. */
+static inline int text_margin(int big)
+{
+    return KIT_W == 640 && !big ? 0 : 8;
+}
+
 static bool wrap(struct text *t, int big)
 {
     t->big = big;
-    t->columns = (KIT_W - 16) / (big ? 12 : 8);
+    t->columns = (KIT_W - 2 * text_margin(big)) / (big ? 12 : 8);
     t->rows = (KIT_H - 28) / (big ? 24 : 16);
     t->lines = t->heads = 0;
     for (int start = 0; start <= t->size;) {
@@ -591,6 +597,7 @@ static void status(const char *path, int percent, const char *note)
 static void draw_text(const struct text *t, const char *path, const char *find, const char *note)
 {
     int width = t->big ? 12 : 8, height = t->big ? 24 : 16;
+    int margin = text_margin(t->big);
     size_t length = find ? strlen(find) : 0;
     kit_fill(0, 0, KIT_W, KIT_H, PAPER);
     for (int row = 0; row < t->rows && t->top + row < t->lines; row++) {
@@ -607,7 +614,7 @@ static void draw_text(const struct text *t, const char *path, const char *find, 
             unsigned c = next_char((const unsigned char *)s + i, l.length - i, &used);
             if (length && !strncasecmp(s + i, find, length))
                 marked = i + (int)length;
-            uint32_t *cell = pixels + 8 + column * width;
+            uint32_t *cell = pixels + margin + column * width;
             if (i < marked)
                 for (int h = 0; h < height; h++)
                     for (int w = 0; w < width; w++)

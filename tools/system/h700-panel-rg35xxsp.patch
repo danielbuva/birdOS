@@ -1,0 +1,112 @@
+SPDX-License-Identifier: GPL-2.0+
+RG35XX SP v2 only, after h700-panel-early.patch. START can leave the
+post-reset wait to the probe worker. The SPI commands and the two
+delays after sleep-out stay with the existing driver.
+
+--- a/drivers/gpu/drm/panel/panel-mipi.c
++++ b/drivers/gpu/drm/panel/panel-mipi.c
+@@ -191,6 +191,7 @@
+ 	struct delayed_work status_work;
+ 	ktime_t woke;	/* EXIT_SLEEP_MODE was sent */
+ 	ktime_t lit;	/* SET_DISPLAY_ON was sent */
++	int reset_age;	/* whole ms from release to jump, -1 for a full reset */
+ 	bool early;	/* awake since probe and not yet claimed by prepare */
+ 	bool reported;
+ };
+@@ -217,10 +218,32 @@
+ static bool panel_mipi_loader_woke(struct device *dev, u32 *ms)
+ {
+ 	return early_wake && !loader_wake_used &&
++	       !of_property_present(dev->of_node, "bird,reset-ms") &&
+ 	       !of_property_read_u32(dev->of_node, "bird,awake-ms", ms) &&
+ 	       *ms <= 10000;
+ }
+ 
++/* START released reset but sent no commands. Keep the line released only
++ * with the matching panel and its supply held on across the jump.
++ */
++static int panel_mipi_loader_reset(struct device *dev)
++{
++	struct device_node *node = dev->of_node, *supply;
++	u32 age;
++	bool held;
++
++	if (!early_wake || loader_wake_used ||
++	    !of_device_is_compatible(node, "anbernic,rg35xx-sp-v2-panel") ||
++	    of_property_present(node, "bird,awake-ms") ||
++	    of_property_count_u32_elems(node, "bird,reset-ms") != 1 ||
++	    of_property_read_u32(node, "bird,reset-ms", &age) || age > 120)
++		return -1;
++	supply = of_parse_phandle(node, "power-supply", 0);
++	held = supply && of_property_present(supply, "regulator-boot-on");
++	of_node_put(supply);
++	return held ? (int)age : -1;
++}
++
+ /*
+  * birdOS, trials only, in ms: the length of the reset, the wait after it, the
+  * wait after the wake and the wait after the picture is switched on. On the
+@@ -637,22 +660,33 @@
+ /* Power, reset, set-up and wake. The caller waits sleep_delay from mipi->woke. */
+ static int panel_mipi_wake(struct panel_mipi *mipi)
+ {
++	int age = mipi->reset_age;
+ 	int err;
+ 
++	/* Even a failed first attempt consumes the handoff. */
++	mipi->reset_age = -1;
+ 	err = regulator_bulk_enable(ARRAY_SIZE(mipi->supplies), mipi->supplies);
+ 	if (err)
+ 		return err;
+ 
+ 	PANEL_MIPI_TRANSACTION(mipi, {
+-		/* Reset the chip */
+-		if (mipi->reset) {
+-			gpiod_set_value_cansleep(mipi->reset, 1);
+-			wait_ms(trial_ms(&reset_ms, mipi->reset_delay));
+-			gpiod_set_value_cansleep(mipi->reset, 0);
+-		}
++		unsigned int delay = trial_ms(&init_ms, mipi->init_delay);
+ 
+-		wait_ms(trial_ms(&init_ms, mipi->init_delay));
++		if (age >= 0) {
++			/* Linux time starts after the jump. Both terms round down. */
++			s64 elapsed = age + ktime_to_ms(ktime_get());
+ 
++			if (elapsed < delay)
++				wait_ms(delay - elapsed);
++		} else {
++			if (mipi->reset) {
++				gpiod_set_value_cansleep(mipi->reset, 1);
++				wait_ms(trial_ms(&reset_ms, mipi->reset_delay));
++				gpiod_set_value_cansleep(mipi->reset, 0);
++			}
++			wait_ms(delay);
++		}
++
+ 		/* Write the init-sequence */
+ 		err = panel_mipi_write_commands(mipi, mipi->commands.data,
+ 						mipi->commands.size);
+@@ -1125,8 +1159,9 @@
+ 	}
+ 
+ 	/* GPIO for /RESET */
++	mipi->reset_age = panel_mipi_loader_reset(dev);
+ 	mipi->reset = devm_gpiod_get_optional(dev, "reset",
+-					      panel_mipi_loader_woke(dev, &awake_ms) ?
++					      mipi->reset_age >= 0 || panel_mipi_loader_woke(dev, &awake_ms) ?
+ 					      GPIOD_OUT_LOW : GPIOD_OUT_HIGH);
+ 	if (IS_ERR(mipi->reset))
+ 		return dev_err_probe(dev, PTR_ERR(mipi->reset),
+@@ -1260,8 +1295,10 @@
+ 	if (err)
+ 		return dev_err_probe(&spi->dev, err, "Failed to init SPI\n");
+ 
+-	if (panel_mipi_loader_woke(&spi->dev, &awake_ms)) {
++	if (mipi->reset_age >= 0) {
+ 		loader_wake_used = true;
++	} else if (panel_mipi_loader_woke(&spi->dev, &awake_ms)) {
++		loader_wake_used = true;
+ 		if (!regulator_bulk_enable(ARRAY_SIZE(mipi->supplies),
+ 					   mipi->supplies)) {
+ 			mipi->woke = -ms_to_ktime(awake_ms);

@@ -2,6 +2,9 @@
 /* Snapshot only when About opens. No services, mounts or writes. */
 #ifndef BIRD_ABOUT_H
 #define BIRD_ABOUT_H
+#ifdef BIRD_CONTRACT_HEADER
+#include BIRD_CONTRACT_HEADER
+#endif
 #include <dirent.h>
 #include <unistd.h>
 #include <errno.h>
@@ -159,12 +162,20 @@ static void about_collect(struct about_snapshot *s, const char *root, about_free
     char buf[8192], value[64]; uint64_t n, full, design;
     if (about_read(root,"/proc/device-tree/model",value,sizeof(value))) {
         about_add(s,"MODEL",value);
+#if defined(BIRD_CONTRACT_HEADER) && BIRD_DEVICE_FB_WIDTH == 640
+        if (!strcmp(value, BIRD_DEVICE_MODEL)) {
+            about_add(s,"PROCESSOR","H700 / Cortex-A53");
+            about_add(s,"GRAPHICS","Mali-G31");
+            about_add(s,"SCREEN SIZE","3.5 in / 640 x 480");
+        }
+#else
         /* The RG34XX-SP and its revised screen (two device trees, one handheld). */
         if (!strcmp(value,"Anbernic RG34XX-SP") || !strcmp(value,"Anbernic RG SP")) {
             about_add(s,"PROCESSOR","H700 / Cortex-A53");
             about_add(s,"GRAPHICS","Mali-G31");
             about_add(s,"SCREEN SIZE","3.4 in / 720 x 480");
         }
+#endif
     }
     if (about_read(root,"/usr/lib/os-release",buf,sizeof(buf))) {
         for (char *line=strtok(buf,"\n");line;line=strtok(NULL,"\n"))

@@ -10,13 +10,14 @@ not test the switches, and a shot does not show panel rotation or colour.
 """
 from pathlib import Path
 import gzip
+import os
 import struct
 import subprocess
 import sys
 import zlib
 
 USB = Path(__file__).resolve().parents[2]/"bird-usb.sh"
-WIDTH, HEIGHT = 720, 480
+WIDTH, HEIGHT = (640 if os.environ.get("BIRD_DEVICE") == "rg35xxsp" else 720), 480
 PRESS = r'''
 import struct, sys, time
 from pathlib import Path

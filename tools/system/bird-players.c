@@ -14,6 +14,7 @@
  * start a game then: it would write into another person's saves. */
 #define _GNU_SOURCE
 #include "bird-kit.h"
+#include "bird-kit-layout.h"
 #include "bird-player.h"
 #include "bird-read.h"
 #include "bird-write.h"
@@ -900,6 +901,10 @@ static const char *word(int row, bool x)
 static int screen(bool page)
 {
     struct kit_list list = { .label = label, .value = value };
+#if KIT_NARROW
+    list.scale = 2;
+    list.margin = 12;
+#endif
     if (page)
         unlink(ASK);
     if (page ? !kit_open_page("players") : !kit_open(0)) {
@@ -924,7 +929,11 @@ static int screen(bool page)
             list.selected = list.count - 1;
         kit_page("PROFILES");
         kit_list_draw(&list);
+#if KIT_NARROW
+        kit_status_margin(*now ? "EACH PROFILE HAS SEPARATE SAVES AND LISTS" : "CHOOSE WHO IS PLAYING", 20);
+#else
         kit_status(*now ? "EACH PROFILE HAS SEPARATE SAVES AND LISTS" : "CHOOSE WHO IS PLAYING");
+#endif
         kit_help("A SELECT   X EDIT   B BACK");
         if (page)
             kit_page_words(word);

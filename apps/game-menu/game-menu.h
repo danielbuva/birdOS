@@ -3,7 +3,7 @@
  * (docs/GAME_MENU.md). One message is one packet of text on a socket, its
  * fields between tabs.
  *
- * The host starts MENU_PROGRAM with two files, MENU_PANEL_FD (720 x 480 pixels
+ * The host starts MENU_PROGRAM with two files, MENU_PANEL_FD (one panel
  * of XRGB8888, no padding) and MENU_SOCKET_FD, then sends:
  *
  *   wait                                first of all: the person may be about to open the menu. Draw
@@ -37,6 +37,12 @@
 #define BIRD_GAME_MENU_H
 #ifndef MENU_PROGRAM
 #define MENU_PROGRAM "/usr/bin/bird-game-menu"
+#endif
+#ifdef BIRD_CONTRACT_HEADER
+#include BIRD_CONTRACT_HEADER
+#define MENU_PANEL_WIDTH ((int)BIRD_DEVICE_FB_WIDTH)
+#else
+#define MENU_PANEL_WIDTH 720
 #endif
 #define MENU_PANEL_FD 3
 #define MENU_SOCKET_FD 4
@@ -192,7 +198,7 @@ static bool menu_part(const char *text, int part[4])
 {
     return sscanf(text, "%d\t%d\t%d\t%d", part, part + 1, part + 2, part + 3) == 4 &&
            part[0] >= 0 && part[1] >= 0 && part[2] > 0 && part[3] > 0 &&
-           part[0] <= 720 - part[2] && part[1] <= 480 - part[3];
+           part[0] <= MENU_PANEL_WIDTH - part[2] && part[1] <= 480 - part[3];
 }
 
 /* It ends by itself within a moment, a guide or a download when it is asked to. One

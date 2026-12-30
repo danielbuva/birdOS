@@ -56,7 +56,7 @@ static int gate(void)
         return 0;
     int result = TIME_UP;
     kit_page("TIME IS UP");
-    kit_text_wrap(50, 120, 620, 3, KIT_TEXT, "PLAY TIME IS UP. YOUR SAVES ARE SAFE.");
+    kit_text_wrap((KIT_W - 620) / 2, 120, 620, 3, KIT_TEXT, "PLAY TIME IS UP. YOUR SAVES ARE SAFE.");
     kit_help("A 15 MORE MINUTES   B BACK");
     for (;;) {
         struct kit_event e = kit_wait_press(-1);

@@ -10,6 +10,8 @@ import dataclasses
 import gzip
 import hashlib
 import os
+import tempfile
+import sys
 import pathlib
 import re
 import stat
@@ -173,19 +175,27 @@ def verify_boot_frame_static_asset(contract: pathlib.Path, asset: pathlib.Path) 
         if len(parts) != 2 or not parts[0] or parts[0] in fields:
             fail("generated boot-frame contract is malformed or duplicated")
         fields[parts[0]] = parts[1]
+    size, digest = STATIC_BASE_BYTES, STATIC_BASE_SHA256
+    device = os.environ.get("BIRD_DEVICE")
+    if device:  # Another handheld's picture, made again here (devices/README.md).
+        screen = pathlib.Path(__file__).resolve().parents[2] / "tools/device/screen.py"
+        with tempfile.TemporaryDirectory() as scratch:
+            made = pathlib.Path(scratch) / "base"
+            subprocess.run([sys.executable, "-B", screen, "--check", "--base", made, device], check=True)
+            size, digest = made.stat().st_size, sha256_file(made)
     expected = {
         "schema": "bird-boot-frame-v4",
         "static-base-layout": "fixed-visible-regions-v1",
-        "early-static-asset-bytes": str(STATIC_BASE_BYTES),
-        "final-root-static-asset-bytes": str(STATIC_BASE_BYTES),
-        "final-root-static-asset-sha256": STATIC_BASE_SHA256,
+        "early-static-asset-bytes": str(size),
+        "final-root-static-asset-bytes": str(size),
+        "final-root-static-asset-sha256": digest,
     }
     for key, value in expected.items():
         if fields.get(key) != value:
             fail(f"generated boot-frame contract has the wrong {key}")
-    if asset.stat().st_size != STATIC_BASE_BYTES:
+    if asset.stat().st_size != size:
         fail("generated launcher static base size differs from its packed contract")
-    if sha256_file(asset) != STATIC_BASE_SHA256:
+    if sha256_file(asset) != digest:
         fail("generated launcher static base digest differs from its packed contract")
 
 @dataclasses.dataclass(frozen=True)

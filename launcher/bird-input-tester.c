@@ -19,8 +19,17 @@ typedef signed short s16;
 typedef signed int s32;
 typedef signed long s64;
 
+#ifdef BIRD_CONTRACT_HEADER /* another screen: devices/README.md */
+#include BIRD_CONTRACT_HEADER
+#else
 #include "bird-device-contract.h"
+#endif
 #include "bird-battery-policy.h"
+
+/* Every screen here is laid out 720 wide. A narrower handheld shows the middle
+ * of it, as the menu does: nothing but the button test reaches the edges. */
+#define LAYOUT_W 720U
+#define LAYOUT_SIDE (((int)LAYOUT_W - (int)BIRD_DEVICE_FB_WIDTH) / 2)
 
 #define AT_FDCWD (-100)
 #define O_RDONLY 0
@@ -992,6 +1001,7 @@ static void write_log_snapshot(const struct tester_state *state,
 }
 
 static void pixel(int x, int y, u32 color) {
+    x -= LAYOUT_SIDE;
     if ((u32)x >= BIRD_DEVICE_FB_WIDTH || (u32)y >= BIRD_DEVICE_FB_HEIGHT)
         return;
     framebuffer[(u32)y * (BIRD_DEVICE_FB_STRIDE / 4U) + (u32)x] = color;
@@ -1190,19 +1200,19 @@ static void render_axis_pair(const struct tester_state *state, int right) {
 static void render_status(const struct tester_state *state) {
     char count_text[16];
     int count = tested_count(state);
-    rectangle(0, 0, (int)BIRD_DEVICE_FB_WIDTH, 66, COLOR_BACKGROUND);
-    draw_text(20, 12, "INPUT TEST", 2, COLOR_TEXT);
-    draw_text(160, 12,
+    rectangle(0, 0, LAYOUT_W, 66, COLOR_BACKGROUND);
+    draw_text(20 + LAYOUT_SIDE, 12, "INPUT TEST", 2, COLOR_TEXT);
+    draw_text(160 + LAYOUT_SIDE / 2, 12,
               !state->connected ? "DISCONNECTED" :
               (state->input_armed ? "CONNECTED" : "GET READY"),
               2, !state->connected ? COLOR_DANGER :
                  (state->input_armed ? COLOR_TESTED : COLOR_ACTIVE));
-    draw_text(320, 12, "TESTED", 2, COLOR_MUTED);
+    draw_text(320 + LAYOUT_SIDE / 2, 12, "TESTED", 2, COLOR_MUTED);
     (void)decimal_text(count_text, count);
-    draw_text(400, 12, count_text, 2,
+    draw_text(400 + LAYOUT_SIDE / 2, 12, count_text, 2,
               count == TEST_TOTAL ? COLOR_TESTED : COLOR_TEXT);
-    draw_text(430, 12, "/29", 2, COLOR_MUTED);
-    draw_text(530, 12,
+    draw_text(430 + LAYOUT_SIDE / 2, 12, "/29", 2, COLOR_MUTED);
+    draw_text(530 - LAYOUT_SIDE, 12,
               state->rumble_failed ? "RUMBLE FAILED" :
               (state->rumble_sent ? "RUMBLE OK" :
                (state->rumble_enabled ? "MENU RUMBLE" : "RUMBLE DISABLED")),
@@ -1212,9 +1222,9 @@ static void render_status(const struct tester_state *state) {
 }
 
 static void render_event(const struct tester_state *state) {
-    rectangle(0, 38, (int)BIRD_DEVICE_FB_WIDTH, 27, COLOR_BACKGROUND);
-    draw_text(20, 42, "EVENT", 2, COLOR_MUTED);
-    draw_text(92, 42,
+    rectangle(0, 38, LAYOUT_W, 27, COLOR_BACKGROUND);
+    draw_text(20 + LAYOUT_SIDE, 42, "EVENT", 2, COLOR_MUTED);
+    draw_text(92 + LAYOUT_SIDE, 42,
               !state->input_armed ? "INPUT PAUSED" :
               (state->last_event[0] ? state->last_event : "WAITING"),
               2, !state->input_armed ? COLOR_ACTIVE :
@@ -1222,7 +1232,7 @@ static void render_event(const struct tester_state *state) {
 }
 
 static void render_static(void) {
-    rectangle(0, 0, (int)BIRD_DEVICE_FB_WIDTH,
+    rectangle(0, 0, LAYOUT_W,
               (int)BIRD_DEVICE_FB_HEIGHT, COLOR_BACKGROUND);
     rectangle(12, 65, 696, 53, COLOR_PANEL);
     draw_text(60, 177, "HOLD B TO EXIT", 2, COLOR_TEXT);
@@ -1371,7 +1381,7 @@ static int save_battery_settings(const struct battery_settings *settings) {
 static void draw_report_result(void) {
     const u32 panel = 0x00240a12U;
     const u32 paper = 0x00efe2d9U;
-    rectangle(0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
+    rectangle(0, 0, LAYOUT_W, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
     rectangle(88, 54, 544, 52, paper);
     draw_text(108, 70, "SYSTEM / PROBLEM REPORT", 3, panel);
     rectangle(88, 130, 544, 176, panel);
@@ -1388,7 +1398,7 @@ static void draw_report_result(void) {
 static void draw_part_result(const char *title, int damaged) {
     const u32 panel = 0x00240a12U;
     const u32 paper = 0x00efe2d9U;
-    rectangle(0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
+    rectangle(0, 0, LAYOUT_W, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
     rectangle(88, 54, 544, 52, paper);
     draw_text(108, 70, title, 3, panel);
     rectangle(88, 130, 544, 176, panel);
@@ -1425,7 +1435,7 @@ static int draw_notice(const char *title, const char *text, int page) {
     const u32 paper = 0x00efe2d9U;
     int row = -page * NOTICE_ROWS;
     int more;
-    rectangle(0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
+    rectangle(0, 0, LAYOUT_W, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
     rectangle(48, 40, 624, 48, paper);
     label_text(62, 51, title, 3, 0x00240a12U);
     while (*text && row < NOTICE_ROWS) {
@@ -1541,7 +1551,7 @@ static void battery_application(void) {
     if ((long)framebuffer >= 0) {
         const char *help = "A OR LEFT/RIGHT TO CHANGE   B BACK";
         available = read_battery_settings(&settings);
-        rectangle(0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
+        rectangle(0, 0, LAYOUT_W, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
         rectangle(88, 54, 544, 52, 0x00efe2d9U);
         draw_text(108, 70, "TOOLS / BATTERY", 3, 0x00240a12U);
         draw_text(108, 405, help, 2, 0x00efe2d9U);

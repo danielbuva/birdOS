@@ -2,6 +2,9 @@
 """Start Linux from an emulated card through bird-boot, and break it in every way.
 
     check-bird-boot.py QEMU UBOOT_DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_DTB
+    TWO_PARTS=1 check-bird-boot.py --ram 1024 QEMU UBOOT_DIRECTORY UBOOT_TGZ IMAGE SP_DTB
+
+The 1 GiB check builds RG35XX SP START, tests the SPL header and leaves the panel to Linux.
 
 QEMU has h700-qemu.patch, whose card goes on from where it was when the board
 restarts, as a real one does. UBOOT_DIRECTORY comes from build-proper.sh with the
@@ -34,6 +37,7 @@ With a build of two kernels CARD18=unasked is one that can and whose selector do
 With KERNEL_FIRST=1 every start has the word with which START reads the kernel before the tree.
 Needs aarch64-linux-gnu-gcc, cpio, zstd, lz4, dosfstools, mtools and sfdisk.
 """
+import argparse
 import functools
 import gzip
 import hashlib
@@ -52,6 +56,7 @@ import zlib
 HERE = Path(__file__).resolve().parent
 BOOT = HERE.parent.parent / 'kernel/bird-boot'
 shared = runpy.run_path(str(HERE / 'check-loader-start.py'))
+loader_build = runpy.run_path(str(HERE / 'check-loader-build.py'))
 FIRST, UBOOT_SECTOR = 32768, runpy.run_path(str(BOOT / 'package.py'))['UBOOT_SECTOR']
 MARKS = range(1, 7)
 ARMED, TRIED, FAILED = 0x42545231, 0x42545232, 0x42545230
@@ -633,6 +638,7 @@ def card_faster(files, ran):
 
 # What /init says besides (INIT in check-loader-start.py), and what some tests of late code want of it.
 MORE = r"""    property("loader", T "chosen/bird,boot-loader");
+    property("memory", T "memory/reg");
     printf("supply=%02x\n", !access(T "regulator-gpio-lcd-vdd/regulator-boot-on", F_OK));
     property("spl", T "chosen/bird,spl-ticks");
     property("held", T "chosen/bird,held-core");
@@ -939,12 +945,12 @@ def code_at_18(cases, whole):
                                                                                  'v18': 'on,eye=50:60,step=30', 'note': 0, 'mhz': 0, 'steps': (), 'without': ('supply 1.8',)}, *here[3:]))
 
 
-def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage', lines=(), bad=None, second=None, slow=10, v18=None, note=None, starts=1, supply=None, form=0, tells=None):
+def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage', lines=(), bad=None, second=None, slow=10, v18=None, note=None, starts=1, supply=None, form=0, tells=None, ram=2048):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.write_text('')
     guest = subprocess.Popen(
-        [qemu, '-M', 'h700', '-m', '2G', '-display', 'none', '-monitor', 'none', *(('-trace', 'sdcard_normal_command') if lines else ()),
+        [qemu, '-M', 'h700', '-m', f'{ram}M', '-display', 'none', '-monitor', 'none', *(('-trace', 'sdcard_normal_command') if lines else ()),
          '-serial', f'file:{out}', '-drive', f'if=sd,index=0,format=raw,file={image}',
          *(('-drive', f'if=sd,index=2,format=raw,file={second}') if second else ()),
          '-device', f'loader,file={work / "sram"},addr={shared["SRAM"]:#x},force-raw=on',
@@ -976,9 +982,20 @@ def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=N
 
 
 def main():
-    if len(sys.argv) != 7:
-        sys.exit(__doc__)
-    qemu, folder, archive, image, dtb, revised = sys.argv[1:]
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--ram', type=int, choices=(1024, 2048), default=2048)
+    parser.add_argument('inputs', nargs=5, metavar='FILE')
+    parser.add_argument('revised', nargs='?', metavar='REVISED_DTB')
+    args = parser.parse_args()
+    sp = args.ram == 1024
+    if sp:
+        if not TWO or KERNEL_FIRST:
+            parser.error('--ram 1024 needs TWO_PARTS=1 and no named panel')
+        os.environ['BIRD_DEVICE'] = 'rg35xxsp'
+    elif not args.revised:
+        parser.error('missing REVISED_DTB')
+    qemu, folder, archive, image, dtb = args.inputs
+    revised = args.revised
     folder = Path(folder)
     split = os.environ.get('SPLIT')
     if WHOLE:
@@ -1010,8 +1027,7 @@ def main():
             run('zstd', '-q', '-19', '--check', work / 'arm64', '-o', work / 'arm64.zst')
             if not HALVES:
                 run('lz4', '-q', '-9', '-B7', '--content-size', image, work / 'lz4')
-        sram = bytearray((folder / 'spl/sunxi-spl.bin').read_bytes())
-        struct.pack_into('<I', sram, 0x24, 2048)
+        sram = loader_build['spl_header']((folder / 'spl/sunxi-spl.bin').read_bytes(), args.ram)
         struct.pack_into('<7Q', sram, 0x68, *MARKS, 0x31535042)    # what the first stage leaves
         (work / 'sram').write_bytes(sram)
         proper = (folder / 'u-boot-dtb.bin').read_bytes()
@@ -1049,7 +1065,7 @@ def main():
         newer = SELECTOR.replace('/KERNEL\n', '/KERNEL-new\n').replace('APPEND ', 'APPEND bird.is=new ')
         update = {'second': newer.encode(), 'KERNEL-new': kernel}
         sending, quiet = ('card at restart: ' + state for state in ('sendingdata', 'transfer'))
-        cases = () if split else (    # name, changed files, options, who starts Linux, restarts by the watchdog
+        cases = () if split or sp else (    # name, changed files, options, who starts Linux, restarts by the watchdog
             ('original panel', {}, {}, ours, 0),
             ('revised panel', {'dtb.img': Path(revised).read_bytes(), **({'selector': SELECTOR.replace('=original ', '=revised ').encode()} if KERNEL_FIRST else {})}, {}, ours, 0),
             *((('the selector names the other panel', {'selector': SELECTOR.replace('=original ', '=revised ').encode()}, {'count': ran + 1}, ours, 1),)
@@ -1161,7 +1177,7 @@ def main():
 
             def late_place(name):
                 return code_place(split, len(session[0]['bird-initramfs.cpio.gz']), name)
-        elif TWO:
+        elif TWO and not sp:
             cases += (
                 ('from memory, START is damaged', {'START': bytes(good['START'][:-1]) + b'?'}, {'lab': 'way back'}, theirs, 0),
                 *((f'the processor finds {500 + 10 * (value & 0x7f)} mV{", with bit 7" * (value > 127)}', {}, {'cpu supply': value}, ours, 0)
@@ -1192,6 +1208,10 @@ def main():
                           (name, change, options, who, restarts)
                           for name, change, options, who, restarts in cases if not name.startswith('a kernel packed for arm64') and
                           (who != theirs or split or change.get('KERNEL')))
+        if sp:
+            # Use the regular successful split start, or a single checked Image for a RAM-only test.
+            change, options = cases[0][1:3] if split else ({'FAST': kernel}, {})
+            cases = (('RG35XX SP', change, {**options, 'strange': True}, ours, 0),)
         card_number = 0x1cbc3d7     # of the emulated card. The first note that START writes confirms it
         only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
         if times < 1 or not any(not only or re.search(only, case[0]) for case in cases):
@@ -1238,6 +1258,8 @@ def main():
             # What card-session.patch leaves in the first stage, and START tells Linux.
             note = struct.pack('<5I', 0x31534342, 7, 0xc0ff8000, options.get('session', 0), 0x900)
             (work / 'sram').write_bytes(sram[:0xa0] + note + sram[0xa0 + len(note):] if options.get('session') else sram)
+            if sp:
+                loader_build['check_fallback'](qemu, work, image_file, work / 'bird-boot.bin', sram, work / 'stage')
             second = work / 'tf2' if options.get('two cards') else None
             if second:
                 with open(second, 'wb') as file:
@@ -1254,18 +1276,22 @@ def main():
                 text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
                                   options.get('deaf'), 90 if who and restarts < (1 if WHOLE else 3) and not options.get('again') else 200, options.get('lab'), options.get('on'), stage,
                                   options.get('lines', ()), options.get('bad') or spoilt, second, options.get('slow', 10), options.get('v18'), note, 2 if options.get('again') and restarts else 1, options.get('cpu supply'),
-                                  options.get('form before', 0), options.get('tells'))
+                                  options.get('form before', 0), options.get('tells'), ram=args.ram)
                 if restarts or 'watchdog' not in said or not out_of_time((work / 'panel').read_text()):
                     break
                 print('   the card took more than its 8 s: this computer is too busy. Once more', flush=True)
             # Of the last start: one that Linux ends itself may have got as far as this too.
             last = text.split('\nEND')[-2] if '\nEND' in text else ''
             found = {key: bytes.fromhex((re.findall(f'^{key}=(.*)$', last, re.M) or [''])[-1]) if '\nEND' in text else b''
-                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'cpu', 'args', 'cleared', 'form', 'word', 'note', 'mhz', 'steps')}
+                     for key in ('report', 'awake', 'safe', 'loader', 'memory', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'cpu', 'args', 'cleared', 'form', 'word', 'note', 'mhz', 'steps')}
             bad = []
             started = None if options.get('on') or '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
             if started != who:
                 bad.append(f'started by {started}')
+            if sp and found['loader'] != b'bird-boot 1\0':
+                bad.append('wrong bird,boot-loader')
+            if who == ours and found['memory'] != struct.pack('>QQ', 0x40000000, args.ram << 20):
+                bad.append('wrong /memory/reg')
             if said.count('watchdog') < restarts or (who and said.count('watchdog') > restarts):
                 bad.append(f'{said.count("watchdog")} restarts')
             if options.get('stops') and said.count('watchdog') != restarts:

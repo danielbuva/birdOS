@@ -79,13 +79,16 @@ static const char *quick_edit_label(u32 node, int status) {
     return menu_node[node].label;
 }
 
+/* The editor is 720 wide in the middle of the screen. */
+#define QUICK_EDIT_X ((SCREEN_W - 720) / 2)
+
 static void quick_edit_title(int y, const char *left, const char *right, u32 ink) {
     int width=(int)string_length(left)*18;
     if (width+(int)string_length(right)*12+24>504)
-        draw_text(120,y,left,2,ink);
+        draw_text(QUICK_EDIT_X+120,y,left,2,ink);
     else
-        draw_item_text(120,y-3,left,ink);
-    draw_text(600-(int)string_length(right)*12,y,right,2,ink);
+        draw_item_text(QUICK_EDIT_X+120,y-3,left,ink);
+    draw_text(QUICK_EDIT_X+600-(int)string_length(right)*12,y,right,2,ink);
 }
 
 static int quick_edit_hint(int x,int y,char key,const char *word,const struct launcher_palette *p) {
@@ -97,7 +100,7 @@ static int quick_edit_hint(int x,int y,char key,const char *word,const struct la
 static void quick_edit_pair(int y,char a,const char *aa,char b,const char *bb,
                             const struct launcher_palette *p) {
     int w=40+24+((int)string_length(aa)+(int)string_length(bb))*12;
-    int x=(720-w)/2;
+    int x=(SCREEN_W-w)/2;
     x=quick_edit_hint(x,y,a,aa,p)+24;
     (void)quick_edit_hint(x,y,b,bb,p);
 }
@@ -111,10 +114,10 @@ static void quick_edit_draw(void) {
     p.primary=0xd9d9d9U; p.ink=0x111111U;
     fb=saver_display;
     if (quick_editing) {
-        rectangle(0,0,720,480,0x0a0e14U);
-        rectangle(90,34,540,412,0x272727U);
-        rectangle(94,38,532,404,0x111111U);
-        rectangle(104,48,512,38,0xd9d9d9U);
+        rectangle(0,0,SCREEN_W,480,0x0a0e14U);
+        rectangle(QUICK_EDIT_X+90,34,540,412,0x272727U);
+        rectangle(QUICK_EDIT_X+94,38,532,404,0x111111U);
+        rectangle(QUICK_EDIT_X+104,48,512,38,0xd9d9d9U);
         char title[64], count[4]={(char)('0'+quick_draft_count),'/',(char)('0'+QUICK_PICK_MAX),0};
         u32 n=append_text(title,0,menu_word[WORD_EDIT]);
         n=append_text(title,n," / ");
@@ -123,12 +126,12 @@ static void quick_edit_draw(void) {
         for (u32 row=0;row<=QUICK_CHOICE_COUNT;row++) {
             int y=96+(int)row*34, lit=row==quick_edit_at;
             u32 ink=lit?p.ink:0xf1f1f1U;
-            if (lit) rectangle(104,y,512,31,p.primary);
+            if (lit) rectangle(QUICK_EDIT_X+104,y,512,31,p.primary);
             u32 id=quick_edit_id(row);
             const char *label=id==QUICK_CHOICE_COUNT?menu_word[WORD_KEEP]:quick_edit_label(quick_choices[id].node,0);
             char number[2]={row<quick_draft_count?(char)('1'+row):'-',0};
-            draw_item_text(120,y+5,label,ink);
-            if(row<QUICK_CHOICE_COUNT)draw_text(558,y+8,number,2,ink);
+            draw_item_text(QUICK_EDIT_X+120,y+5,label,ink);
+            if(row<QUICK_CHOICE_COUNT)draw_text(QUICK_EDIT_X+558,y+8,number,2,ink);
         }
         const char *action=quick_edit_at==QUICK_CHOICE_COUNT?menu_word[WORD_KEEP]:
                            quick_edit_at<quick_draft_count?menu_word[WORD_REMOVE]:menu_word[WORD_ADD];
@@ -137,36 +140,36 @@ static void quick_edit_draw(void) {
             (quick_edit_at<quick_draft_count?quick_draft_count>1U:quick_draft_count<QUICK_PICK_MAX);
         int w=20+6+20+6+(int)string_length(move)*12;
         if(can_pick)w+=20+(int)string_length(action)*12+24;
-        int x=(720-w)/2;
+        int x=(SCREEN_W-w)/2;
         if(can_pick)x=quick_edit_hint(x,377,'A',action,&p)+24;
         draw_shoulder_button(x,377,'L',&p);x+=26;
         draw_shoulder_button(x,377,'R',&p);x+=26;
         draw_text(x,377,move,2,p.primary);
         quick_edit_pair(409,'Y',menu_word[WORD_DEFAULT],'B',menu_word[WORD_CANCEL],&p);
         if(quick_edit_unsaved)
-            draw_text((720-(int)string_length(menu_word[WORD_NOT_SAVED])*12)/2,453,
+            draw_text((SCREEN_W-(int)string_length(menu_word[WORD_NOT_SAVED])*12)/2,453,
                       menu_word[WORD_NOT_SAVED],2,p.primary);
     } else {
         copy_screen((volatile u32 *)saver_display,saver_hold);
         int height=16+40+(int)quick_count*34+68, top=(480-height)/2;
-        rectangle(90,top,540,height,0x272727U);
-        rectangle(94,top+4,532,height-8,0x111111U);
-        rectangle(104,top+8,512,38,0xd9d9d9U);
+        rectangle(QUICK_EDIT_X+90,top,540,height,0x272727U);
+        rectangle(QUICK_EDIT_X+94,top+4,532,height-8,0x111111U);
+        rectangle(QUICK_EDIT_X+104,top+8,512,38,0xd9d9d9U);
         quick_edit_title(top+20,quick_title(),"",p.ink);
         for(u32 row=0;row<quick_count;row++) {
             int y=top+52+(int)row*34;
             u32 ink=row==quick_at?p.ink:0xf1f1f1U;
-            if(row==quick_at)rectangle(104,y,512,31,p.primary);
-            draw_item_text(120,y+5,quick_edit_label(quick_row[row],1),ink);
+            if(row==quick_at)rectangle(QUICK_EDIT_X+104,y,512,31,p.primary);
+            draw_item_text(QUICK_EDIT_X+120,y+5,quick_edit_label(quick_row[row],1),ink);
             if(quick_row[row]==QUICK_BRIGHTNESS) {
                 char value[12];quick_level_text(value,quick_row[row]);
-                draw_text(600-(int)string_length(value)*12,y+8,value,2,ink);
+                draw_text(QUICK_EDIT_X+600-(int)string_length(value)*12,y+8,value,2,ink);
             }
         }
         quick_edit_pair(top+height-57,'A',menu_word[quick_is_level(quick_row[quick_at])?WORD_CHANGE:WORD_OPEN],
                         'B',menu_word[WORD_BACK],&p);
         int w=20+(int)string_length(menu_word[WORD_EDIT])*12;
-        (void)quick_edit_hint((720-w)/2,top+height-27,'X',menu_word[WORD_EDIT],&p);
+        (void)quick_edit_hint((SCREEN_W-w)/2,top+height-27,'X',menu_word[WORD_EDIT],&p);
     }
     framebuffer_barrier();
     fb=hold;

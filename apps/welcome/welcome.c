@@ -29,6 +29,7 @@
  * writes the setting. Exit 0: finished or skipped. 1: the person has not seen it
  * through, so show it again. */
 #include "bird-kit.h"
+#include "../kit/bird-kit-layout.h"
 #include "quail.h"
 #include "quail3d.h"
 #include "voice.h"
@@ -153,7 +154,7 @@ static bool pick_language(int *status)
         for (int i = 0; i < holding; i++) {
             name_of(held[i], top + i * step, i == at ? KIT_ACTIVE : KIT_QUIET);
             if (i == at)
-                kit_text(200, top + i * step + 1, 3, KIT_ACTIVE, ">");
+                kit_text(KIT_W / 2 - 160, top + i * step + 1, 3, KIT_ACTIVE, ">");
         }
         kit_hint_center(0, KIT_W, 440, KIT_BAR, KIT_BACK, "A OK");
         struct kit_event e = kit_wait_press(-1);
@@ -263,6 +264,10 @@ static void draw_bird(bool glad, int x, int y)
 static void help(const char *text)
 {
     const char *words = kit_word(text);
+#if KIT_NARROW
+    if (kit_hint_two_lines_gap(0, KIT_W, KIT_H - 49, 27, KIT_BAR, KIT_BACK, words))
+        return;
+#endif
     kit_hint_center(0, KIT_W, 440, KIT_BAR, KIT_BACK, words);
 }
 
@@ -443,10 +448,10 @@ struct spot {
 };
 enum { CENTRE, LEFT, RIGHT, CORNER };
 static const struct spot spots[] = {
-    [CENTRE] = { 360, 236, 360,   0, 25, { 120, 600 }, 160 },
-    [LEFT]   = { 104, 240, 462, 230, 20, { 354, 576 }, 320 },
-    [RIGHT]  = { 616, 240, 258, 230, 20, { 144, 366 }, 320 },
-    [CORNER] = { 104, 216, 462, 134, 20, { 354, 576 }, 320 },     /* room for a list under it */
+    [CENTRE] = { KIT_W / 2, 236, KIT_W / 2, 0, (KIT_W - 120) / 24, { KIT_W / 6, 5 * KIT_W / 6 }, 160 },
+    [LEFT]   = { 104, 240, (KIT_W + 204) / 2, 230, (KIT_W - 240) / 24, { 354 + ((int)KIT_W - 720) / 4, 576 + 3 * ((int)KIT_W - 720) / 4 }, 320 },
+    [RIGHT]  = { KIT_W - 104, 240, (KIT_W - 204) / 2, 230, (KIT_W - 240) / 24, { 144 + ((int)KIT_W - 720) / 4, 366 + 3 * ((int)KIT_W - 720) / 4 }, 320 },
+    [CORNER] = { 104, 216, (KIT_W + 204) / 2, 134, (KIT_W - 240) / 24, { 354 + ((int)KIT_W - 720) / 4, 576 + 3 * ((int)KIT_W - 720) / 4 }, 320 },
 };
 /* The talk's way round: it flies when the perch changes, and stays for the next line. */
 static const uint8_t stands[END] = {
@@ -461,7 +466,7 @@ struct state { enum turn turn; int pick; };
 static void step(int x, int y, uint32_t color, const char *text)
 {
     const char *words = kit_word(text);
-    int scale = x + kit_text_width(words, 3) <= KIT_W - 12 ? 3 : 2;
+    int scale = KIT_W < 720 ? 2 : x + kit_text_width(words, 3) <= KIT_W - 12 ? 3 : 2;
     kit_text(x, y + (scale == 2 ? 4 : 0), scale, color, words);
 }
 
@@ -487,9 +492,20 @@ static void steps(void)
         step(78, 246 + i * 32, faded(KIT_TEXT), todo[i]);
     }
     if (has("sharing")) {
-        step(78, 384, faded(KIT_QUIET), SAY_OR_WIFI);
-        step(78, 414, faded(KIT_QUIET), TRAIL_SHARING);
+        step(78, KIT_W < 720 ? 374 : 384, faded(KIT_QUIET), SAY_OR_WIFI);
+        step(78, KIT_W < 720 ? 398 : 414, faded(KIT_QUIET), TRAIL_SHARING);
     }
+}
+
+__attribute__((unused)) static inline int card_lines(const char *words, const struct spot *at, char line[][192], int *scale)
+{
+    *scale = 4;
+    int lines = wrap(words, at->room, line, 6);
+    if (lines > (at->middle ? 4 : 3))
+        *scale = 3, lines = wrap(words, at->room * 4 / 3, line, 6);
+    if (KIT_W < 720 && lines > 4)
+        *scale = 2, lines = wrap(words, at->room * 2, line, 6);
+    return lines;
 }
 
 static void draw(const struct state *st, bool flying)
@@ -504,9 +520,13 @@ static void draw(const struct state *st, bool flying)
 #pragma GCC diagnostic pop
     const struct spot *at = &spots[stands[st->turn]];
     int reply_y = at->reply;
+#if KIT_NARROW
+    int scale, lines = card_lines(words, at, line, &scale);
+#else
     int scale = 4, lines = wrap(words, at->room, line, 6);
     if (lines > (at->middle ? 4 : 3))
         scale = 3, lines = wrap(words, at->room * 4 / 3, line, 6);
+#endif
     int top = at->middle ? at->middle - lines * scale * 11 / 2 + 2 : 272;
     told = 0;
     *speech = 0;
@@ -545,7 +565,7 @@ static void panel(int at)
                            "SETTINGS", "SLEEP" };
     int count = has("wifi") ? 6 : 5;
     int height = 16 + 40 + count * 32 + 28 + 44, top = (KIT_H - height) / 2, left = (KIT_W - 440) / 2;
-    kit_fill(0, 432, KIT_W, KIT_H - 432, KIT_BACK);     /* the talk's hints */
+    kit_fill(0, KIT_W < 720 ? 426 : 432, KIT_W, KIT_W < 720 ? KIT_H - 426 : KIT_H - 432, KIT_BACK);     /* the talk's hints */
     kit_fill(left, top, 440, height, KIT_ACTIVE);
     kit_fill(left + 4, top + 4, 432, height - 8, KIT_BACK);
     kit_fill(left + 8, top + 8, 424, 40, KIT_BAR);
@@ -783,7 +803,7 @@ static int list(const struct card_line *lines, int count, int y, uint32_t color)
     for (int i = 0; i < count; i++)
         if (has(lines[i].needs)) {
             line(y, color, lines[i].text);
-            y += 34;
+            y += KIT_W < 720 ? 36 : 34;
         }
     return y;
 }

@@ -37,6 +37,9 @@ REVISED_RESULT_SHA256 = "2fe646d51843a9429be90776e5c64ae22290bd55ea56cf55f268b94
 # And of the RG SP's, for a trial card (PANEL2 = 2 in card.py).
 RG_SP_SHA256 = "c1627ff36e7e215c885eebce344423c3917759c3b7e42d30dac15edafe293695"
 RG_SP_RESULT_SHA256 = "49cfa8a128d8757dd5df820d4c01fd9a49d4b3963899af9ce285556090242fdb"
+# And the RG35XX SP's (devices/README.md).
+RG35XXSP_SHA256 = "9f30eeca90745581e57ec58b6907e1ee2cc2e779f8b29ac24aa11ae07d4dbcb3"
+RG35XXSP_RESULT_SHA256 = "175e38e158129c910c8a690059455e07af286dc03a8fb26269a0f292dcf41a41"
 # Target node -> its status in the shipping DTB (None: no status property).
 TARGETS = {
     "/soc/hdmi@6000000": b"okay\0",
@@ -154,7 +157,8 @@ def main() -> None:
         raise SystemExit("refusing to replace DTB output")
     blob = source.read_bytes()
     pins = {SHIPPING_SHA256: RESULT_SHA256, REVISED_SHA256: REVISED_RESULT_SHA256,
-            RG_SP_SHA256: RG_SP_RESULT_SHA256}
+            RG_SP_SHA256: RG_SP_RESULT_SHA256,
+            RG35XXSP_SHA256: RG35XXSP_RESULT_SHA256}
     if restore:
         pins = {after: before for before, after in pins.items()}
     want_out = pins.get(hashlib.sha256(blob).hexdigest())

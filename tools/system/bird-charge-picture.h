@@ -7,7 +7,12 @@
 
 #include <stdint.h>
 
+#ifdef BIRD_CONTRACT_HEADER
+#include BIRD_CONTRACT_HEADER
+#define PICTURE_WIDTH ((int)BIRD_DEVICE_FB_WIDTH)
+#else
 #define PICTURE_WIDTH 720
+#endif
 #define PICTURE_HEIGHT 480
 
 static void picture_box(uint32_t *pixels, unsigned stride, int x, int y, int w, int h, uint32_t color)
@@ -34,15 +39,16 @@ static void picture_digit(uint32_t *pixels, unsigned stride, int x, int y, int d
  * pixels: PICTURE_WIDTH by PICTURE_HEIGHT, stride in pixels. */
 static void charge_picture(uint32_t *pixels, unsigned stride, int percent)
 {
+    int left = (PICTURE_WIDTH - 280) / 2;
     picture_box(pixels, stride, 0, 0, PICTURE_WIDTH, PICTURE_HEIGHT, 0);
-    picture_box(pixels, stride, 220, 140, 264, 128, 0xffffff);
-    picture_box(pixels, stride, 484, 180, 16, 48, 0xffffff);
-    picture_box(pixels, stride, 228, 148, 248, 112, 0);
+    picture_box(pixels, stride, left, 140, 264, 128, 0xffffff);
+    picture_box(pixels, stride, left + 264, 180, 16, 48, 0xffffff);
+    picture_box(pixels, stride, left + 8, 148, 248, 112, 0);
     if (percent < 0)
         return;
     if (percent > 100)
         percent = 100;
-    picture_box(pixels, stride, 236, 156, 232 * percent / 100, 96, percent > 20 ? 0x40c060 : 0xe04040);
+    picture_box(pixels, stride, left + 16, 156, 232 * percent / 100, 96, percent > 20 ? 0x40c060 : 0xe04040);
     int digits = percent > 99 ? 3 : percent > 9 ? 2 : 1;
     int x = (PICTURE_WIDTH - (digits * 48 + 48)) / 2, rest = percent;
     for (int i = digits - 1; i >= 0; i--, rest /= 10)

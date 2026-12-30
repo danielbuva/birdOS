@@ -293,18 +293,29 @@ static void shelf_screen(struct shelf shelf)
     bool redraw = true, status = false, guidance = false;
     for (;;) {
         struct game g = game_at(&shelf, list.selected);
+#if KIT_NARROW
+        /* Reflow only when the guidance appears or disappears. */
+        bool guide = note == wifi_failed || note == wifi_off;
+        if (guide != guidance) {
+            list.rows = guide ? 6 : 0;
+            redraw = true;
+        }
+#endif
         if (redraw) {
             kit_page(names(shelf.system));
             kit_list_draw(&list);
         }
         if (redraw || status) {
+#if !KIT_NARROW
             bool guide = note == wifi_failed || note == wifi_off;
             if (!redraw && (guide || guidance))
                 kit_fill(0, 384, KIT_W, 46, KIT_BACK);
+#endif
             guidance = guide;
             if (guide) {
-                kit_text(50, 386, 2, KIT_QUIET, note);
-                kit_text(50, 408, 2, KIT_QUIET, "Set up Wi-Fi in Settings > Network > Wi-Fi");
+                int margin = KIT_NARROW ? 12 : 50, y = KIT_NARROW ? 366 : 386;
+                kit_text(margin, y, 2, KIT_QUIET, note);
+                kit_text(margin, y + 22, 2, KIT_QUIET, "Set up Wi-Fi in Settings > Network > Wi-Fi");
             } else if (!note && strcmp(g.author, "-")) {
                 char by[200];
                 snprintf(by, sizeof(by), "%s, %s", g.author, g.license);

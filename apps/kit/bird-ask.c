@@ -80,8 +80,8 @@ static int screen(int count)
         if (which < 0 || count != 1)
             return 2;
         kit_page(preview_words[which].title);
-        int y = kit_text_wrap(50, 110, 620, 2, KIT_TEXT, preview_words[which].first);
-        kit_text_wrap(50, y + 20, 620, 2, KIT_QUIET, preview_words[which].second);
+        int y = kit_text_wrap(50, 110, KIT_W - 100, 2, KIT_TEXT, preview_words[which].first);
+        kit_text_wrap(50, y + 20, KIT_W - 100, 2, KIT_QUIET, preview_words[which].second);
         kit_help(preview_help);
         for (;;) {
             struct kit_event e = kit_wait_press(-1);
@@ -126,6 +126,10 @@ static int screen(int count)
     }
     if (!strcmp(kind, "list")) {
         struct kit_list list = { .label = label, .value = value, .selected = atoi(field(count, 2)) };
+#if KIT_NARROW
+        if (!strcmp(title, "ADD OR DELETE EMULATORS"))
+            list.scale = 2;
+#endif
         shown[0] = 0;
         kit_page(title);
         const char *help = *field(count, 1) ? field(count, 1) : "A SELECT   B BACK";
@@ -185,14 +189,16 @@ static int screen(int count)
             kit_help(count > 5 - 1 ? field(count, 4) : "B STOP");
         }
         kit_fill(0, 180, KIT_W, 40, KIT_BACK);
-        kit_text_cut(50, 184, 620, 3, KIT_TEXT, field(count, 1));
+        kit_text_cut(50, 184, KIT_W - 100, 3, KIT_TEXT, field(count, 1));
         kit_progress(236, atoi(field(count, 2)), atoi(field(count, 3)));
     } else if (!strcmp(kind, "qr")) {
         kit_page(title);
-        if (!kit_qr(50, 84, 300, field(count, 1)))
+        int side = KIT_W < 720 ? 20 : 50;
+        int room = KIT_W - 2 * side - 330;
+        if (!kit_qr(side, 84, 300, field(count, 1)))
             return 2;
-        kit_text_cut(380, 100, 290, 3, KIT_ACTIVE, field(count, 2));
-        kit_text_wrap(380, 150, 290, 2, KIT_TEXT, field(count, 3));
+        kit_text_cut(side + 330, 100, room, 3, KIT_ACTIVE, field(count, 2));
+        kit_text_wrap(side + 330, 150, room, 2, KIT_TEXT, field(count, 3));
         kit_help("B BACK");
     } else
         return 2;

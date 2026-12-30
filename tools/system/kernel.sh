@@ -159,6 +159,15 @@ if [ "$panel_early" = 1 ]; then
     # It replaces the shorter wait: panel_mipi.wake_ms=5 is the same trial.
     [ "$panel_light" = 0 ]
     recipe_patch "$recipe/h700-panel-early.patch" -p1 --fuzz=0
+    if [ "${BIRD_DEVICE:-}" = rg35xxsp ]; then
+        recipe_patch "$recipe/h700-panel-rg35xxsp.patch" -p1 --fuzz=0
+        sed -n '/^static bool panel_mipi_loader_woke(/,/^}/p
+                /^static int panel_mipi_loader_reset(/,/^}/p
+                /^static int panel_mipi_wake(/,/^}/p
+                /^static int panel_mipi_prepare(/,/^}/p' drivers/gpu/drm/panel/panel-mipi.c >"$checks/panel-sp.inc"
+        cc -std=c11 -Wall -Wextra -Werror -I"$checks" "$recipe/check-panel-rg35xxsp.c" -o "$checks/check-panel-sp"
+        "$checks/check-panel-sp"
+    fi
 fi
 # Run the resource paths from the actual patched driver.
 phy=drivers/phy/allwinner/phy-sun4i-usb.c
@@ -707,6 +716,16 @@ for option in $absent; do scripts/config --disable "$option"; done
 scripts/config --enable SQUASHFS_FILE_DIRECT --enable SQUASHFS_COMPILE_DECOMP_MULTI
 scripts/config --set-str EXTRA_FIRMWARE \
     "panels/anbernic,rg34xx-sp-panel.panel panels/anbernic,rg34xx-sp-v2-panel.panel"
+# Another handheld, chosen at build time (devices/README.md). Its screen's commands go in beside ours.
+case ${BIRD_DEVICE:-} in
+    '') ;;
+    rg35xxsp)
+        # The same file as START (kernel/uboot-fast/panel/files.py).
+        echo '2251794f1454376faac2c50438a517c1ef76501509b6f4d505a2c5d64bcf6e4f  external-firmware/panels/anbernic,rg35xx-sp-v2-panel.panel' | sha256sum -c -
+        scripts/config --set-str EXTRA_FIRMWARE \
+            "$(scripts/config --state EXTRA_FIRMWARE) panels/anbernic,rg35xx-sp-v2-panel.panel" ;;
+    *) echo "unknown device: $BIRD_DEVICE" >&2; exit 2 ;;
+esac
 # Most of early memory setup is one record for each RAM page. Let a kernel
 # thread finish them beside the rest of the boot.
 [ "$trial_watchdog" = 0 ] || scripts/config --set-val WATCHDOG_OPEN_TIMEOUT 90
@@ -915,6 +934,11 @@ else
 fi
 echo "$tree_sha  $out/${dt##*/}" | sha256sum -c -
 echo "$revised_sha  $out/${revised##*/}" | sha256sum -c -
+if [ "${BIRD_DEVICE:-}" = rg35xxsp ]; then
+    other=allwinner/sun50i-h700-anbernic-rg35xx-sp-v2-panel.dtb
+    make -j4 DTC_FLAGS=-@ "$other"
+    scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$other" -o "$out/${other##*/}" $blobs
+fi
 scripts/dtc/dtc -q -I dtb -O dts "$out/${dt##*/}" |
     python3 -B /recipe/h700-pad.py --check-board /contract/bird-device-contract.h
 make -j4 DTC_FLAGS=-@ Image modules

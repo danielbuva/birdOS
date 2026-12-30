@@ -23,7 +23,8 @@ import time
 import weakref
 import zlib
 
-W, H = 720, 480
+# KIT_W and KIT_H: another handheld's screen, for an app built with its contract.
+W, H = int(os.environ.get("KIT_W", 720)), int(os.environ.get("KIT_H", 480))
 KEYS = dict(up=544, down=545, left=546, right=547, a=305, b=304, x=308, y=307, l1=310, r1=311,
             l2=312, r2=313, select=314, start=315, menu=316, l3=317, r3=318)
 STICKS = {"stick-left": (0, -1), "stick-right": (0, 1), "stick-up": (1, -1), "stick-down": (1, 1),

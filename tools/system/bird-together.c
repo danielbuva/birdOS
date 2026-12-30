@@ -134,7 +134,7 @@ static void read_games(void)
 static bool work(const char *title, const char *text, char *const args[])
 {
     kit_page(title);
-    kit_text_wrap(60, 160, 600, 3, KIT_TEXT, text);
+    kit_text_wrap((KIT_W - 600) / 2, 160, 600, 3, KIT_TEXT, text);
     kit_help("B CANCEL");
     kit_show();
     pid_t pid = fork();
@@ -219,8 +219,8 @@ static bool ask_code(char code[5])
         kit_text_center(110, 3, KIT_TEXT, "ENTER THE CODE ON THE OTHER HANDHELD");
         for (int i = 0; i < 4; i++) {
             char digit[2] = {code[i], 0};
-            kit_fill(196 + i * 86, 190, 70, 90, i == at ? KIT_ACTIVE : KIT_PANEL);
-            kit_text(216 + i * 86, 212, 6, i == at ? KIT_BACK : KIT_TEXT, digit);
+            kit_fill((KIT_W - 328) / 2 + i * 86, 190, 70, 90, i == at ? KIT_ACTIVE : KIT_PANEL);
+            kit_text((KIT_W - 328) / 2 + 20 + i * 86, 212, 6, i == at ? KIT_BACK : KIT_TEXT, digit);
         }
         kit_help("UP DOWN DIGIT   A JOIN   B BACK");
         struct kit_event event = kit_wait_press(-1);
@@ -319,7 +319,7 @@ static bool steady(const char *code, const char *address)
     char ask[32], text[32];
     snprintf(ask, sizeof(ask), HELLO "%s", code);
     kit_page("JOIN");
-    kit_text_wrap(60, 160, 600, 3, KIT_TEXT, "Connected. Getting ready...");
+    kit_text_wrap((KIT_W - 600) / 2, 160, 600, 3, KIT_TEXT, "Connected. Getting ready...");
     kit_help("B CANCEL");
     kit_show();
     bool on = true;
@@ -351,7 +351,7 @@ static bool hello_find(const char *code, char *address, size_t size)
     char ask[32];
     snprintf(ask, sizeof(ask), HELLO "%s", code);
     kit_page("JOIN");
-    kit_text_wrap(60, 160, 600, 3, KIT_TEXT, "Looking for the other handheld...");
+    kit_text_wrap((KIT_W - 600) / 2, 160, 600, 3, KIT_TEXT, "Looking for the other handheld...");
     kit_help("B CANCEL");
     kit_show();
     bool found = false;
@@ -391,11 +391,11 @@ static enum waited show_code(const struct game *g, const char *code, bool shared
         kit_text_center(100, 3, KIT_QUIET, "CODE");
         kit_text_center(135, 8, KIT_ACTIVE, code);
     }
-    int y = kit_text_wrap(60, 240, 600, 2, KIT_TEXT, shared
+    int y = kit_text_wrap((KIT_W - 600) / 2, 240, 600, 2, KIT_TEXT, shared
         ? "On the other handheld, open Play > Multiplayer, choose the same game and Join on your Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust."
         : "On the other handheld, open Play > Multiplayer, choose the same game and Join, and enter this code. Then press A here.");
     if (g->system->kind == ADHOC)
-        kit_text_wrap(60, y + 12, 600, 2, KIT_QUIET, "In the game, open the ad hoc multiplayer menu.");
+        kit_text_wrap((KIT_W - 600) / 2, y + 12, 600, 2, KIT_QUIET, "In the game, open the ad hoc multiplayer menu.");
     kit_help("A START THE GAME   B CANCEL");
     if (kit_is_page()) {
         kit_page_row(KIT_ROW_FIRST, "START THE GAME", NULL);
@@ -596,7 +596,7 @@ static bool radio_turn(void)
                             kit_now() < end; said = true) {
         if (!said) {
             kit_page("MULTIPLAYER");
-            kit_text_wrap(60, 160, 600, 3, KIT_TEXT, "Getting ready...");
+            kit_text_wrap((KIT_W - 600) / 2, 160, 600, 3, KIT_TEXT, "Getting ready...");
         }
         if (kit_wait(50).type == KIT_QUIT)
             return false;

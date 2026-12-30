@@ -674,6 +674,9 @@ int main(void)
         return 0;
     }
     list = (struct kit_list){ .count = systems + 1, .label = list_label, .value = list_value };
+#if KIT_NARROW
+    list.stack_long_value = true;
+#endif
     draw("");
     for (;;) {
         struct kit_event e = kit_wait_press(-1);

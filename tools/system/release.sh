@@ -41,6 +41,8 @@
 # hold up to three keys without the file release, which it may not have (docs/BUILDING.md).
 set -euo pipefail
 [[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,41s/^# \{0,1\}//p' "$0"; exit 2; }
+# A release is the RG34XX-SP's. Another handheld's parts never go into one (devices/README.md).
+if [[ -n ${BIRD_DEVICE:-} ]]; then echo 'release.sh builds the RG34XX-SP only: unset BIRD_DEVICE' >&2; exit 2; fi
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
@@ -219,6 +221,8 @@ kept() {
     built "$1" "$commit"
     echo "$1 kept, built from ${was:0:9}" | tee -a "$out/times.txt"
 }
+docker run --rm --network none -v "$BIRD_SOURCE_VOLUME:/work:ro" "$image" test ! -e /work/built/device ||
+    { echo "$BIRD_SOURCE_VOLUME holds another handheld's parts, or could not be read"; exit 1; }
 if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
 boot() { if kept boot; then return; fi; clear boot boot; run firmware; run early; run kernel; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; }
 if step boot; then aside boot; fi

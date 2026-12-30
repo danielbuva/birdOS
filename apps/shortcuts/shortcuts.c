@@ -40,6 +40,7 @@ static const struct { const char *word, *label; int code; } button[] = {
 static int chosen[ACTIONS]; /* a kit_button, 0: none */
 static char path[512];
 static bool odd;            /* the file is there, and not all of it was understood */
+#define SHORTCUT_SCALE (KIT_W < 720 ? 2 : 0)
 static struct kit_list list;
 
 static int pad_of(int code)
@@ -211,7 +212,7 @@ int main(void)
         !kit_open(0))
         return 1;
     load();
-    list = (struct kit_list){ .count = ACTIONS, .label = label, .value = value };
+    list = (struct kit_list){ .scale = SHORTCUT_SCALE, .count = ACTIONS, .label = label, .value = value };
     draw(status);
     for (;;) {
         struct kit_event e = kit_wait_press(-1);

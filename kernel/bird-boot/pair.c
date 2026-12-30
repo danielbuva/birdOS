@@ -97,11 +97,21 @@ static void middle_unpack(void)
 	static struct middle_head m;
 	struct half *h = &half[2];
 	u64 told = 0, begin;
+#ifdef RG35XXSP
+	/* Only the helper publishes second_done before entering here. It must
+	 * never touch the panel, even after Linux has taken over the pins. */
+	bool primary = !__atomic_load_n(&second_done, __ATOMIC_ACQUIRE);
+#endif
 
 	while (!__atomic_load_n(&middle_at, __ATOMIC_ACQUIRE))
 		asm volatile("wfe");
 	while (middle_there() < MIDDLE_DATA + sizeof(m))
+#ifdef RG35XXSP
+		if (primary)
+			bird_panel_poll();
+#else
 		;
+#endif
 	m = *(const struct middle_head *)(middle_at + MIDDLE_DATA);
 	TOLD[1] = xxh64(&m, sizeof(m), 0);
 	if (!middle_known(&m))
@@ -119,6 +129,10 @@ static void middle_unpack(void)
 		bool fed = feed(2, middle_there());
 		u64 bytes, since = counter();
 
+#ifdef RG35XXSP
+		if (primary)
+			bird_panel_poll();
+#endif
 		if (h->failed)
 			goto failed;
 		/* The last piece counts when the decoder has taken every byte. */

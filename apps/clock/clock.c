@@ -14,7 +14,7 @@
 #include <sys/timerfd.h>
 #include <time.h>
 #include <unistd.h>
-#include "../kit/bird-kit.h"
+#include "../kit/bird-kit-layout.h"
 #include "../kit/bird-write.h"
 #include "clock-data.h"
 #include "ring.h"
@@ -120,7 +120,17 @@ struct digits {
 
 static void digits_draw(struct digits *d, const char *text, uint32_t color)
 {
+#if KIT_NARROW
+    int length = (int)strlen(text), scale = d->scale;
+    /* Long elapsed times gain hours and more digits. On the narrower screen,
+     * use one uniform smaller scale for the whole band, never squeeze glyphs. */
+    if (length && length * 6 * scale > KIT_W)
+        scale = KIT_W / (6 * length);
+    int step = 6 * scale, x = (KIT_W - length * step + scale) / 2;
+    int y = d->y + (7 * (d->scale - scale)) / 2;
+#else
     int step = 6 * d->scale, length = (int)strlen(text), x = (KIT_W - length * step + d->scale) / 2;
+#endif
     bool all = strlen(d->shown) != (size_t)length;
     /* A page starts blank. Only a change of width needs to erase the whole line. */
     if (all && *d->shown)
@@ -128,9 +138,15 @@ static void digits_draw(struct digits *d, const char *text, uint32_t color)
     for (int i = 0; i < length; i++)
         if (all || d->shown[i] != text[i]) {
             char one[2] = { text[i], 0 };
+#if KIT_NARROW
+            if (!all)
+                kit_fill(x + i * step, y, step, 7 * scale, KIT_BACK);
+            kit_text(x + i * step, y, scale, color, one);
+#else
             if (!all)
                 kit_fill(x + i * step, d->y, step, 7 * d->scale, KIT_BACK);
             kit_text(x + i * step, d->y, d->scale, color, one);
+#endif
         }
     snprintf(d->shown, sizeof(d->shown), "%s", text);
 }
@@ -547,7 +563,7 @@ static int alarm_edit(struct alarm *alarm, bool fresh)
     for (;;) {
         fields_draw(f, 2, at < 2 ? at : -1, 130, 12);
         for (int i = 0; i < 7; i++) {
-            int day = (i + 1) % 7, x = 64 + i * 86;
+            int day = (i + 1) % 7, x = 64 + (KIT_W - 720) / 2 + i * 86;
             bool on = days & 1 << day;
             kit_fill(x - 4, 296, 82, 52, at == i + 2 ? KIT_ACTIVE : KIT_BACK);
             kit_fill(x, 300, 74, 44, on ? KIT_GOOD : KIT_PANEL);
@@ -814,16 +830,20 @@ static void month_draw(int month, const struct tm *today)
     kit_page("CALENDAR");
     snprintf(text, sizeof(text), "%s %d", month_names[first.tm_mon], 1900 + first.tm_year);
     kit_text_center(70, 3, KIT_TEXT, text);
-    for (int i = 0; i < 7; i++)
-        kit_text(45 + i * 90 + 27, 116, 2, KIT_QUIET, day_names[(i + data.monday) % 7]);
+    const int cell_w = (KIT_W - 90) / 7;
+    for (int i = 0; i < 7; i++) {
+        const char *day = day_names[(i + data.monday) % 7];
+        int offset = KIT_W == 720 ? 27 : (cell_w - kit_text_width(day, 2)) / 2;
+        kit_text(45 + i * cell_w + offset, 116, 2, KIT_QUIET, day);
+    }
     int start = (first.tm_wday + 7 - data.monday) % 7;
     for (int day = 1; day <= last.tm_mday; day++) {
-        int cell = start + day - 1, x = 45 + cell % 7 * 90, y = 144 + cell / 7 * 44;
+        int cell = start + day - 1, x = 45 + cell % 7 * cell_w, y = 144 + cell / 7 * 44;
         bool now = day == today->tm_mday && first.tm_mon == today->tm_mon && first.tm_year == today->tm_year;
         if (now)
-            kit_fill(x + 14, y, 62, 38, KIT_ACTIVE);
+            kit_fill(x + (cell_w - 62) / 2, y, 62, 38, KIT_ACTIVE);
         snprintf(text, sizeof(text), "%d", day);
-        kit_text(x + 45 - kit_text_width(text, 3) / 2, y + 6, 3, now ? KIT_BACK : KIT_TEXT, text);
+        kit_text(x + cell_w / 2 - kit_text_width(text, 3) / 2, y + 6, 3, now ? KIT_BACK : KIT_TEXT, text);
     }
     kit_help("DPADV YEAR   DPADH MONTH   A TODAY   Y WEEK   B BACK");
 }

@@ -100,7 +100,14 @@ static bool pages_open(struct pages *p, const char *path)
            !p->reply[at] && p->count > 0;
 }
 
-static const int zoom_width[] = {KIT_W, 1080, 1440};
+static const int zoom_width[] = {KIT_W, KIT_W * 3 / 2, KIT_W * 2};
+
+/* bird-page reports hits at a fixed reference width (page.c). Limit
+ * the reply before multiplying, allowing a full 8192 rows at fit width. */
+static inline int search_row(int down, int zoom)
+{
+    return down > 8192 * 720 / KIT_W ? 8192 : down * zoom_width[zoom] / 720 - 40;
+}
 
 static bool pages_show(struct pages *p)
 {
@@ -299,7 +306,12 @@ static int read_pages(const char *path)
             else if (sscanf(p.reply, "at %d %d%n", &hit, &down, &at) == 2 && !p.reply[at] &&
                      hit >= 0 && hit < p.count && down >= 0) {
                 p.page = hit;
+#if KIT_NARROW
+                p.y = search_row(down, p.zoom);
+#else
+                /* The 720 build's program stays byte for byte. */
                 p.y = down > 8192 ? 8192 : down * zoom_width[p.zoom] / KIT_W - 40;
+#endif
                 note = "SELECT NEXT";
             } else
                 failed = true;

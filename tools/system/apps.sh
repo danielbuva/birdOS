@@ -125,6 +125,8 @@ host=/work/root/host
 export PATH=$host/bin:$host/sbin:$PATH SOURCE_DATE_EPOCH=1794939800
 prefix=aarch64-birdos-linux-gnu-
 cc=${prefix}gcc
+panel=()
+if [[ -f /contract/panel.h ]]; then panel=(-include /recipe/selected-panel.h); fi
 cxx=${prefix}g++
 base=$("$cc" -print-sysroot)
 work=/work/apps
@@ -180,8 +182,10 @@ media() {
     # The video window over a game (docs/PIP.md): MPV as a library, and the program
     # that draws with it into the game's top layer. Nothing runs until it is chosen.
     cp -a "$sdk"/usr/lib/libmpv.so.* "$dest/usr/lib/"
+    local pip_panel=("${panel[@]}")
+    if (( ${#panel[@]} )); then pip_panel+=(-DKIT_COMPACT_HINTS); fi
     "$cc" --sysroot="$sdk" -mcpu=cortex-a53 -O2 -std=gnu11 -Wall -Wextra -Werror -s -fpie -pie \
-        -Wl,-z,relro,-z,now -I/recipe -I/kit/apps/kit /kit/tools/pip/bird-pip.c \
+        -Wl,-z,relro,-z,now "${pip_panel[@]}" -I/recipe -I/kit/apps/kit /kit/tools/pip/bird-pip.c \
         /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c -lmpv -o "$dest/usr/bin/bird-pip"
 }
 kiosk() (
@@ -194,13 +198,14 @@ kiosk() (
     cp "${LEVEL_DRAW:-/project/launcher/bird-level-draw.h}" bird-level-draw.h
     # Keep the launcher's freestanding objects separate from the kiosk.
     "$cc" --sysroot="$sdk" -mcpu=cortex-a53 -O2 -std=c11 -ffunction-sections -fdata-sections \
-        -Wall -Wextra -Werror -I. -I"${GAME_MENU:-/project/apps/game-menu}" -I/recipe -I/bird/kiosk-protocols /bird/bird-kiosk.c $flags \
+        -Wall -Wextra -Werror "${panel[@]}" -I. -I"${GAME_MENU:-/project/apps/game-menu}" -I/recipe -I/bird/kiosk-protocols /bird/bird-kiosk.c $flags \
         -Wl,-z,now,-z,relro,--gc-sections,--as-needed -o "$dest/usr/bin/bird-kiosk"
 )
 frontend() (
     # GCC 14.4 needs more than the Docker default stack in cunrolli.
     ulimit -s 65536
     export CC=$cc CXX=$cxx CFLAGS="--sysroot=$sdk -mcpu=cortex-a53 -O2 -DUDEV_TOUCH_SUPPORT" LDFLAGS="--sysroot=$sdk"
+    if (( ${#panel[@]} )); then CFLAGS+=" ${panel[*]}"; fi
     export CXXFLAGS="$CFLAGS" PKG_CONFIG=$host/bin/pkg-config PKG_CONF_PATH=$host/bin/pkg-config
     export PKG_CONFIG_SYSROOT_DIR=$sdk PKG_CONFIG_LIBDIR=$sdk/usr/lib/pkgconfig:$sdk/usr/share/pkgconfig
     apps_prepare_frontend_inputs /inputs
@@ -215,7 +220,7 @@ frontend() (
     cd retroarch
     apps_patch_frontend /recipe /contract
     # Exercise the generated table against scoped settings on the builder.
-    /usr/bin/cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. /recipe/check-session.c -o ../check-session
+    /usr/bin/cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror "${panel[@]}" -I. /recipe/check-session.c -o ../check-session
     ../check-session
     /usr/bin/cc -std=gnu11 -DHAVE_REWIND -I. -Ilibretro-common/include /recipe/check-rewind.c -o ../check-rewind
     ../check-rewind

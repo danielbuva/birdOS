@@ -378,6 +378,12 @@ int main(int argc, char **argv)
    EXPECT("video_filter", "");
    EXPECT("video_filter_dir", "/usr/share/retroarch/filters/64bit/video/");
    EXPECT("menu_driver", "rgui");
+#if defined(BIRD_CONTRACT_HEADER) && BIRD_DEVICE_FB_WIDTH == 640
+   EXPECT("rgui_aspect_ratio", "0");
+#else
+   EXPECT("rgui_aspect_ratio", "7");
+#endif
+   EXPECT("rgui_aspect_ratio_lock", "1");
    assert(bird_hotkey_config(&cfg) && bird_game.hotkeys);
    EXPECT("run_ahead_frames", "2");
    EXPECT("savefile_directory", "/data/Saves/GB/A & B.gb");

@@ -357,6 +357,10 @@ static void measure(void)
     if (shown_rows > count)
         shown_rows = count;
     box.w = l->width;
+#ifdef BIRD_CONTRACT_HEADER
+    if (box.w > KIT_W)
+        box.w = KIT_W;
+#endif
     box.h = 2 * edge + 3 * GAP + BAR + shown_rows * ROW + NOTE + FOOT;
     box.x = (KIT_W - box.w) / 2 * l->x;
     box.y = (KIT_H - box.h) / 2 * l->y;

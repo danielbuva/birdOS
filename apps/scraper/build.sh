@@ -82,10 +82,12 @@ make -s -j"$jobs" -C lib libcurl.la
 cp lib/.libs/libcurl.a "$all/lib"
 
 cd "$src"
+layout=
+if [[ ${BIRD_DEVICE:-} == rg35xxsp ]]; then layout=-DKIT_STATUS_SPACING; fi
 # shellcheck disable=SC2086
 $cc $flags -std=gnu11 -Wno-parentheses -static -s -Wl,--gc-sections -DCURL_STATICLIB \
 	-I"$repo/apps/kit" -I"$repo/tools/phone" -I"$src/curl/include" -I"$all/include" \
-	-o "$out/bin/scraper" "$here/bird-scraper.c" "$repo/apps/kit/bird-kit.c" "$repo/apps/kit/qrcodegen.c" \
+	${layout:+"$layout"} -o "$out/bin/scraper" "$here/bird-scraper.c" "$repo/apps/kit/bird-kit.c" "$repo/apps/kit/qrcodegen.c" \
 	-L"$all/lib" -lcurl -lmbedtls -lpng -ljpeg -lz -lm -lpthread
 
 # What birdOS runs by itself (app.tsv), which takes no argument from there.

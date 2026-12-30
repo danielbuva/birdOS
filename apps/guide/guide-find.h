@@ -60,6 +60,12 @@ static void matching(struct titles *out, const struct game *g, const char *list,
     fclose(f);
 }
 
+static void phone_instructions(const char *text)
+{
+    kit_text_wrap(354, 84, KIT_W - 370, 2, KIT_TEXT, text);
+    kit_help("B BACK");
+}
+
 /* Nothing open to fetch: say so, and offer a search on the phone. */
 static void no_guide(const struct game *g, const char *title)
 {
@@ -76,8 +82,7 @@ static void no_guide(const struct game *g, const char *title)
     snprintf(text, sizeof(text), "Scan to search on your phone. Save a %s as \"%.60s\" in "
              "MEDIA/Read/Guides, with File sharing or a computer.",
              can_draw() ? "text, PDF or EPUB" : "text file", g->stem);
-    kit_text_wrap(354, 84, 350, 2, KIT_TEXT, text);
-    kit_help("B BACK");
+    phone_instructions(text);
 }
 
 static struct online guide_line;
@@ -142,7 +147,7 @@ static bool get(const char *first, const char *second, const char *third, const 
     kit_watch(watched, 1, NULL, NULL);
     snprintf(said, sizeof(said), "error Couldn't start the download.");
     kit_page("Guide");
-    kit_text_wrap(40, 120, 640, 3, KIT_TEXT, title);
+    kit_text_wrap((KIT_W - 640) / 2, 120, 640, 3, KIT_TEXT, title);
     kit_text_center(220, 2, KIT_QUIET, doing);
     kit_help("B CANCEL");
     char line[256];

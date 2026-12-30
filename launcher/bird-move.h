@@ -79,7 +79,7 @@ static __attribute__((noinline, minsize)) void move_strip(void) {
     const char *say = menu_word[move_mode == MOVE_HOLDING ? WORD_MOVE_DROP : WORD_MOVE_PICK];
     if (take) {
         level_take();
-        level_at = (struct quick_rect){12, 420, 708, 468};
+        level_at = (struct quick_rect){12, 420, SCREEN_W - 12, 468};
         level_until_ms = (u64)-1;
     }
     under = fb;
@@ -87,9 +87,9 @@ static __attribute__((noinline, minsize)) void move_strip(void) {
     level_colours(&c); /* the look's, as the volume bar wears them */
     for (; say[length] && length < sizeof(text) - 1U; length++) text[length] = say[length];
     text[length] = 0;
-    bird_level_box(level_rect, 0, 12, 420, 696, 48, c.edge); /* over the help line */
-    bird_level_box(level_rect, 0, 15, 423, 690, 42, c.back);
-    draw_text(360 - (int)length * 6, 437, text, 2, c.ink);
+    bird_level_box(level_rect, 0, 12, 420, SCREEN_W - 24, 48, c.edge); /* over the help line */
+    bird_level_box(level_rect, 0, 15, 423, SCREEN_W - 30, 42, c.back);
+    draw_text(SCREEN_W / 2 - (int)length * 6, 437, text, 2, c.ink);
     fb = under;
     framebuffer_barrier();
 }

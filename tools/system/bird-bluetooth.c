@@ -24,7 +24,11 @@
 #include <time.h>
 #include <unistd.h>
 #include "bird-bluetooth.h"
+#ifdef BIRD_CONTRACT_HEADER
+#include BIRD_CONTRACT_HEADER
+#else
 #include "bird-device-contract.h"
+#endif
 
 #define BLUEZ "org.bluez"
 #define ADAPTER "org.bluez.Adapter1"
@@ -647,6 +651,7 @@ static int off(void)
  * state arrives as BlueZ's own signals, with no second process, socket or
  * polling, and it sleeps in poll() between presses. Off, it opens no bus. */
 
+enum { LIST_X = ((int)BIRD_DEVICE_FB_WIDTH - 544) / 2 };
 #define FB_STRIDE (BIRD_DEVICE_FB_STRIDE / 4U)
 #define PAPER 0x00efe2d9U
 #define PANEL 0x00240a12U
@@ -748,12 +753,12 @@ static void hold(void)
  * menu puts around a setting's value. */
 static void draw_value(int y, const char *value, unsigned tone)
 {
-    int x = 602 - (int)strlen(value) * 18;
+    int x = LIST_X + 514 - (int)strlen(value) * 18;
     bird_screen_draw(fb, FB_STRIDE, x, y, value, 3, tone);
     for (int r = 0; r < 5; r++) {
         int in = 3 * (r < 3 ? r : 4 - r);
         bird_screen_fill(fb, FB_STRIDE, x - 15 - in, y + 3 + r * 3, 3, 3, tone);
-        bird_screen_fill(fb, FB_STRIDE, 611 + in, y + 3 + r * 3, 3, 3, tone);
+        bird_screen_fill(fb, FB_STRIDE, LIST_X + 523 + in, y + 3 + r * 3, 3, 3, tone);
     }
 }
 
@@ -761,19 +766,19 @@ static void draw_row(const struct bird_row *row, int y, bool is_selected)
 {
     char line[BIRD_SCREEN_COLUMNS + 1], name[BIRD_SCREEN_COLUMNS + 1];
     unsigned ink = is_selected ? PANEL : PAPER, back = is_selected ? PAPER : PANEL;
-    bird_screen_fill(fb, FB_STRIDE, 88, y, 544, bird_row_height(row), GROUND);
+    bird_screen_fill(fb, FB_STRIDE, LIST_X, y, 544, bird_row_height(row), GROUND);
     if (!bird_selectable(row)) {
         const char *text = row->kind == BIRD_ROW_KNOWN ? "KNOWN DEVICES"
                            : row->kind == BIRD_ROW_OTHER ? "OTHER DEVICES"
                                                          : "PUT A CONTROLLER IN PAIRING MODE";
-        bird_screen_draw(fb, FB_STRIDE, 108, y + 8, text, 2, MUTED);
+        bird_screen_draw(fb, FB_STRIDE, LIST_X + 20, y + 8, text, 2, MUTED);
         if (row->kind == BIRD_ROW_OTHER && searching)
-            bird_screen_draw(fb, FB_STRIDE, 612 - 12 * 12, y + 8, "SEARCHING...", 2, MUTED);
+            bird_screen_draw(fb, FB_STRIDE, LIST_X + 524 - 12 * 12, y + 8, "SEARCHING...", 2, MUTED);
         return;
     }
-    bird_screen_fill(fb, FB_STRIDE, 88, y, 544, 44, back);
+    bird_screen_fill(fb, FB_STRIDE, LIST_X, y, 544, 44, back);
     if (row->kind == BIRD_ROW_SWITCH) {
-        bird_screen_draw(fb, FB_STRIDE, 108, y + 12, "BLUETOOTH", 3, ink);
+        bird_screen_draw(fb, FB_STRIDE, LIST_X + 20, y + 12, "BLUETOOTH", 3, ink);
         draw_value(y + 12, screen_on ? "ON" : "OFF", ink);
         return;
     }
@@ -782,9 +787,9 @@ static void draw_row(const struct bird_row *row, int y, bool is_selected)
     bird_screen_line(line, name, d->paired && d->connected ? "CONNECTED" : "");
     if (!strcasecmp(connecting, d->address)) {
         line[18] = 0;       /* the word beside it is smaller, so the name keeps its room */
-        bird_screen_draw(fb, FB_STRIDE, 612 - 13 * 12, y + 15, "CONNECTING...", 2, ink);
+        bird_screen_draw(fb, FB_STRIDE, LIST_X + 524 - 13 * 12, y + 15, "CONNECTING...", 2, ink);
     }
-    bird_screen_draw(fb, FB_STRIDE, 108, y + 12, line, 3, ink);
+    bird_screen_draw(fb, FB_STRIDE, LIST_X + 20, y + 12, line, 3, ink);
 }
 
 /* A busy step hears only B, which cancels it. */
@@ -822,11 +827,11 @@ static void draw(void)
     for (; slot < SLOTS; slot++)
         drawn[slot][0] = 0;
     if (y < drawn_end)
-        bird_screen_fill(fb, FB_STRIDE, 88, y, 544, drawn_end - y, GROUND);
+        bird_screen_fill(fb, FB_STRIDE, LIST_X, y, 544, drawn_end - y, GROUND);
     drawn_end = y;
-    bird_screen_fill(fb, FB_STRIDE, 88, 380, 544, 36, PANEL);
+    bird_screen_fill(fb, FB_STRIDE, LIST_X, 380, 544, 36, PANEL);
     if (status)
-        bird_screen_draw(fb, FB_STRIDE, 108, 391, status, 2, PAPER);
+        bird_screen_draw(fb, FB_STRIDE, LIST_X + 20, 391, status, 2, PAPER);
     else
         draw_hint(391, PAPER, PANEL, hint());
     __sync_synchronize();
@@ -1098,8 +1103,8 @@ static bool open_panel(void)
     if (fb == MAP_FAILED)
         return false;
     bird_screen_fill(fb, FB_STRIDE, 0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
-    bird_screen_fill(fb, FB_STRIDE, 88, 54, 544, 52, PAPER);
-    bird_screen_draw(fb, FB_STRIDE, 108, 70, "NETWORK / BLUETOOTH", 3, PANEL);
+    bird_screen_fill(fb, FB_STRIDE, LIST_X, 54, 544, 52, PAPER);
+    bird_screen_draw(fb, FB_STRIDE, LIST_X + 20, 70, "NETWORK / BLUETOOTH", 3, PANEL);
     draw_hint(432, MUTED, 0x000a0e14U, "A SELECT   X FORGET   B BACK");
     return true;
 }

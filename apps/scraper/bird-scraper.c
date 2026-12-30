@@ -1620,16 +1620,7 @@ static void on_ready(void *unused)
     }
 }
 
-static void line(int y, int scale, uint32_t color, const char *format, ...)
-{
-    char text[160];
-    va_list a;
-    va_start(a, format);
-    vsnprintf(text, sizeof(text), format, a);
-    va_end(a);
-    kit_fill(50, y, KIT_W - 100, 9 * scale, KIT_BACK);
-    kit_text_cut(50, y, KIT_W - 100, scale, color, text);
-}
+#include "scraper-status.h"
 
 /* 12345 as 12,345 */
 static const char *number(int n)
@@ -1661,7 +1652,9 @@ static void draw_wall(bool all)
         pthread_mutex_unlock(&lock);
         if (!more)
             return;
-        int x = 52 + (int)(at % WALL_COLUMNS) * CELL, y = 70 + (int)(at / WALL_COLUMNS) * CELL;
+        /* The thumbnail copy below writes whole rows directly into the canvas. */
+        int x = (KIT_W - WALL_COLUMNS * CELL) / 2 + (int)(at % WALL_COLUMNS) * CELL;
+        int y = (KIT_NARROW ? 66 : 70) + (int)(at / WALL_COLUMNS) * CELL;
         kit_fill(x, y, CELL, CELL, KIT_BACK);
         uint32_t *to = kit_canvas();
         for (int row = 0; row < c.height; row++)
@@ -1774,7 +1767,7 @@ static int screen(void)
         if (fresh || over || problem || kit_now() - drawn >= 200) {     /* Y sets drawn back */
             int settled = got + nothing + bad;
             drawn = kit_now();
-            kit_progress(338, over ? 1 : settled, over ? 1 : game_count ? game_count : 1);
+            scraper_progress(over ? 1 : settled, over ? 1 : game_count ? game_count : 1);
             if (over && !game_count)
                 line(364, 3, KIT_TEXT, "NO GAMES ON THIS CARD YET");
             else if (over && !nothing && !bad && !is_full)

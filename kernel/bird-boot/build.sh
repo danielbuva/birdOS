@@ -145,6 +145,8 @@ if [ -n "${TWO_PARTS:-}" ]; then
     own "$first"
     link bird-boot 0x4a000000 0x4a100000 ""
     objects=$shared
+    # Only START knows the build's RAM size. The locked part and shared objects stay the same.
+    if [ "${BIRD_DEVICE:-}" = rg35xxsp ]; then flags="$flags -DRG35XXSP"; fi
 else
     own "$first"
 fi

@@ -1103,24 +1103,7 @@ static void show_downloads(void)
     rows_free(&rows);
 }
 
-static void show_buttons(void)
-{
-    static const char *const lines[][2] = { { "D-PAD", "Jump to the next link or field" }, { "LEFT STICK", "Move the pointer" },
-        { "RIGHT STICK", "Scroll" }, { "A", "Select what's highlighted" }, { "B", "Back, or stop loading" },
-        { "X", "Type an address or search" }, { "Y", "Your bookmarks" }, { "L1  R1", "Zoom out or in" },
-        { "L2  R2", "Page up or down" }, { "START", "Menu" } };
-    kit_page("CONTROLS");
-    for (int i = 0; i < 10; i++) {
-        kit_text(50, 84 + i * 32, 2, KIT_ACTIVE, lines[i][0]);
-        kit_text(230, 84 + i * 32, 2, KIT_TEXT, lines[i][1]);
-    }
-    kit_help("B BACK");
-    for (;;) {
-        struct kit_event e = kit_wait_press(-1);
-        if (e.type == KIT_PRESS && (e.code == KIT_B || e.code == KIT_A || e.code == KIT_SELECT))
-            return;
-    }
-}
+#include "controls.h"
 
 static void start_again(bool same_page)
 {

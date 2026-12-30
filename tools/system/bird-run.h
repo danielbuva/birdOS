@@ -23,6 +23,9 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/wait.h>
+#ifdef BIRD_CONTRACT_HEADER
+#include BIRD_CONTRACT_HEADER
+#endif
 
 #define DECLINED 75
 #define TOLD 76     /* it can not start, and the screen has said why. Or it was left, and the
@@ -100,7 +103,11 @@ static const char *const profile[] = {
     "SDL_GAMECONTROLLERCONFIG_FILE=/storage/.config/SDL-GameControllerDB/gamecontrollerdb.txt",
     "XKB_CONFIG_ROOT=/usr/share/X11/xkb",
     "WLR_DRM_DEVICES=/dev/dri/card1", "WLR_BACKENDS=drm,libinput", "WLR_CON=DSI-1",
+#ifdef BIRD_CONTRACT_HEADER
+    "QUIRK_DEVICE=" BIRD_DEVICE_MODEL, "HW_DEVICE=H700", "UI_SERVICE=essway.service",
+#else
     "QUIRK_DEVICE=Anbernic RG34XX-SP", "HW_DEVICE=H700", "UI_SERVICE=essway.service",
+#endif
     "DEVICE_TURBO_MODE=true", "DEVICE_HAS_FAN=false", "DEVICE_HAS_DUAL_SCREEN=false",
     "DEVICE_LED_CONTROL=true", "DEVICE_LED_BRIGHTNESS=false", "DEVICE_LED_CHARGING=false",
     "DEVICE_GPU_OVERCLOCK=true", "DEVICE_FUNC_KEYA_MODIFIER=BTN_MODE",
