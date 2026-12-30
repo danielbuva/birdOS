@@ -228,26 +228,81 @@ static void cut_save(void)
 
 /* A cut left the file short: DraStic gets what is left and the rest of the
  * cartridge empty, can save, and the short file stays beside the new one. */
-static void short_save(void)
+static void short_start(void)
 {
     reset();
     unlink(SAVE);
+    unlink(SAVE ".damaged");
     memset(data, 7, sizeof(data));
     seed(SAVE, data, 600);
     memset(got, 0, CART);
     FILE *f = fopen(SAVE, "rb");
     assert(f && fread(got, CART, 1, f) == 1 && !fclose(f));
     assert(got[599] == 7 && got[600] == 0xff && got[CART - 1] == 0xff);
+}
+
+static void short_kept(void)
+{
+    struct stat st;
+    assert(!stat(SAVE ".damaged", &st) && st.st_size == 600 && !unlink(SAVE ".damaged"));
+}
+
+static void short_save(void)
+{
+    short_start();
     assert(!update(0, 9) && !drastic_save_failed);
-    int fd = open(SAVE ".damaged", O_RDONLY);
-    assert(fd >= 0 && read(fd, got, TOTAL) == 600 && !__real_close(fd));
-    assert(!unlink(SAVE ".damaged"));
+    short_kept();
+
+    /* A loaded state brings the whole save with it, not only what is written next. */
+    short_start();
+    slot(63, false, 19, false);
+    memset(data, 19, CART);
+    memset(data, 9, 512);
+    memset(data + CART, 7, FOOT);
+    memcpy(data + TOTAL - 16, "|-DESMUME SAVE-|", 16);
+    FILE *f = fopen(SAVE, "rb+");
+    assert(f && fwrite(data, 512, 1, f) == 1 && !fseek(f, CART, SEEK_SET));
+    assert(fwrite(data + CART, FOOT, 1, f) == 1 && !fclose(f) && !drastic_save_failed);
+    verify();
+    short_kept();
+}
+
+/* The card fails while DraStic reads the save: every later save is refused and
+ * the file stays as it was, whether it is whole or short. A folder in the
+ * file's place under the open stream makes the read fail with an I/O error. */
+static void read_error(size_t length)
+{
+    pid_t child = fork();
+    int status;
+    assert(child >= 0);
+    if (!child) {
+        reset();
+        unlink(SAVE ".damaged");
+        memset(data, 7, sizeof(data));
+        seed(SAVE, data, length);
+        FILE *f = fopen(SAVE, "rb");
+        int folder = open(".", O_RDONLY | O_DIRECTORY);
+        assert(f && folder >= 0 && dup2(folder, fileno(f)) >= 0);
+        assert(!fread(got, CART, 1, f) && ferror(f) && drastic_save_failed);
+        /* Refused while DraStic still has the reader open, too. */
+        assert(update(0, 9));
+        fclose(f);
+        assert(update(0, 9));
+        struct stat st;
+        assert(!stat(SAVE, &st) && st.st_size == (off_t)length);
+        assert((folder = open(SAVE, O_RDONLY)) >= 0 && read(folder, got, TOTAL) == (ssize_t)length && !__real_close(folder));
+        assert(!memcmp(got, data, length) && access(SAVE ".damaged", F_OK));
+        _exit(0);
+    }
+    assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && !WEXITSTATUS(status));
 }
 
 int main(void)
 {
     assert(!mkdir("backup", 0700) && !mkdir("savestates", 0700));
     short_save();
+    read_error(TOTAL);
+    read_error(600);
     cut_save();
     assert(!unlink(SAVE) && !unlink(SAVE ".damaged"));
     memset(data, 42, CART);

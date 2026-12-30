@@ -160,6 +160,7 @@ static bool publish(void)
     game.inode = st.st_ino;
     game.disk = game.length;
     game.created = false;
+    game.cut = false;
     /* Directory sync failed after replacement. Retain the dirty image
      * for retry against our new inode, still refusing outside changes. */
     if (result != BIRD_COMMITTED)
@@ -368,9 +369,12 @@ static void restore(const unsigned char *data, size_t length)
     /* With backup included: type, address mask, ID, address byte
      * count, then the complete cartridge. Larger NAND is external. */
     size_t bytes = (size_t)u32(data + start + 4) + 1;
+    /* After a short file, the chip is the one cut_short() made of it, and
+     * the file has no footer to fetch. */
+    bool cut = game.cut;
     if (bytes < 512 || bytes > 512 * 1024 || (bytes & (bytes - 1)) ||
         length != start + 13 + bytes + MACHINE ||
-        (game.disk != bytes + FOOTER && game.disk != bytes))
+        (cut ? game.length != bytes : game.disk != bytes + FOOTER && game.disk != bytes))
         return;
     if (!publish()) {
         game.blocked = true;
@@ -379,9 +383,10 @@ static void restore(const unsigned char *data, size_t length)
     }
     drop();
     int fd = original();
-    game.image = malloc(game.disk);
+    size_t room = cut ? bytes : game.disk;
+    game.image = malloc(room);
     bool ok = fd >= 0 && game.image &&
-              (bytes == game.disk || fetch(fd, game.image + bytes, FOOTER, bytes));
+              (cut || bytes == game.disk || fetch(fd, game.image + bytes, FOOTER, bytes));
     if (fd >= 0)
         close(fd);
     if (!ok) {
@@ -390,8 +395,10 @@ static void restore(const unsigned char *data, size_t length)
         fault();
         return;
     }
-    game.capacity = game.disk;
-    game.held = bytes;
+    game.capacity = room;
+    if (cut)
+        game.length = bytes;
+    game.held = cut ? 0 : bytes;
     memcpy(game.image, data + start + 13, bytes);
 }
 
