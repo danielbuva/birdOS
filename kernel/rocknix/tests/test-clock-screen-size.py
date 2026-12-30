@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from screen_text_results import check_text_audit
 
 ROOT=Path(__file__).resolve().parents[3]
 KIT=ROOT/"apps/kit"
@@ -28,6 +29,9 @@ BEFORE={
 def ink(a,w,i,y0,y1):
     return sum(p!=0x111111 for p in a[(i*480+y0)*w:(i*480+y1)*w])
 
+def ceiling(width,language,state):
+    return (0,0,0,0,0)
+
 cc=shutil.which("clang") or shutil.which("gcc")
 if not cc or sys.platform!="linux":
     print("SKIP: Clock needs Linux and a compiler")
@@ -38,18 +42,19 @@ with tempfile.TemporaryDirectory(prefix="bird-clock-size-") as temp:
     (at/"layout").write_text("normal\n");(at/"style").write_text("colour\n")
     for w in (720,640):
         flags=[] if w==720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
-        subprocess.run([cc,"-std=gnu11","-O1","-Wall","-Wextra",*flags,"-I",CLOCK,"-o",at/str(w),
-                        Path(__file__).with_name("clock-screen-size-host.c"),CLOCK/"clock-data.c",CLOCK/"ring.c",
-                        KIT/"bird-kit.c",KIT/"qrcodegen.c","-lm",
+        subprocess.run([cc,"-DKIT_TEXT_AUDIT","-I",KIT,"-std=gnu11","-O1","-Wall","-Wextra",*flags,"-I",CLOCK,"-o",at/str(w),
+                        Path(__file__).with_name("clock-screen-size-host.c"),CLOCK/"clock-data.c",
+                        Path(__file__).with_name("screen-text-audit.c"),KIT/"bird-kit.c",KIT/"qrcodegen.c","-lm",
                         *["-Wl,--wrap="+n for n in ("clock_gettime","clock_next","clock_saved_as","clock_timer_left","clock_boot_ms","clock_wakes")]],
                        check=True)
     for lang,digest in BEFORE.items():
         frames=[]
         for w in (720,640):
             path=at/"frame.raw"
-            subprocess.run([at/str(w),path],env={**os.environ,"TZ":"UTC","KIT_RUN":str(run),
+            audit=subprocess.run([at/str(w),path],env={**os.environ,"TZ":"UTC","KIT_RUN":str(run),
                            "KIT_WORDS":str(languages),"KIT_LANGUAGE":lang,"KIT_LAYOUT":str(at/"layout"),
-                           "KIT_LAYOUT_STYLE":str(at/"style")},check=True,timeout=20)
+                           "KIT_LAYOUT_STYLE":str(at/"style")},check=True,timeout=20,capture_output=True,text=True)
+            check_text_audit(audit,w,lang,"clock",33,ceiling)
             raw=path.read_bytes();assert len(raw)==w*480*4*9,(lang,w)
             if w==720:assert hashlib.sha256(raw).hexdigest()==digest,lang
             a=array("I");a.frombytes(raw);frames.append(a)
