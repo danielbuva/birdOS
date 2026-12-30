@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from host_requirements import kit_requirement
 
 ROOT=Path(__file__).resolve().parents[3]
 KIT=ROOT/"apps/kit"
@@ -47,8 +48,12 @@ with tempfile.TemporaryDirectory(prefix="bird-controls-readers-") as tmp:
     cc=os.environ.get("CC","clang")
     source=work/"app.c";source.write_text(APP)
     appbin=work/"app"
-    subprocess.run([cc,"-std=gnu11","-O1","-Wall","-Wextra","-Werror","-I",KIT,
-                    "-o",appbin,source,KIT/"bird-kit.c",KIT/"qrcodegen.c","-lm"],check=True)
+    missing = kit_requirement(cc)
+    if missing:
+        print(f"skip - app kit {missing}")
+    else:
+        subprocess.run([cc,"-std=gnu11","-O1","-Wall","-Wextra","-Werror","-I",KIT,
+                        "-o",appbin,source,KIT/"bird-kit.c",KIT/"qrcodegen.c","-lm"],check=True)
     # The real two function bodies, linked solely to libc file reads of the
     # named synthetic fixture. Count normal opens; no device/SDL launch.
     src=work/"readers.c";exe=work/"readers"
@@ -101,6 +106,9 @@ int main(void){
         fields=list(map(int,out[1].split()))
         assert int(opens)==(1 if rec else 2) and fields[0]==(1 if rec else 3), (name,out)
         assert fields[1:]==[dict(zip("ABXY",[305,304,308,307]))[j] for j in jobs],(name,out)
+        assert {x.name:x.read_bytes() for x in (pad,style)}==original
+        if missing:
+            continue
         app=App([appbin],env={"KIT_LAYOUT":str(pad),"KIT_LAYOUT_STYLE":str(style),
                             "KIT_CONTROLS":str(record),"HOME":str(work)},stdout=subprocess.PIPE)
         try:
@@ -113,4 +121,5 @@ int main(void){
             assert app.end()==0,name
         assert app.process.stdout.read().decode()==jobs,name
         assert {x.name:x.read_bytes() for x in (pad,style)}==original
-    print("seven ordinary layouts agree in native kit, SDL and auxiliary input; 2/3 old opens, 1 new")
+    if not missing:
+        print("seven ordinary layouts agree in native kit, SDL and auxiliary input; 2/3 old opens, 1 new")

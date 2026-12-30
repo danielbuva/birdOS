@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from host_requirements import require_kit
 
 ROOT=Path(__file__).resolve().parents[3]
 KIT=ROOT/"apps/kit"
@@ -32,6 +33,7 @@ def frame(app, old=None):
 def snapshot(root):
     return {str(f.relative_to(root)):f.read_bytes() for f in root.rglob("*") if f.is_file()}
 
+require_kit(os.environ.get("CC", "cc"))
 with tempfile.TemporaryDirectory(prefix="bird-profile-rows-") as tmp:
     work=Path(tmp); langs=work/"languages"
     subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",langs],check=True)
