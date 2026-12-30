@@ -66,3 +66,29 @@ measurements. A common layout change needs coordinated review because
 the existing default 720 pixels must stay identical in this port work.
 The normal ARM64 launcher objects at both widths were byte-identical
 before/after the host observer was added.
+
+
+## E3: in-game menu, switcher, quick panel, performance display
+
+**Verified / host only.** Three additional display checks run in the fit
+gate. At each width and each of ten languages, the actual game-menu
+fixture draws 54 frames (original rows, selected notes, full-width and
+440px boxes, and six switcher states with original flat art). The quick
+panel checks 200 selected states per width using fictional battery,
+brightness, Wi-Fi status and track-name text in a disposable card root.
+No actions, audio, actual game, real network, actual settings or display
+device is involved. The performance panel draws technical English labels
+from three original ordinary readings, at all three display levels, and
+checks complete actual native glyph ink: 18 panels and 54 text lines
+across the two widths. Reused the declaration-only DRM stand-in; the pure
+raster program links no DRM library or service.
+
+**Needs-owner-review.** Identical existing 720/640 findings: 12 selected
+game-menu row states show cut labels; the three wide-glyph languages have
+42 selected row states with 48 text runs outside the 36px row box (not off
+the display). The 440px quick box has a title/battery overlap in 70
+states (a long original track name). No switcher or performance-panel
+findings in these fixtures. The regression checks permit fewer existing
+findings, but reject new ones. A layout change common to both displays
+requires review under the default-pixel restriction. No normal rendering
+code changes here; no device measurements.
