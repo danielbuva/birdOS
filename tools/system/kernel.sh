@@ -734,6 +734,10 @@ case ${BIRD_DEVICE:-} in
         echo 'c8f38b80281e3d90dc68a6bd2c92ccc235e85c3cb4c2ef6db8606b7cf37658d7  external-firmware/panels/anbernic,rgcubexx-panel.panel' | sha256sum -c -
         scripts/config --set-str EXTRA_FIRMWARE \
             "$(scripts/config --state EXTRA_FIRMWARE) panels/anbernic,rgcubexx-panel.panel" ;;
+    rg28xx)
+        echo '178895af5eb14e3cd0ddfbc18d86278d30376f3a535a5bab96e06bf5658f7248  external-firmware/panels/anbernic,rg28xx-panel.panel' | sha256sum -c -
+        scripts/config --set-str EXTRA_FIRMWARE \
+            "$(scripts/config --state EXTRA_FIRMWARE) panels/anbernic,rg28xx-panel.panel" ;;
     *) echo "unknown device: $BIRD_DEVICE" >&2; exit 2 ;;
 esac
 # Most of early memory setup is one record for each RAM page. Let a kernel
@@ -948,6 +952,7 @@ case ${BIRD_DEVICE:-} in
     rg35xxsp) other=allwinner/sun50i-h700-anbernic-rg35xx-sp-v2-panel.dtb ;;
     rg35xxh) other=allwinner/sun50i-h700-anbernic-rg35xx-h.dtb ;;
     rgcubexx) other=allwinner/sun50i-h700-anbernic-rgcubexx.dtb ;;
+    rg28xx) other=allwinner/sun50i-h700-anbernic-rg28xx.dtb ;;
     *) other= ;;
 esac
 if [ -n "$other" ]; then
