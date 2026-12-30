@@ -1350,3 +1350,5 @@ TV / FAVORITES	TV / FAVORIS
 TV / GROUPS	TV / GROUPES
 WATCH / TV	REGARDER / TV
 CHECKING...	VÉRIFICATION...
+For ports that need Vulkan. They find it from build 22 on.	Pour les ports qui ont besoin de Vulkan. Disponible dès le build 22.
+This is an experiment. Some games will not start, or draw wrong pictures.	C'est un essai. Certains jeux ne se lanceront pas ou afficheront des images incorrectes.

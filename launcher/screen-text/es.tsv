@@ -1409,3 +1409,5 @@ TV / FAVORITES	TV / FAVORITOS
 TV / GROUPS	TV / GRUPOS
 WATCH / TV	VER / TV
 CHECKING...	COMPROBANDO...
+For ports that need Vulkan. They find it from build 22 on.	Para ports que necesitan Vulkan. Disponible desde la compilación 22.
+This is an experiment. Some games will not start, or draw wrong pictures.	Es un experimento. Algunos juegos no arrancarán o mostrarán imágenes incorrectas.

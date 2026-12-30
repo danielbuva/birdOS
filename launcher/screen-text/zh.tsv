@@ -1350,3 +1350,5 @@ TV / FAVORITES	电视 / 收藏
 TV / GROUPS	电视 / 分组
 WATCH / TV	观看 / 电视
 CHECKING...	检查中...
+For ports that need Vulkan. They find it from build 22 on.	供需要 Vulkan 的移植游戏使用。从 Build 22 起可用。
+This is an experiment. Some games will not start, or draw wrong pictures.	这是测试中的功能。部分游戏无法启动，或画面显示不正确。
