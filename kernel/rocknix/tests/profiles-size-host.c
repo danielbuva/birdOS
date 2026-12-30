@@ -16,7 +16,9 @@ int main(int argc,char **argv){
     strcpy(now,"1");
     fill_rows();
     for(int i=0;i<item_count();i++){
-#include "profiles-picture.h"
+        struct kit_list list = profile_list();
+        list.selected = i;
+        profile_picture(&list);
         if(KIT_W<720){
             static uint32_t saved[KIT_W*KIT_H];
             memcpy(saved,kit_canvas(),sizeof(saved));
