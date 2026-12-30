@@ -113,6 +113,35 @@ PARALLEL.update({
     "test-large-library-menu.py",
 })
 
+# Ordinary app entry, accounting and render fixtures: private temporary files,
+# process-local counters and no live services. The real-time idle poll fixture
+# is deliberately left serial.
+PARALLEL.update({
+    "test-app-media-display-memory.py",
+    "test-app-render-memory.py",
+    "test-app-settings-memory.py",
+    "test-app-tools-display-memory.py",
+    "test-battery-title-work.py",
+    "test-calculator-first-picture.py",
+    "test-files-select-work.py",
+    "test-game-choice-default.py",
+    "test-game-choice-identity.py",
+    "test-game-provider-choice.py",
+    "test-game-settings-owners.py",
+    "test-game-settings-reopen.py",
+    "test-games-first-picture.py",
+    "test-guide-search-work.py",
+    "test-idle-wait-inventory.py",
+    "test-menu-page-memory.py",
+    "test-notes-first-picture.py",
+    "test-photo-album-work.py",
+    "test-shortcuts-first-picture.py",
+    "test-stickless-defaults.py",
+    "test-stickless-inventory.py",
+    "test-stickless-navigation.py",
+    "test-sync-display-memory.py",
+})
+
 # These listen at, or send to, an address that a computer has once: the menu's and the
 # screen's abstract sockets, RetroArch's port 55355, and netplay's ports, which any other
 # connection may hold. Each
@@ -158,6 +187,7 @@ DISK = {"test-exit-chord.py"}
 # Start the longer tests early so no worker waits for a long tail, and with them
 # those that share a job or take turns.
 LONG = [f"test-{name}" for name in """
+app-tools-display-memory.py app-settings-memory.py app-media-display-memory.py app-render-memory.py
 app-clock.py exit-chord.py game-menu.py bird-phone.py uboot-flash.py plumage.sh packed.py cart-theme.py
 changed-steps.py app-store.py achievements.py handheld.py release-verify.py offline-build.py
 migration-card.py bird-init.py stock-root-supervisor.sh charger-start.py app-start.py netplay.py
