@@ -30,6 +30,7 @@ assert device_model.lines(None) == (ROOT/"bird-device-contract.tsv").read_text()
 assert device_model.model("rg35xxsp") == "anbernic,rg35xx-sp"
 assert device_model.model("rg35xxh") == "anbernic,rg35xx-h"
 assert device_model.model("rgcubexx") == "anbernic,rgcubexx"
+assert device_model.model("rg28xx") == "anbernic,rg28xx"
 with tempfile.TemporaryDirectory() as folder:
     other = copy(device_model.updater(shipped, "rg35xxsp"), folder)
 assert other.CONTRACT == dict(offline.CONTRACT, model="anbernic,rg35xx-sp")
