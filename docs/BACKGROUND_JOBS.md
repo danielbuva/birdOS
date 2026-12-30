@@ -34,11 +34,11 @@ and headphones pulled out silence what sounds, also an open app, without ending 
 
 ## In the menu
 
-- **Settings > Applications > Downloads** is there only while that file lists a job. It opens the list, with pause and
+- **Tools > Downloads** is there only while that file lists a job. It opens the list, with pause and
   cancel. The list is read when a page with the row is entered, so a row can come or go at the next visit.
 - **In the top bar** an arrow shows while something is downloading, over a bar that fills by quarters. The menu looks
   when the runner's event comes. Looks whose bar is text, and looks without a status, show none.
 - **"Download finished"** is said when an update has arrived ([the toast](MENU.md#the-toast)), and not at all with
-  Settings > System > Notifications off.
+  Settings > Notifications off.
 - **Cost:** nothing before the first picture. With the battery reading, one more open of a file in memory, which
   isn't there until a job has run.
