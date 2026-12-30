@@ -1,0 +1,6 @@
+device.model	string	Anbernic RG35XX H
+dtb.compatible	string	anbernic,rg35xx-h
+panel.compatible	string	anbernic,rg35xx-plus-panel
+framebuffer.width	u32	640
+framebuffer.stride	u32	2560
+framebuffer.mapping_bytes	u32	1228800
