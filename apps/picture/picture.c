@@ -564,7 +564,7 @@ static const char *one_value(void *data, int row)
 __attribute__((unused)) static inline struct kit_list picture_options(void)
 {
     struct kit_list options = { .count = open_row ? ROWS : ONE_GAME, .label = page_label, .value = page_value };
-#if KIT_NARROW
+#if KIT_NARROW || KIT_TALL
     options.stack_long_value = true;
 #endif
     return options;
@@ -573,7 +573,7 @@ __attribute__((unused)) static inline struct kit_list picture_options(void)
 __attribute__((unused)) static inline struct kit_list picture_game_options(void)
 {
     struct kit_list options = { .count = LOOKS, .label = one_label, .value = one_value };
-#if KIT_NARROW
+#if KIT_NARROW || KIT_TALL
     options.stack_long_value = true;
 #endif
     return options;
@@ -647,7 +647,7 @@ static bool press(struct kit_event e)
     } else if (at == SYSTEMS && e.code == KIT_A) {
         open_row = list.selected;
         /* All systems have no games of their own. */
-#if KIT_NARROW
+#if KIT_NARROW || KIT_TALL
         page = picture_options();
 #else
         /* The 720 build's program stays byte for byte. */
@@ -663,7 +663,7 @@ static bool press(struct kit_event e)
     } else if (at == PAGE && page.selected != ONE_GAME && (act || e.code == KIT_Y)) {
         draw(change(e.code == KIT_Y ? 0 : e.code == KIT_LEFT ? -1 : 1));
     } else if (at == GAMES && e.code == KIT_A && game_count) {
-#if KIT_NARROW
+#if KIT_NARROW || KIT_TALL
         game_page = picture_game_options();
 #else
         game_page = (struct kit_list){ .count = LOOKS, .label = one_label, .value = one_value };
@@ -703,7 +703,7 @@ int main(void)
         return 0;
     }
     list = (struct kit_list){ .count = systems + 1, .label = list_label, .value = list_value };
-#if KIT_NARROW
+#if KIT_NARROW || KIT_TALL
     list.stack_long_value = true;
 #endif
     draw("");

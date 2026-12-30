@@ -3,7 +3,7 @@
  * Embedded, a program of its own (docs/MOONLIGHT.md).
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #define _GNU_SOURCE
-#include "bird-kit.h"
+#include "bird-kit-layout.h"
 #include "../../tools/phone/bird-wifi-ask.h"
 #include "pc.h"
 
@@ -406,8 +406,13 @@ static void net_list_status(const char *text)
     if (net_guide()) {
         kit_text(50, 366, 2, KIT_QUIET, text);
         kit_text_wrap(50, 388, KIT_W - 100, 2, KIT_QUIET, "Set up Wi-Fi in Settings > Network > Wi-Fi");
-    } else
+    } else {
+#if KIT_NARROW
+        kit_status_margin(text, 12);
+#else
         kit_status(text);
+#endif
+    }
 }
 
 /* False: the person left with the exit chord. */

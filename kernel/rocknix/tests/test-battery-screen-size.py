@@ -25,8 +25,11 @@ with tempfile.TemporaryDirectory(prefix="bird-battery-size-") as temp:
     subprocess.run([sys.executable, "-B", ROOT / "generate-launcher-menu.py", "--languages", languages], check=True)
     (at / "layout").write_text("normal\n")
     (at / "style").write_text("colour\n")
-    for w in (720, 640):
-        flags = [] if w == 720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
+    default={}
+    for w,h in ((720,480),(640,480),(720,720)):
+        flags=([f'-DBIRD_CONTRACT_HEADER="{Path(__file__).with_name("square-display-contract.h")}"']
+               if h==720 else [] if w==720 else
+               [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
         subprocess.run([cc,"-DKIT_TEXT_AUDIT","-I",KIT, "-std=gnu11", "-O1", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                         *flags, "-I", KIT, "-o", at / str(w),
                         Path(__file__).with_name("battery-screen-size-host.c"), Path(__file__).with_name("screen-text-audit.c"), KIT / "bird-kit.c", KIT / "qrcodegen.c"], check=True)
@@ -37,7 +40,17 @@ with tempfile.TemporaryDirectory(prefix="bird-battery-size-") as temp:
                            "KIT_LAYOUT_STYLE": str(at / "style")}, check=True, timeout=20,capture_output=True,text=True)
             check_text_audit(audit,w,language,"battery",6,ceiling)
             raw = path.read_bytes()
-            assert len(raw) == 5 * w * 480 * 4
-            if w == 720:
-                assert hashlib.sha256(raw).hexdigest() == digest, language
-print("PASS 50 exact default frames, 50 narrow frames, 20 note and 10 graph extent checks")
+            assert len(raw) == 5 * w * h * 4
+            if w==720 and h==480:
+                assert hashlib.sha256(raw).hexdigest()==digest,language
+                default[language]=raw
+            elif h==720:
+                base=default[language]
+                def part(data,height,f,y0,y1):
+                    return data[(f*height+y0)*720*4:(f*height+y1)*720*4]
+                for f in range(5):
+                    assert part(base,480,f,435,465)==part(raw,720,f,675,705),(language,f,"footer")
+                for f in (0,1,2):
+                    assert part(base,480,f,68,426)==part(raw,720,f,188,546),(language,f,"body")
+
+print("PASS 50 exact default frames, 50 narrow and 50 square; 30 exact square body/graph comparisons")

@@ -4818,6 +4818,12 @@ static void rg34xx_fill_span(volatile u32 *target, u32 pixels, u32 value) {
 }
 
 static void rg34xx_rectangle(int x, int y, int width, int height, u32 value) {
+#ifdef BIRD_MENU_ROTATION_AUDIT
+#ifndef BIRD_HOST_TEST
+#error "BIRD_MENU_ROTATION_AUDIT is host-test-only"
+#endif
+    m3_record(x, y, width, height, value);
+#endif
     int first_x = x < 0 ? 0 : x;
     int first_y = y < 0 ? 0 : y;
     int last_x = x + width > (int)RG34XX_FB_WIDTH

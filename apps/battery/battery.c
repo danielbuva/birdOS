@@ -130,8 +130,8 @@ static void list_games(void)
 
 static void line(int y, const char *name, const char *text)
 {
-    kit_text(50, y, 2, KIT_QUIET, name);
-    kit_text(50, y + 28, 3, KIT_TEXT, text);
+    kit_text(50, y + (KIT_H-480)/2, 2, KIT_QUIET, name);
+    kit_text(50, y + 28 + (KIT_H-480)/2, 3, KIT_TEXT, text);
 }
 
 static void draw_now(void)
@@ -154,7 +154,7 @@ static void draw_now(void)
         snprintf(text, sizeof(text), "NOT ENOUGH DATA YET");
     }
     line(292, "USED IN SLEEP MODE", text);
-    kit_text_wrap(50, KIT_W < 720 ? 354 : 364, KIT_W - 80, 2, KIT_QUIET,
+    kit_text_wrap(50, (KIT_W < 720 ? 354 : 364) + (KIT_H-480)/2, KIT_W - 80, 2, KIT_QUIET,
                   "ESTIMATED FROM HOW FAST THE BATTERY DRAINED RECENTLY. THIS HANDHELD CAN'T MEASURE ITS POWER USE.");
 }
 
@@ -162,7 +162,7 @@ static void draw_now(void)
  * handheld was off or its clock unknown. */
 static void draw_day(void)
 {
-    enum { LEFT = 72, TOP = 80, WIDE = KIT_W - 144, HIGH = 300 };
+    enum { LEFT = 72, TOP = 80 + (KIT_H-480)/2, WIDE = KIT_W - 144, HIGH = 300 };
     long long from = epoch - DAY;
     int shown = 0;
     for (int p = 0; p <= 100; p += 50) {

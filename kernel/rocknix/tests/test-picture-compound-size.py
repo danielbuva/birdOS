@@ -28,8 +28,11 @@ with tempfile.TemporaryDirectory(prefix="bird-picture-compound-") as tmp:
     subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",words],check=True)
     (at/"layout").write_text("normal\n")
     (at/"style").write_text("colour\n")
-    for w in (720,640):
-        flags=[] if w==720 else ["-DKIT_PICTURE_LIST",f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
+    default={}
+    for w,h in ((720,480),(640,480),(720,720)):
+        flags=["-DKIT_PICTURE_LIST"]
+        if h==720: flags.append(f'-DBIRD_CONTRACT_HEADER="{Path(__file__).with_name("square-display-contract.h")}"')
+        elif w==640: flags.append(f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"')
         subprocess.run([cc,"-DKIT_TEXT_AUDIT","-I",KIT,"-std=gnu11","-O1","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",*flags,
                         "-I",KIT,"-o",at/str(w),Path(__file__).with_name("picture-compound-size-host.c"),
                         Path(__file__).with_name("screen-text-audit.c"),KIT/"bird-kit.c",KIT/"qrcodegen.c","-lm"],check=True)
@@ -37,11 +40,15 @@ with tempfile.TemporaryDirectory(prefix="bird-picture-compound-") as tmp:
             raw=at/"frames.raw"
             audit=subprocess.run([at/str(w),raw],env={**os.environ,"KIT_WORDS":str(words),"KIT_LANGUAGE":lang,
                 "KIT_LAYOUT":str(at/"layout"),"KIT_LAYOUT_STYLE":str(at/"style")},check=True,timeout=20,capture_output=True,text=True)
-            check_text_audit(audit,w,lang,"picture",26,ceiling)
-            data=raw.read_bytes();one=w*480*4;assert len(data)==26*one
-            if w==720:
+            check_text_audit(audit,w,lang,"picture",26,ceiling if h==480 else lambda w,l,state: (0,0,0,0,int(state in (20,23,24,25))))
+            data=raw.read_bytes();one=w*h*4;assert len(data)==26*one
+            if w==720 and h==480:
                 assert hashlib.sha256(data[:3*one]).hexdigest()==digest,lang
                 assert hashlib.sha256(data[3*one:]).hexdigest()==EXTRA_BEFORE[lang],lang
-            if w==640:
+                default[lang]=data
+            if w==640 or h==720:
                 assert data[one:2*one]==data[2*one:3*one],lang
-print("PASS 260 exact default, 260 narrow, 60 full label/value row masks and ten incremental redraw comparisons")
+            if h==720:
+                for f in range(26):
+                    assert default[lang][(f*480+435)*720*4:(f*480+465)*720*4]==data[(f*h+675)*720*4:(f*h+705)*720*4],(lang,f,"footer")
+print("PASS 260 exact default, 260 narrow and 260 square, full compound row masks and 20 incremental redraw comparisons")

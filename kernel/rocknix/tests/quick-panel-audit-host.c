@@ -5,8 +5,11 @@
 #include "../../../tools/look/film.c"
 #undef main
 #include "screen-text-audit.h"
+#include <assert.h>
 int main(int argc,char **argv){
-    if(argc!=2)return 2;
+    if(argc<2||argc>3)return 2;
+    FILE *raster=argc==3?fopen(argv[2],"wb"):NULL;
+    if(argc==3)assert(raster);
     film_root=argv[1];fb=film_screen;saver_display=film_screen;
     framebuffer_path=FRAMEBUFFER_PATH_RG34XX_XRGB8888;
     storage_ready=1;battery_percent=100;
@@ -28,7 +31,14 @@ int main(int argc,char **argv){
             for(quick_at=0;quick_at<quick_count;quick_at++){
                 screen_text_frame("quick panel");
                 screen_text_box(left,top,style.width,height);
+                if(raster)memset(film_screen,0,sizeof(film_screen));
                 quick_draw(1);
+                if(raster){
+                    int rect[]={left,top,style.width,height};
+                    assert(fwrite(rect,1,sizeof(rect),raster)==sizeof(rect));
+                    for(int y=top;y<top+height;y++)
+                        assert(fwrite(film_screen+((size_t)y*RG34XX_FB_WIDTH+left)*4,4,style.width,raster)==(size_t)style.width);
+                }
                 struct screen_text_result r=screen_text_result();
                 runs+=r.runs;frames++;
                 if(r.box||r.screen||r.overlaps||r.missing||r.cuts){
@@ -41,5 +51,6 @@ int main(int argc,char **argv){
     }
     sys_close(menu_dim_light_fd);
     printf("quick frames=%u runs=%u findings=%u\n",frames,runs,findings);
+    if(raster)assert(!fclose(raster));
     return 0;
 }

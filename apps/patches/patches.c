@@ -20,7 +20,7 @@
 #include <arm_acle.h>
 #endif
 
-#include "bird-kit.h"
+#include "bird-kit-layout.h"
 #include "bird-read.h"
 #include "bird-write.h"
 
@@ -757,6 +757,24 @@ int patches_open(const char *game)
     return patches_open_from(game, NULL);
 }
 
+/* The ordinary results and empty states, without a scan or a file operation. */
+static inline void results_picture(struct kit_list *list, const char *game)
+{
+    kit_page("TRANSLATIONS AND HACKS");
+    if (p.shown)
+        kit_list_draw(list);
+    else
+        kit_text_wrap(50, 180, KIT_W - 100, 2, KIT_TEXT,
+                      !p.count ? "No patch list on this card yet. Open Patches from the menu once." :
+                      game ? "No patches found for this version of the game." : "No patches found for your games.");
+#if KIT_NARROW
+    kit_status_margin("Searched on this handheld. No data is sent.", 12);
+#else
+    kit_status("Searched on this handheld. No data is sent.");
+#endif
+    kit_help(p.shown ? "A OPEN   B BACK" : "B BACK");
+}
+
 int patches_open_from(const char *game, bool (*read_list)(patches_row))
 {
     static struct row rows[FOUND];
@@ -803,15 +821,7 @@ int patches_open_from(const char *game, bool (*read_list)(patches_row))
         list_error();
     list.count = p.shown;
     for (;;) {
-        kit_page("TRANSLATIONS AND HACKS");
-        if (p.shown)
-            kit_list_draw(&list);
-        else
-            kit_text_wrap(50, 180, KIT_W - 100, 2, KIT_TEXT,
-                          !p.count ? "No patch list on this card yet. Open Patches from the menu once." :
-                          game ? "No patches found for this version of the game." : "No patches found for your games.");
-        kit_status("Searched on this handheld. No data is sent.");
-        kit_help(p.shown ? "A OPEN   B BACK" : "B BACK");
+        results_picture(&list, game);
         for (;;) {
             struct kit_event e = kit_wait(-1);
             if (leaving(e)) {

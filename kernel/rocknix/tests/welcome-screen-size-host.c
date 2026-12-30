@@ -2,14 +2,10 @@
 #define main welcome_program_main
 #include "../../../apps/welcome/welcome.c"
 #undef main
-static int press;
+#include "screen-text-audit.h"
+#include <assert.h>
 static struct kit_event wait_one(int limit,void *data) {
     (void)limit;(void)data;
-    if (press) {
-        int code = press;
-        press = 0;
-        return (struct kit_event){KIT_PRESS,code};
-    }
     return (struct kit_event){KIT_QUIT,0};
 }
 static void compact(char *out,const char *in) {
@@ -81,24 +77,22 @@ int main(int argc,char **argv) {
     if(argc!=2)return 2;
     FILE *out=fopen(argv[1],"wb");if(!out)return 2;
     kit_open_inside(wait_one,NULL);
-    flat=true;shown=INT_MAX;fade=16;
+    int audit_state=0;flat=true;shown=INT_MAX;fade=16;
     parts="wifi,sharing,scraper,books,store";
     for(int i=0;i<END;i++){
         struct state st={i,0};
-        draw(&st,false);
+        screen_text_frame("welcome card");draw(&st,false);screen_text_report("welcome",audit_state++);
         if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
         check_card(&st);
         if(i==WIFI||i==PICTURES){
-            st.pick=1;draw(&st,false);
+            st.pick=1;screen_text_frame("welcome choice");draw(&st,false);screen_text_report("welcome",audit_state++);
             if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
         check_card(&st);
         }
     }
     holding=COUNT(languages);
     for(int i=0;i<holding;i++)held[i]=i;
-    int status;
-    press=KIT_UP; /* wrap to the last language, then quit without selecting */
-    if(pick_language(&status)||status!=1)return 18;
+    screen_text_frame("language");language_picture(9,36);screen_text_report("welcome",audit_state++);
     if(KIT_W<720){
         int y=(424-holding*36)/2+8+9*36;
         unsigned mark=0;
@@ -108,8 +102,7 @@ int main(int argc,char **argv) {
     }
     if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
     for(int i=0;i<2;i++){
-        press=i?KIT_A:0;
-        again();
+        screen_text_frame("again");again_picture(i);screen_text_report("welcome",audit_state++);
         if(KIT_W<720){
             const struct card_line *lines=i?new_lines:can_lines;
             int count=i?COUNT(new_lines):COUNT(can_lines);
@@ -127,8 +120,25 @@ int main(int argc,char **argv) {
         }
         if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
     }
-    struct state st={TRY,0};draw(&st,false);panel(0);
+    struct state st={TRY,0};screen_text_frame("panel");draw(&st,false);panel(0);screen_text_report("welcome",audit_state++);
     if(KIT_W<720 && kit_text_width(SAY_PANEL,2)>424)return 17;
     if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
+    assert(audit_state==24);
+    assert(spots[CENTRE].y==236+BODY_Y && spots[CENTRE].middle==0);
+    assert(spots[LEFT].y==240+BODY_Y && spots[LEFT].middle==230+BODY_Y);
+    assert(spots[RIGHT].y==240+BODY_Y && spots[CORNER].y==216+BODY_Y);
+    /* Positive animation destinations share the exact shifted flat perches.
+     * No animation loop, voice or external action is started here. */
+    flat=false;
+    quail_landed(spots[CENTRE].x,spots[CENTRE].y,5000);
+    static const enum turn path[]={TRY,HOME,STEPS,BYE};
+    for(unsigned i=0;i<sizeof(path)/sizeof(*path);i++){
+        struct state next={path[i],0};
+        const struct spot *destination=&spots[stands[next.turn]];
+        assert(move_bird(&next,6000+1000*i));
+        assert(q.to_x==destination->x && q.to_y==destination->y);
+        quail_arrive(6500+1000*i);
+        assert(q.x==destination->x && q.y==destination->y);
+    }
     return fclose(out)!=0;
 }

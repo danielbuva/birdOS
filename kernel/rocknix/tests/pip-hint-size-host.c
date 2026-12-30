@@ -17,7 +17,7 @@ int main(int argc,char **argv) {
     kit_open_inside(wait_one,NULL);
     pip_hint_picture();
     if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
-    if(KIT_W<720){
+    if(KIT_NARROW || KIT_TALL){
         if(ink(BIRD_PIP_BAR_H,KIT_H))return 4;
         printf("%u\n",ink(0,BIRD_PIP_BAR_H));
     }else{

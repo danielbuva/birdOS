@@ -20,8 +20,11 @@ with tempfile.TemporaryDirectory(prefix="bird-ext-menu-") as tmp:
     subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",words],check=True)
     (at/"layout").write_text("normal\n")
     (at/"style").write_text("colour\n")
-    for w in (720,640):
-        flags=[] if w==720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
+    default={}
+    for w,h in ((720,480),(640,480),(720,720)):
+        flags=([f'-DBIRD_CONTRACT_HEADER="{Path(__file__).with_name("square-display-contract.h")}"']
+               if h==720 else [] if w==720 else
+               [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
         subprocess.run([cc,"-std=gnu11","-O1","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",*flags,
                         "-I",KIT,"-I",ROOT/"tools/system","-I",ROOT/"tools/phone","-o",at/str(w),Path(__file__).with_name("external-game-menu-size-host.c"),
                         KIT/"bird-kit.c",KIT/"qrcodegen.c","-lm"],check=True)
@@ -29,6 +32,11 @@ with tempfile.TemporaryDirectory(prefix="bird-ext-menu-") as tmp:
             raw=at/"frames.raw"
             subprocess.run([at/str(w),raw],env={**os.environ,"KIT_WORDS":str(words),"KIT_LANGUAGE":lang,
                 "KIT_LAYOUT":str(at/"layout"),"KIT_LAYOUT_STYLE":str(at/"style")},check=True,timeout=20)
-            data=raw.read_bytes();assert len(data)==6*w*480*4
-            if w==720: assert hashlib.sha256(data).hexdigest()==digest,lang
-print("PASS 60 exact default and 60 narrow external menu box/note checks")
+            data=raw.read_bytes();assert len(data)==6*w*h*4
+            if w==720 and h==480:
+                assert hashlib.sha256(data).hexdigest()==digest,lang
+                default[lang]=data
+            elif h==720:
+                for f in range(6):
+                    assert default[lang][f*720*480*4:(f+1)*720*480*4]==data[(f*720+120)*720*4:(f*720+600)*720*4],(lang,f)
+print("PASS 60 exact default and 60 narrow external menu box/note checks and 60 square full-frame translations")

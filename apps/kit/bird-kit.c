@@ -421,7 +421,7 @@ static int hint_letters(int x, int y, uint32_t color, const char *text, int byte
 {
     char part[128];
     snprintf(part, sizeof(part), "%.*s", bytes, text);
-#if KIT_NARROW && defined(KIT_COMPACT_HINTS)
+#if (KIT_NARROW || KIT_TALL) && defined(KIT_COMPACT_HINTS)
     /* PiP has two 26px rows. Align 24px wide glyphs with the button
      * above the ordinary baseline, keeping both inside the same row. */
     const char *at = part;
@@ -1483,7 +1483,7 @@ void kit_list_row(struct kit_list *l, int row)
     if (value && *value) {
         char copy[64];          /* label() may reuse value()'s buffer */
         snprintf(copy, sizeof(copy), "%s", value);
-#if KIT_NARROW && defined(KIT_PICTURE_LIST)
+#if (KIT_NARROW || KIT_TALL) && defined(KIT_PICTURE_LIST)
         if (l->stack_long_value && height == 44 &&
             kit_text_width(l->label(l->data, row), l->scale) +
                 kit_text_width(copy, l->scale) + 6 * l->scale > room) {
