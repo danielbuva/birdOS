@@ -94,30 +94,15 @@ adopt_runtimes() {
 	done
 }
 
-# The independent root contains the verified bootstrap tree. The two
-# largest directories are independent of each other and of the remaining
-# files. Join all writers before checking, discarding or publishing the copy.
-copy_provider() (
-	local SOURCE=$1 STAGE=$2 ITEM LIBS ASSETS FAILED=0
-	mkdir "$STAGE" || exit 1
-	shopt -s dotglob nullglob
-	set --
-	for ITEM in "$SOURCE"/*; do
-		case "${ITEM##*/}" in pylibs|resources) continue ;; esac
-		set -- "$@" "$ITEM"
-	done
-	[ "$#" -gt 0 ] || exit 1
-	trap 'wait; exit 1' INT TERM HUP
-	cp -R "$SOURCE/pylibs" "$STAGE/" & LIBS=$!
-	cp -R "$SOURCE/resources" "$STAGE/" & ASSETS=$!
-	cp -R "$@" "$STAGE/" || FAILED=1
-	wait "$LIBS" || FAILED=1
-	wait "$ASSETS" || FAILED=1
-	exit "$FAILED"
-)
+# The independent root contains the verified bootstrap tree. One writer: most of
+# this step is the flush that follows, and three copies side by side made that
+# flush longer (timed on a handheld, 2026-12-30).
+copy_provider() {
+	mkdir "$2" && cp -R "$1/." "$2/"
+}
 
 bootstrap_provider() {
-	local ARCHIVE TEMP REQUIRED CHECKPOINT
+	local ARCHIVE TEMP REQUIRED CHECKPOINT FLUSH
 	ARCHIVE=/usr/config/PortMaster/release/PortMaster.zip
 	TEMP=$PORT_ROOT/.PortMaster.bird-new
 	if [ -e "$TEMP" ] || [ -L "$TEMP" ]; then
@@ -140,11 +125,16 @@ bootstrap_provider() {
 		funcs.txt harbourmaster; do
 		[ -f "$TEMP/PortMaster/$REQUIRED" ] || return 1
 	done
+	# The check reads what is still in memory, so it runs while the copy goes to
+	# the card. Nothing is marked until both have ended well.
+	sync -f "$TEMP" & FLUSH=$!
 	CHECKPOINT=$(provider_checkpoint "$TEMP/PortMaster") || {
+		wait "$FLUSH"
 		printf 'Bird Ports bootstrap archive does not match the exact provider manifest; provider remains unselected.\n' >&2
 		rm -rf "$TEMP"
 		return 1
 	}
+	wait "$FLUSH" || return 1
 	(umask 077; printf '%s\n' "$CHECKPOINT" \
 		>"$TEMP/PortMaster/.bird-release-complete") || return 1
 	# The mark vouches for the whole tree from the rename on, and is all a later
