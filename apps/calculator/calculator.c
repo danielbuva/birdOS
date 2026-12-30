@@ -102,20 +102,27 @@ static int row, column;
 
 static void display(void)
 {
-    kit_fill(40, 70, 640, 100, KIT_PANEL);
-    kit_text_right(664, 82, 2, KIT_QUIET, above);
+    int room = KIT_W - 112, right = KIT_W - 56;
+    kit_fill(40, 70, KIT_W - 80, 100, KIT_PANEL);
+    int above_scale = KIT_W < 720 && kit_text_width(above, 2) > room ? 1 : 2;
+    kit_text_right(right, 82, above_scale, KIT_QUIET, above);
     const char *text = *line ? line : "0";
     int scale = strlen(text) > 25 ? 2 : 4;
     const char *end = text + (strlen(text) > 50 ? strlen(text) - 50 : 0);
-    kit_text_right(664, 116, scale, KIT_TEXT, end);
+    if (KIT_W < 720) {
+        scale = kit_text_width(text, 4) <= room ? 4 : kit_text_width(text, 2) <= room ? 2 : 1;
+        end = text;
+    }
+    kit_text_right(right, 116, scale, KIT_TEXT, end);
 }
 
 static void key(int r, int c)
 {
-    int x = 40 + c * 130, y = 182 + r * 58;
+    int width = (KIT_W - 80 - (COLUMNS - 1) * 10) / COLUMNS;
+    int x = 40 + c * (width + 10), y = 182 + r * 58;
     bool chosen = r == row && c == column;
-    kit_fill(x, y, 120, 50, chosen ? KIT_ACTIVE : KIT_PANEL);
-    kit_text(x + 60 - kit_text_width(keys[r][c], 3) / 2, y + 12, 3, chosen ? KIT_BACK : KIT_TEXT, keys[r][c]);
+    kit_fill(x, y, width, 50, chosen ? KIT_ACTIVE : KIT_PANEL);
+    kit_text(x + width / 2 - kit_text_width(keys[r][c], 3) / 2, y + 12, 3, chosen ? KIT_BACK : KIT_TEXT, keys[r][c]);
 }
 
 static void equals(void)
