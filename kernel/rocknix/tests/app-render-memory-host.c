@@ -164,7 +164,6 @@ static void render_step(unsigned i) {
 }
 #elif defined(RADIO_CASE)
 #include "../../../apps/radio/app.c"
-#include "radio-home-fixture.h"
 static void prepare(void) {
     strcpy(current.name,"Original Station");
     strcpy(current.url,"fictional");
@@ -177,32 +176,30 @@ static void render_step(unsigned i) {
     home_picture(&list);
 }
 #elif defined(TV_CASE)
-#include "bird-kit.h"
-#include "tv-watch-fixture.h"
+#include "../../../apps/tv/app.c"
 static void prepare(void){}
 static void render_step(unsigned i) {
     watch_picture(i%2?"Original fictional channel":"Original Station");
 }
 #elif defined(MOONLIGHT_CASE)
 #include "../../../apps/moonlight/app.c"
-#include "moonlight-pair-fixture.h"
 static void prepare(void){}
-static void render_step(unsigned i) {
-    if(i%2)pair_picture("1234","https://example.invalid/original","https://example.invalid/original");
-    else help();
-}
+static void render_step(unsigned i) { (void)i; assert(help()); }
 #elif defined(BROWSER_CASE)
-#include "bird-kit.h"
-#include "browser-controls-fixture.h"
+#include "../../../apps/browser/controls.h"
 static void prepare(void){}
 static void render_step(unsigned i){(void)i;show_buttons();}
 #elif defined(GUIDE_CASE)
-#include "bird-kit.h"
-#include "guide-phone-fixture.h"
+#include "../../../apps/guide/guide.c"
 static void prepare(void){}
 static void render_step(unsigned i){
-    phone_picture("Search on your phone","https://example.invalid/original",
-                  "Original Fictional Game",i%2!=0);
+    kit_page("Search on your phone");
+    kit_qr(50,84,280,"https://example.invalid/original");
+    char text[400];
+    snprintf(text,sizeof text,"Scan to search on your phone. Save a %s as \"Original Fictional Game\" in "
+             "MEDIA/Read/Guides, with File sharing or a computer.",
+             i%2 ? "text file" : "text, PDF or EPUB");
+    phone_instructions(text);
 }
 #elif defined(SCRAPER_CASE)
 #include "bird-kit.h"
