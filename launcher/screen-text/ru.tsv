@@ -1342,3 +1342,11 @@ NEXT TRACK	СЛЕДУЮЩИЙ ТРЕК
 LEFT RIGHT SELECT  UP DOWN GAIN  X RESET  B BACK	ЛЕВ ПРАВ ВЫБОР  ВВЕРХ ВНИЗ УРОВЕНЬ  X СБРОС  B НАЗАД
 LEFT RIGHT SELECT  A ON/OFF  X RESET  B BACK	ЛЕВ ПРАВ ВЫБОР  A ВКЛ/ВЫКЛ  X СБРОС  B НАЗАД
 COULD NOT START GAME	НЕ УДАЛОСЬ ЗАПУСТИТЬ ИГРУ
+A WATCH   Y FAVORITE   B BACK	A СМОТРЕТЬ   Y В ИЗБР.   B НАЗАД
+A WATCH   Y REMOVE   B BACK	A СМОТРЕТЬ   Y УБРАТЬ   B НАЗАД
+A RUN THE CHECKS   B BACK	A ЗАПУСТИТЬ ТЕСТЫ   B НАЗАД
+TV	ТВ
+TV / FAVORITES	ТВ / ИЗБРАННОЕ
+TV / GROUPS	ТВ / ГРУППЫ
+WATCH / TV	СМОТРЕТЬ / ТВ
+CHECKING...	ПРОВЕРКА...

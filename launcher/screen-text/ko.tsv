@@ -1342,3 +1342,11 @@ NEXT TRACK	다음 곡
 LEFT RIGHT SELECT  UP DOWN GAIN  X RESET  B BACK	좌우 선택  상하 게인  X 초기화  B 뒤로
 LEFT RIGHT SELECT  A ON/OFF  X RESET  B BACK	좌우 선택  A 켜기/끄기  X 초기화  B 뒤로
 COULD NOT START GAME	게임을 시작하지 못함
+A WATCH   Y FAVORITE   B BACK	A 시청   Y 즐겨찾기   B 뒤로
+A WATCH   Y REMOVE   B BACK	A 시청   Y 삭제   B 뒤로
+A RUN THE CHECKS   B BACK	A 테스트 실행   B 뒤로
+TV	TV
+TV / FAVORITES	TV / 즐겨찾기
+TV / GROUPS	TV / 분류
+WATCH / TV	보기 / TV
+CHECKING...	확인 중...

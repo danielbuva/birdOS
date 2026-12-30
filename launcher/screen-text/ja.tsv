@@ -1342,3 +1342,11 @@ NEXT TRACK	次の曲
 LEFT RIGHT SELECT  UP DOWN GAIN  X RESET  B BACK	左右 選択  上下 ゲイン  X リセット  B 戻る
 LEFT RIGHT SELECT  A ON/OFF  X RESET  B BACK	左右 選択  A オン/オフ  X リセット  B 戻る
 COULD NOT START GAME	ゲームを開始できません
+A WATCH   Y FAVORITE   B BACK	A 見る   Y お気に入り   B 戻る
+A WATCH   Y REMOVE   B BACK	A 見る   Y 削除   B 戻る
+A RUN THE CHECKS   B BACK	A テスト開始   B 戻る
+TV	テレビ
+TV / FAVORITES	テレビ / お気に入り
+TV / GROUPS	テレビ / グループ
+WATCH / TV	観る / テレビ
+CHECKING...	確認中...

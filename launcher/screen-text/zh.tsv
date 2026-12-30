@@ -1342,3 +1342,11 @@ NEXT TRACK	下一首
 LEFT RIGHT SELECT  UP DOWN GAIN  X RESET  B BACK	左右 选择  上下 调整 dB  X 重置  B 返回
 LEFT RIGHT SELECT  A ON/OFF  X RESET  B BACK	左右 选择  A 开/关  X 重置  B 返回
 COULD NOT START GAME	无法启动游戏
+A WATCH   Y FAVORITE   B BACK	A 观看   Y 收藏   B 返回
+A WATCH   Y REMOVE   B BACK	A 观看   Y 移除   B 返回
+A RUN THE CHECKS   B BACK	A 运行检查   B 返回
+TV	电视
+TV / FAVORITES	电视 / 收藏
+TV / GROUPS	电视 / 分组
+WATCH / TV	观看 / 电视
+CHECKING...	检查中...
