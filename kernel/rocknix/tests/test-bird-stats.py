@@ -25,6 +25,13 @@ assert patch.index("bird_stats_step_at(") < patch.index("if (bird_frame.chosen <
 assert "bird_stats_flip(frame, " in patch
 assert patch.count("bird_stats_new_picture(frame != NULL);") == 2
 
+if sys.platform != "linux":
+    print("SKIP: the pretend display needs Linux")
+    sys.exit(77)
+
+# Just enough of libdrm's headers, so no host needs the package.
+from drm_host_headers import HEADERS
+
 cc = os.environ.get("CC") or shutil.which("cc") or shutil.which("clang")
 if not cc:
     print("SKIP: no C compiler")
