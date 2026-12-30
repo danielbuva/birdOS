@@ -7,6 +7,7 @@
 #define BIRD_SAVE_RAW
 #include "bird-save.h"
 #include "bird-close.h"
+#include "bird-aside.h"
 #include "drastic-slot.h"
 
 #define FOOTER 122
@@ -102,23 +103,34 @@ static void retire(void)
 }
 
 /* A cut can leave a file of the right size with zeros from some place on. DraStic
- * reads it, and the game begins anew. Such a file has not the end that DraStic
- * writes, and stays once as NAME.dsv.damaged. One look, at a game's first save. */
+ * reads it, and the game begins anew. A file without the end that DraStic writes,
+ * or of a length no cartridge has, stays as NAME.dsv.damaged, the next one as
+ * .damaged2. After KEPT_SAVES of them the game saves on. One look, at a game's
+ * first save. */
+#define KEPT_SAVES 9
 static bool original_kept(const char *path)
 {
-    char kept[PATH_MAX], end[16];
-    int fd, n = snprintf(kept, sizeof(kept), "%s.damaged", path);
-    if (!game.inode || game.looked)
+    char end[16];
+    if (!game.inode || game.looked || !game.disk)
         return true;
-    fd = original();
-    bool read = fd >= 0 && fetch(fd, end, sizeof(end), game.disk - sizeof(end));
-    if (fd >= 0)
-        close(fd);
-    if (!read || n >= (int)sizeof(kept))
-        return false;
-    if (memcmp(end, "|-DESMUME SAVE-|", sizeof(end)) &&
-        (bird_absent(kept) ? !bird_save_copy(path, kept, NULL) : access(kept, F_OK)))
-        return false;
+    bool intact = false;
+    size_t cart = game.disk > FOOTER ? game.disk - FOOTER : 0;
+    if (cart >= 512 && !(cart & (cart - 1))) {
+        int fd = original();
+        bool read = fd >= 0 && fetch(fd, end, sizeof(end), game.disk - sizeof(end));
+        if (fd >= 0)
+            close(fd);
+        if (!read)
+            return false;
+        intact = !memcmp(end, "|-DESMUME SAVE-|", sizeof(end));
+    }
+    for (int number = 1; !intact && number <= KEPT_SAVES; number++) {
+        enum bird_aside result = bird_aside_at(path, number, true);
+        if (result == ASIDE_FAILED)
+            return false;
+        if (result == ASIDE_OK)
+            break;
+    }
     return game.looked = true;
 }
 

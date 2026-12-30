@@ -207,6 +207,23 @@ static void cut_save(void)
     assert(fd >= 0 && read(fd, got, TOTAL) == TOTAL && !__real_close(fd));
     memset(data, 7, 512);
     assert(!memcmp(got, data, TOTAL));
+
+    /* Cut again: the first copy is not replaced, and the second one stays too. */
+    static unsigned char first[TOTAL];
+    memcpy(first, data, TOTAL);
+    reset();
+    memset(data, 0, sizeof(data));
+    memset(data, 5, 4096);
+    seed(SAVE, data, TOTAL);
+    f = fopen(SAVE, "rb");
+    assert(f && fread(got, CART, 1, f) == 1 && !fclose(f));
+    assert(!update(0, 9) && !drastic_save_failed);
+    fd = open(SAVE ".damaged", O_RDONLY);
+    assert(fd >= 0 && read(fd, got, TOTAL) == TOTAL && !__real_close(fd));
+    assert(!memcmp(got, first, TOTAL));
+    fd = open(SAVE ".damaged2", O_RDONLY);
+    assert(fd >= 0 && read(fd, got, TOTAL) == TOTAL && !__real_close(fd));
+    assert(!memcmp(got, data, TOTAL) && !unlink(SAVE ".damaged2"));
 }
 
 int main(void)
