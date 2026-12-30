@@ -103,7 +103,11 @@ NetworkManager, the resolver and the clock service resident, also while a game r
 
 `wifi-start` begins once the list is in or a network is picked. `wifi-start picked`
 keeps NetworkManager and IWD from connecting to a saved network by themselves,
-since IWD then stops looking for the picked one. `wifi-join` first waits until
+since IWD then stops looking for the picked one. While the handheld is on a
+network it holds nothing back, so canceling at the password keeps the
+connection. A join or a connect that fails, or that B stops after it has left
+that network, goes back to it (`nmcli -w 0 connection up`, not waited for).
+Host-tested, on no unit. `wifi-join` first waits until
 NetworkManager lists the network (about 15 s at most, rescanning now and then).
 
 IWD joins a network it knows with its own copy of the password and never asks

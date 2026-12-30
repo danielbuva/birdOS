@@ -441,7 +441,9 @@ wifi_start() {
 		network_turn_over
 		return 0
 	fi
-	if [ "${1:-}" = picked ]; then
+	# On a network already, nothing is to be held back: picking another must not
+	# drop this one before its password is typed. A join makes way by itself.
+	if [ "${1:-}" = picked ] && ! { [ -e "$FLAG" ] && wifi_connected; }; then
 		automatic=no
 		iwd_copies_aside "$IWD_STATE_DIR"/*.psk "$IWD_STATE_DIR"/*.open || :
 	fi
@@ -927,6 +929,28 @@ wifi_start_over() {
 	return "$status"
 }
 
+# The network the handheld is on before it tries another, to go back to.
+wifi_note_current() {
+	local state
+	PREVIOUS=
+	state=$(bounded_command 4s "$NMCLI_PROGRAM" -g GENERAL.STATE,GENERAL.CON-UUID \
+		device show "$WIFI_DEV" 2>/dev/null) || return 0
+	[ "${state%% *}" != 100 ] || PREVIOUS=${state##*$'\n'}
+}
+
+# The other network didn't work, or B stopped it: back to the one from before.
+# Nobody waits here for it to get there.
+wifi_go_back() {
+	local state status=0
+	[ -n "$PREVIOUS" ] && [ ! -e "$UNWANTED" ] || return 0
+	state=$(bounded_command 4s "$NMCLI_PROGRAM" -g GENERAL.STATE,GENERAL.CON-UUID \
+		device show "$WIFI_DEV" 2>/dev/null) || state=
+	[ "${state%% *}" != 100 ] || [ "${state##*$'\n'}" != "$PREVIOUS" ] || return 0
+	bounded_command 4s "$NMCLI_PROGRAM" -w 0 connection up uuid "$PREVIOUS" \
+		ifname "$WIFI_DEV" || status=$?
+	printf 'Bird network step=wifi-go-back status=%s\n' "$status"
+}
+
 # Connect a saved network, with no password to type: wifi-connect SSID_HEX.
 wifi_connect() {
 	local hex=${1:-} ssid= byte status=0
@@ -946,6 +970,7 @@ wifi_connect() {
 		printf 'Bird network wifi-connect result=unavailable reason=no-device\n'
 		return 69
 	fi
+	wifi_note_current
 	bounded_command 4s "$NMCLI_PROGRAM" device set "$WIFI_DEV" autoconnect no || :
 	if ! wait_until_joinable "$hex" && ! join_stopped; then
 		printf 'Bird network wifi-connect result=failed reason=not-seen\n'
@@ -959,6 +984,7 @@ wifi_connect() {
 		}
 	}; then
 		printf 'Bird network wifi-connect result=failed reason=no-connection\n'
+		wifi_go_back
 		return 1
 	fi
 	rm -f "$RETRIED"
@@ -1045,6 +1071,7 @@ wifi_join() {
 		return 1
 	fi
 	password=
+	wifi_note_current
 	# Loading an autoconnect profile makes NetworkManager connect at once, and
 	# our "up" then cancelled that attempt. Cancelled in the middle of the
 	# radio's authentication, every later attempt failed too until the stack
@@ -1057,7 +1084,7 @@ wifi_join() {
 	wait_until_joinable "$hex" "$hidden" || seen=0
 	state=$(bounded_command 0.5s "$NMCLI_PROGRAM" -g GENERAL.STATE \
 		device show "$WIFI_DEV" 2>/dev/null) || state=
-	if [ "${state%% *}" = 100 ]; then
+	if [ "${state%% *}" = 100 ] && ! join_stopped; then
 		bounded_command 4s "$NMCLI_PROGRAM" device disconnect "$WIFI_DEV" >/dev/null 2>&1 || :
 	fi
 	iwd_copy_name "$hex"
@@ -1081,6 +1108,7 @@ wifi_join() {
 		bounded_command 4s "$NMCLI_PROGRAM" connection delete uuid "$uuid" \
 			>/dev/null 2>&1 || :
 		rm -f "$file"
+		wifi_go_back
 		# Out of range is not a wrong password, and the screen says so.
 		if [ "$seen" = 0 ] && [ -z "$hidden" ] && ! join_stopped; then
 			printf 'Bird network wifi-join result=failed reason=not-seen status=%s\n' "$status"
@@ -1547,8 +1575,10 @@ case "${1:-}" in
 	wifi-stop-join)
 		: >"$JOIN_STOP" || exit 1
 		find_wifi_device
-		[ -z "$WIFI_DEV" ] || bounded_command 4s "$NMCLI_PROGRAM" device disconnect \
-			"$WIFI_DEV" >/dev/null 2>&1 || :
+		# Only a login under way is cut. Connected means the join has not left
+		# the old network yet, or has just arrived, which it sees itself.
+		[ -z "$WIFI_DEV" ] || wifi_connected || bounded_command 4s "$NMCLI_PROGRAM" \
+			device disconnect "$WIFI_DEV" >/dev/null 2>&1 || :
 		printf 'Bird network wifi-stop-join\n'
 		exit 0
 		;;
