@@ -467,7 +467,7 @@ void kit_hint_center(int left, int width, int y, uint32_t color, uint32_t behind
 #if KIT_NARROW
 /* Draw in two rows only if one does not fit and there is a complete
  * button-group split. The caller owns its background and vertical space. */
-bool kit_hint_two_lines(int left, int width, int y, uint32_t color, uint32_t behind, const char *text)
+bool kit_hint_two_lines_gap(int left, int width, int y, int gap, uint32_t color, uint32_t behind, const char *text)
 {
     const char *words = words_of(text);
     if (kit_hint_width(words) <= width)
@@ -498,8 +498,13 @@ bool kit_hint_two_lines(int left, int width, int y, uint32_t color, uint32_t beh
     first[n] = 0;
     while (*best == ' ') best++;
     kit_hint_center(left, width, y, color, behind, first);
-    kit_hint_center(left, width, y + 24, color, behind, best);
+    kit_hint_center(left, width, y + gap, color, behind, best);
     return true;
+}
+
+bool kit_hint_two_lines(int left, int width, int y, uint32_t color, uint32_t behind, const char *text)
+{
+    return kit_hint_two_lines_gap(left, width, y, 24, color, behind, text);
 }
 #endif
 
