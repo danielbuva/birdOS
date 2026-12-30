@@ -41,3 +41,33 @@ the English keys and code are the review anchors. H4 must separately trace
 pinned emulator configuration and provider-specific input mappings. H3
 must verify translated rendered hints and the actual build-time capability.
 No theme, emulator, startup, or control mapping has changed in H1.
+
+## H2 shared-navigation verification
+
+**Verified / host only.** `python3 kernel/rocknix/tests/test-stickless-navigation.py`
+runs the real kit list dispatcher and renderer with no input device.
+For every selected row in lists of 1, 7 and 25 original entries it
+compares each of four D-pad directions to its stick equivalent, both
+press and repeat. All 264 comparisons retain identical selected row,
+visible page and full canvas. This proves the shared list route does
+not require physical sticks; it does not prove every app-specific route.
+
+**Needs-owner-review / proposed.** The Terminal can already toggle out
+of its keyboard with Select, use D-pad arrows, then toggle the keyboard
+back; L2/R2 already scroll by a page. No new shortcut is needed for
+those actions. The fixed Menu chord namespace is occupied by other
+actions, brightness and pan, so no spare zoom chord is established.
+Browser pointer, SunVox pointer, remote mouse/racing and DS stylus need
+a reachability decision that preserves their existing commands. A
+different mapping must not be silently applied on dual-stick hardware.
+
+**Build fact needed.** The H700 driver intentionally exposes four
+analog axes even when the device lacks physical sticks
+(`tools/system/h700-gamepad.c:setup_sticks`); axis capability and
+virtual D-pad-as-stick are not evidence of physical sticks. The
+driver's sysfs sticks flag is useful for the current per-game behavior
+but is not a build-time constant. The current main generated device
+contract does not have an explicit physical stick count. The current
+port contract also has no such independent field. Coordinate that
+fact with the port owner before enabling device-specific remappings;
+do not guess from the device name or change existing button actions.
