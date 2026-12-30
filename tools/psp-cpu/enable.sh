@@ -33,7 +33,7 @@ for option in "$@"; do
         --layout) patches+=("$lab/profile/layout.patch"); layout=1 ;;
         # Three independent edits share a few context lines. Apply
         # --miss, --timeout, --indirect in that order when selected.
-        --timeout) exits=("$lab/patches/timeout.patch" "${exits[@]}") ;;
+        --timeout) exits=("$lab/patches/timeout.patch" ${exits[@]+"${exits[@]}"}) ;;
         --indirect) exits+=("$lab/patches/indirect.patch") ;;
         --rects) rects=1; changes+=("$lab/patches/rects.patch") ;;
         --project) project=1 ;;
@@ -57,7 +57,7 @@ if (( access && !streams )); then
     echo "Vertex access measurements require --streams" >&2
     exit 2
 fi
-patches+=("${extras[@]}" "${changes[@]}" "${exits[@]}")
+patches+=(${extras[@]+"${extras[@]}"} ${changes[@]+"${changes[@]}"} ${exits[@]+"${exits[@]}"})
 if (( project )); then
     # Both paths reserve a GLES vertex range before draw submission.
     # Keep the rectangle assertion and use one guard for the final push.
