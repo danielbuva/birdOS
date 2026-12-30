@@ -97,6 +97,33 @@ def display(target, dtb, hdmi):
         target.write_bytes(small_tree.shrink(target.read_bytes())[0])
 
 
+def no_sticks(path):
+    """The RG35XX SP has no sticks, yet its tree names their input (io-channels), and the pad
+    driver goes by that: the empty input reads as a tilted stick (devices/README.md)."""
+    blob = bytearray(path.read_bytes())
+    at, strings = int.from_bytes(blob[8:12], "big"), int.from_bytes(blob[12:16], "big")
+    nodes, taken = [], 0
+    while (word := int.from_bytes(blob[at:at+4], "big")) != 9:
+        start = at
+        at += 4
+        if word == 1:
+            end = blob.index(0, at)
+            nodes.append(bytes(blob[at:end]))
+            at = (end + 4) & ~3
+        elif word == 2:
+            nodes.pop()
+        elif word == 3:
+            size, name = (int.from_bytes(blob[at+i:at+i+4], "big") for i in (0, 4))
+            at += 8 + ((size + 3) & ~3)
+            name = blob[strings+name:blob.index(0, strings+name)]
+            if nodes[-1:] == [b"rocknix-singleadc-joypad"] and name in (b"io-channels", b"io-channel-names"):
+                blob[start:at] = (4).to_bytes(4, "big") * ((at - start) // 4)  # FDT_NOP
+                taken += 1
+    if taken != 2:
+        raise ValueError("this tree names no stick input")
+    path.write_bytes(blob)
+
+
 def native_player(path):
     """The independent MPV owns position handling in its existing player loop."""
     script = path.read_text()
@@ -227,6 +254,8 @@ def compose(work, release, hdmi, profile="console-full"):
     # Another handheld (devices/README.md) starts with its own tree under the same name.
     board = {None: "rg34xx-sp", "rg35xxsp": "rg35xx-sp-v2-panel"}[os.environ.get("BIRD_DEVICE") or None]
     display(card / "dtb.img", work / f"linux/sun50i-h700-anbernic-{board}.dtb", hdmi)
+    if board.startswith("rg35xx-sp"):
+        no_sticks(card / "dtb.img")
     if KERNEL_FIRST:
         kernel_first(card, selector, release)
     dev["verify_selector_for_release"](selector.read_bytes(), release)
