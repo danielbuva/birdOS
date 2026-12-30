@@ -1328,6 +1328,42 @@ void kit_help(const char *text)
 #ifdef KIT_PAGE
     page_line(1, text);
 #endif
+#if BIRD_DEVICE_FB_WIDTH < 720U
+    /* Two ordinary hint rows fit below the status line. Never split a button
+     * and its caption. Clear both rows on each change, even if one now fits. */
+    kit_fill(0, KIT_H - 54, KIT_W, 54, KIT_BACK);
+    const char *words = words_of(text);
+    if (kit_hint_width(words) > KIT_W) {
+        char left[256];
+        const char *best = NULL;
+        int best_width = KIT_W + 1;
+        for (const char *split = words; (split = strstr(split, "  ")); ) {
+            const char *right = split;
+            while (*right == ' ') right++;
+            size_t n = (size_t)(split - words);
+            if (n < sizeof(left) && *right) {
+                memcpy(left, words, n);
+                left[n] = 0;
+                int a = kit_hint_width(left), b = kit_hint_width(right);
+                int span = a > b ? a : b;
+                if (span < best_width) {
+                    best_width = span;
+                    best = split;
+                }
+            }
+            split = right;
+        }
+        if (best) {
+            size_t n = (size_t)(best - words);
+            memcpy(left, words, n);
+            left[n] = 0;
+            while (*best == ' ') best++;
+            kit_hint_center(0, KIT_W, KIT_H - 49, KIT_BAR, KIT_BACK, left);
+            kit_hint_center(0, KIT_W, KIT_H - 25, KIT_BAR, KIT_BACK, best);
+            return;
+        }
+    }
+#endif
     hint_line(440, text);
 }
 
