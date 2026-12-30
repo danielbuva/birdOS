@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from square_fixture import contract, kit_source, replace_once
 
 ROOT=Path(__file__).resolve().parents[3]
 HERE=Path(__file__).resolve().parent
@@ -20,10 +21,6 @@ if sys.platform!="linux" or not CC:
     sys.exit(77)
 
 
-def replace_once(text, old, new):
-    assert text.count(old)==1,old
-    return text.replace(old,new,1)
-
 
 with tempfile.TemporaryDirectory(prefix="bird-square-layout-") as tmp:
     at=Path(tmp)
@@ -32,19 +29,8 @@ with tempfile.TemporaryDirectory(prefix="bird-square-layout-") as tmp:
     (state/"power-mode").write_text("performance\n")
     (state/"game-language").write_text("off\n")
     before={p.relative_to(card):p.read_bytes() for p in card.rglob("*") if p.is_file()}
-    normal=ROOT/"launcher/bird-device-contract.h"
-    square=at/"square.h"
-    square.write_text(replace_once(replace_once(normal.read_text(),
-        "#define BIRD_DEVICE_FB_HEIGHT 480U","#define BIRD_DEVICE_FB_HEIGHT 720U"),
-        "#define BIRD_DEVICE_FB_MAPPING_BYTES 1382400U","#define BIRD_DEVICE_FB_MAPPING_BYTES 2073600U"))
-    kit=(KIT/"bird-kit.c").read_text()
-    kit_proto=kit
-    for old,new in (
-        ("(396 - l->y)", "(KIT_H - 84 - l->y)"),
-        ("one_line(404, KIT_QUIET, text);", "one_line(KIT_H - 76, KIT_QUIET, text);"),
-        ("hint_line(440, text);", "hint_line(KIT_H - 40, text);"),
-    ):
-        kit_proto=replace_once(kit_proto,old,new)
+    normal,square=contract(at)
+    kit,kit_proto=kit_source()
     launcher=(ROOT/"launcher/bird-launcher.c").read_text()
     menu_proto=launcher
     # Keep 32px rows and default margins; use only whole extra rows.
