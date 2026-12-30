@@ -62,7 +62,7 @@ lone signature without asking, and a boot folder can stay half deleted under its
 
 ## Run it
 
-Blood 0.0.21 (tag `v0.0.21`, early pre-alpha), in a container or throwaway directory:
+Blood 0.0.28 (tag `v0.0.28`, early pre-alpha), in a container or throwaway directory:
 
 ```sh
 blood pkg lock
