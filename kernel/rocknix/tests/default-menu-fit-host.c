@@ -6,11 +6,30 @@
 #include "../../../tools/look/film.c"
 #undef main
 #include <assert.h>
+#include "screen-text-audit.h"
 
-static unsigned rows, choice_checks, notes, held, pages;
+static unsigned rows, choice_checks, notes, held, pages, audit_runs, allowed_cuts, reported_cuts, headers, helps;
+static int current_choice;
 
-static void check_row(const struct launcher_palette *pal, u32 row, int is_choice)
+static void audit_check(const char *part, unsigned node)
 {
+    struct screen_text_result r=screen_text_result();
+    audit_runs+=r.runs;
+    allowed_cuts+=r.allowed_cuts;
+    if(r.cuts) {
+        printf("CUT %s %u %u %d %u\n",part,language,node,current_choice,r.cuts);
+        reported_cuts+=r.cuts;
+    }
+    if(r.box||r.screen||r.overlaps||r.missing) {
+        fprintf(stderr,"audit %s: language %u node %u box %u screen %u overlap %u glyph %u\n",
+                part,language,node,r.box,r.screen,r.overlaps,r.missing);
+        held++;
+    }
+}
+
+static void check_row(const struct launcher_palette *pal, u32 row, int choice)
+{
+    current_choice=choice;
     selection = row;
     reset_selected_text_scroll();
     text_scale_x = MENU_ITEM_SCALE_X;
@@ -19,9 +38,10 @@ static void check_row(const struct launcher_palette *pal, u32 row, int is_choice
     assert(label);
     int left = 0, right = 0;
     struct row_value val;
-    int ok = 1;
+    int ok = 1, scroll_value = 0;
     if (row_may_have_value(item_on_row(row)) && menu_row_value(label, &val, &left, &right)) {
         unsigned full = (unsigned)(val.text - label) - 2U;
+        scroll_value = val.label == full && val.length > val.room;
         /* Names and values use their ordinary letters. Long content has a
          * bounded visible window instead of being horizontally squeezed. */
         if (!val.label || val.label > full || !val.room || val.room > val.length ||
@@ -38,19 +58,31 @@ static void check_row(const struct launcher_palette *pal, u32 row, int is_choice
         held++;
         return;
     }
-    rectangle(0, 0, 720, 480, pal->background);
-    draw_list_row(row, row % MENU_PAGE_ROWS, pal);
-    unsigned pixels = 0;
     int top = MENU_CONTENT_Y + (row % MENU_PAGE_ROWS) * MENU_ROW_SPACING;
+    screen_text_frame("menu row");
+    screen_text_box(MENU_ROW_LEFT,top,MENU_ROW_WIDTH,MENU_ROW_H);
+    screen_text_allow_cut(scroll_value);
+    rectangle(0, 0, RG34XX_FB_WIDTH, RG34XX_FB_HEIGHT, pal->background);
+    draw_list_row(row, row % MENU_PAGE_ROWS, pal);
+    audit_check("row",node);
+    unsigned pixels = 0;
     for (int y = top; y < top + MENU_ROW_H; y++)
         for (int x = MENU_TEXT_X - 8; x < MENU_CONTENT_RIGHT; x++)
-            if (((u32 *)film_screen)[y * 720 + x] == pal->ink) pixels++;
+            if (((u32 *)film_screen)[y * RG34XX_FB_WIDTH + x] == pal->ink) pixels++;
     if (!pixels) {
         fprintf(stderr, "row has no ink: language %u node %u\n", language, node);
         held++;
         return;
     }
-    if (is_choice) choice_checks++; else rows++;
+    if (choice>=0) choice_checks++; else rows++;
+
+    /* Each selected ordinary row also presents its actual button help. */
+    screen_text_frame("menu help");
+    screen_text_box(0,MENU_HELP_TOP,RG34XX_FB_WIDTH,RG34XX_FB_HEIGHT-MENU_HELP_TOP);
+    rectangle(0, 0, RG34XX_FB_WIDTH, RG34XX_FB_HEIGHT, pal->background);
+    draw_help(pal);
+    audit_check("help",node);
+    helps++;
 
     const char *note = selected_note();
     if (note && *note) {
@@ -65,14 +97,17 @@ static void check_row(const struct launcher_palette *pal, u32 row, int is_choice
                 return;
             }
         }
-        rectangle(0, 0, 720, 480, pal->background);
+        screen_text_frame("menu note");
+        screen_text_box(MENU_FOOTER_X,MENU_FOOTER_Y,MENU_TOP_BAR_WIDTH,MENU_HELP_TOP-MENU_FOOTER_Y);
+        rectangle(0, 0, RG34XX_FB_WIDTH, RG34XX_FB_HEIGHT, pal->background);
         note_above = 0;
         draw_pending_status(pal);
+        audit_check("note",node);
         unsigned ink = 0;
         int outside = 0;
-        for (int y = 0; y < 480; y++)
-            for (int x = 0; x < 720; x++)
-                if (((u32 *)film_screen)[y * 720 + x] == pal->muted) {
+        for (int y = 0; y < RG34XX_FB_HEIGHT; y++)
+            for (int x = 0; x < RG34XX_FB_WIDTH; x++)
+                if (((u32 *)film_screen)[y * RG34XX_FB_WIDTH + x] == pal->muted) {
                     ink++;
                     if (x < MENU_FOOTER_X || x >= MENU_FOOTER_X + MENU_TOP_BAR_WIDTH ||
                         y < MENU_FOOTER_Y || y >= MENU_HELP_TOP) outside = 1;
@@ -93,6 +128,20 @@ static void visit(const struct launcher_palette *pal, u32 page)
     menu_row_count = menu_page_rows(page, menu_row, &menu_row_muted);
     unsigned kids[MENU_ROWS_MAX], n = 0;
     pages++;
+    selection=0;
+    current_choice=-1;
+    screen_text_frame("menu header");
+    rectangle(0, 0, RG34XX_FB_WIDTH, RG34XX_FB_HEIGHT, pal->background);
+    if(page) {
+        screen_text_box(SIDEBAR_X,SIDEBAR_Y,SIDEBAR_WIDTH,MENU_CONTENT_H);
+        draw_sidebar_label(pal);
+        audit_check("sidebar",page);
+        screen_text_frame("menu breadcrumb");
+        screen_text_box(MENU_TOP_BAR_X,MENU_TOP_BAR_Y,MENU_TOP_BAR_WIDTH,MENU_TOP_BAR_H);
+        draw_breadcrumb(pal);
+        audit_check("breadcrumb",page);
+        headers++;
+    }
     for (unsigned r = 0; r < menu_row_count; r++) {
         unsigned node = menu_row[r];
         if (node >= MENU_NODE_COUNT || row_is_muted(r)) continue;
@@ -106,10 +155,10 @@ static void visit(const struct launcher_palette *pal, u32 page)
             for (unsigned v = 0; v < menu_setting[s].count; v++) {
                 setting_text[s][0] = 0;
                 set_setting_value(node, v);
-                check_row(pal, r, 1);
+                check_row(pal, r, (int)v);
             }
         } else {
-            check_row(pal, r, 0);
+            check_row(pal, r, -1);
         }
     }
     for (unsigned k = 0; k < n; k++) visit(pal, kids[k]);
@@ -130,7 +179,7 @@ int main(int argc, char **argv)
         memset(setting_text, 0, sizeof(setting_text));
         visit(&p, 0);
     }
-    printf("rows=%u choices=%u notes=%u held=%u pages=%u\n", rows, choice_checks, notes, held, pages);
+    printf("rows=%u choices=%u notes=%u held=%u pages=%u headers=%u helps=%u text_runs=%u allowed_cuts=%u reported_cuts=%u\n", rows, choice_checks, notes, held, pages, headers, helps, audit_runs, allowed_cuts, reported_cuts);
     assert(rows && choice_checks && notes && pages);
     return held != 0;
 }

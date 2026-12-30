@@ -97,6 +97,7 @@ PARALLEL.update({
     "test-calculator-screen-size.py",
     "test-clock-screen-size.py",
     "test-collection-intro-size.py",
+    "test-default-menu-fit.py",
     "test-emulator-profiles-size.py",
     "test-external-game-menu-size.py",
     "test-files-screen-size.py",

@@ -4849,7 +4849,28 @@ static int clip_return_rows(int *y, int *height) {
     return *height > 0;
 }
 
+/* Host text observer, shared with the kit fixtures. The production draw
+ * path has no calls or state when this flag is absent. */
+#ifdef BIRD_MENU_TEXT_AUDIT
+#ifndef BIRD_HOST_TEST
+#error "BIRD_MENU_TEXT_AUDIT is host-test-only"
+#endif
+#include "../apps/kit/bird-kit-audit.h"
+#define MENU_AUDIT_BEGIN(x,y,scale,text,cells) kit_audit_begin(x,y,scale,text,cells)
+#define MENU_AUDIT_END() kit_audit_end()
+#define MENU_AUDIT_PAINT(x,y,w,h) kit_audit_paint(x,y,w,h)
+#define MENU_AUDIT_MISSING(c) kit_audit_fallback((u8)(c),'?',0)
+#define MENU_AUDIT_CUT(text,shown,total) kit_audit_cut(text,shown,total)
+#else
+#define MENU_AUDIT_BEGIN(...) ((void)0)
+#define MENU_AUDIT_END() ((void)0)
+#define MENU_AUDIT_PAINT(...) ((void)0)
+#define MENU_AUDIT_MISSING(...) ((void)0)
+#define MENU_AUDIT_CUT(...) ((void)0)
+#endif
+
 static void rectangle(int x, int y, int width, int height, u32 value) {
+    MENU_AUDIT_PAINT(x, y, width, height);
     int yy;
     int xx;
     if (framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888) {
@@ -4941,7 +4962,10 @@ static __attribute__((noinline, minsize, cold)) void draw_language_glyph(
         return;
     }
     u32 glyph = (waiting - 1U) * 128U + (c - 0x80U);
-    if (!waiting || c < 0x80U || glyph >= menu_wide_glyphs) return;
+    if (!waiting || c < 0x80U || glyph >= menu_wide_glyphs) {
+        MENU_AUDIT_MISSING(c);
+        return;
+    }
     rows += narrow * 8U + glyph * 24U;
     int dot = scale_x >= 2 ? 2 : 1;
     int left, top;
@@ -4987,6 +5011,11 @@ static __attribute__((noinline)) void draw_character_scaled(
         return;
     }
     const struct glyph *glyph = find_glyph(c);
+#ifdef BIRD_MENU_TEXT_AUDIT
+    if (c != ' ' && !(glyph->row[0] | glyph->row[1] | glyph->row[2] | glyph->row[3] |
+                      glyph->row[4] | glyph->row[5] | glyph->row[6]))
+        MENU_AUDIT_MISSING(c);
+#endif
     for (int row = 0; row < 7; row++) {
         u32 bits = (u32)glyph->row[row] << 27;
         while (bits) {
@@ -5005,27 +5034,33 @@ static void draw_character(int x, int y, char c, int scale, u32 value) {
 }
 
 static void draw_text(int x, int y, const char *text, int scale, u32 value) {
+    MENU_AUDIT_BEGIN(x, y, scale, text, string_length(text));
     while (*text) {
         draw_character(x, y, *text++, scale, value);
         x += 6 * scale;
     }
+    MENU_AUDIT_END();
 }
 
 /* How wide the letters of the row being drawn are: narrower for a long one. */
 static int text_scale_x = MENU_ITEM_SCALE_X;
 
 static void draw_text_limited(int x, int y, const char *text, int scale, u32 value, u32 limit) {
+    MENU_AUDIT_BEGIN(x, y, scale, text, limit);
     while (*text && limit) {
         draw_character(x, y, *text++, scale, value);
         x += 6 * scale;
         limit--;
     }
+    MENU_AUDIT_END();
 }
 
 /* A name that goes on past its row ends in two dots. */
 static void draw_item_text_limited(int x, int y, const char *text,
                                    u32 value, u32 limit) {
     int cut = string_length(text) > limit;
+    if (cut) MENU_AUDIT_CUT(text, limit, string_length(text));
+    MENU_AUDIT_BEGIN(x, y, text_scale_x, text, limit);
     while (*text && limit) {
         char c = *text++;
         draw_character_scaled(x, y, cut && limit <= 2U ? '.' : c,
@@ -5033,6 +5068,7 @@ static void draw_item_text_limited(int x, int y, const char *text,
         x += 6 * text_scale_x;
         limit--;
     }
+    MENU_AUDIT_END();
 }
 
 static void draw_item_text(int x, int y, const char *text, u32 value) {
@@ -5043,6 +5079,7 @@ static void draw_item_text_window(int x, int y, const char *text,
                                   u32 length, u32 offset, u32 value, u32 letters) {
     u32 index;
     u32 cycle = length + MENU_SCROLL_GAP;
+    MENU_AUDIT_BEGIN(x, y, text_scale_x, text, length);
     for (index = 0U; index < letters; index++) {
         u32 source = offset + index;
         char character;
@@ -5053,6 +5090,7 @@ static void draw_item_text_window(int x, int y, const char *text,
                               MENU_ITEM_SCALE_Y, value);
         x += 6 * text_scale_x;
     }
+    MENU_AUDIT_END();
 }
 
 static void draw_battery_status(u32 charging, u32 idle, u32 panel) {
@@ -5534,6 +5572,11 @@ static void draw_character_rotated_ccw(int x, int y, char c, int scale,
         return;
     }
     const struct glyph *glyph = find_glyph(c);
+#ifdef BIRD_MENU_TEXT_AUDIT
+    if (c != ' ' && !(glyph->row[0] | glyph->row[1] | glyph->row[2] | glyph->row[3] |
+                      glyph->row[4] | glyph->row[5] | glyph->row[6]))
+        MENU_AUDIT_MISSING(c);
+#endif
     for (int row = 0; row < 7; row++) {
         u32 bits = (u32)glyph->row[row] << 27;
         while (bits) {
@@ -5550,11 +5593,13 @@ static void draw_character_rotated_ccw(int x, int y, char c, int scale,
 static void draw_text_vertical(int x, int y, const char *text, int scale,
                                u32 value, u32 length) {
     u32 index;
+    MENU_AUDIT_BEGIN(x, y, scale, text, length);
     for (index = 0U; index < length; index++)
         draw_character_rotated_ccw(
             x, y + (int)(length - index - 1U) *
                        MENU_SIDEBAR_LETTER_ADVANCE,
             text[index], scale, value);
+    MENU_AUDIT_END();
 }
 
 static __attribute__((noinline, minsize)) const char *current_sidebar_label(void) {
@@ -5580,6 +5625,7 @@ static void draw_sidebar_label(const struct launcher_palette *palette) {
 
     length = (u32)string_length(label);
     if (length > (u32)sizeof(shown)) {
+        MENU_AUDIT_CUT(label, sizeof(shown), length);
         for (length = 0U; length < (u32)sizeof(shown) - 2U; length++)
             shown[length] = label[length];
         shown[length++] = '.';
@@ -5848,16 +5894,19 @@ static void draw_value_text(int x, int y, const char *text, u32 tone,
             return;
         }
         u32 prefix = letters > 2U ? letters - 2U : 0U;
+        MENU_AUDIT_CUT(text, prefix, length);
         draw_text_limited(x, y, text, MENU_VALUE_SCALE, tone, prefix);
         draw_text_limited(x + (int)prefix * 6 * MENU_VALUE_SCALE, y,
                           "..", MENU_VALUE_SCALE, tone, letters - prefix);
         return;
     }
+    MENU_AUDIT_BEGIN(x, y, MENU_VALUE_SCALE, text, length);
     for (u32 i = 0; i < letters; i++) {
         u32 source = (offset + i) % (length + MENU_SCROLL_GAP);
         draw_character(x + (int)i * 6 * MENU_VALUE_SCALE, y,
                        source < length ? text[source] : ' ', MENU_VALUE_SCALE, tone);
     }
+    MENU_AUDIT_END();
 }
 
 static void restore_selected_text_scroll(u32 offset) {
@@ -5905,11 +5954,14 @@ static __attribute__((noinline, minsize)) int draw_row_value(
     scale = text_scale_x;
     u32 name_length = (u32)(value.text - name) - 2U;
     /* This span never scrolls. Avoid the scrolling window's per-cell modulo. */
+    if (name_length > value.label) MENU_AUDIT_CUT(name, value.label, name_length);
+    MENU_AUDIT_BEGIN(left, y, scale, name, value.label);
     for (u32 i = 0; i < value.label; i++) {
         char c = name_length > value.label && value.label - i <= 2U ? '.' : name[i];
         draw_character_scaled(left + (int)i * 6 * scale, y, c,
                               MENU_ITEM_SCALE_X, MENU_ITEM_SCALE_Y, tone);
     }
+    MENU_AUDIT_END();
     from = right - (int)value.room * 6 * MENU_VALUE_SCALE;
     draw_value_text(from, y, value.text, row_value_tone(palette, is_selected, tone), value.length, value.room, is_selected);
     text_scale_x = MENU_ITEM_SCALE_X;
