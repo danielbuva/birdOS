@@ -21,9 +21,8 @@ if probe.returncode:
     sys.exit(77)
 with tempfile.TemporaryDirectory(prefix="bird-app-render-memory-") as tmp:
     temp = Path(tmp)
-    terminal, = re.findall(r"static void draw_help\(void\)\n\{.*?\n\}",
-                           (ROOT / "apps/terminal/terminal.c").read_text(), re.S)
-    (temp / "terminal-help-fixture.h").write_text(terminal+"\n")
+    (temp / "terminal-help-fixture.h").write_text(
+        f'#include "{ROOT / "apps/terminal/terminal-help.h"}"\n')
     cases = ("FILES", "PHOTOS", "NOTES", "TERMINAL")
     if sys.argv[1:] == ["--settings"]:
         cases = ("CLOCK", "CALCULATOR", "PICTURE", "SCREEN", "BATTERY")
