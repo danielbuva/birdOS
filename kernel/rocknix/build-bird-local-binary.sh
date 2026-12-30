@@ -367,6 +367,8 @@ compile_worker() {
 			fail 'Bird local device-contract header is missing, unsafe, or symlinked'
 		set -- "$@" -I "$LAUNCHER_DIR"
 	fi
+	[ -z "${BIRD_DEVICE:-}" ] || [ "$COMPONENT" != bird-input-tester ] || set -- "$@" \
+		"-DBIRD_CONTRACT_HEADER=\"$ROOT/devices/$BIRD_DEVICE/bird-device-contract.h\""
 	[ "$COMPONENT" != bird-rescue ] || set -- "$@" -I "$BIRD_RESCUE_TRUST_DIR"
 	[ "$COMPONENT" != bird-early-init-onward ] || set -- "$@" -DBIRD_ONWARD
 	if [ "$COMPONENT" = bird-release-verify-source ]; then

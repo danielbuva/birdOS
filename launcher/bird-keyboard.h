@@ -69,7 +69,7 @@ static u16 input_next_press(int input) {
 }
 
 static void screen_clear(void) {
-    rectangle(0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, WIFI_COLOR_BACKGROUND);
+    rectangle(0, 0, LAYOUT_W, BIRD_DEVICE_FB_HEIGHT, WIFI_COLOR_BACKGROUND);
 }
 
 static void screen_line(int y, const char *text, int scale, u32 color) {

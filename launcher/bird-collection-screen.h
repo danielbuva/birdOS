@@ -220,9 +220,9 @@ static void collection_show(struct collection_screen *screen, int view) {
                                             : "ENTER COLLECTION NAME", 2, COLOR_MUTED);
         screen->keys.done = "SAVE";
         keyboard_draw(&screen->keys);
-        label_text((BIRD_DEVICE_FB_WIDTH - 12 * words_length("A TYPE  B BACKSPACE  Y KEYBOARD PAGE")) / 2, 428,
+        label_text((LAYOUT_W - 12 * words_length("A TYPE  B BACKSPACE  Y KEYBOARD PAGE")) / 2, 428,
                    "A TYPE  B BACKSPACE  Y KEYBOARD PAGE", 2, WIFI_COLOR_BAR);
-        label_text((BIRD_DEVICE_FB_WIDTH - 12 * words_length("SELECT CANCEL  START SAVE")) / 2, 454,
+        label_text((LAYOUT_W - 12 * words_length("SELECT CANCEL  START SAVE")) / 2, 454,
                    "SELECT CANCEL  START SAVE", 2, WIFI_COLOR_BAR);
     } else if (view == COLLECTION_ROWS) {
         label_text(50, 76, screen->value, 3, COLOR_TEXT);
