@@ -34,7 +34,7 @@ trial, off).
 
 ## The setting
 
-**Settings > Games > RECENT LIST** changes it in place: 9, 18, 36, OFF.
+**Settings > Appearance > RECENT LIST** changes it in place: 9, 18, 36, OFF.
 
 `Bird/state/recent-games` on BIRD-DATA holds it, as a whole number in plain text.
 
@@ -131,8 +131,9 @@ usable. LAST adds one read of the log and one small synced write before the game
 State: on `main`, host-tested, in no build, on no unit. The menu still shows before the game; starting on the
 game's last picture instead is designed and not built.
 
-Settings > Power & sleep holds the choices, [plain rows](MENU.md): RESUME GAME, OFF AFTER (5 minutes to 4 hours, for
-menu and game alike; no "never", because an empty battery saves nothing) and AUTO SLEEP. It counts
+The [plain rows](MENU.md) are **Settings > Games > RESUME GAME**, **Settings > Battery > AUTO SHUTDOWN**
+(5 minutes to 4 hours, for menu and game alike; no "never", because an empty battery saves nothing) and
+**Settings > Battery > AUTO SLEEP**. It counts
 from the moment the menu dims with one timer, not on a cable, and wakes the menu no more often than before.
 
 **Auto sleep until someone chooses** (2026-12-23): off in a development build, on in a release build, always a
