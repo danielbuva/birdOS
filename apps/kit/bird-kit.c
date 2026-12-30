@@ -8,7 +8,7 @@
 #endif
 #define BIRD_LOOK_READER
 #include "bird-held.h"
-#include "bird-kit.h"
+#include "bird-kit-layout.h"
 #include "qrcodegen.h"
 #include "../../launcher/bird-device-contract.h"
 #include "../../launcher/bird-menu-dim.h"
@@ -463,6 +463,45 @@ void kit_hint_center(int left, int width, int y, uint32_t color, uint32_t behind
               kit_look.buttons ? kit_look.button_text : color, text);
     kit_changed(x + low, y - 5, high - low, 27);
 }
+
+#if KIT_NARROW
+/* Draw in two rows only if one does not fit and there is a complete
+ * button-group split. The caller owns its background and vertical space. */
+bool kit_hint_two_lines(int left, int width, int y, uint32_t color, uint32_t behind, const char *text)
+{
+    const char *words = words_of(text);
+    if (kit_hint_width(words) <= width)
+        return false;
+    char first[256];
+    const char *best = NULL;
+    int best_width = width + 1;
+    for (const char *split = words; (split = strstr(split, "  ")); ) {
+        const char *right = split;
+        while (*right == ' ') right++;
+        size_t n = (size_t)(split - words);
+        if (n < sizeof(first) && *right) {
+            memcpy(first, words, n);
+            first[n] = 0;
+            int a = kit_hint_width(first), b = kit_hint_width(right);
+            int span = a > b ? a : b;
+            if (span < best_width) {
+                best_width = span;
+                best = split;
+            }
+        }
+        split = right;
+    }
+    if (!best)
+        return false;
+    size_t n = (size_t)(best - words);
+    memcpy(first, words, n);
+    first[n] = 0;
+    while (*best == ' ') best++;
+    kit_hint_center(left, width, y, color, behind, first);
+    kit_hint_center(left, width, y + 24, color, behind, best);
+    return true;
+}
+#endif
 
 int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name)
 {
@@ -1329,40 +1368,10 @@ void kit_help(const char *text)
     page_line(1, text);
 #endif
 #if BIRD_DEVICE_FB_WIDTH < 720U
-    /* Two ordinary hint rows fit below the status line. Never split a button
-     * and its caption. Clear both rows on each change, even if one now fits. */
+    /* Clear both rows even when the next hint fits one. */
     kit_fill(0, KIT_H - 54, KIT_W, 54, KIT_BACK);
-    const char *words = words_of(text);
-    if (kit_hint_width(words) > KIT_W) {
-        char left[256];
-        const char *best = NULL;
-        int best_width = KIT_W + 1;
-        for (const char *split = words; (split = strstr(split, "  ")); ) {
-            const char *right = split;
-            while (*right == ' ') right++;
-            size_t n = (size_t)(split - words);
-            if (n < sizeof(left) && *right) {
-                memcpy(left, words, n);
-                left[n] = 0;
-                int a = kit_hint_width(left), b = kit_hint_width(right);
-                int span = a > b ? a : b;
-                if (span < best_width) {
-                    best_width = span;
-                    best = split;
-                }
-            }
-            split = right;
-        }
-        if (best) {
-            size_t n = (size_t)(best - words);
-            memcpy(left, words, n);
-            left[n] = 0;
-            while (*best == ' ') best++;
-            kit_hint_center(0, KIT_W, KIT_H - 49, KIT_BAR, KIT_BACK, left);
-            kit_hint_center(0, KIT_W, KIT_H - 25, KIT_BAR, KIT_BACK, best);
-            return;
-        }
-    }
+    if (kit_hint_two_lines(0, KIT_W, KIT_H - 49, KIT_BAR, KIT_BACK, text))
+        return;
 #endif
     hint_line(440, text);
 }

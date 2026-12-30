@@ -1,0 +1,13 @@
+/* Drawing helpers for apps on the narrower panel. */
+#ifndef BIRD_KIT_LAYOUT_H
+#define BIRD_KIT_LAYOUT_H
+#include "bird-kit.h"
+
+#if defined(BIRD_CONTRACT_HEADER) && BIRD_DEVICE_FB_WIDTH < 720U
+#define KIT_NARROW 1
+/* True if a too-wide hint fits two complete groups, 24px apart. */
+bool kit_hint_two_lines(int left, int width, int y, uint32_t color, uint32_t behind, const char *text);
+#else
+#define KIT_NARROW 0
+#endif
+#endif
