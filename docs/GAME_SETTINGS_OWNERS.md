@@ -157,3 +157,17 @@ the same complete file. No other choice record, temporary file or actual
 user data is touched. The four Picture app tests in P2 also exercise
 returning Picture fields and looks to the normal defaults. Other
 provider-owned reset semantics remain separate.
+
+## P5: equal names in two systems
+
+**Verified / host.** `python3 kernel/rocknix/tests/test-game-choice-identity.py`
+uses two original identity strings named Original.bin under GB and
+GBA. Each has different explicit and system values. The actual menu
+writer changes the GB power choice while preserving every GBA byte;
+both menu selections reopen independently. The actual native
+`bird-choice.h` reader section, isolated before provider activation,
+reads the respective core, power and opening decisions from the
+same generated file in two fresh processes. All checks pass and
+the file stays byte-exact across native reads. This verifies the
+shared game-choice namespace rather than all provider-specific
+settings; no game content or emulator runs.

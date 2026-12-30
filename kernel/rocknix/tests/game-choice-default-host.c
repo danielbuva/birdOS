@@ -5,11 +5,11 @@
 #undef main
 #include <assert.h>
 
-static void select_original(void)
+static void select_game(const char *folder, const char *address)
 {
     memset(&choices, 0, sizeof choices);
-    snprintf(choices.address, sizeof choices.address, "/storage/roms/GB/Original.gb");
-    snprintf(choices.folder, sizeof choices.folder, "GB");
+    snprintf(choices.address, sizeof choices.address, "%s", address);
+    snprintf(choices.folder, sizeof choices.folder, "%s", folder);
     choices.item = 0;
     for (unsigned i = 0; i < PLAY_SYSTEM_COUNT; i++)
         if (!strcmp(play_systems[i].folder, choices.folder))
@@ -19,11 +19,30 @@ static void select_original(void)
     assert(n > 0);
     choices_scan((u32)n, NULL);
 }
+static void same_title(void)
+{
+    select_game("GB", "/storage/roms/GB/Original.bin");
+    assert(choices.power == 2 && choices.core == 2 && !choices.extras && !choices.title);
+    select_game("GBA", "/storage/roms/GBA/Original.bin");
+    assert(choices.power == 3 && choices.core == 2 && choices.extras && choices.title);
+    select_game("GB", "/storage/roms/GB/Original.bin");
+    choices.power = 1;
+    assert(!choices_write());
+    select_game("GBA", "/storage/roms/GBA/Original.bin");
+    assert(choices.power == 3 && choices.core == 2 && choices.extras && choices.title);
+    select_game("GB", "/storage/roms/GB/Original.bin");
+    assert(choices.power == 1 && choices.core == 2 && !choices.extras && !choices.title);
+}
 int main(int argc, char **argv)
 {
-    assert(argc == 2);
+    assert(argc == 2 || argc == 3);
     film_root = argv[1];
-    select_original();
+    if (argc == 3) {
+        assert(!strcmp(argv[2], "same-title"));
+        same_title();
+        return 0;
+    }
+    select_game("GB", "/storage/roms/GB/Original.gb");
     assert(!strcmp(play_cores[choices.emulators->cores[choices.core - 1]], "mgba"));
     assert(choices.power == 2 && !choices.extras && !choices.title);
     assert(choices.system_extras && choices.system_title);
@@ -33,7 +52,7 @@ int main(int argc, char **argv)
     choices.extras = choices.system_extras;
     choices.title = choices.system_title;
     assert(!choices_write());
-    select_original();
+    select_game("GB", "/storage/roms/GB/Original.gb");
     assert(!choices.core && !choices.power);
     assert(choices.extras == 1 && choices.title == 1);
     assert(!choices_write()); /* Selecting the already inherited default is stable. */
