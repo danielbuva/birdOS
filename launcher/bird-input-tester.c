@@ -1201,18 +1201,18 @@ static void render_status(const struct tester_state *state) {
     char count_text[16];
     int count = tested_count(state);
     rectangle(0, 0, LAYOUT_W, 66, COLOR_BACKGROUND);
-    draw_text(20, 12, "INPUT TEST", 2, COLOR_TEXT);
-    draw_text(160, 12,
+    draw_text(20 + LAYOUT_SIDE, 12, "INPUT TEST", 2, COLOR_TEXT);
+    draw_text(160 + LAYOUT_SIDE / 2, 12,
               !state->connected ? "DISCONNECTED" :
               (state->input_armed ? "CONNECTED" : "GET READY"),
               2, !state->connected ? COLOR_DANGER :
                  (state->input_armed ? COLOR_TESTED : COLOR_ACTIVE));
-    draw_text(320, 12, "TESTED", 2, COLOR_MUTED);
+    draw_text(320 + LAYOUT_SIDE / 2, 12, "TESTED", 2, COLOR_MUTED);
     (void)decimal_text(count_text, count);
-    draw_text(400, 12, count_text, 2,
+    draw_text(400 + LAYOUT_SIDE / 2, 12, count_text, 2,
               count == TEST_TOTAL ? COLOR_TESTED : COLOR_TEXT);
-    draw_text(430, 12, "/29", 2, COLOR_MUTED);
-    draw_text(530, 12,
+    draw_text(430 + LAYOUT_SIDE / 2, 12, "/29", 2, COLOR_MUTED);
+    draw_text(530 - LAYOUT_SIDE, 12,
               state->rumble_failed ? "RUMBLE FAILED" :
               (state->rumble_sent ? "RUMBLE OK" :
                (state->rumble_enabled ? "MENU RUMBLE" : "RUMBLE DISABLED")),
@@ -1223,8 +1223,8 @@ static void render_status(const struct tester_state *state) {
 
 static void render_event(const struct tester_state *state) {
     rectangle(0, 38, LAYOUT_W, 27, COLOR_BACKGROUND);
-    draw_text(20, 42, "EVENT", 2, COLOR_MUTED);
-    draw_text(92, 42,
+    draw_text(20 + LAYOUT_SIDE, 42, "EVENT", 2, COLOR_MUTED);
+    draw_text(92 + LAYOUT_SIDE, 42,
               !state->input_armed ? "INPUT PAUSED" :
               (state->last_event[0] ? state->last_event : "WAITING"),
               2, !state->input_armed ? COLOR_ACTIVE :
