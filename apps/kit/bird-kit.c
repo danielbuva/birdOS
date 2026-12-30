@@ -1423,7 +1423,7 @@ void kit_status(const char *text)
 #ifdef KIT_PAGE
     page_line(0, text);
 #endif
-    one_line(404, KIT_QUIET, text);
+    one_line(KIT_H - 76, KIT_QUIET, text);
 }
 
 void kit_help(const char *text)
@@ -1437,7 +1437,7 @@ void kit_help(const char *text)
     if (kit_hint_two_lines(0, KIT_W, KIT_H - 49, KIT_BAR, KIT_BACK, text))
         return;
 #endif
-    hint_line(440, text);
+    hint_line(KIT_H - 40, text);
 }
 
 void kit_progress(int y, int done, int all)
@@ -1451,7 +1451,7 @@ static void list_defaults(struct kit_list *l)
 {
     if (!l->y) l->y = 80;
     if (!l->scale) l->scale = 3;
-    if (!l->rows) l->rows = (396 - l->y) / (l->scale == 3 ? 44 : 32);
+    if (!l->rows) l->rows = (KIT_H - 84 - l->y) / (l->scale == 3 ? 44 : 32);
     if (l->selected >= l->count) l->selected = l->count - 1;
     if (l->selected < 0) l->selected = 0;
     if (l->top > l->count - l->rows) l->top = l->count - l->rows;
