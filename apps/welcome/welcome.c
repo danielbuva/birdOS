@@ -497,7 +497,7 @@ static void steps(void)
     }
 }
 
-static inline int card_lines(const char *words, const struct spot *at, char line[][192], int *scale)
+__attribute__((unused)) static inline int card_lines(const char *words, const struct spot *at, char line[][192], int *scale)
 {
     *scale = 4;
     int lines = wrap(words, at->room, line, 6);
