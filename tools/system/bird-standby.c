@@ -28,7 +28,11 @@
 #include "bird-music.h"
 #include <sound/asound.h>
 #include "bird-charger-start.h"
+#ifdef BIRD_CONTRACT_HEADER
+#include BIRD_CONTRACT_HEADER
+#else
 #include "bird-device-contract.h"
+#endif
 #include "bird-menu-dim.h"
 #include "bird-player.h"
 #include "bird-playlog.h"

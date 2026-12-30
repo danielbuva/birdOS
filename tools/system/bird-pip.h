@@ -35,7 +35,13 @@
 #endif
 
 #define BIRD_PIP_MAGIC 0x31706962u /* "bip1" */
-enum { BIRD_PIP_MAX_W = 400, BIRD_PIP_MAX_H = 300, BIRD_PIP_BAR_W = 720, BIRD_PIP_BAR_H = 52,
+#ifdef BIRD_CONTRACT_HEADER
+#include BIRD_CONTRACT_HEADER
+#define BIRD_PIP_PANEL_W ((int)BIRD_DEVICE_FB_WIDTH)
+#else
+#define BIRD_PIP_PANEL_W 720
+#endif
+enum { BIRD_PIP_MAX_W = 400, BIRD_PIP_MAX_H = 300, BIRD_PIP_BAR_W = BIRD_PIP_PANEL_W, BIRD_PIP_BAR_H = 52,
        BIRD_PIP_BORDER = 3, BIRD_PIP_MARGIN = 8 };
 
 struct bird_pip_shared {

@@ -299,7 +299,8 @@ static int read_pages(const char *path)
             else if (sscanf(p.reply, "at %d %d%n", &hit, &down, &at) == 2 && !p.reply[at] &&
                      hit >= 0 && hit < p.count && down >= 0) {
                 p.page = hit;
-                p.y = down > 8192 ? 8192 : down * zoom_width[p.zoom] / KIT_W - 40;
+                /* bird-page reports search hits at a fixed reference width (page.c). */
+                p.y = down > 8192 ? 8192 : down * zoom_width[p.zoom] / 720 - 40;
                 note = "SELECT NEXT";
             } else
                 failed = true;

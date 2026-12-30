@@ -37,7 +37,7 @@
 #define BIRD_PIP_ASLEEP "/run/bird/standby.state"
 #endif
 
-enum { PANEL_W = 720, PANEL_H = 480, SIZES = 3, TICK_MS = 16, DEVICES = 4 };
+enum { PANEL_W = KIT_W, PANEL_H = KIT_H, SIZES = 3, TICK_MS = 16, DEVICES = 4 };
 static const int widths[SIZES] = { 220, 300, 400 };
 
 static struct bird_pip_shared *shared;

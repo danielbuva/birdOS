@@ -34,6 +34,7 @@ cp "$ours"/bird_host.[ch] "$recipe"/bird-{menu-plane,plane-find}.h "$menu/game-m
 # Buildroot's toolchain file says -O2 and takes a Release build's own -O3 away,
 # and with -O2 most of the speed we measured is gone (docs/DSPERATE.md).
 fast="-O3 -DNDEBUG"
+if [[ -f /contract/panel.h ]]; then fast+=" -include $recipe/selected-panel.h"; fi
 opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE="$toolchain" -DCMAKE_BUILD_TYPE=Release
     -DCMAKE_C_FLAGS_RELEASE="$fast" -DCMAKE_CXX_FLAGS_RELEASE="$fast"
     -DDSPERATE_VERSION=v4.6.0-birdos -DDSPERATE_BIRDOS="$work/headers" -DDSPERATE_TUNE=-mcpu=cortex-a53

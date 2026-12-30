@@ -20,7 +20,7 @@ A 640x480 screen is as high as ours, so the default menu is the middle of the 72
 
 | Folder | State |
 | --- | --- |
-| `rg35xxsp` | First card build. In the emulator with 1 GB it starts up to ready applications and the menu draws at 640x480. Never on a handheld. Not done: looks, the layouts of the apps, the pages of other programs, Scraper pictures for the narrower panel. |
+| `rg35xxsp` | First card build. In the emulator with 1 GB it starts up to ready applications and the menu draws at 640x480. Never on a handheld. Not done: looks, the layouts of the apps, Scraper pictures for the narrower panel. |
 
 The RG35XX SP comes with two different panels. The tree and panel file for the second one
 (`rg35xx-sp-v2-panel`) have the timings of the stock system on the unit that was read:
@@ -28,9 +28,11 @@ The RG35XX SP comes with two different panels. The tree and panel file for the s
 
 ## A card build
 
-`BIRD_DEVICE=rg35xxsp` goes to the `kernel` and `boot-test` steps of `tools/system/build.sh`
-and to the signing of the card files; `start` needs nothing. Sign with a key made for that
-device only: such a card then refuses every RG34XX-SP update.
+`BIRD_DEVICE=rg35xxsp` goes to the `kernel`, `apps`, `dsperate`, system image (such as
+`system-full`) and `boot-test` steps of `tools/system/build.sh`
+and to the signing of the card files. The `start` step needs nothing. Build the menu hosts
+and the system image for the same panel. They share the menu and video buffers.
+A card signed with a key made for that device alone refuses every RG34XX-SP update.
 
 With 1 GB, bird-boot hands every start to U-Boot, which is slower
 ([when U-Boot starts instead](../kernel/bird-boot/README.md#when-u-boot-starts-instead)).

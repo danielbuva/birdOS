@@ -11,7 +11,13 @@
 #include <unistd.h>
 #include "bird-plane-find.h"
 
-enum { BIRD_MENU_W = 720, BIRD_MENU_H = 480 };
+#ifdef BIRD_CONTRACT_HEADER
+#include BIRD_CONTRACT_HEADER
+#define BIRD_MENU_W ((int)BIRD_DEVICE_FB_WIDTH)
+#else
+#define BIRD_MENU_W 720
+#endif
+enum { BIRD_MENU_H = 480 };
 
 static struct bird_menu_plane
 {
@@ -82,7 +88,7 @@ static int bird_menu_plane_open(int fd, uint32_t crtc, int screen_w, int screen_
 }
 
 /* This part of it, at the same place of the panel. A TV has its own size: there the
- * picture's 720 x 480 stand in the middle, unscaled. */
+ * panel picture stands in the middle, unscaled. */
 static bool bird_menu_plane_show(int x, int y, int w, int h)
 {
    struct bird_menu_plane *p = &bird_menu_plane;

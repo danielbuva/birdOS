@@ -314,6 +314,8 @@ cp -a --no-preserve=ownership /work/apps/root/usr/. usr/
 # Scope ownership is common to every provider. Keep the client next to
 # the exact systemd ABI, outside the early launcher and selectable packs.
 mkdir -p /tmp/scope
+panel=()
+if [[ -f /contract/panel.h ]]; then panel=(-include /recipe/selected-panel.h); fi
 scope_flags=(-DBIRD_NO_SYSTEMD)
 if [[ $2 == console-packs ]]; then scope_flags+=(-DBIRD_SPLIT); fi
 bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
@@ -325,7 +327,7 @@ bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-o
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse
 # Our own player for the light consoles (apps/player/README.md), off without its file.
-BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -O2 \
+BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch64-birdos-linux-gnu-gcc" "${panel[@]}" -mcpu=cortex-a53 -O2 \
     -s -fpie -pie -Wl,-z,relro,-z,now
 # The menu's sounds and music (docs/MENU.md). Started only when chosen.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
@@ -335,22 +337,22 @@ BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch6
 # Settings > Applications (docs/APPS.md). Idle until it is opened.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-store /recipe/bird-store.c \
+    "${panel[@]}" -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-store /recipe/bird-store.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 # The welcome of a new card (apps/welcome/README.md). Opened once, by its menu.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-welcome /kit/apps/welcome/welcome.c \
+    "${panel[@]}" -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-welcome /kit/apps/welcome/welcome.c \
     /kit/apps/welcome/voice.c /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c -lm -ldl -lpthread
 # One message on the panel, for run-content.sh: a game's BIOS file is missing.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-ask /kit/apps/kit/bird-ask.c \
+    "${panel[@]}" -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-ask /kit/apps/kit/bird-ask.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 # Play > Multiplayer (docs/NETPLAY.md). Idle until its row is opened.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -DKIT_PAGE -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-together /recipe/bird-together.c \
+    -DKIT_PAGE "${panel[@]}" -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-together /recipe/bird-together.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 install -m755 /recipe/bird-link.sh usr/bin/bird-link
 install -m755 /recipe/emulators.py usr/bin/bird-emulators
@@ -370,12 +372,12 @@ install -m755 /recipe/emulators.py usr/bin/bird-emulators
 # when someone other than the first person plays.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -DKIT_PAGE -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-players /recipe/bird-players.c \
+    -DKIT_PAGE "${panel[@]}" -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-players /recipe/bird-players.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 # A game starts with another emulator than last time (docs/SAVE_CARRY.md).
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -I/kit/apps/kit -I/kit/apps/player -I/kit/launcher -I/kit/tools/phone -I/tmp/scope -o usr/bin/bird-carry /recipe/bird-carry.c \
+    "${panel[@]}" -I/kit/apps/kit -I/kit/apps/player -I/kit/launcher -I/kit/tools/phone -I/tmp/scope -o usr/bin/bird-carry /recipe/bird-carry.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c -lz
 # PDF, EPUB and picture guides: bird-page, a program of its own, from the MuPDF
 # source the reader stage already pins (apps/guide). The download stays out.
@@ -396,7 +398,7 @@ install -Dm644 /kit/apps/guide/get.py usr/share/bird/guide/get.py
 menu_flags=(/kit/apps/guide/guide.c -lm)
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -ffunction-sections -fdata-sections -Wl,--gc-sections \
-    -I/recipe -I/kit/apps/kit -I/kit/launcher -I/kit/tools/phone -o usr/bin/bird-game-menu /kit/apps/game-menu/game-menu.c \
+    -I/recipe "${panel[@]}" -I/kit/apps/kit -I/kit/launcher -I/kit/tools/phone -o usr/bin/bird-game-menu /kit/apps/game-menu/game-menu.c \
     /kit/apps/notes/notes.c /kit/apps/patches/patches.c /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c "${menu_flags[@]}"
 # The audio session, a module of the PipeWire daemon (docs/AUDIO_SESSION.md).
 # bird-init's table starts "pipewire -c bird.conf", the one audio process.
@@ -412,7 +414,7 @@ sed -i 's/^context\.properties = {$/&\n    support.dbus     = false/' usr/share/
 # The Bluetooth switch and pairing (docs/BLUETOOTH.md).
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" -I/contract -I/kit/launcher \
+    "${panel[@]}" -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" -I/contract -I/kit/launcher \
     -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1
 # Games from patches (docs/PATCHES.md). Here and not in bird/, which every start reads and hashes.
 install -Dm644 /kit/bird-patch.py usr/share/bird/bird-patch.py
@@ -425,11 +427,11 @@ install -m644 /import/import_os_saves.py /import/other_saves.py /import/other_li
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
-    -I/contract -I/kit/launcher -o usr/bin/bird-standby /recipe/bird-standby.c
+    -I/contract -I/kit/launcher "${panel[@]}" -o usr/bin/bird-standby /recipe/bird-standby.c
 # Screen limits (docs/PLAYTIME.md). Runs only with that app and a limit set.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -I/kit/apps/kit -I/kit/apps/playtime -o usr/bin/bird-playlimit \
+    "${panel[@]}" -I/kit/apps/kit -I/kit/apps/playtime -o usr/bin/bird-playlimit \
     /recipe/bird-playlimit.c /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
@@ -456,7 +458,7 @@ python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables -ffunction-sections -fdata-sections -Wl,--gc-sections \
-    -I/tmp/phone -I/phone -I/kit/apps/kit -o usr/bin/bird-phone /phone/bird-phone.c \
+    -I/tmp/phone -I/phone "${panel[@]}" -I/kit/apps/kit -o usr/bin/bird-phone /phone/bird-phone.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 # Sound that goes on after its app is left (docs/MUSIC.md). An idle file until
 # something is handed to it.
@@ -495,7 +497,7 @@ bash /recipe/assets.sh "$vendor"
 # Information > Licenses. Read by nothing else.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-licenses /recipe/bird-licenses.c \
+    "${panel[@]}" -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-licenses /recipe/bird-licenses.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 notices=(--tree "Buildroot=/work/root/legal-info/licenses" --tree "birdOS apps stage=/work/apps/licenses")
 case $2 in

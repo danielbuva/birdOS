@@ -428,7 +428,7 @@ static struct bird_pip_look bird_pip_now(void)
    now.seq   = __atomic_load_n(&p->seq, __ATOMIC_ACQUIRE);
    /* Somebody else's numbers: nothing of them may leave the panel or the buffer. */
    if (now.w > BIRD_PIP_MAX_W || now.h > BIRD_PIP_MAX_H || now.x < BIRD_PIP_BORDER ||
-         now.y < BIRD_PIP_BORDER || now.x + now.w + BIRD_PIP_BORDER > 720 ||
+         now.y < BIRD_PIP_BORDER || now.x + now.w + BIRD_PIP_BORDER > BIRD_PIP_PANEL_W ||
          now.y + now.h + BIRD_PIP_BORDER > 480 || now.bar_y < 0 ||
          now.bar_y + BIRD_PIP_BAR_H > 480)
       now.w = 0;
@@ -534,7 +534,7 @@ static void bird_frame_step_at(int fd, uint32_t crtc, const struct bird_view *vi
          !memcmp(&bird_frame.guest, &bird_frame.drawn_guest, sizeof(bird_frame.guest)))
    {
       /* The video's next picture: only its box changes. */
-      if (pip.w && pip.seq != was->seq && bird_frame.map && v.screen_w == 720 && v.screen_h == 480)
+      if (pip.w && pip.seq != was->seq && bird_frame.map && v.screen_w == BIRD_PIP_PANEL_W && v.screen_h == 480)
       {
          bird_pip_paint(&pip);
          was->seq = pip.seq;
@@ -542,7 +542,7 @@ static void bird_frame_step_at(int fd, uint32_t crtc, const struct bird_view *vi
       return;
    }
    /* The panel only: a TV has other sizes, and may have other planes. */
-   if (v.screen_w != 720 || v.screen_h != 480)
+   if (v.screen_w != BIRD_PIP_PANEL_W || v.screen_h != 480)
    {
       bird_frame_hide();
       return;

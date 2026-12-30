@@ -193,11 +193,11 @@ static bool work_tick(const char *what, u64 done, u64 total)
             work.open = true;
         }
         kit_fill(0, 170, KIT_W, 130, KIT_BACK);
-        kit_text(50, 180, 3, KIT_TEXT, what);
+        kit_text((KIT_W - 620) / 2, 180, 3, KIT_TEXT, what);
         if (total) {
             kit_progress(224, part, 310);
             snprintf(line, sizeof(line), kit_word("%s OF %s"), size_text(done), size_text(total));
-            kit_text(50, 260, 2, KIT_QUIET, line);
+            kit_text((KIT_W - 620) / 2, 260, 2, KIT_QUIET, line);
         }
         work.title = what;
         work.shown = part;
@@ -522,8 +522,8 @@ static void draw_entry(const struct entry *e)
     u64 available = store_free(), missing = short_by(e, available);
     int y;
     kit_page(e->app.name);
-    y = kit_text_wrap(50, 84, 620, 3, KIT_TEXT, *e->about ? e->about : e->app.name) + 14;
-#define LINE(color, ...) (snprintf(line, sizeof(line), __VA_ARGS__), y = kit_text_wrap(50, y, 620, 2, color, line) + 6)
+    y = kit_text_wrap((KIT_W - 620) / 2, 84, 620, 3, KIT_TEXT, *e->about ? e->about : e->app.name) + 14;
+#define LINE(color, ...) (snprintf(line, sizeof(line), __VA_ARGS__), y = kit_text_wrap((KIT_W - 620) / 2, y, 620, 2, color, line) + 6)
     if (e->installed && add)
         LINE(KIT_GOOD, kit_word("NEW VERSION %s, YOU HAVE %s"), e->app.version, e->version);
     else if (!e->problem || *e->app.version)
@@ -677,7 +677,7 @@ static void draw_list(struct kit_list *list)
     char line[64];
     kit_page("APP STORE");
     snprintf(line, sizeof(line), kit_word("%s FREE"), size_text(store_free()));
-    kit_text_right(656, 33, 2, KIT_BAR_TEXT, net.joining || net.listing ? "LOOKING FOR NEW APPS" : line);
+    kit_text_right(KIT_W - 64, 33, 2, KIT_BAR_TEXT, net.joining || net.listing ? "LOOKING FOR NEW APPS" : line);
     list->count = entry_count;
     if (entry_count) {
         kit_list_draw(list);
@@ -685,7 +685,7 @@ static void draw_list(struct kit_list *list)
     } else {
         kit_text_center(150, 3, KIT_TEXT, net.joining || net.listing ? "LOOKING FOR APPS" : *net.say ? net.say : "NO APPS YET");
         if (!net.joining && !net.listing)
-            kit_text_wrap(50, 210, 620, 2, KIT_QUIET, !strcmp(net.say, "NO WI-FI SET UP YET") ?
+            kit_text_wrap((KIT_W - 620) / 2, 210, 620, 2, KIT_QUIET, !strcmp(net.say, "NO WI-FI SET UP YET") ?
                           "Set up Wi-Fi in Settings > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again." :
                           "Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.");
     }

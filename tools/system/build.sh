@@ -184,11 +184,16 @@ case "$cmd" in
         fi ;;
 esac
 extra=()
-# Another handheld's screen goes into the kernel (kernel.sh, devices/README.md).
+# Mount the selected panel only for the programs that draw on it. Kernel and
+# boot-test already choose their board files by name.
 if [[ -n ${BIRD_DEVICE:-} ]]; then
-    [[ $BIRD_DEVICE = rg35xxsp ]] && [[ $cmd = kernel || $cmd = boot-test ]] ||
-        { echo "BIRD_DEVICE=rg35xxsp is for the kernel and boot-test steps" >&2; exit 2; }
-    extra+=(-e "BIRD_DEVICE=$BIRD_DEVICE")
+    [[ $BIRD_DEVICE = rg35xxsp ]] || { echo "Unknown device: $BIRD_DEVICE" >&2; exit 2; }
+    case "$cmd" in
+        kernel|boot-test) extra+=(-e "BIRD_DEVICE=$BIRD_DEVICE") ;;
+        apps|dsperate|system|system-native|system-full|system-multilib|system-packs)
+            extra+=(-v "$repo/devices/$BIRD_DEVICE/bird-device-contract.h:/contract/panel.h:ro") ;;
+        *) echo "BIRD_DEVICE is not supported for $cmd" >&2; exit 2 ;;
+    esac
 fi
 if [[ -n ${BIRD_ALPHA_PARTS:-} ]]; then
     if [[ $cmd != system-multilib || $BIRD_ALPHA_PARTS != 1 || -n ${BIRD_IMAGE_SUFFIX:-} ]]; then

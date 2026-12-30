@@ -142,7 +142,7 @@ static bool get(const char *first, const char *second, const char *third, const 
     kit_watch(watched, 1, NULL, NULL);
     snprintf(said, sizeof(said), "error Couldn't start the download.");
     kit_page("Guide");
-    kit_text_wrap(40, 120, 640, 3, KIT_TEXT, title);
+    kit_text_wrap((KIT_W - 640) / 2, 120, 640, 3, KIT_TEXT, title);
     kit_text_center(220, 2, KIT_QUIET, doing);
     kit_help("B CANCEL");
     char line[256];

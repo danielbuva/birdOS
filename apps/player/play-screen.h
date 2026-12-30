@@ -27,7 +27,7 @@
 
 typedef uint8_t u8;
 typedef uint32_t u32;
-enum { SCREEN_MOST = 1024, SAY_W = 720, SAY_H = 48 };
+enum { SCREEN_MOST = 1024, SAY_W = MENU_PANEL_WIDTH, SAY_H = 48 };
 
 struct picture { uint32_t handle, fb; uint8_t *map; size_t bytes; unsigned shape; };
 static struct {
@@ -583,24 +583,24 @@ static void panel_close(void)
     memset(&panel, 0, sizeof(panel));
 }
 
-/* 720 x 480 pixels for the menu's program, as a file, or -1. Nothing is seen yet. */
+/* A panel-sized picture for the menu's program, as a file, or -1. Nothing is seen yet. */
 static int panel_open(void)
 {
-    struct drm_mode_create_dumb dumb = { .width = 720, .height = 480, .bpp = 32 };
+    struct drm_mode_create_dumb dumb = { .width = MENU_PANEL_WIDTH, .height = 480, .bpp = 32 };
 #ifdef PLAY_GUEST       /* its display is larger */
-    const bool ours = screen.width >= 720 && screen.height >= 480;
+    const bool ours = screen.width >= MENU_PANEL_WIDTH && screen.height >= 480;
 #else
-    const bool ours = screen.width == 720 && screen.height == 480;
+    const bool ours = screen.width == MENU_PANEL_WIDTH && screen.height == 480;
 #endif
     if (!ours || !(panel.plane = plane_find()) || drm(DRM_IOCTL_MODE_CREATE_DUMB, &dumb)) {
         panel.plane = 0;
         return -1;
     }
     panel.handle = dumb.handle;
-    struct drm_mode_fb_cmd2 fb = { .width = 720, .height = 480, .pixel_format = DRM_FORMAT_XRGB8888,
+    struct drm_mode_fb_cmd2 fb = { .width = MENU_PANEL_WIDTH, .height = 480, .pixel_format = DRM_FORMAT_XRGB8888,
                                    .handles = { dumb.handle }, .pitches = { dumb.pitch } };
     struct drm_prime_handle file = { .handle = dumb.handle, .flags = DRM_CLOEXEC | DRM_RDWR };
-    if (dumb.pitch == 720 * 4 && !drm(DRM_IOCTL_MODE_ADDFB2, &fb)) {
+    if (dumb.pitch == MENU_PANEL_WIDTH * 4 && !drm(DRM_IOCTL_MODE_ADDFB2, &fb)) {
         panel.fb = fb.fb_id;
         if (!drm(DRM_IOCTL_PRIME_HANDLE_TO_FD, &file))
             return file.fd;

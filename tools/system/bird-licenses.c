@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include "bird-about.h"
 
+enum { PAGE_X = (KIT_W - 620) / 2 };
 #define COLUMNS 51          /* 12 pixels a letter in 620 */
 #define ROWS 15             /* 22 pixels a line, between the title and the help */
 #define TOP 72
@@ -134,7 +135,7 @@ static void page(const char *title, const char *text, const long *start, int lin
         for (long i = 0; i < n; i++)
             line[i] = text[at + i] == '\t' ? ' ' : text[at + i];
         line[n] = 0;
-        kit_text(50, TOP + row * 22, 2, KIT_TEXT, line);
+        kit_text(PAGE_X, TOP + row * 22, 2, KIT_TEXT, line);
     }
     int last = top + ROWS < lines ? top + ROWS : lines;
     snprintf(where, sizeof(where), kit_word("%d OF %d"), last, lines);
@@ -191,7 +192,7 @@ static bool licenses(const char *folder)
         if (count)
             kit_list_draw(&list);
         else
-            kit_text(50, 100, 2, KIT_QUIET, "No license files on this system.");
+            kit_text(PAGE_X, 100, 2, KIT_QUIET, "No license files on this system.");
         kit_help(count ? "A READ   B BACK" : "B BACK");
         struct kit_event e = kit_wait_press(-1);
         while (count && kit_list_event(&list, e))
@@ -243,14 +244,14 @@ static void about_draw(struct about_rows *a, int selected, int top)
     for (int row=0;row<ABOUT_ROWS && top+row<a->count;row++) {
         int n=top+row, y=80+32*row, on=n==selected;
         const char *name=about_label(a,n), *value=about_value(a,n);
-        kit_fill(50,y,620,28,on?KIT_ACTIVE:KIT_BACK);
-        kit_text(62,y+3,2,on?KIT_ACTIVE_TEXT:KIT_TEXT,name);
-        if (value) kit_text_right(658,y+3,2,on?KIT_ACTIVE_TEXT:KIT_QUIET,value);
+        kit_fill(PAGE_X,y,620,28,on?KIT_ACTIVE:KIT_BACK);
+        kit_text(PAGE_X + 12,y+3,2,on?KIT_ACTIVE_TEXT:KIT_TEXT,name);
+        if (value) kit_text_right(PAGE_X + 608,y+3,2,on?KIT_ACTIVE_TEXT:KIT_QUIET,value);
     }
     if (a->count>ABOUT_ROWS) {
         int height=ABOUT_ROWS*32-4, size=height*ABOUT_ROWS/a->count;
-        kit_fill(676,80,6,height,KIT_PANEL);
-        kit_fill(676,80+(height-size)*top/(a->count-ABOUT_ROWS),6,size,KIT_QUIET);
+        kit_fill(PAGE_X + 626,80,6,height,KIT_PANEL);
+        kit_fill(PAGE_X + 626,80+(height-size)*top/(a->count-ABOUT_ROWS),6,size,KIT_QUIET);
     }
     kit_help(selected==a->count-1 ? "A READ   B BACK" : "B BACK");
 }
