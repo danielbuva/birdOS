@@ -378,7 +378,7 @@ static void on_recent_tile(void) {
 static int chevrons(u32 row, u32 value) {
     int y = MENU_CONTENT_Y + (int)row * MENU_ROW_SPACING + 5 + 10;
     u32 back = pixels[(u32)(y - 9) * RG34XX_FB_WIDTH + (u32)MENU_ROW_LEFT + 2U];
-    return (pixels[(u32)y * RG34XX_FB_WIDTH + (u32)MENU_VALUE_RIGHT - value * 18U - 17U] != back) +
+    return (pixels[(u32)y * RG34XX_FB_WIDTH + (u32)MENU_VALUE_RIGHT - value * 6U * MENU_VALUE_SCALE - 17U] != back) +
            (pixels[(u32)y * RG34XX_FB_WIDTH + (u32)MENU_VALUE_RIGHT + 10U] != back);
 }
 static void value_marked(void) {

@@ -12,7 +12,8 @@ pub const RU: u8 = 3u8   // its blocks are marked used
 pub const J: u8 = 4u8    // build.json
 pub const SG: u8 = 5u8   // build.sig
 pub const TH: u8 = 6u8   // a start archive with a theme, for this build
-pub const SEL: u8 = 21u8   // the build the selector names, plus 4 with a theme, plus 8 with the revised screen's tree
+pub const SEL: u8 = 21u8   // the build the selector names, plus 4 with a theme, plus 8 with the revised screen's tree,
+                         // plus 16 with the memory card's fast mode
 pub const SELOK: u8 = 22u8 // the selector can be read
 pub const INC: u8 = 23u8   // the unpacked update: 0, 1 half, 2 whole
 pub const INCU: u8 = 24u8  // its blocks are marked used
@@ -59,6 +60,8 @@ pub struct Code {
     /// A build goes on with the screen the selector names, and one without that start file is refused (a5f57b1f).
     pub same_screen: bool = true,
     pub fits: bool = true,
+    /// It also goes on with the card's speed that the selector asks for, if it has both (eac2c3a2f).
+    pub same_speed: bool = true,
 }
 
 pub fn main_code() -> Code { .{} }
@@ -99,6 +102,11 @@ pub struct M {
     pub revised: bool = false,
     pub asks: bool = false,
     pub starts_right: bool = true,
+    /// The builds with a start file for each speed of the memory card, and those whose only one asks for the
+    /// fast mode, as 38 and 44. One bit each. `speed`: the owner may change it over USB.
+    pub both: u8 = 7u8,
+    pub only_fast: u8 = 0u8,
+    pub speed: bool = false,
 }
 
 pub fn code(m: M, b: u8) -> Code {
@@ -126,6 +134,7 @@ pub enum Op {
     Screen,
     ThemeUse,
     ThemeLeave,
+    Speed { fast: bool },
 }
 
 pub const OFF: u8 = 9u8
@@ -153,6 +162,8 @@ pub struct S {
     pub nextb: bool,
     /// The card has started with the tree of this handheld's screen.
     pub right: bool,
+    /// The card's speed as its owner chose it, or as a build with one speed left it.
+    pub fast: bool,
 }
 
 @derive(Eq, Ord, Hash, Copy)
@@ -173,9 +184,11 @@ pub fn selected(c: [u8; 32]) -> u8 {
     if get(c, SELOK) == 0u8 { NONE } else { get(c, SEL) % 4u8 }
 }
 pub fn themed(c: [u8; 32]) -> bool { get(c, SEL) / 4u8 % 2u8 == 1u8 }
-pub fn revised(c: [u8; 32]) -> bool { get(c, SEL) >= 8u8 }
+pub fn revised(c: [u8; 32]) -> bool { get(c, SEL) / 8u8 % 2u8 == 1u8 }
+pub fn fast(c: [u8; 32]) -> bool { get(c, SEL) >= 16u8 }
+pub fn has_both(m: M, b: u8) -> bool { (m.both & (1u8 << b)) != 0u8 }
 
-/// offline.fits_screen.
+/// offline.start_in: only the screen can refuse a build, the speed never does.
 pub fn fits(m: M, v: Code, c: [u8; 32], b: u8) -> bool { !v.fits || !revised(c) || (m.screens & (1u8 << b)) != 0u8 }
 
 pub fn described(c: [u8; 32], b: u8) -> bool { get(c, at(b, J)) == 1u8 || get(c, at(b, SG)) == 1u8 }
@@ -235,6 +248,9 @@ pub fn select(m: M, v: Code, c: [u8; 32], mut out: Vec<I>, b: u8, theme: bool) {
     let val = if theme { b + 4u8 } else { b }
     // Planted: without the rule a missing start file would be the usual one.
     if v.same_screen && revised(c) && (m.screens & (1u8 << b)) != 0u8 { val = val + 8u8 }
+    if has_both(m, b) {
+        if v.same_speed && fast(c) { val = val + 16u8 }
+    } else if (m.only_fast & (1u8 << b)) != 0u8 { val = val + 16u8 }
     if v.exchange {
         out.push(I.W { f: SEL, v: val })
     } else {
@@ -481,7 +497,9 @@ pub fn script(m: M, s: S, found: [u8; 32], op: Op, mut out: Vec<I>) -> bool {
             let a = selected(c)
             if a == NONE || get(c, at(a, BT)) != 2u8 || get(c, at(a, J)) == 0u8 || get(c, at(a, SG)) == 0u8 { return false }
             if (m.screens & (1u8 << a)) == 0u8 || revised(c) == m.revised { return false }
-            out.push(I.W { f: SEL, v: if m.revised { a + 8u8 } else { a } })
+            // The card's speed stays.
+            let val = if m.revised { a + 8u8 } else { a }
+            out.push(I.W { f: SEL, v: if fast(c) { val + 16u8 } else { val } })
             out.push(I.F { bird: true })
             true
         },
@@ -510,6 +528,16 @@ pub fn script(m: M, s: S, found: [u8; 32], op: Op, mut out: Vec<I>) -> bool {
             if !v.themes || active(v, c) != run || !themed(c) { return false }
             select(m, v, c, mut out, run, false)
             tidy_themes(v, c, NONE, mut out)
+            true
+        },
+        Op.Speed { fast: want } => {
+            // bird-update.py card-fast and card-usual: offline.card_speed. The theme and the screen stay.
+            let v = m.v2
+            if !check_card(v, mut c, s.share, mut out) { return false }
+            let a = active(v, c)
+            if a == NONE || !has_both(m, a) || fast(c) == want { return false }
+            out.push(I.W { f: SEL, v: if want { get(c, SEL) + 16u8 } else { get(c, SEL) - 16u8 } })
+            out.push(I.F { bird: true })
             true
         },
     }
@@ -596,6 +624,10 @@ pub fn offered(m: M, s: S, mut out: Vec<Op>) {
         out.push(Op.Repair)
     }
     if m.asks { out.push(Op.Screen) }
+    if m.speed {
+        out.push(Op.Speed { fast: true })
+        out.push(Op.Speed { fast: false })
+    }
     if m.themes && sees {
         out.push(Op.ThemeUse)
         out.push(Op.ThemeLeave)
@@ -624,6 +656,7 @@ impl verify.Named<A> for M {
                 Op.Screen => "L2+R2: the screen is asked which one it is",
                 Op.ThemeUse => "choose a theme",
                 Op.ThemeLeave => "leave the theme",
+                Op.Speed { fast: want } => if want { "USB: the card's fast mode" } else { "USB: the card's usual speed" },
             },
             A.Step => "  write",
             A.Cut { keep } => "POWER LOST (of the unflushed writes, these reach the card: ${keep})",
@@ -663,8 +696,10 @@ impl verify.Model<S, A> for M {
         c[at(0u8, SG).to_u64()] = 1u8
         c[SELOK.to_u64()] = 1u8
         if m.revised == m.starts_right { c[SEL.to_u64()] = 8u8 }
+        if !has_both(m, 0u8) && (m.only_fast & 1u8) != 0u8 { c[SEL.to_u64()] = get(c, SEL) + 16u8 }
         out.push(S { d: c, c, running: 0u8, busy: false, op: Op.Repair, start: c, start_share: 0u8, pc: 0u8, cuts: 0u8,
-            prec: NONE, share: 0u8, lost: false, damaged: false, nextb: false, right: m.starts_right })
+            prec: NONE, share: 0u8, lost: false, damaged: false, nextb: false, right: m.starts_right,
+            fast: fast(c) })
     }
 
     fn actions(m: Self, s: S, mut out: Vec<A>) {
@@ -721,6 +756,10 @@ impl verify.Model<S, A> for M {
                     t = idle(t)
                     // A restart follows an install, going back and a theme.
                     match (s.op) {
+                        Op.Speed { fast: want } => {
+                            t.fast = want
+                            if selected(t.c) != NONE { t.running = selected(t.c) }
+                        },
                         Op.Keep { .. } => {},
                         Op.Repair => {},
                         _ => { if selected(t.c) != NONE { t.running = selected(t.c) } },
@@ -737,6 +776,8 @@ impl verify.Model<S, A> for M {
                 t.c = t.d
                 t.running = OFF
                 t.cuts = s.cuts + 1u8
+                // Cut off while it was chosen: either speed is right.
+                if s.busy && s.op is Op.Speed { .. } { t.fast = fast(t.c) }
             },
             A.Settle => { t.d = s.c },
             A.Start => { t.running = selected(s.c) },
@@ -748,6 +789,8 @@ impl verify.Model<S, A> for M {
             },
             A.Loader => { t.nextb = true },
         }
+        // A build with one speed decides it, also for the next one.
+        if !t.busy && selected(t.c) != NONE && !has_both(m, selected(t.c)) { t.fast = fast(t.c) }
         t.right = s.right || (!t.busy && revised(t.c) == m.revised)
         Option.Some { value: t }
     }
@@ -764,6 +807,9 @@ impl verify.Model<S, A> for M {
         }
         if s.right && !s.busy && revised(s.c) != m.revised {
             broken.push(bad("screen", "it starts with the other screen's tree, and stays black"))
+        }
+        if !s.busy && selected(s.c) != NONE && fast(s.c) != s.fast {
+            broken.push(bad("speed", "the memory card starts at another speed than its owner chose"))
         }
         let p = s.prec
         if p != NONE && !s.busy {

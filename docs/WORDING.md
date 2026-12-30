@@ -40,6 +40,10 @@ for the thing, and never a variant of our own. Lay settings out the way they do.
 | HEAVY GAMES MAY DROP PICTURES | SOME GAMES MAY STUTTER |
 | THIS PLACE IS FREE | THIS SLOT IS EMPTY |
 | START ALL IN TURN | START SLIDESHOW |
+| NEXT SONG | NEXT TRACK |
+| LEFT RIGHT PICK  UP DOWN CHANGE  B GO BACK | LEFT RIGHT SELECT  UP DOWN GAIN  X RESET  B BACK |
+| LEFT RIGHT PICK  UP DOWN CHANGE  B GO BACK (EQ switch) | LEFT RIGHT SELECT  A ON/OFF  X RESET  B BACK |
+| NOT NOW (game cannot start) | COULD NOT START GAME |
 | Somebody typed five wrong passwords, so the door is shut. | Turned off after five wrong passwords. |
 
 ## The website
