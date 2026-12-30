@@ -71,3 +71,25 @@ contract does not have an explicit physical stick count. The current
 port contract also has no such independent field. Coordinate that
 fact with the port owner before enabling device-specific remappings;
 do not guess from the device name or change existing button actions.
+
+### H3 physical-layout evidence (2026-12-30)
+
+**Source-verified, not an input test.** The manufacturer's own
+[RG35XXSP manual, section 2](https://anbernic.cn/static/upload/file/support/manuals/rg35xxsp-manual-zh.pdf)
+diagrams the complete front and rear controls: D-pad, four game
+buttons, Menu/Select/Start and shoulder controls, with no analog stick.
+The [RG34XXSP manual](https://anbernic.cn/support/resource/34) explicitly
+labels a left and right stick. The [RG CubeXX manual](https://anbernic.cn/static/upload/file/support/manuals/rg-cubexx-manual-zh.pdf)
+also shows both sticks. These establish nominal physical stick counts
+for these three documented models (0, 2, 2), but do not establish
+stick-click wiring, alternate board revisions, driver event values or
+external-controller capability.
+
+The port head `201363135f5c3b61d99ad53264c19f029687a786` has an RG35XXSP
+device override listing model, compatible, panel and framebuffer
+width/stride/bytes, not a physical-controls field. That is why the
+physical-control fact must be separate from the virtual input device
+bitmap. **Needs owner review:** agree the generated compile-time
+contract for the built-in stick count and independently available
+clicks. Existing event mappings, user choices and theme code remain
+unchanged. No unit or input device was accessed.
