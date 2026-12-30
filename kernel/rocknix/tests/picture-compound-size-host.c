@@ -44,7 +44,10 @@ int main(int argc,char **argv) {
     now.data="arduboy.ratio=full\narduboy.integerscale=1\narduboy.smooth=1\nsupervision.ratio=squarepixel\nsupervision.integerscale=1\nsupervision.smooth=1\n";
     usual.data="";
     look.data="glow scanlines ARDUBOY\noff off SUPERVISION\n";
-    list=(struct kit_list){.count=3,.label=list_label,.value=list_value,.selected=1,.stack_long_value=KIT_W<720};
+    list=(struct kit_list){.count=3,.label=list_label,.value=list_value,.selected=1};
+#if KIT_NARROW
+    list.stack_long_value=true;
+#endif
     at=SYSTEMS;draw("");
     if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
     check_rows();

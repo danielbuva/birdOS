@@ -16,11 +16,12 @@ int main(int argc,char **argv) {
     kit_open_inside(wait_one,NULL);
     struct shelf shelf=shelves[0];
     struct kit_list list={.count=shelf.count,.label=game_label,.value=game_value,.data=&shelf,.selected=6};
-    struct game g=game_at(&shelf,list.selected);
     here[0]=true;bool guidance=false;
     const char *notes[]={NULL,wifi_off,NULL};
     for(int i=0;i<3;i++){
-        shelf_picture(&shelf,&list,&g,notes[i],i==0,true,&guidance);
+        const char *note=notes[i];
+        bool redraw=i==0,status=true;
+#include "shelf-picture.h"
         if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
         if(KIT_W<720){
             if(list.selected!=6||list.rows!=(i==1?6:7)||list.selected<list.top||list.selected>=list.top+list.rows)return 4;

@@ -17,13 +17,20 @@ if sys.platform!="linux" or not cc:
     sys.exit(77)
 with tempfile.TemporaryDirectory(prefix="bird-scraper-status-") as tmp:
     at=Path(tmp); words=at/"words"
+    # Exercise the raw row copy, which bypasses the kit's clipping.
+    source = (ROOT / "apps/scraper/bird-scraper.c").read_text()
+    definitions = [line for line in source.splitlines() if line.startswith(
+        ("#define WALL_COLUMNS ", "#define WALL_ROWS ", "#define CELL ", "struct cell ",
+         "static struct cell wall[", "static unsigned wall_in,"))]
+    start = source.index("static void draw_wall(bool all)")
+    (at / "wall.h").write_text("\n".join(definitions) + "\n" + source[start:source.index("\n}", start)+2])
     subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",words],check=True)
     (at/"layout").write_text("normal\n")
     (at/"style").write_text("colour\n")
     for w in (720,640):
-        flags=[] if w==720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
+        flags=[] if w==720 else ["-DKIT_STATUS_SPACING",f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
         subprocess.run([cc,"-std=gnu11","-O1","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",*flags,
-                        "-I",KIT,"-o",at/str(w),Path(__file__).with_name("scraper-status-size-host.c"),
+                        "-I",at,"-I",KIT,"-pthread","-o",at/str(w),Path(__file__).with_name("scraper-status-size-host.c"),
                         KIT/"bird-kit.c",KIT/"qrcodegen.c"],check=True)
         for lang,digest in BEFORE.items():
             raw=at/"frames.raw"

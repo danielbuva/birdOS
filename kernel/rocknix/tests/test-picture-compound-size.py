@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory(prefix="bird-picture-compound-") as tmp:
     (at/"layout").write_text("normal\n")
     (at/"style").write_text("colour\n")
     for w in (720,640):
-        flags=[] if w==720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
+        flags=[] if w==720 else ["-DKIT_PICTURE_LIST",f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
         subprocess.run([cc,"-std=gnu11","-O1","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",*flags,
                         "-I",KIT,"-o",at/str(w),Path(__file__).with_name("picture-compound-size-host.c"),
                         KIT/"bird-kit.c",KIT/"qrcodegen.c","-lm"],check=True)

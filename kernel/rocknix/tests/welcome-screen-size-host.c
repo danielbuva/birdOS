@@ -2,8 +2,15 @@
 #define main welcome_program_main
 #include "../../../apps/welcome/welcome.c"
 #undef main
+static int press;
 static struct kit_event wait_one(int limit,void *data) {
-    (void)limit;(void)data;return (struct kit_event){KIT_QUIT,0};
+    (void)limit;(void)data;
+    if (press) {
+        int code = press;
+        press = 0;
+        return (struct kit_event){KIT_PRESS,code};
+    }
+    return (struct kit_event){KIT_QUIT,0};
 }
 static void compact(char *out,const char *in) {
     while(*in) {
@@ -89,7 +96,9 @@ int main(int argc,char **argv) {
     }
     holding=COUNT(languages);
     for(int i=0;i<holding;i++)held[i]=i;
-    language_picture(9,36);
+    int status;
+    press=KIT_UP; /* wrap to the last language, then quit without selecting */
+    if(pick_language(&status)||status!=1)return 18;
     if(KIT_W<720){
         int y=(424-holding*36)/2+8+9*36;
         unsigned mark=0;
@@ -99,7 +108,8 @@ int main(int argc,char **argv) {
     }
     if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
     for(int i=0;i<2;i++){
-        again_picture(i);
+        press=i?KIT_A:0;
+        again();
         if(KIT_W<720){
             const struct card_line *lines=i?new_lines:can_lines;
             int count=i?COUNT(new_lines):COUNT(can_lines);

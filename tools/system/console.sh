@@ -370,9 +370,11 @@ install -m755 /recipe/emulators.py usr/bin/bird-emulators
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -o usr/bin/bird-linkd /recipe/bird-linkd.c
 # Settings > Profiles (docs/PLAYERS.md). Runs from its row, and once behind the menu
 # when someone other than the first person plays.
+profile_panel=("${panel[@]}")
+if (( ${#panel[@]} )); then profile_panel+=(-DKIT_PROFILE_LIST); fi
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -DKIT_PAGE "${panel[@]}" -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-players /recipe/bird-players.c \
+    -DKIT_PAGE "${profile_panel[@]}" -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-players /recipe/bird-players.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 # A game starts with another emulator than last time (docs/SAVE_CARRY.md).
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \

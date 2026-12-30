@@ -182,8 +182,10 @@ media() {
     # The video window over a game (docs/PIP.md): MPV as a library, and the program
     # that draws with it into the game's top layer. Nothing runs until it is chosen.
     cp -a "$sdk"/usr/lib/libmpv.so.* "$dest/usr/lib/"
+    local pip_panel=("${panel[@]}")
+    if (( ${#panel[@]} )); then pip_panel+=(-DKIT_COMPACT_HINTS); fi
     "$cc" --sysroot="$sdk" -mcpu=cortex-a53 -O2 -std=gnu11 -Wall -Wextra -Werror -s -fpie -pie \
-        -Wl,-z,relro,-z,now "${panel[@]}" -I/recipe -I/kit/apps/kit /kit/tools/pip/bird-pip.c \
+        -Wl,-z,relro,-z,now "${pip_panel[@]}" -I/recipe -I/kit/apps/kit /kit/tools/pip/bird-pip.c \
         /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c -lmpv -o "$dest/usr/bin/bird-pip"
 }
 kiosk() (

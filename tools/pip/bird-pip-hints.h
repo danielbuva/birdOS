@@ -41,7 +41,7 @@ static void pip_hint_picture(void)
     if (kit_hint_width(first)>KIT_W || kit_hint_width(second)>KIT_W) {
         char joined[384];
         snprintf(joined,sizeof(joined),"%s  %s",first,second);
-        if (kit_hint_two_lines_gap(0,KIT_W,5,27,0xffffff,0x101018,joined))
+        if (kit_hint_two_lines_gap(0,KIT_W,5,26,0xffffff,0x101018,joined))
             return;
         /* Try a single exchange of complete groups, retaining each caption
          * and keeping two rows within the existing bar. */
@@ -52,14 +52,14 @@ static void pip_hint_picture(void)
             pip_join(a,sizeof(a),upper,n);pip_join(b,sizeof(b),lower,m);
             if(kit_hint_width(a)<=KIT_W && kit_hint_width(b)<=KIT_W){
                 kit_hint_center(0,KIT_W,5,0xffffff,0x101018,a);
-                kit_hint_center(0,KIT_W,32,0xffffff,0x101018,b);
+                kit_hint_center(0,KIT_W,31,0xffffff,0x101018,b);
                 return;
             }
             strcpy(one,upper[i]);strcpy(upper[i],lower[j]);strcpy(lower[j],one);
         }
     }
     kit_hint_center(0,KIT_W,5,0xffffff,0x101018,first);
-    kit_hint_center(0,KIT_W,32,0xffffff,0x101018,second);
+    kit_hint_center(0,KIT_W,31,0xffffff,0x101018,second);
 #else
     kit_hint_center(0, KIT_W, 7, 0xffffff, 0x101018, pip_hints[0]);
     kit_hint_center(0, KIT_W, 31, 0xffffff, 0x101018, pip_hints[1]);
