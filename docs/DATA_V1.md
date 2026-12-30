@@ -522,7 +522,7 @@ The sizes and beginnings come from reading the emulators' source and from the pa
 [second card](SECOND_CARD.md#saves-from-another-system) and, through `names.tsv`, the [converter](CONVERTER.md)
 go by the same table.
 
-On the handheld, **Settings > Games > Saves** (launcher action 19) runs
+On the handheld, **Settings > Games > Saves > Import saves** (launcher action 19) runs
 [import_screen.py](../kernel/rocknix/provision/import_screen.py) from the
 menu with no game running. It takes the library index lock, mounts each
 partition of the TF2 card read-only (`ro,noexec`, and `noload` for ext4

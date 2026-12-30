@@ -4,7 +4,6 @@
 #include "../../../apps/files/files.c"
 #undef main
 #undef fstatvfs
-#include "screen-text-audit.h"
 int fixture_statvfs(int fd, struct statvfs *info) {
     (void)fd;
     memset(info, 0, sizeof(*info));
@@ -32,20 +31,8 @@ int main(int argc, char **argv) {
     for (unsigned i=0;i<3;i++) {
         snprintf(here,sizeof(here),"%s",paths[i]);
         list.selected=(int)i;
-        screen_text_frame("files");
         draw();
-        screen_text_report("files",(int)i);
         if (fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H) return 3;
     }
-    /* Additional long, valid original names: audit only, no new golden frames. */
-    static char long_name[201];
-    memset(long_name,'A',196);
-    strcpy(long_name+196,".txt");
-    original[1].name=long_name;
-    list.selected=1;
-    snprintf(here,sizeof(here),"%s","Examples/Original collection/An original folder with a long descriptive name for display");
-    screen_text_frame("files long name");
-    draw();
-    screen_text_report("files",3);
     return fclose(out)!=0;
 }

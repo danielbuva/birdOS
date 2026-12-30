@@ -25,7 +25,9 @@
 
 #include "bird-kit.h"
 #include "bird-pip.h"
+#if KIT_NARROW
 #include "bird-pip-hints.h"
+#endif
 #include "bird-write.h"
 
 #ifndef BIRD_PIP_PLACE
@@ -38,7 +40,8 @@
 #define BIRD_PIP_ASLEEP "/run/bird/standby.state"
 #endif
 
-enum { PANEL_W = KIT_W, PANEL_H = KIT_H, SIZES = 3, TICK_MS = 16, DEVICES = 4 };
+enum { PANEL_W = KIT_NARROW ? KIT_W : 720, PANEL_H = KIT_NARROW ? KIT_H : 480,
+       SIZES = 3, TICK_MS = 16, DEVICES = 4 };
 static const int widths[SIZES] = { 220, 300, 400 };
 
 static struct bird_pip_shared *shared;
@@ -254,7 +257,13 @@ static void help_draw(void)
             close(fd);
         return;
     }
+#if KIT_NARROW
     pip_hint_picture();
+#else
+    kit_fill(0, 0, KIT_W, KIT_H, 0x101018);
+    kit_hint_center(0, KIT_W, 7, 0xffffff, 0x101018, "STICK MOVE  DPAD CORNER  L1 R1 SIZE  A PAUSE");
+    kit_hint_center(0, KIT_W, 31, 0xffffff, 0x101018, "L2 R2 SEEK  Y SWITCH AUDIO  X CLOSE  B BACK");
+#endif
     kit_show();
     canvas = mmap(NULL, bytes, PROT_READ, MAP_SHARED, fd, 0);
     if (canvas != MAP_FAILED) {

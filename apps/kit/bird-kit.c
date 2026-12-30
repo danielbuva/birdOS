@@ -421,6 +421,16 @@ static int hint_letters(int x, int y, uint32_t color, const char *text, int byte
 {
     char part[128];
     snprintf(part, sizeof(part), "%.*s", bytes, text);
+#if KIT_NARROW && defined(KIT_COMPACT_HINTS)
+    /* PiP has two 26px rows. Align 24px wide glyphs with the button
+     * above the ordinary baseline, keeping both inside the same row. */
+    const char *at = part;
+    while (*at)
+        if (words_columns(words_decode(&at)) == 2) {
+            y -= 3;
+            break;
+        }
+#endif
     return draw_letters(x, y, 2, color, part, letters(part));
 }
 static int hint_measure(const char *text, int bytes)
@@ -579,8 +589,15 @@ static int line_end(const char *text, int room, int *shown)
     return (int)(at - text) + (*at == '\n');
 }
 
+#if KIT_NARROW && defined(KIT_STATUS_SPACING)
 int kit_text_wrap_spacing(int x, int y, int w, int scale, int step, uint32_t color, const char *text)
 {
+#else
+int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *text)
+{
+/* The plain expression: the 720 build's picture-in-picture program stays byte for byte. */
+#define step (11 * scale)
+#endif
     int room = (w + scale) / (6 * scale);
     if (room < 2)
         room = 2;
@@ -597,11 +614,14 @@ int kit_text_wrap_spacing(int x, int y, int w, int scale, int step, uint32_t col
     }
     return y;
 }
+#undef step
 
+#if KIT_NARROW && defined(KIT_STATUS_SPACING)
 int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *text)
 {
     return kit_text_wrap_spacing(x, y, w, scale, 11 * scale, color, text);
 }
+#endif
 
 void kit_image(int x, int y, int w, int h, const uint32_t *pixels, int stride, int scale)
 {
@@ -1446,7 +1466,11 @@ void kit_list_row(struct kit_list *l, int row)
     if (row < l->top || row >= l->top + l->rows)
         return;
     int height = l->scale == 3 ? 44 : 32, y = l->y + (row - l->top) * height;
+#if KIT_NARROW && defined(KIT_PROFILE_LIST)
     int margin = l->margin ? l->margin : 50;
+#else
+    const int margin = 50;
+#endif
     int wide = KIT_W - 2 * margin;
     if (row >= l->count) {
         kit_fill(margin, y, wide + 12, height, KIT_BACK);
@@ -1459,7 +1483,8 @@ void kit_list_row(struct kit_list *l, int row)
     if (value && *value) {
         char copy[64];          /* label() may reuse value()'s buffer */
         snprintf(copy, sizeof(copy), "%s", value);
-        if (KIT_W < 720 && l->stack_long_value && height == 44 &&
+#if KIT_NARROW && defined(KIT_PICTURE_LIST)
+        if (l->stack_long_value && height == 44 &&
             kit_text_width(l->label(l->data, row), l->scale) +
                 kit_text_width(copy, l->scale) + 6 * l->scale > room) {
             /* Two complete lines, still ordinary glyph proportions. */
@@ -1468,6 +1493,7 @@ void kit_list_row(struct kit_list *l, int row)
             kit_text_right(KIT_W - margin - 12, y + 18, 2, on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy);
             return;
         }
+#endif
         kit_text_right(KIT_W - margin - 12, text_y, l->scale, on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy);
         room -= kit_text_width(copy, l->scale) + 6 * l->scale;
     }
@@ -1486,7 +1512,11 @@ void kit_list_draw(struct kit_list *l)
         kit_list_row(l, l->top + i);
     /* Where this page is in a longer list. */
     int height = l->rows * (l->scale == 3 ? 44 : 32) - 4;
+#if KIT_NARROW && defined(KIT_PROFILE_LIST)
     int margin = l->margin ? l->margin : 50;
+#else
+    const int margin = 50;
+#endif
     kit_fill(KIT_W - margin + 6, l->y, 6, height, l->count > l->rows ? KIT_PANEL : KIT_BACK);
     if (l->count > l->rows) {
         int size = height * l->rows / l->count;

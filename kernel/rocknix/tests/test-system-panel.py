@@ -77,6 +77,18 @@ int main(void)
     reset("shell grid *\n");
     CHECK(bird_frame_read("/storage/roms/GB/a.gb"));
     struct bird_view gb = {80, 24, 480, 432, 640, 480, 160, 144};
+    for (int i = 0; i < 60; i++)
+        bird_frame_step_at(card, CRTC, &gb, false);
+    CHECK(fake.sets == 1 && fake.w == 640 && fake.h == 480);
+    CHECK(at(0, 240) && at(639, 240) && !at(80, 240) && (at(559, 240) & 15) == 4);
+    struct bird_view full = {0, 0, 640, 480, 640, 480, 320, 240};
+    CHECK(!bird_frame_effect_at(&full, BIRD_EFFECT_GRID));
+    bird_frame.effect = BIRD_EFFECT_SCANLINES;
+    bird_frame_step_at(card, CRTC, &full, false);
+    CHECK(!at(639, 478) && (at(639, 479) & 15) == 7);
+    struct bird_view tv = {0, 0, 720, 480, 720, 480, 240, 160};
+    bird_frame_step_at(card, CRTC, &tv, false);
+    CHECK(!fake.on);
     struct bird_pip_shared *p = bird_pip_map(true);
     CHECK(p);
     p->magic = BIRD_PIP_MAGIC;
@@ -84,6 +96,16 @@ int main(void)
     shared = p;
     window_put();
     CHECK(p->x == 329 && p->y == 11);
+    for (size = 0; size < SIZES; size++) {
+        int w, h;
+        window_size(&w, &h);
+        place_x = place_y = 999;
+        window_put();
+        CHECK(p->x + w == 640 - EDGE && p->y + h == 480 - EDGE && p->bar_y == 4);
+        place_x = place_y = 0;
+        window_put();
+        CHECK(p->x == EDGE && p->y == EDGE && p->bar_y == 424);
+    }
     p->x = 337; p->w = 300; p->h = 168;
     p->focus = 1; p->bar_y = 424;
     p->bar[639] = 0xfffe;
@@ -96,6 +118,10 @@ int main(void)
     fake.menu = true;
     CHECK(bird_menu_plane_open(card, CRTC, 640, 480) == 77);
     CHECK(bird_menu_plane_show(0, 0, 640, 480) && fake.w == 640);
+    bird_menu_plane_close();
+    fake.left = 40;
+    CHECK(bird_menu_plane_open(card, CRTC, 720, 480) == 77);
+    CHECK(bird_menu_plane_show(0, 0, 640, 480) && fake.x == 40 && fake.w == 640);
     bird_menu_plane_close();
     reset(NULL);
     fclose(file);

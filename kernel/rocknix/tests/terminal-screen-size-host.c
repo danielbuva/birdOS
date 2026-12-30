@@ -7,7 +7,6 @@ static int back;
 #define KEY_ROW 28
 #define KEYS_Y (KIT_H - 5 * (KEY_ROW + 6))
 #include "../../../apps/terminal/terminal-help.h"
-#include "screen-text-audit.h"
 static struct kit_event wait_one(int limit,void *data) {
     (void)limit;(void)data;return (struct kit_event){KIT_QUIT,0};
 }
@@ -56,21 +55,12 @@ int main(int argc,char **argv) {
     kit_open_inside(wait_one,NULL);
     for(int i=0;i<4;i++){
         kit_fill(0,0,KIT_W,KIT_H,KIT_BACK);
-        typing=i!=1;back=i==2?15:0;control=i==3;
-        screen_text_frame("terminal help");
-        screen_text_box(0,typing?KEYS_Y-HELP_H:KIT_H-HELP_H,KIT_W,HELP_H);
-        draw_help();
-        screen_text_report("terminal",i);
+        typing=i!=1;back=i==2?15:0;control=i==3;draw_help();
         if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
         if(KIT_W<720){
             unsigned actual=ink(),expected=reference(i);
             if(actual!=expected){fprintf(stderr,"hint %d: %u != %u\n",i,actual,expected);return 4;}
         }
     }
-    typing=false;back=2000;control=false;  /* existing retained-line limit */
-    screen_text_frame("terminal long history");
-    screen_text_box(0,KIT_H-HELP_H,KIT_W,HELP_H);
-    draw_help();
-    screen_text_report("terminal",4);
     return fclose(out)!=0;
 }

@@ -143,25 +143,20 @@ static void keep(const char *path, const char *text)
     }
 }
 
-static void language_picture(int at, int step)
-{
-    kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
-    int top = (424 - holding * step) / 2 + 8;
-    for (int i = 0; i < holding; i++) {
-        name_of(held[i], top + i * step, i == at ? KIT_ACTIVE : KIT_QUIET);
-        if (i == at)
-            kit_text(KIT_W / 2 - 160, top + i * step + 1, 3, KIT_ACTIVE, ">");
-    }
-    kit_hint_center(0, KIT_W, 440, KIT_BAR, KIT_BACK, "A OK");
-}
-
 /* The question before the first word, where nobody has answered it. Nothing of any language is
  * read until one is taken. False: the person left, with *status to say how. */
 static bool pick_language(int *status)
 {
     int at = 0, step = holding > 8 ? 36 : 44;
     for (;;) {
-        language_picture(at, step);
+        kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+        int top = (424 - holding * step) / 2 + 8;
+        for (int i = 0; i < holding; i++) {
+            name_of(held[i], top + i * step, i == at ? KIT_ACTIVE : KIT_QUIET);
+            if (i == at)
+                kit_text(KIT_W / 2 - 160, top + i * step + 1, 3, KIT_ACTIVE, ">");
+        }
+        kit_hint_center(0, KIT_W, 440, KIT_BAR, KIT_BACK, "A OK");
         struct kit_event e = kit_wait_press(-1);
         *status = 1;
         if (e.type == KIT_QUIT)
@@ -502,7 +497,7 @@ static void steps(void)
     }
 }
 
-static int card_lines(const char *words, const struct spot *at, char line[][192], int *scale)
+__attribute__((unused)) static inline int card_lines(const char *words, const struct spot *at, char line[][192], int *scale)
 {
     *scale = 4;
     int lines = wrap(words, at->room, line, 6);
@@ -525,7 +520,13 @@ static void draw(const struct state *st, bool flying)
 #pragma GCC diagnostic pop
     const struct spot *at = &spots[stands[st->turn]];
     int reply_y = at->reply;
+#if KIT_NARROW
     int scale, lines = card_lines(words, at, line, &scale);
+#else
+    int scale = 4, lines = wrap(words, at->room, line, 6);
+    if (lines > (at->middle ? 4 : 3))
+        scale = 3, lines = wrap(words, at->room * 4 / 3, line, 6);
+#endif
     int top = at->middle ? at->middle - lines * scale * 11 / 2 + 2 : 272;
     told = 0;
     *speech = 0;
@@ -807,23 +808,18 @@ static int list(const struct card_line *lines, int count, int y, uint32_t color)
     return y;
 }
 
-static void again_picture(int at)
-{
-    kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
-    kit_text_center(48, 4, KIT_ACTIVE, at ? "STILL BEING TESTED" : "WHAT YOU CAN DO");
-    if (at) {
-        int y = list(new_lines, COUNT(new_lines), 130, KIT_TEXT);
-        list(foot_lines, COUNT(foot_lines), y + 14, KIT_ACTIVE);
-    } else
-        list(can_lines, COUNT(can_lines), 130, KIT_TEXT);
-    help(at ? "A DONE  B BACK" : "A NEXT  B BACK");
-}
-
 static int again(void)
 {
     int at = 0;
     for (;;) {
-        again_picture(at);
+        kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+        kit_text_center(48, 4, KIT_ACTIVE, at ? "STILL BEING TESTED" : "WHAT YOU CAN DO");
+        if (at) {
+            int y = list(new_lines, COUNT(new_lines), 130, KIT_TEXT);
+            list(foot_lines, COUNT(foot_lines), y + 14, KIT_ACTIVE);
+        } else
+            list(can_lines, COUNT(can_lines), 130, KIT_TEXT);
+        help(at ? "A DONE  B BACK" : "A NEXT  B BACK");
         struct kit_event e = kit_wait_press(-1);
         if (e.type == KIT_QUIT)
             return 0;

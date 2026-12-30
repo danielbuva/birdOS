@@ -125,8 +125,11 @@ static int screen(int count)
         return 0;
     }
     if (!strcmp(kind, "list")) {
-        struct kit_list list = { .label = label, .value = value, .selected = atoi(field(count, 2)),
-                                 .scale = KIT_W < 720 && !strcmp(title, "ADD OR DELETE EMULATORS") ? 2 : 0 };
+        struct kit_list list = { .label = label, .value = value, .selected = atoi(field(count, 2)) };
+#if KIT_NARROW
+        if (!strcmp(title, "ADD OR DELETE EMULATORS"))
+            list.scale = 2;
+#endif
         shown[0] = 0;
         kit_page(title);
         const char *help = *field(count, 1) ? field(count, 1) : "A SELECT   B BACK";

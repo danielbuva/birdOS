@@ -188,9 +188,14 @@ extra=()
 # boot-test already choose their board files by name.
 if [[ -n ${BIRD_DEVICE:-} ]]; then
     [[ $BIRD_DEVICE = rg35xxsp ]] || { echo "Unknown device: $BIRD_DEVICE" >&2; exit 2; }
+    # One volume holds one handheld's parts: a release's volume never takes another's, and
+    # release.sh refuses the mark left here.
+    docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work" "$image" \
+        bash -ec '[[ ! -s /work/built/base ]] || exit 3; mkdir -p /work/built; echo "$1" >/work/built/device' mark "$BIRD_DEVICE" || {
+        echo "$volume holds a release's parts, or could not be read: give $BIRD_DEVICE its own volume" >&2; exit 2; }
     case "$cmd" in
         kernel|start|boot-test) extra+=(-e "BIRD_DEVICE=$BIRD_DEVICE") ;;
-        apps|dsperate|system|system-native|system-full|system-multilib|system-packs)
+        apps|dsperate|providers|native-apps|system|system-native|system-full|system-multilib|system-packs)
             extra+=(-v "$repo/devices/$BIRD_DEVICE/bird-device-contract.h:/contract/panel.h:ro") ;;
         *) echo "BIRD_DEVICE is not supported for $cmd" >&2; exit 2 ;;
     esac

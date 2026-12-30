@@ -23,6 +23,8 @@ Read: exFAT, FAT32, FAT16 and ext4, on any partition or without partitions. Not 
 
 ## The row in Settings > System > Storage
 
+The current row is called TF Slot 2.
+
 `CARD 2: 128 FILES`, and under it why nothing shows when nothing does.
 
 | The row says | When |

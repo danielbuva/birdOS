@@ -579,9 +579,14 @@ static void read_folder(const char *select)
     if (unreadable)
         kit_message("FILES", "Couldn't open it.");
     list.count = entry_count;
+    /* Names within a directory are unique, including the top's fixed
+     * names. Once the requested exact name is found no later row can
+     * change the selection. */
     for (int i = 0; select && i < entry_count; i++)
-        if (!strcmp(entries[i].name, select))
+        if (!strcmp(entries[i].name, select)) {
             list.selected = i;
+            break;
+        }
 }
 
 static const char *row_label(void *data, int row)

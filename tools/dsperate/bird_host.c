@@ -69,7 +69,7 @@ static void send_rows(const struct menu_host *m, const struct bird_menu *menu) {
       menu_age(note, sizeof(note), "SAVED", st.st_mtime);
     }
     menu_row(m, "save", "SAVE STATE", slot, "k<", there ? old : "THIS SLOT IS EMPTY");
-    menu_row(m, "load", "LOAD STATE", slot, there ? "k<" : "k<x", there ? note : "NOTHING SAVED HERE");
+    menu_row(m, "load", "LOAD STATE", slot, there ? "k<" : "k<x", there ? note : "THIS SLOT IS EMPTY");
   }
   if (menu->fast >= 0) menu_row(m, "fast", "FAST FORWARD", menu->fast ? "ON" : "OFF", "k", menu->fast_note);
   if (menu->states) menu_row(m, "reset", "RESTART GAME", "", "!", "UNSAVED PROGRESS WILL BE LOST");

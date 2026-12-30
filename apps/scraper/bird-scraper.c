@@ -1652,7 +1652,9 @@ static void draw_wall(bool all)
         pthread_mutex_unlock(&lock);
         if (!more)
             return;
-        int x = 52 + (int)(at % WALL_COLUMNS) * CELL, y = (KIT_W < 720 ? 66 : 70) + (int)(at / WALL_COLUMNS) * CELL;
+        /* The thumbnail copy below writes whole rows directly into the canvas. */
+        int x = (KIT_W - WALL_COLUMNS * CELL) / 2 + (int)(at % WALL_COLUMNS) * CELL;
+        int y = (KIT_NARROW ? 66 : 70) + (int)(at / WALL_COLUMNS) * CELL;
         kit_fill(x, y, CELL, CELL, KIT_BACK);
         uint32_t *to = kit_canvas();
         for (int row = 0; row < c.height; row++)

@@ -127,20 +127,34 @@ static void search_folder(struct found *f, const char *folder, const struct game
     if (!dir)
         return;
     struct dirent *e;
+    size_t folder_length = strlen(folder);
     while (f->count < f->limit && (e = readdir(dir))) {
         const char *name = e->d_name;
         if (name[0] == '.')
             continue;
+        size_t name_length = strlen(name);
         char path[PATH], key[MATCH_KEY];
-        if (snprintf(path, sizeof(path), "%s/%s", folder, name) >= (int)sizeof(path))
+        /* Apply the same path bound before checking type/title, but only
+         * construct a path when stat or a retained match actually needs it. */
+        if (folder_length + 1 + name_length >= sizeof(path))
             continue;
+        bool path_ready = e->d_type == DT_UNKNOWN;
         struct stat st;
-        bool directory = e->d_type == DT_DIR || (e->d_type == DT_UNKNOWN && !stat(path, &st) && S_ISDIR(st.st_mode));
+        if (path_ready)
+            snprintf(path, sizeof(path), "%s/%s", folder, name);
+        bool directory = e->d_type == DT_DIR || (path_ready && !stat(path, &st) && S_ISDIR(st.st_mode));
         if (!directory && !is_guide(f, name))
             continue;
         const char *dot = directory ? NULL : strrchr(name, '.');
-        if (title_key(key, name, dot ? (int)(dot - name) : (int)strlen(name)) && !strcmp(key, g->key))
-            add(f, path);
+        if (!title_key(key, name, dot ? (int)(dot - name) : (int)name_length) || strcmp(key, g->key))
+            continue;
+        if (!f->path) {
+            add(f, "");
+            continue;
+        }
+        if (!path_ready)
+            snprintf(path, sizeof(path), "%s/%s", folder, name);
+        add(f, path);
     }
     closedir(dir);
 }
@@ -375,16 +389,22 @@ static int fitting_size(const struct text *t)
             if (!n)
                 continue;
             all++;
-            narrow += n <= 58;
+            narrow += n <= (KIT_W - 16) / 12;
             wide += n > 100;
         }
     return !all || narrow * 100 >= all * 95 || wide * 20 >= all;
 }
 
+/* An 80-column map fits edge to edge in the small font on the SP. */
+static inline int text_margin(int big)
+{
+    return KIT_W == 640 && !big ? 0 : 8;
+}
+
 static bool wrap(struct text *t, int big)
 {
     t->big = big;
-    t->columns = (KIT_W - 16) / (big ? 12 : 8);
+    t->columns = (KIT_W - 2 * text_margin(big)) / (big ? 12 : 8);
     t->rows = (KIT_H - 28) / (big ? 24 : 16);
     t->lines = t->heads = 0;
     for (int start = 0; start <= t->size;) {
@@ -577,6 +597,7 @@ static void status(const char *path, int percent, const char *note)
 static void draw_text(const struct text *t, const char *path, const char *find, const char *note)
 {
     int width = t->big ? 12 : 8, height = t->big ? 24 : 16;
+    int margin = text_margin(t->big);
     size_t length = find ? strlen(find) : 0;
     kit_fill(0, 0, KIT_W, KIT_H, PAPER);
     for (int row = 0; row < t->rows && t->top + row < t->lines; row++) {
@@ -593,7 +614,7 @@ static void draw_text(const struct text *t, const char *path, const char *find, 
             unsigned c = next_char((const unsigned char *)s + i, l.length - i, &used);
             if (length && !strncasecmp(s + i, find, length))
                 marked = i + (int)length;
-            uint32_t *cell = pixels + 8 + column * width;
+            uint32_t *cell = pixels + margin + column * width;
             if (i < marked)
                 for (int h = 0; h < height; h++)
                     for (int w = 0; w < width; w++)

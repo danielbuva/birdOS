@@ -159,6 +159,15 @@ if [ "$panel_early" = 1 ]; then
     # It replaces the shorter wait: panel_mipi.wake_ms=5 is the same trial.
     [ "$panel_light" = 0 ]
     recipe_patch "$recipe/h700-panel-early.patch" -p1 --fuzz=0
+    if [ "${BIRD_DEVICE:-}" = rg35xxsp ]; then
+        recipe_patch "$recipe/h700-panel-rg35xxsp.patch" -p1 --fuzz=0
+        sed -n '/^static bool panel_mipi_loader_woke(/,/^}/p
+                /^static int panel_mipi_loader_reset(/,/^}/p
+                /^static int panel_mipi_wake(/,/^}/p
+                /^static int panel_mipi_prepare(/,/^}/p' drivers/gpu/drm/panel/panel-mipi.c >"$checks/panel-sp.inc"
+        cc -std=c11 -Wall -Wextra -Werror -I"$checks" "$recipe/check-panel-rg35xxsp.c" -o "$checks/check-panel-sp"
+        "$checks/check-panel-sp"
+    fi
 fi
 # Run the resource paths from the actual patched driver.
 phy=drivers/phy/allwinner/phy-sun4i-usb.c

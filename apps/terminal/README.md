@@ -1,6 +1,6 @@
 # Terminal
 
-A command line that works with the buttons alone, under Settings > System.
+A command line that works with the buttons alone, under Tools.
 State: **tested on a computer, on no handheld, in no build.** Uses the [app kit](../kit/README.md).
 
 ## What was there

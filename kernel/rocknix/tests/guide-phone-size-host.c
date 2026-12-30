@@ -17,7 +17,9 @@ int main(int argc,char **argv) {
     const char *stem="Original Fictional Game With an Extended Title for the Test";
     for(int i=0;i<2;i++){
         snprintf(text,sizeof(text),"Scan to search on your phone. Save a %s as \"%.60s\" in MEDIA/Read/Guides, with File sharing or a computer.",types[i],stem);
-        phone_picture("Search on your phone","https://example.invalid/original",text);
+        kit_page("Search on your phone");
+        kit_qr(50,84,280,"https://example.invalid/original");
+        phone_instructions(text);
         if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
         if(KIT_W<720){
             unsigned actual=ink(354,80,426,KIT_TEXT);

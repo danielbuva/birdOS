@@ -19,7 +19,11 @@ EOF
 }
 console_prepare_scripts() {
     local recipe=$1 runner=$2
-    printf "%s\n" "export QUIRK_DEVICE='Anbernic RG34XX-SP'" >etc/profile.d/002-autostart
+    if [[ -f /contract/panel.h ]]; then
+        printf "%s\n" "export QUIRK_DEVICE='Anbernic RG35XX SP'" >etc/profile.d/002-autostart
+    else
+        printf "%s\n" "export QUIRK_DEVICE='Anbernic RG34XX-SP'" >etc/profile.d/002-autostart
+    fi
     sed -i -e '/^function wait_lock()/,/^}/d' -e '/^function del_setting()/,/^}/d' \
         -e '/^function sort_settings()/,/^}/d' -e '/^function set_setting()/,/^}/d' etc/profile.d/001-functions
     # In the upstream title-aware lookup substitute only the bare key. Title,
@@ -322,7 +326,7 @@ bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
 bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-others.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    "${scope_flags[@]}" -I/tmp/scope -I/kit/launcher -o usr/bin/bird-scope /recipe/bird-scope.c
+    "${scope_flags[@]}" "${panel[@]}" -I/tmp/scope -I/kit/launcher -o usr/bin/bird-scope /recipe/bird-scope.c
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse
@@ -370,9 +374,11 @@ install -m755 /recipe/emulators.py usr/bin/bird-emulators
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -o usr/bin/bird-linkd /recipe/bird-linkd.c
 # Settings > Profiles (docs/PLAYERS.md). Runs from its row, and once behind the menu
 # when someone other than the first person plays.
+profile_panel=("${panel[@]}")
+if (( ${#panel[@]} )); then profile_panel+=(-DKIT_PROFILE_LIST); fi
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -DKIT_PAGE "${panel[@]}" -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-players /recipe/bird-players.c \
+    -DKIT_PAGE "${profile_panel[@]}" -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-players /recipe/bird-players.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 # A game starts with another emulator than last time (docs/SAVE_CARRY.md).
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \

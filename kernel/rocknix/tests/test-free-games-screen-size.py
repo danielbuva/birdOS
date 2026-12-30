@@ -17,6 +17,12 @@ if not cc or sys.platform != "linux":
     sys.exit(77)
 with tempfile.TemporaryDirectory(prefix="bird-games-size-") as temp:
     at = Path(temp)
+    # As in Moonlight, compile the actual drawing block in the fixture. Moving
+    # it out of the shipped loop changes the default program's code and data.
+    source = (ROOT / "apps/games/games.c").read_text()
+    start = source.index("        struct game g = game_at(&shelf, list.selected);")
+    end = source.index("        redraw = status = false;", start)
+    (at / "shelf-picture.h").write_text(source[start:end])
     languages = at / "languages"
     subprocess.run([sys.executable, "-B", ROOT / "generate-launcher-menu.py", "--languages", languages], check=True)
     catalog=at/"catalog.tsv"

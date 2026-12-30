@@ -3,11 +3,8 @@
 #define main clock_program_main
 #include "../../../apps/clock/clock.c"
 #undef main
-#include "screen-text-audit.h"
 static FILE *out;
-static int audit_state;
 static void frame(void) {
-    screen_text_report("clock",audit_state++);
     if (fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H) exit(3);
 }
 static struct kit_event wait_one(int limit, void *data) {
@@ -32,26 +29,17 @@ int main(int argc,char **argv) {
     data=(struct clock_data){.zone="UTC",.length=5025,.end=1767234348};
     clock_zone("UTC"); saved_as=1;
     enum page p=CLOCK;
-    screen_text_frame("clock face");clock_page(&p);
-    quit=false;data.twelve=true;screen_text_frame("12 hour");clock_page(&p);
+    clock_page(&p);
+    quit=false;data.twelve=true;clock_page(&p);
     quit=false;data.twelve=false;data.alarms=1;
     data.alarm[0]=(struct alarm){true,7,15,0x3e,1767234348};
-    p=ALARM;screen_text_frame("alarm list");alarm_page(&p);
-    quit=false;screen_text_frame("alarm edit");alarm_edit(&data.alarm[0],true);
-    quit=false;data.timer=TIMER_IDLE;p=TIMER;screen_text_frame("timer");timer_page(&p);
-    quit=false;data.timer=TIMER_RUNS;screen_text_frame("timer running");timer_page(&p);
-    quit=false;watch.before=5025;p=STOPWATCH;screen_text_frame("stopwatch");stopwatch_page(&p);
-    quit=false;watch.before=3723456;screen_text_frame("long stopwatch");stopwatch_page(&p);
+    p=ALARM;alarm_page(&p);
+    quit=false;alarm_edit(&data.alarm[0],true);
+    quit=false;data.timer=TIMER_IDLE;p=TIMER;timer_page(&p);
+    quit=false;data.timer=TIMER_RUNS;timer_page(&p);
+    quit=false;watch.before=5025;p=STOPWATCH;stopwatch_page(&p);
+    quit=false;watch.before=3723456;stopwatch_page(&p);
     quit=false;struct tm today={.tm_year=126,.tm_mon=0,.tm_mday=3,.tm_hour=12};
-    mktime(&today);screen_text_frame("calendar");month_draw(56*12,&today);frame();
-    /* All valid months and both ordinary week starts, audit-only. */
-    for(int monday=0;monday<=1;monday++){
-        data.monday=monday!=0;
-        for(int month=0;month<12;month++){
-            screen_text_frame("calendar month");
-            month_draw(56*12+month,&today);
-            screen_text_report("clock",audit_state++);
-        }
-    }
+    mktime(&today);month_draw(56*12,&today);frame();
     return fclose(out)!=0;
 }

@@ -71,6 +71,10 @@ static long long clock_us = 1000000;
 #include "bird-osd.h"
 #include "bird-osd-words.h"
 bool bird_osd_up;
+#define BIRD_LEVEL_DRAWS
+#include "bird-level.h"
+struct bird_level bird_level;
+bool bird_drawn_over;
 
 static void frame(const char *message)
 {
@@ -177,6 +181,24 @@ int main(int argc, char **argv)
    assert(!bird_osd_up && !bird_osd.texture);
    frame("Battery low. Plug in.");
    assert(uploads == 4 && blits == 1);
+
+   /* The narrow panel keeps the message inside the edges. Both bars
+    * are centred in the output, independently of the game's shape. */
+   bird_osd_reset();
+   bird_osd_gl(BIRD_SAID_SAVE_UNREAD, 640, 480);
+   clock_us += BIRD_OSD_SLIDE_US;
+   blits = clears = 0;
+   bird_osd_gl(BIRD_SAID_SAVE_UNREAD, 640, 480);
+   assert(blits && left >= 20 && right <= 620 && bottom == 20 && top <= 480);
+   for (int w = 640; w <= 720; w += 80)
+      for (int kind = 0; kind < 2; kind++)
+      {
+         blits = clears = 0;
+         assert(bird_level_take(kind ? "Brightness 100" : "Volume 0"));
+         bird_level_gl(w, 480);
+         assert(clears && left == (w - 320) / 2 && right == left + 320);
+         assert(bottom == 412 && top == 460);
+      }
 
    /* A television: twice the size. */
    bird_osd_reset();

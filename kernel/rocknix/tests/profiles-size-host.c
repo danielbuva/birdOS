@@ -14,10 +14,9 @@ int main(int argc,char **argv){
     people[2]=(struct person){.id="3",.name="我的原创角色我的原创角色我的原创",.kind=REMOVED};
     people_count=3;
     strcpy(now,"1");
-    struct kit_list list={.label=label,.value=value,.scale=KIT_W<720?2:0,.margin=KIT_W<720?12:0};
     fill_rows();
     for(int i=0;i<item_count();i++){
-        list.selected=i;profiles_picture(&list);
+#include "profiles-picture.h"
         if(KIT_W<720){
             static uint32_t saved[KIT_W*KIT_H];
             memcpy(saved,kit_canvas(),sizeof(saved));

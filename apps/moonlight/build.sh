@@ -56,7 +56,9 @@ T
         -DCMAKE_EXE_LINKER_FLAGS="-L/tmp/static -Wl,--gc-sections,--as-needed,--unresolved-symbols=ignore-in-shared-libs" >/dev/null
     cmake --build /tmp/moonlight -j"$(nproc)" >/dev/null
     $cross-strip -o /out/bin/moonlight /tmp/moonlight/moonlight
-    $cross-gcc -mcpu=cortex-a53 -Os -std=gnu11 -s -Wall -Wextra -Werror -I/birdos/apps/kit -I/birdos/launcher \
+    compiler=$cross-gcc
+    if [[ ${BIRD_DEVICE:-} = rg35xxsp ]]; then compiler=/birdos/tools/device/cc.sh; fi
+    "$compiler" -mcpu=cortex-a53 -Os -std=gnu11 -s -Wall -Wextra -Werror -I/birdos/apps/kit -I/birdos/launcher \
         -o /out/bin/app /birdos/apps/moonlight/app.c /birdos/apps/moonlight/pc.c \
         /birdos/apps/kit/bird-kit.c /birdos/apps/kit/qrcodegen.c
     for p in libssl-dev libexpat1-dev libopus-dev libevdev-dev; do cp /usr/share/doc/$p/copyright /out/LICENSES/$p.txt; done
@@ -74,6 +76,7 @@ if [ -n "${BIRD_TOOLBOX:-}" ]; then
 else
 net=()
 [ -z "${http_proxy:-}" ] || net=(--network host -e http_proxy)
+if [[ ${BIRD_DEVICE:-} = rg35xxsp ]]; then net+=(-e BIRD_DEVICE); fi
 docker run --rm ${net[@]+"${net[@]}"} -v "$PWD:/src" -v "$out:/out" -v "$root:/birdos:ro" -e compile -e OWNER="$(id -u):$(id -g)" \
     "$image" bash -euc '
     if [ "$(dpkg --print-architecture)" != arm64 ]; then

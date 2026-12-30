@@ -10,5 +10,4 @@ void screen_text_frame(const char *name);
 void screen_text_box(int x,int y,int w,int h);
 void screen_text_allow_cut(bool allow);
 struct screen_text_result screen_text_result(void);
-void screen_text_report(const char *fixture,int state);
 #endif

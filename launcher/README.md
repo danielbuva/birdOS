@@ -16,7 +16,8 @@ owns the card catalog. `CLAUDE.md` lists the architectural constraints.
 - [`menu.tsv`](menu.tsv) holds every row, setting and home tile. [MENU](../docs/MENU.md)
   owns its format and the addresses in Favorites and Recent.
 - Favorites are such addresses, replaced atomically, loaded after storage.
-- Menu opens [Recent](../docs/RECENT_GAMES.md) and returns to the same row.
+- Tap Menu to open the quick panel; Menu or B closes it. The optional double tap opens
+  [Recent](../docs/RECENT_GAMES.md), and B returns to the same row.
 - [`bird-page.h`](bird-page.h) shows [pages that another program fills](../docs/MENU.md#pages-with-a-program-behind-them), such as Wi-Fi. That program starts when the page opens.
 - It is built for size, and [its loops over pixels are written out by hand](../docs/MENU.md#the-menus-own-size).
 - Storage readiness changes state without redrawing the screen.

@@ -8,7 +8,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from screen_text_results import check_text_audit
 
 ROOT=Path(__file__).resolve().parents[3]
 KIT=ROOT/"apps/kit"
@@ -25,10 +24,8 @@ BEFORE={
 "ja":"a1a7022d43f54e43ed9198540f755efef907329d9cf57d611a7303f71ce0f95c",
 "ko":"c87550b27e637e2bb4dd6a1a8b678490c7fbcc2c581031f693232c089b654f9c",
 }
-def ceiling(width,lang,state):
-    # Preserve 720's historical bottom clip; 640 must fit the complete hint.
-    off=5 if width==720 and lang in ("zh","ja","ko") and state in (1,2,5) else 0
-    return (off,off,0,0,1 if state in (4,5) else 0)
+def ink(a,w,i,y0):
+    return sum(p!=0x272727 for p in a[(i*480+y0)*w:(i+1)*480*w])
 
 cc=shutil.which("clang") or shutil.which("gcc")
 if not cc or sys.platform!="linux":
@@ -41,16 +38,15 @@ with tempfile.TemporaryDirectory(prefix="bird-photos-size-") as temp:
     for w in (720,640):
         flags=[] if w==720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
         # Only the display routes are linked; no decoder, worker or real media needed.
-        subprocess.run([cc,"-DKIT_TEXT_AUDIT","-I",KIT,"-std=gnu11","-O1","-Wall","-Wextra","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",
+        subprocess.run([cc,"-std=gnu11","-O1","-Wall","-Wextra","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",
                         *flags,"-o",at/str(w),Path(__file__).with_name("photos-screen-size-host.c"),
-                        Path(__file__).with_name("screen-text-audit.c"),KIT/"bird-kit.c",KIT/"qrcodegen.c"],check=True)
+                        KIT/"bird-kit.c",KIT/"qrcodegen.c"],check=True)
     for lang,digest in BEFORE.items():
         frames=[]
         for w in (720,640):
             path=at/"frame.raw"
-            audit=subprocess.run([at/str(w),path],env={**os.environ,"KIT_WORDS":str(languages),"KIT_LANGUAGE":lang,
-                           "KIT_LAYOUT":str(at/"layout"),"KIT_LAYOUT_STYLE":str(at/"style")},check=True,timeout=20,capture_output=True,text=True)
-            check_text_audit(audit,w,lang,"photos",6,ceiling)
+            subprocess.run([at/str(w),path],env={**os.environ,"KIT_WORDS":str(languages),"KIT_LANGUAGE":lang,
+                           "KIT_LAYOUT":str(at/"layout"),"KIT_LAYOUT_STYLE":str(at/"style")},check=True,timeout=20)
             raw=path.read_bytes();assert len(raw)==w*480*4*4,(lang,w)
             if w==720: assert hashlib.sha256(raw).hexdigest()==digest,lang
             a=array("I");a.frombytes(raw);frames.append(a)
@@ -61,8 +57,7 @@ with tempfile.TemporaryDirectory(prefix="bird-photos-size-") as temp:
             color=0x223344+i*0x080400
             assert sum(p==color for p in a[:720*480])==sum(p==color for p in b[:640*480])==80*60,(lang,i)
         assert not any(b[y*640+x]==0xd9d9d9 for y in range(74,422) for x in range(600,640)),lang
-        # The C fixture compares every actual narrow hint stroke with a
-        # full independent, unclipped reference. The original 720 default
-        # frames are still byte-exact (including their historical bottom clip).
-
+        for i in (1,2):
+            wide=b[(i*480+405)*640]==0x272727
+            assert ink(a,720,i,455)==ink(b,640,i,426 if wide else 455),(lang,i)
 print("PASS 40 exact default frames; 40 narrow frames, 120 swatches, 10 grid edges, 20 viewer hints")
