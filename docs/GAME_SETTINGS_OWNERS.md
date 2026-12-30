@@ -171,3 +171,20 @@ same generated file in two fresh processes. All checks pass and
 the file stays byte-exact across native reads. This verifies the
 shared game-choice namespace rather than all provider-specific
 settings; no game content or emulator runs.
+
+## P6: provider changes retain the namespace identity
+
+**Verified / host path decision only.**
+`python3 kernel/rocknix/tests/test-game-provider-choice.py` generates
+the real default/alternate tuples using the existing content-tuples
+generator and current run-content declarations. The positive fixture
+compiles the actual native choice/apply and save-path functions, with
+an isolated original managed-profile marker and a stand-in for core
+availability. Gambatte -> mGBA -> Gambatte for one original GB name
+produces three expected namespace decisions: the two providers have
+different save and state folders, and returning to Gambatte reproduces
+both original paths exactly. Every read preserves the original choice
+file including its unrelated GBA record. No save file or directory
+is created by the pure path decision. This does not execute an emulator,
+restore or migrate actual saves, or prove provider verification,
+mounted packs or the full device persistence lifecycle.
