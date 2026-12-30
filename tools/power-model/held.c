@@ -115,11 +115,14 @@ static int listen_here(void)
 static void menu_asked(int fd, const char *when)
 {
     char text[64];
-    int count = 0;
+    ssize_t n;
     usleep(200000);
-    while (read(fd, text, sizeof(text)) > 0)
-        count++;
-    printf("HELD menu %s %d\n", when, count);
+    printf("HELD menu %s", when);
+    while ((n = read(fd, text, sizeof(text) - 1)) > 0) {
+        text[n] = 0;
+        printf(" %s", strrchr(text, ' ') ? strrchr(text, ' ') + 1 : text);
+    }
+    puts("");
 }
 
 static void heard(int game)

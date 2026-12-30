@@ -16,7 +16,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CC = ["aarch64-linux-gnu-gcc", "-static", "-O1", "-w", "-I", str(ROOT/"launcher")]
-WANT = ["menu tapped 1", "menu lid 0", "game right down", "game stick 1800", "game menu down", "game menu up", "game right up",
+WANT = ["menu tapped ready game", "menu lid ready no", "game right down", "game stick 1800", "game menu down", "game menu up", "game right up",
         "game stick 0", "game select down", "game start down"]
 
 
