@@ -68,3 +68,23 @@ replace text-only checks only when the native check measures the same
 contract; no deletion of an existing assertion on the basis of an include
 or build alone. All findings here are source analysis, not physical
 hardware or full-suite run evidence.
+
+## T4 — native replacements, not fewer checks (host)
+
+The settings-owner inventory now enumerates the actual compiled native
+session keys and validates all 29 independent in-memory lookups. Its
+launcher side compiles the actual menu and checks six documented paths,
+eight ordinary nondefault choice values and one open/read/close per lookup
+using a memory-only stand-in. The original exact documentation checks and
+compiler-free structural fallback remain.
+
+Keep structural checks for structural contracts. Examples examined:
+`test-screen-name.py` scans all quoted UI strings and text assets,
+including strings a particular runtime tour might not display;
+`test-release-launcher-headers.py` and `test-release-launcher.py` check
+the complete source copy list across conditional includes; `test-state-formats.py`
+checks reviewed source identity rather than asserting compatible runtime
+states. An ordinary render or successful build cannot replace these
+contracts without losing what they check. Kernel/boot switch declarations
+and HDMI/device routing assertions also remain outside this ordinary
+host lane. No speculative deletion or broad mixed-case run.
