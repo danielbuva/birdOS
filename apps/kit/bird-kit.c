@@ -1368,6 +1368,15 @@ void kit_list_row(struct kit_list *l, int row)
     if (value && *value) {
         char copy[64];          /* label() may reuse value()'s buffer */
         snprintf(copy, sizeof(copy), "%s", value);
+        if (KIT_W < 720 && l->stack_long_value && height == 44 &&
+            kit_text_width(l->label(l->data, row), l->scale) +
+                kit_text_width(copy, l->scale) + 6 * l->scale > room) {
+            /* Two complete lines, still ordinary glyph proportions. */
+            kit_text_cut(62, y + 2, room, 2, on ? KIT_ACTIVE_TEXT : KIT_TEXT,
+                         l->label(l->data, row));
+            kit_text_right(KIT_W - 62, y + 18, 2, on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy);
+            return;
+        }
         kit_text_right(KIT_W - 62, text_y, l->scale, on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy);
         room -= kit_text_width(copy, l->scale) + 6 * l->scale;
     }
