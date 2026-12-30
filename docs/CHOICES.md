@@ -84,7 +84,7 @@ so its first game mounts it, and a mounted part holds memory (below). The handhe
 ### Changing it on the handheld
 
 Settings > Games > Emulators ([emulators.py](../tools/system/emulators.py), host tests only, on
-no handheld) lists the big things only, each ON CARD or NOT INSTALLED: PSP, DS, arcade, ScummVM and its
+no handheld) lists the big things only, each ON CARD, SELECTED (marked to add) or NOT INSTALLED: PSP, DS, arcade, ScummVM and its
 two data parts, PortMaster, 32-bit ports, Books, and the systems chosen one by one. The other small emulators have no row. Deleting asks
 first and says what stays; deleting PortMaster takes the 32-bit ports with it. It frees the part
 alone: the copy of PortMaster in the ports folder stays for the person's ports. For arcade and
@@ -93,8 +93,8 @@ first, and counts the games, every player's. Only that emulator's folders go, ne
 there cancels like B, and a B pressed while it deletes keeps the save files. Backup and sync never
 delete, so their copies stay and deleted saves can come back with the next sync. To add, A marks
 the ones wanted and X adds them all. Each comes from the file an install kept for it, or from an
-update file of the running build on the card. A guest changes nothing. The screen's texts
-are English only so far.
+update file of the running build on the card. A guest changes nothing. The row statuses and counted add hint are translated; the title and
+some messages remain English.
 
 ### What became a pack before that
 
@@ -511,7 +511,7 @@ before a restart mounts `retroarch` first.
 | PSP, DS | `ppsspp`, `ds` |
 | FBNeo, MAME 2003-Plus | `arcade` |
 | A port, or Tools > PortMaster | `portmaster-runtime`, then `compat32` if the card has it. A 32-bit port that ends at once without it says so |
-| Settings > Games > Saves | `save-import` |
+| Settings > Games > Saves > Import saves | `save-import` |
 
 A part gets the same guarantee as SYSTEM: install, repair and Keep verify it,
 and launch checks only that it is a regular file of the signed size whose
