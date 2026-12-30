@@ -30,16 +30,17 @@ The RG35XX SP comes with two different panels. The tree and panel file for the s
 
 `BIRD_DEVICE=rg35xxsp` goes to the `kernel`, `apps`, `dsperate`, system image (such as
 `system-full`) and `boot-test` steps of `tools/system/build.sh`
-and to the signing of the card files. The `start` step needs nothing. Build the menu hosts
+and to the `start` step and the signing of the card files. Build the menu hosts
 and the system image for the same panel. They share the menu and video buffers.
 A card signed with a key made for that device alone refuses every RG34XX-SP update.
 
-With 1 GB, bird-boot hands every start to U-Boot, which is slower
+The locked part of the loader is the same on both. The card's `START`, built with `BIRD_DEVICE`, takes
+the memory size from the header the first loader stage fills, runs only with exactly 1 GB and tells
+Linux that much. Without it, or with a `START` for 2 GB, U-Boot starts the card, which is slower
 ([when U-Boot starts instead](../kernel/bird-boot/README.md#when-u-boot-starts-instead)).
 
 To look at it without a handheld, `tools/cloud/check-loader-build.py --card IMAGE --release NAME
 --ram 1024 --memory FILE` starts the image and keeps the memory and the display's registers.
-The check then fails with "U-Boot started it", which is what 1 GB should do.
 
 **Sticks.** The RG35XX SP has none, but the upstream tree names their input. The card build takes `io-channels` out of
 its tree (`no_sticks` in `tools/system/card.py`), or the empty input reads as a right stick held part way up.

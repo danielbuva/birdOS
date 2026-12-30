@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
- * bird-boot: from the end of BL31 to the first instruction of Linux, for the
- * RG34XX-SP only. README.md says why each step is here and what is left out.
+ * bird-boot: from the end of BL31 to the first instruction of Linux.
+ * README.md says why each step is here and what is left out.
  * lock.c comes first and decides. This is the part that knows a build: what its
  * selector says, how its kernel is packed and what its Linux is told.
  */
@@ -71,6 +71,10 @@ static void behind(u64 bytes, u64 to_come)
 
 static void arriving(u64 bytes, u64 to_come);
 
+#ifdef RG35XXSP
+#define RAM_MIB 1024UL
+#else
+#define RAM_MIB 2048UL
 /* A unit with 2 GiB has different memory 1 GiB up. */
 static int two_gigabytes(void)
 {
@@ -82,6 +86,7 @@ static int two_gigabytes(void)
 	asm volatile("dc civac, %0; dsb sy" : : "r" (high));
 	return *low == 0x42495244 && *high == 0x424f4f54;
 }
+#endif
 
 /* What the card sends, and the controller's list behind it. */
 static u64 archive_whole(void)
@@ -459,6 +464,11 @@ static int load(const struct start_told *from)
 		return err;
 #endif
 #ifdef MIDDLE
+#ifdef RG35XXSP
+	/* FAST supplies the length used to mark pages and poll them on the second core. */
+	if (pair_middle() > archive.bytes)
+		return ODD;
+#endif
 	if (leave_archive && pair_middle())
 		pair_middle_marks(archive_at());
 #endif
@@ -603,7 +613,7 @@ static int tell_linux(void)
 	if (node < 0)
 		return ODD;
 	cells[0] = cpu_to_fdt64(0x40000000);
-	cells[1] = cpu_to_fdt64(0x80000000);
+	cells[1] = cpu_to_fdt64(RAM_MIB << 20);
 	err = fdt_setprop_string(tree, node, "device_type", "memory") ||
 	      fdt_setprop(tree, node, "reg", cells, 16) ||
 	      fdt_add_mem_rsv(tree, at, archive_room());
@@ -769,9 +779,18 @@ int start_linux(const struct start_told *from)
 	u64 bytes;
 	int err;
 
+#ifdef RG35XXSP
+	/* sunxi_image.h, boot_file_head at 0x20000. SPL measured RAM before it loaded us. */
+	if (memcmp((const void *)0x20004, "eGON.BT0", 8) || readl(0x20024) != RAM_MIB)
+		return ODD;
+#endif
 	ticks[T_ENTRY] = from->entered;
 	ticks[T_ENTRY_DONE] = ticks[T_SETUP] = ticks[T_MAIN] = from->opened;
+#ifdef RG35XXSP
+	err = load(from);
+#else
 	err = two_gigabytes() ? load(from) : ODD;
+#endif
 	if (!err) {
 		if (tree_last)
 			told.err = tell_linux();

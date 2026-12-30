@@ -23,7 +23,7 @@ if on middle_part; then export MIDDLE=1; fi
 if on both_kernels; then export BESIDE=1; fi
 unset FOUR_CORES
 if on four_cores; then export FOUR_CORES=1; fi
-TWO_PARTS=1 sh /kernel/bird-boot/build.sh /inputs/boot/uboot.tgz "$out/no-uboot" 1024 "$out/build"
+BIRD_DEVICE=${BIRD_DEVICE:-} TWO_PARTS=1 sh /kernel/bird-boot/build.sh /inputs/boot/uboot.tgz "$out/no-uboot" 1024 "$out/build"
 cp "$out/build/START" "$out/START"
 rm -rf "$out/build" "$out/no-uboot"
 sha256sum "$out/START"
