@@ -45,6 +45,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
 out=$(cd "$1" && pwd); number=$2; follows=$3; keys=$(cd "$4" && pwd); from=${5:-prepare}; last=${6:-sign}
+# Told at each start of a build, never a reason to stop it.
+python3 -B "$here/portmaster-newest.py" | tee "$out/portmaster-newest.txt" || :
 for name in "$from" "$last"; do
     case $name in prepare|fetch|base|boot|cores|apps|providers|dsperate|system|sign) ;; *) exit 2 ;; esac
 done

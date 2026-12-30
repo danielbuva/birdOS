@@ -79,7 +79,7 @@ def other_cpu(path: str) -> bool:
     """PortMaster's x86-64 programs. Its scripts pick a program by DEVICE_ARCH,
     which is aarch64 here, so no image, pack or card carries them."""
     return (path.endswith((".x86_64", ".x86_64.so"))
-            or path.startswith("runtimes/love_11.5/libs.x86_64/"))
+            or path.startswith(("runtimes/love_11.5/libs.x86_64/", "libs.x86_64/")))
 
 
 def excluded(path: str) -> bool:
