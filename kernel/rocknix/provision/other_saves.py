@@ -440,4 +440,9 @@ class Finder:
             ledger = json.dumps(self.ledger).encode("ascii")
         write(self.data/LEDGER, ledger)
         text = [f"Saves on the card in the second slot ({self.system_name()}). It is only read.", "", *self.said]
-        write(self.data/LIST, ("\n".join(text) + "\n").encode("utf-8", "surrogateescape"))
+        text = "\n".join(text) + "\n"
+        try:
+            text = text.encode("utf-8", "surrogateescape")
+        except UnicodeEncodeError:  # as above, such as the date of an earlier copy
+            text = text.encode("utf-8", "replace")
+        write(self.data/LIST, text)
