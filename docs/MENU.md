@@ -49,7 +49,7 @@ which is what Recent, Favorites and installed apps have written down.
 | `list` | Opens a list from the card: systems, ports, favorites, recent, search, listen, read, watch, collections |
 | `open` | Ends the menu with an [action](SUPERVISOR.md); the supervisor runs the app and comes back |
 | `setting` | Changes the value in place |
-| `info` | Nothing. The row shows a fact |
+| `info` | Nothing. The row shows a fact. A `keys-*` target shows fixed buttons (Settings > Controls > Game shortcuts) |
 | `power` | Restart or shut down |
 | `apps` | A page that has no rows of its own and shows once an [installed app](#rows-of-installed-apps) is on it |
 | `later` | Not built yet. Kept here as the agreed place, never shown |

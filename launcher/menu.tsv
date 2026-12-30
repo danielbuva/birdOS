@@ -68,6 +68,15 @@ manage.controls.pad	TYPE	setting	button-type
 manage.controls.style	STYLE	setting	button-hint-style
 manage.controls.color	COLOR	setting	button-hint-color
 manage.controls.tester	INPUT TESTER	open	input-tester		recent
+# Menu held with a button, in a game. They are fixed: these rows only tell them.
+manage.controls.keys	GAME SHORTCUTS	page
+manage.controls.keys.dpad	D-PAD AS STICK	info	keys-dpad
+manage.controls.keys.menu	GAME MENU	info	keys-menu
+manage.controls.keys.save	SAVE STATE	info	keys-save
+manage.controls.keys.load	LOAD STATE	info	keys-load
+manage.controls.keys.fast	FAST FORWARD	info	keys-fast
+manage.controls.keys.quit	QUIT GAME	info	keys-quit
+manage.controls.keys.light	BRIGHTNESS	info	keys-brightness
 manage.battery	BATTERY	page
 manage.battery.left	TIME LEFT	info	time-left
 manage.battery.limit	CHARGE LIMIT	setting	charge-limit
@@ -357,6 +366,7 @@ off	OFF
 player	PLAYER
 players	PLAYERS
 reserve-note	HELPS DEMANDING GAMES RUN WELL
+shortcut-note	PRESS THESE BUTTONS IN A GAME
 left-note	ESTIMATED FROM HOW YOU PLAY
 left-learning	NOT ENOUGH DATA YET
 left-charging	CHARGING

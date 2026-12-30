@@ -873,7 +873,7 @@ static u8 setting_value[SETTING_COUNT];
 static u8 light_step = BIRD_STEP;
 static int setting_failed;
 /* What a row about the handheld says, once its page has been open. */
-static char info_text[MENU_INFO_COUNT][MENU_TEXT_MAX + 6U];
+static char info_text[MENU_INFO_COUNT][MENU_TEXT_MAX + 12U]; /* a whole shortcut row */
 static int left_known; /* the time-left row has a number */
 static u32 card_state; /* of the second card, in card_states */
 static int card_watched;
@@ -7490,6 +7490,8 @@ static __attribute__((noinline, minsize)) const char *selected_note(void) {
         return menu_word[WORD_GAMES_NONE_NOTE];
     if (node->kind == MENU_KIND_INFO && node->target == MENU_INFO_VERSION)
         return MENU_VERSION_NOTE;
+    if (node->kind == MENU_KIND_INFO && node->target >= MENU_INFO_KEYS)
+        return menu_word[WORD_SHORTCUT_NOTE];
     if (node->kind == MENU_KIND_INFO)
         return menu_word[node->target == MENU_INFO_RESERVE ? WORD_RESERVE_NOTE :
                          node->target == MENU_INFO_TIME_LEFT ?
@@ -7653,6 +7655,8 @@ static __attribute__((noinline, minsize)) void refresh_page_info(void) {
             (void)append_text(text, length, MENU_VERSION);
         } else if (node->target == MENU_INFO_TIME_LEFT) {
             read_time_left(text, length);
+        } else if (node->target >= MENU_INFO_KEYS) {
+            (void)append_text(text, length, menu_keys[node->target - MENU_INFO_KEYS]);
         } else {
             read_second_card(text, length);
             /* Watched from the first look on: the early menu's own path to
