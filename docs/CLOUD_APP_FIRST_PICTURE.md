@@ -140,3 +140,19 @@ host tracing restrictions. Those app-test results are **blocked**, not
 passing; the independent native lookup fixture above passed without
 running those process-lifecycle cases. No sanitizer setting was changed
 and no app or device wall-time claim is made.
+
+## Q6e — Calculator: no app-specific preparation to remove
+
+**Verified / host.** `python3 kernel/rocknix/tests/test-calculator-first-picture.py`
+executes the actual Calculator entry with an in-memory kit owner,
+counts its calls before the first requested wait, and returns Quit.
+The first picture consists of one page, one help line, 20 key labels,
+20 width measurements, 21 explicit fills (20 keys and the value
+panel), and two right-aligned value lines. The initial zero has visible
+ink before the only requested wait; then the app returns normally.
+
+The app's source does not acquire a data file, child process or
+timer before this picture beyond shared kit opening. The in-memory
+fixture does not measure real kit opening/device setup; the 20
+visible keys and panel are required by the first picture, so no
+change to Calculator is warranted here. No hardware latency claim.
