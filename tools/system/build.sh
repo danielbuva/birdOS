@@ -192,7 +192,7 @@ if [[ -n ${BIRD_DEVICE:-} ]]; then
     # release.sh refuses the mark left here.
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work" "$image" \
         bash -ec '[[ ! -s /work/built/base ]] || exit 3; mkdir -p /work/built; echo "$1" >/work/built/device' mark "$BIRD_DEVICE" || {
-        echo "$BIRD_SOURCE_VOLUME holds a release's parts, or could not be read: give $BIRD_DEVICE its own volume" >&2; exit 2; }
+        echo "$volume holds a release's parts, or could not be read: give $BIRD_DEVICE its own volume" >&2; exit 2; }
     case "$cmd" in
         kernel|start|boot-test) extra+=(-e "BIRD_DEVICE=$BIRD_DEVICE") ;;
         apps|dsperate|providers|native-apps|system|system-native|system-full|system-multilib|system-packs)

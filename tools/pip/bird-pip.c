@@ -260,25 +260,6 @@ static void help_draw(void)
     pip_hint_picture();
 #else
     kit_fill(0, 0, KIT_W, KIT_H, 0x101018);
-#if defined(BIRD_CONTRACT_HEADER) && BIRD_DEVICE_FB_WIDTH == 640
-    /* No built-in stick. Use that space for Back when the second line
-     * runs long in translation. Keep both rows in the shared 52 pixels. */
-    const char *move = kit_word("STICK MOVE  DPAD CORNER  L1 R1 SIZE  A PAUSE");
-    const char *play = kit_word("L2 R2 SEEK  Y SWITCH AUDIO  X CLOSE  B BACK");
-    const char *pad = strstr(move, "DPAD ");
-    const char *back = strstr(play, "  B ");
-    char first[256], second[256];
-    if (pad)
-        move = pad;
-    if (back && kit_hint_width(play) > KIT_W) {
-        snprintf(first, sizeof(first), "%s%s", move, back);
-        snprintf(second, sizeof(second), "%.*s", (int)(back - play), play);
-        move = first;
-        play = second;
-    }
-    kit_hint_center(0, KIT_W, 7, 0xffffff, 0x101018, move);
-    kit_hint_center(0, KIT_W, 31, 0xffffff, 0x101018, play);
-#else
     kit_hint_center(0, KIT_W, 7, 0xffffff, 0x101018, "STICK MOVE  DPAD CORNER  L1 R1 SIZE  A PAUSE");
     kit_hint_center(0, KIT_W, 31, 0xffffff, 0x101018, "L2 R2 SEEK  Y SWITCH AUDIO  X CLOSE  B BACK");
 #endif

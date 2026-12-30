@@ -29,7 +29,6 @@ def drawing(folder):
     # Leave out Linux event handling, mpv and networking. Use the real kit
     # measurements, word lookup, button shapes, line breaks and letters.
     kit = (ROOT / "apps/kit/bird-kit.c").read_text()
-    pip = (ROOT / "tools/pip/bird-pip.c").read_text()
     moon = (ROOT / "apps/moonlight/app.c").read_text()
     (folder / "stream.h").write_text(between(moon, '        args[n++] = "-width"', '        args[n++] = "-fps"'))
     (folder / "drawing.h").write_text(
@@ -39,9 +38,7 @@ def drawing(folder):
         between(kit, 'int kit_hint_width(', '#if KIT_NARROW') +
         between(kit, 'static int line_end(', 'void kit_image(') +
         between(moon, '#define NOTICE_H', '\n') + '\n' +
-        between(moon, 'static void notice(', 'struct sums {') +
-        'static void pip_help(void) {\n' +
-        between(pip, '    kit_fill(0, 0, KIT_W, KIT_H, 0x101018);', '    kit_show();') + '}\n')
+        between(moon, 'static void notice(', 'struct sums {'))
 
 
 def recipes(folder, env, width):

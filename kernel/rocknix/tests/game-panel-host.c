@@ -110,8 +110,6 @@ int main(int argc, char **argv)
         }
         limit = KIT_H;
         video_check();
-        limit = 52;
-        pip_help();
     }
     fclose(mask);
     return 0;
