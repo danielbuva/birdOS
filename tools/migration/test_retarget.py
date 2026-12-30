@@ -124,6 +124,10 @@ class ReverseRoute(unittest.TestCase):
 
     def test_case_equivalent_source_mapping_collision(self):
         self.put(self.source, "ROMS/GB/Example.gb", b"one")
+        if (self.source / "ROMS/GB/example.gb").exists():
+            reason = "source filesystem cannot store names differing only in case"
+            print("skip -", self._testMethodName, reason)
+            self.skipTest(reason)
         self.put(self.source, "ROMS/GB/example.gb", b"two")
         self.prepare()
         result = retarget(self.archive, self.target, apply=True)

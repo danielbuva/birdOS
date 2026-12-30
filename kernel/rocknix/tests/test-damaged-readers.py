@@ -13,6 +13,7 @@ import random
 import sys
 import tempfile
 import unittest
+from host_requirements import bash_has_mapfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -45,6 +46,10 @@ class DamagedReaders(unittest.TestCase):
         self.check("themes")
 
     def test_where_a_resume_point_goes_back(self):
+        if not bash_has_mapfile():
+            reason = "bird-link needs Bash mapfile -d and process substitution waits"
+            print("skip -", reason)
+            self.skipTest(reason)
         self.check("link")
 
     def test_a_folder_name_that_is_not_utf8(self):

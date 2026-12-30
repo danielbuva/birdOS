@@ -538,7 +538,10 @@ EOF
     cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. -I"$OLDPWD/apps/achievements/emulator" "$OLDPWD/$dir/check-session.c" -o session
     ./session
     # The handheld's own buttons are bound without a file. They follow the same rules.
-    grep -Pzoq '\+         bird_bind_pad\(port\);\n\+         bird_pad_bound\(port\);\n' "$OLDPWD/$dir/h700-pad.patch"
+    python3 - "$OLDPWD/$dir/h700-pad.patch" <<'PYTHON'
+import pathlib, sys
+assert b"+         bird_bind_pad(port);\n+         bird_pad_bound(port);\n" in pathlib.Path(sys.argv[1]).read_bytes()
+PYTHON
     sed -n '/^+enum bird_resume_phase$/,/^+}$/s/^+//p' "$OLDPWD/$dir/bird-resume.patch" >resume-api.h
     sed -n '/^+enum bird_pair_result$/,/^+void bird_slot_end/s/^+//p' "$OLDPWD/$dir/bird-pair.patch" >pair-api.h
     cc -std=c11 -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-resume.c" -o resume
@@ -546,7 +549,7 @@ EOF
     cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror "$OLDPWD/$dir/check-save.c" -o save
     mkdir empty
     (cd empty && ../save)
-    if [[ $(uname -s) == Linux ]] && printf '#include <zlib.h>\n#include <features.h>\n#ifndef __GLIBC__\n#error needs glibc\n#endif\n' | cc -E -x c - >/dev/null 2>&1; then
+    if printf '#include <zlib.h>\n#include <features.h>\n#ifndef __GLIBC__\n#error needs glibc\n#endif\n' | cc -E -x c - >/dev/null 2>&1; then
         cc -O2 -fno-builtin -Wall -Wextra -Werror -DBIRD_SAVE_RUN='"run"' -Wl,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename \
             "$OLDPWD/$dir/drastic-save.c" "$OLDPWD/$dir/check-drastic-save.c" -ldl -lz -o check-drastic
         mkdir drastic
@@ -577,7 +580,7 @@ EOF
         mkdir saved-openbor
         (cd saved-openbor && ../openbor-pair)
     else
-        echo 'skip - DraStic stdio adapter needs Linux glibc and zlib headers'
+        echo 'skip - DraStic stdio adapter needs glibc and zlib headers'
     fi
     runner=$OLDPWD/kernel/rocknix/stock-root/run-content.sh
     sed -n -e '/^retroarch_save_profile() {$/,/^}$/p' \

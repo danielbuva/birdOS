@@ -21,7 +21,7 @@ class MigrationCoreTests(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
-        self.root = Path(self.folder.name)
+        self.root = Path(self.folder.name).resolve()
         self.source = self.root / 'source'
         self.source.mkdir()
         self.destination = self.root / 'destination'
@@ -87,6 +87,10 @@ class MigrationCoreTests(unittest.TestCase):
 
     def test_destination_collisions_all_retained(self):
         self.add('games/NES/A.nes', b'one')
+        if (self.source / "games/nes/a.nes").exists():
+            reason = "source filesystem cannot store names differing only in case"
+            print("skip -", self._testMethodName, reason)
+            self.skipTest(reason)
         self.add('games/nes/a.nes', b'two')
         self.add('games/nes/second.nes', b'three')
         backup(self.source, self.archive, self.inventory())
@@ -167,7 +171,7 @@ class MigrationCoreTests(unittest.TestCase):
         self.assertTrue(report['namespace_verified'])
         self.assertFalse(report['all_mapped_files_verified'])
         self.assertEqual(alias.read_bytes(), b'already present')
-        self.assertFalse((alias.parent/'Test.gba').exists())
+        self.assertEqual(list(alias.parent.iterdir()), [alias])
 
     def test_large_folder_bounded_namespace_scans(self):
         for n in range(10000):
