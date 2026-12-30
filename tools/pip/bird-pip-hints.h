@@ -28,7 +28,7 @@ static void pip_join(char *out,size_t size,char groups[][96],int count)
     *out=0;
     for(int i=0;i<count;i++) {
         size_t n=strlen(out);
-        snprintf(out+n,size-n,"%s%s",n?"  ":"",groups[i]);
+        snprintf(out+n,size-n,"%s%.95s",n?"  ":"",groups[i]);
     }
 }
 #endif

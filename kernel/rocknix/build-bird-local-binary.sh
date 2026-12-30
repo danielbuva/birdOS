@@ -389,7 +389,8 @@ compile_worker() {
 		# +8 KB: Wi-Fi as a page of the menu itself.
 		# +1 KB: that page waits for its turn at the radio.
 		# +1 KB: button type, marks and color chosen one by one.
-		[ "$(file_bytes "$OUTPUT_PATH")" -le 71680 ] || \
+		# +1 KB: the last networks found, shown while it searches again.
+		[ "$(file_bytes "$OUTPUT_PATH")" -le 72704 ] || \
 			fail 'input tester exceeded its binary budget'
 	fi
 }
