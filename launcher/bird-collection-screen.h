@@ -212,6 +212,28 @@ static void collection_draw_rows(const struct collection_screen *screen) {
     }
 }
 
+/* The narrow crop leaves 620 logical pixels between the list margins.
+ * A complete name still fits on two ordinary 2x lines before the next row. */
+static void collection_draw_title(int y, const char *name) {
+#if BIRD_DEVICE_FB_WIDTH < 720
+    if (words_length(name) * 18 > 620) {
+        int column = 0;
+        for (const char *at = words_of(name); *at;) {
+            u32 c = words_decode(&at);
+            int cells = words_columns(c);
+            if (column + cells > 51) {
+                column = 0;
+                y += 24;
+            }
+            words_character(50 + column * 12, y, c, 2, COLOR_TEXT);
+            column += cells;
+        }
+        return;
+    }
+#endif
+    label_text(50, y, name, 3, COLOR_TEXT);
+}
+
 static void collection_show(struct collection_screen *screen, int view) {
     screen->view = view;
     screen_clear();
@@ -225,12 +247,12 @@ static void collection_show(struct collection_screen *screen, int view) {
         label_text((LAYOUT_W - 12 * words_length("SELECT CANCEL  START SAVE")) / 2, 454,
                    "SELECT CANCEL  START SAVE", 2, WIFI_COLOR_BAR);
     } else if (view == COLLECTION_ROWS) {
-        label_text(50, 76, screen->value, 3, COLOR_TEXT);
+        collection_draw_title(76, screen->value);
         collection_draw_rows(screen);
         label_text(50, 440, "A SELECT   B BACK", 2, WIFI_COLOR_BAR);
     } else if (view == COLLECTION_ASK) {
         label_text(50, 150, "DELETE COLLECTION", 3, COLOR_TEXT);
-        label_text(50, 200, screen->value, 3, COLOR_TEXT);
+        collection_draw_title(200, screen->value);
         label_text(50, 260, "ITS GAMES STAY ON THE CARD", 2, COLOR_MUTED);
         label_text(50, 440, "A DELETE   B CANCEL", 2, WIFI_COLOR_BAR);
     } else {
