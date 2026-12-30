@@ -30,6 +30,11 @@ or a name takes the whole screen ([On the menu's page](#on-the-menus-page)).
    pages (lower case, upper case, symbols) that together hold every printable ASCII character, plus SPACE, DELETE and
    JOIN. A types, B deletes, Y changes page, X hides the password, START joins. B on an empty password goes back to the
    list.
+   The last whole list is there again the moment the page opens or Y searches again, "Searching..." beside the heading,
+   and rows keep their order while the search runs. What the search doesn't hear is gone when it ends; a pick that
+   stops the search finishes it on the way back to the list. The list is kept in memory only (`/run/bird/wifi-heard`):
+   the names of networks around are never written to the card, so after a restart the known networks show at once and
+   the others as they are found. Choosing one that is no longer there ends in "Not found". Host-tested, on no unit.
 3. The handheld stays on the list while it joins. That network's line says "Connecting..." ("Other..." for a hidden
    one), the line under the list says it can take over a minute, and B stops. When it works, the network moves to the
    top as "Connected". When it doesn't, its line says "Failed" or, for a network that was never seen in the 15 s before
