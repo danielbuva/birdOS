@@ -816,6 +816,28 @@ int main(void) {
             air = sky;
             air_count = 10;
         }
+        /* The list began as the last one, and the network that joins by itself is not its first. */
+        {
+            static const u16 leave[] = {BIRD_BUTTON_B};
+            static const struct air later[] = {{"Near", -45 * 100, WIFI_PSK, 0, 0},
+                                               {"Mine", -60 * 100, WIFI_PSK, 0, 0},
+                                               {"Mine", -60 * 100, WIFI_PSK, 1, 60}};
+            air = later;
+            air_count = 2;
+            script(leave, 1);
+            press_after[0] = 16;
+            wifi_application(envp, 0);
+            keep_heard = 1;
+            air_count = 3;
+            script(leave, 1);
+            press_after[0] = 160;
+            wifi_application(envp, 0);
+            ok &= check(!wifi_networks[0].in_use && wifi_networks[1].in_use && waits < 90,
+                        "the page rests once the network is joined, wherever its row is");
+            keep_heard = 0;
+            air = sky;
+            air_count = 10;
+        }
         {
             static struct wifi_network full[WIFI_MAX_NETWORKS], one_more;
             int length = 0;
