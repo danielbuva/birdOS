@@ -1765,7 +1765,7 @@ static int screen(void)
         if (fresh || over || problem || kit_now() - drawn >= 200) {     /* Y sets drawn back */
             int settled = got + nothing + bad;
             drawn = kit_now();
-            kit_progress(KIT_W < 720 ? 330 : 338, over ? 1 : settled, over ? 1 : game_count ? game_count : 1);
+            scraper_progress(over ? 1 : settled, over ? 1 : game_count ? game_count : 1);
             if (over && !game_count)
                 line(364, 3, KIT_TEXT, "NO GAMES ON THIS CARD YET");
             else if (over && !nothing && !bad && !is_full)
