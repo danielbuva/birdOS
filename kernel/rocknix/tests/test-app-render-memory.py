@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Q2 resource counts for ordinary actual native render/return loops."""
 from pathlib import Path
-import re
+import os
 import shutil
 import subprocess
 import sys
@@ -29,45 +29,21 @@ with tempfile.TemporaryDirectory(prefix="bird-app-render-memory-") as tmp:
     elif sys.argv[1:] == ["--media-display"]:
         cases = ("RADIO", "TV", "MOONLIGHT", "BROWSER", "GUIDE")
     elif sys.argv[1:] == ["--tools-display"]:
-        cases = ("SCRAPER", "PATCHES", "SHORTCUTS", "GAMES", "ACHIEVEMENTS",
+        cases = ("SCRAPER", "PATCHES", "SHORTCUTS", "GAMES",
                  "FILE_TRANSFER", "REMOTE_OFF")
-        # Source-only extraction of render helpers. No service, credentials,
-        # backup, synchronization, actual games, or transfer operation.
-        scraper=(ROOT/"apps/scraper/bird-scraper.c").read_text()
-        line,=re.findall(r"static void line\(int y, int scale, uint32_t color, const char \*format, \.\.\.\)\n\{.*?\n\}",scraper,re.S)
-        number,=re.findall(r"static const char \*number\(int n\)\n\{.*?\n\}",scraper,re.S)
-        (temp/"scraper-status-fixture.h").write_text(line+"\n"+number+"\n")
-        patches=(ROOT/"apps/patches/patches.c").read_text()
-        row,=re.findall(r"struct row \{.*?\n\};",patches,re.S)
-        detail=patches[patches.index("static bool details("):]
-        body=detail[detail.index("    char address[120];"):detail.index("    for (;;)",detail.index('    kit_help("B BACK");'))]
-        (temp/"patch-details-fixture.h").write_text(row+"\nstatic void details_picture(const struct row *r){\n"+body+"}\n")
-        games=(ROOT/"apps/games/games.c").read_text()
-        names,=re.findall(r"static const char \*names\(const char \*system\)\n\{.*?\n\}",games,re.S)
-        label,=re.findall(r"static const char \*shelf_label\(void \*data, int row\)\n\{.*?\n\}",games,re.S)
-        value,=re.findall(r"static const char \*shelf_value\(void \*data, int row\)\n\{.*?\n\}",games,re.S)
-        start=games.index('            kit_page("FREE GAMES");')
-        body=games[start:games.index("            redraw = false;",start)]
-        (temp/"games-home-fixture.h").write_text(
-            'struct shelf { const char *system; int first,count; };\n'
-            'static const struct shelf shelves[]={{"GB",0,2},{"GBC",2,3}};\n'
-            +names+"\n"+label+"\n"+value+"\nstatic void games_home(struct kit_list *arg){\n"
-            "struct kit_list list=*arg;\n"+body+"}\n")
-        achievements=(ROOT/"apps/achievements/screen.c").read_text()
-        help_body,=re.findall(r"static void what_counts\(void\)\n\{.*?\n\}",achievements,re.S)
-        (temp/"achievements-help-fixture.h").write_text(help_body+"\n")
-        transfer=(ROOT/"apps/file-transfer/transfer.c").read_text()
-        amount,=re.findall(r"static const char \*amount\(unsigned long long n, char \*out, size_t room\)\n\{.*?\n\}",transfer,re.S)
-        progress,=re.findall(r"static void show_progress\(void\)\n\{.*?\n\}",transfer,re.S)
-        (temp/"transfer-progress-fixture.h").write_text(
-            "static struct {char file[256]; unsigned long long done,whole,count,bytes;"
-            "bool phone,full,moving;} show;\n"+amount+"\n"+progress+"\n")
-        remote=(ROOT/"apps/remote-access/remote.c").read_text()
-        start=remote.index("    if (!show.on) {",remote.index("static void draw(void)"))
-        body=remote[start:remote.index('    kit_text(50, 88, 3, KIT_GOOD, "SSH is on");',start)]
-        body=body[body.index("\n")+1:body.rindex("    }")]
-        (temp/"remote-off-fixture.h").write_text(
-            'static void remote_off(void){kit_page("SSH");\n'+body+"}\n")
+        # Achievements needs the real pinned rcheevos headers, not stand-ins.
+        print("skip - Achievements: pinned rcheevos headers not provided by this host fixture")
+        catalogue = temp / "catalog.tsv"
+        catalogue.write_text("".join(
+            f"GB\tOriginal{i}.gb\t1\t" + "0"*64 +
+            f"\tCC0\tOriginal game {i}\tOriginal author\thttps://example.invalid/game{i}\t-\n"
+            for i in range(10)))
+        with (temp / "games-catalog.h").open("wb") as header:
+            subprocess.run([sys.executable, "-B", ROOT / "apps/games/pack.py", catalogue],
+                           stdout=header, check=True)
+        subprocess.run([sys.executable, "-B", ROOT / "apps/file-transfer/make-page.py",
+                        temp / "page.generated.h"], check=True)
+        (temp / "empty-library").mkdir()
     elif sys.argv[1:]:
         raise SystemExit("expected --settings, --media-display, --tools-display or no arguments")
     for app in cases:
@@ -84,4 +60,5 @@ with tempfile.TemporaryDirectory(prefix="bird-app-render-memory-") as tmp:
                         Path(__file__).with_name("app-render-memory-host.c"),
                         KIT / "bird-kit.c", KIT / "qrcodegen.c", "-lm", "-pthread", *extra], check=True)
         print(app, flush=True)
-        subprocess.run([exe], check=True, timeout=90)
+        subprocess.run([exe], env={**os.environ, "BIRD_GAMES_FIXTURE": str(temp / "empty-library")},
+                       check=True, timeout=90)
