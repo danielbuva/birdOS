@@ -156,3 +156,20 @@ timer before this picture beyond shared kit opening. The in-memory
 fixture does not measure real kit opening/device setup; the 20
 visible keys and panel are required by the first picture, so no
 change to Calculator is warranted here. No hardware latency claim.
+
+## Q6f — Notes: measure the required local read
+
+**Verified / host.** `python3 kernel/rocknix/tests/test-notes-first-picture.py`
+executes actual Notes entry for one original fictional game, using
+two short original notes in a disposable normal directory and an
+in-memory kit Back callback. The app opens the one file read-only,
+checks it once with fstat, performs two read calls (43 bytes and EOF),
+closes it, makes one ordinary owner-state query, draws both notes,
+and waits once for Back. The fixture checks the complete original
+file bytes and directory contents unchanged at return. No edit,
+phone, worker or device route is used.
+
+This data and the normal owner-state fact are needed for truthful
+first display. No unnecessary app-specific wait or second file
+read is established; no production change. Shared kit opening
+and hardware I/O are not measured by this fixture.
