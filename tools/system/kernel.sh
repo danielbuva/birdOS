@@ -707,6 +707,15 @@ for option in $absent; do scripts/config --disable "$option"; done
 scripts/config --enable SQUASHFS_FILE_DIRECT --enable SQUASHFS_COMPILE_DECOMP_MULTI
 scripts/config --set-str EXTRA_FIRMWARE \
     "panels/anbernic,rg34xx-sp-panel.panel panels/anbernic,rg34xx-sp-v2-panel.panel"
+# Another handheld, chosen at build time (devices/README.md). Its screen's commands go in beside ours.
+case ${BIRD_DEVICE:-} in
+    '') ;;
+    rg35xxsp)
+        test -f 'external-firmware/panels/anbernic,rg35xx-sp-v2-panel.panel'
+        scripts/config --set-str EXTRA_FIRMWARE \
+            "$(scripts/config --state EXTRA_FIRMWARE) panels/anbernic,rg35xx-sp-v2-panel.panel" ;;
+    *) echo "unknown device: $BIRD_DEVICE" >&2; exit 2 ;;
+esac
 # Most of early memory setup is one record for each RAM page. Let a kernel
 # thread finish them beside the rest of the boot.
 [ "$trial_watchdog" = 0 ] || scripts/config --set-val WATCHDOG_OPEN_TIMEOUT 90
@@ -915,6 +924,11 @@ else
 fi
 echo "$tree_sha  $out/${dt##*/}" | sha256sum -c -
 echo "$revised_sha  $out/${revised##*/}" | sha256sum -c -
+if [ "${BIRD_DEVICE:-}" = rg35xxsp ]; then
+    other=allwinner/sun50i-h700-anbernic-rg35xx-sp-v2-panel.dtb
+    make -j4 DTC_FLAGS=-@ "$other"
+    scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$other" -o "$out/${other##*/}" $blobs
+fi
 scripts/dtc/dtc -q -I dtb -O dts "$out/${dt##*/}" |
     python3 -B /recipe/h700-pad.py --check-board /contract/bird-device-contract.h
 make -j4 DTC_FLAGS=-@ Image modules

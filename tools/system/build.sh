@@ -184,6 +184,11 @@ case "$cmd" in
         fi ;;
 esac
 extra=()
+# Another handheld's screen goes into the kernel (kernel.sh, devices/README.md).
+if [[ -n ${BIRD_DEVICE:-} ]]; then
+    [[ $cmd = kernel ]] || { echo "BIRD_DEVICE is for the kernel step only" >&2; exit 2; }
+    extra+=(-e "BIRD_DEVICE=$BIRD_DEVICE")
+fi
 if [[ -n ${BIRD_ALPHA_PARTS:-} ]]; then
     if [[ $cmd != system-multilib || $BIRD_ALPHA_PARTS != 1 || -n ${BIRD_IMAGE_SUFFIX:-} ]]; then
         echo "BIRD_ALPHA_PARTS=1 requires system-multilib without a suffix" >&2
