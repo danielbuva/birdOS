@@ -142,3 +142,18 @@ The four existing ordinary Picture app tests
 with original card placeholders, real app reopen and exact retained
 choices. Their source fixture touches only its disposable tree.
 Other provider/application settings still need matched tests.
+
+## P3: inherited defaults leave no per-game override
+
+**Verified / host.** `python3 kernel/rocknix/tests/test-game-choice-default.py`
+uses the existing plain-menu film's disposable-card adapter and actual
+`choices_scan` / `choices_write` functions. A single original game
+starts with explicit core, power, opening mode and title-start values
+different from its system. Selecting all four inherited defaults
+removes only the game row. The system row and an unrelated GBA row
+match byte for byte. Rescanning recovers the inherited extras and title
+values, zero core/power override, and a second identical reset produces
+the same complete file. No other choice record, temporary file or actual
+user data is touched. The four Picture app tests in P2 also exercise
+returning Picture fields and looks to the normal defaults. Other
+provider-owned reset semantics remain separate.
