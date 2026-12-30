@@ -20,7 +20,7 @@ NAMES = ("rg35xxsp", "rg35xxh")
 
 class OtherScreens(unittest.TestCase):
     def test_made_files_are_current(self):
-        for name in NAMES:
+        for name in (*NAMES, "rgcubexx"):
             subprocess.run([sys.executable, "-B", str(SCREEN), "--check", name], check=True)
 
     def test_menu_is_the_middle_of_ours(self):
