@@ -187,7 +187,9 @@ extra=()
 # Mount the selected panel only for the programs that draw on it. Kernel and
 # boot-test already choose their board files by name.
 if [[ -n ${BIRD_DEVICE:-} ]]; then
-    [[ $BIRD_DEVICE = rg35xxsp ]] || { echo "Unknown device: $BIRD_DEVICE" >&2; exit 2; }
+    [[ $BIRD_DEVICE = rg35xxsp || $BIRD_DEVICE = rg35xxh ]] || { echo "Unknown device: $BIRD_DEVICE" >&2; exit 2; }
+    # START wakes the panel before Linux, and has no tables for the H's: U-Boot starts that card.
+    [[ $BIRD_DEVICE != rg35xxh || $cmd != start ]] || { echo "No START for $BIRD_DEVICE yet (devices/README.md)" >&2; exit 2; }
     # One volume holds one handheld's parts: a release's volume never takes another's, and
     # release.sh refuses the mark left here.
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work" "$image" \
@@ -379,13 +381,14 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
             "$image" tar cf - -C /work/boot linux/sun50i-h700-{anbernic-rg34xx-sp-v2-panel,bird-rg-sp}.dtb | extract_guest
     fi
-    if grep -q '^START = 1' "$here/card.py"; then
+    if grep -q '^START = 1' "$here/card.py" && [[ ${BIRD_DEVICE:-} != rg35xxh ]]; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
             "$image" tar cf - -C /work/boot start/START | extract_guest
     fi
     if [[ -n ${BIRD_DEVICE:-} ]]; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
-            "$image" tar cf - -C /work/boot linux/sun50i-h700-anbernic-rg35xx-sp-v2-panel.dtb | extract_guest
+            "$image" tar cf - -C /work/boot "linux/sun50i-h700-anbernic-$([[ $BIRD_DEVICE = rg35xxh ]] &&
+                echo rg35xx-h || echo rg35xx-sp-v2-panel).dtb" | extract_guest
     fi
     init_check
     if [[ $# = 1 ]]; then
