@@ -371,6 +371,7 @@ static int radio_parse(const u8 *bss, int length, struct wifi_network *network) 
         value[1] > WIFI_SSID_MAX)
         return 0;
     network->ssid_length = value[1];
+    network->remembered = 0;
     for (index = 0; index < value[1]; index++) {
         u8 c = value[2 + index];
         if (c) named = 1;
@@ -404,6 +405,10 @@ static int radio_merge(struct wifi_network *list, int *count, const struct wifi_
     int index;
     for (index = 0; index < *count; index++) {
         if (!radio_same(&list[index], found)) continue;
+        if (list[index].remembered) {
+            radio_copy(&list[index], found, sizeof(*found));
+            return 1;
+        }
         if (found->in_use > list[index].in_use) list[index].in_use = 1;
         else if (found->signal <= list[index].signal) return 0;
         if (found->signal > list[index].signal) {
@@ -412,7 +417,12 @@ static int radio_merge(struct wifi_network *list, int *count, const struct wifi_
         }
         return 1;
     }
-    if (*count == WIFI_MAX_NETWORKS) return 0;
+    if (*count == WIFI_MAX_NETWORKS) {
+        for (index = *count - 1; index >= 0 && !list[index].remembered; index--) {}
+        if (index < 0) return 0;
+        radio_copy(&list[index], found, sizeof(*found));
+        return 1;
+    }
     radio_copy(&list[(*count)++], found, sizeof(*found));
     return 1;
 }
