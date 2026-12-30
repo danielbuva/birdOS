@@ -47,6 +47,8 @@ int main(int argc,char **argv) {
     quit=false;watch.before=3723456;screen_text_frame("long stopwatch");stopwatch_page(&p);
     quit=false;struct tm today={.tm_year=126,.tm_mon=0,.tm_mday=3,.tm_hour=12};
     mktime(&today);screen_text_frame("calendar");month_draw(56*12,&today);frame();
+    quit=false;watch.laps=3;watch.lap[0]=5000;watch.lap[1]=10000;watch.lap[2]=20000;
+    screen_text_frame("stopwatch laps");stopwatch_page(&p);
     /* All valid months and both ordinary week starts, audit-only. */
     for(int monday=0;monday<=1;monday++){
         data.monday=monday!=0;

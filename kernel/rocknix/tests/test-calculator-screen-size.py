@@ -28,8 +28,11 @@ with tempfile.TemporaryDirectory(prefix="bird-calculator-size-") as temp:
     subprocess.run([sys.executable, "-B", ROOT / "generate-launcher-menu.py", "--languages", languages], check=True)
     (at / "layout").write_text("normal\n")
     (at / "style").write_text("colour\n")
-    for w in (720, 640):
-        flags = [] if w == 720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
+    default={}
+    for w,h in ((720,480),(640,480),(720,720)):
+        flags=([f'-DBIRD_CONTRACT_HEADER="{Path(__file__).with_name("square-display-contract.h")}"']
+               if h==720 else [] if w==720 else
+               [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
         subprocess.run([cc,"-DKIT_TEXT_AUDIT","-I",KIT, "-std=gnu11", "-O1", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                         *flags, "-I", KIT, "-o", at / str(w),
                         Path(__file__).with_name("calculator-screen-size-host.c"), Path(__file__).with_name("screen-text-audit.c"), KIT / "bird-kit.c",
@@ -39,14 +42,28 @@ with tempfile.TemporaryDirectory(prefix="bird-calculator-size-") as temp:
             audit=subprocess.run([at / str(w), path], env={**os.environ, "KIT_WORDS": str(languages),
                            "KIT_LANGUAGE": language, "KIT_LAYOUT": str(at / "layout"),
                            "KIT_LAYOUT_STYLE": str(at / "style")}, check=True, timeout=20,capture_output=True,text=True)
-            check_text_audit(audit,w,language,"calculator",3,ceiling)
+            check_text_audit(audit,w,language,"calculator",3,ceiling if h==480 else lambda *_:(0,0,0,0,0))
             raw = path.read_bytes()
-            assert len(raw) == 6 * w * 480 * 4
-            if w == 720:
-                assert hashlib.sha256(raw).hexdigest() == digest, language
-                continue
+            assert len(raw) == 6 * w * h * 4
             a = array("I")
             a.frombytes(raw)
+            if w==720 and h==480:
+                assert hashlib.sha256(raw).hexdigest()==digest,language
+                default[language]=a
+                continue
+            if h==720:
+                base=default[language]
+                def part(frame,height,index,start,end):
+                    return frame[(index*height+start)*720:(index*height+end)*720]
+                for f in range(0,6,2):
+                    assert part(base,480,f,182,414)==part(a,720,f,302,534),(language,f,"keys")
+                    assert part(base,480,f,435,465)==part(a,720,f,675,705),(language,f,"footer")
+                    if f<4:
+                        assert part(base,480,f,70,170)==part(a,720,f,190,290),(language,f,"display")
+                    else:
+                        assert part(a,720,f,236,290).count(0xf1f1f1)==part(a,720,f+1,116,170).count(0xf1f1f1)
+                        assert part(a,720,f,202,236).count(0xa6a6a6)==part(a,720,f+1,82,116).count(0xa6a6a6)
+                continue
             for i, scale in enumerate((4, 2, 1)):
                 ink = lambda frame, start, end, color: sum(pixel == color for pixel in a[(frame*480+start)*w:(frame*480+end)*w])
                 assert ink(2*i, 116, 170, 0xf1f1f1) == scale*scale*ink(2*i+1, 116, 170, 0xf1f1f1), (language,i,"value")
@@ -61,4 +78,4 @@ with tempfile.TemporaryDirectory(prefix="bird-calculator-size-") as temp:
                         color = 0xd9d9d9 if (r,c)==(3,4) else 0x272727
                         assert all(pixel==color for pixel in a[frame+y*w+x:frame+y*w+x+104]),(language,i,r,c)
                         assert a[frame+y*w+x+104] == 0x111111
-print("PASS 60 default frames, 60 narrow frames, 60 expression and 600 key checks")
+print("PASS 60 default frames, 60 narrow and 60 square frames; centered keys/display and complete expression ink")
