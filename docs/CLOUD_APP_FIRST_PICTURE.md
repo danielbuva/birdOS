@@ -40,3 +40,42 @@ The existing ordinary Battery app tests
 `Battery.test_graph_keeps_an_interval_that_started_before_the_last_day`
 also pass on their generated clean journals. No actual journal, game,
 battery service or device is used. Unrelated fault cases were not run.
+
+## Q6b — Photos: avoid unused path formatting, grow album array in batches
+
+**Verified / host.** On opening Photos, current main enumerates
+album directories and their names before the first album picture.
+Known regular files require only their name/extension and the original
+complete-path length bound. Skip formatting complete paths for those
+files; unknown d_type still follows the original stat path, and known
+directories are constructed when descending into them. Album storage
+grows geometrically instead of requesting precisely one new record
+per discovered album. The first album still requests one record.
+No new directory reads or file decoding are introduced.
+
+`python3 kernel/rocknix/tests/test-photo-album-work.py` runs the
+actual native find_albums on original disposable directory trees
+containing name-only placeholders (never decoded). The same fixture
+compared the exact old/current source, with sorted titles and every
+picture count checked:
+
+| Generated case | Full path formats before / after | Album reallocs before / after |
+| --- | --- | --- |
+| One album, 4,000 named pictures | 4,000 / 0 | 1 / 1 |
+| 1,000 albums, one named picture each | 2,000 / 1,000 | 1,000 / 11 |
+
+The host reported no unknown d_type entries in these cases; the test
+allows actual unknown entries to require paths. The new test also
+checks an ordinary 1,010-byte folder path with one supported short
+name and one beyond the pre-existing 1,024-byte total path bound.
+Exactly one picture is counted. The old implementation fails the new
+work ceilings, although both have the same count/order oracle.
+
+The 1,000-album capacity is 1,024 entries, an additional 24 records
+(about 576 bytes with the host's 24-byte album structure) and one
+capacity counter. No extra records for the single album; no per-picture
+allocation change. The gain is work avoided before album display,
+not a hardware or wall-clock latency claim. The existing full Photos
+host app test explicitly skipped because this VM lacks the matching
+libjpeg-turbo/libpng/libwebp development facilities; no hardware or
+decoder result claimed.

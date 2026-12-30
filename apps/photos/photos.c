@@ -10,6 +10,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,6 +47,7 @@ struct album {
 };
 static struct album *albums;
 static int album_count;
+static size_t album_room;
 static struct entry *entry;
 static int count, chosen;
 static struct album *album;
@@ -88,15 +90,25 @@ static int find_albums(const char *folder, const char *title, int deeper)
     DIR *dir = opendir(folder);
     struct dirent *e;
     int pictures = 0, error = 0;
+    size_t folder_length = strlen(folder);
     if (!dir)
         return errno == ENOENT ? 0 : DAMAGED;
     while ((e = next_file(dir, &error))) {
         if (*e->d_name == '.')
             continue;
         char path[1024];
+        int kind = e->d_type;
+        /* A known regular file needs only its name. Retain the existing
+         * complete-path bound without constructing a path for every picture. */
+        if (kind == DT_REG) {
+            if (folder_length + 1 + strlen(e->d_name) < sizeof(path) && picture_name(e->d_name))
+                pictures++;
+            continue;
+        }
+        if (kind != DT_UNKNOWN && (kind != DT_DIR || !deeper))
+            continue;
         if (snprintf(path, sizeof(path), "%s/%s", folder, e->d_name) >= (int)sizeof(path))
             continue;
-        int kind = e->d_type;
         struct stat st;
         if (kind == DT_UNKNOWN) {
             if (stat(path, &st)) {
@@ -116,10 +128,20 @@ static int find_albums(const char *folder, const char *title, int deeper)
     closedir(dir);
     if (!pictures)
         return error;
-    struct album *more = realloc(albums, sizeof(*albums) * (size_t)(album_count + 1));
-    if (!more)
+    if (album_count == INT_MAX)
         return TOO_BIG;
-    albums = more;
+    if ((size_t)album_count == album_room) {
+        size_t room = album_room ? album_room * 2 : 1;
+        if (room > INT_MAX)
+            room = INT_MAX;
+        if (room > SIZE_MAX / sizeof(*albums))
+            return TOO_BIG;
+        struct album *more = realloc(albums, sizeof(*albums) * room);
+        if (!more)
+            return TOO_BIG;
+        albums = more;
+        album_room = room;
+    }
     struct album a = { strdup(folder), strdup(title), pictures };
     if (!a.folder || !a.title) {
         free(a.folder);
