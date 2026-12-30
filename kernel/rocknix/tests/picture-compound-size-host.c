@@ -12,12 +12,13 @@ static unsigned ink(const uint32_t *pixels,int y,int end,uint32_t color) {
     return n;
 }
 static void check_rows(void) {
-    if(KIT_W>=720)return;
+    if(!KIT_NARROW && !KIT_TALL)return;
     static uint32_t saved[KIT_W*KIT_H];
     memcpy(saved,kit_canvas(),sizeof(saved));
     for(int r=1;r<=2;r++){
         char value[64];snprintf(value,sizeof(value),"%s",list_value(NULL,r));
         if(!*value||kit_text_width(value,2)>KIT_W-124)exit(5);
+        if(KIT_TALL && kit_text_width(list_label(NULL,r),3)+kit_text_width(value,3)+18<=KIT_W-124)continue;
         int y=80+r*44;
         uint32_t name_color=r==list.selected?KIT_ACTIVE_TEXT:KIT_TEXT;
         uint32_t value_color=r==list.selected?KIT_ACTIVE_TEXT:KIT_QUIET;
@@ -46,7 +47,7 @@ int main(int argc,char **argv) {
     usual.data="";
     look.data="glow scanlines ARDUBOY\noff off SUPERVISION\n";
     list=(struct kit_list){.count=3,.label=list_label,.value=list_value,.selected=1};
-#if KIT_NARROW
+#if KIT_NARROW || KIT_TALL
     list.stack_long_value=true;
 #endif
     at=SYSTEMS;screen_text_frame("picture systems");draw("");screen_text_report("picture",0);
