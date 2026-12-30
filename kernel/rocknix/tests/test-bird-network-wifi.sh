@@ -83,7 +83,7 @@ case "$*" in
 		;;
 	'-g GENERAL.STATE,GENERAL.CON-UUID device show wlan0')
 		if [ -s "$STATE/active" ]; then
-			printf '%s\n' '100 (connected)'
+			if [ -e "$STATE/connecting" ]; then echo '70 (connecting)'; else echo '100 (connected)'; fi
 			cat "$STATE/active"
 		else
 			printf '%s\n' '30 (disconnected)' ''
@@ -381,6 +381,20 @@ hex Other >"$TMP/back-connect/state/visible"
 run back-connect join-fail 1 wifi-connect "$(hex Other)" </dev/null
 [ "$(tail -n 1 "$TMP/back-connect/state/went-back")" = old-uuid ] || fail 'a failed connect goes back'
 [ ! -e "$TMP/join/state/went-back" ] || fail 'a join that worked went back'
+
+# The same while it is still on its way back from the try before.
+mkdir -p "$TMP/back-again/state"
+printf '%s\n' old-uuid >"$TMP/back-again/state/active"
+: >"$TMP/back-again/state/connecting"
+printf '%s\n' 'wrongpass' | run back-again join-fail 1 wifi-join "$(hex Hi)" psk
+[ "$(cat "$TMP/back-again/state/went-back")" = old-uuid ] || fail 'a second failed join goes back'
+# Still on its way and not left: it is not asked for twice.
+mkdir -p "$TMP/on-way/state"
+printf '%s\n' old-uuid >"$TMP/on-way/state/active"
+: >"$TMP/on-way/state/connecting"
+: >"$TMP/on-way/wifi-join-stop"
+printf '%s\n' 'rightpass' | run on-way ready 1 wifi-join "$(hex Hi)" psk
+[ ! -e "$TMP/on-way/state/went-back" ] || fail 'a network on its way was asked for again'
 
 # B before the join has left the old network does not cut it.
 mkdir -p "$TMP/stop-early/state"
