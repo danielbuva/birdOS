@@ -894,6 +894,7 @@ CAN'T PLAY THIS SONG	无法播放此曲
 %s NEEDS AN ADD-ON	%s 需要系统的一个部分
 %s IS DAMAGED	%s 已损坏
 ADD IT IN SOFTWARE UPDATE.	请在软件更新中添加。
+ADD IT IN UPDATER.	请在系统更新中添加。
 ADD IT AGAIN FROM THE APP STORE.	请在应用商店重新添加。
 %s IS NOT COMPLETE	%s 不完整
 %s CAN'T START	%s 无法启动
@@ -1337,3 +1338,17 @@ The old one stops working and anyone connected is disconnected.	旧密码将失�
 NEW PASSWORD	新密码
 SSH couldn't be turned on.	无法开启 SSH。
 The password couldn't be saved.	无法保存密码。
+NEXT TRACK	下一首
+LEFT RIGHT SELECT  UP DOWN GAIN  X RESET  B BACK	左右 选择  上下 调整 dB  X 重置  B 返回
+LEFT RIGHT SELECT  A ON/OFF  X RESET  B BACK	左右 选择  A 开/关  X 重置  B 返回
+COULD NOT START GAME	无法启动游戏
+A WATCH   Y FAVORITE   B BACK	A 观看   Y 收藏   B 返回
+A WATCH   Y REMOVE   B BACK	A 观看   Y 移除   B 返回
+A RUN THE CHECKS   B BACK	A 运行检查   B 返回
+TV	电视
+TV / FAVORITES	电视 / 收藏
+TV / GROUPS	电视 / 分组
+WATCH / TV	观看 / 电视
+CHECKING...	检查中...
+For ports that need Vulkan. They find it from build 22 on.	供需要 Vulkan 的移植游戏使用。从 Build 22 起可用。
+This is an experiment. Some games will not start, or draw wrong pictures.	这是测试中的功能。部分游戏无法启动，或画面显示不正确。

@@ -29,7 +29,7 @@ static bool open_screen(void)
 static void card_trouble(void)
 {
     if (open_screen())
-        kit_message("NOT NOW", "The card is full or could not be written. Your saves are as they were. "
+        kit_message("COULD NOT START GAME", "The card is full or could not be written. Your saves are as they were. "
                     "Make room on it, then start the game again.");
 }
 

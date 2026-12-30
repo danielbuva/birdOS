@@ -894,6 +894,7 @@ CAN'T PLAY THIS SONG	이 곡은 재생할 수 없음
 %s NEEDS AN ADD-ON	%s: 시스템 부품이 필요함
 %s IS DAMAGED	%s: 손상됨
 ADD IT IN SOFTWARE UPDATE.	소프트웨어 업데이트에서 추가하세요.
+ADD IT IN UPDATER.	업데이트에서 추가하세요.
 ADD IT AGAIN FROM THE APP STORE.	앱 스토어에서 다시 추가하세요.
 %s IS NOT COMPLETE	%s: 불완전함
 %s CAN'T START	%s: 시작할 수 없음
@@ -1337,3 +1338,17 @@ The old one stops working and anyone connected is disconnected.	이전 비밀번
 NEW PASSWORD	새 비밀번호
 SSH couldn't be turned on.	SSH를 켤 수 없습니다.
 The password couldn't be saved.	비밀번호를 저장할 수 없습니다.
+NEXT TRACK	다음 곡
+LEFT RIGHT SELECT  UP DOWN GAIN  X RESET  B BACK	좌우 선택  상하 게인  X 초기화  B 뒤로
+LEFT RIGHT SELECT  A ON/OFF  X RESET  B BACK	좌우 선택  A 켜기/끄기  X 초기화  B 뒤로
+COULD NOT START GAME	게임을 시작하지 못함
+A WATCH   Y FAVORITE   B BACK	A 시청   Y 즐겨찾기   B 뒤로
+A WATCH   Y REMOVE   B BACK	A 시청   Y 삭제   B 뒤로
+A RUN THE CHECKS   B BACK	A 테스트 실행   B 뒤로
+TV	TV
+TV / FAVORITES	TV / 즐겨찾기
+TV / GROUPS	TV / 분류
+WATCH / TV	보기 / TV
+CHECKING...	확인 중...
+For ports that need Vulkan. They find it from build 22 on.	Vulkan이 필요한 포트용입니다. Build 22부터 사용할 수 있습니다.
+This is an experiment. Some games will not start, or draw wrong pictures.	실험 기능입니다. 일부 게임은 시작되지 않거나 화면이 잘못 표시됩니다.
