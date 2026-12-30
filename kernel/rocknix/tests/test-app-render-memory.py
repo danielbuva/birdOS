@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Q2 resource counts for ordinary actual native render/return loops."""
 from pathlib import Path
+import hashlib
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import tarfile
 
 ROOT = Path(__file__).resolve().parents[3]
 KIT = ROOT / "apps/kit"
@@ -31,8 +33,26 @@ with tempfile.TemporaryDirectory(prefix="bird-app-render-memory-") as tmp:
     elif sys.argv[1:] == ["--tools-display"]:
         cases = ("SCRAPER", "PATCHES", "SHORTCUTS", "GAMES",
                  "ACHIEVEMENTS_HELP", "FILE_TRANSFER", "REMOTE_OFF")
-        # Offline help is covered; full Achievements still requires the real SDK.
-        print("skip - Achievements full app: pinned rcheevos headers not provided by this host fixture")
+        # The optional home display runs the actual screen.c with pinned headers.
+        # No account, SDK code, service or data action is started.
+        archive = os.environ.get("BIRD_RCHEEVOS_ARCHIVE")
+        if archive:
+            pinned = next(line.split("\t") for line in
+                          (ROOT / "apps/achievements/upstream.tsv").read_text().splitlines()
+                          if line.startswith("file\trcheevos\t"))
+            with open(archive, "rb") as source:
+                assert hashlib.sha256(source.read()).hexdigest() == pinned[-1], "rcheevos source pin differs"
+            include = temp / "rc-include"
+            include.mkdir()
+            with tarfile.open(archive, "r:gz") as source:
+                for member in source.getmembers():
+                    parts = member.name.split("/")
+                    if len(parts) == 3 and parts[1] == "include" and parts[2].endswith(".h") and member.isfile():
+                        (include / parts[2]).write_bytes(source.extractfile(member).read())
+            cases += ("ACHIEVEMENTS_HOME",)
+        else:
+            print("skip - Achievements home display: set BIRD_RCHEEVOS_ARCHIVE to the pinned source archive")
+        print("skip - Achievements full app: SDK runtime and account/service routes are not part of this display fixture")
         catalogue = temp / "catalog.tsv"
         catalogue.write_text("".join(
             f"GB\tOriginal{i}.gb\t1\t" + "0"*64 +
@@ -49,6 +69,8 @@ with tempfile.TemporaryDirectory(prefix="bird-app-render-memory-") as tmp:
     for app in cases:
         exe = temp / app
         extra = []
+        if app == "ACHIEVEMENTS_HOME":
+            extra = ["-I", include]
         if app == "CLOCK":
             clock = ROOT / "apps/clock"
             extra = [clock / "clock-data.c", clock / "ring.c",

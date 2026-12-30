@@ -561,6 +561,37 @@ static const char *home_value(void *data, int row)
     return text;
 }
 
+/* Draw the local summary without opening the panel or starting any work. */
+static void home_picture(struct kit_list *list)
+{
+    char text[160];
+    int n = 0;
+    if (!me.account)
+        rows[n++] = SIGN_IN_ROW;
+    else
+        rows[n++] = SYNC_ROW;
+    if (me.on)
+        rows[n++] = GAMES_ROW;
+    if (me.account)
+        rows[n++] = ALL_ROW;
+    rows[n++] = COUNTS_ROW;
+    if (me.on)
+        rows[n++] = OUT_ROW;
+    list->count = n;
+    if (list->selected >= n)
+        list->selected = 0;
+    kit_page(TITLE);
+    if (!me.on)
+        snprintf(text, sizeof(text), "Earn RetroAchievements online or offline.");
+    else if (!me.account)
+        snprintf(text, sizeof(text), "%s, please sign in again. %zu wait on the card.", me.user, me.waiting);
+    else
+        snprintf(text, sizeof(text), "%s, %s points", me.user, me.score);
+    kit_text_wrap(50, 84, 620, 2, KIT_QUIET, text);
+    kit_list_draw(list);
+    kit_help("A OPEN   B EXIT");
+}
+
 int screen(const char *home)
 {
     bc_home = home;
@@ -574,34 +605,8 @@ int screen(const char *home)
     if (!load())
         goto out;
     for (bool draw = true;;) {
-        if (draw) {
-            char text[160];
-            int n = 0;
-            if (!me.account)
-                rows[n++] = SIGN_IN_ROW;
-            else
-                rows[n++] = SYNC_ROW;
-            if (me.on)
-                rows[n++] = GAMES_ROW;
-            if (me.account)
-                rows[n++] = ALL_ROW;
-            rows[n++] = COUNTS_ROW;
-            if (me.on)
-                rows[n++] = OUT_ROW;
-            list.count = n;
-            if (list.selected >= n)
-                list.selected = 0;
-            kit_page(TITLE);
-            if (!me.on)
-                snprintf(text, sizeof(text), "Earn RetroAchievements online or offline.");
-            else if (!me.account)
-                snprintf(text, sizeof(text), "%s, please sign in again. %zu wait on the card.", me.user, me.waiting);
-            else
-                snprintf(text, sizeof(text), "%s, %s points", me.user, me.score);
-            kit_text_wrap(50, 84, 620, 2, KIT_QUIET, text);
-            kit_list_draw(&list);
-            kit_help("A OPEN   B EXIT");
-        }
+        if (draw)
+            home_picture(&list);
         draw = false;
         struct kit_event e = kit_wait_press(-1);
         if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
