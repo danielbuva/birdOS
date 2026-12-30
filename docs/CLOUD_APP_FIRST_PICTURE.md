@@ -110,3 +110,33 @@ This is just the selection loop's work, not the dominant directory
 scan/sort or measured app wall time. No actual user file, game,
 device or destructive operation is involved; the mixed file-job test
 is not needed for this independent read-only path.
+
+## Q6d — Guide: defer candidate path formatting until necessary
+
+**Verified / host.** The local title search now checks the same complete
+path length bound, uses the directory entry's known type and title
+first, and constructs the path only for a retained match or unknown type
+that needs stat. The existence-only query does not need a retained
+path. The existing optional page-drawer check, title normalization,
+source order, limit, deduplication and sort stay unchanged. No additional
+allocation or directory reads.
+
+`python3 kernel/rocknix/tests/test-guide-search-work.py` compares the
+native search on 10,000 original nonmatching text filenames and three
+matching ordinary names (one directory, two files). Old/new actual
+candidate path formats: 10,003 -> 3 for the exact same sorted match
+list; existence lookup 1 -> 0 in the observed directory order.
+No unknown d_type entries on this host (the test allows the real
+unknown entries to require stat paths). A valid 1,008-byte folder path
+retains the same bound with only the directory fitting. The test also
+runs the native complete local lookup with a generated beside-game
+guide and two shelf guides and checks its precedence, sort and
+existence. No actual game or web operation.
+
+The existing two ordinary Guide app tests were attempted: Clang's
+sanitizer runtime is missing, and the available GCC sanitizer fails
+because this cloud process's LeakSanitizer cannot operate under its
+host tracing restrictions. Those app-test results are **blocked**, not
+passing; the independent native lookup fixture above passed without
+running those process-lifecycle cases. No sanitizer setting was changed
+and no app or device wall-time claim is made.
