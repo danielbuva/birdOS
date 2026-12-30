@@ -97,3 +97,15 @@ full menu/apps/game/overlay/HDMI/standby-return correctness. K square
 layout also needs the port's agreed geometry contract. Until then
 this is a non-overlapping analysis, independent of the unresolved
 port merge.
+
+### M2 host coordinate oracle
+
+`python3 -B kernel/rocknix/tests/test-rotated-canvas.py` verifies both
+quarter turns on a 7×5 and 640×480 original asymmetric canvas. An
+independently enumerated destination and inverse readback match every
+pixel. Four corner identities, four logical movement directions,
+four edge-intersecting updates and two ordinary interior/corner updates
+match. The reference direct-write model uses 307,200 stores for a full
+640×480 image, and 21 for the six dirty regions, in each direction.
+It does not exercise the launcher's renderer, actual controls or a
+driver; use it as an oracle when evaluating M3 or a future implementation.
