@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from screen_text_results import check_text_audit
 
 ROOT = Path(__file__).resolve().parents[3]
 KIT = ROOT/"apps/kit"
@@ -30,6 +31,10 @@ def crop(a,w,i,x,y,ww,hh):
     return b"".join(a[(i*480+y+k)*w+x:(i*480+y+k)*w+x+ww].tobytes() for k in range(hh))
 
 
+def ceiling(width,lang,state):
+    # Original 200-byte file name, path and status are intentionally shortened.
+    return (0,0,0,0,3 if state==3 else 0)
+
 cc = shutil.which("clang") or shutil.which("gcc")
 if not cc or sys.platform != "linux":
     print("SKIP: Files needs Linux and a compiler")
@@ -42,17 +47,18 @@ with tempfile.TemporaryDirectory(prefix="bird-files-size-") as temp:
     (at/"style").write_text("colour\n")
     for w in (720,640):
         flags=[] if w==720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
-        subprocess.run([cc,"-std=gnu17","-O1","-Wall","-Wextra","-Werror","-Wno-unused-function",
+        subprocess.run([cc,"-DKIT_TEXT_AUDIT","-I",KIT,"-std=gnu17","-O1","-Wall","-Wextra","-Werror","-Wno-unused-function",
                         "-I",KIT,"-I",ROOT/"tools/phone",*flags,"-o",at/str(w),
                         Path(__file__).with_name("files-screen-size-host.c"),
-                        KIT/"bird-kit.c",KIT/"qrcodegen.c"],check=True)
+                        Path(__file__).with_name("screen-text-audit.c"),KIT/"bird-kit.c",KIT/"qrcodegen.c"],check=True)
     for lang,digest in BEFORE.items():
         frames=[]
         for w in (720,640):
             path=at/"frame.raw"
-            subprocess.run([at/str(w),path],env={**os.environ,"TZ":"UTC","KIT_WORDS":str(languages),
+            audit=subprocess.run([at/str(w),path],env={**os.environ,"TZ":"UTC","KIT_WORDS":str(languages),
                            "KIT_LANGUAGE":lang,"KIT_LAYOUT":str(at/"layout"),"KIT_LAYOUT_STYLE":str(at/"style")},
-                           check=True,timeout=20)
+                           check=True,timeout=20,capture_output=True,text=True)
+            check_text_audit(audit,w,lang,"files",4,ceiling)
             raw=path.read_bytes()
             assert len(raw)==w*480*4*3,(lang,w)
             if w==720:
