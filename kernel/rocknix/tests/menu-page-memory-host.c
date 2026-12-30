@@ -8,23 +8,7 @@
 #include "../../../tools/look/film.c"
 #undef main
 
-struct sample { unsigned fds; size_t heap; unsigned long rss_kb; };
-static struct sample sample(void)
-{
-    unsigned fds = 0;
-    DIR *dir = opendir("/proc/self/fd");
-    assert(dir);
-    struct dirent *entry;
-    while ((entry = readdir(dir)))
-        if (entry->d_name[0] != '.') fds++;
-    closedir(dir);
-    FILE *f = fopen("/proc/self/statm", "r");
-    unsigned long pages, resident;
-    assert(f && fscanf(f, "%lu %lu", &pages, &resident) == 2);
-    fclose(f);
-    return (struct sample){fds, mallinfo2().uordblks,
-                           resident * (unsigned long)sysconf(_SC_PAGESIZE) / 1024};
-}
+#include "host-resource-sample.h"
 
 static void page(unsigned i)
 {
