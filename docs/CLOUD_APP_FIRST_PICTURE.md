@@ -188,3 +188,20 @@ device or actual emulator is involved.
 These are the values required by the first screen. There is no extra
 app worker or waiting step before drawing; no product change made.
 The counts exclude actual shared device/kit setup.
+
+## Q6h — Free Games: catalogue is already resolved at build time
+
+**Verified / host.** `python3 kernel/rocknix/tests/test-games-first-picture.py`
+uses the existing catalogue packer to turn three original metadata-only
+rows into two compiled shelves, then runs the actual app entry with a
+disposable empty ROM directory and an in-memory kit. Both shelves
+and their counts are drawn before the first requested wait. The
+source reads the configured root name and compiled table; it opens
+no runtime catalogue file, game, fetcher or Wi-Fi process for that
+picture. The normal exit housekeeping request is observed after the
+wait without unlinking a file; the original directory stays empty.
+No URL is visited and no real game content exists in the fixture.
+
+No product change: the existing build-time placement already
+eliminates runtime catalogue processing. Device setup through the
+shared kit and later shelf/download actions are not measured.
