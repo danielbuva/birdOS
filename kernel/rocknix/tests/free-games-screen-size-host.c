@@ -21,7 +21,8 @@ int main(int argc,char **argv) {
     for(int i=0;i<3;i++){
         const char *note=notes[i];
         bool redraw=i==0,status=true;
-#include "shelf-picture.h"
+        struct game g=game_at(&shelf,list.selected);
+        shelf_picture(&shelf,&list,&g,note,redraw,status,&guidance);
         if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
         if(KIT_W<720){
             if(list.selected!=6||list.rows!=(i==1?6:7)||list.selected<list.top||list.selected>=list.top+list.rows)return 4;
