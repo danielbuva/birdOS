@@ -173,3 +173,18 @@ This data and the normal owner-state fact are needed for truthful
 first display. No unnecessary app-specific wait or second file
 read is established; no production change. Shared kit opening
 and hardware I/O are not measured by this fixture.
+
+## Q6g — Shortcuts: one ordinary settings read
+
+**Verified / host.** `python3 kernel/rocknix/tests/test-shortcuts-first-picture.py`
+opens the actual Shortcuts entry with an in-memory kit and an original
+two-line assignment record. It reads one stream through the real
+`bird_read` regular-file helper, consumes two recorded lines plus EOF,
+closes it, resolves the chosen assignments and draws the complete
+action list before the first requested wait. The record and directory
+remain byte-exact at normal return. No write, reassignment, input
+device or actual emulator is involved.
+
+These are the values required by the first screen. There is no extra
+app worker or waiting step before drawing; no product change made.
+The counts exclude actual shared device/kit setup.
