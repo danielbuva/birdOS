@@ -241,7 +241,7 @@ def compose(work, release, hdmi, profile="console-full"):
     install(STOCK / "extlinux.conf", card / "extlinux/extlinux.conf")
     selector = card / "extlinux/extlinux.conf"
     selector.write_text(selector.read_text().replace("v0.0.0-unbuilt", release))
-    if START:
+    if START and os.environ.get("BIRD_DEVICE") != "rg35xxh":  # No tables for its panel yet.
         start_part(work, card, selector)
     supervisor = bird / "supervisor.sh"
     default = "RELEASE_ID=v0.0.0-unbuilt\n"
@@ -259,7 +259,8 @@ def compose(work, release, hdmi, profile="console-full"):
     install(work / "overlay/build/boot-frame/launcher-base.xrgb", bird / "launcher-base.xrgb")
     dev["verify_boot_frame_static_asset"](bird / "boot-frame.contract", bird / "launcher-base.xrgb")
     # Another handheld (devices/README.md) starts with its own tree under the same name.
-    board = {None: "rg34xx-sp", "rg35xxsp": "rg35xx-sp-v2-panel"}[os.environ.get("BIRD_DEVICE") or None]
+    board = {None: "rg34xx-sp", "rg35xxsp": "rg35xx-sp-v2-panel",
+             "rg35xxh": "rg35xx-h"}[os.environ.get("BIRD_DEVICE") or None]
     display(card / "dtb.img", work / f"linux/sun50i-h700-anbernic-{board}.dtb", hdmi)
     if board.startswith("rg35xx-sp"):
         no_sticks(card / "dtb.img")
