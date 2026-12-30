@@ -9,7 +9,8 @@
 
 static unsigned ink[KIT_W*KIT_H];
 static struct screen_text_result result;
-static const char *frame,*current;
+static const char *frame;
+static char current[61];
 static int left,top,right,bottom,origin_x,origin_y;
 static unsigned run;
 static bool lettering,allow_cut,off_screen,off_box,overlap;
@@ -17,7 +18,7 @@ static bool lettering,allow_cut,off_screen,off_box,overlap;
 void screen_text_frame(const char *name) {
     memset(ink,0,sizeof(ink));
     memset(&result,0,sizeof(result));
-    frame=name;current="";run=0;lettering=false;allow_cut=false;
+    frame=name;current[0]=0;run=0;lettering=false;allow_cut=false;
     screen_text_box(0,0,KIT_W,KIT_H);
 }
 void screen_text_box(int x,int y,int w,int h) {
@@ -32,8 +33,14 @@ void screen_text_report(const char *fixture,int state) {
 }
 
 void kit_audit_begin(int x,int y,int scale,const char *text,int cells) {
-    (void)scale;(void)cells;
-    current=text;origin_x=x;origin_y=y;
+    (void)scale;
+    /* Some menu spans (rotated/limited) are not NUL-terminated. Never read
+     * past their declared byte count solely for a diagnostic. */
+    size_t bound=cells>=0&&cells<60?(size_t)cells:60;
+    size_t n=0;
+    while(n<bound&&text[n])n++;
+    memcpy(current,text,n);current[n]=0;
+    origin_x=x;origin_y=y;
     lettering=true;off_screen=off_box=overlap=false;
     run++;result.runs++;
 }
@@ -43,9 +50,18 @@ void kit_audit_end(void) {
     if(off_box)result.box++;
     if(overlap)result.overlaps++;
 }
+static void show_text(const char *text,int limit) {
+    for(int i=0;i<limit&&text[i];i++){
+        unsigned char c=(unsigned char)text[i];
+        if(c>=0x20&&c<0x7f)fputc(c,stderr);
+        else fprintf(stderr,"\\x%02X",c);
+    }
+}
 static void say(const char *kind,int x,int y) {
-    fprintf(stderr,"%s: %s at %d,%d (text starts %d,%d: %.60s)\n",
-            frame?frame:"frame",kind,x,y,origin_x,origin_y,current?current:"");
+    fprintf(stderr,"%s: %s at %d,%d (text starts %d,%d: ",
+            frame?frame:"frame",kind,x,y,origin_x,origin_y);
+    show_text(current,60);
+    fputs(")\n",stderr);
 }
 void kit_audit_paint(int x,int y,int w,int h) {
     int r=x+w,b=y+h;
@@ -73,13 +89,15 @@ void kit_audit_fallback(unsigned code,unsigned replacement,int wide) {
     if(!lettering)return;
     if(replacement=='?'||wide){
         result.missing++;
-        fprintf(stderr,"%s: missing glyph U+%04X (%.60s)\n",frame,code,current);
+        fprintf(stderr,"%s: missing glyph U+%04X (",frame,code);
+        show_text(current,60);fputs(")\n",stderr);
     }else result.substitutes++;
 }
 void kit_audit_cut(const char *text,int shown,int total) {
     if(allow_cut)result.allowed_cuts++;
     else{
         result.cuts++;
-        fprintf(stderr,"%s: cut text (%d/%d cells): %.60s\n",frame,shown,total,text);
+        fprintf(stderr,"%s: cut text (%d/%d cells): ",frame,shown,total);
+        show_text(text,60);fputc('\n',stderr);
     }
 }
