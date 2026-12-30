@@ -206,6 +206,8 @@ def kernel_first(card, selector, release):
 
 
 def compose(work, release, hdmi, profile="console-full"):
+    if os.environ.get("BIRD_DEVICE") == "rg28xx":  # Its panel is mounted sideways (devices/README.md).
+        raise SystemExit("No card for rg28xx: nothing turns the picture yet")
     if profile not in ("console-full", "console-native", "console-multilib"):
         raise ValueError("unknown boot fixture")
     identity = dev["capture_source_identity"](ROOT)
@@ -260,7 +262,7 @@ def compose(work, release, hdmi, profile="console-full"):
     dev["verify_boot_frame_static_asset"](bird / "boot-frame.contract", bird / "launcher-base.xrgb")
     # Another handheld (devices/README.md) starts with its own tree under the same name.
     board = {None: "rg34xx-sp", "rg35xxsp": "rg35xx-sp-v2-panel",
-             "rg35xxh": "rg35xx-h", "rgcubexx": "rgcubexx"}[os.environ.get("BIRD_DEVICE") or None]
+             "rg35xxh": "rg35xx-h", "rgcubexx": "rgcubexx", "rg28xx": "rg28xx"}[os.environ.get("BIRD_DEVICE") or None]
     display(card / "dtb.img", work / f"linux/sun50i-h700-anbernic-{board}.dtb", hdmi)
     if board.startswith("rg35xx-sp"):
         no_sticks(card / "dtb.img")

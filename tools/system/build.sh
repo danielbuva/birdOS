@@ -187,7 +187,7 @@ extra=()
 # Mount the selected panel only for the programs that draw on it. Kernel and
 # boot-test already choose their board files by name.
 if [[ -n ${BIRD_DEVICE:-} ]]; then
-    [[ $BIRD_DEVICE =~ ^(rg35xxsp|rg35xxh|rgcubexx)$ ]] || { echo "Unknown device: $BIRD_DEVICE" >&2; exit 2; }
+    [[ $BIRD_DEVICE =~ ^(rg35xxsp|rg35xxh|rgcubexx|rg28xx)$ ]] || { echo "Unknown device: $BIRD_DEVICE" >&2; exit 2; }
     # START wakes the panel before Linux, and has tables for the SP's only: U-Boot starts the others.
     [[ $BIRD_DEVICE = rg35xxsp || $cmd != start ]] || { echo "No START for $BIRD_DEVICE yet (devices/README.md)" >&2; exit 2; }
     # One volume holds one handheld's parts: a release's volume never takes another's, and
@@ -388,7 +388,7 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
     if [[ -n ${BIRD_DEVICE:-} ]]; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
             "$image" tar cf - -C /work/boot "linux/sun50i-h700-anbernic-$(case $BIRD_DEVICE in rg35xxh) echo rg35xx-h ;;
-                rgcubexx) echo rgcubexx ;; *) echo rg35xx-sp-v2-panel ;; esac).dtb" | extract_guest
+                rgcubexx) echo rgcubexx ;; rg28xx) echo rg28xx ;; *) echo rg35xx-sp-v2-panel ;; esac).dtb" | extract_guest
     fi
     init_check
     if [[ $# = 1 ]]; then

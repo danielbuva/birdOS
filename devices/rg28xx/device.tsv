@@ -1,0 +1,6 @@
+device.model	string	Anbernic RG28XX
+dtb.compatible	string	anbernic,rg28xx
+panel.compatible	string	anbernic,rg28xx-panel
+framebuffer.width	u32	640
+framebuffer.stride	u32	2560
+framebuffer.mapping_bytes	u32	1228800
