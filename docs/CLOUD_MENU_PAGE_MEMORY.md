@@ -90,3 +90,34 @@ Live heap increases by 4,112 bytes on first reporting and no further.
 These are 50,000 measured draws/returns, not a full app lifecycle
 test or evidence about hardware power, timing, alarm scheduling,
 journal scans, writes or actual user settings. No product changes.
+
+## Q4: Radio, TV, Moonlight, Browser and Guide
+
+**Verified / host display only.**
+`python3 kernel/rocknix/tests/test-app-media-display-memory.py`
+runs five more independent 1,000 warm-up + 10,000 measured iterations.
+The present main's Radio home, TV watch-title, Moonlight pairing
+picture, Browser controls and Guide phone-instruction drawing blocks
+are isolated from their owning apps. Their original drawing statements
+and helpers run against an in-memory canvas; fictional station/title,
+PIN and example.invalid URL text are used. Moonlight also opens and
+returns from its actual help renderer. No URL is visited, encoded
+QR is only a local picture, and a player, webview, stream or pairing
+process is never started.
+
+All samples remain at four descriptors including the sampler, and
+live heap for each process is 6,288 bytes after the initial reporting
+buffer. Resident memory is stable within each host run:
+
+| Route | RSS KiB (every sample 1,000–10,000) |
+| --- | ---: |
+| Radio | 2,264 |
+| TV | 2,232 |
+| Moonlight | 2,300 |
+| Browser | 2,268 |
+| Guide | 2,284 |
+
+This contributes 50,000 measured ordinary display iterations. TV is
+only the watch-title picture; the others cover the routes described,
+not network discovery or the provider process lifecycle. No timing
+claim about a real handheld. No product implementation changed.
