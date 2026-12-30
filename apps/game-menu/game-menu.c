@@ -356,7 +356,7 @@ static void measure(void)
     shown_rows = l->rows < room ? l->rows : room;
     if (shown_rows > count)
         shown_rows = count;
-    box.w = l->width;
+    box.w = l->width < KIT_W ? l->width : KIT_W;
 #ifdef BIRD_CONTRACT_HEADER
     if (box.w > KIT_W)
         box.w = KIT_W;

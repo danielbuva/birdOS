@@ -876,8 +876,15 @@ static void wifi_draw_keyboard(struct wifi_screen *screen, const struct wifi_net
     if (screen->naming) {
         label_text(50, 76, "THE NAME OF THE HIDDEN NETWORK", 2, COLOR_MUTED);
     } else {
+#if BIRD_DEVICE_FB_WIDTH < 720
+        /* A translated label may be wider than thirteen Latin cells. Keep
+         * the full name on its own line before the keyboard field. */
+        label_text(50, 50, "PASSWORD FOR", 2, COLOR_MUTED);
+        wifi_draw_name(50, 76, network, 51, 2, COLOR_TEXT);
+#else
         label_text(50, 76, "PASSWORD FOR", 2, COLOR_MUTED);
         wifi_draw_name(50 + 13 * 12, 76, network, 38, 2, COLOR_TEXT);
+#endif
     }
     screen->keys.stars = screen->hidden && !screen->naming;
     screen->keys.done = screen->naming ? "NEXT" : "JOIN";

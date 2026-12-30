@@ -185,8 +185,15 @@ bool kit_damage(int *x, int *y, int *w, int *h)
     return true;
 }
 
+#ifdef KIT_TEXT_AUDIT
+#include "bird-kit-audit.h"
+#endif
+
 static void paint(int x, int y, int w, int h, uint32_t color)
 {
+#ifdef KIT_TEXT_AUDIT
+    kit_audit_paint(x, y, w, h);
+#endif
     int right = x + w, bottom = y + h;
     if (x < 0) x = 0;
     if (y < 0) y = 0;
@@ -244,7 +251,13 @@ typedef uint32_t u32;
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #include "../../launcher/bird-label.h"
+#ifdef KIT_TEXT_AUDIT
+#define BIRD_WORDS_AUDIT_FALLBACK kit_audit_fallback
+#endif
 #include "../../launcher/bird-words.h"
+#ifdef KIT_TEXT_AUDIT
+#undef BIRD_WORDS_AUDIT_FALLBACK
+#endif
 #pragma GCC diagnostic pop
 #undef rectangle
 #undef string_length
@@ -340,6 +353,9 @@ static int draw_letters(int x, int y, int scale, uint32_t color, const char *tex
     int from = x;
     if (paged)
         return x;
+#ifdef KIT_TEXT_AUDIT
+    kit_audit_begin(x, y, scale, text, n);
+#endif
     while (*text && n > 0) {
         uint32_t c = words_decode(&text);
         int cells = words_columns(c);
@@ -353,6 +369,9 @@ static int draw_letters(int x, int y, int scale, uint32_t color, const char *tex
     }
     /* A mark stands above the letters, a wide one reaches below them. */
     kit_changed(from, y - scale, x - from, 13 * scale);
+#ifdef KIT_TEXT_AUDIT
+    kit_audit_end();
+#endif
     return x;
 }
 
@@ -372,6 +391,10 @@ void kit_text_cut(int x, int y, int w, int scale, uint32_t color, const char *te
 {
     text = words_of(text);
     int room = (w + scale) / (6 * scale), all = letters(text);
+#ifdef KIT_TEXT_AUDIT
+    if (all > room)
+        kit_audit_cut(text, room > 3 ? room - 3 : 0, all);
+#endif
     if (all <= room) {
         draw_letters(x, y, scale, color, text, all);
     } else if (room > 3) {
@@ -556,7 +579,7 @@ static int line_end(const char *text, int room, int *shown)
     return (int)(at - text) + (*at == '\n');
 }
 
-int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *text)
+int kit_text_wrap_spacing(int x, int y, int w, int scale, int step, uint32_t color, const char *text)
 {
     int room = (w + scale) / (6 * scale);
     if (room < 2)
@@ -570,9 +593,14 @@ int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *te
         int shown, bytes = line_end(text, room, &shown);
         draw_letters(x, y, scale, color, text, shown);
         text += bytes;
-        y += 11 * scale;
+        y += step;
     }
     return y;
+}
+
+int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *text)
+{
+    return kit_text_wrap_spacing(x, y, w, scale, 11 * scale, color, text);
 }
 
 void kit_image(int x, int y, int w, int h, const uint32_t *pixels, int stride, int scale)
@@ -1418,21 +1446,32 @@ void kit_list_row(struct kit_list *l, int row)
     if (row < l->top || row >= l->top + l->rows)
         return;
     int height = l->scale == 3 ? 44 : 32, y = l->y + (row - l->top) * height;
+    int margin = l->margin ? l->margin : 50;
+    int wide = KIT_W - 2 * margin;
     if (row >= l->count) {
-        kit_fill(50, y, KIT_W - 88, height, KIT_BACK);
+        kit_fill(margin, y, wide + 12, height, KIT_BACK);
         return;
     }
     bool on = row == l->selected;
-    int room = WIDE - 24, text_y = y + (height - 4 - 7 * l->scale) / 2;
-    kit_fill(50, y, WIDE, height - 4, on ? KIT_ACTIVE : KIT_BACK);
+    int room = wide - 24, text_y = y + (height - 4 - 7 * l->scale) / 2;
+    kit_fill(margin, y, wide, height - 4, on ? KIT_ACTIVE : KIT_BACK);
     const char *value = l->value ? l->value(l->data, row) : NULL;
     if (value && *value) {
         char copy[64];          /* label() may reuse value()'s buffer */
         snprintf(copy, sizeof(copy), "%s", value);
-        kit_text_right(KIT_W - 62, text_y, l->scale, on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy);
+        if (KIT_W < 720 && l->stack_long_value && height == 44 &&
+            kit_text_width(l->label(l->data, row), l->scale) +
+                kit_text_width(copy, l->scale) + 6 * l->scale > room) {
+            /* Two complete lines, still ordinary glyph proportions. */
+            kit_text_cut(margin + 12, y + 2, room, 2, on ? KIT_ACTIVE_TEXT : KIT_TEXT,
+                         l->label(l->data, row));
+            kit_text_right(KIT_W - margin - 12, y + 18, 2, on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy);
+            return;
+        }
+        kit_text_right(KIT_W - margin - 12, text_y, l->scale, on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy);
         room -= kit_text_width(copy, l->scale) + 6 * l->scale;
     }
-    kit_text_cut(62, text_y, room, l->scale, on ? KIT_ACTIVE_TEXT : KIT_TEXT, l->label(l->data, row));
+    kit_text_cut(margin + 12, text_y, room, l->scale, on ? KIT_ACTIVE_TEXT : KIT_TEXT, l->label(l->data, row));
 }
 
 void kit_list_draw(struct kit_list *l)
@@ -1447,12 +1486,13 @@ void kit_list_draw(struct kit_list *l)
         kit_list_row(l, l->top + i);
     /* Where this page is in a longer list. */
     int height = l->rows * (l->scale == 3 ? 44 : 32) - 4;
-    kit_fill(KIT_W - 44, l->y, 6, height, l->count > l->rows ? KIT_PANEL : KIT_BACK);
+    int margin = l->margin ? l->margin : 50;
+    kit_fill(KIT_W - margin + 6, l->y, 6, height, l->count > l->rows ? KIT_PANEL : KIT_BACK);
     if (l->count > l->rows) {
         int size = height * l->rows / l->count;
         if (size < 12)
             size = 12;
-        kit_fill(KIT_W - 44, l->y + (height - size) * l->top / (l->count - l->rows), 6, size, KIT_QUIET);
+        kit_fill(KIT_W - margin + 6, l->y + (height - size) * l->top / (l->count - l->rows), 6, size, KIT_QUIET);
     }
 }
 

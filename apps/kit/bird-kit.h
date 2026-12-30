@@ -169,6 +169,8 @@ void kit_hint_center(int left, int width, int y, uint32_t color, uint32_t behind
 int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name);
 /* Wrapped at words, one line under the other. Returns the y below it. */
 int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *text);
+/* App panels may reserve a full glyph height between rows. */
+int kit_text_wrap_spacing(int x, int y, int w, int scale, int step, uint32_t color, const char *text);
 int kit_text_width(const char *text, int scale);
 /* 0xAARRGGBB pixels, alpha 0 is not drawn, any other alpha is solid. */
 void kit_image(int x, int y, int w, int h, const uint32_t *pixels, int stride, int scale);
@@ -196,6 +198,8 @@ struct kit_list {
     void *data;
     int y, rows, scale;         /* 0 means 80, as many as fit, 3 */
     int top;                    /* the first row on screen, kept by the kit */
+    int margin;                 /* zero means the ordinary 50px side margin */
+    bool stack_long_value;      /* System names with compound values, 44px rows. */
 };
 void kit_list_draw(struct kit_list *list);
 void kit_list_row(struct kit_list *list, int row); /* its text changed */
