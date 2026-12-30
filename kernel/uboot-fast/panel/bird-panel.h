@@ -63,6 +63,10 @@ int bird_panel_file(struct bird_panel *panel, const unsigned char *file, unsigne
 enum bird_panel_state bird_panel_step(struct bird_panel *panel);
 /* Bring it to an end, waiting only for what is left. 0 on success. */
 int bird_panel_finish(struct bird_panel *panel);
+#ifdef RG35XXSP
+/* START reserved both ages before packing. Keep only the one Linux can use. */
+int bird_panel_handoff(void *tree, int node, int supply, void *cells);
+#endif
 
 #ifdef BIRD_PANEL_FDT
 /*

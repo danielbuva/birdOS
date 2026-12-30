@@ -598,8 +598,12 @@ static void tell_panel(void *tree)
 	if (node < 0 || fdt_setprop(tree, node, "bird,boot-panel", cells, sizeof(cells)) ||
 	    bird_panel_mark(tree, 0))
 		return;
-	/* bird_panel_mark() has checked both, and nothing moves from here on. */
+	/* bird_panel_mark() has checked both. Reserve before saving the supply offset. */
 	told.panel = fdt_node_offset_by_compatible(tree, -1, "panel-mipi-dpi-spi");
+#ifdef RG35XXSP
+	/* Without room for the age Linux will do a full reset on a short start. */
+	fdt_setprop_u32(tree, told.panel, "bird,reset-ms", 0);
+#endif
 	supply = fdt_getprop(tree, told.panel, "power-supply", NULL);
 	told.supply = supply ? fdt_node_offset_by_phandle(tree, fdt32_to_cpu(*supply)) : -1;
 }
@@ -692,7 +696,9 @@ static int tell_linux(void)
 	told.report = room_for(tree, node, "bird,boot-panel");
 	told.ticks = room_for(tree, node, "bird,boot-ticks");
 	told.cpu = room_for(tree, node, "bird,boot-cpu");
+#ifndef RG35XXSP
 	told.awake = room_for(tree, told.panel, "bird,awake-ms");
+#endif
 	return told.ticks && told.cpu ? OK : ODD;
 }
 
@@ -701,9 +707,17 @@ static int tell_rest(void)
 {
 	void *tree = (void *)TREE;
 	fdt64_t cells[1 + T_COUNT];
+#ifdef RG35XXSP
+	int i;
+#else
 	int i, awake;
+#endif
 
 	if (told.report) {
+#ifdef RG35XXSP
+		if (bird_panel_handoff(tree, told.panel, told.supply, told.report))
+			return ODD;
+#else
 		awake = bird_panel_result(told.report);
 		if (told.supply >= 0 && told.awake && awake >= 0) {
 			*(fdt32_t *)told.awake = cpu_to_fdt32(awake);
@@ -712,12 +726,9 @@ static int tell_rest(void)
 			   (told.supply >= 0 && fdt_nop_property(tree, told.supply, "regulator-boot-on"))) {
 			return ODD;
 		} else if (awake >= 0) {
-#ifdef RG35XXSP
-			fdt64_st(told.report, BIRD_PANEL_FAILED);
-#else
 			*(fdt64_t *)told.report = cpu_to_fdt64(BIRD_PANEL_FAILED);
-#endif
 		}
+#endif
 	}
 	cpu_report(told.cpu);
 	ticks[T_LEAVE] = counter();

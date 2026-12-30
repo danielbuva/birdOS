@@ -284,11 +284,16 @@ static void hook(void)
 	CHECK(!fdt_setprop_string(fdt, 0, "compatible", "anbernic,rg34xx-sp"));
 	CHECK(!bird_panel_start(fdt) && !m.touched);
 
-	for (int run = 0; run < 3; run++) {
+	/* Age at the last poll, in us. Negative means reset is still asserted. */
+	static const int ages[] = { -1, 0, 30500, 119900, 120000, 120000, 30000 };
+
+	for (unsigned int run = 0; run < sizeof(ages) / sizeof(*ages); run++) {
 		fdt64_t cells[6];
 		_Alignas(8) unsigned char raw[4 + sizeof(cells)];
-		fdt32_t *age;
-		int ms;
+		const fdt32_t *awake, *reset;
+		int node, supply, us = ages[run];
+		bool room = run != 6;
+		u64 before;
 
 		setup(&unused, &m, 0, 0);
 		m.reset_ms = 1; m.init_ms = 120;
@@ -296,35 +301,46 @@ static void hook(void)
 		memset(&panel, 0, sizeof(panel)); memset(stats, 0, sizeof(stats));
 		fdt = tree(PANEL_NAME, "");
 		CHECK(bird_panel_start(fdt));
-		CHECK(!bird_panel_mark(fdt, 0) && !fdt_pack(fdt));
-		age = fdt_getprop_w(fdt, fdt_path_offset(fdt, "/spi/panel@0"), "bird,awake-ms", NULL);
-		CHECK(age && !*age);
-		/* A jump during reset, FAST after 31 ms, or a longer read. */
-		if (run) {
+		CHECK(!bird_panel_mark(fdt, 0));
+		node = fdt_path_offset(fdt, "/spi/panel@0");
+		if (room)
+			CHECK(!fdt_setprop_u32(fdt, node, "bird,reset-ms", 0));
+		supply = fdt_node_offset_by_phandle(fdt, 0x50);
+		CHECK(!fdt_pack(fdt));
+		if (us >= 0) {
 			m.now += MS;
-			bird_panel_poll();
-			m.now += 30 * MS;
-			bird_panel_poll();
-			CHECK(!m.frames);
+			/* In the zero case the final poll releases reset itself. */
+			if (us)
+				bird_panel_poll();
+			m.now += us * 1000ull;
 		}
-		if (run == 2) {
-			m.now += 90 * MS;
+		if (run == 5) {
 			bird_panel_poll();
 			CHECK(m.frames == 101);
 			m.now += 137 * MS + MS / 2;
 		}
-		/* FDT properties may have only four-byte alignment. */
-		ms = bird_panel_result(raw + 4);
+		before = m.now;
+		CHECK(!bird_panel_handoff(fdt, node, supply, raw + 4));
 		memcpy(cells, raw + 4, sizeof(cells));
-		CHECK(ms == (run == 2 ? 137 : 0));
-		*age = cpu_to_fdt32(ms);
-		CHECK(fdt32_to_cpu(*age) == (m.now - m.woke_at) / MS);
-		CHECK(fdt64_to_cpu(cells[0]) == BIRD_PANEL_AWAKE);
-		CHECK(fdt64_to_cpu(cells[2]) > fdt64_to_cpu(cells[1]) && fdt64_to_cpu(cells[3]) >= fdt64_to_cpu(cells[2]));
-		CHECK(m.errors == 0 && m.got_n == n && !memcmp(m.got, want, n));
-		CHECK(m.driven[BIRD_PANEL_SDA] && m.level[BIRD_PANEL_VDD] && m.level[BIRD_PANEL_RESET]);
-		CHECK(m.woke_at - m.vdd_at >= 121 * MS && m.woke_at - m.vdd_at < 126 * MS);
-		printf("RG35XX SP: wake %.2f ms after supply, awake %d ms at jump\n", (double)(m.woke_at - m.vdd_at) / MS, ms);
+		awake = fdt_getprop(fdt, node, "bird,awake-ms", NULL);
+		reset = fdt_getprop(fdt, node, "bird,reset-ms", NULL);
+		CHECK(!!fdt_getprop(fdt, supply, "regulator-boot-on", NULL) == (us >= 0 && room));
+		CHECK(!m.errors && m.level[BIRD_PANEL_VDD] && m.level[BIRD_PANEL_RESET] == (us >= 0));
+		if (us < 120000) {
+			CHECK(m.now - before < 10000 && !m.frames && !awake && !cells[2]);
+			CHECK(fdt64_to_cpu(cells[0]) == (us < 0 ? BIRD_PANEL_RESETTING : BIRD_PANEL_STARTING));
+			CHECK(!!reset == (us >= 0 && room));
+			if (reset)
+				CHECK(fdt32_to_cpu(*reset) == (unsigned int)us / 1000);
+		} else {
+			CHECK(!reset && awake && fdt32_to_cpu(*awake) == (run == 5 ? 137 : 0));
+			CHECK(fdt64_to_cpu(cells[0]) == BIRD_PANEL_AWAKE);
+			CHECK(fdt64_to_cpu(cells[2]) > fdt64_to_cpu(cells[1]) && fdt64_to_cpu(cells[3]) >= fdt64_to_cpu(cells[2]));
+			CHECK(m.frames == 101 && m.got_n == n && !memcmp(m.got, want, n));
+			CHECK(m.woke_at - m.vdd_at >= 121 * MS && m.woke_at - m.vdd_at < 126 * MS);
+		}
+		printf("RG35XX SP: %d us since reset release, %u frames, %.3f ms at handoff\n",
+		       us, m.frames, (double)(m.now - before) / MS);
 	}
 }
 #else

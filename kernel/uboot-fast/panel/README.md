@@ -28,12 +28,18 @@ state, start, wake and mark ticks, ticks spent and calls.
 
 **RG35XX SP v2.** Only its START accepts this tree and command file. Reset
 stays low for 1 ms after power comes on. The panel then needs 120 ms after
-reset release before the first command. A short read leaves START to finish
-that wait and send the commands before the jump. Power mode reads as zero,
-so this build counts from the end of the sleep-out write without asking for
-status. Even zero elapsed milliseconds is a valid handoff. Linux sends
-display-on after the remaining wake delay and keeps the full 120 ms before
-enabling the backlight.
+reset release before the first command. START polls once more at the jump.
+If reset is released and the commands are still pending, it leaves the supply
+on and records whole milliseconds since release in `bird,reset-ms`. The
+[SP driver](../../../tools/system/h700-panel-rg35xxsp.patch) keeps reset
+released. Its probe worker counts Linux time toward the remaining delay,
+then sends the file and sleep-out. A failed attempt or a later power cycle
+runs a full reset. An older kernel ignores the new property and resets too.
+
+If the commands came due during loading, START sends them all and leaves
+only `bird,awake-ms` on the panel. Power mode reads as zero, so this build
+counts from the end of the sleep-out write. Either age can be zero. Linux
+keeps 120 ms from sleep-out to display-on and another 120 ms before light.
 
 Host model: 1.5 ms of work for the original panel and 3.5 for the revised one. The
 card's controller goes on by itself meanwhile, and the kernel's second half is another core's.

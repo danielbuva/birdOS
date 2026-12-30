@@ -147,16 +147,8 @@ static void report(fdt64_t *cells)
 int bird_panel_result(void *cells)
 {
 #ifdef RG35XXSP
-	/* FAST can finish well inside the 120 ms after reset. Finish only the
-	 * outstanding sequence here. The 120 ms after 0x11 belong to Linux. */
-	if (panel.state > BIRD_PANEL_OFF && panel.state < BIRD_PANEL_AWAKE) {
-		u64 start = counter();
-
-		bird_panel_finish(&panel);
-		stats[1] = counter();
-		stats[3] += stats[1] - start;
-		stats[4]++;
-	}
+	/* One last chance to release reset or send the whole list. Never wait for either. */
+	bird_panel_poll();
 #else
 	/* At most the 5 ms before the panel may be asked. Anything earlier is Linux's. */
 	if (panel.state == BIRD_PANEL_WOKEN)
@@ -166,6 +158,32 @@ int bird_panel_result(void *cells)
 	report(cells);
 	return panel.state == BIRD_PANEL_AWAKE ? (int)((now_ns(NULL) - panel.woke_ns) / 1000000) : -1;
 }
+
+#ifdef RG35XXSP
+/* Nothing moves in the packed tree. Until reset is released Linux must
+ * start afresh. After release a kernel without reset-ms also starts afresh.
+ */
+int bird_panel_handoff(void *tree, int node, int supply, void *cells)
+{
+	int awake = bird_panel_result(cells);
+	bool reset = node >= 0 && fdt_getprop(tree, node, "bird,reset-ms", NULL);
+
+	if (reset && supply >= 0 && panel.state == BIRD_PANEL_STARTING) {
+		u32 age = (now_ns(NULL) - panel.since_ns) / 1000000;
+
+		return fdt_setprop_inplace_u32(tree, node, "bird,reset-ms", age) ||
+		       fdt_nop_property(tree, node, "bird,awake-ms");
+	}
+	if (reset && fdt_nop_property(tree, node, "bird,reset-ms"))
+		return -1;
+	if (node >= 0 && supply >= 0 && awake >= 0)
+		return fdt_setprop_inplace_u32(tree, node, "bird,awake-ms", awake);
+	if (awake >= 0)
+		fdt64_st(cells, BIRD_PANEL_FAILED);
+	return (node >= 0 && fdt_nop_property(tree, node, "bird,awake-ms")) ||
+	       (supply >= 0 && fdt_nop_property(tree, supply, "regulator-boot-on"));
+}
+#endif
 
 void bird_panel_fdt(void *blob)
 {
