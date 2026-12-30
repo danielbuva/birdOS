@@ -512,7 +512,7 @@ static int line_end(const char *text, int room, int *shown)
     return (int)(at - text) + (*at == '\n');
 }
 
-int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *text)
+int kit_text_wrap_spacing(int x, int y, int w, int scale, int step, uint32_t color, const char *text)
 {
     int room = (w + scale) / (6 * scale);
     if (room < 2)
@@ -526,9 +526,14 @@ int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *te
         int shown, bytes = line_end(text, room, &shown);
         draw_letters(x, y, scale, color, text, shown);
         text += bytes;
-        y += 11 * scale;
+        y += step;
     }
     return y;
+}
+
+int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *text)
+{
+    return kit_text_wrap_spacing(x, y, w, scale, 11 * scale, color, text);
 }
 
 void kit_image(int x, int y, int w, int h, const uint32_t *pixels, int stride, int scale)
