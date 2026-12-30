@@ -894,6 +894,7 @@ CAN'T PLAY THIS SONG	ЭТУ ПЕСНЮ НЕ СЫГРАТЬ
 %s NEEDS AN ADD-ON	%s НУЖНА ЧАСТЬ СИСТЕМЫ
 %s IS DAMAGED	%s ПОВРЕЖДЕН
 ADD IT IN SOFTWARE UPDATE.	ДОБАВЬТЕ ЧЕРЕЗ ОБНОВЛЕНИЯ.
+ADD IT IN UPDATER.	ДОБАВЬТЕ ЧЕРЕЗ ОБНОВЛЕНИЕ.
 ADD IT AGAIN FROM THE APP STORE.	ДОБАВЬТЕ СНОВА В МАГАЗИНЕ.
 %s IS NOT COMPLETE	%s НЕПОЛНЫЙ
 %s CAN'T START	%s НЕ ЗАПУСКАЕТСЯ
@@ -1337,3 +1338,17 @@ The old one stops working and anyone connected is disconnected.	СТАРЫЙ П�
 NEW PASSWORD	НОВЫЙ ПАРОЛЬ
 SSH couldn't be turned on.	НЕ УДАЛОСЬ ВКЛЮЧИТЬ SSH.
 The password couldn't be saved.	НЕ УДАЛОСЬ СОХРАНИТЬ ПАРОЛЬ.
+NEXT TRACK	СЛЕДУЮЩИЙ ТРЕК
+LEFT RIGHT SELECT  UP DOWN GAIN  X RESET  B BACK	ЛЕВ ПРАВ ВЫБОР  ВВЕРХ ВНИЗ УРОВЕНЬ  X СБРОС  B НАЗАД
+LEFT RIGHT SELECT  A ON/OFF  X RESET  B BACK	ЛЕВ ПРАВ ВЫБОР  A ВКЛ/ВЫКЛ  X СБРОС  B НАЗАД
+COULD NOT START GAME	НЕ УДАЛОСЬ ЗАПУСТИТЬ ИГРУ
+A WATCH   Y FAVORITE   B BACK	A СМОТРЕТЬ   Y В ИЗБР.   B НАЗАД
+A WATCH   Y REMOVE   B BACK	A СМОТРЕТЬ   Y УБРАТЬ   B НАЗАД
+A RUN THE CHECKS   B BACK	A ЗАПУСТИТЬ ТЕСТЫ   B НАЗАД
+TV	ТВ
+TV / FAVORITES	ТВ / ИЗБРАННОЕ
+TV / GROUPS	ТВ / ГРУППЫ
+WATCH / TV	СМОТРЕТЬ / ТВ
+CHECKING...	ПРОВЕРКА...
+For ports that need Vulkan. They find it from build 22 on.	Для портов, которым нужен Vulkan. Он доступен со сборки 22.
+This is an experiment. Some games will not start, or draw wrong pictures.	Это эксперимент. Некоторые игры не запустятся или будут показывать неверное изображение.

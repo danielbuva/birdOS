@@ -138,7 +138,11 @@ for file in pugwash PortMaster.sh control.txt mod_ROCKNIX.txt funcs.txt oga_cont
 done
 cat >"$TMP/commands/cp" <<'EOFCP'
 #!/bin/sh
-case "$2" in */resources) exit 19 ;; esac
+# Stops part way through the copy of the whole tree.
+case "$2" in */release/PortMaster/.)
+	/bin/cp -R "$2/pylibs" "$3"
+	exit 19 ;;
+esac
 exec /bin/cp "$@"
 EOFCP
 chmod 755 "$TMP/commands/cp"
@@ -241,6 +245,7 @@ rm "$TMP/sync-fails" "$TMP/synced"
 prepare || :
 [ -f "$PROVIDER/.bird-release-complete" ]
 [ "$(cat "$TMP/synced")" = "-f $STAGING
+-f $STAGING
 $STAGING/PortMaster/.bird-release-complete" ]
 rm "$TMP/commands/sync"
 
