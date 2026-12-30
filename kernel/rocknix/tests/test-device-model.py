@@ -58,4 +58,28 @@ with tempfile.TemporaryDirectory() as folder:
 
 assert {line.split("\t")[0]: line for line in device_model.lines("rg35xxsp").splitlines()}[
     "framebuffer.width"] == "framebuffer.width\tu32\t640"
+# The computer's two tools: the image maker checks, and the USB updater sends, that model.
+for name, needed in (("kernel/rocknix/provision/image.py", 'device_model.adopt(offline, os.environ.get("BIRD_DEVICE"))'),
+                     ("bird-update.py", "device_model.updater(")):
+    assert needed in (ROOT/name).read_text(), name
+
+# bird-update.py over USB: what lands as the handheld's offline.py.
+spec = importlib.util.spec_from_file_location("bird_update", ROOT/"bird-update.py")
+usb = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(usb)
+for device, wanted in ((None, None), ("rg35xxsp", device_model.updater(shipped, "rg35xxsp").encode())):
+    sent = {}
+    usb.os.environ.pop("BIRD_DEVICE", None)
+    if device:
+        usb.os.environ["BIRD_DEVICE"] = device
+    def ssh(command, **kwargs):
+        if hasattr(kwargs.get("stdin"), "read"):
+            kwargs["stdin"].read()  # As SSH would: tar waits until its pipe is read.
+        sent[command[-1]] = kwargs.get("input")
+    real, usb.subprocess.run = usb.subprocess.run, ssh
+    with tempfile.NamedTemporaryFile() as key:
+        usb.host("accept", key.name)
+    usb.subprocess.run = real
+    assert sent.get("cat >/run/bird-update/tool/offline.py") == wanted, device
+usb.os.environ.pop("BIRD_DEVICE", None)
 print("PASS another handheld's model is in its contract, and neither takes the other's build")
