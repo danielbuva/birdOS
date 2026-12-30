@@ -146,6 +146,14 @@ row	manage-content-saves	moved to manage-games-saves; nothing is released, so at
 row	manage-content-saves-import	moved to manage-games-saves-import; nothing is released, so at most a hidden row shows again
 row	manage-controls
 row	manage-controls-color
+row	manage-controls-keys
+row	manage-controls-keys-dpad
+row	manage-controls-keys-fast
+row	manage-controls-keys-light
+row	manage-controls-keys-load
+row	manage-controls-keys-menu
+row	manage-controls-keys-quit
+row	manage-controls-keys-save
 row	manage-controls-pad
 row	manage-controls-style
 row	manage-controls-tester

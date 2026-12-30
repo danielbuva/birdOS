@@ -1352,3 +1352,4 @@ WATCH / TV	보기 / TV
 CHECKING...	확인 중...
 For ports that need Vulkan. They find it from build 22 on.	Vulkan이 필요한 포트용입니다. Build 22부터 사용할 수 있습니다.
 This is an experiment. Some games will not start, or draw wrong pictures.	실험 기능입니다. 일부 게임은 시작되지 않거나 화면이 잘못 표시됩니다.
+D-PAD AS STICK	방향키 스틱화

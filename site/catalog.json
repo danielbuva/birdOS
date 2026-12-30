@@ -2430,6 +2430,54 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-controls-keys",
+    "name": "Game shortcuts",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-controls-keys-dpad",
+    "name": "D-pad as stick",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-controls-keys-menu",
+    "name": "Game menu",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-controls-keys-save",
+    "name": "Save state",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-controls-keys-load",
+    "name": "Load state",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-controls-keys-fast",
+    "name": "Fast forward",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-controls-keys-quit",
+    "name": "Quit game",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-controls-keys-light",
+    "name": "Brightness",
+    "root": "manage",
+    "depth": 2
+   },
+   {
     "id": "menu-manage-battery",
     "name": "Battery",
     "root": "manage",

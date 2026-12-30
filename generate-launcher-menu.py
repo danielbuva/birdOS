@@ -22,7 +22,11 @@ STATE = "/storage/bird-data/Bird/state"
 KINDS = ("page", "list", "open", "setting", "info", "power", "apps", "later")
 LISTS = ("systems", "ports", "favorites", "recent", "search", "listen", "read", "watch",
          "collections")
-INFOS = ("reserve", "second-card", "time-left", "version")
+# A button shortcut in a game: the row's name is translated, its buttons are not.
+KEYS = {"keys-menu": "MENU", "keys-dpad": "MENU + X", "keys-save": "MENU + R1",
+        "keys-load": "MENU + L1", "keys-fast": "MENU + R2", "keys-quit": "MENU + START",
+        "keys-brightness": "MENU + VOLUME"}
+INFOS = ("reserve", "second-card", "time-left", "version", *KEYS)
 # How a frontend tells the supervisor what to do next: its exit status.
 ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "input-tester": 15, "update": 17, "bluetooth": 18, "import-saves": 19,
@@ -423,7 +427,7 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
 
     own = [dataclasses.replace(n, label=say(
         n.label, MAX_PAGE_TEXT if n.kind in ("page", "list") else
-        MAX_RESERVE if n.kind == "info" else MAX_TEXT, n.id + ":")) for n in order]
+        MAX_RESERVE if n.kind == "info" and n.target not in KEYS else MAX_TEXT, n.id + ":")) for n in order]
     mine = {k: Setting(s.name, s.store, [
         (c[0] if k == "language" or s.store not in LABELLED else say(c[0], MAX_TEXT, k + ":"), c[1],
          c[2] if k == "language" else say(c[2], MAX_NOTE)) for c in s.choices])
@@ -457,6 +461,8 @@ def fit(order: list[Node], settings: dict[str, Setting], words: dict[str, str], 
                 label = f"{node.label}: {'9999 ' if k == 'card-files' else ''}{word}"
                 if k.startswith("card-") and not k.endswith("-note") and columns(label) > MAX_NARROW:
                     stop(f"row does not fit: {label}")
+        if node.target in KEYS and columns(f"{node.label}: {KEYS[node.target]}") > MAX_NARROW:
+            stop(f"row does not fit: {node.label}: {KEYS[node.target]}")
         if node.kind != "setting":
             continue
         name = node.target
@@ -487,6 +493,8 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
     out += [f"#define ACTION_LAST {max(ACTIONS.values())}", ""]
     out += [f"#define {macro('MENU_INFO_', k)} {i}U" for i, k in enumerate(INFOS)]
     out += [f"#define MENU_INFO_COUNT {len(INFOS)}U", ""]
+    out += [f"#define MENU_INFO_KEYS {INFOS.index(next(iter(KEYS)))}U", "static const char *const menu_keys[] = {",
+            "    " + ", ".join(text(v) for v in KEYS.values()), "};", ""]
     # tools/system/VERSION, as 0.1.0 and ALPHA 1: fixed when the menu is built.
     version, _, stage = (ROOT / "tools/system/VERSION").read_text().strip().partition("-")
     out += [f'#define MENU_VERSION "{version}"',

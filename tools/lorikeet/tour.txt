@@ -68,6 +68,7 @@
 40 p 19-next-console-arriving
 900 p 20-recent-next
 600 y
+300 d
 600 a
 900 p 21-favorite
 700 r

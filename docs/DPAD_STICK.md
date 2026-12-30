@@ -7,7 +7,8 @@ cursor, above all on a handheld without sticks such as the RG SP.
 
 ## For the player
 
-- **Menu + X**, or the **D-PAD** row in the [in-game menu](GAME_MENU.md). A line on screen says which mode is on.
+- **Menu + X**, or the **D-PAD AS STICK** row in the [in-game menu](GAME_MENU.md). A line on screen says which mode is on.
+- Settings > Controls > **Game shortcuts** lists it with the other buttons of the Menu button.
 - It holds for RetroArch, PSP, DS and ports, and is remembered for each game.
 - N64 games on a handheld without sticks start with the stick. Everything else starts with the D-pad.
 - In the birdOS menu and its screens the D-pad is always a D-pad, and so it is while Menu is held (zoom).
