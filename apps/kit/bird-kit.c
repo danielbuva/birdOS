@@ -8,7 +8,7 @@
 #endif
 #define BIRD_LOOK_READER
 #include "bird-held.h"
-#include "bird-kit.h"
+#include "bird-kit-layout.h"
 #include "qrcodegen.h"
 #include "../../launcher/bird-device-contract.h"
 #include "../../launcher/bird-menu-dim.h"
@@ -463,6 +463,50 @@ void kit_hint_center(int left, int width, int y, uint32_t color, uint32_t behind
               kit_look.buttons ? kit_look.button_text : color, text);
     kit_changed(x + low, y - 5, high - low, 27);
 }
+
+#if KIT_NARROW
+/* Draw in two rows only if one does not fit and there is a complete
+ * button-group split. The caller owns its background and vertical space. */
+bool kit_hint_two_lines_gap(int left, int width, int y, int gap, uint32_t color, uint32_t behind, const char *text)
+{
+    const char *words = words_of(text);
+    if (kit_hint_width(words) <= width)
+        return false;
+    char first[256];
+    const char *best = NULL;
+    int best_width = width + 1;
+    for (const char *split = words; (split = strstr(split, "  ")); ) {
+        const char *right = split;
+        while (*right == ' ') right++;
+        size_t n = (size_t)(split - words);
+        if (n < sizeof(first) && *right) {
+            memcpy(first, words, n);
+            first[n] = 0;
+            int a = kit_hint_width(first), b = kit_hint_width(right);
+            int span = a > b ? a : b;
+            if (span < best_width) {
+                best_width = span;
+                best = split;
+            }
+        }
+        split = right;
+    }
+    if (!best)
+        return false;
+    size_t n = (size_t)(best - words);
+    memcpy(first, words, n);
+    first[n] = 0;
+    while (*best == ' ') best++;
+    kit_hint_center(left, width, y, color, behind, first);
+    kit_hint_center(left, width, y + gap, color, behind, best);
+    return true;
+}
+
+bool kit_hint_two_lines(int left, int width, int y, uint32_t color, uint32_t behind, const char *text)
+{
+    return kit_hint_two_lines_gap(left, width, y, 24, color, behind, text);
+}
+#endif
 
 int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name)
 {
@@ -1320,6 +1364,17 @@ static void hint_line(int y, const char *text)
     kit_hint_center(0, KIT_W, y, KIT_BAR, KIT_BACK, text);
 }
 
+#if KIT_NARROW
+void kit_status_margin(const char *text, int margin)
+{
+#ifdef KIT_PAGE
+    page_line(0, text);
+#endif
+    kit_fill(0, 400, KIT_W, 26, KIT_BACK);
+    kit_text_cut(margin, 404, KIT_W - 2 * margin, 2, KIT_QUIET, words_of(text));
+}
+#endif
+
 void kit_status(const char *text)
 {
 #ifdef KIT_PAGE
@@ -1332,6 +1387,12 @@ void kit_help(const char *text)
 {
 #ifdef KIT_PAGE
     page_line(1, text);
+#endif
+#if BIRD_DEVICE_FB_WIDTH < 720U
+    /* Clear both rows even when the next hint fits one. */
+    kit_fill(0, KIT_H - 54, KIT_W, 54, KIT_BACK);
+    if (kit_hint_two_lines(0, KIT_W, KIT_H - 49, KIT_BAR, KIT_BACK, text))
+        return;
 #endif
     hint_line(440, text);
 }
@@ -1647,6 +1708,13 @@ static int text_height(const char *text, int w, int scale)
     }
     return h;
 }
+
+#if KIT_NARROW
+int kit_text_height(int w, int scale, const char *text)
+{
+    return text_height(words_of(text), w < 12 * scale ? 12 * scale : w, scale);
+}
+#endif
 
 static bool box_ask(const char *title, const char *text, const char *yes, const char *no)
 {

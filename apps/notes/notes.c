@@ -13,7 +13,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "bird-kit.h"
+#include "../kit/bird-kit-layout.h"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #include "bird-online.h"
@@ -395,7 +395,15 @@ static bool read_note(int i)
     for (;;) {
         char edit[ROOM];
         kit_page("NOTE");
+#if KIT_NARROW
+        int width = KIT_W - 60, scale = strlen(notes.text[i]) > 240 ? 2 : 3;
+        /* Keep the whole note above both rows of controls. */
+        while (scale > 1 && kit_text_height(width, scale, notes.text[i]) > KIT_H - 54 - 80)
+            scale--;
+        kit_text_wrap(30, 80, width, scale, KIT_TEXT, notes.text[i]);
+#else
         kit_text_wrap(50, 80, KIT_W - 100, strlen(notes.text[i]) > 240 ? 2 : 3, KIT_TEXT, notes.text[i]);
+#endif
         kit_help(notes.locked ? "B BACK" : "A EDIT   Y DELETE   B BACK");
         for (;;) {
             struct kit_event e = kit_wait(-1);

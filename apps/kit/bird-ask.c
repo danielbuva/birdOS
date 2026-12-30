@@ -189,10 +189,12 @@ static int screen(int count)
         kit_progress(236, atoi(field(count, 2)), atoi(field(count, 3)));
     } else if (!strcmp(kind, "qr")) {
         kit_page(title);
-        if (!kit_qr(50, 84, 300, field(count, 1)))
+        int side = KIT_W < 720 ? 20 : 50;
+        int room = KIT_W - 2 * side - 330;
+        if (!kit_qr(side, 84, 300, field(count, 1)))
             return 2;
-        kit_text_cut(380, 100, 290, 3, KIT_ACTIVE, field(count, 2));
-        kit_text_wrap(380, 150, 290, 2, KIT_TEXT, field(count, 3));
+        kit_text_cut(side + 330, 100, room, 3, KIT_ACTIVE, field(count, 2));
+        kit_text_wrap(side + 330, 150, room, 2, KIT_TEXT, field(count, 3));
         kit_help("B BACK");
     } else
         return 2;

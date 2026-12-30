@@ -20,12 +20,12 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include "../kit/bird-kit.h"
+#include "../kit/bird-kit-layout.h"
 #include "decode.h"
 
 #define ACROSS 4
 #define DOWN 3
-#define CELL_W 146
+#define CELL_W ((KIT_W - 100 - (ACROSS - 1) * 12) / ACROSS)
 #define CELL_H 108
 #define GRID_Y 74
 #define JOBS 4                          /* one for each core */
@@ -487,11 +487,11 @@ static void draw_cell(int at)
 static void grid_title(void)
 {
     char text[64];
-    kit_fill(50, 18, 620, 46, KIT_BACK);
+    kit_fill(50, 18, KIT_W - 100, 46, KIT_BACK);
     snprintf(text, sizeof(text), kit_word("%d OF %d"), chosen + 1, count);
     int w = kit_text_width(text, 3);
-    kit_text(654 - w, 26, 3, KIT_TEXT, text);
-    kit_text_cut(66, 26, 570 - w, 3, KIT_TEXT, album->title);
+    kit_text(KIT_W - 66 - w, 26, 3, KIT_TEXT, text);
+    kit_text_cut(66, 26, KIT_W - 150 - w, 3, KIT_TEXT, album->title);
 }
 
 static void draw_grid(void)
@@ -550,19 +550,33 @@ static bool frame(int *x, int *y, int *w, int *h)
     return true;
 }
 
+static const char *viewer_help(void)
+{
+    return level ? "A ZOOM  DPAD PAN  Y ROTATE  X HIDE INFO  B FIT PHOTO" :
+                   "A ZOOM  DPADH NEXT  Y ROTATE  X HIDE INFO  B BACK";
+}
+
 static void draw_info(void)
 {
     if (!info)
         return;
     char text[400];
     int state = entry[chosen].fit == NOTHING ? EMPTY : fit[entry[chosen].fit].picture->state;
-    kit_fill(0, KIT_H - 50, KIT_W, 50, KIT_PANEL);
+    int panel_h = 50;
+#if KIT_NARROW
+    if (kit_hint_width(viewer_help()) > KIT_W)
+        panel_h = 76;
+#endif
+    kit_fill(0, KIT_H - panel_h, KIT_W, panel_h, KIT_PANEL);
     snprintf(text, sizeof(text), kit_word("%d OF %d%s"), chosen + 1, count, state == DONE || state < 0 ? "" : "  OPENING");
     int w = kit_text_width(text, 2);
-    kit_text(KIT_W - 10 - w, KIT_H - 44, 2, KIT_TEXT, text);
-    kit_text_cut(10, KIT_H - 44, KIT_W - 40 - w, 2, KIT_TEXT, entry[chosen].name);
-    kit_hint_center(0, KIT_W, KIT_H - 20, KIT_QUIET, KIT_PANEL, level ? "A ZOOM  DPAD PAN  Y ROTATE  X HIDE INFO  B FIT PHOTO" :
-                                                   "A ZOOM  DPADH NEXT  Y ROTATE  X HIDE INFO  B BACK");
+    kit_text(KIT_W - 10 - w, KIT_H - panel_h + 6, 2, KIT_TEXT, text);
+    kit_text_cut(10, KIT_H - panel_h + 6, KIT_W - 40 - w, 2, KIT_TEXT, entry[chosen].name);
+#if KIT_NARROW
+    if (panel_h == 76 && kit_hint_two_lines(0, KIT_W, KIT_H - 49, KIT_QUIET, KIT_PANEL, viewer_help()))
+        return;
+#endif
+    kit_hint_center(0, KIT_W, KIT_H - 20, KIT_QUIET, KIT_PANEL, viewer_help());
 }
 
 static void draw_picture(void)
@@ -961,8 +975,8 @@ static void folders(void)
 static void nothing(void)
 {
     kit_page("PHOTOS");
-    kit_text_wrap(66, 120, 590, 3, KIT_TEXT, "No pictures yet.");
-    kit_text_wrap(66, 170, 590, 2, KIT_QUIET,
+    kit_text_wrap(66, 120, KIT_W - 130, 3, KIT_TEXT, "No pictures yet.");
+    kit_text_wrap(66, 170, KIT_W - 130, 2, KIT_QUIET,
                   "Add pictures to MEDIA/Photos on the card. Folders appear as albums. Supported formats: JPEG, PNG, WebP, GIF, BMP and HEIC.");
     kit_help("B BACK");
     for (;;) {

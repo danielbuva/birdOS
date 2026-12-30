@@ -22,7 +22,6 @@
 #define COUNT(a) ((int)(sizeof(a) / sizeof(*(a))))
 #define KEY_ROW 28
 #define KEYS_Y (KIT_H - 5 * (KEY_ROW + 6))
-#define HELP_H 24
 #define PAST 2000               /* lines kept after they scrolled away */
 #define COLUMNS 90
 #define ROWS 30
@@ -146,21 +145,7 @@ static void all_dirty(void)
         dirty[i] = true;
 }
 
-static void draw_help(void)
-{
-    int y = typing ? KEYS_Y - HELP_H : KIT_H - HELP_H;
-    char text[96];
-    if (back)
-        snprintf(text, sizeof(text), kit_word("%d LINES BACK   R2 DOWN   L2 UP   B GO TO END"), back);
-    else if (control)
-        snprintf(text, sizeof(text), "%s", kit_word("CTRL: PRESS ANOTHER KEY   L1 CANCEL"));
-    else if (typing)
-        snprintf(text, sizeof(text), "%s", kit_word("A TYPE  B DELETE  START ENTER  X LIST  Y SHIFT  SELECT HIDE"));
-    else
-        snprintf(text, sizeof(text), "%s", kit_word("A ENTER  B ESC  Y CTRL+C  X LIST  SELECT KEYS  MENU EXIT"));
-    kit_fill(0, y, KIT_W, HELP_H, KIT_PANEL);
-    kit_hint_center(0, KIT_W, y + 5, back || control ? KIT_ACTIVE : KIT_QUIET, KIT_PANEL, text);
-}
+#include "terminal-help.h"
 
 /* The keyboard, the letters' size or both changed. */
 static void arrange(void)

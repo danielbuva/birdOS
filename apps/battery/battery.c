@@ -154,7 +154,7 @@ static void draw_now(void)
         snprintf(text, sizeof(text), "NOT ENOUGH DATA YET");
     }
     line(292, "USED IN SLEEP MODE", text);
-    kit_text_wrap(50, 364, 640, 2, KIT_QUIET,
+    kit_text_wrap(50, KIT_W < 720 ? 354 : 364, KIT_W - 80, 2, KIT_QUIET,
                   "ESTIMATED FROM HOW FAST THE BATTERY DRAINED RECENTLY. THIS HANDHELD CAN'T MEASURE ITS POWER USE.");
 }
 
@@ -162,7 +162,7 @@ static void draw_now(void)
  * handheld was off or its clock unknown. */
 static void draw_day(void)
 {
-    enum { LEFT = 72, TOP = 80, WIDE = 576, HIGH = 300 };
+    enum { LEFT = 72, TOP = 80, WIDE = KIT_W - 144, HIGH = 300 };
     long long from = epoch - DAY;
     int shown = 0;
     for (int p = 0; p <= 100; p += 50) {
@@ -204,7 +204,7 @@ static void draw(int page)
     else if (listed)
         kit_list_draw(&list);
     else
-        kit_text_wrap(40, 160, 640, 3, KIT_TEXT, "GAMES APPEAR AFTER USING 5% OF THE BATTERY");
+        kit_text_wrap(40, 160, KIT_W - 80, 3, KIT_TEXT, "GAMES APPEAR AFTER USING 5% OF THE BATTERY");
     kit_help("L1 R1 PAGES   B BACK");
 }
 

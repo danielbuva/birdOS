@@ -710,12 +710,25 @@ static bool leaving(struct kit_event e)
     return false;
 }
 
-/* One row whole, with the page as a code for a phone. True: on to the game. */
-static bool details(const struct row *r)
+static void details_draw(const struct row *r)
 {
     char address[120];
     int wide = *r->page ? KIT_W - 300 : KIT_W - 100, y;
     kit_page(r->title);
+    if (KIT_W < 720 && *r->page) {
+        /* A smaller square still has a clear margin. The text below it
+         * can use the whole panel rather than a very narrow column. */
+        int qr = KIT_W - 180;
+        y = kit_text_wrap(24, 80, qr - 44, 2, KIT_TEXT, r->about) + 8;
+        if (y < 248) y = 248;
+        snprintf(address, sizeof(address), "https://%s", r->page);
+        kit_qr(qr, 80, 160, address);
+        y = kit_text_wrap(24, y, KIT_W - 48, 2, KIT_QUIET, r->page) + 8;
+        kit_text_wrap(24, y, KIT_W - 48, 2, KIT_QUIET,
+                      "Download the patch there. Put it next to the game with the same file name, and it's added automatically.");
+        kit_help("B BACK");
+        return;
+    }
     y = kit_text_wrap(40, 80, wide, 2, KIT_TEXT, r->about) + 20;
     if (*r->page) {
         y = kit_text_wrap(40, y, wide, 2, KIT_QUIET, r->page) + 20;
@@ -725,6 +738,11 @@ static bool details(const struct row *r)
         kit_qr(KIT_W - 240, 90, 200, address);
     }
     kit_help("B BACK");
+}
+/* One row whole, with the page as a code for a phone. True: on to the game. */
+static bool details(const struct row *r)
+{
+    details_draw(r);
     for (;;) {
         struct kit_event e = kit_wait(-1);
         if (leaving(e))

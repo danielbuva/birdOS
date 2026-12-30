@@ -623,7 +623,7 @@ static void status(void)
         struct tm local;
         if (!entry->folder && localtime_r(&t, &local))
             strftime(when, sizeof(when), "%e %b %Y %H:%M  ", &local);
-        snprintf(text, sizeof(text), "%s%s", when, kit_text_width(entry->name, 3) > 420 ? entry->name : "");
+        snprintf(text, sizeof(text), "%s%s", when, kit_text_width(entry->name, 3) > KIT_W - 300 ? entry->name : "");
     }
     kit_status(text);
 }
@@ -669,8 +669,8 @@ static void draw(void)
     kit_page("");
     if (!fstatvfs(root, &info))
         snprintf(room, sizeof(room), "%s free", amount((unsigned long long)info.f_bavail * info.f_frsize));
-    kit_text_right(654, 32, 2, KIT_TEXT, room);
-    trail(654 - 66 - (*room ? kit_text_width(room, 2) + 16 : 0));
+    kit_text_right(KIT_W - 66, 32, 2, KIT_TEXT, room);
+    trail(KIT_W - 132 - (*room ? kit_text_width(room, 2) + 16 : 0));
     kit_list_draw(&list);
     status();
     kit_help(*here ? "A OPEN   X MORE   Y SELECT   B BACK" : "A OPEN   B EXIT");
@@ -768,8 +768,8 @@ static bool run(const char *title, const char *const argv[])
                 shown = work.fresh = true;
             }
             if (work.fresh) {
-                kit_fill(50, 180, 620, 40, KIT_BACK);
-                kit_text_cut(50, 180, 620, 3, KIT_TEXT, work.name);
+                kit_fill(50, 180, KIT_W - 100, 40, KIT_BACK);
+                kit_text_cut(50, 180, KIT_W - 100, 3, KIT_TEXT, work.name);
                 kit_progress(240, (int)work.done, (int)work.all);
                 work.fresh = false;
             }
