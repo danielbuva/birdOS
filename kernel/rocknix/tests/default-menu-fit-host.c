@@ -17,7 +17,8 @@ static void audit_check(const char *part, unsigned node)
     audit_runs+=r.runs;
     allowed_cuts+=r.allowed_cuts;
     if(r.cuts) {
-        printf("CUT %s %u %u %d %u\n",part,language,node,current_choice,r.cuts);
+        printf("CUT %s %u %s %d %u\n",part,language,
+               menu_node[node].key ? menu_node[node].key : "home",current_choice,r.cuts);
         reported_cuts+=r.cuts;
     }
     if(r.box||r.screen||r.overlaps||r.missing) {

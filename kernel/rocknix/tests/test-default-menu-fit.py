@@ -17,31 +17,31 @@ if not cc or sys.platform != "linux":
 # version. Do not alter the default pixels to make the audit pass. Record
 # exact language/node/choice keys and reject new or increased cuts.
 KNOWN_CUTS = {
-    ('row', 0, 41, 1): 1,
-    ('row', 0, 43, 0): 1,
-    ('row', 0, 43, 1): 1,
-    ('row', 0, 65, 0): 1,
-    ('row', 0, 65, 1): 1,
-    ('row', 0, 65, 2): 1,
-    ('row', 0, 65, 3): 1,
-    ('row', 0, 65, 4): 1,
-    ('row', 0, 69, 0): 1,
-    ('row', 0, 69, 1): 2,
-    ('row', 0, 69, 2): 1,
-    ('row', 1, 43, 0): 1,
-    ('row', 1, 43, 1): 1,
-    ('row', 2, 41, 0): 1,
-    ('row', 2, 41, 1): 1,
-    ('row', 3, 41, 0): 1,
-    ('row', 3, 41, 1): 1,
-    ('row', 3, 43, 0): 1,
-    ('row', 3, 43, 1): 1,
-    ('row', 5, 41, 0): 1,
-    ('row', 5, 41, 1): 1,
-    ('row', 8, 41, 0): 1,
-    ('row', 8, 41, 1): 1,
-    ('row', 9, 41, 0): 1,
-    ('row', 9, 41, 1): 1,
+    ('row', 0, 'menu-manage-screen-keepplaying', 1): 1,
+    ('row', 0, 'menu-manage-screen-pip', 0): 1,
+    ('row', 0, 'menu-manage-screen-pip', 1): 1,
+    ('row', 0, 'menu-manage-battery-off', 0): 1,
+    ('row', 0, 'menu-manage-battery-off', 1): 1,
+    ('row', 0, 'menu-manage-battery-off', 2): 1,
+    ('row', 0, 'menu-manage-battery-off', 3): 1,
+    ('row', 0, 'menu-manage-battery-off', 4): 1,
+    ('row', 0, 'menu-manage-games-power', 0): 1,
+    ('row', 0, 'menu-manage-games-power', 1): 2,
+    ('row', 0, 'menu-manage-games-power', 2): 1,
+    ('row', 1, 'menu-manage-screen-pip', 0): 1,
+    ('row', 1, 'menu-manage-screen-pip', 1): 1,
+    ('row', 2, 'menu-manage-screen-keepplaying', 0): 1,
+    ('row', 2, 'menu-manage-screen-keepplaying', 1): 1,
+    ('row', 3, 'menu-manage-screen-keepplaying', 0): 1,
+    ('row', 3, 'menu-manage-screen-keepplaying', 1): 1,
+    ('row', 3, 'menu-manage-screen-pip', 0): 1,
+    ('row', 3, 'menu-manage-screen-pip', 1): 1,
+    ('row', 5, 'menu-manage-screen-keepplaying', 0): 1,
+    ('row', 5, 'menu-manage-screen-keepplaying', 1): 1,
+    ('row', 8, 'menu-manage-screen-keepplaying', 0): 1,
+    ('row', 8, 'menu-manage-screen-keepplaying', 1): 1,
+    ('row', 9, 'menu-manage-screen-keepplaying', 0): 1,
+    ('row', 9, 'menu-manage-screen-keepplaying', 1): 1,
 }
 # Existing GBA choice-page findings have identical geometry at both widths.
 # Key = diagnostic, selected row, small-player toggle, title-start toggle,
@@ -116,7 +116,7 @@ with tempfile.TemporaryDirectory(prefix='bird-default-menu-fit-') as tmp:
         for line in result.stdout.splitlines():
             if line.startswith("CUT "):
                 _, part, lang, node, choice, count = line.split()
-                key = (part, int(lang), int(node), int(choice))
+                key = (part, int(lang), node, int(choice))
                 observed[key] = observed.get(key, 0) + int(count)
         unexpected = {k:v for k,v in observed.items() if v > KNOWN_CUTS.get(k, 0)}
         assert not unexpected, (width, unexpected)
