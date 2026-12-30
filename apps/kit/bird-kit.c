@@ -421,7 +421,7 @@ static int hint_letters(int x, int y, uint32_t color, const char *text, int byte
 {
     char part[128];
     snprintf(part, sizeof(part), "%.*s", bytes, text);
-#if KIT_NARROW && defined(KIT_COMPACT_HINTS)
+#if (KIT_NARROW || KIT_TALL) && defined(KIT_COMPACT_HINTS)
     /* PiP has two 26px rows. Align 24px wide glyphs with the button
      * above the ordinary baseline, keeping both inside the same row. */
     const char *at = part;

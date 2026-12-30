@@ -9,7 +9,7 @@ static const char *const pip_hints[]={
     "STICK MOVE  DPAD CORNER  L1 R1 SIZE  A PAUSE",
     "L2 R2 SEEK  Y SWITCH AUDIO  X CLOSE  B BACK"
 };
-#if KIT_NARROW
+#if KIT_NARROW || KIT_TALL
 static int pip_groups(const char *text, char groups[][96])
 {
     int n=0;
@@ -36,7 +36,7 @@ static void pip_join(char *out,size_t size,char groups[][96],int count)
 static void pip_hint_picture(void)
 {
     kit_fill(0, 0, KIT_W, KIT_H, 0x101018);
-#if KIT_NARROW
+#if KIT_NARROW || KIT_TALL
     const char *first=kit_word(pip_hints[0]), *second=kit_word(pip_hints[1]);
     if (kit_hint_width(first)>KIT_W || kit_hint_width(second)>KIT_W) {
         char joined[384];
