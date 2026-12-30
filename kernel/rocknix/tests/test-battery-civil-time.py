@@ -5,9 +5,13 @@ from datetime import datetime, timezone
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
+if not sys.platform.startswith('linux'):
+    print('SKIP: needs Linux headers')
+    sys.exit(77)
 BOOT_A, BOOT_B = '0a1b2c3d', 'fedcba98'
 A = '/storage/roms/GB/Original-A.gb'
 B = '/storage/roms/GB/Original-B.gb'
