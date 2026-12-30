@@ -96,6 +96,22 @@ naming notes patches people photos picture player playscreens playtime psp radio
 second-card settings sleep start sync system-readers theme-art theme-records tv
 """.split())
 PARALLEL.add("test-theme-page-waits.py")
+# Reviewed ordinary native text, calendar and catalogue fixtures; each uses
+# private temporary output and no running service.
+PARALLEL.update({
+    "test-app-literal-hint-fit.py",
+    "test-calculator-hint-fit.py",
+    "test-clock-weekly-schedule.py",
+    "test-app-license-scroll.py",
+    "test-updater-wording.py",
+    "test-standard-carry-words.py",
+    "test-standard-eq-words.py",
+    "test-standard-track-words.py",
+    "test-tv-vulkan-heading-translations.py",
+    "test-tv-vulkan-hint-translations.py",
+    "test-vulkan-description-translations.py",
+    "test-large-library-menu.py",
+})
 
 # These listen at, or send to, an address that a computer has once: the menu's and the
 # screen's abstract sockets, RetroArch's port 55355, and netplay's ports, which any other
