@@ -17,7 +17,9 @@ static unsigned int be16(const unsigned char *p) { return (unsigned int)p[0] << 
 
 int bird_panel_file(struct bird_panel *panel, const unsigned char *file, unsigned int size)
 {
-	static const unsigned char magic[16] = "PANEL-FIRMWARE\0\1";
+	static const unsigned char magic[16] = {
+		'P', 'A', 'N', 'E', 'L', '-', 'F', 'I', 'R', 'M', 'W', 'A', 'R', 'E', 0, 1
+	};
 	unsigned int i, at;
 
 	panel->state = BIRD_PANEL_OFF;
@@ -73,6 +75,7 @@ static void command(const struct bird_panel_io *io, const unsigned char *bytes, 
 	io->wait_ns(io->io, EDGE_NS);
 }
 
+#ifndef RG35XXSP
 /* A command, then eight bits back on the same line, which the panel drives on falling edges. */
 static unsigned int ask(const struct bird_panel_io *io, unsigned int what)
 {
@@ -96,6 +99,7 @@ static unsigned int ask(const struct bird_panel_io *io, unsigned int what)
 	io->out(io->io, BIRD_PANEL_SDA, 0);
 	return value;
 }
+#endif
 
 /* What has to pass before the next thing is due. */
 static unsigned long long left(const struct bird_panel *panel)
@@ -156,12 +160,14 @@ enum bird_panel_state bird_panel_step(struct bird_panel *panel)
 			panel->sent += 1 + panel->commands[panel->sent];
 		}
 		command(io, wake, 1);
-		next(panel, BIRD_PANEL_WOKEN);
+		next(panel, BIRD_PANEL_AFTER_WAKE);
 		panel->woke_ns = panel->since_ns;
 		break;
+#ifndef RG35XXSP
 	case BIRD_PANEL_WOKEN:
 		panel->state = ask(io, GET_POWER_MODE) & POWER_MODE_AWAKE ? BIRD_PANEL_AWAKE : BIRD_PANEL_FAILED;
 		break;
+#endif
 	default:
 		break;
 	}
@@ -198,10 +204,16 @@ int bird_panel_which(const void *fdt)
 
 	if (node < 0 || fdt_node_offset_by_compatible(fdt, node, "panel-mipi-dpi-spi") >= 0)
 		return -1;
+#ifdef RG35XXSP
+	if (!fdt_node_check_compatible(fdt, 0, "anbernic,rg35xx-sp") &&
+	    !fdt_node_check_compatible(fdt, node, "anbernic,rg35xx-sp-v2-panel"))
+		return BIRD_PANEL_RG35XXSP;
+#else
 	if (!fdt_node_check_compatible(fdt, node, "anbernic,rg34xx-sp-panel"))
 		return 0;
 	if (!fdt_node_check_compatible(fdt, node, "anbernic,rg34xx-sp-v2-panel"))
 		return 1;
+#endif
 	return -1;
 }
 

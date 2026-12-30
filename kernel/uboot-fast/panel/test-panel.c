@@ -5,6 +5,14 @@
 #include <libfdt.h>
 #include "bird-panel.h"
 #include "panel-files.h"
+#ifdef RG35XXSP
+#include "panel-rg35xxsp.h"
+#define BOARD "anbernic,rg35xx-sp"
+#define PANEL_NAME "anbernic,rg35xx-sp-v2-panel"
+#else
+#define BOARD "anbernic,rg34xx-sp"
+#define PANEL_NAME "anbernic,rg34xx-sp-panel"
+#endif
 
 #define MS 1000000ull
 #define CHECK(what) do { if (!(what)) { printf("FAIL line %d: %s\n", __LINE__, #what); exit(1); } checks++; } while (0)
@@ -36,11 +44,16 @@ static void out(void *io, int pin, int level)
 	m->touched++;
 	m->driven[pin] = 1;
 	m->level[pin] = level;
-	if (pin == BIRD_PANEL_VDD && level && !was) m->vdd_at = m->now;
+	if (pin == BIRD_PANEL_VDD && level && !was) {
+		if (!m->reset_low_at || !m->level[BIRD_PANEL_CS] || m->level[BIRD_PANEL_SCK])
+			fail(m, "supply before reset and bus idle");
+		m->vdd_at = m->now;
+	}
 	if (pin == BIRD_PANEL_RESET) {
 		if (!level) m->reset_low_at = m->now;
 		else if (!was) {
 			if (!m->level[BIRD_PANEL_VDD]) fail(m, "reset released without supply");
+			if (m->now - m->vdd_at < m->reset_ms * MS) fail(m, "reset too short after supply");
 			if (m->now - m->reset_low_at < m->reset_ms * MS) fail(m, "reset too short");
 			m->reset_high_at = m->now;
 			m->woke_at = 0;
@@ -146,8 +159,13 @@ static void good(const char *name, const unsigned char *file, unsigned int size,
 	if (!gap_us) spent = m.now - spent;
 	CHECK(p.state == BIRD_PANEL_AWAKE && m.errors == 0);
 	n = expected(file, size, want);
+#ifdef RG35XXSP
+	CHECK(p.reset_ms == 1 && p.init_ms == 120);
+	CHECK(m.got_n == n && !memcmp(m.got, want, n) && m.frames == 101);
+#else
 	/* the last frame is the status question */
 	CHECK(m.got_n == n + 2 && !memcmp(m.got, want, n) && m.got[n] == 1 && m.got[n + 1] == 0x0a);
+#endif
 	CHECK(m.level[BIRD_PANEL_VDD] == 1 && m.level[BIRD_PANEL_RESET] == 1 && m.level[BIRD_PANEL_CS] == 1 && m.level[BIRD_PANEL_SCK] == 0);
 	CHECK(p.woke_ns >= m.woke_at && p.woke_ns - m.woke_at < 1000);
 	/* Later calls do nothing. */
@@ -158,13 +176,14 @@ static void good(const char *name, const unsigned char *file, unsigned int size,
 }
 
 static const char DTS[] =
-	"/dts-v1/; / { vdd: regulator-gpio-lcd-vdd { compatible = \"regulator-fixed\"; phandle = <0x50>; };"
+	"/dts-v1/; / { compatible = \"" BOARD "\", \"allwinner,sun50i-h700\";"
+	" vdd: regulator-gpio-lcd-vdd { compatible = \"regulator-fixed\"; phandle = <0x50>; };"
 	" other: regulator-other { compatible = \"regulator-fixed\"; phandle = <0x51>; };"
 	" spi { panel@0 { compatible = \"%s\", \"panel-mipi-dpi-spi\"; power-supply = <0x50>; }; %s }; };";
 
 static void *tree(const char *panel, const char *extra)
 {
-	static char blob[8192];
+	static _Alignas(8) char blob[8192];
 	char command[1024], dts[768];
 	FILE *f;
 
@@ -241,6 +260,74 @@ void bird_panel_poll(void);
 #undef asm
 #undef volatile
 
+#ifdef RG35XXSP
+/* START reserves the properties during the read and fills in the age at the jump. */
+static void hook(void)
+{
+	struct bird_panel unused;
+	struct model m;
+	unsigned char want[4096];
+	unsigned int n = expected(bird_panel_rg35xxsp, sizeof(bird_panel_rg35xxsp), want);
+	void *fdt;
+
+	CHECK(BIRD_PANEL_CS == 8 && BIRD_PANEL_SCK == 9 && BIRD_PANEL_SDA == 10);
+	CHECK(BIRD_PANEL_RESET == 14 && BIRD_PANEL_VDD == 15);
+	CHECK(fdt16_ld((const fdt16_t *)(bird_panel_rg35xxsp + 36)) == 120);
+	CHECK(fdt16_ld((const fdt16_t *)(bird_panel_rg35xxsp + 38)) == 120);
+	setup(&unused, &m, 0, 0);	/* power mode would be 00 */
+	chip = &m;
+	fdt = tree(PANEL_NAME, "");
+	bird_safe = 1;
+	CHECK(!bird_panel_start(fdt));
+	bird_safe = 0;
+	CHECK(!bird_panel_begin(0) && !bird_panel_begin(1) && !bird_panel_begin(3));
+	CHECK(!fdt_setprop_string(fdt, 0, "compatible", "anbernic,rg34xx-sp"));
+	CHECK(!bird_panel_start(fdt) && !m.touched);
+
+	for (int run = 0; run < 3; run++) {
+		fdt64_t cells[6];
+		_Alignas(8) unsigned char raw[4 + sizeof(cells)];
+		fdt32_t *age;
+		int ms;
+
+		setup(&unused, &m, 0, 0);
+		m.reset_ms = 1; m.init_ms = 120;
+		config[0] = config[1] = data = driven = 0;
+		memset(&panel, 0, sizeof(panel)); memset(stats, 0, sizeof(stats));
+		fdt = tree(PANEL_NAME, "");
+		CHECK(bird_panel_start(fdt));
+		CHECK(!bird_panel_mark(fdt, 0) && !fdt_pack(fdt));
+		age = fdt_getprop_w(fdt, fdt_path_offset(fdt, "/spi/panel@0"), "bird,awake-ms", NULL);
+		CHECK(age && !*age);
+		/* A jump during reset, FAST after 31 ms, or a longer read. */
+		if (run) {
+			m.now += MS;
+			bird_panel_poll();
+			m.now += 30 * MS;
+			bird_panel_poll();
+			CHECK(!m.frames);
+		}
+		if (run == 2) {
+			m.now += 90 * MS;
+			bird_panel_poll();
+			CHECK(m.frames == 101);
+			m.now += 137 * MS + MS / 2;
+		}
+		/* FDT properties may have only four-byte alignment. */
+		ms = bird_panel_result(raw + 4);
+		memcpy(cells, raw + 4, sizeof(cells));
+		CHECK(ms == (run == 2 ? 137 : 0));
+		*age = cpu_to_fdt32(ms);
+		CHECK(fdt32_to_cpu(*age) == (m.now - m.woke_at) / MS);
+		CHECK(fdt64_to_cpu(cells[0]) == BIRD_PANEL_AWAKE);
+		CHECK(fdt64_to_cpu(cells[2]) > fdt64_to_cpu(cells[1]) && fdt64_to_cpu(cells[3]) >= fdt64_to_cpu(cells[2]));
+		CHECK(m.errors == 0 && m.got_n == n && !memcmp(m.got, want, n));
+		CHECK(m.driven[BIRD_PANEL_SDA] && m.level[BIRD_PANEL_VDD] && m.level[BIRD_PANEL_RESET]);
+		CHECK(m.woke_at - m.vdd_at >= 121 * MS && m.woke_at - m.vdd_at < 126 * MS);
+		printf("RG35XX SP: wake %.2f ms after supply, awake %d ms at jump\n", (double)(m.woke_at - m.vdd_at) / MS, ms);
+	}
+}
+#else
 static void hook(void)
 {
 	struct bird_panel unused;
@@ -282,6 +369,7 @@ static void hook(void)
 		if (run > 3) CHECK(!m.touched);
 	}
 }
+#endif
 
 int main(void)
 {
@@ -294,10 +382,15 @@ int main(void)
 	for (i = 0; i < 4; i++) {
 		static const unsigned int gap[4] = { 0, 1, 40, 1000 };
 
+#ifdef RG35XXSP
+		good("RG35XX SP v2", bird_panel_rg35xxsp, sizeof(bird_panel_rg35xxsp), gap[i]);
+#else
 		good("original panel", bird_panel_original, sizeof(bird_panel_original), gap[i]);
 		good("revised panel", bird_panel_revised, sizeof(bird_panel_revised), gap[i]);
+#endif
 	}
 
+#ifndef RG35XXSP
 	/* No panel, or one that does not wake, is a failure and stays one. */
 	for (i = 0; i < 2; i++) {
 		setup(&p, &m, (int)i, 0);
@@ -305,6 +398,7 @@ int main(void)
 		CHECK(bird_panel_finish(&p) < 0 && p.state == BIRD_PANEL_FAILED);
 		CHECK(bird_panel_finish(&p) < 0 && bird_panel_step(&p) == BIRD_PANEL_FAILED);
 	}
+#endif
 
 	/* Without an accepted file nothing moves. */
 	setup(&p, &m, 1, 1);
@@ -340,21 +434,29 @@ int main(void)
 	CHECK(bird_panel_file(&p, 0, 0) < 0);
 
 	/* The device tree picks the file, and is marked only as a whole. */
-	fdt = tree("anbernic,rg34xx-sp-panel", "");
+#ifdef RG35XXSP
+	CHECK(bird_panel_which(tree("anbernic,rg34xx-sp-panel", "")) < 0);
+	CHECK(bird_panel_which(tree("anbernic,rg34xx-sp-v2-panel", "")) < 0);
+	fdt = tree(PANEL_NAME, "");
+	CHECK(bird_panel_which(fdt) == BIRD_PANEL_RG35XXSP);
+#else
+	CHECK(bird_panel_which(tree("anbernic,rg35xx-sp-v2-panel", "")) < 0);
+	CHECK(bird_panel_which(tree("anbernic,rg34xx-sp-v2-panel", "")) == 1);
+	fdt = tree(PANEL_NAME, "");
 	CHECK(bird_panel_which(fdt) == 0);
+#endif
 	CHECK(!bird_panel_mark(fdt, 230));
 	CHECK(fdt_getprop(fdt, fdt_path_offset(fdt, "/spi/panel@0"), "bird,awake-ms", 0));
 	CHECK(fdt_getprop(fdt, fdt_path_offset(fdt, "/regulator-gpio-lcd-vdd"), "regulator-boot-on", 0));
 	CHECK(!fdt_getprop(fdt, fdt_path_offset(fdt, "/regulator-other"), "regulator-boot-on", 0));
-	CHECK(bird_panel_which(tree("anbernic,rg34xx-sp-v2-panel", "")) == 1);
 	CHECK(bird_panel_which(tree("anbernic,rg35xx-plus-panel", "")) < 0);
-	CHECK(bird_panel_which(tree("anbernic,rg34xx-sp-panel", "second@1 { compatible = \"x\", \"panel-mipi-dpi-spi\"; };")) < 0);
-	fdt = tree("anbernic,rg34xx-sp-panel", "");
+	CHECK(bird_panel_which(tree(PANEL_NAME, "second@1 { compatible = \"x\", \"panel-mipi-dpi-spi\"; };")) < 0);
+	fdt = tree(PANEL_NAME, "");
 	fdt_delprop(fdt, fdt_path_offset(fdt, "/spi/panel@0"), "power-supply");
 	CHECK(bird_panel_mark(fdt, 230) < 0);
 	CHECK(!fdt_getprop(fdt, fdt_path_offset(fdt, "/spi/panel@0"), "bird,awake-ms", 0));
 	/* No room for the second property: the supply is marked, "awake" is not. */
-	fdt = tree("anbernic,rg34xx-sp-panel", "");
+	fdt = tree(PANEL_NAME, "");
 	fdt_set_totalsize(fdt, fdt_off_dt_strings(fdt) + fdt_size_dt_strings(fdt) + 24);
 	CHECK(bird_panel_mark(fdt, 230) < 0);
 	CHECK(!fdt_getprop(fdt, fdt_path_offset(fdt, "/spi/panel@0"), "bird,awake-ms", 0));
