@@ -1,35 +1,35 @@
-/* The screen behind Settings > Network > Remote access, and the program that
- * guards the door while it is open (docs/REMOTE_ACCESS.md).
+/* The screen behind Settings > Network > SSH, and the program that keeps SSH
+ * running while it is switched on (docs/REMOTE_ACCESS.md).
  *
- *   remote                 the screen, which runs the next one
- *   remote serve ADDRESS   the system's sshd, on that address only
+ *   remote         the screen: on, off, new password
+ *   remote keep    the system's sshd on the Wi-Fi address. The app's "on wifi"
+ *                  hook runs it for as long as Wi-Fi is on
  *
- * Nothing listens unless the screen is open. The server gives root a password
- * that only its own sshd and the sessions under it can see: a private copy of
+ * Off until a person turns it on. The server gives root a password that only
+ * its own sshd and the sessions under it can see: a private copy of
  * /etc/shadow, mounted in a mount namespace of its own. The card's file and the
  * rest of the system never change, and the password is gone with the last of
- * those processes. It ends with the screen: when its input closes, on SIGTERM,
- * after five wrong passwords (exit 5) or after half an hour with nobody
- * connected (exit 6), and takes every session with it.
- *
- * What it says on its output, a line each, tabs between:
- *   ready PASSWORD FINGERPRINT | in | clients COUNT ADDRESS
+ * those processes. It doesn't listen on Wi-Fi without a password, nor while the
+ * handheld is locked. Nothing wakes it while nothing happens.
  */
 #define _GNU_SOURCE
 #include <crypt.h>
 #include <dirent.h>
 #include <errno.h>
-#include <glob.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdlib.h>
-#include <time.h>
+#include <linux/netlink.h>
+#include <linux/rtnetlink.h>
 #include <sys/inotify.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/random.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
-#include "bird-online.h"
+#include <sys/wait.h>
+#include "bird-kit.h"
+#include "bird-wifi-link.h"
 
 #ifndef REMOTE_SSHD
 #define REMOTE_SSHD "/usr/sbin/sshd"
@@ -43,39 +43,32 @@
 #ifndef REMOTE_RUN
 #define REMOTE_RUN "/run/bird/remote-access"
 #endif
+#ifndef REMOTE_SCOPE
+#define REMOTE_SCOPE "/usr/bin/bird-scope"
+#endif
 /* The word "kids" or "kiosk" stands in it while the handheld is locked. */
 #ifndef REMOTE_LOCK
 #define REMOTE_LOCK "/storage/bird-data/Bird/state/lock"
 #endif
-#ifndef REMOTE_UNSAVED
-#define REMOTE_UNSAVED "/run/bird/unsaved-*"
-#endif
 #ifndef REMOTE_PORT
 #define REMOTE_PORT 22
 #endif
-#ifndef REMOTE_IDLE
-#define REMOTE_IDLE (30 * 60) /* seconds with nobody connected */
-#endif
 
-/* Where birdOS keeps what runs now, as the app kit sees it. */
-#define RUN_FOLDER (getenv("KIT_RUN") ? getenv("KIT_RUN") : "/run/bird")
-
-#ifndef REMOTE_SERVER
-#define REMOTE_SERVER "/proc/self/exe"
-#endif
-
-#define TITLE "REMOTE ACCESS"
-#define TRIES 5
-#define CLIENTS 16
-#define EXIT_WRONG 5
-#define EXIT_IDLE 6
+#define TITLE "SSH"
+#define APP "remote-access"
 
 static volatile sig_atomic_t stop;
+static int woken[2] = {-1, -1};
 
 static void on_signal(int sig)
 {
-    (void)sig;
-    stop = 1;
+    int saved = errno;
+    if (sig != SIGCHLD)
+        stop = 1;
+    if (write(woken[1], "", 1) < 0) {
+        /* Full: it is waking anyway. */
+    }
+    errno = saved;
 }
 
 static bool locked(void)
@@ -83,30 +76,46 @@ static bool locked(void)
     return !access(REMOTE_LOCK, F_OK) || errno != ENOENT;
 }
 
-/* A save on its way out of a game that just closed must land first. */
-static bool saving(void)
+/* ---- What is kept: the switch and the password, in the app's own folder ---- */
+
+static const char *home_file(char *path, size_t room, const char *name)
 {
-    glob_t found;
-    bool any = !glob(REMOTE_UNSAVED, 0, NULL, &found);
-    if (any)
-        globfree(&found);
-    return any;
+    const char *home = getenv("BIRD_HOME");
+    snprintf(path, room, "%s/%s", home ? home : ".", name);
+    return path;
 }
 
-/* ---- The server ---- */
-
-struct client {
-    unsigned port;
-    char address[46];
-};
-
-static struct client clients[CLIENTS];
-static int client_count;
-
-static void tell(const char *line)
+static bool switched_on(void)
 {
-    if (write(STDOUT_FILENO, line, strlen(line)) != (ssize_t)strlen(line))
-        stop = 1;
+    char path[512];
+    return !access(home_file(path, sizeof(path), "on"), F_OK);
+}
+
+/* Whole or not there, also after a power cut. */
+static bool keep_file(const char *name, const char *text)
+{
+    char path[512], made[520];
+    home_file(path, sizeof(path), name);
+    snprintf(made, sizeof(made), "%s.new", path);
+    int fd = open(made, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    bool good = fd >= 0 && write(fd, text, strlen(text)) == (ssize_t)strlen(text) && !fsync(fd);
+    if (fd >= 0 && close(fd))
+        good = false;
+    good = good && !rename(made, path);
+    if (good)
+        sync();
+    return good;
+}
+
+static bool read_password(char out[10])
+{
+    char path[512];
+    int fd = open(home_file(path, sizeof(path), "password"), O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? -1 : read(fd, out, 9);
+    if (fd >= 0)
+        close(fd);
+    out[n == 9 ? 9 : 0] = 0;
+    return n == 9;
 }
 
 /* Eight letters and digits without look-alikes, shown as abcd-efgh: 40 bits.
@@ -302,117 +311,110 @@ static void end_everything(void)
     }
 }
 
-static void say_clients(void)
+/* ---- The keeper ---- */
+
+/* sshd's own log. Only a line's start is trusted: a name that a stranger typed
+ * comes later in it. Who has been here may have added games, so the lists are
+ * read again before a later menu. */
+static void log_line(const char *line)
 {
-    char line[96];
-    snprintf(line, sizeof(line), "clients\t%d\t%s\n", client_count,
-             client_count ? clients[client_count - 1].address : "-");
-    tell(line);
+    const char *changed = getenv("BIRD_CHANGED");
+    if (changed && (!strncmp(line, "Accepted password for root from ", 32) ||
+                    !strncmp(line, "Disconnected from user root ", 28)))
+        close(open(changed, O_WRONLY | O_CREAT | O_CLOEXEC, 0644));
 }
 
-/* Drops the clients whose connection is no longer in the kernel's list. That
- * list holds every program's connections, in no useful order, and can be long:
- * so line by line, no further than the last client, and one counts as gone only
- * when the whole list has been read without it. */
-static void forget_gone(void)
+static void drain(int fd)
 {
-    char line[256];
-    bool here[CLIENTS] = {false};
-    int missing = client_count, kept = 0;
-    FILE *table = fopen("/proc/net/tcp", "re");
-    if (!table)
-        return;
-    while (missing && fgets(line, sizeof(line), table)) {
-        unsigned local, remote, state;
-        if (sscanf(line, " %*u: %*x:%x %*x:%x %x", &local, &remote, &state) != 3 || local != REMOTE_PORT || state != 1)
-            continue;
-        for (int i = 0; i < client_count; i++)
-            if (!here[i] && clients[i].port == remote)
-                here[i] = true, missing--;
-    }
-    bool whole = !ferror(table);
-    fclose(table);
-    if (!missing || !whole)
-        return;
-    for (int i = 0; i < client_count; i++)
-        if (here[i])
-            clients[kept++] = clients[i];
-    client_count = kept;
-    say_clients();
+    char ignored[4096];
+    while (read(fd, ignored, sizeof(ignored)) > 0)
+        ;
 }
 
-/* One line of sshd's own log. Only its start is trusted: a name that a
- * stranger typed comes later in the line. */
-static void log_line(const char *line, int *wrong)
+static int keep(void)
 {
-    static const char accepted[] = "Accepted password for root from ";
-    struct client one;
-    if (!strncmp(line, "Failed password for ", 20))
-        ++*wrong;
-    else if (!strncmp(line, accepted, sizeof(accepted) - 1) &&
-             sscanf(line + sizeof(accepted) - 1, "%45s port %u", one.address, &one.port) == 2) {
-        if (client_count == CLIENTS)
-            memmove(clients, clients + 1, (CLIENTS - 1) * sizeof(*clients)), client_count--;
-        clients[client_count++] = one;
-        tell("in\n");
-        say_clients();
-    }
-}
-
-static int64_t now_ms(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
-}
-
-static int serve(const char *address)
-{
-    char password[10], key[512], fingerprint[64], line[1024], ready[160];
+    char password[10], key[512], fingerprint[64], line[1024], address[INET_ADDRSTRLEN], listening[INET_ADDRSTRLEN] = "";
+    char folder[sizeof(REMOTE_LOCK)];
     const char *home = getenv("BIRD_HOME");
     struct sigaction action = {.sa_handler = on_signal};
-    int log = -1, wrong = 0, result = 0;
+    struct sockaddr_nl link = {.nl_family = AF_NETLINK, .nl_groups = RTMGRP_IPV4_IFADDR};
+    int log = -1, result = 0, unsure = 0;
+    pid_t sshd = 0;
     size_t size = 0;
+    bool look = true;
     umask(077);
     signal(SIGPIPE, SIG_IGN);
+    if (!home || pipe2(woken, O_CLOEXEC | O_NONBLOCK))
+        return 1;
     sigaction(SIGTERM, &action, NULL);
     sigaction(SIGHUP, &action, NULL);
     sigaction(SIGINT, &action, NULL);
-    prctl(PR_SET_PDEATHSIG, SIGTERM);
+    sigaction(SIGCHLD, &action, NULL);
+    /* Watched before the first look, so that nothing slips between. */
+    int events = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK, NETLINK_ROUTE);
+    if (events < 0 || bind(events, (struct sockaddr *)&link, sizeof(link)))
+        return 1;
+    snprintf(folder, sizeof(folder), "%s", REMOTE_LOCK);
+    *strrchr(folder, '/') = 0;
+    int watch = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    if (watch < 0 || inotify_add_watch(watch, folder, IN_CREATE | IN_CLOSE_WRITE | IN_DELETE | IN_MOVED_TO | IN_MOVED_FROM) < 0)
+        return 1; /* without it a lock would go unseen */
     /* Whatever a session starts stays ours to end. */
-    if (locked() || prctl(PR_SET_CHILD_SUBREAPER, 1) || !home || !new_password(password) ||
+    if (!switched_on() || !read_password(password) || prctl(PR_SET_CHILD_SUBREAPER, 1) ||
         !host_key(home, key, sizeof(key), fingerprint) || !private_password(password))
         return 1;
-    pid_t sshd = start_sshd(address, key, &log);
-    if (sshd < 0)
-        return 1;
-    snprintf(ready, sizeof(ready), "ready\t%s\t%s\n", password, fingerprint);
     explicit_bzero(password, sizeof(password));
-    int64_t quiet = now_ms();
-    /* Told only once sshd listens, so that nobody tries too early. */
-    bool listening = false;
     while (!stop) {
-        int64_t left = quiet + REMOTE_IDLE * 1000LL - now_ms();
-        if (!client_count && left <= 0) {
-            result = EXIT_IDLE;
-            break;
+        if (look) {
+            look = false;
+            bool have = !locked() && wifi_address(address);
+            bool secured = have && wifi_locked();
+            if (sshd && (!secured || strcmp(address, listening))) {
+                end_everything();
+                close(log);
+                log = -1;
+                sshd = 0;
+            }
+            /* The address can be there a moment before NetworkManager says which network. */
+            unsure = have && !secured ? unsure ? unsure - 1 : 10 : 0;
+            if (!sshd && secured) {
+                sshd = start_sshd(address, key, &log);
+                if (sshd < 0) {
+                    result = 1;
+                    break;
+                }
+                snprintf(listening, sizeof(listening), "%s", address);
+                size = 0;
+            }
         }
-        struct pollfd set[2] = {{STDIN_FILENO, POLLIN, 0}, {log, POLLIN, 0}};
-        if (poll(set, 2, client_count ? 2000 : (int)(left > 60000 ? 60000 : left)) < 0 && errno != EINTR)
-            break;
-        char ignored[256];
-        if (set[0].revents && read(STDIN_FILENO, ignored, sizeof(ignored)) <= 0)
-            break;
-        while (set[1].revents) {
+        struct pollfd set[4] = {{woken[0], POLLIN, 0}, {events, POLLIN, 0}, {watch, POLLIN, 0}, {log, POLLIN, 0}};
+        int ready = poll(set, 4, unsure > 1 ? 1000 : -1);
+        if (ready < 0)
+            continue;
+        if (!ready)
+            look = true;
+        if (set[0].revents)
+            drain(woken[0]);
+        if (set[1].revents) {
+            drain(events);
+            look = true;
+            unsure = 0;
+        }
+        if (set[2].revents) {
+            drain(watch); /* the folder holds other switches: look, whatever it was */
+            look = true;
+        }
+        while (set[3].revents) {
             char c;
             ssize_t n = read(log, &c, 1);
             if (n < 0 && errno == EINTR)
                 continue;
-            if (n < 0)
-                break;
-            if (!n) {
-                result = 1; /* sshd and every session are gone */
-                stop = 1;
+            if (n <= 0) {
+                if (!n) { /* sshd and every session are gone: again at the next change */
+                    close(log);
+                    log = -1;
+                    sshd = 0;
+                }
                 break;
             }
             if (c != '\n') {
@@ -422,22 +424,11 @@ static int serve(const char *address)
             }
             line[size] = 0;
             size = 0;
-            if (!listening && !strncmp(line, "Server listening on ", 20)) {
-                listening = true;
-                tell(ready);
-            }
-            log_line(line, &wrong);
+            log_line(line);
         }
-        while (waitpid(-1, NULL, WNOHANG) == sshd)
-            result = 1, stop = 1;
-        if (wrong >= TRIES) {
-            result = EXIT_WRONG;
-            break;
-        }
-        if (client_count)
-            forget_gone();
-        if (client_count)
-            quiet = now_ms();
+        /* Sessions whose parent has gone are ours to reap. */
+        while (waitpid(-1, NULL, WNOHANG) > 0)
+            ;
     }
     end_everything();
     return result;
@@ -445,273 +436,170 @@ static int serve(const char *address)
 
 /* ---- The screen ---- */
 
-enum why { LEFT_APP, NOT_CONNECTED, ASLEEP, LOCKED, NETWORK, WRONG, IDLE, FAILED };
-
 static struct {
-    struct online wifi;
-    struct pollfd set[4]; /* Wi-Fi, server, standby, the lock */
-    pid_t server;
-    int hold, out, ended;
-    enum why why;
-    bool off, fresh, used;
-    char line[160], address[48], password[16], fingerprint[64], client[46];
-    size_t size;
-    int clients;
+    struct pollfd set[1]; /* the network */
+    char address[INET_ADDRSTRLEN], password[10], fingerprint[64];
+    bool on, secured;
 } show;
 
-static void server_end(void)
+static void look_again(void)
 {
-    int status = 0;
-    if (show.server <= 0)
+    show.on = switched_on();
+    if (!show.on)
         return;
-    close(show.hold);
-    close(show.out);
-    while (waitpid(show.server, &status, 0) < 0 && errno == EINTR)
-        ;
-    show.ended = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
-    show.server = 0;
-    show.out = show.set[1].fd = -1;
-    show.clients = 0;
+    if (!wifi_address(show.address))
+        show.address[0] = 0;
+    show.secured = show.address[0] && wifi_locked();
 }
 
-/* The door shuts at once, also while a question is on the screen. */
-static void turn_off(enum why why)
-{
-    if (show.off)
-        return;
-    show.off = true;
-    show.why = why;
-    server_end();
-    kit_post();
-}
-
-static void server_line(char *line)
-{
-    char *field[3] = {line, NULL, NULL};
-    for (int i = 1; i < 3 && (field[i] = strchr(field[i - 1], '\t')); i++)
-        *field[i]++ = 0;
-    if (!strcmp(line, "ready") && field[2]) {
-        snprintf(show.password, sizeof(show.password), "%s", field[1]);
-        snprintf(show.fingerprint, sizeof(show.fingerprint), "%s", field[2]);
-    } else if (!strcmp(line, "clients") && field[2]) {
-        show.clients = atoi(field[1]);
-        snprintf(show.client, sizeof(show.client), "%s", field[2]);
-    } else if (!strcmp(line, "in")) {
-        /* Files may have come: birdOS reads its lists again only if this is there. */
-        if (!show.used && getenv("BIRD_CHANGED"))
-            close(open(getenv("BIRD_CHANGED"), O_WRONLY | O_CREAT | O_CLOEXEC, 0644));
-        show.used = true;
-    } else
-        return;
-    show.fresh = true;
-    kit_post();
-}
-
-/* Did a file of this name appear? */
-static bool appeared(int watch, const char *name)
-{
-    char data[4096] __attribute__((aligned(__alignof__(struct inotify_event))));
-    bool found = false;
-    for (ssize_t n; (n = read(watch, data, sizeof(data))) > 0;)
-        for (ssize_t at = 0; at < n;) {
-            const struct inotify_event *event = (const void *)(data + at);
-            found |= event->len && !strcmp(event->name, name);
-            at += (ssize_t)(sizeof(*event) + event->len);
-        }
-    return found;
-}
-
-static void show_ready(void *data)
+static void network_changed(void *data)
 {
     (void)data;
-    if (show.set[2].revents && appeared(show.set[2].fd, "standby.state"))
-        turn_off(ASLEEP);
-    if (show.set[3].revents && appeared(show.set[3].fd, "lock") && locked())
-        turn_off(LOCKED);
-    if (show.set[0].revents && online_read(&show.wifi)) {
-        /* Another network, or none: what was agreed to no longer holds. */
-        if (show.server > 0 && (!show.wifi.ready || strcmp(show.address, show.wifi.address)))
-            turn_off(NETWORK);
-        kit_post();
-    }
-    show.set[0].fd = show.wifi.pid ? show.wifi.out : -1;
-    while (show.set[1].revents && show.server > 0) {
-        char c;
-        ssize_t n = read(show.out, &c, 1);
-        if (n < 0 && errno == EINTR)
-            continue;
-        if (n < 0)
-            break;
-        if (!n) {
-            server_end();
-            turn_off(show.ended == EXIT_WRONG ? WRONG : show.ended == EXIT_IDLE ? IDLE : FAILED);
-            break;
-        }
-        if (c != '\n') {
-            if (show.size < sizeof(show.line) - 1)
-                show.line[show.size++] = c;
-            continue;
-        }
-        show.line[show.size] = 0;
-        show.size = 0;
-        server_line(show.line);
-    }
+    if (!show.set[0].revents)
+        return;
+    drain(show.set[0].fd);
+    look_again();
+    kit_post();
 }
 
-static int new_watch(const char *folder)
+/* Starts or ends the keeper, which lives on after this screen. */
+static void hook(const char *word, const char *what, const char *app)
 {
-    int watch = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
-    if (watch >= 0 && inotify_add_watch(watch, folder, IN_CREATE | IN_MOVED_TO) < 0) {
-        close(watch);
-        watch = -1;
-    }
-    return watch;
+    const char *const argv[] = {REMOTE_SCOPE, "hook", word, what, app, NULL};
+    run_quiet(argv, NULL, 0);
 }
 
-static void draw_open(void)
+static void keeper_start(void)
+{
+    hook("wifi", APP, NULL);
+}
+
+static void keeper_end(void)
+{
+    hook("stop", "app-" APP, NULL);
+}
+
+static bool make_password(void)
+{
+    char password[10];
+    bool good = new_password(password) && keep_file("password", password);
+    explicit_bzero(password, sizeof(password));
+    return good;
+}
+
+static void turn_on(void)
+{
+    char key[512];
+    const char *home = getenv("BIRD_HOME");
+    if (!home || (!read_password(show.password) && !make_password()) || !read_password(show.password) ||
+        !host_key(home, key, sizeof(key), show.fingerprint) || !keep_file("on", "")) {
+        kit_message(TITLE, "SSH couldn't be turned on.");
+        return;
+    }
+    keeper_start();
+}
+
+static void turn_off(void)
+{
+    char path[512];
+    unlink(home_file(path, sizeof(path), "on"));
+    sync();
+    keeper_end();
+}
+
+static void new_one(void)
+{
+    if (!kit_confirm("NEW PASSWORD?", "The old one stops working and anyone connected is disconnected.",
+                     "NEW PASSWORD", "BACK"))
+        return;
+    keeper_end();
+    if (!make_password() || !read_password(show.password))
+        kit_message(TITLE, "The password couldn't be saved.");
+    keeper_start();
+}
+
+static void draw(void)
 {
     char text[96];
     kit_page(TITLE);
-    kit_text(50, 88, 2, KIT_QUIET, "On your computer, run this in a terminal");
-    snprintf(text, sizeof(text), "ssh root@%s", show.address);
-    kit_text_cut(50, 112, 620, 3, KIT_ACTIVE, text);
-    kit_text(50, 160, 2, KIT_QUIET, "or for files, in an SFTP program");
-    snprintf(text, sizeof(text), "sftp://root@%s", show.address);
-    kit_text_cut(50, 184, 620, 3, KIT_ACTIVE, text);
-    kit_text(50, 232, 2, KIT_QUIET, "Password, new each time");
-    kit_text(50, 256, 4, KIT_TEXT, show.password);
-    kit_text(50, 312, 2, KIT_QUIET, "The first time, your computer should show");
-    kit_text_cut(50, 336, 620, 2, KIT_QUIET, show.fingerprint);
-    if (show.clients) {
-        snprintf(text, sizeof(text), "%s connected: %s", show.clients == 1 ? "Someone is" : "Several are", show.client);
-        kit_text_cut(50, 380, 620, 2, KIT_GOOD, text);
+    if (!show.on) {
+        kit_text(50, 88, 4, KIT_TEXT, "SSH is off");
+        kit_text_wrap(50, 152, 620, 2, KIT_TEXT, "Turn it on to run commands and copy files from a computer on the same Wi-Fi. It stays on until you turn it off, also while you play.");
+        kit_text_wrap(50, 272, 620, 2, KIT_QUIET, "Anyone with the password can read, change and delete everything here, saves too.");
+        kit_help("A TURN ON   B BACK");
+        return;
+    }
+    kit_text(50, 88, 3, KIT_GOOD, "SSH is on");
+    if (show.secured) {
+        snprintf(text, sizeof(text), "ssh root@%s", show.address);
+        kit_text_cut(50, 128, 620, 3, KIT_ACTIVE, text);
+        snprintf(text, sizeof(text), "sftp://root@%s", show.address);
+        kit_text_cut(50, 164, 620, 3, KIT_ACTIVE, text);
     } else
-        kit_text(50, 380, 2, KIT_TEXT, "Waiting for a connection. Turns off when you exit.");
-    kit_help("B TURN OFF");
-}
-
-/* From Wi-Fi off to the door open, until something shuts it. */
-static enum why open_door(void)
-{
-    bool agreed = false, drawn = false;
-    show.off = false;
-    show.ended = -1;
-    show.address[0] = show.password[0] = 0;
-    show.size = 0;
-    show.clients = 0;
-    wifi_ask_on(TITLE);
-    kit_page(TITLE);
-    kit_text(50, 200, 3, KIT_TEXT, "Connecting to Wi-Fi...");
-    kit_help("B BACK");
-    if (online_start(&show.wifi))
-        show.set[0].fd = show.wifi.out;
-    while (!show.off) {
-        if (!show.wifi.pid) {
-            server_end();
-            online_trouble(TITLE, show.wifi.status);
-            return NOT_CONNECTED;
-        }
-        if (show.wifi.ready && show.server <= 0) {
-            if (show.wifi.open && !agreed) {
-                if (!kit_confirm("THIS WI-FI HAS NO PASSWORD",
-                                 "Anyone nearby can join this network and try to connect. Turn on remote access anyway?",
-                                 "TURN ON", "BACK"))
-                    return LEFT_APP;
-                agreed = true;
-                continue;
-            }
-            const char *const argv[] = {REMOTE_SERVER, "serve", show.address, NULL};
-            snprintf(show.address, sizeof(show.address), "%s", show.wifi.address);
-            show.server = online_spawn(argv, &show.hold, &show.out);
-            if (show.server < 0)
-                return FAILED;
-            show.set[1].fd = show.out;
-        }
-        if (show.password[0] && (show.fresh || !drawn)) {
-            draw_open();
-            show.fresh = false;
-            drawn = true;
-        }
-        struct kit_event e = kit_wait(-1);
-        if (e.type == KIT_QUIT)
-            return LEFT_APP;
-        if (!show.off && e.type == KIT_PRESS && e.code == KIT_B &&
-            (!show.clients || kit_confirm("SOMEONE IS CONNECTED", "Turning it off ends the connection.", "TURN OFF", "CANCEL")) &&
-            !show.off)
-            return LEFT_APP;
-    }
-    return show.why;
-}
-
-static void close_door(void)
-{
-    server_end();
-    if (show.wifi.pid) {
-        kit_page(TITLE);
-        kit_text(50, 200, 3, KIT_TEXT, "Turning Wi-Fi off...");
-        kit_show();
-        online_end(&show.wifi);
-    }
-    show.set[0].fd = -1;
+        kit_text_wrap(50, 128, 620, 2, KIT_BAD,
+                      show.address[0] ? "This Wi-Fi has no password, so computers can't connect over it."
+                                      : "Wi-Fi isn't connected. Turn it on in Settings > Network > Wi-Fi.");
+    kit_text(50, 216, 2, KIT_QUIET, "Password");
+    kit_text(50, 240, 4, KIT_TEXT, show.password);
+    kit_text(50, 304, 2, KIT_QUIET, "The first time, your computer should show");
+    kit_text_cut(50, 328, 620, 2, KIT_QUIET, show.fingerprint);
+    kit_text_wrap(50, 368, 620, 2, KIT_TEXT, "It works whenever Wi-Fi is on, also while you play a game.");
+    kit_help("A TURN OFF   X NEW PASSWORD   B BACK");
 }
 
 static int screen(void)
 {
-    static const char *const reasons[] = {
-        [ASLEEP] = "Remote access turned off because the handheld went to sleep.",
-        [LOCKED] = "Remote access turned off because the handheld is locked.",
-        [NETWORK] = "Remote access turned off because the Wi-Fi network changed or was lost.",
-        [WRONG] = "Turned off after five wrong passwords.",
-        [IDLE] = "Remote access turned off after 30 minutes with no connection.",
-        [FAILED] = "Remote access couldn't start or stopped.",
-    };
-    char state[sizeof(REMOTE_LOCK)];
+    struct sockaddr_nl link = {.nl_family = AF_NETLINK, .nl_groups = RTMGRP_IPV4_IFADDR};
     if (!kit_open(0)) {
         fputs("remote: no panel or no buttons\n", stderr);
         return 1;
     }
     signal(SIGPIPE, SIG_IGN);
-    snprintf(state, sizeof(state), "%s", REMOTE_LOCK);
-    *strrchr(state, '/') = 0;
-    for (int i = 0; i < 4; i++)
-        show.set[i] = (struct pollfd){-1, POLLIN, 0};
-    show.set[2].fd = new_watch(RUN_FOLDER);
-    show.set[3].fd = new_watch(state);
-    kit_watch(show.set, 4, show_ready, NULL);
-    kit_page(TITLE);
-    if (locked())
+    umask(077);
+    if (locked()) {
+        kit_page(TITLE);
         kit_message(TITLE, "Not available while the handheld is locked.");
-    else if (kit_confirm("TURN ON REMOTE ACCESS?",
-                         "Anyone with its password can read, change and delete everything here, saves too.",
-                         "TURN ON", "BACK"))
-        for (;;) {
-            if (saving()) {
-                kit_message(TITLE, "A game is still saving. Try again in a moment.");
-                break;
-            }
-            enum why why = open_door();
-            close_door();
-            if (why == LEFT_APP || why == NOT_CONNECTED || why == LOCKED || locked()) {
-                if (why == LOCKED)
-                    kit_message(TITLE, reasons[why]);
-                break;
-            }
-            kit_page(TITLE);
-            if (!kit_confirm("REMOTE ACCESS IS OFF", reasons[why], "TURN ON", "LEAVE"))
-                break;
-        }
+        kit_close();
+        return 0;
+    }
+    int events = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK, NETLINK_ROUTE);
+    if (events >= 0 && bind(events, (struct sockaddr *)&link, sizeof(link)))
+        close(events), events = -1;
+    show.set[0] = (struct pollfd){events, POLLIN, 0};
+    kit_watch(show.set, 1, network_changed, NULL);
+    look_again();
+    if (show.on) {
+        char key[512];
+        const char *home = getenv("BIRD_HOME");
+        if (!read_password(show.password) || !home || !host_key(home, key, sizeof(key), show.fingerprint))
+            turn_off(), look_again();
+        else
+            keeper_start(); /* already running: nothing happens */
+    }
+    for (;;) {
+        draw();
+        struct kit_event e = kit_wait(-1);
+        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
+            break;
+        if (e.type != KIT_PRESS || (e.code != KIT_A && e.code != KIT_X))
+            continue;
+        if (e.code == KIT_A)
+            show.on ? turn_off() : turn_on();
+        else if (show.on)
+            new_one();
+        look_again();
+    }
     kit_watch(NULL, 0, NULL, NULL);
-    close_door();
     kit_close();
     return 0;
 }
 
 int main(int argc, char **argv)
 {
-    if (argc == 3 && !strcmp(argv[1], "serve"))
-        return serve(argv[2]);
+    if (argc == 2 && !strcmp(argv[1], "keep"))
+        return keep();
     if (argc == 1)
         return screen();
-    fputs("Usage: remote | remote serve ADDRESS\n", stderr);
+    fputs("Usage: remote | remote keep\n", stderr);
     return 2;
 }

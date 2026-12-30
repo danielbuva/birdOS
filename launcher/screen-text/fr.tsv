@@ -623,31 +623,12 @@ RADIO / COUNTRY	RADIO / PAYS
 RADIO / STYLE	RADIO / STYLE
 Part of the station's name	UNE PARTIE DU NOM DE LA STATION
 RADIO / SEARCH	RADIO / RECHERCHE
-REMOTE ACCESS	ACCÈS À DISTANCE
-On your computer, run this in a terminal	SUR VOTRE ORDINATEUR, DANS UN TERMINAL
-Password, new each time	MOT DE PASSE, NOUVEAU À CHAQUE FOIS
 The first time, your computer should show	LA PREMIÈRE FOIS, LE PC DOIT AFFICHER
-Someone is	QUELQU'UN EST
-Several are	PLUSIEURS SONT
-Waiting for a connection. Turns off when you exit.	EN ATTENTE. COUPÉ QUAND VOUS PARTEZ.
 B TURN OFF	B COUPER
-THIS WI-FI HAS NO PASSWORD	CE WI-FI N'A PAS DE MOT DE PASSE
-Anyone nearby can join this network and try to connect. Turn on remote access anyway?	N'IMPORTE QUI AUTOUR PEUT S'Y JOINDRE ET ESSAYER D'ENTRER. ACTIVER QUAND MÊME ?
 TURN ON	ACTIVER
-SOMEONE IS CONNECTED	QUELQU'UN EST CONNECTÉ
-Turning it off ends the connection.	COUPER MET FIN À LA CONNEXION.
 TURN OFF	COUPER
-Remote access turned off because the handheld went to sleep.	LA CONSOLE S'EST MISE EN VEILLE : C'EST COUPÉ.
-Remote access turned off because the handheld is locked.	LA CONSOLE EST VERROUILLÉE : C'EST COUPÉ.
-Remote access turned off because the Wi-Fi network changed or was lost.	LE WI-FI A CHANGÉ OU EST PERDU : C'EST COUPÉ.
-Turned off after five wrong passwords.	DÉSACTIVÉ APRÈS CINQ MOTS DE PASSE FAUX.
-Remote access turned off after 30 minutes with no connection.	PERSONNE PENDANT UNE DEMI-HEURE : C'EST COUPÉ.
-Remote access couldn't start or stopped.	L'ACCÈS À DISTANCE N'A PAS DÉMARRÉ OU S'EST ARRÊTÉ.
 Not available while the handheld is locked.	INDISPONIBLE TANT QUE LA CONSOLE EST VERROUILLÉE.
-TURN ON REMOTE ACCESS?	ACTIVER L'ACCÈS À DISTANCE ?
-Anyone with its password can read, change and delete everything here, saves too.	AVEC SON MOT DE PASSE, ON PEUT TOUT LIRE, CHANGER ET SUPPRIMER ICI, SAUVEGARDES COMPRISES.
 A game is still saving. Try again in a moment.	UN JEU ENREGISTRE ENCORE. RÉESSAYEZ BIENTÔT.
-REMOTE ACCESS IS OFF	ACCÈS À DISTANCE COUPÉ
 WITHOUT A PICTURE	SANS IMAGE
 To use your own, add images/NAME.png to the games folder	LA VÔTRE : IMAGES/NOM.PNG À CÔTÉ DES JEUX
 SCRAPER	JAQUETTES
@@ -1342,3 +1323,17 @@ A START   DPAD CHANGE   B BACK	A LANCER   DPAD CHANGER   B RETOUR
 A RESUME   Y RESET   L1 R1 TIMER, CLOCK   B BACK	A REPRENDRE   Y ZÉRO   L1 R1 MINUTEUR, HORLOGE   B RETOUR
 A START   L1 R1 TIMER, CLOCK   B BACK	A LANCER   L1 R1 MINUTEUR, HORLOGE   B RETOUR
 UPDATER	MISE À JOUR
+SSH is off	SSH EST DÉSACTIVÉ
+Turn it on to run commands and copy files from a computer on the same Wi-Fi. It stays on until you turn it off, also while you play.	ACTIVEZ-LE POUR LANCER DES COMMANDES ET COPIER DES FICHIERS DEPUIS UN ORDINATEUR DU MÊME WI-FI. IL RESTE ACTIF, MÊME PENDANT LE JEU.
+Anyone with the password can read, change and delete everything here, saves too.	AVEC LE MOT DE PASSE, ON PEUT TOUT LIRE, MODIFIER ET EFFACER ICI, SAUVEGARDES COMPRISES.
+SSH is on	SSH EST ACTIVÉ
+This Wi-Fi has no password, so computers can't connect over it.	CE WI-FI N'A PAS DE MOT DE PASSE : CONNEXION IMPOSSIBLE PAR CE RÉSEAU.
+Wi-Fi isn't connected. Turn it on in Settings > Network > Wi-Fi.	WI-FI NON CONNECTÉ. ACTIVEZ-LE DANS RÉGLAGES > RÉSEAU > WI-FI.
+Password	MOT DE PASSE
+It works whenever Wi-Fi is on, also while you play a game.	IL FONCTIONNE DÈS QUE LE WI-FI EST ACTIVÉ, MÊME PENDANT LE JEU.
+A TURN OFF   X NEW PASSWORD   B BACK	A DÉSACTIVER  X NOUVEAU MOT DE PASSE  B RETOUR
+NEW PASSWORD?	NOUVEAU MOT DE PASSE ?
+The old one stops working and anyone connected is disconnected.	L'ANCIEN NE MARCHERA PLUS ET TOUTE PERSONNE CONNECTÉE EST DÉCONNECTÉE.
+NEW PASSWORD	NOUVEAU
+SSH couldn't be turned on.	IMPOSSIBLE D'ACTIVER SSH.
+The password couldn't be saved.	IMPOSSIBLE D'ENREGISTRER LE MOT DE PASSE.

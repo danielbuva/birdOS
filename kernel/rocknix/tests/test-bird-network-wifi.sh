@@ -11,6 +11,8 @@ trap '[ -n "${KEEP:-}" ] || rm -rf "$TMP"' EXIT INT TERM HUP
 TIMEOUT_PROGRAM=$(command -v timeout || command -v gtimeout)
 
 mkdir -p "$TMP/bin"
+printf '%s\n' '#!/bin/bash' 'printf "%s\n" "$*" >>"$BIRD_WIFI_TEST_STATE/scope"' >"$TMP/bin/scope"
+chmod +x "$TMP/bin/scope"
 cat >"$TMP/bin/systemctl" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >>"$BIRD_WIFI_TEST_STATE/systemctl"
@@ -169,6 +171,7 @@ run() {
 		BIRD_NM_TIMESTAMPS="$CASE/timestamps" \
 		BIRD_LS_PROGRAM=/bin/ls BIRD_HEAD_PROGRAM=head \
 		BIRD_USLEEP_PROGRAM="$TMP/bin/usleep" \
+		BIRD_SCOPE_PROGRAM="$TMP/bin/scope" \
 		"$BASH" "$SCRIPT" "$@" >"$CASE/out" || STATUS=$?
 	if [ "$STATUS" -ne "$EXPECTED" ]; then
 		printf 'case %s: status %s, expected %s\n' "${CASE##*/}" "$STATUS" "$EXPECTED" >&2
@@ -612,5 +615,20 @@ run stop ready 1 wifi-connect "$(hex Hi)" </dev/null
 ! grep -Fq 'stop NetworkManager.service' "$TMP/stop/state/systemctl" ||
 	fail 'a stopped connect restarted the stack'
 
+# Apps that run while Wi-Fi is on, such as SSH (docs/APPS.md#hooks): told when
+# the switched-on Wi-Fi comes up and when it is switched off, and at no other time.
+printf '%s\n' 'rightpass' | run apps ready 0 wifi-join "$(hex Hi)" psk
+grep -Fxq 'hook wifi' "$TMP/apps/state/scope" || fail 'a join tells the apps'
+: >"$TMP/apps/state/scope"
+run apps ready 0 wifi-start kept
+grep -Fxq 'hook wifi' "$TMP/apps/state/scope" || fail 'a start with Wi-Fi on tells the apps'
+: >"$TMP/apps/state/scope"
+run apps ready 1 off  # the fake services never stop
+grep -Fxq 'hook stop wifi' "$TMP/apps/state/scope" || fail 'switching off tells the apps'
+: >"$TMP/apps/state/scope"
+run apps ready 0 wifi-start
+[ ! -s "$TMP/apps/state/scope" ] || fail 'a screen with the switch off tells no app'
+printf '%s\n' 'wrongpass' | run apps-failed join-fail 1 wifi-join "$(hex Hi)" psk
+[ ! -s "$TMP/apps-failed/state/scope" ] || fail 'a failed join told the apps'
 
 printf '%s\n' 'bird-network wifi: ok'

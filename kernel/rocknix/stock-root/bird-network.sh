@@ -42,6 +42,7 @@ IWD_ASIDE_DIR=${BIRD_IWD_ASIDE_DIR:-/run/bird/wifi-aside}
 # NetworkManager's folder, so whatever treats that folder treats it too. It
 # holds network names and channels, and no password.
 IWD_CHANNELS=${BIRD_IWD_CHANNELS:-${NM_CONNECTIONS_DIR%/*}/bird-wifi-channels}
+SCOPE_PROGRAM=${BIRD_SCOPE_PROGRAM:-/usr/bin/bird-scope}
 # The switch. There: Wi-Fi stays on, and comes back at the next start.
 WANTED=${BIRD_WIFI_WANTED:-/storage/bird-data/Bird/state/wifi-on}
 
@@ -448,6 +449,7 @@ wifi_start() {
 		printf 'Bird network step=wifi-start-interactive status=%s\n' "$?"
 	wifi_stack_ready "$automatic" || status=$?
 	network_turn_over
+	! wifi_kept || wifi_apps wifi
 	# A stop that would not wait any longer has run past us.
 	if [ "${1:-}" = kept ] && ! wifi_kept; then
 		"$BASH" "$0" stop force
@@ -770,6 +772,14 @@ job_runs() {
 	[ -e "${HELD%/*}/state" ] && ! flock -n "${HELD%/*}/watch" true
 }
 
+# Apps that run as long as Wi-Fi is on, such as SSH (docs/APPS.md#hooks). What an
+# app or a job brings up, its keeper (bird-phone) starts them for; here it is for
+# Wi-Fi that is switched on. Returns at once; one that runs is left alone.
+wifi_apps() {
+	[ "${BIRD_NETWORK_FOR:-}" != keeper ] && [ -x "$SCOPE_PROGRAM" ] || return 0
+	"$SCOPE_PROGRAM" hook "$@" </dev/null >/dev/null 2>&1 3>&- || :
+}
+
 # Turned off by hand. Then leaving the page does not switch Wi-Fi back on.
 UNWANTED=${WANTED%-on}-off
 # A power cut while it is turned off can leave both files: that is off.
@@ -954,6 +964,7 @@ wifi_connect() {
 	rm -f "$RETRIED"
 	iwd_channels_save
 	wifi_want || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
+	wifi_apps wifi
 	printf 'Bird network wifi-connect result=connected\n'
 	printf '%s\n' connected >&3
 }
@@ -1082,6 +1093,7 @@ wifi_join() {
 	remove_profiles "$ssid" "$file"
 	status=0
 	bounded_command 4s "$SYNC_PROGRAM" "$file" "$NM_CONNECTIONS_DIR" || status=$?
+	wifi_apps wifi
 	printf 'Bird network wifi-join result=connected sync=%s\n' "$status"
 	rm -f "$RETRIED"
 	iwd_channels_save
@@ -1426,6 +1438,7 @@ case "${1:-}" in
 		if [ "${2:-}" = page ] && [ -e "$FLAG" ] && [ ! -e "$UNWANTED" ] &&
 			[ ! -e "$WANTED" ] && wifi_connected; then
 			wifi_want || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
+			wifi_apps wifi
 		fi
 		if [ "${2:-}" != force ] && [ -e "$FLAG" ] &&
 			{ [ -e "$WANTED" ] || { [ "${2:-}" != job ] && job_runs; }; }; then
@@ -1498,6 +1511,7 @@ case "${1:-}" in
 		# The switch. "stop" then takes everything down.
 		wifi_unwant || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
 		rm -f "$RETRIED"
+		wifi_apps stop wifi
 		exec "$BASH" "$0" stop force
 		;;
 	keeper-watch)

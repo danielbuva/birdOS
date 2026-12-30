@@ -623,31 +623,12 @@ RADIO / COUNTRY	라디오 / 나라
 RADIO / STYLE	라디오 / 스타일
 Part of the station's name	방송 이름의 일부
 RADIO / SEARCH	라디오 / 검색
-REMOTE ACCESS	원격 접속
-On your computer, run this in a terminal	컴퓨터의 터미널에서
-Password, new each time	비밀번호는 매번 새로 생성
 The first time, your computer should show	처음에는 PC에 이것이 보여야 함
-Someone is	누군가
-Several are	여러 명이
-Waiting for a connection. Turns off when you exit.	대기 중. 나가면 꺼집니다.
 B TURN OFF	B 끄기
-THIS WI-FI HAS NO PASSWORD	이 WI-FI는 비밀번호가 없음
-Anyone nearby can join this network and try to connect. Turn on remote access anyway?	근처의 누구나 접속해 침입을 시도할 수 있습니다. 그래도 켤까요?
 TURN ON	켜기
-SOMEONE IS CONNECTED	누군가 접속 중
-Turning it off ends the connection.	끄면 연결이 끊깁니다.
 TURN OFF	끄기
-Remote access turned off because the handheld went to sleep.	기기가 절전에 들어가 꺼졌습니다.
-Remote access turned off because the handheld is locked.	기기가 잠겨 꺼졌습니다.
-Remote access turned off because the Wi-Fi network changed or was lost.	WI-FI가 바뀌거나 끊겨 꺼졌습니다.
-Turned off after five wrong passwords.	비밀번호를 다섯 번 틀려 꺼졌습니다.
-Remote access turned off after 30 minutes with no connection.	30분간 접속이 없어 꺼졌습니다.
-Remote access couldn't start or stopped.	원격 접속이 시작되지 않았거나 멈췄습니다.
 Not available while the handheld is locked.	잠겨 있는 동안은 쓸 수 없습니다.
-TURN ON REMOTE ACCESS?	원격 접속을 켤까요?
-Anyone with its password can read, change and delete everything here, saves too.	비밀번호를 아는 사람은 세이브를 포함해 모든 것을 읽고 바꾸고 지울 수 있습니다.
 A game is still saving. Try again in a moment.	게임이 저장 중입니다. 잠시 후 다시 해 보세요.
-REMOTE ACCESS IS OFF	원격 접속 꺼짐
 WITHOUT A PICTURE	그림 없음
 To use your own, add images/NAME.png to the games folder	내 그림: 게임 옆 IMAGES/이름.PNG
 SCRAPER	표지 받기
@@ -1342,3 +1323,17 @@ A START   DPAD CHANGE   B BACK	A 시작   DPAD 변경   B 뒤로
 A RESUME   Y RESET   L1 R1 TIMER, CLOCK   B BACK	A 계속   Y 초기화   L1 R1 타이머, 시계   B 뒤로
 A START   L1 R1 TIMER, CLOCK   B BACK	A 시작   L1 R1 타이머, 시계   B 뒤로
 UPDATER	업데이트
+SSH is off	SSH 꺼짐
+Turn it on to run commands and copy files from a computer on the same Wi-Fi. It stays on until you turn it off, also while you play.	켜면 같은 WI-FI의 컴퓨터에서 명령을 실행하고 파일을 복사할 수 있습니다. 끌 때까지 켜져 있고 게임 중에도 유지됩니다.
+Anyone with the password can read, change and delete everything here, saves too.	비밀번호를 아는 사람은 저장 데이터를 포함해 모든 것을 읽고 바꾸고 지울 수 있습니다.
+SSH is on	SSH 켜짐
+This Wi-Fi has no password, so computers can't connect over it.	이 WI-FI에는 비밀번호가 없어 연결할 수 없습니다.
+Wi-Fi isn't connected. Turn it on in Settings > Network > Wi-Fi.	WI-FI가 연결되지 않았습니다. 설정 > 네트워크 > WI-FI에서 켜세요.
+Password	비밀번호
+It works whenever Wi-Fi is on, also while you play a game.	WI-FI가 켜져 있으면 게임 중에도 작동합니다.
+A TURN OFF   X NEW PASSWORD   B BACK	A 끄기   X 새 비밀번호   B 뒤로
+NEW PASSWORD?	새 비밀번호?
+The old one stops working and anyone connected is disconnected.	이전 비밀번호는 쓸 수 없고 연결된 사람은 끊깁니다.
+NEW PASSWORD	새 비밀번호
+SSH couldn't be turned on.	SSH를 켤 수 없습니다.
+The password couldn't be saved.	비밀번호를 저장할 수 없습니다.

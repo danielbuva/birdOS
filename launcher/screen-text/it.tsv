@@ -623,31 +623,12 @@ RADIO / COUNTRY	RADIO / PAESE
 RADIO / STYLE	RADIO / STILE
 Part of the station's name	PARTE DEL NOME DELLA RADIO
 RADIO / SEARCH	RADIO / CERCA
-REMOTE ACCESS	ACCESSO REMOTO
-On your computer, run this in a terminal	SUL COMPUTER, IN UN TERMINALE
-Password, new each time	PASSWORD, NUOVA OGNI VOLTA
 The first time, your computer should show	LA PRIMA VOLTA IL PC DEVE MOSTRARE
-Someone is	QUALCUNO È
-Several are	PIÙ PERSONE SONO
-Waiting for a connection. Turns off when you exit.	IN ATTESA. SI SPEGNE SE ESCI.
 B TURN OFF	B SPEGNI
-THIS WI-FI HAS NO PASSWORD	QUESTO WI-FI NON HA PASSWORD
-Anyone nearby can join this network and try to connect. Turn on remote access anyway?	CHIUNQUE VICINO PUÒ ENTRARE E PROVARCI. ACCENDERE COMUNQUE L'ACCESSO REMOTO?
 TURN ON	ACCENDI
-SOMEONE IS CONNECTED	QUALCUNO È CONNESSO
-Turning it off ends the connection.	SPEGNERE CHIUDE LA CONNESSIONE.
 TURN OFF	SPEGNI
-Remote access turned off because the handheld went to sleep.	LA CONSOLE SI È ADDORMENTATA: ACCESSO SPENTO.
-Remote access turned off because the handheld is locked.	LA CONSOLE È BLOCCATA: ACCESSO SPENTO.
-Remote access turned off because the Wi-Fi network changed or was lost.	IL WI-FI È CAMBIATO O PERSO: ACCESSO SPENTO.
-Turned off after five wrong passwords.	DISATTIVATO DOPO CINQUE PASSWORD ERRATE.
-Remote access turned off after 30 minutes with no connection.	NESSUNO PER MEZZ'ORA: ACCESSO SPENTO.
-Remote access couldn't start or stopped.	L'ACCESSO REMOTO NON È PARTITO O SI È FERMATO.
 Not available while the handheld is locked.	NON DISPONIBILE CON LA CONSOLE BLOCCATA.
-TURN ON REMOTE ACCESS?	ACCENDERE L'ACCESSO REMOTO?
-Anyone with its password can read, change and delete everything here, saves too.	CHI HA LA PASSWORD PUÒ LEGGERE, CAMBIARE E CANCELLARE TUTTO QUI, ANCHE I SALVATAGGI.
 A game is still saving. Try again in a moment.	UN GIOCO STA ANCORA SALVANDO. RIPROVA TRA POCO.
-REMOTE ACCESS IS OFF	ACCESSO REMOTO SPENTO
 WITHOUT A PICTURE	SENZA IMMAGINE
 To use your own, add images/NAME.png to the games folder	LA TUA: IMAGES/NOME.PNG ACCANTO AI GIOCHI
 SCRAPER	COPERTINE
@@ -1342,3 +1323,17 @@ A START   DPAD CHANGE   B BACK	A AVVIA   DPAD CAMBIA   B INDIETRO
 A RESUME   Y RESET   L1 R1 TIMER, CLOCK   B BACK	A RIPRENDI   Y AZZERA   L1 R1 TIMER, OROLOGIO   B INDIETRO
 A START   L1 R1 TIMER, CLOCK   B BACK	A AVVIA   L1 R1 TIMER, OROLOGIO   B INDIETRO
 UPDATER	AGGIORNAMENTI
+SSH is off	SSH È SPENTO
+Turn it on to run commands and copy files from a computer on the same Wi-Fi. It stays on until you turn it off, also while you play.	ACCENDILO PER ESEGUIRE COMANDI E COPIARE FILE DA UN COMPUTER SULLA STESSA RETE WI-FI. RESTA ACCESO FINCHÉ NON LO SPEGNI, ANCHE MENTRE GIOCHI.
+Anyone with the password can read, change and delete everything here, saves too.	CHI HA LA PASSWORD PUÒ LEGGERE, CAMBIARE ED ELIMINARE TUTTO QUI, SALVATAGGI COMPRESI.
+SSH is on	SSH È ACCESO
+This Wi-Fi has no password, so computers can't connect over it.	QUESTO WI-FI NON HA PASSWORD, QUINDI NON CI SI PUÒ COLLEGARE DA QUI.
+Wi-Fi isn't connected. Turn it on in Settings > Network > Wi-Fi.	WI-FI NON CONNESSO. ATTIVALO IN IMPOSTAZIONI > RETE > WI-FI.
+Password	PASSWORD
+It works whenever Wi-Fi is on, also while you play a game.	FUNZIONA QUANDO IL WI-FI È ATTIVO, ANCHE MENTRE GIOCHI.
+A TURN OFF   X NEW PASSWORD   B BACK	A SPEGNI   X NUOVA PASSWORD   B INDIETRO
+NEW PASSWORD?	NUOVA PASSWORD?
+The old one stops working and anyone connected is disconnected.	LA VECCHIA NON VALE PIÙ E CHI È COLLEGATO VIENE SCOLLEGATO.
+NEW PASSWORD	NUOVA PASSWORD
+SSH couldn't be turned on.	IMPOSSIBILE ACCENDERE SSH.
+The password couldn't be saved.	IMPOSSIBILE SALVARE LA PASSWORD.
