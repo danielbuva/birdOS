@@ -161,6 +161,10 @@ static void pages_footer(const struct pages *p, const char *path, const char *no
     kit_text_cut(8, KIT_H - 19, KIT_W - hint_room - 16, 2, KIT_BAR_TEXT, name_of(path));
 }
 
+#ifdef KIT_FIRST_PICTURE_PIXELS
+/* Separate from shared kit paint/materialization: actual direct page copies. */
+static uint64_t guide_first_picture_direct_pixels;
+#endif
 static void pages_draw(struct pages *p, const char *path, const char *note)
 {
     /* The footer has its own opaque fill; never clear it to paper first. */
@@ -174,6 +178,9 @@ static void pages_draw(struct pages *p, const char *path, const char *note)
         for (int row = 0; row < height; row++)
             memcpy(pixels + row * KIT_W + left, p->pixels + (size_t)(p->y + row) * (size_t)p->width + p->x,
                    (size_t)width * 4);
+#ifdef KIT_FIRST_PICTURE_PIXELS
+        guide_first_picture_direct_pixels += (uint64_t)width * height;
+#endif
         kit_changed(left, top, width, height);
     }
     pages_footer(p, path, note);
