@@ -8,6 +8,8 @@
 
 __attribute__((noinline,used)) void measure_begin(void) {__asm__ volatile("" ::: "memory");}
 __attribute__((noinline,used)) void measure_end(void) {__asm__ volatile("" ::: "memory");}
+#define FIRST_PICTURE_EXISTING_MARKERS
+#include "first-picture-fixture.h"
 static struct kit_event wait_one(int limit,void *data) {
     (void)limit;(void)data;return (struct kit_event){KIT_QUIT,0};
 }
@@ -35,6 +37,15 @@ static void changed(bool optimized)
 }
 int main(int argc,char **argv)
 {
+#ifdef BIRD_FIRST_PICTURE
+    assert(argc==2);
+    first_picture_begin(argv[1]);
+    prepare(false,0);
+    measure_end();
+    assert(chosen==0 && count==40);
+    first_picture_capture();
+    return 0;
+#endif
     if(argc==4) {
         prepare(!strcmp(argv[1],"long"),0);
         measure_begin();changed(!strcmp(argv[2],"new"));measure_end();
