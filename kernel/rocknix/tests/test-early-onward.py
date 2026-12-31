@@ -252,11 +252,12 @@ int main(void)
     lines = re.search(r'(?m)^if \[ "\$early_onward" = 1 \]; then\n(.*?)^fi\n', recipe, re.S)[1]
     header = subprocess.run([sys.executable, "-B", ROOT/"tools/system/card.py", "--input-header"], check=True, capture_output=True, text=True)
     (work/"root/usr/sbin").mkdir(parents=True)
-    subprocess.run(["bash", "-euc", lines.replace("/recipe/", f"{ROOT}/tools/system/").replace("/bird/", f"{STOCK}/")], check=True, cwd=work/"root",
-                   env=dict(os.environ, CROSS_COMPILE="aarch64-linux-gnu-", ONWARD_INPUTS=header.stdout.rstrip("\n")))
-    program = (work/"root/usr/sbin/bird-onward").read_bytes()
-    onward.check_second(archive_files(program, (work/"root/bird-hand-rest.sh").read_bytes()))
-    assert b"/bird-onward.card" in program and b"linux/modules.builtin" in program and len(program) < 40000
-    assert b"bird-init onward=ordinary" not in program
-    assert (work/"root/bird-hand-rest.sh").read_bytes() == (STOCK/"bird-hand-rest.sh").read_bytes()
+    for reads in ("0", "1"):
+        subprocess.run(["bash", "-euc", lines.replace("/recipe/", f"{ROOT}/tools/system/").replace("/bird/", f"{STOCK}/")], check=True, cwd=work/"root",
+                       env=dict(os.environ, early_seal_reads=reads, CROSS_COMPILE="aarch64-linux-gnu-", ONWARD_INPUTS=header.stdout.rstrip("\n")))
+        program = (work/"root/usr/sbin/bird-onward").read_bytes()
+        onward.check_second(archive_files(program, (work/"root/bird-hand-rest.sh").read_bytes()))
+        assert b"/bird-onward.card" in program and b"linux/modules.builtin" in program and len(program) < 40000
+        assert b"bird-init onward=ordinary" not in program
+        assert (work/"root/bird-hand-rest.sh").read_bytes() == (STOCK/"bird-hand-rest.sh").read_bytes()
 print("ok - the one program stands for the scripts of today")

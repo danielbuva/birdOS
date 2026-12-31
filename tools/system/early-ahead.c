@@ -21,6 +21,8 @@
  * asks for the files in RELEASE, the release's folder there. The folders that a
  * start opens later come behind those: each is 0.75 ms on the card, and the check
  * of the release waits for its files. Folders that no start opens are left out. It
+ * can also leave out the folders of other releases in Bird/runtime. The
+ * name on BIRD and the name on the data partition are the same. It
  * judges nothing, writes nothing and mounts nothing. Each reader still checks what it gets, and a
  * start without this program is only slower.
  *
@@ -48,6 +50,9 @@
 #define MOST_MAP (1u << 20)     /* of the map of free space */
 #ifndef MAP_LATER               /* 1 for a kernel that reads that map only when it needs it (map_later in kernel.sh) */
 #define MAP_LATER 0
+#endif
+#ifndef BIRD_SELECTED_RELEASE
+#define BIRD_SELECTED_RELEASE 0
 #endif
 #define MOST_FILE (1u << 20)
 #define PIECE (128u << 10)      /* Linux may cut a longer request short. */
@@ -113,6 +118,24 @@ static int is(const u8 *entry, const char *name) {
     return length <= 15 && entry[32 + 3] == length && called(entry + 64, name, length);
 }
 
+#if BIRD_SELECTED_RELEASE
+/* The last name of the selected release's path on BIRD. A name can span
+ * several entries. A short or broken set merely loses this hint. */
+static const char *selected;
+static u32 selected_length;
+
+static int this_release(const u8 *entry, u32 left) {
+    u32 n = entry[32 + 3], parts = (n + 14) / 15;
+    if (!n || n != selected_length || entry[1] < 1 + parts || (2 + parts) * 32 > left) return 0;
+    for (u32 i = 0; i < parts; i++) {
+        const u8 *part = entry + (2 + i) * 32;
+        u32 size = n - 15 * i;
+        if (part[0] != 0xc1 || !called(part, selected + 15 * i, size < 15 ? size : 15)) return 0;
+    }
+    return 1;
+}
+#endif
+
 /* Ask for the first piece of NEXT in this folder, or of each folder in it if NEXT is empty. Returns where NEXT is, 0 without it.
  * With LATER: of those in the list above instead. */
 static u32 folder(long fd, const struct exfat *v, u32 cluster, const char *next, int later) {
@@ -128,6 +151,9 @@ static u32 folder(long fd, const struct exfat *v, u32 cluster, const char *next,
         } else if (e[0] == 0x85 && (e[4] & 0x10) && at + 96 <= size && e[32] == 0xc0 && e[64] == 0xc1) {
             first = le32(e + 32 + 20);
             if (!inside(v, first)) continue;
+#if BIRD_SELECTED_RELEASE
+            if (!*next && !this_release(e, size - at)) continue;
+#endif
             if (*next && is(e, next)) found = first;
             for (i = 0; later && i < sizeof beside / sizeof *beside && !is(e, beside[i]); i++) {}
             if (later ? i < sizeof beside / sizeof *beside : found == first || !*next) ask(fd, place(v, first), size);
@@ -193,6 +219,12 @@ static int ahead(int argc, char **argv) {
     for (i = 4; i < argc && data < 0; i++) data = sys_open(argv[i], 0);
     if (bird < 0 || data < 0 || !small_blocks(bird) || !small_blocks(data) || !mark(argv[1])) return 1;
     measure(bird, &d, map, 0);
+#if BIRD_SELECTED_RELEASE
+    selected = argv[2];
+    for (const char *p = selected; *p; p++)
+        if (*p == '/') selected = p + 1;
+    while (selected[selected_length]) selected_length++;
+#endif
     exfat(data, 0);
     release(argv[2]);
     exfat(data, 1);
