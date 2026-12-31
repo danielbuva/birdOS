@@ -19,9 +19,20 @@ REVIEWED={
         "Connected. Waiting for the other handheld...": ("CONECTADO. ESPERANDO A LA OTRA CONSOLA...","text"),
         "ALSO RINGS DURING GAMES": ("TAMBIÉN SUENA DURANTE LOS JUEGOS","text"),
     },
+    "fr": {
+        'A DETAILS   B BACK': ('A DÉTAILS   B RETOUR','hint'),
+        'DETAILS': ('DÉTAILS','text'),
+        'THE PC IS SLOW. CLOSE OTHER APPS ON IT': ('PC LENT. FERMEZ SES AUTRES APPLIS.','text'),
+        'Connected. Waiting for the other handheld...': ("CONNECTÉ. ATTENTE DE L'AUTRE CONSOLE...",'text'),
+        'ALSO RINGS DURING GAMES': ('SONNE AUSSI EN JEU','text'),
+        "Achievements you earn offline are saved on the card and sent the next time you're online.": ('LES SUCCÈS GAGNÉS HORS LIGNE RESTENT SUR LA CARTE ET SONT ENVOYÉS À VOTRE RETOUR EN LIGNE.','wrap'),
+        "Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.": ('DÉCONNECTÉ, VOUS NE GAGNEZ PAS DE SUCCÈS. CEUX EN ATTENTE RESTENT SUR LA CARTE ET SERONT ENVOYÉS À LA RECONNEXION.','wrap'),
+        "Couldn't sign in. Try again.": ('CONNEXION IMPOSSIBLE. RÉESSAYEZ.','text'),
+    },
 }
 MENU={
     "es": {"ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES":"AÑADE JUEGOS: GAME BOY, NES, SNES, MEGA DRIVE, ARCADE O PSP"},
+    "fr": {'ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES':'AJOUTEZ : GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OU PSP'},
 }
 cc=shutil.which(os.environ.get("CC","cc"))
 if sys.platform!="linux" or not cc:
@@ -46,6 +57,9 @@ int main(int argc,char **argv){
     if(!strcmp(argv[3],"hint")) {
         assert(kit_hint_width(argv[1])>0 && kit_hint_width(argv[1])<=KIT_W);
         kit_help(argv[1]);
+    } else if(!strcmp(argv[3],"wrap")) {
+        int end=kit_text_wrap(50,80,KIT_W-100,2,KIT_TEXT,argv[1]);
+        assert(end>80 && end<=190);
     } else {
         assert(kit_text_width(argv[1],2)>0 && kit_text_width(argv[1],2)<=KIT_W-100);
         kit_status(argv[1]);
