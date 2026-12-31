@@ -49,8 +49,52 @@ static void layer_move(struct layer *l, int x, int y)
     l->x = x;
     l->y = y;
 }
+#ifdef KIT_FIRST_PICTURE_PIXELS
+static uint64_t overlay_pixels;
+static void *overlay_copy(void *to, const void *from, size_t bytes)
+{
+    assert(bytes % 4 == 0);
+    overlay_pixels += bytes / 4;
+    return memcpy(to, from, bytes);
+}
+#define memcpy overlay_copy
+#endif
 #include "../../../apps/browser/display.h"
+#ifdef KIT_FIRST_PICTURE_PIXELS
+#undef memcpy
+#endif
 
+#ifdef BIRD_FIRST_PICTURE
+#include "first-picture-fixture.h"
+static struct kit_event idle(int limit, void *data)
+{
+    (void)limit; (void)data;
+    return (struct kit_event){KIT_QUIT, 0};
+}
+int main(int argc, char **argv)
+{
+    assert(argc == 2);
+    first_picture_begin(argv[1]);
+    kit_open_inside(idle, NULL);
+    draw_words(&note, H-42, "ORIGINAL READING VIEW");
+    measure_end();
+    assert(note.w == kit_text_width("ORIGINAL READING VIEW", 2)+24 &&
+           note.h == 30 && note.x == (W-note.w)/2 && note.y == H-42 &&
+           allocations == 1);
+    /* Outside measurement, compose the real produced layer into a
+     * deterministic blank reference canvas for exact raster checks. */
+    memset(kit_canvas(), 0, (size_t)W*H*4);
+    for (int y=0; y<note.h; y++)
+        memcpy(kit_canvas()+(note.y+y)*W+note.x, note.at+y*note.w, (size_t)note.w*4);
+    first_picture_capture();
+#ifdef KIT_FIRST_PICTURE_PIXELS
+    assert(overlay_pixels == (uint64_t)note.w*note.h);
+    printf("direct_pixels=%llu\n", (unsigned long long)overlay_pixels);
+#endif
+    layer_hide(&note);
+    return 0;
+}
+#else
 int main(void)
 {
     const char *words[] = {"READY", "PAGE ZOOM 150%", "ORIGINAL READING VIEW"};
@@ -103,3 +147,4 @@ int main(void)
     puts("browser display: three centered text surfaces, three bounded rings, and pointer create/move/hide/redraw");
     return 0;
 }
+#endif
