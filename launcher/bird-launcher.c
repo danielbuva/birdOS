@@ -6245,11 +6245,14 @@ static __attribute__((noinline, minsize)) const char *selected_action(void) {
         const char *word = served[selected_node() - SERVED_FIRST].a;
         return word && *word ? word : 0;
     }
+    if (kind == MENU_KIND_INFO) {
 #ifdef BIRD_DEVICE_NO_STICKS
-    if (storage_ready && !menu_lock && selected_node() == MENU_NODE_MANAGE_CONTROLS_KEYS_DPAD)
-        return menu_word[WORD_CHANGE];
+        if (storage_ready && !menu_lock && selected_node() == MENU_NODE_MANAGE_CONTROLS_KEYS_DPAD)
+            return menu_word[WORD_CHANGE];
 #endif
-    if (kind == MENU_KIND_INFO || row_is_muted(selection)) return 0;
+        return 0;
+    }
+    if (row_is_muted(selection)) return 0;
     return menu_word[on_language_row() ? WORD_OPEN :
                      node_changes_here(selected_node()) ? WORD_CHANGE : WORD_SELECT];
 }
