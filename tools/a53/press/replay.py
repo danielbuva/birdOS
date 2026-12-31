@@ -92,8 +92,24 @@ def frames(path, kind, gpu_us, wake_us, commit_us, group_redraws=False):
 
 
 def budget_us(rows):
-    # Round up. Include wake error and any part of a long commit outside the lead.
-    peak = max(cpu + gpu + late + max(0, commit - 1500000) for cpu, gpu, late, commit, _ in rows)
+    """Peak time to finish, measured from the intended start of each run.
+
+    The CPU can start a new run while the GPU finishes the last one.
+    Each can also leave work outstanding into the next run. A series
+    of 18 ms CPU times needs more room than just its slowest member.
+    Both panel modes give the game 813 * 533 pixels at 26 MHz per run.
+    """
+    frame = 813 * 533 * 1000000 // 26000
+    core = draw = peak = 0
+    step = frame
+    for cpu, gpu, late, commit, flags in rows:
+        core = max(late, core - step) + cpu
+        draw = max(core, draw - step) + gpu
+        peak = max(peak, draw + max(0, commit - 1500000))
+        # No guaranteed time between runs during fast forward.
+        step = 0 if flags & FAST else frame
+    if not peak:
+        raise ValueError("missing work in control")
     return min(100000, (peak + 999) // 1000)
 
 
@@ -166,6 +182,8 @@ def verdict(results):
                 r = min(failures, key=lambda x: x["arms"][new][key])
                 first[key] = dict(run=r["arms"][new][key], test=r.get("test"),
                                   hz=r["hz"], ring_ms=r["ring_ms"], phase=r["phase"])
+                if "cpu_scale" in r:
+                    first[key]["cpu_scale"] = r["cpu_scale"]
                 if "audio" in r:
                     first[key].update(audio=r["audio"], events=r["events"])
         out[new] = dict(failures=problems, comparisons=len(results), active=active, **first,
@@ -224,14 +242,18 @@ def main():
     parser.add_argument("--group-redraws", action="store_true", help="clock stress only, group multiple draws in one run")
     parser.add_argument("--screen", action="store_true", help="summarize all sizes and phases, with separate controls")
     parser.add_argument("--exercise", action="store_true", help="also screen both sound orders and transitions")
-    parser.add_argument("--cpu-scale", type=int, default=1, help="multiply clock CPU time in a stress test")
+    parser.add_argument("--cpu-scale", type=int, action="append",
+                        help="multiply clock CPU time, repeat with --screen to test one allowance at several speeds")
     parser.add_argument("--all-phases", action="store_true", help="try four offsets into a graph cycle")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--control", type=Path, action="append", help="one independent control, supply at least twice")
     group.add_argument("--budget-us", type=int, help="an independent upper bound, 0 to observe")
     group.add_argument("--envelope", action="store_true", help="retrospective peak, for stress testing only")
     a = parser.parse_args()
-    if not 1 <= a.cpu_scale <= 100 or (a.cpu_scale != 1 and a.kind != "clock"):
+    scales = sorted(set(a.cpu_scale or [1]))
+    if len(scales) > 1 and not a.screen:
+        parser.error("multiple CPU speeds need --screen")
+    if scales[0] < 1 or scales[-1] > 100 or (scales != [1] and a.kind != "clock"):
         parser.error("CPU scaling requires clock data and a factor in 1..100")
     if a.exercise and not a.screen:
         parser.error("--exercise needs --screen")
@@ -244,9 +266,9 @@ def main():
     if any(x < 0 or x > 100000 for x in (a.gpu_us or 0, a.wake_us, a.commit_us, a.budget_us or 0)) or not a.commit_us:
         parser.error("invalid time allowance")
 
-    def load(path):
+    def load(path, scale):
         data = frames(path, a.kind, a.gpu_us, a.wake_us, a.commit_us, a.group_redraws)
-        return [(cpu * a.cpu_scale, gpu, wake, commit, flags) for cpu, gpu, wake, commit, flags in data]
+        return [(cpu * scale, gpu, wake, commit, flags) for cpu, gpu, wake, commit, flags in data]
 
     failed = False
     results = []
@@ -255,19 +277,23 @@ def main():
         if a.control:
             if len(a.control) < 2 or len({(c.stat().st_dev, c.stat().st_ino) for c in a.control}) != len(a.control):
                 parser.error("supply at least two independent controls")
-            controls = [load(c) for c in a.control]
+            controls = [load(c, scales[-1]) for c in a.control]
+            grouped = any(row[4] & BREAK for rows in controls for row in rows)
             fixed = qualify([budget_us(rows) for rows in controls])
         else:
             fixed = a.budget_us
         for test, path in enumerate(a.files, 1):
             if a.control and any(path.samefile(c) for c in a.control):
                 parser.error("test and controls must be independent")
-            rows = load(path)
+            rows = load(path, scales[0])
             if a.control and any(len(control) + 1 < len(rows) for control in controls):
                 parser.error("controls must cover the entire test, including later scenes")
             if a.screen:
+                grouped |= any(row[4] & BREAK for row in rows)
                 compare = exercise if a.exercise else matrix
-                results.extend(dict(r, test=test) for r in compare(exe, rows, fixed))
+                for scale in scales:
+                    data = rows if scale == scales[0] else load(path, scale)
+                    results.extend(dict(r, test=test, cpu_scale=scale) for r in compare(exe, data, fixed))
                 continue
             body = encode(rows)
             budget = budget_us(rows) if a.envelope else fixed
@@ -275,14 +301,17 @@ def main():
                 for phase in (range(4) if a.all_phases else (2,)):
                     result = run(exe, len(rows), body, hz, a.ring_ms, phase, budget)
                     print(json.dumps(dict(result, source=path.name, kind=a.kind, retrospective=a.envelope,
-                                          cpu_scale=a.cpu_scale, gpu_us=a.gpu_us, wake_us=None if a.kind == "costs" else a.wake_us,
+                                          cpu_scale=scales[0], gpu_us=a.gpu_us, wake_us=None if a.kind == "costs" else a.wake_us,
                                           grouped_redraws=sum(bool(row[4] & BREAK) for row in rows),
                                           commit_us=a.commit_us)))
                     failed |= bool(result["failed"])
     if a.screen:
         policies = verdict(results)
-        print(json.dumps(dict(kind=a.kind, cpu_scale=a.cpu_scale, budget_us=fixed,
-                              controls=len(a.control), tests=len(a.files), grouped=a.group_redraws,
+        for policy in policies.values():
+            ok = a.exercise and not grouped and policy["decision"] == "trial"
+            policy["trial_us"] = fixed if ok else 0
+        print(json.dumps(dict(kind=a.kind, cpu_scale=scales[-1], tested_scales=scales, budget_us=fixed,
+                              controls=len(a.control), tests=len(a.files), grouped=grouped,
                               gpu_us=a.gpu_us, commit_us=a.commit_us, exercise=a.exercise, policies=policies)))
         failed = any(p["decision"] == "reject" for p in policies.values())
     return int(failed)

@@ -57,14 +57,26 @@ python3 -B tools/a53/press/replay.py costs --all-phases --ring-ms 48 \
 ```
 
 Use at least two independent controls covering the whole scene at the
-slowest expected clock. Keep the validation runs separate. The estimate
-allows the largest peak plus the largest of one observed spread, a quarter
+slowest expected clock. Record fresh runs for validation. The model
+tracks the CPU and GPU separately. When either takes more than a frame,
+its remaining work carries into the next run on the same processor.
+The GPU also waits for the CPU to finish submission. The peak includes
+this backlog, timer error and any commit time beyond the driver's lead.
+Allow the largest peak plus the largest of one observed spread, a quarter
 of the peak and 1.5 ms, with a minimum total of half a 60 Hz refresh.
 `--budget-us` supplies a known bound directly. Zero leaves the clock
 observing. `--envelope` uses the recording's own peak and can only test
 the arithmetic. It knows the future.
 
-`--screen` runs 24 combinations per held-out recording. Add `--exercise`
+With clock recordings, pass `--cpu-scale 1 --cpu-scale 4 --cpu-scale 8`
+together with `--screen` to set a single allowance from the slowest
+controls. A failure at any of those speeds rules out that policy.
+`budget_us` is the allowance tested. Only `trial_us` under the individual
+policy gives a value to try. It stays zero on a loss, insufficient gain,
+a grouped redraw or a screen without `--exercise`. These values apply
+only to the workload and assumptions tested.
+
+`--screen` runs 24 combinations per held-out recording and speed. Add `--exercise`
 for 96. It tries the sound write before and after the video callback,
 both in normal play and with these simulated events over the same trace.
 

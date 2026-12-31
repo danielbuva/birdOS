@@ -5,6 +5,7 @@ import gzip
 import json
 from pathlib import Path
 import struct
+import subprocess
 import sys
 import tempfile
 
@@ -79,6 +80,22 @@ def model(d):
     rows = [(3000000, 1500000, 70000, 300000, 0)] * 12000
     budget = replay.budget_us(rows)
     assert budget == 4570
+    reject(replay.budget_us, [])
+    # Six successive 18 ms runs. The old single-run bound, even with
+    # the margin from two equal controls, loses the last picture.
+    burst = [(3000000, 1500000, 70000, 300000, replay.AFTER)] * 1550
+    burst[1000:1006] = [(18000000, 1000000, 70000, 300000, replay.AFTER)] * 6
+    peak = replay.budget_us(burst)
+    assert peak == 25738
+    old, new = [replay.run(exe, len(burst), replay.encode(burst), 60, 40, 0, replay.qualify([p, p]))
+                for p in (19070, peak)]
+    assert old["arms"]["three"]["late"] == 0 and old["arms"]["shrink"]["late"] == 1
+    assert not new["failed"] and new["arms"]["shrink"]["late"] == 0
+    # A GPU backlog can persist independently. Do not add work twice
+    # when the CPU and GPU overlap, or assume a whole frame in fast forward.
+    assert replay.budget_us([(1000000, 18000000, 70000, 300000, 0)] * 6) == peak
+    assert replay.budget_us([(12000000, 5000000, 70000, 300000, 0)] * 6) == 17070
+    assert replay.budget_us([(8000000, 1000000, 70000, 300000, replay.FAST)] * 2) == 17070
     reject(replay.qualify, [budget])
     assert replay.qualify([3511, 8233]) == 12955
     assert replay.qualify([10000, 11000]) == 13750
@@ -118,6 +135,34 @@ def model(d):
     policies = replay.verdict(results)
     assert policies["shrink"]["decision"] == "trial"
     assert policies["late"]["decision"] == policies["both"]["decision"] == "reject"
+
+
+def screen(d):
+    # The same held-out scene passes at one speed and vetoes late
+    # reading at another. There is one bound, from the slower controls.
+    n = 3600
+    a, b, test = (d / x for x in ("a.clock", "b.clock", "test.clock"))
+    for path in (a, b, test):
+        clock.create(path)
+        with path.open("r+b") as f:
+            f.write(clock.HEADER.pack(1, n, 0, 0, 1, 2, 4000000*n+2, 4000000*n+3))
+            for i in range(n):
+                cost = 3400000 if path == test and i == 1500 else 1500000
+                f.write(clock.FRAME.pack(4000000*i+2, 4000000*i+2+cost, cost, 0, 1, 0))
+    command = [sys.executable, "-B", replay.__file__, "clock", "--gpu-us", "1500",
+               "--screen", "--exercise", "--control", a, "--control", b,
+               "--cpu-scale", "4", "--cpu-scale", "1"]
+    result = subprocess.run(command + [test], text=True, stdout=subprocess.PIPE)
+    assert result.returncode == 1
+    record = json.loads(result.stdout)
+    assert record["budget_us"] == 9500 and record["tested_scales"] == [1, 4]
+    policies = record["policies"]
+    assert policies["shrink"]["trial_us"] == 9500
+    for name in ("both", "late"):
+        assert policies[name]["trial_us"] == 0 and policies[name]["comparisons"] == 192
+        assert policies[name]["first_picture"]["cpu_scale"] == 4
+    for path in (a, b):
+        assert subprocess.run(command + [path], capture_output=True).returncode == 2
 
 
 def direct(d):
@@ -172,6 +217,7 @@ with tempfile.TemporaryDirectory() as tmp:
     d = Path(tmp)
     formats(d)
     model(d)
+    screen(d)
     direct(d)
     feedback()
 print("press replay: ok")
