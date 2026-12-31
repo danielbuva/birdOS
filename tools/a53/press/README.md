@@ -186,7 +186,15 @@ python3 -B tools/a53/press/game_read.py "$kit/game-read" "$core" "$copy" \
     --before 180:start:4 --at 600 --button a --hold 1 --window 32
 ```
 
-This presses Start for four runs starting at run 180. Count from one.
+The probe uses the first choice of each legacy libretro option unless
+`AHEAD_CORE_OPTIONS` supplies a list like `key=value,key=value`. A core
+that only supports newer option lists may behave differently. Check that
+the scene is running before interpreting an absent response.
+`control_changes` counts changes to the control picture in the window.
+`distinct_rows` is the largest number of different rows in one control
+picture. A static image of one repeated row deserves another check.
+
+The example presses Start for four runs starting at run 180. Count from one.
 Each run of the core gets one stable pad state. Compare a released pad
 with A down on run 600. Repeat both in reverse order. Start a new process
 and empty save directory each time. Each pair with the same input must

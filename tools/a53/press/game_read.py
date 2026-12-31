@@ -43,7 +43,9 @@ def compare(off, on, bit, hold):
     if len(on) != len(off) or off[0] != on[0]:
         raise ValueError("different starting pictures")
     sampled = next((i for i in range(1, hold + 1) if on[i][0] & bit), None)
-    result = dict(sample_offset=None if sampled is None else sampled - 1, extra_runs=None)
+    result = dict(sample_offset=None if sampled is None else sampled - 1, extra_runs=None,
+                  control_changes=sum(a[2] != b[2] for a, b in zip(off, off[1:])),
+                  distinct_rows=max(len(set(frame[2][3])) for frame in off))
     for i in range(1, len(off)):
         base, changed = off[i][2], on[i][2]
         if base == changed:

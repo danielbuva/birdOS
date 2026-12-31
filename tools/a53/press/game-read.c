@@ -13,6 +13,52 @@ static struct picture {
 } pictures[WINDOW + 1], *current;
 static unsigned buttons;
 
+/* Legacy libretro options put the default first. Some cores free the
+ * list as soon as SET_VARIABLES returns. Omitting the defaults altogether
+ * can leave a coprocessor at zero speed and every picture identical. */
+static struct option { char *key, *value; } *defaults;
+
+static void set_defaults(const struct retro_variable *list)
+{
+    for (struct option *p = defaults; p && p->key; p++) {
+        free(p->key);
+        free(p->value);
+    }
+    free(defaults);
+    defaults = NULL;
+    if (!list) return;
+    size_t n = 0;
+    while (list[n].key) n++;
+    defaults = calloc(n + 1, sizeof(*defaults));
+    if (!defaults) exit(4);
+    struct option *p = defaults;
+    for (size_t i = 0; i < n; i++) {
+        const char *v = list[i].value ? strchr(list[i].value, ';') : NULL;
+        if (!v) continue;
+        v += 1 + strspn(v + 1, " ");
+        p->key = strdup(list[i].key);
+        p->value = strndup(v, strcspn(v, "|"));
+        if (!p->key || !p->value) exit(4);
+        p++;
+    }
+}
+
+static bool environment(unsigned command, void *data)
+{
+    if (command == RETRO_ENVIRONMENT_SET_VARIABLES)
+        set_defaults(data);
+    if (core_environment(command, data)) return true;
+    if (command == RETRO_ENVIRONMENT_GET_VARIABLE) {
+        struct retro_variable *v = data;
+        for (struct option *p = defaults; p && p->key; p++)
+            if (!strcmp(p->key, v->key)) {
+                v->value = p->value;
+                return true;
+            }
+    }
+    return false;
+}
+
 static int16_t pad(unsigned port, unsigned device, unsigned index, unsigned id)
 {
     if (port || device != RETRO_DEVICE_JOYPAD || index)
@@ -67,6 +113,7 @@ int main(int argc, char **argv)
     if (argc != 3 || scanf("%u %u", &first, &end) != 2 ||
         !first || first >= end || end > 100000 || end - first > WINDOW)
         return 2;
+    core_environment_override = environment;
     core_options = getenv("AHEAD_CORE_OPTIONS");
     const char *error = core_load(argv[1], argv[2], 0, video, sample, batch);
     if (error) {
@@ -82,6 +129,7 @@ int main(int argc, char **argv)
     }
     core.unload_game();
     core.deinit();
+    set_defaults(NULL);
     core_result();
     for (unsigned i = 0; i <= end - first; i++) {
         const struct picture *p = pictures + i;

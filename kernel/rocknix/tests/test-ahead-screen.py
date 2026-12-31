@@ -77,6 +77,10 @@ void retro_init(void)
     row_us = option("fake_row_us");
     lie = option("fake_lie");
     back = option("fake_back");
+    char choices[] = "Button; 1|0";
+    struct retro_variable vars[] = {{"fake_button", choices}, {NULL, NULL}};
+    ask(RETRO_ENVIRONMENT_SET_VARIABLES, vars);
+    memset(choices, 0, sizeof(choices));
     button = option("fake_button");
 }
 void retro_deinit(void) {}
@@ -139,15 +143,17 @@ with tempfile.TemporaryDirectory() as tmp:
     press = ROOT / "tools/a53/press"
     reader = build(tmp / "game-read", press / "game-read.c", more=["-ldl"])
 
-    def response(button):
+    def response(button, options=""):
         return json.loads(subprocess.check_output(
             [sys.executable, "-B", press / "game_read.py", reader, console, game,
              "--before", "5:start:2", "--at", "30", "--button", button],
-            env=dict(os.environ, AHEAD_CORE_OPTIONS="fake_button=1")))
+            env=dict(os.environ, AHEAD_CORE_OPTIONS=options)))
 
     hit = response("a")
+    assert hit["control_changes"] == 16 and hit["distinct_rows"] == 144
     assert hit["sample_offset"] == 0 and hit["extra_runs"] == 2
     assert hit["first_row"] == hit["last_row"] == 53 and hit["changed_rows"] == 1
+    assert response("a", "fake_button=0")["extra_runs"] is None
     miss = response("b")
     assert miss["sample_offset"] is None and miss["extra_runs"] is None
 
