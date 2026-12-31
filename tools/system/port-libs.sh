@@ -79,6 +79,7 @@ cp openal/{COPYING,BSD-3Clause,LICENSE-pffft} out/licenses/openal-soft/
 cp "$gcc"/COPYING{3,.RUNTIME} out/licenses/gcc
 cp -a root/legal-info/licenses/. out/licenses/
 cp root/legal-info/manifest.csv out/manifest.csv
+cp /base/root/legal-info/host-manifest.csv out/host-manifest.csv
 lib=root/target/usr/lib
 old=/base/providers/root/usr/lib/compat
 # Fail closed on an ABI change, including older symbol versions or data size.

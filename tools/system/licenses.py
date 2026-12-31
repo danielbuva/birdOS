@@ -261,14 +261,14 @@ def collect(recipe, inputs, require):
     return folder, missing
 
 
-def manifest_notices(tree):
+def manifest_notices(tree, filename="manifest.csv", include_license=True):
     """Match Buildroot's declared target package to its legal-info directory.
 
     Buildroot's BASENAME_RAW combines the package and DL_VERSION sanitized
     by qstrip/sanitize (spaces, slashes and colons become underscores).
     The manifest keeps the unsanitized version.
     """
-    manifest = tree.parent/"manifest.csv"
+    manifest = tree.parent/filename
     if not manifest.is_file():
         return {}
     found = {}
@@ -277,7 +277,7 @@ def manifest_notices(tree):
             package, version = row["PACKAGE"], row["VERSION"]
             directory = package + "-" + re.sub(r"[ /:]", "_", version.strip())
             head = [f"Source: {package} {version}"]
-            if row.get("LICENSE"):
+            if include_license and row.get("LICENSE"):
                 head.append(f"Declared license: {row['LICENSE']}")
             if row.get("SOURCE ARCHIVE"):
                 head.append(f"Source archive: {row['SOURCE ARCHIVE']}")
@@ -319,6 +319,13 @@ def stage_source(label, name, recipe):
 def add_tree(folder, label, tree, recipe=None):
     """A folder of notices a build stage made: one part for each entry in it."""
     named = manifest_notices(tree)
+    if label == "port libraries":
+        # port-libs.sh builds libgomp from this exact base SDK source and
+        # copies its runtime exception separately. The host package license
+        # field describes the compiler, not the shipped runtime.
+        gcc = manifest_notices(tree, "host-manifest.csv", include_license=False)
+        if "gcc-final-14.4.0" in gcc:
+            named["gcc"] = gcc["gcc-final-14.4.0"]
     for child in sorted(tree.iterdir()):
         files = sorted(p for p in child.rglob("*") if p.is_file()) if child.is_dir() else [child]
         if child.is_file() and child.name in {"manifest.csv", "host-manifest.csv"}:

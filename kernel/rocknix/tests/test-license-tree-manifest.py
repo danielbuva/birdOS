@@ -86,6 +86,31 @@ with tempfile.TemporaryDirectory(prefix="bird-stage-license-") as tmp:
             assert "License: "+reviews[key]["license"] in lines, name
             assert "Original fictional notice." in lines, name
 
+# The compiled GCC runtime receives its exact source identity from the base
+# host manifest, but its copied runtime notices are not relabeled as compiler
+# licenses.
+with tempfile.TemporaryDirectory(prefix="bird-gcc-runtime-notice-") as tmp:
+    at = Path(tmp)
+    tree = at/"licenses"
+    (tree/"gcc").mkdir(parents=True)
+    (tree/"gcc"/"COPYING3").write_text("Fictional GPL text.\n")
+    (tree/"gcc"/"COPYING.RUNTIME").write_text("Fictional runtime exception.\n")
+    with (at/"host-manifest.csv").open("w", newline="") as stream:
+        csv.writer(stream).writerows([
+            ["PACKAGE", "VERSION", "LICENSE", "LICENSE FILES", "SOURCE ARCHIVE", "SOURCE SITE"],
+            ["gcc-final", "14.4.0", "Compiler-only fixture", "COPYING3",
+             "gcc-14.4.0.tar.xz", "https://example.invalid/compiler"],
+        ])
+    folder = licenses.Folder()
+    licenses.add_tree(folder, "port libraries", tree, recipe_dir)
+    folder.write(at/"device", "credits\n")
+    lines = (at/"device"/"gcc.txt").read_text().splitlines()
+    for line in ("Source: gcc-final 14.4.0", "Source archive: gcc-14.4.0.tar.xz",
+                 "Source site: https://example.invalid/compiler",
+                 "Fictional GPL text.", "Fictional runtime exception."):
+        assert line in lines, line
+    assert "Declared license: Compiler-only fixture" not in lines
+
 recipe = (ROOT/"tools/system/port-libs.sh").read_text()
 # The actual per-package make invocation needs preparation before it appends
 # rows; the resulting CSV must travel alongside, not inside, the notice tree.
@@ -94,4 +119,7 @@ assert recipe.index('make -C root "${opts[@]}" legal-info-prepare') < recipe.ind
 assert 'cp root/legal-info/manifest.csv out/manifest.csv' in recipe
 assert recipe.index('cp root/legal-info/manifest.csv out/manifest.csv') < recipe.index(
     'cp -a out /publish/port-libs')
-print("PASS: four manifest joins, 12 locked stage copy joins, generic stage and port-libs recipe ordering")
+assert 'gcc=/base/root/build/gcc-final-14.4.0' in recipe
+assert 'cp "$gcc"/COPYING{3,.RUNTIME} out/licenses/gcc' in recipe
+assert 'cp /base/root/legal-info/host-manifest.csv out/host-manifest.csv' in recipe
+print("PASS: four manifest joins, 12 locked copies, GCC runtime source, generic stage and recipe ordering")
