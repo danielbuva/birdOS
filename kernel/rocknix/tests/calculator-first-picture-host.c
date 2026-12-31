@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "../../../apps/kit/bird-kit.h"
+#include "guest-peak-rss.h"
 
 static unsigned opens, pages, helpers, fills, labels, widths, rights, waits, closes;
 #ifdef BIRD_FIRST_PICTURE
@@ -35,6 +36,7 @@ static void right_fixture(int x,int y,int scale,uint32_t c,const char *text){
 static struct kit_event wait_fixture(int timeout){
 #ifdef BIRD_FIRST_PICTURE
     measure_end();
+    guest_peak_rss();
 #endif
     assert(timeout==-1);waits++;
 #ifndef BIRD_FIRST_PICTURE
