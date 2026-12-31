@@ -2,7 +2,7 @@
 +++ b/gfx/drivers_context/drm_ctx.c
 @@ -692,6 +692,19 @@
        bird_pace_shown(&bird_pace, ready > bird_pace_handed ? ready : bird_pace_handed);
-    else if (ready < 0)
+    else
        bird_pace.blind = true;
 +}
 +
