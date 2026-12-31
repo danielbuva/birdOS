@@ -5473,9 +5473,10 @@ static const struct { u16 x, y, width, height; } beside_cover[] = {
      BESIDE_X + BESIDE_WIDTH - FRAME_HOME_X - MENU_TOP_BAR_WIDTH,
      BESIDE_H + MENU_SHADOW_H},
 };
-#define BESIDE_COVER_SIDE ((FRAME_HOME_X - FRAME_ASIDE_X) / 2) /* 76 on 720 */
-#define BESIDE_COVER_PAIRS (BESIDE_COVER_SIDE * 40 + BESIDE_COVER_SIDE * 291 + 2 * 3 + \
-    BESIDE_COVER_SIDE * 28 + BESIDE_COVER_SIDE * 359)
+/* The two ends and the gap together span two side strips of the
+ * picture's height, plus the four pixels across the start of the shadow. */
+#define BESIDE_COVER_PAIRS ((FRAME_HOME_X - FRAME_ASIDE_X) * (BESIDE_H + MENU_SHADOW_H) + \
+                            2 * MENU_SHADOW_H)
 static u64 beside_background[BESIDE_COVER_PAIRS];
 static int beside_background_captured;
 

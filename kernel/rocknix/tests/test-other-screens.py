@@ -57,6 +57,20 @@ class OtherScreens(unittest.TestCase):
                 for colour in range(3):
                     self.assertTrue(middle[colour::4] == shots[name][colour::4], "pixels differ")
 
+    @unittest.skipUnless(shutil.which("clang"), "the launcher needs clang")
+    def test_picture_background(self):
+        here = pathlib.Path(__file__).parent
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = pathlib.Path(tmp) / "cover"
+            for name in ("default", "rg35xxsp", "rgcubexx"):
+                with self.subTest(device=name):
+                    flags = [] if name == "default" else [
+                        f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/{name}/bird-device-contract.h"',
+                        f'-DBIRD_THEME_HEADER="{ROOT}/devices/{name}/theme.generated.h"']
+                    subprocess.run(["clang", "-std=c11", "-O1", *flags, here / "launcher-cover-host.c",
+                                    "-o", exe], check=True)
+                    subprocess.run([exe], check=True)
+
     @unittest.skipUnless(sys.platform == "linux", "the kit reads linux/input.h")
     def test_kit_fits(self):
         if not shutil.which("clang"):
@@ -71,10 +85,13 @@ class OtherScreens(unittest.TestCase):
                     subprocess.run(["clang", "-std=gnu11", "-w", f'-DBIRD_CONTRACT_HEADER="{header}"', "-o", str(demo),
                                     str(kit / "demo.c"), str(kit / "bird-kit.c"), str(kit / "qrcodegen.c")], check=True)
                     # The list, a box over it and the keyboard.
-                    for words in ([], ["a"], ["down", "down", "a"]):
-                        shot = pathlib.Path(tmp) / "shot.png"
-                        subprocess.run([sys.executable, "-B", str(kit / "try_app.py"), str(demo), *words, "wait:300",
-                                        f"shot:{shot}"], env=dict(os.environ, KIT_W="640"), timeout=60, capture_output=True)
+                    for index, words in enumerate(([], ["a"], ["down", "down", "a"])):
+                        shot = pathlib.Path(tmp) / f"shot-{index}.png"
+                        result = subprocess.run([sys.executable, "-B", str(kit / "try_app.py"), str(demo),
+                                                 *words, "wait:300", f"shot:{shot}"],
+                                                env=dict(os.environ, KIT_W="640"), timeout=60, capture_output=True)
+                        # try_app asks the interactive demo to leave after taking each picture.
+                        self.assertEqual(result.returncode, 124, result.stderr)
                         data = shot.read_bytes()
                         self.assertEqual(struct.unpack(">II", data[16:24]), (640, 480))
                         length = struct.unpack(">I", data[33:37])[0]
