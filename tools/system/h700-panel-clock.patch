@@ -1,0 +1,113 @@
+--- a/drivers/gpu/drm/panel/panel-mipi.c
++++ b/drivers/gpu/drm/panel/panel-mipi.c
+@@ -13,6 +13,7 @@
+ #include <drm/drm_mipi_dsi.h>
+ #include <drm/drm_modes.h>
+ #include <drm/drm_panel.h>
++#include <asm/sysreg.h>
+ #include <linux/backlight.h>
+ #include <linux/bitfield.h>
+ #include <linux/debugfs.h>
+@@ -222,6 +223,72 @@
+ }
+ 
+ /*
++ * The loader's whole milliseconds stop just before the jump. Its physical
++ * counter continues through the jump and early Linux. In bird,boot-panel
++ * the second tick is sampled AFTER EXIT_SLEEP_MODE. Require it to agree
++ * with the original handoff. A missing or different layout, late probe or
++ * clock discrepancy leaves the original conservative delay in force.
++ */
++static u32 panel_mipi_awake_age(u32 awake, const u64 *panel, const u64 *boot,
++				u64 hz, u64 ticks, u64 elapsed_ns)
++{
++	u64 wake = panel[2], report = panel[3], leave = boot[13];
++	u64 ns, age;
++
++	/* bird-boot 1 writes both records on this jump. The named panel
++	 * path can finish the tree (8) before the archive (7).
++	 */
++	if (hz != 24000000 || boot[0] != hz || !boot[1] || boot[1] > boot[2] ||
++	    boot[2] != boot[3] || boot[3] != boot[4] || boot[4] > boot[5] ||
++	    boot[5] > boot[6] || boot[6] > boot[8] || boot[8] > boot[7] ||
++	    boot[9] || boot[7] != boot[10] || boot[10] > boot[11] ||
++	    boot[11] != boot[12] || boot[12] > report || report > leave)
++		return awake;
++
++	/* State 6 is AWAKE, after at least 5 ms and a successful read. */
++	if (panel[0] != 6 || awake < 5 || !panel[5] || panel[5] > panel[4] ||
++	    boot[1] >= panel[1] || panel[1] >= wake || wake >= report ||
++	    panel[4] > report - panel[1] || boot[11] <= panel[1] ||
++	    leave > ticks || ticks - wake >= hz || leave - report >= 24000 ||
++	    (report - wake) / 24000 != awake)
++		return awake;
++
++	/* Physical time first, monotonic time second. Both truncations
++	 * round down. Preemption can only reduce the credit.
++	 */
++	ns = (ticks - wake) * 125 / 3;
++	if (ns <= elapsed_ns)
++		return awake;
++	age = (ns - elapsed_ns) / NSEC_PER_MSEC;
++	if (age <= awake || age - awake > 20)
++		return awake;
++	return age;
++}
++
++static u32 panel_mipi_loader_age(u32 awake)
++{
++	u64 panel[6], boot[14], hz, ticks;
++	const char *loader;
++	int len;
++
++	if (!of_chosen)
++		return awake;
++	loader = of_get_property(of_chosen, "bird,boot-loader", &len);
++	if (!loader || len != sizeof("bird-boot 1") || memcmp(loader, "bird-boot 1", len) ||
++	    of_property_count_u64_elems(of_chosen, "bird,boot-panel") != ARRAY_SIZE(panel) ||
++	    of_property_count_u64_elems(of_chosen, "bird,boot-ticks") != ARRAY_SIZE(boot) ||
++	    of_property_read_u64_array(of_chosen, "bird,boot-panel", panel, ARRAY_SIZE(panel)) ||
++	    of_property_read_u64_array(of_chosen, "bird,boot-ticks", boot, ARRAY_SIZE(boot)))
++		return awake;
++
++	hz = read_sysreg(cntfrq_el0);
++	isb();
++	ticks = read_sysreg(cntpct_el0);
++	isb();
++	return panel_mipi_awake_age(awake, panel, boot, hz, ticks, ktime_get_ns());
++}
++
++/*
+  * birdOS, trials only, in ms: the length of the reset, the wait after it, the
+  * wait after the wake and the wait after the picture is switched on. On the
+  * kernel command line (panel_mipi.light_ms=) they count from the start. In
+@@ -726,8 +793,18 @@
+ 
+ 	wait = trial_ms(&wake_ms, mipi->sleep_delay);
+ 	since = ktime_ms_delta(ktime_get(), mipi->woke);
+-	if (since < wait)
+-		msleep(wait - since);
++	/* A tick-based sleep may return early. Count only elapsed time
++	 * on the first handoff, including after an early wakeup.
++	 */
++	while (since < wait) {
++		if (mipi->woke < 0 && wait - since <= 10000)
++			wait_ms(wait - since);
++		else
++			msleep(wait - since);
++		if (mipi->woke >= 0)
++			break;
++		since = ktime_ms_delta(ktime_get(), mipi->woke);
++	}
+ 
+ 	return 0;
+ }
+@@ -1264,7 +1341,7 @@
+ 		loader_wake_used = true;
+ 		if (!regulator_bulk_enable(ARRAY_SIZE(mipi->supplies),
+ 					   mipi->supplies)) {
+-			mipi->woke = -ms_to_ktime(awake_ms);
++			mipi->woke = -ms_to_ktime(panel_mipi_loader_age(awake_ms));
+ 			mipi->early = true;
+ 		}
+ 	}
