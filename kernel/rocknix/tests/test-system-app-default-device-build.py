@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""V1e/f: device parity of system-provided app executables.
+"""V1e–g: device parity of system-provided app executables.
 
-Compile/link bird-welcome, bird-ask and bird-game-menu with the source list and PIE/warning
+Compile/link the named apps with the source lists and PIE/warning
 flags in console.sh, using matched ARM64 Clang/LLD and Debian comparison
 glibc. No program is run; no greeting, voice, firmware, game or device.
 BIRD_Q8_CC supplies the cross-driver command.
@@ -20,6 +20,8 @@ PROGRAMS = {
     "bird-welcome": (("apps/welcome/welcome.c", "apps/welcome/voice.c"),
                      ("-lm", "-ldl", "-lpthread")),
     "bird-ask": (("apps/kit/bird-ask.c",), ()),
+    "bird-licenses": (("tools/system/bird-licenses.c",), ()),
+    "bird-players": (("tools/system/bird-players.c",), ()),
     "bird-game-menu": (("apps/game-menu/game-menu.c", "apps/notes/notes.c",
                         "apps/patches/patches.c", "apps/guide/guide.c"),
                        ("-lm",)),
@@ -50,8 +52,14 @@ def main():
             app_flags = (["-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                           "-I" + str(ROOT / "tools/system"), "-I" + str(ROOT / "tools/phone")]
                          if name == "bird-game-menu" else [])
+            if name == "bird-players":
+                app_flags += ["-DKIT_PAGE"]
             images = []
-            for extra in ([], [explicit]):
+            explicit_flags = [explicit]
+            if name == "bird-players":
+                # The console recipe adds this flag for a selected panel.
+                explicit_flags += ["-DKIT_PROFILE_LIST"]
+            for extra in ([], explicit_flags):
                 subprocess.run([*cc, *flags, *app_flags, *extra, "-o", out,
                                 *(ROOT / p for p in (*sources, *KIT)), *libraries],
                                check=True, env=env, timeout=90)
