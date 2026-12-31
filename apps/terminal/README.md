@@ -37,6 +37,15 @@ A blank line with the usual background needs no cells.
 Before the shell sends its first text, the only terminal row to draw is the one with the cursor. If the shell
 closes without sending anything, the app ends with the usual error screen.
 
+## Cloud checks
+
+The recipe-pinned libvterm and Spleen inputs have also been used to draw real terminal cells,
+underlining and ordinary scrollback in memory. Both font sizes pass at 720×480, 640×480 and
+720×720 with no shell or PTY. The initial embedded view has separate instruction, pixel and
+ARM64 guest process-memory budgets at those sizes; these are not complete shell-start or handheld
+measurements. See [native cells](../../kernel/rocknix/tests/test-terminal-native-ordinary.py) and
+[first picture](../../kernel/rocknix/tests/test-terminal-first-picture-budgets.py).
+
 ## On a handheld
 
 - **T1** Opens to a prompt: how long from A? Are both letter sizes readable?

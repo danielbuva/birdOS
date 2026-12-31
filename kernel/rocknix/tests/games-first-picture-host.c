@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../../../apps/kit/bird-kit.h"
+#include "first-picture-fixture.h"
 
 static unsigned opens, waits, closes, after;
 static char expected[600];
@@ -16,11 +17,18 @@ static bool open_fixture(int flags){
     assert(flags==0);opens++;kit_open_inside(no_input,NULL);return true;
 }
 static struct kit_event wait_fixture(int timeout){
+#ifdef BIRD_FIRST_PICTURE
+    measure_end();
+#endif
     assert(timeout==-1 && opens==1 && !after);waits++;
+    const uint32_t *canvas=kit_canvas();
     unsigned ink=0;
     for(int y=80;y<230;y++)for(int x=50;x<KIT_W-50;x++)
-        ink+=kit_canvas()[y*KIT_W+x]==KIT_TEXT;
+        ink+=canvas[y*KIT_W+x]==KIT_TEXT;
     assert(ink);
+#ifdef BIRD_FIRST_PICTURE
+    first_picture_capture();
+#endif
     return (struct kit_event){KIT_QUIT,0};
 }
 static void close_fixture(void){closes++;}
@@ -38,15 +46,24 @@ static int exit_cleanup(const char *path){
 #undef main
 
 int main(int argc,char **argv){
+#ifdef BIRD_FIRST_PICTURE
+    assert(argc==3);
+#else
     assert(argc==2);
+#endif
     assert(!setenv("BIRD_ROMS",argv[1],1));
     assert(!unsetenv("BIRD_CHANGED"));
     snprintf(expected,sizeof expected,"%s/.games-download",argv[1]);
     assert(sizeof(shelves)/sizeof(*shelves)==2);
     assert(!strcmp(shelves[0].system,"GB") && shelves[0].count==2);
     assert(!strcmp(shelves[1].system,"GBC") && shelves[1].count==1);
+#ifdef BIRD_FIRST_PICTURE
+    first_picture_begin(argv[2]);
+#endif
     assert(!app_main());
     assert(waits==1 && after==1 && closes==1 && wifi_in==-1 && wifi==0);
+#ifndef BIRD_FIRST_PICTURE
     puts("PASS first shelf picture from compiled original catalogue; no player, network or child");
+#endif
     return 0;
 }
