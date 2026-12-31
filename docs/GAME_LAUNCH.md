@@ -5,8 +5,8 @@ faster.
 
 ## Starting over the menu's picture
 
-Three experiments are off. All keep a fresh process for each launch.
-None changes what runs at power-on or while browsing. A process kept
+Four experiments are off. All keep a fresh process for each launch.
+They leave power-on and browsing unchanged. A process kept
 ready at the menu would either repeat most of its work or have to give
 the next game its threads, devices and settings. Instead, Linux can keep
 showing the page the menu left on the display.
@@ -91,6 +91,17 @@ in its two address translation tables and its block pointers. It still
 marks every code page invalid. Another machine, a reset and subsequent
 initializations clear the tables as usual. No translator or saved state
 format changes.
+
+A separate switch, `n64_map`, applies [the page preparation](../tools/system/parallel-map.patch).
+On a first start with the Ari64 recompiler, Linux must supply writable
+pages for an 8 MiB address map. Ask for the whole pages inside it while
+the emulated machine powers on and clears its own RAM. Join the worker
+before executing the boot code. No map entry is read or written by the
+worker. The original loops still initialize every entry, even if the
+request failed halfway. A reset, either interpreter and the other
+recompiler take the old path. Compare first pictures, time in play and
+peak memory. The same pages are written a little earlier and a thread
+needs a stack until power-on finishes.
 
 ### Checks
 

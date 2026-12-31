@@ -1,0 +1,63 @@
+birdOS: ask for the N64 recompiler's writable pages during device power-on.
+
+Only the first Ari64 start has both the address map and the emulated
+memory to back with new pages. Do not move any write or change any of
+the reset, translation or save code. Same license as the original file.
+
+diff --git a/mupen64plus-core/src/main/main.c b/mupen64plus-core/src/main/main.c
+--- a/mupen64plus-core/src/main/main.c
++++ b/mupen64plus-core/src/main/main.c
+@@ -29,6 +29,9 @@
+  */
+ 
+ #include <assert.h>
++#include <pthread.h>
++#include <stdint.h>
++#include <sys/mman.h>
+ #include <stdarg.h>
+ #include <stddef.h>
+ #include <stdio.h>
+@@ -779,6 +782,34 @@
+  * EMUMODE_DYNAREC. */
+ unsigned int r4300_jit_backend;
+ size_t rdram_size;
++
++/* Only ask Linux to make the full pages inside the address map writable.
++ * Do not touch the emulated machine or interpret a partly prepared map.
++ * new_dynarec_init still writes every entry, even on a successful request. */
++static void *bird_prepare_map(void *unused)
++{
++    const uintptr_t mask = 4096 - 1;
++    uintptr_t start = (uintptr_t)g_dev.r4300.new_dynarec_hot_state.memory_map;
++    uintptr_t end = (start + sizeof(g_dev.r4300.new_dynarec_hot_state.memory_map)) & ~mask;
++    (void)unused;
++    start = (start + mask) & ~mask;
++    if (end > start)
++        (void)madvise((void *)start, end - start, MADV_POPULATE_WRITE);
++    return NULL;
++}
++
++static void bird_poweron(void)
++{
++    static int first = 1;
++    pthread_t worker;
++    int pending = first && g_dev.r4300.emumode == EMUMODE_DYNAREC &&
++        r4300_jit_backend == R4300_JIT_ARI64 &&
++        !pthread_create(&worker, NULL, bird_prepare_map, NULL);
++    first = 0;
++    poweron_device(&g_dev);
++    if (pending)
++        pthread_join(worker, NULL);
++}
+ 
+ m64p_error main_run(void)
+ {
+@@ -1161,7 +1192,7 @@
+     g_EmulatorRunning = 1;
+     StateChanged(M64CORE_EMU_STATE, M64EMU_RUNNING);
+ 
+-    poweron_device(&g_dev);
++    bird_poweron();
+     pif_bootrom_hle_execute(&g_dev.r4300);
+ 
+     run_device(&g_dev);
