@@ -31,9 +31,9 @@ END {case} 0""")
     return "\n".join([*sections, 'DONE', ''])
 
 
-def rejects(before, broken):
+def rejects(before, broken, *, recovery=False):
     try:
-        compare.compare(before, compare.read(broken))
+        compare.compare(before, compare.read(broken, recovery=recovery))
     except ValueError:
         return
     raise AssertionError("accepted incomplete or changed launch")
@@ -124,7 +124,19 @@ def main():
                      ('sample=13', 'sample=0'), ('colors=', 'r='),
                      ('END GB', 'FAIL\nEND GB')]:
         rejects(result, log.replace(old, new))
-    print('ok: game pixels, CD image and complete matching runs')
+    failure = ("bird-start simulated graphics allocation failure\n"
+               "bird-start simulated refused page flip\n"
+               "bird-start recovered by initial commit\n")
+    recovered = log.replace("END ", failure + "END ")
+    assert compare.read(recovered, recovery=True) == result
+    rejects(result, recovered)
+    rejects(result, log, recovery=True)
+    for event in failure.splitlines(keepends=True):
+        rejects(result, recovered.replace(event, "", 1), recovery=True)
+        rejects(result, recovered.replace(event, event * 2, 1), recovery=True)
+    rejects(result, recovered.replace(failure, "".join(reversed(failure.splitlines(keepends=True))), 1),
+            recovery=True)
+    print('ok: game pixels, CD image, complete matching runs and recovery')
 
 
 if __name__ == '__main__':

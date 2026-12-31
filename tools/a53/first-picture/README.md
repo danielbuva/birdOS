@@ -135,11 +135,17 @@ rejects an unexpected source layout.
 
 The test refuses the early GBM device and private sound client. It
 also refuses the first page flip over the menu. The driver has to use
-the usual blocking commit. Run the ordinary guest reader again. Check
-the same pictures, the simulated failures in the log for the paths
-used, and the recovery message. The guest has no sound server. Test
-the sound failure separately with PipeWire selected, an active server
-and a new game session. Check that the ordinary client opens, the
+the usual blocking commit. Run the ordinary guest reader again.
+Compare this log with the control using
+`python3 -B "$LAB/compare.py" --recovery before.log failure.log`.
+Each of the eight launches must show the same game picture as the
+control. In each case the driver must report a failed graphics
+allocation, then a refused flip, then a successful commit. An ordinary
+comparison rejects injected failures.
+
+The guest has no sound server. Test the sound failure separately
+with PipeWire selected, an active server and a new game session.
+Check that the ordinary client opens, the
 first picture appears and the game can save and resume. Neither
 instrument belongs in a system build.
 

@@ -8,7 +8,18 @@ import re
 CASES = [(s, cache) for s in ("GB", "SNES", "PS", "N64") for cache in ("cold", "again")]
 
 
-def one(key, lines):
+def one(key, lines, recovery):
+    # A matching picture can also come from an ordinary launch with
+    # no fault injection. Require all three events in this very case.
+    faults = re.findall(r"^bird-start (?:simulated|recovered) .*", lines, re.M)
+    expected = [
+        "bird-start simulated graphics allocation failure",
+        "bird-start simulated refused page flip",
+        "bird-start recovered by initial commit",
+    ] if recovery else []
+    if faults != expected:
+        raise ValueError(f"{key} unexpected failure or missing recovery: {faults}")
+
     def match(pattern):
         hits = re.findall(pattern, lines, re.M)
         if len(hits) != 1:
@@ -44,7 +55,7 @@ def one(key, lines):
     return signature, int(instructions), int(us), menu, play
 
 
-def read(text):
+def read(text, *, recovery=False):
     result, block, active, done = {}, [], None, False
     for line in text.splitlines():
         if line.startswith("FAIL") or "Kernel panic" in line:
@@ -63,7 +74,7 @@ def read(text):
         elif line.startswith("END "):
             if not active or line.split()[1:] != [*active, "0"]:
                 raise ValueError(line)
-            result[active] = one(active, "\n".join(block))
+            result[active] = one(active, "\n".join(block), recovery)
             active = None
         elif active:
             block.append(line)
@@ -88,5 +99,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("before", type=Path)
     p.add_argument("after", type=Path)
+    p.add_argument("--recovery", action="store_true",
+                   help="require graphics preparation failure, refused flip and fallback in every after case")
     args = p.parse_args()
-    compare(read(args.before.read_text()), read(args.after.read_text()))
+    compare(read(args.before.read_text()), read(args.after.read_text(), recovery=args.recovery))
