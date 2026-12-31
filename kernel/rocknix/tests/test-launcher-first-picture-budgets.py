@@ -23,7 +23,9 @@ spec=importlib.util.spec_from_file_location("action_trace",ROOT/"tools/cloud/che
 trace=importlib.util.module_from_spec(spec);spec.loader.exec_module(trace)
 measure="--measure" in sys.argv
 served="--served-page" in sys.argv
-budget=HERE/("bluetooth-page-first-picture-budgets.tsv" if served else "launcher-first-picture-budgets.tsv")
+wifi="--wifi-page" in sys.argv
+assert not (served and wifi)
+budget=HERE/("wifi-page-first-picture-budgets.tsv" if wifi else "bluetooth-page-first-picture-budgets.tsv" if served else "launcher-first-picture-budgets.tsv")
 expected={} if measure else {
     name:tuple(map(int,values)) for name,*values in
     (line.split("\t") for line in budget.read_text().splitlines() if line and not line.startswith("#"))
@@ -36,6 +38,8 @@ with tempfile.TemporaryDirectory(prefix="bird-first-picture-") as tmp:
         flags=["-std=c11","-O1","-Wno-unused-function","-Wno-unused-variable","-static","-fno-pie","-no-pie"]
         if served:
             flags+=["-DBIRD_FIRST_SERVED_PAGE"]
+        if wifi:
+            flags+=["-DBIRD_FIRST_WIFI_PAGE"]
         if device:
             folder=ROOT/"devices"/device
             flags += [f'-DBIRD_CONTRACT_HEADER="{folder/"bird-device-contract.h"}"',

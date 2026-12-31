@@ -19,12 +19,23 @@ int main(int argc,char **argv)
     clear_favorites();
     runtime_dir_fd=storage_dir_fd=config_dir_fd=FAKE_FD;
     reset_fake_file(FAKE_FD,0,0);
-#ifdef BIRD_FIRST_SERVED_PAGE
-    /* Ordinary Bluetooth page data from a fictional controller. Receive it
+#if defined(BIRD_FIRST_SERVED_PAGE) || defined(BIRD_FIRST_WIFI_PAGE)
+    /* Ordinary served-page data from fictional names. Receive it
      * through the existing fake-file fixture, without a transport or bus.
      * The measured interval is the full menu picture, not page acquisition. */
 #define FIRST_FIELD(s) s "\0"
 #define FIRST_ROW(head,text,label,a,x,note) FIRST_FIELD(head) FIRST_FIELD(text) FIRST_FIELD(label) FIRST_FIELD(a) FIRST_FIELD(x) FIRST_FIELD(note)
+#ifdef BIRD_FIRST_WIFI_PAGE
+    const u32 first_node=MENU_NODE_MANAGE_NETWORK_WIFI;
+    static const char page[] = FIRST_FIELD("wifi") FIRST_FIELD("") FIRST_FIELD("")
+        FIRST_ROW("T0s","WI-FI  ON","WI-FI","TURN OFF","SCAN AGAIN","SAVED NETWORKS ARE KEPT")
+        FIRST_ROW("H4n00000001","ORIGINAL HOME  CONNECTED","ORIGINAL HOME","DETAILS","FORGET","")
+        FIRST_ROW("A0","KNOWN NETWORKS","KNOWN NETWORKS","","","")
+        FIRST_ROW("H2n00000002","ORIGINAL NETWORK B","ORIGINAL NETWORK B","CONNECT","FORGET","")
+        FIRST_ROW("A0","OTHER NETWORKS","OTHER NETWORKS","","","")
+        FIRST_ROW("H3n00000003","ORIGINAL NETWORK C  OPEN","ORIGINAL NETWORK C","JOIN","SCAN AGAIN","OPEN NETWORK, NO PASSWORD");
+#else
+    const u32 first_node=MENU_NODE_MANAGE_NETWORK_BLUETOOTH;
     static const char page[] = FIRST_FIELD("bluetooth") FIRST_FIELD("") FIRST_FIELD("")
         FIRST_ROW("T0s","BLUETOOTH  ON","BLUETOOTH","TURN OFF","","")
         FIRST_ROW("H002:00:00:00:00:01","ORIGINAL PAD  CONNECTED","ORIGINAL PAD","DISCONNECT","FORGET","")
@@ -32,14 +43,20 @@ int main(int argc,char **argv)
         FIRST_ROW("H002:00:00:00:00:02","ORIGINAL PAD B","ORIGINAL PAD B","CONNECT","FORGET","")
         FIRST_ROW("A0","OTHER DEVICES","OTHER DEVICES","","","")
         FIRST_ROW("H002:00:00:00:00:03","ORIGINAL PAD C","ORIGINAL PAD C","PAIR","","");
+#endif
 #undef FIRST_ROW
 #undef FIRST_FIELD
-    page_line(MENU_NODE_MANAGE_NETWORK_BLUETOOTH,"LOADING",NULL);
+    page_line(first_node,"LOADING",NULL);
     page_state=PAGE_ASKED;
     fake_payload=page;fake_payload_bytes=sizeof(page);
     page_take();
     assert(page_state==PAGE_SHOWN && menu_row_count==6U && selection==0U);
+#ifdef BIRD_FIRST_WIFI_PAGE
+    assert(!strcmp(served[0].label,"WI-FI") && !strcmp(served[1].label,"ORIGINAL HOME"));
+    assert(served[1].bars==4U && served[3].bars==2U && served[5].bars==3U);
+#else
     assert(!strcmp(served[0].label,"BLUETOOTH") && !strcmp(served[1].label,"ORIGINAL PAD"));
+#endif
     /* Force a full picture as for the existing Home test. */
     setup_test_framebuffer(1U,fake_framebuffer);
     memset(fake_framebuffer,0x5a,RG34XX_FB_BYTES);
@@ -52,8 +69,8 @@ int main(int argc,char **argv)
     draw_screen();
     measure_end();
     guest_peak_rss();
-#ifdef BIRD_FIRST_SERVED_PAGE
-    assert(view==VIEW_MENU && menu_page==MENU_NODE_MANAGE_NETWORK_BLUETOOTH && selection==0U);
+#if defined(BIRD_FIRST_SERVED_PAGE) || defined(BIRD_FIRST_WIFI_PAGE)
+    assert(view==VIEW_MENU && menu_page==first_node && selection==0U);
 #else
     assert(view==VIEW_MENU && menu_page==MENU_NODE_HOME && selection==0U);
 #endif
