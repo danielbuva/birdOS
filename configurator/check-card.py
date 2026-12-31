@@ -9,17 +9,21 @@ from pathlib import Path
 import sys
 
 OPTIONS = Path(__file__).resolve().parent / "options.json"
+# Older cards without a model and the current download page are for this handheld.
+BASE_MODEL = "anbernic,rg34xx-sp"
 FILE_LIMIT = 100_000_000  # GitHub Pages takes no larger file
 SITE_LIMIT = 950_000_000  # and no more than 1 GB in all
 
 
-def check(folder: Path, offer: dict) -> dict:
+def check(folder: Path, offer: dict, *, model: str = BASE_MODEL) -> dict:
     raw = (folder / "card.json").read_bytes()
     if hashlib.sha256(raw).hexdigest() != offer["download"]["sha256"]:
         raise SystemExit("card.json is not the one options.json names")
     plan = json.loads(raw)
     if plan["schema"] != 1 or plan["name"] != offer["download"]["release"]:
         raise SystemExit("card.json is for another build")
+    if plan.get("model", BASE_MODEL) != model:
+        raise SystemExit("card.json is for another handheld")
     if set(plan["packs"]) != {c["part"] for c in offer["choices"]}:
         raise SystemExit("the build has other parts than the page offers")
     if "tiles" not in plan:

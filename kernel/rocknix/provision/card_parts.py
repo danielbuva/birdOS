@@ -24,6 +24,7 @@ import hashlib
 import importlib.util
 import json
 import math
+import os
 from pathlib import Path
 import struct
 import sys
@@ -132,6 +133,31 @@ class Data:
         return found[name], clusters
 
 
+def image_model(data, release, device, *, unsigned_fixture=False):
+    """Read the model in the build description already verified by image.py."""
+    import device_model
+    import offline
+    directory = "Bird/runtime"
+    files = data.listing(data.find(directory)[1])
+    description, signature = (f"{offline.release_id(release)}.{suffix}" for suffix in offline.BUILD_MEMBERS)
+    if description not in files:
+        # Small unsigned test images have no build metadata.
+        require(not any(file.endswith((".build.json", ".build.sig")) for file in files),
+                "the image has no description for this build")
+        require(unsigned_fixture and not device, "the card needs a build description")
+        return None
+    require(signature in files, "incomplete build description")
+    _, attributes, first, size, flat = files[description]
+    require(not attributes & 0x10 and 0 < size <= 1 << 20, "invalid build description")
+    raw = b"".join(data.read(data.at(c), data.cluster) for c in data.chain(first, size, flat))
+    build = json.loads(raw[:size])
+    require(build["schema"] == offline.BUILD_SCHEMA and build["release"] == release,
+            "the description is for another build")
+    model = build["contract"]["model"]
+    require(model == device_model.model(device), "the card is for another handheld")
+    return model
+
+
 def about(data, clusters, length, file):
     """What the page needs to know about one app, from the package itself."""
     spec = importlib.util.spec_from_file_location("app", APP_TOOL)
@@ -177,11 +203,13 @@ def first_look(f, data, release, facts, packs, tiles, welcome=None):
         return first_start.first_starts(f, release, found, work, package("welcome", *welcome) if greets else None)
 
 
-def split(image, out, name, pack_directory, choices, tiles, apps=None, languages=None, language=None):
+def split(image, out, name, pack_directory, choices, tiles, apps=None, languages=None, language=None, *,
+          unsigned_fixture=False):
     out.mkdir()
     with open(image, "rb") as f:
         total = f.seek(0, 2)
         data = Data(f)
+        model = image_model(data, name, os.environ.get("BIRD_DEVICE"), unsigned_fixture=unsigned_fixture)
         bitmap, bitmap_size = data.bitmap()
         _, folder = data.find(pack_directory)
         rooms, room, folders = {}, [], [(folder, SUFFIX)]
@@ -284,6 +312,8 @@ def split(image, out, name, pack_directory, choices, tiles, apps=None, languages
     unused = {"app:welcome": places.pop("app:welcome")} if welcome else {}
     plan = dict(schema=1, name=name, raw=total, **rooms, **speed, parts=parts,
                 packs={k: p for k, p in places.items() if ":" not in k})
+    if model is not None:
+        plan["model"] = model
     if apps:
         plan["apps"] = {k: places["app:" + k] | fact for k, fact in facts.items()}
     if first:
