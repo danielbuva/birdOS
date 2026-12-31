@@ -3,6 +3,7 @@
 #include "../../../apps/terminal/terminal.c"
 #undef main
 #include <assert.h>
+#include "first-picture-fixture.h"
 
 static struct kit_event idle(int limit, void *data)
 { (void)limit; (void)data; return (struct kit_event){KIT_QUIT, 0}; }
@@ -17,7 +18,12 @@ static void write_text(const char *s)
 int main(int argc, char **argv)
 {
     assert(argc == 2);
+#ifdef BIRD_FIRST_PICTURE
+    small=false;
+    first_picture_begin(argv[1]);
+#else
     small = !strcmp(argv[1], "small");
+#endif
     columns = KIT_W / (small ? 8 : 12);
     rows = terminal_rows(true, HELP_H, small);
     static const VTermScreenCallbacks callbacks = {
@@ -37,6 +43,15 @@ int main(int argc, char **argv)
     vterm_screen_set_default_colors(screen,&ink,&paper);
     vterm_screen_reset(screen,1);
     arrange();
+#ifdef BIRD_FIRST_PICTURE
+    measure_end();
+    first_picture_capture();
+#ifdef KIT_FIRST_PICTURE_PIXELS
+    printf("direct_pixels=%llu\n",(unsigned long long)terminal_first_picture_pixels);
+#endif
+    vterm_free(term); on_clear(NULL); kit_close();
+    return 0;
+#endif
     assert(cell_h==(small?16:24) && cell_w==(small?8:12) && pty.fd==-1);
     write_text("Original\r\n\033[4mTest\033[0m");
     assert(cell_at((VTermPos){0,0}).letter=='O');
