@@ -108,6 +108,7 @@ static void verify(int mode,bool pixels)
         assert(canvas[yy*KIT_W+xx]==expected);
     }
 }
+#ifndef PHOTOS_VIEWER_REUSE
 int main(int argc,char **argv)
 {
     if(argc==4){
@@ -137,3 +138,4 @@ int main(int argc,char **argv)
     printf("Photos %dx%d: exact viewer pixels, state and full damage in five ordinary redraws\n",KIT_W,KIT_H);
     return 0;
 }
+#endif
