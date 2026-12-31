@@ -139,7 +139,7 @@ def report(path, feedback=None, skip=60, span=None, *, headless=False):
     if feedback:
         result.update(headless=headless, panel_reports=statuses.count("V"), discarded=statuses.count("D"),
                       pending=statuses.count("Q"))
-    # Only the generated game has one A read and SetFrameBuf per vblank
+    # Only the generated game has one button read per SetFrameBuf
     # and the same two buffers alternating. Do not infer a response in
     # another game from its first swap after a controller event.
     if not points["I"]:

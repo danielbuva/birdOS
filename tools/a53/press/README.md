@@ -226,8 +226,11 @@ private `/run/bird-lab` in memory. For the generated disc only, set
 `BIRD_LAB_PAIRS=24` in the instrumented process and pass the disc by that
 name. The lab injects alternating Z key events into SDL, then quits.
 It begins measuring at the SDL queue. Hardware polling adds time before
-that point. The game reads the PSP controls once per vertical blank and
-requests one of two alternating framebuffers, green with a face button
+that point. The game reads the PSP controls once per vertical blank.
+To test about 30 pictures a second, use a fresh directory with the same
+disc name and add `--half-rate` after the output path. The game then
+waits two blanks between reads. In both cases it requests one of two
+alternating framebuffers after each read, green with a face button
 down and purple otherwise. A read can still see the old button state.
 Each response must reach the expected buffer, render task and swap before
 the next edge. A different game can draw and sample in a different order.

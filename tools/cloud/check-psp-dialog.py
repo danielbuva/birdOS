@@ -2,10 +2,11 @@
 """A PSP game with the console's own dialog up doesn't flash while pictures are skipped.
 
     unshare -m python3 tools/cloud/check-psp-dialog.py BUILD/PPSSPPSDL
-    python3 tools/cloud/check-psp-dialog.py --button-disc PATH.iso
+    python3 tools/cloud/check-psp-dialog.py --button-disc PATH.iso [--half-rate]
 
 The second form only builds a disc. It draws green while a face button is
-down and purple otherwise. It samples once per vblank and has no file I/O.
+down and purple otherwise. It samples and draws once per vblank or every
+other vblank with --half-rate. It has no file I/O.
 
 BUILD as for check-psp-resume.py. The game is our own: it draws a plain
 picture into two buffers in turn and has the dialog drawn after the swap, as
@@ -56,6 +57,9 @@ void start(void) {
     sceDisplaySetMode(0, 480, 272);
     for (int b = 0;; b ^= 1) {
         sceDisplayWaitVblankStart();
+#ifdef HALF_RATE
+        sceDisplayWaitVblankStart();
+#endif
         sceCtrlPeekBufferPositive(pad, 1);
         picture(b, pad[1] & 0xf000 ? 0xff50e030 : 0xffb03090);
         sceDisplaySetFrameBuf(0x04000000 + b * 0x88000, 512, 3, 1);
@@ -165,12 +169,14 @@ void *dlsym(void *library, const char *name) {
 """
 
 
-def build(tmp, buttons=False):
+def build(tmp, buttons=False, half_rate=False):
     for name, text in (("game.c", GAME), ("imports.S", IMPORTS), ("layout", LAYOUT), ("shim.c", SHIM)):
         (tmp / name).write_text(text)
     mips = ["clang", "--target=mipsel-none-elf", "-march=mips2", "-mabi=32", "-msoft-float", "-mno-abicalls", "-fno-pic"]
     if buttons:
         mips.append("-DBUTTON_DISC")
+        if half_rate:
+            mips.append("-DHALF_RATE")
     for command in ([*mips, "-G0", "-O2", "-ffreestanding", "-fno-builtin", "-c", "game.c"], [*mips, "-c", "imports.S"],
                     ["ld.lld", "-T", "layout", "-e", "start", "imports.o", "game.o", "-o", "game.elf"],
                     ["llvm-objcopy", "-O", "binary", "-j", ".all", "game.elf", "game.bin"]):
@@ -184,10 +190,10 @@ def build(tmp, buttons=False):
 
 
 if sys.argv[1] == "--button-disc":
-    if len(sys.argv) != 3:
-        sys.exit("Give a new .iso path")
+    if len(sys.argv) < 3 or sys.argv[3:] not in ([], ["--half-rate"]):
+        sys.exit("Give a new .iso path and optionally --half-rate")
     with tempfile.TemporaryDirectory() as directory:
-        image = build(Path(directory), buttons=True)
+        image = build(Path(directory), buttons=True, half_rate="--half-rate" in sys.argv[3:])
         with Path(sys.argv[2]).open("xb") as f:
             f.write(image)
     sys.exit(0)
