@@ -375,13 +375,20 @@ def release_steps(log):
     # duplicate or interleaved traces without losing the outer time.
     matches = re.findall(r"^\[\s*(\d+)\.(\d{6})\]\s+bird-init "
                          r"(step=release_loader(?:_done)?|release=[\w-]+)$", log, re.M)
-    phases = ("mount", "inventory", "sizes", "hashes", "bind")
-    if len(matches) > 1 and matches[1][2] == "release=mount_setup":
-        phases = ("mount_setup", "inventory", "sizes", "hashes", "wait_images", "bind")
-    expected = ["step=release_loader", *("release=" + name for name in phases),
-                "step=release_loader_done"]
-    if [key for _, _, key in matches] != expected:
+    keys = [key for _, _, key in matches]
+    for phases in (("mount_setup", "inventory", "wait_images", "bind"),
+                   ("mount_setup", "inventory", "sizes", "hashes", "wait_images", "bind"),
+                   ("mount", "inventory", "sizes", "hashes", "bind")):
+        expected = ["step=release_loader", *("release=" + name for name in phases),
+                    "step=release_loader_done"]
+        if keys == expected:
+            break
+    else:
         return {}
+    # A single native runtime check emits no separate size or hash marks.
+    # Don't compare its combined interval with the shell's inventory alone.
+    if "sizes" not in phases:
+        phases = ("mount_setup", "runtime", "wait_images", "bind")
     times = [int(sec) * 1000000 + int(us) for sec, us, _ in matches]
     if times != sorted(times):
         return {}

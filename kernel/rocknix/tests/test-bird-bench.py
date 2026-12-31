@@ -360,7 +360,16 @@ ActiveEnterTimestampMonotonic=5760421"""
             "[    1.598001]", "[    1.597000] bird-init release=wait_images\n[    1.598001]")
         self.assertEqual(parse(overlap), dict(hook=14.9, mount_setup=112, inventory=8, sizes=10,
                                               hashes=567, wait_images=1.001, bind=1.999))
-        for bad in (overlap.replace("mount_setup", "mount"), log.replace("mount", "mount_setup"),
+        native = "\n".join(line for line in overlap.splitlines()
+                           if not line.endswith(("release=sizes", "release=hashes"))) + "\n"
+        self.assertEqual(parse(native), dict(hook=14.9, mount_setup=112, runtime=585,
+                                             wait_images=1.001, bind=1.999))
+        self.assertAlmostEqual(sum(parse(native).values()),
+                               device["init_steps"](native)["release_loader"])
+        for bad in (native + native, native.replace("wait_images", "hashes"),
+                    native.replace("mount_setup", "mount"), native.replace("1.597000", "1.599000"),
+                    overlap.replace("release=sizes", ""), overlap.replace("release=hashes", ""),
+                    overlap.replace("mount_setup", "mount"), log.replace("mount", "mount_setup"),
                     overlap.replace("1.597000", "1.599000"), overlap + overlap):
             self.assertEqual(parse(bad), {})
         for bad in ("", log + log, log.replace("release=mount", "release=other"),

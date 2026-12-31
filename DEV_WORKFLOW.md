@@ -392,8 +392,11 @@ filesystem identification and I/O. It does not isolate ext4 CPU time.
 `init_release_loader` spans selection through the final bind. The
 `release_hook` interval includes the completion and hook checks. After
 `release_mount_setup` starts the BIRD-DATA mount and image lookups,
-`release_inventory`, `release_sizes` and `release_hashes` run on BIRD
-while those lookups proceed. Hashing includes uncached reads. The
+`release_runtime` measures the native verifier's combined check of the
+inventory, sizes and hashes on BIRD, including the pack mount when present.
+The shell path instead reports `release_inventory`, `release_sizes` and
+`release_hashes` separately. Both run alongside the image lookups.
+Hashing includes uncached reads. The
 `release_wait_images` interval measures only the remaining wait before
 `release_bind`. The loader joins the mount worker even if verification
 fails. Earlier serial builds report the full mount and image lookup as
