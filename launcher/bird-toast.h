@@ -283,7 +283,8 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
         {"update-available", 0U, WORD_UPDATE_AVAILABLE}, {"download-finished", 0U, WORD_DOWNLOAD_FINISHED},
         {"wifi-disconnected", 0U, WORD_WIFI_DISCONNECTED}, {"box-art-finished", 0U, WORD_BOX_ART_FINISHED},
         {"save-not-on-card", 1U, WORD_SAVE_NOT_ON_CARD}, {"saves-may-be-lost", 1U, WORD_SAVES_MAY_BE_LOST},
-        {"battery-low", 1U, WORD_BATTERY_LOW}, {"almost-full", 1U, WORD_ALMOST_FULL}};
+        {"battery-low", 1U, WORD_BATTERY_LOW}, {"almost-full", 1U, WORD_ALMOST_FULL},
+        {"old-save-kept", 0U, WORD_OLD_SAVE_KEPT}};
     char line[64], told[512], *name;
     u32 at = 0U, stay = 0U, length;
     long fd = fixed_open(TOAST_FILE, O_RDONLY | O_CLOEXEC);

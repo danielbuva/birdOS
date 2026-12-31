@@ -113,9 +113,12 @@ in the touch shim to publish a complete changed .dsv through the same
 checked replacement as birdArch. Unchanged sectors need no replacement.
 Keep the previous file through a failed update. A complete failed save
 can be retried with the next flush in the same process. Never replace a
-short read, broken link or concurrently replaced file. The shim can only
-protect writes the emulator submits. A `.dsv` without the end that DraStic writes, as a power cut can leave it, stays
-once as `NAME.dsv.damaged` before the first new save. A complete save that the card refused
+failed read, broken link or concurrently replaced file. The shim can only
+protect writes the emulator submits. A `.dsv` without the end that DraStic writes, as a power cut can leave it, or of
+a length no cartridge has, stays as `NAME.dsv.damaged` before the first new save, a later one as `.damaged2` and so on.
+After nine kept copies the next is replaced without one. A file that ends before the cartridge does is read as what is
+left of it with the rest of the chip empty, so the game can save again; a read error still refuses every save. The menu
+says when a copy was kept, and putting it back is the player's choice. A complete save that the card refused
 is also kept in RAM, as any other game's, so it outlives DraStic: the menu
 says so after the game, and a power off copies it to `Bird/unsaved`.
 Use disposable copies until the handheld checks.
