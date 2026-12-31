@@ -17,7 +17,7 @@ ROOT=Path(__file__).resolve().parents[3]
 HERE=Path(__file__).parent
 KIT=ROOT/"apps/kit"
 
-def check_first_picture(app,source,extra=()):
+def check_first_picture(app,source,extra=(),prepare=None):
     cc=os.environ.get("BIRD_Q8_CC")
     qemu=os.environ.get("BIRD_Q8_QEMU")
     if not cc or not qemu:
@@ -40,10 +40,13 @@ def check_first_picture(app,source,extra=()):
         (at/"layout").write_text("normal\n");(at/"style").write_text("colour\n")
         env={**os.environ,"KIT_WORDS":str(words),"KIT_LAYOUT":str(at/"layout"),
              "KIT_LAYOUT_STYLE":str(at/"style"),"KIT_LANGUAGE":"en"}
+        # A fixture may prepare its own original read-only data/compiler inputs.
+        # These are outside the marked app interval, and checked after all runs.
+        fixture_flags,fixture_args,verify = prepare(at) if prepare else ([],[],lambda:None)
         for width,height,device in ((720,480,None),(640,480,"rg35xxsp"),(720,720,"rgcubexx")):
             name=f"{width}x{height}"
             flags=["-std=gnu11","-O1","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",
-                   "-I",KIT,"-static","-fno-pie","-no-pie","-DBIRD_FIRST_PICTURE",*extra]
+                   "-I",KIT,"-static","-fno-pie","-no-pie","-DBIRD_FIRST_PICTURE",*extra,*fixture_flags]
             if device:
                 flags += [f'-DBIRD_CONTRACT_HEADER="{ROOT/"devices"/device/"bird-device-contract.h"}"']
             release=at/"release";profile=at/"profile"
@@ -51,17 +54,18 @@ def check_first_picture(app,source,extra=()):
                 subprocess.run([*shlex.split(cc),*flags,*profile_flags,*source,
                                 KIT/"bird-kit.c",KIT/"qrcodegen.c","-o",binary],check=True)
             plain=at/"plain.raw";painted=at/"profile.raw";traced=at/"trace.raw"
-            a=subprocess.run([qemu,release,plain],capture_output=True,check=True,timeout=90,env=env)
-            p=subprocess.run([qemu,profile,painted],capture_output=True,check=True,timeout=90,text=True,env=env)
+            a=subprocess.run([qemu,release,*fixture_args,plain],capture_output=True,check=True,timeout=90,env=env)
+            p=subprocess.run([qemu,profile,*fixture_args,painted],capture_output=True,check=True,timeout=90,text=True,env=env)
             m=re.fullmatch(r"pixels=(\d+)\n",p.stdout)
             assert m and plain.stat().st_size==width*height*4
             assert plain.read_bytes()==painted.read_bytes()
             marks=trace.marker_addresses(os.environ.get("BIRD_Q8_NM","nm"),release)
-            (count,_),stdout=trace.stream_trace([qemu,"-one-insn-per-tb","-d","exec,nochain",release,traced],marks,env=env)
+            (count,_),stdout=trace.stream_trace([qemu,"-one-insn-per-tb","-d","exec,nochain",release,*fixture_args,traced],marks,env=env)
             assert stdout==a.stdout and traced.read_bytes()==plain.read_bytes()
             values=(count,int(m[1]));measured[name]=values
             print(f"{name}\t{values[0]}\t{values[1]}\t{hashlib.sha256(plain.read_bytes()).hexdigest()}",flush=True)
             if not measure:
                 assert all(v<=limit for v,limit in zip(values,expected[name],strict=True)),(name,values,expected[name])
+        verify()
     if not measure:
         assert expected.keys()==measured.keys()
