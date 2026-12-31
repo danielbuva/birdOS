@@ -162,24 +162,34 @@ def wrapped(lines, width=WIDTH//(6*SCALE)):
             out.append(line[:cut])
             line = line[cut:].lstrip(" ")
         out.append(line)
-    return out[:HEIGHT//44]
+    limit = HEIGHT//44
+    # Leave out blank separators before letting a wrapped name hide a button.
+    while len(out) > limit and "" in out:
+        out.remove("")
+    return out[:limit]
 
 
 def frame(lines):
     """One XRGB frame with the lines centred."""
-    lines = wrapped(lines)
+    lines = wrapped(line.upper() for line in lines)
     out = bytearray(BACKGROUND * (WIDTH*HEIGHT))
-    advance = 6*SCALE
+    ink, paper = TEXT*SCALE, BACKGROUND*SCALE
     top = (HEIGHT - 44*len(lines))//2
     for n, line in enumerate(lines):
-        line = line.upper()
-        left = (WIDTH - len(line)*advance)//2
-        for row in range(7*SCALE):
-            at = ((top + 44*n + row)*WIDTH + left)*4
-            pixels = b"".join(
-                (TEXT if 0 <= ord(c)-32 < 64 and x < 5*SCALE and FONT[(ord(c)-32)*5 + x//SCALE] >> row//SCALE & 1
-                 else BACKGROUND) for c in line for x in range(advance))
-            out[at:at+len(pixels)] = pixels
+        left = (WIDTH - len(line)*6*SCALE)//2
+        at = ((top + 44*n)*WIDTH + left)*4
+        # Expand each column once, then repeat each finished scanline.
+        columns = bytearray()
+        for c in line:
+            offset = (ord(c)-32)*5
+            columns += FONT[offset:offset+5] if 0 <= offset < len(FONT) else bytes(5)
+            columns.append(0)
+        for row in range(7):
+            bit = 1 << row
+            pixels = b"".join(ink if column & bit else paper for column in columns)
+            for _ in range(SCALE):
+                out[at:at+len(pixels)] = pixels
+                at += WIDTH*4
     return bytes(out)
 
 
