@@ -429,6 +429,13 @@ if [ "$first_blocks_ready" = 1 ]; then
     [ "$kernel_split" = 1 ]
     recipe_patch "$recipe/first-blocks-ready.patch" -p1 --fuzz=0
 fi
+# Recheck an absent boot card and bound the retries while Linux still
+# needs it for code. The whole kernel is the last resort.
+split_card_guard=0
+if [ "$split_card_guard" = 1 ]; then
+    [ "$kernel_split$card_kept$card_1v8$both_kernels" = 1111 ]
+    recipe_patch "$recipe/split-card-guard.patch" -p1 --fuzz=0
+fi
 # A new state of the processor is told to each core in turn, and the start waits for the answer. That thread goes first now.
 # Same page, up to 3 ms (estimate). Off until a handheld has tried it.
 notices_first=0

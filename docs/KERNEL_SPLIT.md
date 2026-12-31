@@ -273,6 +273,61 @@ down the time, the core and whether that was in an interrupt, and puts the funct
 
 By the records storage, applications and a first game should come 45 to 54 ms sooner than with the last kernel (E).
 
+### The boot card while code is missing
+
+An experiment, off. See [split-card-guard.patch](../tools/system/split-card-guard.patch)
+and `split_card_guard` in [kernel.sh](../tools/system/kernel.sh). It needs the
+kept card, the split kernel, the fast card support and a whole kernel in
+the same build. There is no change to START, the card voltage or the files
+that the updater accepts.
+
+**Two different failures.** The boot slot has a switch on PF6. The first
+scan in `mmc_rescan` can see “no card” once, turn off the controller and
+end without finding the disk. The card can still answer every read. With
+no further edge on the switch, the next scan need never come. This
+happens before the retry in the code that attaches an SD card. An
+unanswered read has a different end. One is retried. Six failed reads of
+the same block by a waiting core bring the watchdog restart even with
+the switch always right. Neither observation tells us which happened
+first on a handheld.
+
+**Who can still use the controller.** START has just read this card. Keep
+its session until the driver takes over or Linux has all its code.
+Waiting until all the code is there before starting the driver would
+also avoid the overlap. It would put every last read in front of storage.
+
+- On a negative sample on the boot slot with code still out, sample
+  again after 1, 2 and 4 ms. The first positive answer continues the
+  same scan. Four negatives ask for a restart. An empty second slot and
+  removal after the handover still follow the ordinary driver.
+- A core that needs a block now allows seven failed attempts. Between
+  attempts it gives back the controller and waits 64, 128, 256, 512,
+  1,024 and 2,048 µs at most, less if another core finishes the block.
+  It may have interrupted the scheduler, so it cannot sleep. A timeout
+  retries the missing piece. A wrong checksum needs the whole block again.
+- To reset or turn off the controller the driver first gets what is
+  missing. If that fails it calls for a restart. It refuses a write
+  over those sectors or the start of an erase if it cannot read them.
+  This path can sleep and has a two-second limit.
+- The thread that brings the rest allows 16 failures on a block. It
+  sleeps between them, up to 800 ms at a time. If it cannot get the
+  controller at all, the existing three-second limit without progress
+  applies after the first five seconds allowed for other work.
+
+A restart records an unfinished start even if applications are already
+ready. U-Boot then loads the **whole** kernel. The card must be readable
+again. No software can finish starting from a card that is gone for
+good. A restart after mounting storage still carries the risk of an
+abrupt power loss.
+
+[The model](../tools/kernel-split/model/README.md) explores the order of
+the samples, the reads, a reset and requests from the driver. It checks
+that up to three negative answers and six missed reads can finish on the
+first start. Its limits are counts. [The H700 test](../tools/cloud/README.md#the-boot-card-during-the-split-start)
+checks actual commands against the block table of the test kernel. It
+also follows the restart, including a failure after clearing the
+unfinished count, and asks the next kernel to read a file on the disk.
+
 ### Against the two-half kernel
 
 From bird-boot's first instruction, ms, for the build after 20: Linux's own start 13 ms shorter ([four cuts](LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a), M), three fewer card reads,
