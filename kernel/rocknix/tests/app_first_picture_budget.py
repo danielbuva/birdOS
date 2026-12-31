@@ -1,7 +1,8 @@
 """V3: actual app entry to first wait, using an embedded canvas fixture.
 
 Uninstrumented marked dispatches and separately instrumented shared kit canvas
-pixel writes; no panel copy, physical timing or directly written app buffers.
+pixel writes; explicitly instrumented app-owned direct copies are separate.
+No panel copy or physical timing.
 """
 import hashlib
 import importlib.util
@@ -18,6 +19,9 @@ HERE=Path(__file__).parent
 KIT=ROOT/"apps/kit"
 
 def check_first_picture(app,source,extra=(),prepare=None):
+    if "--guest-memory" in sys.argv:
+        from guest_memory_runner import check_app_memory
+        return check_app_memory(app,source,extra,prepare)
     cc=os.environ.get("BIRD_Q8_CC")
     qemu=os.environ.get("BIRD_Q8_QEMU")
     if not cc or not qemu:
@@ -56,14 +60,15 @@ def check_first_picture(app,source,extra=(),prepare=None):
             plain=at/"plain.raw";painted=at/"profile.raw";traced=at/"trace.raw"
             a=subprocess.run([qemu,release,*fixture_args,plain],capture_output=True,check=True,timeout=90,env=env)
             p=subprocess.run([qemu,profile,*fixture_args,painted],capture_output=True,check=True,timeout=90,text=True,env=env)
-            m=re.fullmatch(r"pixels=(\d+)\n",p.stdout)
+            m=re.fullmatch(r"pixels=(\d+)\n(?:direct_pixels=(\d+)\n)?",p.stdout)
             assert m and plain.stat().st_size==width*height*4
             assert plain.read_bytes()==painted.read_bytes()
             marks=trace.marker_addresses(os.environ.get("BIRD_Q8_NM","nm"),release)
             (count,_),stdout=trace.stream_trace([qemu,"-one-insn-per-tb","-d","exec,nochain",release,*fixture_args,traced],marks,env=env)
             assert stdout==a.stdout and traced.read_bytes()==plain.read_bytes()
-            values=(count,int(m[1]));measured[name]=values
-            print(f"{name}\t{values[0]}\t{values[1]}\t{hashlib.sha256(plain.read_bytes()).hexdigest()}",flush=True)
+            values=(count,int(m[1]))+((int(m[2]),) if m[2] is not None else ())
+            measured[name]=values
+            print(f"{name}\t"+"\t".join(map(str,values))+f"\t{hashlib.sha256(plain.read_bytes()).hexdigest()}",flush=True)
             if not measure:
                 assert all(v<=limit for v,limit in zip(values,expected[name],strict=True)),(name,values,expected[name])
         verify()

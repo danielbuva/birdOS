@@ -5,6 +5,8 @@
 #include <assert.h>
 __attribute__((noinline,used)) void measure_begin(void) {__asm__ volatile("" ::: "memory");}
 __attribute__((noinline,used)) void measure_end(void) {__asm__ volatile("" ::: "memory");}
+#define FIRST_PICTURE_EXISTING_MARKERS
+#include "first-picture-fixture.h"
 static struct kit_event wait_one(int limit,void *data) {
     (void)limit;(void)data;return (struct kit_event){KIT_PRESS,KIT_B};
 }
@@ -41,6 +43,15 @@ static void verify(int mode)
 }
 int main(int argc,char **argv)
 {
+#ifdef BIRD_FIRST_PICTURE
+    assert(argc==2);
+    first_picture_begin(argv[1]);
+    setup(MOVE);
+    measure_end();
+    assert(rows.selected==0 && p.shown==10 && p.rows==original);
+    first_picture_capture();
+    return 0;
+#endif
     if(argc==4) {
         for(int m=0;m<MODES;m++)if(!strcmp(argv[1],names[m])) {
             setup(m);measure_begin();redraw(m);measure_end();verify(m);

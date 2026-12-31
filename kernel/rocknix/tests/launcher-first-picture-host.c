@@ -4,6 +4,7 @@
 #include "launcher-runtime-host.c"
 #undef main
 #include <assert.h>
+#include "guest-peak-rss.h"
 
 __attribute__((noinline,used)) void measure_begin(void) {__asm__ volatile("" ::: "memory");}
 __attribute__((noinline,used)) void measure_end(void) {__asm__ volatile("" ::: "memory");}
@@ -25,6 +26,7 @@ int main(int argc,char **argv)
     measure_begin();
     draw_screen();
     measure_end();
+    guest_peak_rss();
     assert(view==VIEW_MENU && menu_page==MENU_NODE_HOME && selection==0U);
 #ifdef BIRD_PROFILE
     const struct bird_profile_render_totals *r=&bird_profile.render[PROFILE_RENDER_STARTUP_FULL];

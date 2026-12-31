@@ -6,6 +6,8 @@
 
 __attribute__((noinline,used)) void measure_begin(void) {__asm__ volatile("" ::: "memory");}
 __attribute__((noinline,used)) void measure_end(void) {__asm__ volatile("" ::: "memory");}
+#define FIRST_PICTURE_EXISTING_MARKERS
+#include "first-picture-fixture.h"
 static struct kit_event wait_one(int limit,void *data) {
     (void)limit;(void)data;return (struct kit_event){KIT_QUIT,0};
 }
@@ -38,6 +40,12 @@ static const struct example *current;
 static int waits;
 static struct kit_event wait_fixture(int timeout) {
     assert(timeout==-1);
+#ifdef BIRD_FIRST_PICTURE
+    measure_end();
+    waits++;
+    first_picture_capture();
+    return (struct kit_event){KIT_PRESS,KIT_B};
+#endif
     int step=waits++;
     if(step<current->n)return (struct kit_event){KIT_PRESS,current->prep[step]};
     if(step==current->n) {
@@ -73,6 +81,14 @@ static void reference(const struct example *e)
 }
 int main(int argc,char **argv)
 {
+#ifdef BIRD_FIRST_PICTURE
+    assert(argc==2);
+    waits=0;person[0]=0;fixture_totals();
+    first_picture_begin(argv[1]);
+    kit_open_inside(wait_one,NULL);show_time();
+    assert(waits==1 && played.n==3);
+    return 0;
+#endif
     if(argc==4) {
         for(unsigned i=0;i<sizeof(cases)/sizeof(*cases);i++)if(!strcmp(argv[1],cases[i].name)) {
             run_case(&cases[i]);
