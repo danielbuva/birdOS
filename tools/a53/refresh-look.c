@@ -4,6 +4,7 @@
 //   refresh-look                          one minute at 52 MHz (120 Hz)
 //   refresh-look --home 26000:826x527 --look 52000:826x527 --swaps 20 --seconds 3
 //   refresh-look --console                each console's rate, 8 seconds apiece
+//   refresh-look --sp60 --seconds 3       RG35XX SP only, same 24 MHz pixel clock
 //
 // A mode is named by its pixel clock in kHz and its totals, never by its place
 // in the list. A mode that isn't listed may be asked for if it only moves mode
@@ -122,6 +123,52 @@ static const struct drm_mode_modeinfo *find_or_make(struct want want)
     return m;
 }
 
+/* On the 640-wide kit the panel does not return an ID. Accept one
+ * front-porch change on the SP's exact live and advertised timing only.
+ * 24 MHz / (738 * 542) == 26 MHz / (813 * 533). */
+static bool compatible(const char *path, const char *name)
+{
+    char data[128];
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    ssize_t n = read(fd, data, sizeof(data));
+    close(fd);
+    return n > (ssize_t)strlen(name) && !memcmp(data, name, strlen(name) + 1);
+}
+
+static bool sp_stock(const struct drm_mode_modeinfo *m)
+{
+    return m && m->clock == 24000 && m->flags == (DRM_MODE_FLAG_PHSYNC | DRM_MODE_FLAG_PVSYNC) &&
+           m->hdisplay == 640 && m->hsync_start == 664 && m->hsync_end == 672 && m->htotal == 720 &&
+           m->vdisplay == 480 && m->vsync_start == 512 && m->vsync_end == 516 && m->vtotal == 560 &&
+           !m->hskew && !m->vscan;
+}
+
+static bool sp_rate(const struct drm_mode_modeinfo **home, const struct drm_mode_modeinfo **look)
+{
+    if (W != 640 || H != 480 || !before.fb_id || !sp_stock(&before.mode) ||
+        strcmp(BIRD_DEVICE_DTB_COMPATIBLE, "anbernic,rg35xx-sp") ||
+        strcmp(BIRD_DEVICE_PANEL_COMPATIBLE, "anbernic,rg35xx-sp-v2-panel") ||
+        !compatible("/proc/device-tree/compatible", BIRD_DEVICE_DTB_COMPATIBLE) ||
+        !compatible("/proc/device-tree/spi/panel@0/compatible", BIRD_DEVICE_PANEL_COMPATIBLE))
+        return false;
+    *home = find((struct want){ 24000, 720, 560 });
+    if (!sp_stock(*home))
+        return false;
+    struct drm_mode_modeinfo *m = &made[0];
+    *m = **home;
+    m->hsync_start += 18;
+    m->hsync_end += 18;
+    m->htotal += 18;
+    m->vsync_start -= 18;
+    m->vsync_end -= 18;
+    m->vtotal -= 18;
+    m->type = DRM_MODE_TYPE_USERDEF;
+    *look = m;
+    return true;
+}
+
 /* The display tree lists 120 Hz whatever panel is fitted, so the list proves
  * nothing. Only the panel's own answer does: from the file, or on a kernel
  * that still logged it, from the log. */
@@ -158,6 +205,8 @@ static bool open_panel(void)
                     continue;
                 struct drm_mode_get_encoder e = { .encoder_id = c.encoder_id };
                 if (c.count_modes > MAX_MODES || ioctl(card, DRM_IOCTL_MODE_GETENCODER, &e) || !e.crtc_id)
+                    continue;
+                if (W == 640 && e.encoder_type != DRM_MODE_ENCODER_NONE)
                     continue;
                 connector = ids[i];
                 crtc = before.crtc_id = e.crtc_id;
@@ -218,10 +267,11 @@ static void draw_still(struct screen *s, unsigned rate)
                                       0xff00ff, 0xff0000, 0x0000ff, 0x000000 };
     box(s, 0, 0, W, H, 0xffffff);
     box(s, 1, 1, W - 2, H - 2, 0);
+    const int span = W - 80;
     for (int i = 0; i < 8; i++)
-        box(s, 40 + i * 80, 20, 80, 60, color[i]);
-    for (int i = 0; i < 640; i++)
-        box(s, 40 + i, 80, 1, 30, (uint32_t)(i * 255 / 639) * 0x010101);
+        box(s, 40 + i * (span / 8), 20, span / 8, 60, color[i]);
+    for (int i = 0; i < span; i++)
+        box(s, 40 + i, 80, 1, 30, (uint32_t)(i * 255 / (span - 1)) * 0x010101);
     box(s, 40, 130, 4 * 64, 5 * 16, 0);
     number(s, 40, 130, rate);
 }
@@ -235,7 +285,7 @@ static void draw_moving(struct screen *s, unsigned n)
     box(s, 1 + (int)(n * 4 % (W - 62)), 245, 60, 70, 0xffffff);
     box(s, 1 + (int)(n / 2 * 8 % (W - 62)), 325, 60, 70, 0xffffff);
     for (unsigned i = 0; i < 12; i++)
-        box(s, 60 + (int)i * 50, 420, 40, 40, i == n % 12 ? 0xffffff : 0x202020);
+        box(s, (W - 600) / 2 + (int)i * 50, 420, 40, 40, i == n % 12 ? 0xffffff : 0x202020);
 }
 
 static int by_size(const void *a, const void *b)
@@ -360,26 +410,36 @@ int main(int argc, char **argv)
     const char *pad_path = fixed_pad;
     double seconds = 0;
     int swaps = 1;
-    bool consoles = false;
+    bool consoles = false, sp60 = false, requested = false;
     snprintf(fixed_pad, sizeof(fixed_pad), "/dev/input/event%u", BIRD_DEVICE_INPUT_PREFERRED_EVENT);
     for (int i = 1; i < argc; i += 2) {
         const char *value = i + 1 < argc ? argv[i + 1] : "";
         bool ok = false;
+        if (!strcmp(argv[i], "--sp60")) {
+            sp60 = true;
+            i--;
+            continue;
+        }
         if (!strcmp(argv[i], "--console")) {
             consoles = true;
             i--;                                /* it takes no value */
             continue;
         }
+        if (!strcmp(argv[i], "--home") || !strcmp(argv[i], "--look"))
+            requested = true;
         if (!strcmp(argv[i], "--home")) ok = parse(value, &home);
         else if (!strcmp(argv[i], "--look")) ok = parse(value, &look);
         else if (!strcmp(argv[i], "--seconds")) ok = (seconds = atof(value)) >= 0.1 && seconds <= 300;
         else if (!strcmp(argv[i], "--swaps")) ok = (swaps = atoi(value)) >= 1 && swaps <= 100;
         else if (!strcmp(argv[i], "--pad")) ok = *(pad_path = value) != 0;
         if (!ok)
-            return fail("usage: refresh-look [--home KHZ:HxV] [--look KHZ:HxV] [--console] [--seconds N] [--swaps N] [--pad DEVICE]"), 2;
+            return fail("usage: refresh-look [--home KHZ:HxV] [--look KHZ:HxV] [--console | --sp60] [--seconds N] [--swaps N] [--pad DEVICE]"), 2;
     }
+    if (sp60 != (W == 640 && H == 480) ||
+        (sp60 && (consoles || requested || swaps != 1 || seconds > 8)))
+        return fail("the 640-wide trial takes only --sp60 and up to eight seconds");
     if (!seconds)
-        seconds = consoles ? 8 : 60;
+        seconds = sp60 ? 3 : consoles ? 8 : 60;
 
     char name[64] = {0};
     pad = open(pad_path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
@@ -387,19 +447,25 @@ int main(int argc, char **argv)
         return fail("the built-in buttons are not there, so nobody could stop it");
     if (!open_panel())
         return fail("the built-in panel is not showing a picture");
-    const struct drm_mode_modeinfo *home_mode = find_or_make(home), *looks[MAX_LOOKS];
+    const struct drm_mode_modeinfo *home_mode, *looks[MAX_LOOKS];
     unsigned count = consoles ? sizeof(console) / sizeof(*console) : 1;
-    for (unsigned i = 0; i < count; i++)
-        looks[i] = find_or_make(consoles ? console[i] : look);
-    for (unsigned i = 0; i < count; i++)
-        if (!home_mode || !looks[i])
-            return fail("this build does not list that mode, and it is no retime of mode 0");
-    bool fast = home_mode->clock > LIT_KHZ;
-    for (unsigned i = 0; i < count; i++)
-        fast |= looks[i]->clock > LIT_KHZ;
-    if ((fast || made_a_mode) && !original_panel())
-        return fail("this unit did not say it has the original panel, the only one with 120 Hz"
-                    " and the only one this may retime");
+    if (sp60) {
+        if (!sp_rate(&home_mode, &looks[0]))
+            return fail("not the RG35XX SP with its original 24 MHz timing");
+    } else {
+        home_mode = find_or_make(home);
+        for (unsigned i = 0; i < count; i++)
+            looks[i] = find_or_make(consoles ? console[i] : look);
+        for (unsigned i = 0; i < count; i++)
+            if (!home_mode || !looks[i])
+                return fail("this build does not list that mode, and it is no retime of mode 0");
+        bool fast = home_mode->clock > LIT_KHZ;
+        for (unsigned i = 0; i < count; i++)
+            fast |= looks[i]->clock > LIT_KHZ;
+        if ((fast || made_a_mode) && !original_panel())
+            return fail("this unit did not say it has the original panel, the only one with 120 Hz"
+                        " and the only one this may retime");
+    }
     if (ioctl(card, DRM_IOCTL_SET_MASTER, 0))
         return fail("another program has the screen. Go back to the menu first");
     if (ioctl(pad, EVIOCGRAB, 1)) {
@@ -458,7 +524,8 @@ int main(int argc, char **argv)
     struct drm_mode_crtc after = { .crtc_id = crtc };
     bool restored = !back && !ioctl(card, DRM_IOCTL_MODE_GETCRTC, &after) &&
                     after.mode.clock == before.mode.clock && after.mode.htotal == before.mode.htotal &&
-                    after.mode.vtotal == before.mode.vtotal;
+                    after.mode.vtotal == before.mode.vtotal &&
+                    (!sp60 || (after.fb_id == before.fb_id && sp_stock(&after.mode)));
     ioctl(card, DRM_IOCTL_DROP_MASTER, 0);
     ioctl(pad, EVIOCGRAB, 0);
     bool good = child > 0 && signal_number == SIGCHLD && WIFEXITED(status) && !WEXITSTATUS(status);

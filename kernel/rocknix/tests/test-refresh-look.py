@@ -2,7 +2,7 @@
 """tools/a53/refresh-look.c against a pretend display.
 
 The program must leave the panel in the mode it found, whatever ends it, and
-must not touch the panel of a unit that has not said it is the original one.
+must refuse unknown panels, clocks and incompatible target modes.
 """
 from fractions import Fraction
 from pathlib import Path
@@ -52,6 +52,13 @@ static void fill(struct drm_mode_modeinfo *m, int i)
     memset(m, 0, sizeof(*m));
     m->clock = list[i][0]; m->htotal = list[i][1]; m->vtotal = list[i][2];
     m->hdisplay = 720; m->vdisplay = 480;
+    if (getenv("SP")) {
+        m->clock = 24000; m->hdisplay = 640;
+        m->hsync_start = 664; m->hsync_end = 672; m->htotal = 720;
+        m->vsync_start = 512; m->vsync_end = 516; m->vtotal = 560;
+        m->flags = DRM_MODE_FLAG_PHSYNC | DRM_MODE_FLAG_PVSYNC;
+        if (getenv("OTHER_CLOCK")) m->clock++;
+    }
 }
 static void note(const char *what)
 {
@@ -63,6 +70,7 @@ __attribute__((constructor)) static void start(void)
 {
     d = mmap(NULL, sizeof(*d), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     fill(&d->mode, 0);
+    if (getenv("OTHER_ACTIVE")) d->mode.hsync_start++;
     d->fb = 7;
     pipe(d->events);
 }
@@ -70,6 +78,8 @@ int fake_open(const char *path, int flags, ...)
 {
     if (!strncmp(path, "/dev/dri/card", 13)) return path[13] == '1' ? dup(d->events[0]) : -1;
     if (!strncmp(path, "/sys/", 5)) path = getenv("PANEL");
+    if (!strcmp(path, "/proc/device-tree/compatible")) path = getenv("BOARD");
+    if (!strcmp(path, "/proc/device-tree/spi/panel@0/compatible")) path = getenv("SPI");
     return openat(AT_FDCWD, path, flags);
 }
 int fake_klogctl(int type, char *to, int size)
@@ -104,13 +114,14 @@ int fake_ioctl(int fd, unsigned long request, ...)
         struct drm_mode_get_connector *c = p;
         c->connector_type = c->connector_id == 41 ? DRM_MODE_CONNECTOR_DSI : DRM_MODE_CONNECTOR_HDMIA;
         c->encoder_id = c->connector_id + 10;
-        c->count_modes = 4;
-        for (int i = 0; i < 4; i++) fill((struct drm_mode_modeinfo *)(uintptr_t)c->modes_ptr + i, i);
+        c->count_modes = getenv("SP") ? 1 : 4;
+        for (unsigned i = 0; i < c->count_modes; i++) fill((struct drm_mode_modeinfo *)(uintptr_t)c->modes_ptr + i, i);
         return 0;
     }
     if (request == DRM_IOCTL_MODE_GETENCODER) {
         struct drm_mode_get_encoder *e = p;
         e->crtc_id = e->encoder_id == 51 ? 60 : 0;
+        if (getenv("OTHER_ENCODER")) e->encoder_type = DRM_MODE_ENCODER_DSI;
         return 0;
     }
     if (request == DRM_IOCTL_MODE_GETCRTC) {
@@ -129,6 +140,15 @@ int fake_ioctl(int fd, unsigned long request, ...)
     if (request == DRM_IOCTL_MODE_SETCRTC) {
         struct drm_mode_crtc *c = p;
         if (c->fb_id == 7 && d->busy) { d->busy--; errno = EBUSY; return -1; }
+        if (getenv("SP")) {
+            const struct drm_mode_modeinfo *m = &c->mode;
+            int delta = m->htotal == 738 ? 18 : 0;
+            if (m->clock != 24000 || m->hdisplay != 640 || m->vdisplay != 480 ||
+                m->flags != (DRM_MODE_FLAG_PHSYNC | DRM_MODE_FLAG_PVSYNC) ||
+                m->htotal != 720 + delta || m->vtotal != 560 - delta ||
+                m->hsync_start != 664 + delta || m->hsync_end != 672 + delta ||
+                m->vsync_start != 512 - delta || m->vsync_end != 516 - delta) abort();
+        }
         d->mode = c->mode; d->fb = c->fb_id; d->ms += 250;
         snprintf(text, sizeof(text), "set %u %ux%u fb %u", c->mode.clock, c->mode.htotal, c->mode.vtotal, c->fb_id);
         note(text);
@@ -155,10 +175,13 @@ work = Path(tempfile.mkdtemp())
 try:
     (work/"fake.c").write_text(FAKE)
     subprocess.run([cc, "-c", "-O1", "-w", work/"fake.c", "-o", work/"fake.o"], check=True)
-    subprocess.run([cc, "-c", "-O1", "-U_FORTIFY_SOURCE", "-Wall", "-Wextra", "-Werror", "-Wno-sign-compare", f"-I{ROOT/'launcher'}",
-                    "-Dopen=fake_open", "-Dioctl=fake_ioctl", "-Dmmap=fake_mmap", "-Dklogctl=fake_klogctl",
-                    ROOT/"tools/a53/refresh-look.c", "-o", work/"look.o"], check=True)
-    subprocess.run([cc, work/"fake.o", work/"look.o", "-o", work/"look"], check=True)
+    def build(headers):
+        subprocess.run([cc, "-c", "-O1", "-U_FORTIFY_SOURCE", "-Wall", "-Wextra", "-Werror", "-Wno-sign-compare", f"-I{ROOT/headers}",
+                        "-Dopen=fake_open", "-Dioctl=fake_ioctl", "-Dmmap=fake_mmap", "-Dklogctl=fake_klogctl",
+                        ROOT/"tools/a53/refresh-look.c", "-o", work/"look.o"], check=True)
+        subprocess.run([cc, work/"fake.o", work/"look.o", "-o", work/"look"], check=True)
+
+    build("launcher")
     pad, panel, notes = work/"pad", work/"panel", work/"notes"
     os.mkfifo(pad)
     keep = os.open(pad, os.O_RDWR)              # the pad stays plugged in
@@ -244,6 +267,32 @@ try:
     panel.write_text("000000\n")
     untouched(start("--console"), "original panel")
     panel.write_text("305201\n")
+    untouched(start("--sp60"), "640-wide")
+    build("devices/rg35xxsp")
+    board, spi = work/"board", work/"spi"
+    board.write_bytes(b"anbernic,rg35xx-sp\0allwinner,sun50i-h700\0")
+    spi.write_bytes(b"anbernic,rg35xx-sp-v2-panel\0panel-mipi-dpi-spi\0")
+    sp = dict(SP="1", BOARD=str(board), SPI=str(spi))
+    panel.write_text("000000\n")
+    back = ["set 24000 720x560 fb 7", "drop"]
+    out, _, log = finish(start("--sp60", **sp))
+    result = json.loads(out)
+    assert result["restored"] and result["end"] == "done" and log[-2:] == back
+    assert [s["totals"] for s in result["stays"]] == ["720x560", "738x542", "720x560"]
+    assert [s["ms"]["p50"] for s in result["stays"]] == [16.8, 16.667, 16.8]
+    assert Fraction(24000, 738*542) == Fraction(26000, 813*533)
+    for kwargs in ({"CRASH":"1"}, {"STUCK":"1"}):
+        out, _, log = finish(start("--sp60", "--seconds", 0.1, **sp, **kwargs), 1)
+        assert '"restored":true' in out and log[-2:] == back
+    for args in ((), ("--sp60", "--console"), ("--sp60", "--look", "52000:813x533"),
+                 ("--sp60", "--seconds", 10), ("--sp60", "--swaps", 2)):
+        untouched(start(*args, **sp), "640-wide")
+    for flag in ("OTHER_ACTIVE", "OTHER_CLOCK"):
+        untouched(start("--sp60", **sp, **{flag:"1"}), "24 MHz")
+    untouched(start("--sp60", **sp, OTHER_ENCODER="1"), "panel")
+    untouched(start("--sp60", **dict(sp, BOARD=str(spi))), "24 MHz")
+    spi.write_bytes(b"anbernic,rg35xx-sp-v2-panel-extra\0")
+    untouched(start("--sp60", **sp), "24 MHz")
     print("PASS refresh-look always goes back to the mode it found")
 finally:
     shutil.rmtree(work)
