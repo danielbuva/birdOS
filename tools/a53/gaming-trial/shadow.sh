@@ -14,6 +14,9 @@ S, D, R = '/run/bird-shadow', '/storage/bird-data', '/storage/roms'
 MB = 1 << 20; ALL = 1 << 60
 # Folder, and up to which size a file in it is copied.
 COVER = [(D+'/States', ALL), (D+'/Saves', ALL)] + [(f'{D}/Bird/{n}', 16*MB) for n in ('state', 'dev', 'log', 'library', 'sync')] + [
+    # RetroArch creates a folder for each core here. The overlay was mounted
+    # at startup, so covering /storage/database later cannot catch its writes.
+    ('/tmp/database', 16*MB),
     (R+'/savestates', ALL), (R+'/bios', MB), (R+'/PSP', 16*MB), (R+'/NDS', 16*MB), (R+'/nds', 16*MB),
     ('/storage/openbor', 16*MB), ('/storage/playlists', 16*MB), ('/storage/.config', 16*MB), ('/storage/.cache', 16*MB)]
 LIVE = {'/storage/.cache/iwd', '/storage/.cache/bluetooth', '/storage/.cache/rfkill'}    # radios write there at any time, and a trial doesn't
@@ -21,7 +24,7 @@ OURS = {'retroarch', 'ppsspp', 'drastic', 'dsperate', 'mesa_shader_cache', 'Para
 SAVES = ('/States/', '/Saves/', '/savestates/', '/bios/', '/PSP/', '/NDS/', '/nds/', '/ports/', '/Ports/', '/openbor/')
 SYSTEM = '/storage/.config/ppsspp/PSP/SYSTEM/'     # settings, not saves
 libc = ctypes.CDLL(None, use_errno=True)
-save = lambda p: any(k in p for k in SAVES) and not p.startswith(SYSTEM)
+save = lambda p: p.startswith('/tmp/database/') or (any(k in p for k in SAVES) and not p.startswith(SYSTEM))
 say = lambda *a: print(*a, flush=True)
 def stop(why): say('STOP:', why); sys.exit(1)
 def mounts():   # (device, folder of it, where it shows), in the order they were made

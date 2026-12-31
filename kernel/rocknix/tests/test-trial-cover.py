@@ -46,6 +46,22 @@ def card():
 for d in ("/run", "/storage"):
     os.makedirs(d, exist_ok=True)
     sh("mount", "-t", "tmpfs", "tmpfs", d)
+# Keep the script in reach even when the checkout itself lives in /tmp.
+shutil.copyfile(COVER, "/run/cover.sh")
+COVER = "/run/cover.sh"
+sh("mount", "-t", "tmpfs", "tmpfs", "/tmp")
+database = Path("/tmp/database")
+database.mkdir()
+upper = Path("/storage/database")
+upper.mkdir()
+Path("/tmp/defaults").mkdir()
+Path("/storage/db-work").mkdir()
+# Overlay filesystems are not available in every user namespace.
+overlay = sp.run(["mount", "-t", "overlay", "-o", "lowerdir=/tmp/defaults,upperdir=/storage/database,workdir=/storage/db-work",
+                  "none", str(database)], capture_output=True)
+if overlay.returncode:
+    print("skip - no overlay support, checking the database bind mount")
+    sh("mount", "--bind", str(upper), str(database))
 for d in (RUN, D, R, Path("/storage/media")):
     d.mkdir()
 sh("mount", "-t", "tmpfs", "tmpfs", str(RUN))
@@ -91,6 +107,9 @@ print(cover("on", "ports/a port"), end="")
 # The first launch mounts the pack after the folder has been copied.
 Path("/run/pack/lang").mkdir(parents=True)
 assert lang.is_dir()
+(database / "cht/Test Core").mkdir(parents=True)
+if not overlay.returncode:
+    assert not (upper / "cht").exists()
 there("echo audio.volume=5 >/storage/.config/system/configs/system.cfg")
 there("echo there >>/storage/bird-data/Saves/gb/a.gb/there; echo there >/run/bird-data/ROMS/NDS/there.dsv")
 assert there("wc -c <'/storage/roms/NDS/a game.nds'").strip() == str(32 << 20)   # shows through there too
@@ -127,6 +146,7 @@ put(D / "Bird/runtime/storage.ext4", "holds more of /storage")
 put(Path("/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini"), "settings")
 said = cover("off")   # what always changes is no fault, and names nothing
 assert str(lang) not in said, said
+assert not (database / "cht").exists() and not (upper / "cht").exists()
 assert "1 files of the radios" in said and "1 files of the logs" in said and "iwd" not in said and "THE CARD CHANGED" not in said, said
 for line in ("changed: /storage/bird-data/Saves/gb/a.gb/a.srm", "gone: /storage/roms/PSP/PSP/SAVEDATA/A/DATA.BIN",
              "new: /storage/roms/NDS/ZZTEST.dsv", "new: /storage/.config/dsperate/new.ini"):
@@ -144,6 +164,15 @@ assert Path("/run/bird-shadow").exists()
 assert "ppsspp.ini" not in cover("drop", "ZZTEST", code=1)
 cover("drop", "ZZTEST", "there.dsv", "a.gb", "b.zip", "a game", "SAVEDATA/A", "vmu_save", "a port")
 assert not Path("/run/bird-shadow").exists()
+
+# An actual edit in the database stays in the copies until it has been checked.
+cover("on")
+there("mkdir -p '/tmp/database/cht/Test Core' && printf changed >'/tmp/database/cht/Test Core/play.cht'")
+assert (database / "cht/Test Core/play.cht").read_text() == "changed"
+assert "in memory only, new: /tmp/database/cht/Test Core/play.cht" in cover("off")
+assert "play.cht" in cover("drop", code=1)
+cover("drop", "play.cht")
+assert not (database / "cht").exists() and not (upper / "cht").exists()
 
 # The pack can also disappear, and a real change to the link must still be reported.
 cover("on")
