@@ -551,6 +551,10 @@ static int line_at(const struct text *t, long long offset)
     return low;
 }
 
+#ifdef KIT_FIRST_PICTURE_PIXELS
+static uint64_t guide_text_first_picture_direct_pixels;
+#endif
+
 static void glyph(uint32_t *to, int big, unsigned c, uint32_t color)
 {
     const uint16_t *codes = big ? code_12x24 : code_8x16;
@@ -571,8 +575,12 @@ static void glyph(uint32_t *to, int big, unsigned c, uint32_t color)
     for (int row = 0; row < height; row++, to += KIT_W) {
         unsigned bits = big ? glyph_12x24[at][row] : glyph_8x16[at][row];
         for (int column = 0; column < width; column++)
-            if (bits & 1u << (first - column))
+            if (bits & 1u << (first - column)) {
                 to[column] = color;
+#ifdef KIT_FIRST_PICTURE_PIXELS
+                guide_text_first_picture_direct_pixels++;
+#endif
+            }
     }
 }
 
@@ -615,10 +623,14 @@ static void draw_text(const struct text *t, const char *path, const char *find, 
             if (length && !strncasecmp(s + i, find, length))
                 marked = i + (int)length;
             uint32_t *cell = pixels + margin + column * width;
-            if (i < marked)
+            if (i < marked) {
+#ifdef KIT_FIRST_PICTURE_PIXELS
+                guide_text_first_picture_direct_pixels += (uint64_t)width * height;
+#endif
                 for (int h = 0; h < height; h++)
                     for (int w = 0; w < width; w++)
                         cell[h * KIT_W + w] = KIT_ACTIVE;
+            }
             if (c != ' ')
                 glyph(cell, t->big, c, i < marked ? PAPER : head ? KIT_ACTIVE : INK);
         }

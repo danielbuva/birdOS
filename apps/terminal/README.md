@@ -1,7 +1,11 @@
 # Terminal
 
 A command line that works with the buttons alone, under Tools.
-State: **tested on a computer, on no handheld, in no build.** Uses the [app kit](../kit/README.md).
+State: the [app recipe](build.sh) builds Terminal from pinned libvterm and Spleen.
+[Native display/layout tests](../../kernel/rocknix/tests/test-terminal-screen-size.py)
+and [isolated ARM64 guest first-picture tests](../../kernel/rocknix/tests/test-terminal-first-picture-budgets.py)
+cover 720 x 480, 640 x 480 and 720 x 720. These do not establish an installed
+build or handheld result. Uses the [app kit](../kit/README.md).
 
 ## What was there
 
@@ -19,7 +23,9 @@ Both are [pinned](upstream.tsv) and unpatched.
 
 - **Little typing.** X lists the last commands and a few useful ones. A puts one on the line, START runs it. R1 completes a name.
 - `/`, `-`, `.` and `|` are on the first page of the keyboard. Y brings capitals, then every other sign.
-- SELECT hides the keyboard, for the whole screen: 19 lines of 60 big letters or 28 of 90 small ones.
+- SELECT hides the keyboard. The grid then depends on the screen: 19 lines of 60 big letters or
+  28 of 90 small ones at 720 x 480; 17 of 53 or 26 of 80 at 640 x 480;
+  27 of 60 or 41 of 90 at 720 x 720.
 - L2 and R2 look back through 2000 lines. New output doesn't move what is being read.
 - The left stick is always the arrow keys. L1 is CTRL for one key. Without the keyboard A is ENTER, B is ESC and Y is CTRL+C.
 - A USB or Bluetooth keyboard works as it is.

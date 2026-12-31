@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""T3y: real pinned Photos decoder positive BMP/GIF guest check.
+"""T3y/af/ag: real pinned Photos ordinary tiny image/EXIF guest checks.
 
 Use the V1d comparison toolchain and source pins. The unmodified recipe
 compiles decoder objects/libraries; a test-only driver links a separate
 diagnostic against those real objects. Only that diagnostic runs in QEMU,
-on two original 4x2 color patterns generated in scratch. No user media,
+on original 4x2 images generated in scratch. No user media,
 viewer, file mutation, fault inputs, external content or device.
 """
 import json
@@ -47,9 +47,9 @@ def main():
         print("SKIP: pinned decoder sources, matched ARM64 drivers, CMake and QEMU required")
         sys.exit(77)
     try:
-        from PIL import Image
+        from PIL import Image, ImageOps
     except ImportError:
-        print("SKIP: Pillow required to generate the two original tiny patterns")
+        print("SKIP: Pillow required to generate the original tiny patterns")
         sys.exit(77)
     for compiler in (cc, cxx):
         assert "clang version 19.1.7" in subprocess.check_output([*compiler, "--version"], text=True)
@@ -83,14 +83,40 @@ def main():
         bmp, gif = work / "original.bmp", work / "original.gif"
         original.convert("RGB").save(bmp)
         original.save(gif, optimize=False)
-        before = [p.read_bytes() for p in (bmp, gif)]
-        result = subprocess.run([qemu, diagnostic, bmp, gif], capture_output=True,
+        alpha = Image.new("RGBA", (4, 2))
+        alpha.putdata([(240,32,16,255),(16,96,208,128),(64,192,32,64),(240,208,48,0),
+                       (16,96,208,200),(240,208,48,32),(240,32,16,1),(64,192,32,255)])
+        png, webp = work / "original.png", work / "original.webp"
+        alpha.save(png)
+        alpha.save(webp, lossless=True, exact=True)
+        inputs = [bmp, gif, png, webp]
+        reference = bytearray()
+        for orientation in range(1, 9):
+            jpeg = work / f"original-{orientation}.jpg"
+            exif = Image.Exif()
+            exif[274] = orientation
+            original.convert("RGB").save(jpeg, quality=100, subsampling=0, exif=exif)
+            inputs.append(jpeg)
+            with Image.open(jpeg) as image:
+                upright = ImageOps.exif_transpose(image).convert("RGB")
+                for turn in range(4):
+                    expected = upright.rotate(-90 * turn, expand=True)
+                    assert expected.size == ((2,4) if (orientation >= 5) ^ bool(turn & 1) else (4,2))
+                    reference.extend(expected.tobytes())
+        oracle = work / "jpeg-reference.rgb"
+        oracle.write_bytes(reference)
+        inputs.append(oracle)
+        before = [p.read_bytes() for p in inputs]
+        result = subprocess.run([qemu, diagnostic, *inputs], capture_output=True,
                                 text=True, check=True, timeout=30)
         print(result.stdout, end="")
-        assert [p.read_bytes() for p in (bmp, gif)] == before
-        for kind in ("BMP", "GIF"):
+        assert [p.read_bytes() for p in inputs] == before
+        for kind in ("BMP", "GIF", "PNG", "WebP"):
             for turn in range(4):
                 assert f"PASS {kind} quarter-turn {turn}: eight exact original pixels" in result.stdout
+        for orientation in range(1, 9):
+            for turn in range(4):
+                assert f"PASS JPEG orientation {orientation} quarter-turn {turn}: eight reference pixels" in result.stdout
 
 
 if __name__ == "__main__":
