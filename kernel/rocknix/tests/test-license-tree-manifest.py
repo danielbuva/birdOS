@@ -16,8 +16,9 @@ with tempfile.TemporaryDirectory(prefix="bird-license-source-") as tmp:
         ("base", "1.2", "fixture-1.2"),
         ("extension", "release/2: candidate", "fixture-release_2__candidate"),
         ("armhf", "1.3", "fixture-1.3"),
+        ("port-libs", "2.0", "fixture-2.0"),
     ):
-        legal = at/stage/"legal-info"
+        legal = at/stage if stage == "port-libs" else at/stage/"legal-info"
         tree = legal/"licenses"
         notice = tree/directory/"nested"/"LICENSE"
         notice.parent.mkdir(parents=True)
@@ -53,4 +54,12 @@ with tempfile.TemporaryDirectory(prefix="bird-license-source-") as tmp:
     assert (at/"generic"/"fixture.txt").read_text() == (
         "fixture\nBuilt by: apps\n\n---- fixture ----\nLocal fictional notice.\n\n\n")
 
-print("PASS: three Buildroot manifest/notice joins and one generic stage")
+recipe = (ROOT/"tools/system/port-libs.sh").read_text()
+# The actual per-package make invocation needs preparation before it appends
+# rows; the resulting CSV must travel alongside, not inside, the notice tree.
+assert recipe.index('make -C root "${opts[@]}" legal-info-prepare') < recipe.index(
+    'make -C root "${opts[@]}" "${deps[@]/%/-legal-info}"')
+assert 'cp root/legal-info/manifest.csv out/manifest.csv' in recipe
+assert recipe.index('cp root/legal-info/manifest.csv out/manifest.csv') < recipe.index(
+    'cp -a out /publish/port-libs')
+print("PASS: four manifest/notice joins, generic stage and port-libs recipe ordering")
