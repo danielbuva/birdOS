@@ -159,6 +159,35 @@ For `--refreshes 2` the estimate assumes double the pixel clock.
 It excludes the switch, driver time before injection and pixel response.
 Do not use the estimate for an external screen.
 
+## Checking wake times against the panel
+
+[panel-clock.c](panel-clock.c) runs with the menu still visible. It opens
+the display read-only and waits for the panel's vertical blanks. It never
+submits a picture. Build it with the target compiler and kernel headers.
+
+```sh
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror tools/a53/press/panel-clock.c -o "$kit/panel-clock"
+```
+
+On an idle handheld with just the 60 Hz panel lit, run `panel-clock probe`
+first. Check the measured period against the mode. The first interval
+can be short as the driver starts reporting blanks. Six startup intervals
+go to standard error before measurement. Run `panel-clock` once each with
+`three`, `shrink`, `both`, `two` and `late`, then in reverse order.
+
+Each run covers 900 refreshes. The columns are the refresh counter,
+planned read, actual wake, simulated finish, target blank, actual blank
+and signed delay. Times are monotonic nanoseconds. The final line gives
+the mode, count, missing timing flag, stop flag and late count. Reject a
+missing refresh, either flag, a late count or a finish less than 1.5 ms
+before its blank. Compare column six minus column three over the last
+400 rows, after warmup and the gradual change in delay.
+
+This measures the scheduler and the refresh clock. It assumes 3 ms of
+work, a 9 ms allowance and 32 ms of sound in reserve. The read and finish
+are timer wakes. It cannot show when an actual game samples the button,
+whether a frame reaches the display or how much sound remains.
+
 ## Exercising the binary without a panel
 
 On Linux AArch64 in a disposable container, build `virtual.c` as
