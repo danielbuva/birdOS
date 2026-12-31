@@ -15,14 +15,42 @@ static void write_text(const char *s)
     draw_rows();
 }
 
+#ifndef BIRD_FIRST_PICTURE
+/* Q9p: compare the existing dirty-row route with a complete repaint reference.
+ * No shell: literal terminal glyph/cursor updates are fed to real libvterm. */
+__attribute__((noinline,used)) void measure_begin(void) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline,used)) void measure_end(void) { __asm__ volatile("" ::: "memory"); }
+
+static int redraw_case(const char *kind, const char *mode, const char *path)
+{
+    write_text("Original text\r\nSecond row");
+    const char *text = strstr(kind,"-char") ? "!" :
+                       strstr(kind,"-line") ? "\r\nNext row" : "\033[1A";
+    assert(!strcmp(mode,"old") || !strcmp(mode,"new"));
+    measure_begin();
+    assert(vterm_input_write(term,text,strlen(text))==strlen(text));
+    vterm_screen_flush_damage(screen);
+    if (!strcmp(mode,"old")) all_dirty();
+    draw_rows();
+    measure_end();
+    FILE *out=fopen(path,"wb"); assert(out);
+    assert(fwrite(kit_canvas(),sizeof(uint32_t),KIT_W*KIT_H,out)==KIT_W*KIT_H);
+    assert(!fclose(out));
+    assert(pty.fd==-1 && !shell);
+    vterm_free(term); on_clear(NULL); kit_close();
+    return 0;
+}
+#endif
+
 int main(int argc, char **argv)
 {
-    assert(argc == 2);
 #ifdef BIRD_FIRST_PICTURE
+    assert(argc == 2);
     small=false;
     first_picture_begin(argv[1]);
 #else
-    small = !strcmp(argv[1], "small");
+    assert(argc == 2 || argc == 4);
+    small = !strncmp(argv[1], "small", 5);
 #endif
     columns = KIT_W / (small ? 8 : 12);
     rows = terminal_rows(true, HELP_H, small);
@@ -51,6 +79,9 @@ int main(int argc, char **argv)
 #endif
     vterm_free(term); on_clear(NULL); kit_close();
     return 0;
+#endif
+#ifndef BIRD_FIRST_PICTURE
+    if(argc==4) return redraw_case(argv[1],argv[2],argv[3]);
 #endif
     assert(cell_h==(small?16:24) && cell_w==(small?8:12) && pty.fd==-1);
     write_text("Original\r\n\033[4mTest\033[0m");

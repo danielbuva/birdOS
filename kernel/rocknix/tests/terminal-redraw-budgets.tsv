@@ -1,0 +1,7 @@
+# Existing dirty-row Terminal route; ARM64 guest dispatch budget
+large-char	164716
+large-line	330490
+large-cursor	328409
+small-char	131050
+small-line	262996
+small-cursor	260915
