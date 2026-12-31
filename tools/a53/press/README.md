@@ -167,3 +167,96 @@ python3 -B tools/a53/press/virtual.py --kit "$kit" --lib "$lib" --exe "$retroarc
 Both must leave the long queue in place. Each run uses its own config,
 saves and log. Inspect timing loss in the log as well as in the report.
 Scheduling jitter on the host can cause real misses in this test.
+
+## PSP
+
+[psp-present.patch](../../system/psp-present.patch) is off by default.
+In normal play the emulation thread can finish a drawing job, wait for
+the speed limiter and only then ask the render thread to swap. With
+`BIRD_PSP_EARLY_PRESENT=1` it queues that same swap behind the drawing job
+before waiting for the same absolute deadline. This applies only to
+threaded OpenGL in a running game with a deferred wait, after startup.
+A resize, fast forward or an alternate speed keeps the old order.
+The swap interval, frames in flight, frame skipping and the PSP clock
+stay as configured. Without a wait there is nothing to overlap.
+
+### Which picture
+
+`swaps.py` reads [kgame.py](../gaming-trial/kgame.py) JSON lines with
+a [probe3.c](../gaming-trial/probe3.c) trace. It counts presentations
+after each injected tap and before the first swap after SDL reports it.
+A presentation sequence counts refreshes even when the same image stays
+on screen. Interpolation between the two surrounding times estimates the
+tap's phase. The trace alone cannot identify the responding picture.
+Never add a second compositor delay to the reported total.
+
+To identify the response, make a disposable copy of the provider's patched
+source tree and object files. Set `lab` to this directory. Use the
+provider SDK and LLVM with MIPS support. The following commands assume a
+configured Ninja tree in `build`. Keep this binary separate from the image.
+
+```sh
+git apply "$lab/psp-probe.patch"
+cp "$lab/psp-observer.h" SDL/
+ninja -C build -j3 PPSSPPSDL
+python3 -B "$lab/../../cloud/check-psp-dialog.py" --button-disc "$games/ZZPRESS-button.iso"
+```
+
+Use an isolated empty home, application settings and saves, plus an empty
+private `/run/bird-lab` in memory. For the generated disc only, set
+`BIRD_LAB_PAIRS=24` in the instrumented process and pass the disc by that
+name. The lab injects alternating Z key events into SDL, then quits.
+It begins measuring at the SDL queue. Hardware polling adds time before
+that point. The game reads the PSP controls once per vertical blank and
+requests one of two alternating framebuffers, green with a face button
+down and purple otherwise. A read can still see the old button state.
+Each response must reach the expected buffer, render task and swap before
+the next edge. A different game can draw and sample in a different order.
+
+| Mark | Event |
+| --- | --- |
+| I, C | SDL injection and the mapped face buttons |
+| K, G | PSP controller sample and the buttons returned to the game |
+| F, L | Game requests a buffer and the emulator selects the display buffer |
+| B | Emulated vertical blank and its nominal duration in ns |
+| E, W, H | End of drawing, choice of order, completion of both calls |
+| P, T | Enqueue and dequeue a present task for a particular frame slot |
+| S, V | Swap starts and returns on the render thread |
+
+### Presentation and speed
+
+To reach the compositor, build `feedback.so` separately. Use
+`wayland-scanner` on the build host and set `xml` to the SDK's
+`wayland-protocols/stable/presentation-time/presentation-time.xml`.
+
+```sh
+wayland-scanner client-header "$xml" presentation-time-client-protocol.h
+wayland-scanner private-code "$xml" presentation-time.c
+"$cc" -std=gnu11 -O2 -fPIC -shared -I. "$lab/feedback.c" presentation-time.c \
+    -lwayland-client -o feedback.so
+```
+
+Preload it only in the observed Wayland client. Each swap requests
+feedback for the SDL window on its own event queue. A different clock,
+lost feedback inside the recording or a discarded response invalidates
+the measurement. The last few commits can be pending at quit. The
+compositor's presentation time still excludes the scan to the row and
+the panel's response. Without this library the last timestamp is the
+start of the swap.
+
+Copy `psp` and, when present, `presented` from `/run/bird-lab` into a fresh
+directory for each run. Compare the same settings with the switch unset
+and set. Run the speed test without injected keys in a repeatable scene.
+
+```sh
+python3 -B tools/a53/press/psp.py --panel control early
+python3 -B tools/a53/press/psp.py --skip 60 --span 1800 stock1 early1 early2 stock2
+```
+
+`--skip` and `--span` affect speed only. Compare the same count of emulated
+vertical blank intervals and check that the nominal durations match.
+Speed is emulated duration divided by elapsed time. Count skipped swaps
+and inspect long intervals too. A faster swap cannot excuse any slower
+play. Check demanding scenes at full speed on the handheld. An offscreen
+run can show the order of the calls, but cannot establish how much time
+the display or GPU takes.

@@ -17,6 +17,14 @@ def distribution(items):
     return dict(sorted(collections.Counter(items).items()))
 
 
+def refresh_count(press, times, sequences, i, target):
+    """Estimate the phase between presentations, including held refreshes."""
+    if not 0 < i < len(times):
+        raise ValueError("no presentation on either side of tap")
+    phase = (press - times[i-1]) * (sequences[i] - sequences[i-1]) // (times[i] - times[i-1])
+    return target - sequences[i-1] - phase
+
+
 def measure(run, button):
     rows = [s.split() for s in run["trace"]]
     if not rows or rows[-1] != ["end", str(sum(r[0] != "V" for r in rows[:-1]))]:
@@ -53,6 +61,7 @@ def measure(run, button):
         raise ValueError("bad swap order")
     shown = [presented[i] for i in ids if i in presented and presented[i][0]]
     v = [t for t, _ in shown]
+    sequences = [s for _, s in shown]
     if not v or v != sorted(set(v)) or any(r[1] <= l[1] for l, r in zip(shown, shown[1:])):
         raise ValueError("missing or unordered presentation")
     if any(t and t < swaps[i] for i, (t, _) in presented.items()):
@@ -72,14 +81,8 @@ def measure(run, button):
         if not swap <= flip < end:
             raise ValueError("first swap discarded or outside tap")
         i = bisect.bisect_right(v, press)
-        if not 0 < i < len(v):
-            raise ValueError("no presentation on either side of tap")
         counts.append(bisect.bisect_left(v, flip) - i)
-        # Interpolate the phase inside the preceding picture. A presentation
-        # sequence counts refreshes, even if the old picture stayed in place.
-        left, right = shown[i - 1], shown[i]
-        phase = (press - left[0]) * (right[1] - left[1]) // (right[0] - left[0])
-        refreshes.append(seq - left[1] - phase)
+        refreshes.append(refresh_count(press, v, sequences, i, seq))
         poll.append(event - press)
         draw.append(swap - event)
         display.append(flip - swap)
