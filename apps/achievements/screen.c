@@ -590,6 +590,8 @@ static void home_picture(struct kit_list *list)
     if (KIT_NARROW) {
         kit_text_wrap(12, 84, KIT_W - 24, 2, KIT_QUIET, text);
         list->scale = 2;
+        /* All five possible rows fit. kit_page already cleared the rest. */
+        list->rows = n;
     } else
         kit_text_wrap(50, 84, 620, 2, KIT_QUIET, text);
     kit_list_draw(list);
