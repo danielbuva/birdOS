@@ -9,12 +9,11 @@ import sys
 
 ROOT=Path(__file__).resolve().parents[2]
 TESTS=ROOT/"kernel/rocknix/tests"
-# Explicit ordinary, self-contained fixtures. SDK-dependent, full-system V4,
-# and the currently drifting Notes V3 limits are intentionally separate.
-# Their ordinary file acquisition has an independent X4 syscall gate.
+# Explicit ordinary, self-contained fixtures. SDK-dependent and full-system
+# V4 gates are intentionally separate. File acquisition has independent X4 gates.
 V3=("ask","battery","bluetooth-page","browser-overlay","calculator","clock",
     "files","game-menu","games","guide","guide-text","launcher","licenses",
-    "moonlight","patches","photos","picture","playtime","playtime-long",
+    "moonlight","notes","patches","photos","picture","playtime","playtime-long",
     "profiles","radio","scraper-status","screen","shortcuts","tv",
     "vulkan-text","welcome","wifi-page")
 SUITES=tuple(f"test-{s}-first-picture-budgets.py" for s in V3)+(
