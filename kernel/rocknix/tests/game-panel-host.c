@@ -20,9 +20,16 @@ void kit_fill(int x, int y, int w, int h, uint32_t color)
         for (int i = x; i < x + w; i++)
             canvas[row * KIT_W + i] = color;
 }
+/* This fixture already has a background in every row. */
+static bool plain[KIT_H];
+#define KIT_COUNT_PIXELS(n) ((void)0)
+static void kit_audit_paint(int x, int y, int w, int h)
+{
+    assert(x >= 0 && x + w <= KIT_W && y >= 0 && y + h <= limit);
+}
 static void paint(int x, int y, int w, int h, uint32_t color)
 {
-    assert(y + h <= limit);
+    kit_audit_paint(x, y, w, h);
     kit_fill(x, y, w, h, color);
 }
 static void page_text(const char *text) { abort(); }

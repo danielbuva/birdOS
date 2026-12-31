@@ -32,6 +32,11 @@ def drawing(folder):
     moon = (ROOT / "apps/moonlight/app.c").read_text()
     (folder / "stream.h").write_text(between(moon, '        args[n++] = "-width"', '        args[n++] = "-fps"'))
     (folder / "drawing.h").write_text(
+        between(kit, 'uint32_t *kit_replace_rows(', 'uint32_t *kit_canvas(') +
+        # Check the small glyph writes as well as the fallback to paint().
+        '#define KIT_TEXT_AUDIT\n' +
+        between(kit, 'static void paint_square(', 'typedef uint8_t u8;') +
+        '#undef KIT_TEXT_AUDIT\n' +
         between(kit, 'typedef uint8_t u8;', '#undef string_length') +
         '#undef string_length\nconst char *kit_word(const char *s) { return words_of(s); }\n' +
         between(kit, 'static int letters(', '/* The person') +
