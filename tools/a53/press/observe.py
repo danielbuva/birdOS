@@ -34,7 +34,7 @@ def read_trace(path):
         yield k, int(t), int(a)
 
 
-def responses(events, edges, flips, code):
+def responses(events, edges, flips, code, refreshes):
     """For generated button games, match a core's new color to its actual swap.
 
     A down or up can miss a run. Do not assume the next swap is the answer.
@@ -62,7 +62,7 @@ def responses(events, edges, flips, code):
     shown = [v for _, v, _, _ in flips]
     bins = {k: [] for k in ("to_pad", "pad_to_core", "core_to_color", "color_to_queue",
                             "queue_to_flip", "to_flip")}
-    older, extra, writes = [], [], []
+    older, extra, writes, before_run = [], [], [], 0
     for i, (edge, (pad, down)) in enumerate(zip(edges, keys)):
         checked(len(edge) in (3, 7) and down == edge[0] == 1 - i % 2, "ambiguous button")
         start = edge[1]
@@ -74,6 +74,7 @@ def responses(events, edges, flips, code):
         r = next((n for n, (t, a) in enumerate(reads) if pad <= t < end and a == down), None)
         checked(r and reads[r-1][1] != down, "no new core read")
         read = reads[r][0]
+        before_run += pad < runs[r]
         base = pixels[r-1][1]
         z = next((n for n in range(r, len(pixels)) if pixels[n][1] != base), None)
         checked(z is not None, "no change in game output")
@@ -90,7 +91,12 @@ def responses(events, edges, flips, code):
         extra.append(z - r)
         for key, x in zip(bins, (pad - start, read - pad, color - read, queued - color, flip - queued, flip - start)):
             bins[key].append(x)
-    return dict(edges=len(edges), older_pictures=dict(Counter(older)), extra_game_runs=dict(Counter(extra)),
+    # Model only. The kernel event is assumed to mark the start of blank.
+    # 53 blank lines then 480 visible lines, as in AHEAD_OF_LIGHT.md.
+    line_ns = 813 * 1000000000 / (26000000 * refreshes)
+    scan = {str(y): ms([x + (53 + y) * line_ns for x in bins["to_flip"]]) for y in (0, 240, 479)}
+    return dict(edges=len(edges), pad_before_run=before_run, estimated_scan_ms=scan,
+                older_pictures=dict(Counter(older)), extra_game_runs=dict(Counter(extra)),
                 write_ms=ms(writes) if writes else None, milliseconds={k: ms(v) for k, v in bins.items()})
 
 
@@ -125,7 +131,7 @@ def observe(root, refreshes=1, code=305):
                       work_ms=ms([max(r[2], r[3]) - r[0] for r in rows]),
                       reserve_ms=ms([r[7] for r in rows]))
     if (root / "edges").exists():
-        report["response"] = responses(events, json.loads((root / "edges").read_text()), flips, code)
+        report["response"] = responses(events, json.loads((root / "edges").read_text()), flips, code, refreshes)
     return report
 
 

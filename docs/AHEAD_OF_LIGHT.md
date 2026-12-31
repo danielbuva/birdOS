@@ -87,6 +87,14 @@ here.
 that the glass lights from the top line down, as the picture lies, and how soon a write to memory is on the glass. A
 panel that is built turned would light from a side, and no race by rows would be possible.
 
+The [button test](../tools/a53/press/README.md#when-the-game-reads)
+connects these estimates to one particular flip. A generated game reads
+a button and fills the screen with one of two colors. Count how many runs
+it takes to produce the other color, then how many older pictures reach
+the panel first. Only then add the time to scan to a particular row.
+A camera is still needed for the direction of the scan, its origin and
+the time the liquid crystal takes.
+
 **Not known, and worth up to 1.4 ms for every picture, raced or not:** where in the blank the panel takes a flip. The
 model takes the start of the blank, where the kernel reports it. A mode with a shorter blank would give the difference
 to every flipped picture. Neither is tried.

@@ -78,17 +78,22 @@ sticks. The launch owner can win that back without touching games: write
 exit. The input tester and controller wake need checking first. Standby
 already pauses and restores whatever value it finds.
 
-## Proposals for the frontends
+## When the game reads
 
-For the gaming thread, which owns these defaults. RetroArch was read in
-1.18.0 and SDL in 2.30.0 from Ubuntu's source archive, not in our pins.
-
-1. **Confirm RetroArch polls late.** `input_poll_type_behavior` defaults to 2,
-   which reads the pad when the core first asks. Check the effective value on
-   B and keep 2. Early (0) can only add age.
-2. **Frame delay is the real input lever.** The pad is read once a frame, so
-   the read must move closer to the deadline. That is
-   [late reading](FRAME_LATENCY.md#late-reading), off until B's trial. Faster evdev reads gain microseconds.
+1. **RetroArch already polls late.** In the pinned source,
+   `config.def.h` sets `DEFAULT_INPUT_POLL_TYPE_BEHAVIOR` to 2.
+   `core_run` clears a flag before the run. The first input state request
+   polls the pad, then all requests see the same sample. A run that asks
+   for nothing polls at the end. A core can override this, as can a
+   configuration file. With 0 the poll comes before the run. With 1
+   it is up to the core to call the poll callback.
+2. **A later run can get a newer sample.** Compare the pad read, the
+   core's answer for A, the first picture with the new color and its flip
+   in the [button test](../tools/a53/press/README.md#when-the-game-reads).
+   A game that still draws the old color has its own delay. Moving the
+   whole run with [frame delay](FRAME_LATENCY.md#late-reading) keeps the
+   core's idea of when a button changes intact. Reading again halfway
+   through emulation could give two different answers in one run.
 3. **Very short taps can vanish in RetroArch.** Its udev driver keeps only the
    latest state, so a press and release between two reads are both lost. That
    needs a tap shorter than one frame, or a long stall. If a trace ever shows

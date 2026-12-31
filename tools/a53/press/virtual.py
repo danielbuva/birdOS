@@ -65,9 +65,11 @@ def run(args, pad, arm, out, home):
                     video_frame_delay_auto=auto, video_frame_delay=0, audio_driver="pipewire", audio_enable=True,
                     audio_sync=True, audio_latency=64, audio_out_rate=48000, input_driver="null",
                     input_joypad_driver="udev", input_autodetect_enable=False, input_player1_joypad_index=0,
-                    input_player1_a_btn=1, input_poll_type_behavior=args.poll, menu_driver="rgui",
+                    input_player1_a_btn=1, menu_driver="rgui",
                     rgui_show_start_screen=False, savestate_auto_save=False, savestate_auto_load=False,
                     history_list_enable=False, core_info_cache_enable=False, config_save_on_exit=False)
+    if args.poll is not None:
+        settings["input_poll_type_behavior"] = args.poll
     for name in ("savefile", "savestate", "system"):
         (home / name).mkdir()
         settings[name + "_directory"] = home / name
@@ -105,7 +107,7 @@ def main():
     for name in ("kit", "lib", "exe", "core", "game", "out"):
         p.add_argument("--" + name, type=lambda s: Path(s).resolve(), required=True)
     p.add_argument("--extra-libs", default="")
-    p.add_argument("--poll", type=int, choices=(0, 1, 2), default=2)
+    p.add_argument("--poll", type=int, choices=(0, 1, 2), help="omit to use the default")
     p.add_argument("--pairs", type=int, default=20)
     p.add_argument("--settle", type=float, default=12.0)
     p.add_argument("--frames", type=int, default=1100)

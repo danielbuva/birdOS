@@ -122,6 +122,24 @@ python3 -B tools/a53/press/observe.py three
 python3 -B tools/a53/press/observe.py --control three shrink both
 ```
 
+## When the game reads
+
+Run the same test in four fresh directories, once with the default and
+with `--poll 0`, `--poll 1` and `--poll 2` below. With early polling
+the pad can be read before the run starts (`pad_before_run`). With late
+polling the first state request inside the run does the read. Normal
+polling can look the same if the core calls the poll callback just
+before asking for A. Check the core's own override as well.
+
+`extra_game_runs` counts runs after the first new answer until the game
+draws the other color. `older_pictures` counts earlier flips after the
+edge. The two can overlap. The measured interval ends at the flip.
+`estimated_scan_ms` adds 53 blank lines and then 0, 240 or 479 visible
+lines at [the panel's timing](../../../docs/AHEAD_OF_LIGHT.md#what-the-hardware-does).
+For `--refreshes 2` the estimate assumes double the pixel clock.
+It excludes the switch, driver time before injection and pixel response.
+Do not use the estimate for an external screen.
+
 ## Exercising the binary without a panel
 
 On Linux AArch64 in a disposable container, build `virtual.c` as

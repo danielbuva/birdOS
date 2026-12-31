@@ -127,6 +127,11 @@ def direct(d):
     assert a["frames"] == a["pulls"] == 8 and not a["short"]
     assert a["response"]["extra_game_runs"] == {0: 1, 1: 1}
     assert a["response"]["older_pictures"] == {1: 1, 2: 1}
+    assert not a["response"]["pad_before_run"]
+    scan = a["response"]["estimated_scan_ms"]
+    middle = a["response"]["milliseconds"]["to_flip"]["median"] + 293 * 813 / 26000
+    assert abs(scan["240"]["median"] - middle) < .001
+    assert scan["0"]["median"] < middle < scan["479"]["median"]
     assert observe.failures(a, dict(a, measured=8)) == []
     assert "missing timing" in observe.failures(a, a)
     assert "short" in observe.failures(a, dict(a, measured=8, short=1))
