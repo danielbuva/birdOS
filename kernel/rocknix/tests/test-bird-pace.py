@@ -25,7 +25,7 @@ assert {l for l in patch.splitlines() if l.startswith("+++ ")} == {
 added = [l[1:] for l in patch.splitlines() if l.startswith("+") and not l.startswith("+++")]
 
 
-def function(head):
+def function(head, patch=patch):
     patched = [s[1:] for s in patch.splitlines() if s.startswith(("+", " "))]
     start = patched.index(head)
     return "\n".join(patched[start:start + patched[start:].index("}") + 1]) + "\n"
@@ -124,8 +124,19 @@ static bool state_manager_frame_is_reversed(void) { return reversed; }
 #define HAVE_MENU 1
 
 #define HAVE_PIPEWIRE 1
-#define bird_pace_measure NULL
+#define bird_pace_measure ((void (*)(const struct bird_pace *, int64_t, int64_t))0)
 static bool bird_pace_paused, single = true;
+typedef struct { bool waiting; } gfx_ctx_drm_data_t;
+static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
+{
+   if (block) abort();
+   return drm->waiting;
+}
+static int bird_pace_job = -1;
+static int64_t bird_pace_handed;
+static int closed;
+static void fake_close(int fd) { if (fd != 9) abort(); closed++; }
+#define close fake_close
 static bool bird_pace_panel(void) { return single; }
 static const char *budget = "3000";
 #define getenv(x) budget
@@ -209,6 +220,23 @@ int main(void)
    jobs = 0; CHECK(bird_pace_finished(9) == -1);
    jobs = 1; ended[0] = 0; CHECK(bird_pace_finished(9) == 1);
    info_fails = 1; CHECK(bird_pace_finished(9) == -1);
+   info_fails = 0;
+
+   /* Repeating a picture can collect a flip. Retire its fence at once
+    * before the next read can discard the cost. Never block on it. */
+   gfx_ctx_drm_data_t drm = { true };
+   bird_pace_start(&bird_pace, 16 * MS, 1);
+   bird_pace_flip(&bird_pace, clock_ns);
+   bird_pace.read = clock_ns + MS;
+   bird_pace.due = clock_ns + 16 * MS;
+   bird_pace_handed = clock_ns + 3 * MS;
+   bird_pace_job = 9;
+   bird_pace_sent(&bird_pace);
+   CHECK(bird_pace_skip(&drm) && !closed && !bird_pace.seen);
+   drm.waiting = false;
+   bird_pace_flip(&bird_pace, clock_ns + 16 * MS);
+   CHECK(bird_pace_skip(&drm) && closed == 1 && bird_pace_job == -1);
+   CHECK(bird_pace.seen == 1 && bird_pace.repeats == 2 && !bird_pace.blind);
 
    interrupted = 1; bird_pace_sleep(clock_ns + 5);
    CHECK(slept == clock_ns && bird_pace_now() == clock_ns);
@@ -298,10 +326,12 @@ with tempfile.TemporaryDirectory() as tmp:
         "void bird_pace_sleep(int64_t until)",
         "static int bird_pace_fence(int buf)",
         "static int64_t bird_pace_finished(int fence)",
+        "static void bird_pace_over(void)",
         "void bird_pace_break(void)",
         "static int64_t bird_pace_budget(const char *value)",
         "int64_t bird_pace_sound(void)",
         "static bool bird_pace_frame(video_driver_state_t *video_st, settings_t *settings)"))
+    functions += function("bool bird_pace_skip(void *data)", (SYSTEM/"bird-repeat.patch").read_text())
     (tmp/"glue.c").write_text(HARNESS.replace("FUNCTIONS", functions))
     subprocess.run(flags + ["-I", SYSTEM, "-o", tmp/"glue", tmp/"glue.c"], check=True)
     run = subprocess.run([tmp/"glue"], capture_output=True, text=True)

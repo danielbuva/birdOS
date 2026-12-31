@@ -1,6 +1,6 @@
 --- a/gfx/drivers_context/drm_ctx.c
 +++ b/gfx/drivers_context/drm_ctx.c
-@@ -692,6 +692,19 @@
+@@ -692,6 +692,20 @@
        bird_pace_shown(&bird_pace, ready > bird_pace_handed ? ready : bird_pace_handed);
     else
        bird_pace.blind = true;
@@ -13,7 +13,8 @@
 +   int64_t until;
 +   if (!bird_pace.period || !bird_pace.refreshes || !bird_pace.flip)
 +      return false;
-+   gfx_ctx_drm_wait_flip((gfx_ctx_drm_data_t*)data, false);
++   if (!gfx_ctx_drm_wait_flip((gfx_ctx_drm_data_t*)data, false))
++      bird_pace_over();
 +   if ((until = bird_pace_repeat(&bird_pace)) > bird_pace_now())
 +      bird_pace_sleep(until);
 +   return true;
