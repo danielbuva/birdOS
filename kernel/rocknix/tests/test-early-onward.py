@@ -52,6 +52,23 @@ with tempfile.TemporaryDirectory() as folder:
                                               "bird-release-verify.c", "bird-hand-over.c"]
 
 guest = runpy.run_path(str(ROOT/"tools/cloud/check-two-lines.py"))
+# The ordinary next start can itself repair a dirty bit. Neither that clean bit
+# nor a first start that only printed the prompt proves a forced pass.
+with tempfile.TemporaryDirectory() as folder:
+    card = Path(folder)/"card"
+    with card.open("wb") as f:
+        f.seek(guest["BOOT_AT"] + 0x41)
+        f.write(b"\0")
+    prompt = "Repairing filesystem...\n\n"
+    result = "fsck.fat 4.2\nWriting changes.\n/dev/mmcblk0p1: 12 files\n"
+    fixed = guest["repaired"]
+    assert fixed(card, prompt + result)
+    assert not fixed(card, prompt)
+    assert not fixed(card, result + prompt)
+    assert not fixed(card, prompt + result.replace("p1:", "p2:"))
+    guest["open_bird"](card, 1)
+    assert not fixed(card, prompt + result)
+
 way = guest["took_way"]
 answer = "LOG [ 0.123456] bird-init onward="
 yes, no = answer+"ordinary\n", answer+"not ordinary, 14\n"
