@@ -72,7 +72,8 @@ static volatile uint32_t *panel;
 static uint32_t background[KIT_W];
 static bool plain[KIT_H], exposed;
 static short dirty_from[KIT_H], dirty_to[KIT_H];
-static bool dirty, qr_shown;
+static bool full_damage, qr_shown;
+static int dirty_top = KIT_H, dirty_bottom;
 static void (*on_show)(void);
 static bool grab_wanted, grabbed;
 #ifdef BIRD_DEVICE_NO_STICKS
@@ -147,13 +148,29 @@ uint32_t *kit_canvas(void)
 
 void kit_changed(int x, int y, int w, int h)
 {
+    if (full_damage)
+        return;
     int right = x + w, bottom = y + h;
     if (x < 0) x = 0;
     if (y < 0) y = 0;
     if (right > KIT_W) right = KIT_W;
     if (bottom > KIT_H) bottom = KIT_H;
-    if (x >= right)
+    if (x >= right || y >= bottom)
         return;
+    /* A full clear includes all later drawing until the picture is taken.
+     * Discard earlier partial marks so none can leak into the next one. */
+    if (!x && !y && right == KIT_W && bottom == KIT_H) {
+        if (dirty_bottom) {
+            memset(dirty_from, 0, sizeof(dirty_from));
+            memset(dirty_to, 0, sizeof(dirty_to));
+            dirty_top = KIT_H;
+            dirty_bottom = 0;
+        }
+        full_damage = true;
+        return;
+    }
+    if (y < dirty_top) dirty_top = y;
+    if (bottom > dirty_bottom) dirty_bottom = bottom;
     for (; y < bottom; y++) {
         if (dirty_from[y] >= dirty_to[y]) {
             dirty_from[y] = (short)x;
@@ -162,24 +179,32 @@ void kit_changed(int x, int y, int w, int h)
             if (x < dirty_from[y]) dirty_from[y] = (short)x;
             if (right > dirty_to[y]) dirty_to[y] = (short)right;
         }
-        dirty = true;
     }
 }
 
 void kit_show(void)
 {
-    if (!dirty || !panel)
+    if (!panel || (!full_damage && !dirty_bottom))
         return;
-    for (int y = 0; y < KIT_H; y++) {
-        int from = dirty_from[y], n = dirty_to[y] - from;
-        if (n > 0) {
+    if (full_damage) {
+        for (int y = 0; y < KIT_H; y++) {
             const uint32_t *row = plain[y] ? background : canvas + y * KIT_W;
-            memcpy((uint32_t *)panel + y * KIT_W + from, row + from, (size_t)n * 4);
+            memcpy((uint32_t *)panel + y * KIT_W, row, sizeof(background));
         }
-        dirty_from[y] = dirty_to[y] = 0;
+        full_damage = false;
+    } else {
+        for (int y = dirty_top; y < dirty_bottom; y++) {
+            int from = dirty_from[y], n = dirty_to[y] - from;
+            if (n > 0) {
+                const uint32_t *row = plain[y] ? background : canvas + y * KIT_W;
+                memcpy((uint32_t *)panel + y * KIT_W + from, row + from, (size_t)n * 4);
+            }
+            dirty_from[y] = dirty_to[y] = 0;
+        }
+        dirty_top = KIT_H;
+        dirty_bottom = 0;
     }
     __sync_synchronize();
-    dirty = false;
     if (on_show)
         on_show();
 }
@@ -191,20 +216,25 @@ void kit_on_show(void (*shown)(void))
 
 bool kit_damage(int *x, int *y, int *w, int *h)
 {
-    int left = KIT_W, right = 0, top = KIT_H, bottom = 0;
-    if (!dirty)
+    if (full_damage) {
+        full_damage = false;
+        *x = *y = 0;
+        *w = KIT_W, *h = KIT_H;
+        return true;
+    }
+    if (!dirty_bottom)
         return false;
-    for (int row = 0; row < KIT_H; row++) {
+    int left = KIT_W, right = 0;
+    for (int row = dirty_top; row < dirty_bottom; row++) {
         if (dirty_from[row] < dirty_to[row]) {
             if (dirty_from[row] < left) left = dirty_from[row];
             if (dirty_to[row] > right) right = dirty_to[row];
-            if (row < top) top = row;
-            bottom = row + 1;
         }
         dirty_from[row] = dirty_to[row] = 0;
     }
-    dirty = false;
-    *x = left, *y = top, *w = right - left, *h = bottom - top;
+    *x = left, *y = dirty_top, *w = right - left, *h = dirty_bottom - dirty_top;
+    dirty_top = KIT_H;
+    dirty_bottom = 0;
     return true;
 }
 
