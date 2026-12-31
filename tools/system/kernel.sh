@@ -435,6 +435,7 @@ split_card_guard=0
 if [ "$split_card_guard" = 1 ]; then
     [ "$kernel_split$card_kept$card_1v8$both_kernels" = 1111 ]
     recipe_patch "$recipe/split-card-guard.patch" -p1 --fuzz=0
+    recipe_patch "$recipe/split-card-count.patch" -p1 --fuzz=0
 fi
 # A new state of the processor is told to each core in turn, and the start waits for the answer. That thread goes first now.
 # Same page, up to 3 ms (estimate). Off until a handheld has tried it.

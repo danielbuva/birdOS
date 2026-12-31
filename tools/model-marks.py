@@ -216,6 +216,7 @@ MODELS = {
         "tools/system/card-find.patch": ("a", ""),
         "tools/system/card-kept.patch": ("a", ""),
         "tools/system/split-card-guard.patch": ("a", ""),
+        "tools/system/split-card-count.patch": ("a", ""),
         "tools/system/card-1v8-split.patch": ("a", ""),
         "tools/system/middle-part.patch": ("a", ""),
         "tools/system/first-blocks-ready.patch": ("a", ""),

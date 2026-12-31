@@ -40,7 +40,7 @@ with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step
   in a restart for nothing, which is found.
 - **A restart can't be canceled.** Linux's own driver for the watchdog may begin in the last half second and set 16 s. The core that gave up looks again
   and sets the half second anew. Without that the unit goes on with a core lost, which is found. The model lets the driver do this once, as it begins.
-- **A failed start stays counted.** In that half second `/init` may tell the loader that all went well. The core that gave up counts the start as failed again, otherwise the next one is not U-Boot's, which is found.
+- **A failed start must stay counted.** The running recipe checks the count every millisecond for the watchdog's half second. A clear can come *after* the last check. The old model prohibited just that reset. Allowing it finds `built-count` in 17 steps even with the checks. The experiment below prevents that clear.
 - **The drivers start when the blocks before them are checked, before they are in place.** The archive's own wait has to be over (it can sleep between two looks), and the
   thread takes the card with the flag, so that nobody is in the middle of a look at the controller. Each is found when left out. Then `coming` is 0 and nobody
   reads the loader's list or stops the card any more. That it also asks whether a restart has begun is one look more than needed: whoever restarts keeps the flag, or is the thread itself.
@@ -150,6 +150,27 @@ everything needed to read a block are already in memory. It leaves out
 registers, changes of clock, sleep and power off. The emulated board
 checks the actual timeouts and follows the watchdog through the next
 start into the whole kernel. That still needs a readable card.
+
+## Which core has the last word
+
+With `split_card_guard=1` (off), [the RTC change](../../system/split-card-count.patch)
+keeps a late clear from undoing a restart. [The small model](count_tests.blood)
+expands the restart and clear in [built.blood](built.blood). A writer marks
+itself present before asking if a restart has begun. The first core to
+restart marks that fact before checking for a writer. Both exchanges are
+full barriers. An earlier writer gets its store through to the RTC, reads
+back and releases its flag. A later writer gets `EBUSY`.
+
+There are 31 states and 46 transitions. Letting a new writer in, counting
+without checking an existing writer or dropping the readback each loses the
+count in 8 or 9 steps. A reset is possible immediately after any change
+once the timer is armed. One recheck can make the count good again, but
+the proof never needs that recheck.
+
+The model assumes working clocks and a working RTC. A single store and
+readback in resident code with local interrupts disabled must finish in
+under 1 ms. Linux bounds the wait even on broken hardware. The proof
+covers the RTC driver, not writes from outside Linux.
 
 ## The early archive in two
 

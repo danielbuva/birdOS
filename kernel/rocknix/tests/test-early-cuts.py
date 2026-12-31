@@ -38,6 +38,7 @@ BESIDE = {
     "devices-beside": "records-beside",
     "start-reads-first": "files-ahead",
     "first-blocks-ready": "start-reads-first",
+    "split-card-guard": "both-kernels",
 }
 for name, before in BESIDE.items():
     switch = "inputs_beside" if name == "input-numbers" else name.replace("-", "_")
@@ -46,6 +47,13 @@ for name, before in BESIDE.items():
     assert RECIPE.count(f"{name}.patch") == RECIPE.count(line) == 1, name
     assert RECIPE.index(f"\n{switch}=0\n") < RECIPE.index(line), name
     assert not before or RECIPE.index(f'"$recipe/{before}.patch"') < RECIPE.index(line), name
+
+# Both recovery changes have to be present or absent together.
+card = RECIPE.split('if [ "$split_card_guard" = 1 ]; then', 1)[1].split('\nfi\n', 1)[0]
+assert '"$kernel_split$card_kept$card_1v8$both_kernels" = 1111' in card
+assert re.findall(r'recipe_patch "\$recipe/(.*?).patch" -p1 --fuzz=0', card) == ["split-card-guard", "split-card-count"]
+assert RECIPE.count("split-card-count.patch") == 1
+
 # Even one unrecognized initcall, including a future driver, closes the overlap.
 devices = runpy.run_path(str(ROOT / "tools/system/devices-beside.py"))
 rows = ["ffff800080100004 D __initcall4_start"]

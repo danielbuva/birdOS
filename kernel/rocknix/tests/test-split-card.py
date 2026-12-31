@@ -52,7 +52,7 @@ for bad in ((front, at, archive, left - 1, copy), (front, at, archive, left, cop
 
 
 def verify(order, events, log=None):
-    options = dict(tf1=1, order=order, spoiled=('timeout', card.ARCHIVE, 512, 2), plan=((1, 1024), (2, 2048)))
+    options = dict(tf1=1, blocks=3, order=order, spoiled=('timeout', card.ARCHIVE, 512, 2), plan=((1, 1024), (2, 2048)))
     if log is None:
         log = ready
     return card.check(options, log, events, {card.ARCHIVE: 41})
@@ -76,13 +76,14 @@ for order, events in [('before', [*faults, absent, present]), ('between', [absen
     for old, new in [(' 42 ', ' 43 '), ('0x100', '0x104'), ('absent', 'present'), ('CMD18', 'CMD17')]:
         assert verify(order, [event.replace(old, new) for event in events])
     assert verify(order, events, ready + 'test: TF1 power off before the last block\n')
-    for missing in ('2 parts', 'all', '2 errors', 'read the selector'):
+    assert verify(order, events + ['TF1: CMD17 43 512'])
+    for missing in ('2 parts', 'all 3', '2 errors', 'read the selector'):
         assert verify(order, events, ready.replace(missing, ''))
 print('ok - target sectors, timeout counts, order of the switch and the read, and a working disk')
 
 # The scan must occur with exactly this piece next, not after the whole block.
 reads = ['TF1: CMD18 42 1024', 'TF1: CMD18 43 2048']
-options = dict(tf1=1, plan=((1, 1024), (2, 2048)))
+options = dict(tf1=1, blocks=3, plan=((1, 1024), (2, 2048)))
 for target in (0, 1):
     for done in (0, 1, 2):
         events = reads[:done] + [absent, present] + reads[done:]
@@ -92,8 +93,13 @@ for target in (0, 1):
 events = [reads[1], absent, present, reads[0]]
 assert card.check(dict(options, prefix=0), ready.replace('2 errors', '0 errors'), events, {card.ARCHIVE: 41})
 options.update(again=True, cleared=True)
-proof = "count=42534601\ncleared=00000000\nthe card can't be read\ncount=42534602\ncard test: read the selector\n"
+proof = "count=42534601\ncleared=00000000\nthe card can't be read\ncard test: refused a late clear\ncount=42534602\ncard test: read the selector\n"
 assert not card.check(options, proof, [absent, present], {})
+msg = "card test: refused a late clear\n"
+assert not card.check(options, proof.replace(msg, '').replace("the card", msg + "the card"), [absent, present], {})
+assert card.check(options, proof.replace(msg, '') + msg, [absent, present], {})
+stale = proof.replace("card test: read the selector\n", "").replace("cleared=", "card test: read the selector\ncleared=")
+assert card.check(options, stale, [absent, present], {})
 for part in proof.splitlines():
     assert card.check(options, proof.replace(part, ''), [absent, present], {})
 print('ok - partial reads at the switch and clearing the count before the restart')

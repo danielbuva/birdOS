@@ -1,0 +1,117 @@
+SPDX-License-Identifier: GPL-2.0-only
+Linux 7.0.11 with split-card-guard.patch. A successful start clears the
+unfinished count through the RTC driver. Don't let it undo recovery in
+the last millisecond before reset.
+
+--- a/include/linux/bird-late.h
++++ b/include/linux/bird-late.h
+@@ -30,6 +30,9 @@
+ extern u32 bird_late_before;
+ /* Has the card sent nothing new for so long that nothing will come? *since is the wait's own, 0 at first. */
+ bool bird_late_stuck(u64 *since);
++/* Offset from the RTC base, as in kernel/bird-boot/boot.h. */
++#define BIRD_COUNT_OFFSET 0x118
++int bird_late_write_count(void __iomem *word, u32 value);
+ void __noreturn bird_late_restart(const char *why);
+ /* The early archive is there: drivers/mmc/host/bird-archive.c. */
+ void bird_archive_wait(void);
+--- a/drivers/rtc/rtc-sun6i.c
++++ b/drivers/rtc/rtc-sun6i.c
+@@ -11,6 +11,7 @@
+  * Copyright (c) 2013, Carlo Caione <carlo.caione@gmail.com>
+  */
+ 
++#include <linux/bird-late.h>
+ #include <linux/clk.h>
+ #include <linux/clk-provider.h>
+ #include <linux/clk/sunxi-ng.h>
+@@ -694,8 +695,18 @@
+ 	u32 *val = _val;
+ 	int i;
+ 
+-	for (i = 0; i < bytes / 4; ++i)
+-		writel(val[i], chip->base + SUN6I_GP_DATA + offset + 4 * i);
++	for (i = 0; i < bytes / 4; ++i) {
++		unsigned int reg = SUN6I_GP_DATA + offset + 4 * i;
++
++		if (reg == BIRD_COUNT_OFFSET) {
++			int err = bird_late_write_count(chip->base + reg, val[i]);
++
++			if (err)
++				return err;
++		} else {
++			writel(val[i], chip->base + reg);
++		}
++	}
+ 
+ 	return 0;
+ }
+--- a/arch/arm64/mm/bird-late.c
++++ b/arch/arm64/mm/bird-late.c
+@@ -172,7 +172,7 @@
+ #define SESSION_TAKEN	7		/* of bird,spl-card: the loader has the ROM's card */
+ #define SESSION_BLOCKS	BIT(30)		/* and it counts in sectors */
+ #define WATCHDOG	0x030090a0
+-#define COUNT		0x07000118	/* unfinished starts, as in kernel/bird-boot/boot.h */
++#define COUNT		(0x07000000 + BIRD_COUNT_OFFSET)
+ #define COUNT_MAGIC	0x42534600
+ 
+ struct piece { __le32 config, bytes, to, next; };
+@@ -301,6 +301,32 @@
+ 	writel(0x0a57 << 1 | 1, watchdog + 0x10);
+ }
+ 
++/*
++ * Only the driver writes this word for /init. Keep the store and
++ * readback here in the front, interrupts off. The two full exchanges
++ * (here and in restart) keep the writer and the first failing core
++ * from both missing one another. No lock on the exception path.
++ */
++static atomic_t writing_count = ATOMIC_INIT(0);
++
++int bird_late_write_count(void __iomem *word, u32 value)
++{
++	unsigned long flags;
++	int err = -EBUSY;
++
++	local_irq_save(flags);
++	if (!atomic_xchg(&writing_count, 1)) {
++		if (!atomic_read(&begun)) {
++			writel(value, word);
++			readl(word);
++			err = 0;
++		}
++		atomic_set_release(&writing_count, 0);
++	}
++	local_irq_restore(flags);
++	return err;
++}
++
+ /* The loader has to see that this start failed. */
+ static __always_inline void count_it(void)
+ {
+@@ -311,7 +337,7 @@
+ }
+ 
+ /*
+- * The other cores run on for that half second. /init may tell the loader in it that this start went well, and
++ * The other cores run on for that half second. Keep checking the count as a precaution.
+  * Linux's own driver for the watchdog may begin and set 16 s. Each bite() begins the half second anew, so there is a limit.
+  */
+ static void __noreturn until_it_bites(void __iomem *watchdog)
+@@ -399,6 +425,15 @@
+ 	/* Several cores may find it at once, and the message below may itself need missing code. */
+ 	if (atomic_xchg(&begun, 1))
+ 		until_it_bites(watchdog);
++	/* No new clear can succeed. Finish an in-flight RTC store
++	 * before counting and arming the timer, even with the card
++	 * already given away. Bound even this wait on failing hardware. */
++	if (atomic_read_acquire(&writing_count)) {
++		u64 end = now() + ticks(1000);
++
++		while (atomic_read_acquire(&writing_count) && now() < end)
++			cpu_relax();
++	}
+ 	/* A core that is reading right now ends that by itself. No other begins to. */
+ 	if (!READ_ONCE(given))
+ 		stop_card(mmc());

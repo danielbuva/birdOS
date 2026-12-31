@@ -1029,6 +1029,9 @@ def main():
             assert source.count(wait) == 1
             source = source.replace(wait, f'!access(T "chosen/bird,late-archive", F_OK) && {wait}')
         if SPLIT_CARD:
+            wait = '    /* Linux reads the rest of its code when it likes. */'
+            assert source.count(wait) == 1
+            source = source.replace(wait, split_card.RECLEAR + wait)
             source = source.replace('    int n = klog', split_card.READ_CARD + '    int n = klog')
         (work / 'init.c').write_text(source)
         run(cc, '-O2', '-static', '-o', work / 'init', work / 'init.c')
@@ -1379,7 +1382,7 @@ def main():
             if options.get('again') and not ALONE and found['safe'][:4] != bytes((0, 0, 0, 1)):
                 bad.append('safe mode')
             if 'tf1' in options:
-                bad += split_card.check(options, last, said, start)
+                bad += split_card.check(options, text, said, start)
             if options.get('why') and not re.search(options['why'], text):
                 bad.append('the reason')
             # The kernel's test sends one of its four calls to core 1

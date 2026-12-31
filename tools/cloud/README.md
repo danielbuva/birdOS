@@ -611,6 +611,11 @@ actual order of the errors and the samples, and Linux's count of checked
 blocks and read errors. A finished start must mount the volume read-only
 and read the selector. When retries run out, check the reason, the
 watchdog, the loader's count and the disk on the recovery start too.
+`ONLY='TF1 exhausted after clearing the count$'` also tries the clear
+again on another core as soon as the failed start has been counted.
+It must get `EBUSY` with the count intact, even if the timer has time
+to restore a lost count before the next start.
+
 This guest uses a small /init. It tests the disk and the kernel. The
 menu and the application contract need a separate start.
 

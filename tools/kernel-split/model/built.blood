@@ -81,8 +81,8 @@ pub struct Built {
     pub asks_soon: bool = true,
     /// Whoever gave up looks at the watchdog again and again.
     pub watches: bool = true,
-    /// And at the loader's count of starts that didn't finish.
-    pub counts_again: bool = true,
+    /// A clear through the RTC driver can't undo the restart's count.
+    pub refuses_clear: bool = true,
     /// A piece counts when the one after it is finished.
     pub next_too: bool = true,
     /// Whether all was sent is asked before the block is read.
@@ -254,11 +254,12 @@ impl verify.Model<Unit, Ev> for Built {
             out.push(Ev.Print { needs: false })
             if !everything(m, u) { out.push(Ev.Print { needs: true }) }
         }
-        // It looks every millisecond, and the half second is far longer.
-        if u.timer && (u.told != 1u8 || !m.counts_again) { out.push(Ev.Fires) }
-        // Earlier it doesn't matter: whoever restarts counts the start again first.
-        if u.driver && u.begun != 0u8 && u.told == 0u8 { out.push(Ev.Tells) }
-        if m.counts_again && u.told == 1u8 { out.push(Ev.Counts) }
+        // A clear could come just before reset. There need not be one more tick.
+        if u.timer { out.push(Ev.Fires) }
+        // Here the restart has counted. Earlier clears are harmless.
+        // count_tests.blood separates the exchanges, the store and the timer.
+        if !m.refuses_clear && u.driver && u.begun != 0u8 && u.told == 0u8 { out.push(Ev.Tells) }
+        if u.told == 1u8 { out.push(Ev.Counts) }
         if u.timer && u.driver && !u.lost { out.push(Ev.Loses) }
         if m.watches && u.begun != 0u8 && !u.timer && (u.lost || u.a.still || u.b.still || u.c.still) { out.push(Ev.Bites) }
         if !u.stalled {
@@ -517,6 +518,9 @@ pub fn built(name: str, m: Built, expect: Expect) needs { std.test.Asserts } {
     let sp = verify.spec<Built, Unit, Ev>(m)
     let found = sp.try_explore(.{ name: name.clone(), deadlock: expect != Expect.Hangs, max_states: .Some(60000000u64) })
     let safe = say_built(sp, "${name} safety", found.verdict.clone())
+    if !m.refuses_clear {
+        if found.verdict is verify.Proof.Violated { detail, .. } { assert "${detail}".contains("built-count") }
+    }
     if expect == Expect.Unsafe {
         assert !safe
         return

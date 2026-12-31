@@ -37,6 +37,20 @@ def transfers(front, table, archive, left, copy):
         raise ValueError('missing last block')
 
 
+# Issue the same write again from a running core after the first failed
+# read has exhausted its retries. The watchdog can fire before the next
+# 1 ms check. A subsequent repair of the count is too late in that case.
+RECLEAR = r'''    if (rtc != MAP_FAILED && !access(T "chosen/bird,late-archive", F_OK)
+        && strstr(log, "bird.late_cleared=")) {
+        for (int i = 0; i < 3000 && !(rtc[0x118 / 4] & 255); i++) usleep(1000);
+        errno = 0;
+        if (rtc[0x118 / 4] == 0x42534601 && clear_unfinished("", 1) < 0 && errno == EBUSY
+            && rtc[0x118 / 4] == 0x42534601)
+            puts("card test: refused a late clear");
+    }
+'''
+
+
 # Reaching /init alone proves little. Check a real file on the disk, even on
 # the whole kernel after a restart. No file or directory is written on the card.
 READ_CARD = r'''    mkdir("/check", 0755);
@@ -62,6 +76,7 @@ def cases(row, words, front, table, fast, archive, layout):
         at, copy = struct.unpack_from('<2I', front, address)
         if not copy or at + copy != length:
             raise ValueError('bad copy of the middle part')
+    blocks, = struct.unpack_from('<I', front, table + 4)
     reads = list(transfers(front, table, archive, left, copy))
 
     plan = tuple((offset // SECTOR, amount) for _, _, offset, amount in reads)
@@ -69,7 +84,7 @@ def cases(row, words, front, table, fast, archive, layout):
         raise ValueError('a shared start sector needs a separate target')
 
     def one(name, absent=0, missed=0, offset=0, order='', block=0, reason=None, args='', **extra):
-        options = dict(tf1=absent, order=order, plan=plan, **extra)
+        options = dict(tf1=absent, order=order, plan=plan, blocks=blocks, **extra)
         if missed:
             options['spoiled'] = ('timeout', ARCHIVE, offset, missed)
         if not args:
@@ -129,12 +144,17 @@ def check(options, text, said, start):
                 problems.append('order of card detect and timeout')
     elif faults:
         problems.append('unexpected timeout')
-    if options.get('cleared') and not re.search(
-            r"^count=42534601\n(?s:.*?)^cleared=00000000\n(?s:.*?)the card can't be read(?s:.*?)^count=42534602$", text, re.M):
-        problems.append('the unfinished count was not cleared before the failure and restored on restart')
+    if options.get('cleared'):
+        between = re.search(r"^count=42534601\n.*?^cleared=00000000\n(.*?)^count=42534602$", text, re.M | re.S)
+        if not between or "the card can't be read" not in between[1]:
+            problems.append('the unfinished count was not cleared before the failure and restored on restart')
+        # A second core may print before or after the restart message.
+        if not between or "card test: refused a late clear\n" not in between[1]:
+            problems.append('a late clear must fail before the watchdog fires')
     if not options.get('again'):
         done = re.search(r'bird-late: Linux read on from sector (\w+), (\d+) parts, (\d+) errors', text)
-        if not done or int(done[2]) != len(options['plan']) or int(done[3]) != len(faults) or 'bird-late: all' not in text:
+        all_in = "bird-late: all %d blocks in place" % options['blocks']
+        if not done or int(done[2]) != len(options['plan']) or int(done[3]) != len(faults) or all_in not in text:
             problems.append('late reads')
         # Account for every piece and retry, including the shared sectors. A
         # retry is at the interrupted piece, not the start of the block.
@@ -152,10 +172,15 @@ def check(options, text, said, start):
             at = options['prefix']
             if before != options['plan'][:at]:
                 problems.append(f'expected the first {at} pieces at the negative sample, got {len(before)}')
+        if any(first <= int(line.split()[2]) < last for line in events if line.startswith('TF1: CMD17 ')):
+            problems.append('unexpected single-sector read of late code')
         if expected != sent:
             problems.append(f'missing reads {expected - sent}, extra reads {sent - expected}')
     if 'test: TF1 power off before the last block' in text:
-        problems.append('the controller powered off with late code on the card')
-    if 'card test: read the selector' not in text:
+        problems.append('power-off requested while late code was outstanding')
+    # An interrupted /init can already have printed a count or read a
+    # file. Require a read by the kernel that actually finished.
+    last = re.split(r'^count=[0-9a-f]{8}$', text, flags=re.M)[-1]
+    if 'card test: read the selector' not in last.splitlines():
         problems.append('no disk')
     return problems
