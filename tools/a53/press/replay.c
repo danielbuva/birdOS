@@ -6,8 +6,11 @@
 static struct frame frames[65536];
 static struct counts controls[2][65536];
 
-int main(void)
+int main(int argc, char **argv)
 {
+	bool cold = argc == 2 && !strcmp(argv[1], "--cold");
+	if (!cold && argc != 1)
+		return 2;
 	int n, hz, ms, phase;
 	int64_t budget;
 	if (scanf("%d %d %d %d %" SCNd64, &n, &hz, &ms, &phase, &budget) != 5 ||
@@ -31,7 +34,7 @@ int main(void)
 		return 2;
 	for (int how = TWO; how <= SHRINK_LATE; how++) {
 		struct result r = replay_audio(frames, n, hz == 120 ? HZ120 : HZ60, hz / 60,
-				how, budget, ms, take_ns(ms) * phase / 4, controls[how == TWO || how == LATE ? TWO : THREE]);
+				how, budget, ms, take_ns(ms) * phase / 4, controls[how == TWO || how == LATE ? TWO : THREE], cold);
 		printf("%.6f %.6f %.6f %d %d %d %d %d %" PRId64 " %d %d %" PRId64 " %d %d\n",
 				r.p50, r.p99, r.max, r.late, r.held, r.early, r.drops, r.gaps, r.dry,
 				r.sleeps, r.stopped, r.peak, r.first_picture, r.first_sound);

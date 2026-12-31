@@ -139,9 +139,10 @@ def encode(rows):
     return "".join("%d %d %d %d %d\n" % row for row in rows)
 
 
-def run(exe, count, body, hz, latency, phase, budget):
+def run(exe, count, body, hz, latency, phase, budget, *, cold=False):
     data = f"{count} {hz} {latency} {phase} {budget * 1000}\n" + body
-    result = subprocess.run([exe], input=data, text=True, capture_output=True, check=True, timeout=60)
+    command = [exe, "--cold"] if cold else [exe]
+    result = subprocess.run(command, input=data, text=True, capture_output=True, check=True, timeout=60)
     lines = result.stdout.splitlines()
     if len(lines) != len(ARMS):
         raise ValueError("incomplete replay")
@@ -154,7 +155,7 @@ def run(exe, count, body, hz, latency, phase, budget):
     failed = [f"{new}.{metric}" for old, new in PAIRS for metric in
               ("late", "held", "early", "dropped", "gaps", "dry_ns", "stopped", "first_picture", "first_sound")
               if arms[new][metric] > arms[old][metric]]
-    return dict(hz=hz, ring_ms=latency, phase=phase, budget_us=budget, frames=count, arms=arms, failed=failed)
+    return dict(hz=hz, ring_ms=latency, phase=phase, cold=cold, budget_us=budget, frames=count, arms=arms, failed=failed)
 
 
 def verdict(results):
@@ -182,6 +183,8 @@ def verdict(results):
                 r = min(failures, key=lambda x: x["arms"][new][key])
                 first[key] = dict(run=r["arms"][new][key], test=r.get("test"),
                                   hz=r["hz"], ring_ms=r["ring_ms"], phase=r["phase"])
+                if r.get("cold"):
+                    first[key]["cold"] = True
                 if "cpu_scale" in r:
                     first[key]["cpu_scale"] = r["cpu_scale"]
                 if "audio" in r:
@@ -198,6 +201,8 @@ def matrix(exe, rows, budget):
         for ms in (40, 48, 64):
             for phase in range(4):
                 yield run(exe, len(rows), body, hz, ms, phase, budget)
+                if ms == 64:
+                    yield run(exe, len(rows), body, hz, ms, phase, budget, cold=True)
 
 
 def disturbed(rows):
@@ -244,6 +249,7 @@ def main():
     parser.add_argument("--exercise", action="store_true", help="also screen both sound orders and transitions")
     parser.add_argument("--cpu-scale", type=int, action="append",
                         help="multiply clock CPU time, repeat with --screen to test one allowance at several speeds")
+    parser.add_argument("--cold", action="store_true", help="use the initial ring fill on opening the stream")
     parser.add_argument("--all-phases", action="store_true", help="try four offsets into a graph cycle")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--control", type=Path, action="append", help="one independent control, supply at least twice")
@@ -255,6 +261,8 @@ def main():
         parser.error("multiple CPU speeds need --screen")
     if scales[0] < 1 or scales[-1] > 100 or (scales != [1] and a.kind != "clock"):
         parser.error("CPU scaling requires clock data and a factor in 1..100")
+    if a.cold and a.screen:
+        parser.error("--screen already checks both starting fills")
     if a.exercise and not a.screen:
         parser.error("--exercise needs --screen")
     if a.screen and (not a.control or a.kind not in ("clock", "costs")):
@@ -299,7 +307,7 @@ def main():
             budget = budget_us(rows) if a.envelope else fixed
             for hz in (60, 120):
                 for phase in (range(4) if a.all_phases else (2,)):
-                    result = run(exe, len(rows), body, hz, a.ring_ms, phase, budget)
+                    result = run(exe, len(rows), body, hz, a.ring_ms, phase, budget, cold=a.cold)
                     print(json.dumps(dict(result, source=path.name, kind=a.kind, retrospective=a.envelope,
                                           cpu_scale=scales[0], gpu_us=a.gpu_us, wake_us=None if a.kind == "costs" else a.wake_us,
                                           grouped_redraws=sum(bool(row[4] & BREAK) for row in rows),

@@ -422,18 +422,20 @@ static void checkpoints(void)
 
 static void stress(void) {
 	static struct counts controls[2][FRAMES];
-	static const int sizes[] = { 40, 48, 64 };
+	static const struct { int ms; bool cold; } rings[] = {
+		{40, true}, {48, true}, {64, true}, {64, false}
+	};
 	unsigned runs = 0, active = 0;
 	for (unsigned t = 0; t < sizeof(traces) / sizeof(*traces); t++) {
 		traces[t].make();
 		for (int d = 1; d <= 2; d++)
-			for (unsigned k = 0; k < sizeof(sizes) / sizeof(*sizes); k++)
+			for (unsigned k = 0; k < sizeof(rings) / sizeof(*rings); k++)
 				for (int phase = 0; phase < 4; phase++) {
 					struct result r[5];
 					for (int j = 0; j < 5; j++)
 						r[j] = replay_audio(trace, FRAMES, d == 2 ? HZ120 : HZ60,
-							d, j, (int64_t)(traces[t].cost * MS), sizes[k], phase * take_ns(sizes[k]) / 4,
-							controls[j == TWO || j == LATE ? TWO : THREE]);
+							d, j, (int64_t)(traces[t].cost * MS), rings[k].ms, phase * take_ns(rings[k].ms) / 4,
+							controls[j == TWO || j == LATE ? TWO : THREE], rings[k].cold);
 					for (int j = LATE; j <= SHRINK_LATE; j++) {
 						struct result b = r[j == LATE ? TWO : THREE], a = r[j];
 						runs++;
@@ -441,8 +443,9 @@ static void stress(void) {
 						if (a.early > b.early || a.late > b.late || a.held > b.held ||
 								a.drops > b.drops || a.gaps > b.gaps || a.dry > b.dry || a.stopped ||
 								a.first_picture || a.first_sound) {
-							fprintf(stderr, "failed %s %d Hz %d ms phase %d policy %d picture %d sound %d\n",
-								traces[t].name, d * 60, sizes[k], phase, j, a.first_picture, a.first_sound);
+							fprintf(stderr, "failed %s %d Hz %d ms %s phase %d policy %d picture %d sound %d\n",
+								traces[t].name, d * 60, rings[k].ms, rings[k].cold ? "start" : "steady",
+								phase, j, a.first_picture, a.first_sound);
 							failures++;
 						}
 					}

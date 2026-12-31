@@ -25,7 +25,7 @@ enum event {
 	DISPLAY = 8,      /* another display may be lit */
 	FENCE = 16,       /* no valid finish time */
 	QUIET = 32,       /* no samples by the end of this run */
-	RESTORE = 64,     /* the stream starts again half full */
+	RESTORE = 64,     /* restart using the chosen initial fill */
 	AFTER = 128,      /* the core sends audio after the video callback */
 };
 
@@ -84,14 +84,17 @@ static int64_t take_ns(int ms)
 	return samples * 1000000000LL / 48000;
 }
 
-static struct stream start_audio(int ms, int64_t first)
+static struct stream start_audio(int ms, int64_t first, bool cold)
 {
 	int64_t half = ms * MS / 2;
 	int64_t request = half - 1000000000LL / 60;
 	if (request < 128 * 1000000000LL / 48000)
 		request = 128 * 1000000000LL / 48000;
 	int64_t room = ms < 64 ? half + 20 * MS + request : ms * MS;
-	return (struct stream){half, first, take_ns(ms), half, room};
+	/* pwire_open primes the ring only if it has extra space above
+	 * the rate control size. The 64 ms stream starts empty. */
+	int64_t fill = cold && room == 2 * half ? 0 : half;
+	return (struct stream){fill, first, take_ns(ms), half, room};
 }
 
 static void consume(struct stream *s, int64_t now, struct result *r)
@@ -126,7 +129,7 @@ static int64_t produce(struct stream *s, int64_t now, int64_t frame, struct resu
  * individually as well as by the number of late pictures. */
 static struct result replay_audio(const struct frame *trace, int frames, int64_t period,
 		unsigned refreshes, enum how how, int64_t budget, int latency, int64_t phase,
-		struct counts *control)
+		struct counts *control, bool cold)
 {
 	struct bird_pace pace;
 	struct result r = {0};
@@ -134,7 +137,7 @@ static struct result replay_audio(const struct frame *trace, int frames, int64_t
 	int64_t gpu = 0, pending = 0, pending_ready = 0;
 	int64_t *wait = NULL;
 	size_t n = 0, room = 0;
-	struct stream audio = start_audio(latency, now + phase);
+	struct stream audio = start_audio(latency, now + phase, cold);
 	bool paced = how >= LATE, spare = how >= SHRINK;
 	bool fast = false;
 	int gaps = 0;
@@ -151,13 +154,13 @@ static struct result replay_audio(const struct frame *trace, int frames, int64_t
 		if (nonblock != fast) {
 			bird_pace_interval(&pace, nonblock ? 0 : refreshes);
 			if (!nonblock) {
-				audio = start_audio(latency, now + phase);
+				audio = start_audio(latency, now + phase, cold);
 				press = now;
 			}
 			fast = nonblock;
 		}
 		if (f->event & RESTORE)
-			audio = start_audio(latency, now + phase);
+			audio = start_audio(latency, now + phase, cold);
 		if (!fast)
 			consume(&audio, now, &r);
 		if (f->event & DISPLAY)
@@ -274,6 +277,6 @@ static struct result replay_audio(const struct frame *trace, int frames, int64_t
 static inline struct result replay(const struct frame *trace, int frames, int64_t period,
 		unsigned refreshes, enum how how, int64_t budget, int64_t phase)
 {
-	return replay_audio(trace, frames, period, refreshes, how, budget, 64, phase, NULL);
+	return replay_audio(trace, frames, period, refreshes, how, budget, 64, phase, NULL, false);
 }
 #endif

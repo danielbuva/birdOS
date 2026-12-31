@@ -26,9 +26,12 @@ or state change, a second display, loss of fence times and sound starvation.
 The model calls [the same controller](../../system/bird-pace.h) the frontend
 uses. It overlaps CPU and GPU work, waits for the preceding flip before
 submitting the next and gates runs that need more than one refresh. It
-models a 48 kHz sound ring with 0.5% rate control. Its starting fill is
-half the requested time. The writer feeds the ring once per run. Real
-cores can write in several pieces. Bursts, a slow display worker and a
+models a 48 kHz sound ring with 0.5% rate control. The steady run starts
+with half the requested time in the ring. With `--cold`, use what
+`pwire_open` puts in it. At 64 ms that is nothing. At 40 and 48 ms the
+ring has extra room and the driver fills it halfway to the requested size.
+Count short pulls from the start, even before the first write. The
+writer feeds the ring once per run. Real cores can write in several pieces. Bursts, a slow display worker and a
 late timer have separate costs. A constant clock and the same sequence
 of work for all policies are assumptions.
 
@@ -76,14 +79,16 @@ policy gives a value to try. It stays zero on a loss, insufficient gain,
 a grouped redraw or a screen without `--exercise`. These values apply
 only to the workload and assumptions tested.
 
-`--screen` runs 24 combinations per held-out recording and speed. Add `--exercise`
-for 96. It tries the sound write before and after the video callback,
+`--screen` runs 32 combinations per held-out recording and speed,
+including both starts at 64 ms. Add `--exercise` for 128. It tries the sound write before and after the video callback,
 both in normal play and with these simulated events over the same trace.
 
 - CPU work rises from one third to the full recorded cost by halfway.
   The allowance still comes from full-cost controls.
-- A quarter of the way through, restore a state. Add 7 ms of work,
-  restart the stream half full and discard timing across the break.
+- A quarter of the way through, restore a state. Add 7 ms of work and
+  discard timing across the break. For stress, reopen the stream at the
+  chosen fill here and again when fast forward ends. The driver can
+  also keep a running stream through those events.
 - At halfway, fast forward for 12 runs. At two thirds, skip one audio
   write. At five sixths, signal a second display for the rest of the run.
 
@@ -252,8 +257,10 @@ pkg-config C flags for libdrm, libudev and libpipewire-0.3. Use
 [mesa-stand-in.py](../../system/mesa-stand-in.py) on the corresponding
 built Mesa tree to make `$kit/mesa.so`. The GPU finishes immediately.
 A clock stands in for scanout. The synthetic PipeWire graph services
-due 512-sample pulls when the writer enters or blocks. It exposes
-partial requests. It cannot measure output underruns.
+the pulls due when the writer enters or blocks. At 48 kHz it rounds the
+driver's requested cycle down to a power of two, 512 samples at 64 ms,
+256 at `--ring-ms 48` and 128 at `--ring-ms 40`. There is no competing
+stream. This exposes partial requests. It cannot measure output underruns.
 
 Use empty private tmpfs mounts on `/dev/input`, `/run/udev`,
 `/run/bird-lab`, `/run/bird` and `/storage`. No physical devices are

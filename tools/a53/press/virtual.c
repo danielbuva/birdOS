@@ -7,6 +7,7 @@
 #define drmHandleEvent lab_handle
 #define pw_thread_loop_wait lab_wait
 #define pw_thread_loop_lock lab_lock
+#define pw_properties_setf lab_properties_setf
 #define ioctl lab_ioctl
 #include "../frame-unit.c"
 #undef drmModeGetConnector
@@ -14,6 +15,7 @@
 #undef drmHandleEvent
 #undef pw_thread_loop_wait
 #undef pw_thread_loop_lock
+#undef pw_properties_setf
 #undef ioctl
 #include <errno.h>
 #include <fcntl.h>
@@ -29,7 +31,29 @@ struct dma_buf_export_sync_file { __u32 flags; __s32 fd; };
 
 static int64_t panel, audio, ready;
 static const int64_t period = 813 * 533 * 1000000LL / 26000;
-static const int64_t take = 512 * 1000000000LL / 48000;
+static int64_t take = 512 * 1000000000LL / 48000;
+
+/* frame-unit.c supplies up to 512 stereo frames. As in the replay, use the
+ * power of two below the request at 48 kHz, with no other active stream. */
+int pw_properties_setf(struct pw_properties *p, const char *key, const char *fmt, ...)
+{
+    (void)p;
+    if (!strcmp(key, PW_KEY_NODE_LATENCY)) {
+        if (strcmp(fmt, "%u/%u"))
+            abort();
+        va_list args;
+        va_start(args, fmt);
+        unsigned frames = va_arg(args, unsigned);
+        unsigned rate = va_arg(args, unsigned);
+        va_end(args);
+        if (rate != 48000 || frames < 128 || frames >= 1024)
+            abort();
+        unsigned quantum = frames >= 512 ? 512 : frames >= 256 ? 256 : 128;
+        stream.lent.requested = quantum;
+        take = quantum * 1000000000LL / rate;
+    }
+    return 1;
+}
 
 static int64_t ns(void)
 {

@@ -114,9 +114,27 @@ def model(d):
     assert sum(r[4] == replay.FAST for r in moved) == 12
     assert moved[8000][4] == replay.QUIET and moved[10000][4] == replay.DISPLAY
     cases = list(replay.exercise(exe, rows[:3600], budget))
-    assert len(cases) == 96
+    assert len(cases) == 128
+    assert sum(r["cold"] for r in cases) == 32
+    assert all(r["ring_ms"] == 64 for r in cases if r["cold"])
+    # At 64 ms the actual stream opens with nothing to give the first
+    # pull. The smaller rings are already half full on first use.
+    first = replay.encode(rows[:1])
+    for ms in (40, 48, 64):
+        warm = replay.run(exe, 1, first, 60, ms, 0, budget)
+        cold = replay.run(exe, 1, first, 60, ms, 0, budget, cold=True)
+        for arm in replay.ARMS:
+            assert warm["arms"][arm]["gaps"] == 0
+            assert cold["arms"][arm]["gaps"] == (ms == 64)
+            assert cold["arms"][arm]["dry_ns"] == (512 * 10**9 // 48000 if ms == 64 else 0)
     assert all(r["arms"]["both"]["stopped"] == r["events"] for r in cases)
-    assert replay.verdict(cases)["shrink"]["decision"] == "trial"
+    # A graph restart can lose less time yet have one more short pull.
+    # Keep it as a veto even though every steady-start comparison passes.
+    assert replay.verdict([r for r in cases if not r["cold"]])["shrink"]["decision"] == "trial"
+    verdict = replay.verdict(cases)["shrink"]
+    assert verdict["decision"] == "reject" and verdict["first_sound"]["cold"]
+    assert verdict["first_sound"]["run"] == 903
+    assert verdict["first_sound"]["audio"] == "after" and verdict["first_sound"]["events"]
     rows[900] = (18700000, 1500000, 70000, 300000, 0)
     rejected = replay.run(exe, len(rows), replay.encode(rows), 60, 64, 0, budget)
     assert "shrink.late" in rejected["failed"] and "both.stopped" in rejected["failed"]
@@ -131,15 +149,15 @@ def model(d):
     reject(replay.verdict, [b])
     rows[900] = (12553000, 1800000, 100000, 300000, 0)
     results = list(replay.matrix(exe, rows, 8334))
-    assert len(results) == 24
+    assert len(results) == 32
     policies = replay.verdict(results)
     assert policies["shrink"]["decision"] == "trial"
     assert policies["late"]["decision"] == policies["both"]["decision"] == "reject"
 
 
 def screen(d):
-    # The same held-out scene passes at one speed and vetoes late
-    # reading at another. There is one bound, from the slower controls.
+    # The extra held picture appears only at the slower speed.
+    # There is one bound, from the slower controls.
     n = 3600
     a, b, test = (d / x for x in ("a.clock", "b.clock", "test.clock"))
     for path in (a, b, test):
@@ -157,9 +175,12 @@ def screen(d):
     record = json.loads(result.stdout)
     assert record["budget_us"] == 9500 and record["tested_scales"] == [1, 4]
     policies = record["policies"]
-    assert policies["shrink"]["trial_us"] == 9500
+    # One extra short pull after a cold restart vetoes shrinking, too.
+    assert policies["shrink"]["trial_us"] == 0
+    assert policies["shrink"]["first_sound"]["cold"]
+    assert "first_picture" not in policies["shrink"]
     for name in ("both", "late"):
-        assert policies[name]["trial_us"] == 0 and policies[name]["comparisons"] == 192
+        assert policies[name]["trial_us"] == 0 and policies[name]["comparisons"] == 256
         assert policies[name]["first_picture"]["cpu_scale"] == 4
     for path in (a, b):
         assert subprocess.run(command + [path], capture_output=True).returncode == 2
