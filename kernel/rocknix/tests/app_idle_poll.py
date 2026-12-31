@@ -11,7 +11,7 @@ import time
 ROOT=Path(__file__).resolve().parents[3]
 HERE=Path(__file__).parent
 KIT=ROOT/"apps/kit"
-def check_idle(sources,extra=(),prepare=None):
+def check_idle(sources,extra=(),prepare=None,arguments=None):
     cc=shutil.which("clang") or shutil.which("gcc")
     if not cc or sys.platform!="linux":
         print("SKIP: app idle poll requires Linux and a compiler")
@@ -26,13 +26,14 @@ def check_idle(sources,extra=(),prepare=None):
         subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",words],check=True)
         (at/"layout").write_text("normal\n");(at/"style").write_text("colour\n")
         app_env,verify=prepare(at) if prepare else ({},lambda:None)
+        args=arguments(at) if arguments else []
         for w,h,device in ((720,480,None),(640,480,"rg35xxsp"),(720,720,"rgcubexx")):
             try_app.W,try_app.H=w,h
             flags=[] if not device else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/{device}/bird-device-contract.h"']
             exe=at/"app";log=at/f"polls-{w}x{h}"
             subprocess.run([cc,"-std=gnu11","-O2",*flags,"-I",KIT,*sources,*extra,HERE/"app-idle-poll-host.c",KIT/"bird-kit.c",KIT/"qrcodegen.c","-lm",
                             "-Wl,--wrap=poll","-o",exe],check=True)
-            app=try_app.App([exe],env={**app_env,"KIT_DIM_AFTER":"300","BIRD_IDLE_POLL_LOG":str(log),
+            app=try_app.App([exe,*args],env={**app_env,"KIT_DIM_AFTER":"300","BIRD_IDLE_POLL_LOG":str(log),
                                      "KIT_WORDS":str(words),"KIT_LAYOUT":str(at/"layout"),
                                      "KIT_LAYOUT_STYLE":str(at/"style"),"KIT_LANGUAGE":"en"})
             try:
