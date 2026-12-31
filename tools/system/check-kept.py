@@ -17,6 +17,7 @@ handover = import_module("check-handover")
 REAL = b"/usr/bin/bird-game-menu\0"
 MENU = Path("/tmp/stand-in-game-menu")       # as long as the real one: the test build's name for it is written over
 DATA = Path("/storage/bird-data/Bird")
+WIDTH = 640 if os.environ.get("BIRD_DEVICE") else 720  # The frontend refuses a box wider than its panel.
 STAND_IN = f"""#!{sys.executable}
 # One line of $CHECK_ANSWERS for each time the menu opens: "left games;pick games".
 import os, socket
@@ -33,7 +34,7 @@ while text := s.recv(1024).decode():
         log.flush()
         rows = []
         if not shown:
-            s.send(b"show\t0 0 720 480")
+            s.send(b"show\t0 0 {WIDTH} 480")
         shown = True
         if not answers:
             break

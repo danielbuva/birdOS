@@ -57,7 +57,7 @@ T
     cmake --build /tmp/moonlight -j"$(nproc)" >/dev/null
     $cross-strip -o /out/bin/moonlight /tmp/moonlight/moonlight
     compiler=$cross-gcc
-    if [[ ${BIRD_DEVICE:-} = rg35xxsp ]]; then compiler=/birdos/tools/device/cc.sh; fi
+    if [[ -n ${BIRD_DEVICE:-} ]]; then compiler=/birdos/tools/device/cc.sh; fi
     "$compiler" -mcpu=cortex-a53 -Os -std=gnu11 -s -Wall -Wextra -Werror -I/birdos/apps/kit -I/birdos/launcher \
         -o /out/bin/app /birdos/apps/moonlight/app.c /birdos/apps/moonlight/pc.c \
         /birdos/apps/kit/bird-kit.c /birdos/apps/kit/qrcodegen.c
@@ -76,7 +76,7 @@ if [ -n "${BIRD_TOOLBOX:-}" ]; then
 else
 net=()
 [ -z "${http_proxy:-}" ] || net=(--network host -e http_proxy)
-if [[ ${BIRD_DEVICE:-} = rg35xxsp ]]; then net+=(-e BIRD_DEVICE); fi
+if [[ -n ${BIRD_DEVICE:-} ]]; then net+=(-e BIRD_DEVICE); fi
 docker run --rm ${net[@]+"${net[@]}"} -v "$PWD:/src" -v "$out:/out" -v "$root:/birdos:ro" -e compile -e OWNER="$(id -u):$(id -g)" \
     "$image" bash -euc '
     if [ "$(dpkg --print-architecture)" != arm64 ]; then

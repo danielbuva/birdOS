@@ -16,15 +16,11 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vterm.h>
-#include "../kit/bird-kit.h"
+#include "terminal-layout.h"
 #include "font.h"
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof(*(a))))
-#define KEY_ROW 28
-#define KEYS_Y (KIT_H - 5 * (KEY_ROW + 6))
 #define PAST 2000               /* lines kept after they scrolled away */
-#define COLUMNS 90
-#define ROWS 30
 #define COMMANDS 40
 
 struct cell {
@@ -151,7 +147,7 @@ static void all_dirty(void)
 static void arrange(void)
 {
     int w = small ? 8 : 12, h = small ? 16 : 24;
-    int across = KIT_W / w, down = ((typing ? KEYS_Y : KIT_H) - HELP_H) / h;
+    int across = KIT_W / w, down = terminal_rows(typing, HELP_H, small);
     bool first = !cell_w;
     cell_w = w;
     cell_h = h;
@@ -598,7 +594,7 @@ int main(void)
     snprintf(path, sizeof(path), "%s/small", getenv("HOME") ? getenv("HOME") : "/tmp");
     small = !access(path, F_OK);
     columns = KIT_W / (small ? 8 : 12);
-    rows = (KEYS_Y - HELP_H) / (small ? 16 : 24);
+    rows = terminal_rows(true, HELP_H, small);
     signal(SIGPIPE, SIG_IGN);
     term = vterm_new(rows, columns);
     if (!term || !start_shell()) {

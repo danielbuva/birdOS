@@ -164,7 +164,6 @@ static void render_step(unsigned i) {
 }
 #elif defined(RADIO_CASE)
 #include "../../../apps/radio/app.c"
-#include "radio-home-fixture.h"
 static void prepare(void) {
     strcpy(current.name,"Original Station");
     strcpy(current.url,"fictional");
@@ -177,76 +176,94 @@ static void render_step(unsigned i) {
     home_picture(&list);
 }
 #elif defined(TV_CASE)
-#include "bird-kit.h"
-#include "tv-watch-fixture.h"
+#include "../../../apps/tv/app.c"
 static void prepare(void){}
 static void render_step(unsigned i) {
     watch_picture(i%2?"Original fictional channel":"Original Station");
 }
 #elif defined(MOONLIGHT_CASE)
 #include "../../../apps/moonlight/app.c"
-#include "moonlight-pair-fixture.h"
 static void prepare(void){}
-static void render_step(unsigned i) {
-    if(i%2)pair_picture("1234","https://example.invalid/original","https://example.invalid/original");
-    else help();
-}
+static void render_step(unsigned i) { (void)i; assert(help()); }
 #elif defined(BROWSER_CASE)
-#include "bird-kit.h"
-#include "browser-controls-fixture.h"
+#include "../../../apps/browser/controls.h"
 static void prepare(void){}
 static void render_step(unsigned i){(void)i;show_buttons();}
 #elif defined(GUIDE_CASE)
-#include "bird-kit.h"
-#include "guide-phone-fixture.h"
+#include "../../../apps/guide/guide.c"
 static void prepare(void){}
 static void render_step(unsigned i){
-    phone_picture("Search on your phone","https://example.invalid/original",
-                  "Original Fictional Game",i%2!=0);
+    kit_page("Search on your phone");
+    kit_qr(50,84,280,"https://example.invalid/original");
+    char text[400];
+    snprintf(text,sizeof text,"Scan to search on your phone. Save a %s as \"Original Fictional Game\" in "
+             "MEDIA/Read/Guides, with File sharing or a computer.",
+             i%2 ? "text file" : "text, PDF or EPUB");
+    phone_instructions(text);
 }
 #elif defined(SCRAPER_CASE)
-#include "bird-kit.h"
-#include <stdarg.h>
-#include "scraper-status-fixture.h"
+#include "../../../apps/scraper/scraper-status.h"
 static void prepare(void){}
 static void render_step(unsigned i){
     kit_page("SCRAPER");
     int got=1+(int)(i%37),game_count=40;
-    kit_progress(338,got,game_count);
-    line(364,3,KIT_TEXT,"%s OF %s GAMES",number(got),number(game_count));
+    scraper_progress(got,game_count);
+    line(364,3,KIT_TEXT,"%d OF %d GAMES",got,game_count);
     line(398,2,KIT_QUIET,"Checking your games");
     kit_help("X STOP   START SETTINGS   B LEAVE IT RUNNING");
 }
 #elif defined(PATCHES_CASE)
-#include "bird-kit.h"
-#include "patch-details-fixture.h"
+#include "../../../apps/patches/patches.c"
 static void prepare(void){}
 static void render_step(unsigned i){
     struct row original={.title="Original patch information",.about="An original display fixture."};
     if(i%2)snprintf(original.page,sizeof original.page,"example.invalid/original");
-    details_picture(&original);
+    details_draw(&original);
 }
 #elif defined(SHORTCUTS_CASE)
 #include "../../../apps/shortcuts/shortcuts.c"
 static void prepare(void){usual();list=(struct kit_list){.count=ACTIONS,.label=label,.value=value};}
 static void render_step(unsigned i){list.selected=i%ACTIONS;draw("");}
 #elif defined(GAMES_CASE)
-#include "bird-kit.h"
-#include "games-home-fixture.h"
-static void prepare(void){}
+#include "../../../apps/games/games.c"
+static void prepare(void){roms=getenv("BIRD_GAMES_FIXTURE");assert(roms);}
 static void render_step(unsigned i){
-    struct kit_list list={.count=sizeof(shelves)/sizeof(*shelves),.label=shelf_label,.value=shelf_value};
-    list.selected=i%list.count;
-    games_home(&list);
+    (void)i;
+    /* B-only event source: read-only catalogue display, never GET or GET ALL. */
+    shelf_screen(shelves[0]);
 }
-#elif defined(ACHIEVEMENTS_CASE)
-#include "bird-kit.h"
-#include "achievements-help-fixture.h"
-static void prepare(void){}
-static void render_step(unsigned i){(void)i;what_counts();}
+#elif defined(ACHIEVEMENTS_HOME_CASE)
+#include "../../../apps/achievements/screen.c"
+static void prepare(void) {}
+static void render_step(unsigned i) {
+    static const int expected[][6]={{SIGN_IN_ROW,COUNTS_ROW},
+        {SYNC_ROW,ALL_ROW,COUNTS_ROW},
+        {SIGN_IN_ROW,GAMES_ROW,COUNTS_ROW,OUT_ROW},
+        {SYNC_ROW,GAMES_ROW,ALL_ROW,COUNTS_ROW,OUT_ROW}};
+    static const int counts[]={2,3,4,5};
+    unsigned state=i%4;
+    memset(&me,0,sizeof me);
+    me.on=(state&2)!=0;
+    me.account=(state&1)!=0;
+    if(me.on){strcpy(me.user,"Example Player");strcpy(me.score,"120");}
+    me.waiting=i%19;game_count=(int)(i%47);
+    struct kit_list list={.label=home_label,.value=home_value,.y=160,.selected=(int)((i/4)%counts[state])};
+    home_picture(&list);
+    assert(list.count==counts[state]);
+    for(int row=0;row<list.count;row++)assert(rows[row]==expected[state][row]);
+}
+#elif defined(ACHIEVEMENTS_HELP_CASE)
+#include "../../../apps/achievements/achievements-help.h"
+static unsigned help_returns;
+static void prepare(void) {}
+static void render_step(unsigned i) {
+    (void)i;
+    unsigned before=help_returns;
+    what_counts();
+    assert(help_returns==before+1);
+}
 #elif defined(FILE_TRANSFER_CASE)
-#include "bird-kit.h"
-#include "transfer-progress-fixture.h"
+#include "../../../apps/file-transfer/transfer.c"
 static void prepare(void){}
 static void render_step(unsigned i){
     kit_page("FILE SHARING");
@@ -256,10 +273,9 @@ static void render_step(unsigned i){
     show_progress();
 }
 #elif defined(REMOTE_OFF_CASE)
-#include "bird-kit.h"
-#include "remote-off-fixture.h"
-static void prepare(void){}
-static void render_step(unsigned i){(void)i;remote_off();}
+#include "../../../apps/remote-access/remote.c"
+static void prepare(void){show.on=false;}
+static void render_step(unsigned i){(void)i;draw();}
 #else
 #error choose an app
 #endif
@@ -269,6 +285,9 @@ static struct kit_event back_event(int limit,void *data) {
 #ifdef CLOCK_CASE
     return (struct kit_event){KIT_QUIT,0};
 #else
+#ifdef ACHIEVEMENTS_HELP_CASE
+    help_returns++;
+#endif
     return (struct kit_event){KIT_PRESS,KIT_B};
 #endif
 }

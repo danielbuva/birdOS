@@ -20,19 +20,22 @@ with tempfile.TemporaryDirectory(prefix="bird-pip-size-") as tmp:
     subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",words],check=True)
     (at/"layout").write_text("normal\n")
     (at/"style").write_text("colour\n")
-    for w in (720,640):
-        flags=[] if w==720 else ["-DKIT_COMPACT_HINTS",f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
+    shapes=((720,480),(640,480),(720,720))
+    for w,h in shapes:
+        flags=(["-DKIT_COMPACT_HINTS",f'-DBIRD_CONTRACT_HEADER="{Path(__file__).with_name("square-display-contract.h")}"']
+               if h==720 else [] if w==720 else
+               ["-DKIT_COMPACT_HINTS",f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
         subprocess.run([cc,"-std=gnu11","-O1","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",*flags,
-                        "-I",KIT,"-o",at/str(w),Path(__file__).with_name("pip-hint-size-host.c"),
+                        "-I",KIT,"-o",at/f"{w}-{h}",Path(__file__).with_name("pip-hint-size-host.c"),
                         KIT/"bird-kit.c",KIT/"qrcodegen.c"],check=True)
     for lang,digest in BEFORE.items():
         counts=[]
-        for w in (720,640):
+        for w,h in shapes:
             raw=at/"frames.raw"
-            p=subprocess.run([at/str(w),raw],env={**os.environ,"KIT_WORDS":str(words),"KIT_LANGUAGE":lang,
+            p=subprocess.run([at/f"{w}-{h}",raw],env={**os.environ,"KIT_WORDS":str(words),"KIT_LANGUAGE":lang,
                 "KIT_LAYOUT":str(at/"layout"),"KIT_LAYOUT_STYLE":str(at/"style")},check=True,timeout=20,capture_output=True,text=True)
-            data=raw.read_bytes();assert len(data)==w*480*4
-            if w==720: assert hashlib.sha256(data).hexdigest()==digest,lang
+            data=raw.read_bytes();assert len(data)==w*h*4
+            if w==720 and h==480: assert hashlib.sha256(data).hexdigest()==digest,lang
             counts.append(int(p.stdout))
-        assert counts[0]==counts[1],(lang,counts)
-print("PASS ten exact default PiP frames and ten complete two-row narrow help ink/height checks")
+        assert counts[0]==counts[1]==counts[2],(lang,counts)
+print("PASS ten exact default PiP frames and ten narrow and ten square complete two-row ink/height checks in unchanged 52px bar")

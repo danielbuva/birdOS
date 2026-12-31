@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Free Games actual list layout with original generated metadata only."""
+from array import array
 import hashlib
 import os
 from pathlib import Path
@@ -7,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from screen_text_results import check_text_audit
 
 ROOT = Path(__file__).resolve().parents[3]
 KIT = ROOT / "apps/kit"
@@ -17,12 +19,6 @@ if not cc or sys.platform != "linux":
     sys.exit(77)
 with tempfile.TemporaryDirectory(prefix="bird-games-size-") as temp:
     at = Path(temp)
-    # As in Moonlight, compile the actual drawing block in the fixture. Moving
-    # it out of the shipped loop changes the default program's code and data.
-    source = (ROOT / "apps/games/games.c").read_text()
-    start = source.index("        struct game g = game_at(&shelf, list.selected);")
-    end = source.index("        redraw = status = false;", start)
-    (at / "shelf-picture.h").write_text(source[start:end])
     languages = at / "languages"
     subprocess.run([sys.executable, "-B", ROOT / "generate-launcher-menu.py", "--languages", languages], check=True)
     catalog=at/"catalog.tsv"
@@ -44,4 +40,37 @@ with tempfile.TemporaryDirectory(prefix="bird-games-size-") as temp:
             raw=path.read_bytes()
             assert len(raw)==3*w*480*4
             if w==720: assert hashlib.sha256(raw).hexdigest()==digest,language
-print("PASS 30 exact default frames, 30 narrow, 30 selection/visible rows, 10 complete guidance ink checks")
+    large=at/"large";large.mkdir()
+    catalog=large/"catalog.tsv"
+    catalog.write_text("".join(f"GB\tOriginal{i}.gb\t1\t"+("0"*64)+
+        f"\tCC0\tOriginal game {i:02d}\tOriginal author\thttps://example.invalid/game{i}\t-\n"
+        for i in range(24)))
+    with (large/"games-catalog.h").open("wb") as header:
+        subprocess.run([sys.executable,"-B",ROOT/"apps/games/pack.py",catalog],stdout=header,check=True)
+    for h in (480,720):
+        flags=[] if h==480 else [f'-DBIRD_CONTRACT_HEADER="{Path(__file__).with_name("square-display-contract.h")}"']
+        subprocess.run([cc,"-std=gnu11","-O1","-DKIT_TEXT_AUDIT","-DSQUARE_GAMES_LARGE",
+                        "-ffunction-sections","-fdata-sections","-Wl,--gc-sections",*flags,
+                        "-I",KIT,"-I",ROOT/"tools/phone","-I",large,"-o",large/str(h),
+                        Path(__file__).with_name("free-games-screen-size-host.c"),
+                        Path(__file__).with_name("screen-text-audit.c"),KIT/"bird-kit.c",KIT/"qrcodegen.c"],check=True)
+    for lang in BEFORE:
+        captures={}
+        for h in (480,720):
+            raw=large/"frame.raw"
+            audit=subprocess.run([large/str(h),raw],env={**os.environ,"KIT_WORDS":str(languages),
+                "KIT_LANGUAGE":lang,"KIT_LAYOUT":str(at/"layout"),"KIT_LAYOUT_STYLE":str(at/"style")},
+                check=True,capture_output=True,text=True,timeout=20)
+            check_text_audit(audit,720,lang,"games",3,lambda *_:(0,0,0,0,0))
+            pixels=array("I");pixels.frombytes(raw.read_bytes())
+            assert len(pixels)==3*720*h
+            captures[h]=pixels
+        base,tall=captures[480],captures[720]
+        def part(data,h,f,y0,y1):
+            return data[(f*h+y0)*720:(f*h+y1)*720]
+        for f in range(3):
+            for y in range(80,388):
+                assert part(base,480,f,y,y+1)[50:670]==part(tall,720,f,y,y+1)[50:670],(lang,f,y)
+            assert part(base,480,f,435,465)==part(tall,720,f,675,705),(lang,f,"footer")
+            assert 0xf1f1f1 in part(tall,720,f,480,608),(lang,f,"extra rows")
+print("PASS 30 exact default, 30 narrow; 30 original large square shelf row/footer matches with full extra-row ink")

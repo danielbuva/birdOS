@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from host_requirements import kit_requirement
 from host_wait import process_read, process_wait
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -117,9 +118,13 @@ int main(int argc,char **argv)
 ''')
     cc = os.environ.get("CC", "cc")
     binary = folder / "about"
-    subprocess.run([cc,"-std=gnu11","-Wall","-Wextra","-Werror","-I",str(ROOT/"apps/kit"),
-                    "-I",str(ROOT/"launcher"),"-I",str(ROOT/"tools/system"),"-o",str(binary),str(source),
-                    str(ROOT/"apps/kit/bird-kit.c"),str(ROOT/"apps/kit/qrcodegen.c"),"-lm","-ldl","-lpthread"],check=True)
+    missing = kit_requirement(cc)
+    if missing:
+        print(f"skip - app kit {missing}")
+    else:
+        subprocess.run([cc,"-std=gnu11","-Wall","-Wextra","-Werror","-I",str(ROOT/"apps/kit"),
+                        "-I",str(ROOT/"launcher"),"-I",str(ROOT/"tools/system"),"-o",str(binary),str(source),
+                        str(ROOT/"apps/kit/bird-kit.c"),str(ROOT/"apps/kit/qrcodegen.c"),"-lm","-ldl","-lpthread"],check=True)
     words = folder / "words"
     subprocess.run([sys.executable,ROOT/"generate-launcher-menu.py","--languages",words],check=True)
     catalog=folder/"made-up.h"
@@ -140,6 +145,8 @@ int main(int argc,char **argv)
                               if line and not line.startswith("#"))
             assert keys<=translations.keys()
             assert all(c in glyphs for k in keys for c in translations[k] if ord(c)>=0x3000), lang
+        if missing:
+            continue
         env = {"KIT_WORDS":str(words),"KIT_LANGUAGE":"" if lang=="en" else lang,
                "KIT_LOOK":str(folder/"no-look"), "KIT_LAYOUT":str(folder/"layout"),
                "KIT_LAYOUT_STYLE":str(folder/"style"), "KIT_CONTROLS":str(folder/"controls")}
@@ -169,4 +176,5 @@ int main(int argc,char **argv)
         app.press("b",settle=0)
         assert process_wait(app.process,f"{lang}: Back",seconds=10)==0,lang
         assert app.end()==0,lang
-    print("PASS: ten native About/scroll/license round trips with original fixture")
+    if not missing:
+        print("PASS: ten native About/scroll/license round trips with original fixture")

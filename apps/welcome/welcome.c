@@ -145,18 +145,23 @@ static void keep(const char *path, const char *text)
 
 /* The question before the first word, where nobody has answered it. Nothing of any language is
  * read until one is taken. False: the person left, with *status to say how. */
+static inline void language_picture(int at, int step)
+{
+    kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+    int top = (KIT_H - 56 - holding * step) / 2 + 8;
+    for (int i = 0; i < holding; i++) {
+        name_of(held[i], top + i * step, i == at ? KIT_ACTIVE : KIT_QUIET);
+        if (i == at)
+            kit_text(KIT_W / 2 - 160, top + i * step + 1, 3, KIT_ACTIVE, ">");
+    }
+    kit_hint_center(0, KIT_W, KIT_H - 40, KIT_BAR, KIT_BACK, "A OK");
+}
+
 static bool pick_language(int *status)
 {
     int at = 0, step = holding > 8 ? 36 : 44;
     for (;;) {
-        kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
-        int top = (424 - holding * step) / 2 + 8;
-        for (int i = 0; i < holding; i++) {
-            name_of(held[i], top + i * step, i == at ? KIT_ACTIVE : KIT_QUIET);
-            if (i == at)
-                kit_text(KIT_W / 2 - 160, top + i * step + 1, 3, KIT_ACTIVE, ">");
-        }
-        kit_hint_center(0, KIT_W, 440, KIT_BAR, KIT_BACK, "A OK");
+        language_picture(at, step);
         struct kit_event e = kit_wait_press(-1);
         *status = 1;
         if (e.type == KIT_QUIT)
@@ -268,7 +273,7 @@ static void help(const char *text)
     if (kit_hint_two_lines_gap(0, KIT_W, KIT_H - 49, 27, KIT_BAR, KIT_BACK, words))
         return;
 #endif
-    kit_hint_center(0, KIT_W, 440, KIT_BAR, KIT_BACK, words);
+    kit_hint_center(0, KIT_W, KIT_H - 40, KIT_BAR, KIT_BACK, words);
 }
 
 /* ---- The talk ---- */
@@ -447,11 +452,12 @@ struct spot {
     int two[2], reply;      /* centres of a pair of replies, and their line */
 };
 enum { CENTRE, LEFT, RIGHT, CORNER };
+#define BODY_Y ((KIT_H - 480) / 2)
 static const struct spot spots[] = {
-    [CENTRE] = { KIT_W / 2, 236, KIT_W / 2, 0, (KIT_W - 120) / 24, { KIT_W / 6, 5 * KIT_W / 6 }, 160 },
-    [LEFT]   = { 104, 240, (KIT_W + 204) / 2, 230, (KIT_W - 240) / 24, { 354 + ((int)KIT_W - 720) / 4, 576 + 3 * ((int)KIT_W - 720) / 4 }, 320 },
-    [RIGHT]  = { KIT_W - 104, 240, (KIT_W - 204) / 2, 230, (KIT_W - 240) / 24, { 144 + ((int)KIT_W - 720) / 4, 366 + 3 * ((int)KIT_W - 720) / 4 }, 320 },
-    [CORNER] = { 104, 216, (KIT_W + 204) / 2, 134, (KIT_W - 240) / 24, { 354 + ((int)KIT_W - 720) / 4, 576 + 3 * ((int)KIT_W - 720) / 4 }, 320 },
+    [CENTRE] = { KIT_W / 2, 236 + BODY_Y, KIT_W / 2, 0, (KIT_W - 120) / 24, { KIT_W / 6, 5 * KIT_W / 6 }, 160 + BODY_Y },
+    [LEFT]   = { 104, 240 + BODY_Y, (KIT_W + 204) / 2, 230 + BODY_Y, (KIT_W - 240) / 24, { 354 + ((int)KIT_W - 720) / 4, 576 + 3 * ((int)KIT_W - 720) / 4 }, 320 + BODY_Y },
+    [RIGHT]  = { KIT_W - 104, 240 + BODY_Y, (KIT_W - 204) / 2, 230 + BODY_Y, (KIT_W - 240) / 24, { 144 + ((int)KIT_W - 720) / 4, 366 + 3 * ((int)KIT_W - 720) / 4 }, 320 + BODY_Y },
+    [CORNER] = { 104, 216 + BODY_Y, (KIT_W + 204) / 2, 134 + BODY_Y, (KIT_W - 240) / 24, { 354 + ((int)KIT_W - 720) / 4, 576 + 3 * ((int)KIT_W - 720) / 4 }, 320 + BODY_Y },
 };
 /* The talk's way round: it flies when the perch changes, and stays for the next line. */
 static const uint8_t stands[END] = {
@@ -488,12 +494,12 @@ static void steps(void)
     for (int i = 0; i < COUNT(todo); i++) {
         char number[4];
         snprintf(number, sizeof(number), "%d", i + 1);
-        kit_text(36, 246 + i * 32, 3, faded(KIT_ACTIVE), number);
-        step(78, 246 + i * 32, faded(KIT_TEXT), todo[i]);
+        kit_text(36, 246 + BODY_Y + i * 32, 3, faded(KIT_ACTIVE), number);
+        step(78, 246 + BODY_Y + i * 32, faded(KIT_TEXT), todo[i]);
     }
     if (has("sharing")) {
-        step(78, KIT_W < 720 ? 374 : 384, faded(KIT_QUIET), SAY_OR_WIFI);
-        step(78, KIT_W < 720 ? 398 : 414, faded(KIT_QUIET), TRAIL_SHARING);
+        step(78, (KIT_W < 720 ? 374 : 384) + BODY_Y, faded(KIT_QUIET), SAY_OR_WIFI);
+        step(78, (KIT_W < 720 ? 398 : 414) + BODY_Y, faded(KIT_QUIET), TRAIL_SHARING);
     }
 }
 
@@ -527,7 +533,7 @@ static void draw(const struct state *st, bool flying)
     if (lines > (at->middle ? 4 : 3))
         scale = 3, lines = wrap(words, at->room * 4 / 3, line, 6);
 #endif
-    int top = at->middle ? at->middle - lines * scale * 11 / 2 + 2 : 272;
+    int top = at->middle ? at->middle - lines * scale * 11 / 2 + 2 : 272 + BODY_Y;
     told = 0;
     *speech = 0;
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
@@ -565,7 +571,7 @@ static void panel(int at)
                            "SETTINGS", "SLEEP" };
     int count = has("wifi") ? 6 : 5;
     int height = 16 + 40 + count * 32 + 28 + 44, top = (KIT_H - height) / 2, left = (KIT_W - 440) / 2;
-    kit_fill(0, KIT_W < 720 ? 426 : 432, KIT_W, KIT_W < 720 ? KIT_H - 426 : KIT_H - 432, KIT_BACK);     /* the talk's hints */
+    kit_fill(0, KIT_H - (KIT_W < 720 ? 54 : 48), KIT_W, KIT_W < 720 ? 54 : 48, KIT_BACK);     /* the talk's hints */
     kit_fill(left, top, 440, height, KIT_ACTIVE);
     kit_fill(left + 4, top + 4, 432, height - 8, KIT_BACK);
     kit_fill(left + 8, top + 8, 424, 40, KIT_BAR);
@@ -613,7 +619,7 @@ static void act(const struct state *st, int64_t now)
     enum quail_move move = words_of_turn(st->turn).move;
     int x = at->x, y = at->y;
     if (move == QUAIL_LOOK)
-        x = at->words, y = at->middle ? at->middle : 300;
+        x = at->words, y = at->middle ? at->middle : 300 + BODY_Y;
     quail_do(move, x, y, now);
 }
 
@@ -808,18 +814,23 @@ static int list(const struct card_line *lines, int count, int y, uint32_t color)
     return y;
 }
 
+static inline void again_picture(int at)
+{
+    kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+    kit_text_center(48 + BODY_Y, 4, KIT_ACTIVE, at ? "STILL BEING TESTED" : "WHAT YOU CAN DO");
+    if (at) {
+        int y = list(new_lines, COUNT(new_lines), 130 + BODY_Y, KIT_TEXT);
+        list(foot_lines, COUNT(foot_lines), y + 14, KIT_ACTIVE);
+    } else
+        list(can_lines, COUNT(can_lines), 130 + BODY_Y, KIT_TEXT);
+    help(at ? "A DONE  B BACK" : "A NEXT  B BACK");
+}
+
 static int again(void)
 {
     int at = 0;
     for (;;) {
-        kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
-        kit_text_center(48, 4, KIT_ACTIVE, at ? "STILL BEING TESTED" : "WHAT YOU CAN DO");
-        if (at) {
-            int y = list(new_lines, COUNT(new_lines), 130, KIT_TEXT);
-            list(foot_lines, COUNT(foot_lines), y + 14, KIT_ACTIVE);
-        } else
-            list(can_lines, COUNT(can_lines), 130, KIT_TEXT);
-        help(at ? "A DONE  B BACK" : "A NEXT  B BACK");
+        again_picture(at);
         struct kit_event e = kit_wait_press(-1);
         if (e.type == KIT_QUIT)
             return 0;

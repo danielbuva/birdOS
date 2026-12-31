@@ -20,7 +20,8 @@ NAME = "rg35xxsp"
 
 class OtherScreens(unittest.TestCase):
     def test_made_files_are_current(self):
-        subprocess.run([sys.executable, "-B", str(SCREEN), "--check", NAME], check=True)
+        for name in (NAME, "rg35xxh", "rgcubexx", "rg28xx"):
+            subprocess.run([sys.executable, "-B", str(SCREEN), "--check", name], check=True)
 
     def test_menu_is_the_middle_of_ours(self):
         if not shutil.which("clang"):

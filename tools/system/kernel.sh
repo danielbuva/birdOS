@@ -724,6 +724,20 @@ case ${BIRD_DEVICE:-} in
         echo '2251794f1454376faac2c50438a517c1ef76501509b6f4d505a2c5d64bcf6e4f  external-firmware/panels/anbernic,rg35xx-sp-v2-panel.panel' | sha256sum -c -
         scripts/config --set-str EXTRA_FIRMWARE \
             "$(scripts/config --state EXTRA_FIRMWARE) panels/anbernic,rg35xx-sp-v2-panel.panel" ;;
+    rg35xxh)
+        # Which of the two its screen is has to be read from a unit, so both go in.
+        printf '%s\n' '9aaee6fe776a45cc83596bc8df76184c2f3fba8be1b551b2b8224b5bc347afaa  external-firmware/panels/anbernic,rg35xx-plus-panel.panel' \
+            'f7d3f0cd98be93c95e2af2361f8f309871ae6aea4f9374c1843ac1ca35a7f699  external-firmware/panels/anbernic,rg35xx-plus-rev6-panel.panel' | sha256sum -c -
+        scripts/config --set-str EXTRA_FIRMWARE \
+            "$(scripts/config --state EXTRA_FIRMWARE) panels/anbernic,rg35xx-plus-panel.panel panels/anbernic,rg35xx-plus-rev6-panel.panel" ;;
+    rgcubexx)
+        echo 'c8f38b80281e3d90dc68a6bd2c92ccc235e85c3cb4c2ef6db8606b7cf37658d7  external-firmware/panels/anbernic,rgcubexx-panel.panel' | sha256sum -c -
+        scripts/config --set-str EXTRA_FIRMWARE \
+            "$(scripts/config --state EXTRA_FIRMWARE) panels/anbernic,rgcubexx-panel.panel" ;;
+    rg28xx)
+        echo '178895af5eb14e3cd0ddfbc18d86278d30376f3a535a5bab96e06bf5658f7248  external-firmware/panels/anbernic,rg28xx-panel.panel' | sha256sum -c -
+        scripts/config --set-str EXTRA_FIRMWARE \
+            "$(scripts/config --state EXTRA_FIRMWARE) panels/anbernic,rg28xx-panel.panel" ;;
     *) echo "unknown device: $BIRD_DEVICE" >&2; exit 2 ;;
 esac
 # Most of early memory setup is one record for each RAM page. Let a kernel
@@ -934,8 +948,14 @@ else
 fi
 echo "$tree_sha  $out/${dt##*/}" | sha256sum -c -
 echo "$revised_sha  $out/${revised##*/}" | sha256sum -c -
-if [ "${BIRD_DEVICE:-}" = rg35xxsp ]; then
-    other=allwinner/sun50i-h700-anbernic-rg35xx-sp-v2-panel.dtb
+case ${BIRD_DEVICE:-} in
+    rg35xxsp) other=allwinner/sun50i-h700-anbernic-rg35xx-sp-v2-panel.dtb ;;
+    rg35xxh) other=allwinner/sun50i-h700-anbernic-rg35xx-h.dtb ;;
+    rgcubexx) other=allwinner/sun50i-h700-anbernic-rgcubexx.dtb ;;
+    rg28xx) other=allwinner/sun50i-h700-anbernic-rg28xx.dtb ;;
+    *) other= ;;
+esac
+if [ -n "$other" ]; then
     make -j4 DTC_FLAGS=-@ "$other"
     scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$other" -o "$out/${other##*/}" $blobs
 fi

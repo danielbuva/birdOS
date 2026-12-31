@@ -524,8 +524,9 @@ static void draw(void)
     kit_page(TITLE);
     if (!show.on) {
         kit_text(50, 88, 4, KIT_TEXT, "SSH is off");
-        kit_text_wrap(50, 152, 620, 2, KIT_TEXT, "Turn it on to run commands and copy files from a computer on the same Wi-Fi. It stays on until you turn it off, also while you play.");
-        kit_text_wrap(50, 272, 620, 2, KIT_QUIET, "Anyone with the password can read, change and delete everything here, saves too.");
+        int margin = KIT_NARROW ? 12 : 50;
+        kit_text_wrap(margin, 152, KIT_W - 2 * margin, 2, KIT_TEXT, "Turn it on to run commands and copy files from a computer on the same Wi-Fi. It stays on until you turn it off, also while you play.");
+        kit_text_wrap(margin, 272, KIT_W - 2 * margin, 2, KIT_QUIET, "Anyone with the password can read, change and delete everything here, saves too.");
         kit_help("A TURN ON   B BACK");
         return;
     }

@@ -4,7 +4,8 @@
 
 usage: screen.py [--check] [--base FILE] NAME
 The default look's 720x480 picture loses the same strip on each side, so what stands
-around the menu is what it is on the RG34XX-SP.
+around the menu is what it is on the RG34XX-SP. On a taller screen the menu's box takes
+more rows, what stands under it moves down, and the picture is mirrored above and below.
 """
 import argparse
 import importlib.util
@@ -33,13 +34,19 @@ def device(name):
     return merged
 
 
-def theme(width):
+def theme(width, height=480):
     made = launcher_theme.load()
     side = (made["screen"][0] - width) // 2
-    made["screen"] = [width, made["screen"][1]]
+    taller = height - made["screen"][1]
+    if taller < 0:
+        raise SystemExit("a screen lower than 480 is not handled")
+    rows = taller // 32 * 32  # MENU_CONTENT_H in the menu: whole rows of 32.
+    made["screen"] = [width, height]
+    moves = {"menu-container": (0, rows), "menu-shadow": (rows, 0), "footer": (taller, 0)}
     for item in made["chrome"] + made["restore"]:
         x, y, w, h = item["rect"]
-        item["rect"] = [x - side, y, w, h]
+        down, grown = moves.get(item["role"], (0, 0))
+        item["rect"] = [x - side, y + down, w, h + grown]
     return made, side
 
 
@@ -48,9 +55,12 @@ def base(made, side):
     logo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(logo)
     bgr = logo.load_png_bgr(ROOT / "firmware/assets/bird-launcher-backdrop.png")
-    width = made["screen"][0]
+    width, height = made["screen"]
+    above = (height - 480) // 2
     xrgb = bytearray()
-    for y in range(made["screen"][1]):
+    for line in range(height):
+        y = line - above
+        y = -1 - y if y < 0 else 959 - y if y >= 480 else y
         row = bgr[(y * 720 + side) * 3:(y * 720 + side + width) * 3]
         for b, g, r in zip(row[0::3], row[1::3], row[2::3]):
             xrgb += bytes((b, g, r, 0))
@@ -64,9 +74,7 @@ def main():
     p.add_argument("--base", type=pathlib.Path)
     a = p.parse_args()
     facts = device(a.name)
-    made, side = theme(int(facts["framebuffer.width"][1]))
-    if int(facts["framebuffer.height"][1]) != made["screen"][1]:
-        raise SystemExit("only a screen 480 high is handled")
+    made, side = theme(int(facts["framebuffer.width"][1]), int(facts["framebuffer.height"][1]))
     folder = ROOT / "devices" / a.name
     outputs = {
         "bird-device-contract.h": contract["render"](facts).replace(

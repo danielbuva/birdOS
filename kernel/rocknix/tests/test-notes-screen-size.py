@@ -27,8 +27,11 @@ with tempfile.TemporaryDirectory(prefix="bird-notes-size-") as temp:
     subprocess.run([sys.executable, "-B", ROOT / "generate-launcher-menu.py", "--languages", languages], check=True)
     (at / "layout").write_text("normal\n")
     (at / "style").write_text("colour\n")
-    for w in (720, 640):
-        flags = [] if w == 720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
+    default={}
+    for w,h in ((720,480),(640,480),(720,720)):
+        flags = ([f'-DBIRD_CONTRACT_HEADER="{Path(__file__).with_name("square-display-contract.h")}"']
+                 if h==720 else [] if w==720 else
+                 [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
         subprocess.run([cc,"-DKIT_TEXT_AUDIT","-I",KIT, "-std=gnu11", "-O1", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                         *flags, "-I", KIT, "-I", ROOT / "tools/phone", "-o", at / str(w),
                         Path(__file__).with_name("notes-screen-size-host.c"), Path(__file__).with_name("screen-text-audit.c"), KIT / "bird-kit.c", KIT / "qrcodegen.c"], check=True)
@@ -39,15 +42,21 @@ with tempfile.TemporaryDirectory(prefix="bird-notes-size-") as temp:
                            "KIT_LAYOUT_STYLE": str(at / "style")}, check=True, timeout=20,capture_output=True,text=True)
             check_text_audit(audit,w,language,"notes",3,ceiling)
             raw = path.read_bytes()
-            assert len(raw) == 6 * w * 480 * 4
-            if w == 720:
-                assert hashlib.sha256(raw).hexdigest() == digest, language
-                continue
+            assert len(raw) == 6 * w * h * 4
             a = array("I")
             a.frombytes(raw)
+            if w==720 and h==480:
+                assert hashlib.sha256(raw).hexdigest()==digest,language
+                default[language]=a
+                continue
+            if h==720:
+                base=default[language]
+                for i in range(0,6,2):
+                    assert base[(i*480+80)*w:(i*480+426)*w]==a[(i*h+80)*w:(i*h+426)*w],(language,i,"body")
+                    assert base[(i*480+435)*w:(i*480+465)*w]==a[(i*h+675)*w:(i*h+705)*w],(language,i,"footer")
             for i, scale in enumerate((3, 3, 2)):
                 # Reference draws the same note at scale 1. Each ink pixel
                 # must survive at the requested scale above the footer.
-                ink = lambda frame: sum(pixel == 0xf1f1f1 for pixel in a[(frame*480+80)*w:(frame*480+426)*w])
+                ink = lambda frame: sum(pixel == 0xf1f1f1 for pixel in a[(frame*h+80)*w:(frame*h+h-54)*w])
                 assert ink(2*i) == scale*scale*ink(2*i+1), (language, i, ink(2*i), ink(2*i+1))
-print("PASS 60 default frames, 60 narrow frames, 30 complete note ink checks")
+print("PASS 60 default frames, 60 narrow and 60 square frames, 60 complete note ink checks; square body/footer exactly preserved")

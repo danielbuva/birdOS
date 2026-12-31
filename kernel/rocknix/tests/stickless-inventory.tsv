@@ -1,0 +1,34 @@
+# Reviewed file-level candidates, not exact lines or proof a stick is mandatory.
+# path	review category
+apps/browser/browse.c	pointer and scroll routes
+apps/browser/starter.c	input capability selection
+apps/game-menu/game-menu.c	shared menu actions and zoom
+apps/game-menu/switcher.h	shared D-pad navigation
+apps/guide/guide.c	shared D-pad navigation
+apps/kit/bird-held.h	shared input plumbing
+apps/kit/bird-kit.c	shared input plumbing
+apps/kit/bird-kit.h	shared input event definitions
+apps/photos/photos.c	shared D-pad navigation
+apps/player/play-libretro.h	shared gamepad mapping
+apps/player/play-pad.h	shared gamepad mapping
+apps/shortcuts/shortcuts.c	optional user mapping choices
+apps/sunvox/pad.c	pointer and scroll routes
+apps/terminal/terminal.c	optional scroll and keyboard navigation
+kernel/rocknix/stock-root/bird-controller-profile	controller profile
+kernel/rocknix/stock-root/bird-fixed-controls.c	existing fixed chords
+launcher/bird-details.h	shared detail navigation
+launcher/bird-input-tester.c	available controls display
+launcher/bird-launcher.c	shared navigation
+launcher/bird-look.h	shared look input contract
+launcher/dipper/look.h	existing theme input contract
+launcher/magpie/look.h	existing theme input contract
+launcher/pipit/look.h	existing theme input contract
+tools/dsperate/birdos.ini	stylus and pause mapping
+tools/pip/bird-pip.c	picture movement
+tools/retroarch/gb.cfg	default analogue mapping
+tools/system/bird-licenses.c	shared D-pad navigation
+tools/system/bird-session.h	shared input selection
+tools/system/bird-standby.c	shared input plumbing
+tools/system/h700-gamepad.c	physical and virtual input plumbing
+tools/system/install-providers.sh	existing provider control capability mapping
+tools/system/portmaster-control.txt	provider control capability declaration

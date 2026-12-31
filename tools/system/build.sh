@@ -187,14 +187,16 @@ extra=()
 # Mount the selected panel only for the programs that draw on it. Kernel and
 # boot-test already choose their board files by name.
 if [[ -n ${BIRD_DEVICE:-} ]]; then
-    [[ $BIRD_DEVICE = rg35xxsp ]] || { echo "Unknown device: $BIRD_DEVICE" >&2; exit 2; }
+    [[ $BIRD_DEVICE =~ ^(rg35xxsp|rg35xxh|rgcubexx|rg28xx)$ ]] || { echo "Unknown device: $BIRD_DEVICE" >&2; exit 2; }
+    # START wakes the panel before Linux, and has tables for the SP's only: U-Boot starts the others.
+    [[ $BIRD_DEVICE = rg35xxsp || $cmd != start ]] || { echo "No START for $BIRD_DEVICE yet (devices/README.md)" >&2; exit 2; }
     # One volume holds one handheld's parts: a release's volume never takes another's, and
     # release.sh refuses the mark left here.
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work" "$image" \
         bash -ec '[[ ! -s /work/built/base ]] || exit 3; mkdir -p /work/built; echo "$1" >/work/built/device' mark "$BIRD_DEVICE" || {
         echo "$volume holds a release's parts, or could not be read: give $BIRD_DEVICE its own volume" >&2; exit 2; }
     case "$cmd" in
-        kernel|start|boot-test) extra+=(-e "BIRD_DEVICE=$BIRD_DEVICE") ;;
+        kernel|start|boot-test|saves) extra+=(-e "BIRD_DEVICE=$BIRD_DEVICE") ;;
         apps|dsperate|providers|native-apps|system|system-native|system-full|system-multilib|system-packs)
             extra+=(-v "$repo/devices/$BIRD_DEVICE/bird-device-contract.h:/contract/panel.h:ro") ;;
         *) echo "BIRD_DEVICE is not supported for $cmd" >&2; exit 2 ;;
@@ -379,13 +381,14 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
             "$image" tar cf - -C /work/boot linux/sun50i-h700-{anbernic-rg34xx-sp-v2-panel,bird-rg-sp}.dtb | extract_guest
     fi
-    if grep -q '^START = 1' "$here/card.py"; then
+    if grep -q '^START = 1' "$here/card.py" && [[ ${BIRD_DEVICE:-rg35xxsp} = rg35xxsp ]]; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
             "$image" tar cf - -C /work/boot start/START | extract_guest
     fi
     if [[ -n ${BIRD_DEVICE:-} ]]; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
-            "$image" tar cf - -C /work/boot linux/sun50i-h700-anbernic-rg35xx-sp-v2-panel.dtb | extract_guest
+            "$image" tar cf - -C /work/boot "linux/sun50i-h700-anbernic-$(case $BIRD_DEVICE in rg35xxh) echo rg35xx-h ;;
+                rgcubexx) echo rgcubexx ;; rg28xx) echo rg28xx ;; *) echo rg35xx-sp-v2-panel ;; esac).dtb" | extract_guest
     fi
     init_check
     if [[ $# = 1 ]]; then

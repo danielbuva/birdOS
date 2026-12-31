@@ -1,0 +1,5 @@
+device.model	string	Anbernic RG CubeXX
+dtb.compatible	string	anbernic,rgcubexx
+panel.compatible	string	anbernic,rgcubexx-panel
+framebuffer.height	u32	720
+framebuffer.mapping_bytes	u32	2073600

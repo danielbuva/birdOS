@@ -24,8 +24,11 @@ with tempfile.TemporaryDirectory(prefix="bird-tv-size-") as temp:
     subprocess.run([sys.executable, "-B", ROOT / "generate-launcher-menu.py", "--languages", languages], check=True)
     (at / "layout").write_text("normal\n")
     (at / "style").write_text("colour\n")
-    for w in (720, 640):
-        flags = [] if w == 720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
+    default={}
+    for w,h in ((720,480),(640,480),(720,720)):
+        flags=([f'-DBIRD_CONTRACT_HEADER="{Path(__file__).with_name("square-display-contract.h")}"']
+               if h==720 else [] if w==720 else
+               [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
         subprocess.run([cc, "-std=gnu11", "-O1", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                         *flags, "-I", KIT, "-I", ROOT / "apps/radio", "-I", ROOT / "tools/phone", "-o", at / str(w),
                         Path(__file__).with_name("tv-screen-size-host.c"), KIT / "bird-kit.c", KIT / "qrcodegen.c"], check=True)
@@ -35,6 +38,10 @@ with tempfile.TemporaryDirectory(prefix="bird-tv-size-") as temp:
                            "KIT_LANGUAGE": language, "KIT_LAYOUT": str(at / "layout"),
                            "KIT_LAYOUT_STYLE": str(at / "style")}, check=True, timeout=20)
             raw=path.read_bytes()
-            assert len(raw)==4*w*480*4
-            if w==720: assert hashlib.sha256(raw).hexdigest()==digest,language
-print("PASS 40 exact default frames, 40 narrow complete title ink comparisons")
+            assert len(raw)==4*w*h*4
+            if w==720 and h==480:
+                assert hashlib.sha256(raw).hexdigest()==digest,language
+                default[language]=raw
+            elif h==720:
+                assert default[language][200*720*4:260*720*4]==raw[320*720*4:380*720*4],language
+print("PASS 40 exact default frames, 40 narrow and 40 square complete title ink comparisons")

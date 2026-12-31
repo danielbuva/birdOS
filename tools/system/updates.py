@@ -1,6 +1,7 @@
 """Rehearse a source-only transition on temporary layout A directories."""
 import argparse
 import importlib.util
+import os
 from pathlib import Path
 import runpy
 import shutil
@@ -14,6 +15,9 @@ sys.path.insert(0, str(INTEGRATION / "provision"))
 import layout
 import offline
 import payload
+import device_model
+
+device_model.adopt(offline, os.environ.get("BIRD_DEVICE"))
 
 without_middle = runpy.run_path(str(payload.ROOT / "tools/kernel-split/middle.py"))["without"]
 

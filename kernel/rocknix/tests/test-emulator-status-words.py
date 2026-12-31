@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from host_requirements import require_kit
 
 ROOT=Path(__file__).resolve().parents[3]
 KIT=ROOT/"apps/kit"
@@ -27,6 +28,7 @@ def ready(app,old=None):
         time.sleep(.03)
     raise AssertionError("list did not draw")
 
+require_kit(os.environ.get("CC", "cc"))
 with tempfile.TemporaryDirectory(prefix="bird-emulator-words-") as tmp:
     work=Path(tmp); langs=work/"languages"
     subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",langs],check=True)

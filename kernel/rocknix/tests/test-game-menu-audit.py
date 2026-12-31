@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from overlay_raster import compare_shift
 
 ROOT=Path(__file__).resolve().parents[3]
 KIT=ROOT/"apps/kit"
@@ -35,14 +36,19 @@ with tempfile.TemporaryDirectory(prefix="bird-game-menu-audit-") as tmp:
     subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",words],check=True)
     (at/"layout").write_text("normal\n");(at/"style").write_text("colour\n")
     (at/"battery").write_text("100\n");(at/"left").write_text("125\n")
-    for width in (720,640):
-        flags=[] if width==720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
-        exe=at/str(width)
+    total=0
+    for width,h in ((720,480),(640,480),(720,720)):
+        flags=([f'-DBIRD_CONTRACT_HEADER="{HERE}/square-display-contract.h"']
+               if h==720 else [] if width==720 else
+               [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
+        exe=at/f"{width}-{h}"
         subprocess.run([cc,"-std=gnu11","-O1","-DKIT_TEXT_AUDIT","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",
                         *flags,"-I",KIT,"-I",ROOT/"tools/system","-I",ROOT/"tools/phone",
                         HERE/"game-menu-audit-host.c",HERE/"screen-text-audit.c",KIT/"bird-kit.c",KIT/"qrcodegen.c","-lm","-o",exe],check=True)
         for lang in ("en","es","pt","fr","de","it","ru","zh","ja","ko"):
-            result=subprocess.run([exe],env={**os.environ,"KIT_WORDS":str(words),"KIT_LANGUAGE":lang,
+            raw=at/f"{width}-{h}-{lang}.raw"
+            args=[exe,raw] if width==720 else [exe]
+            result=subprocess.run(args,env={**os.environ,"KIT_WORDS":str(words),"KIT_LANGUAGE":lang,
                 "KIT_LAYOUT":str(at/"layout"),"KIT_LAYOUT_STYLE":str(at/"style"),
                 "MENU_BATTERY":str(at/"battery"),"MENU_LEFT":str(at/"left")},
                 capture_output=True,text=True,timeout=30)
@@ -59,3 +65,6 @@ with tempfile.TemporaryDirectory(prefix="bird-game-menu-audit-") as tmp:
                 seen[key]=numbers
                 assert all(a<=b for a,b in zip(numbers,ceiling(lang,*key))), (width,lang,line)
             print(f"Known findings: {len(seen)} states; no increases")
+            if h==720:total+=compare_shift(at/f"720-480-{lang}.raw",raw)
+    assert total==220,total
+    print(f"PASS {total} exact square game menu and switcher boxes")

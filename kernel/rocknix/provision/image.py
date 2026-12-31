@@ -202,7 +202,9 @@ def put_apps(packages, apps_keys, build_keys, data):
 
 def stage_signed(bundle, public, seed, loader, loader_sha, start, work, data, apps=None):
     """Lay out a signed one-build bundle exactly as the updater would leave it."""
+    import device_model
     import offline
+    device_model.adopt(offline, os.environ.get("BIRD_DEVICE"))
     desc = offline.verify_build(bundle, public)
     if digest(seed) != SOURCE_SEED:
         raise ValueError("clean source storage required")

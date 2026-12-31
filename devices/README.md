@@ -20,6 +20,9 @@ A 640x480 screen is as high as ours, so the default menu is the middle of the 72
 
 | Folder | State |
 | --- | --- |
+| `rg28xx` | Kernel tree, panel file and names only. The panel is 480x640, mounted sideways, and nothing turns the picture: the menu and apps built at 640x480 can't show, and no card is composed. |
+| `rg35xxh` | The build switch only: menu, apps, kernel tree. No `START` (U-Boot starts the card). Panel, memory and sticks are unread. No card was made. |
+| `rgcubexx` | The build switch only: a 720x720 menu (longer box, picture mirrored above and below), kit apps, kernel tree. No `START`. Apps that place things themselves and the game picture are unchecked. No card was made. |
 | `rg35xxsp` | First card build. In the emulator with 1 GB it starts up to ready applications and the menu draws at 640x480. Never on a handheld. Not done: looks, the layouts of the apps, Scraper pictures for the narrower panel. |
 
 The RG35XX SP comes with two different panels. The tree and panel file for the second one

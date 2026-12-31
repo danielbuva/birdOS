@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from host_requirements import kit_requirement
 
 ROOT=Path(__file__).resolve().parents[3]
 KIT=ROOT/"apps/kit"
@@ -95,6 +96,11 @@ with tempfile.TemporaryDirectory(prefix="bird-menu-preview-") as tmp:
     work=Path(tmp);langs=work/"languages"
     if a.shots:old_screens(a.shots)
     subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",langs],check=True)
+    dispatch(work)
+    missing = kit_requirement(os.environ.get("CC", "clang"))
+    if missing:
+        print(f"skip - app kit {missing}")
+        raise SystemExit(0)
     binary=work/"bird-ask"
     subprocess.run([os.environ.get("CC","clang"),"-std=gnu11","-O1","-Wall","-Wextra","-Werror",
                     "-o",binary,KIT/"bird-ask.c",KIT/"bird-kit.c",KIT/"qrcodegen.c","-lm"],check=True)
@@ -127,5 +133,4 @@ with tempfile.TemporaryDirectory(prefix="bird-menu-preview-") as tmp:
     finally:
         actual=app.end()
     assert actual==3,("a signal is not Back",actual)
-    dispatch(work)
     print("40 actual native localized preview choices with no updater/theme program run")

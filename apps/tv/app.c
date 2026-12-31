@@ -1004,7 +1004,7 @@ static void toggle_favorite(void)
 static void watch_picture(const char *title)
 {
     kit_page("TV");
-#if KIT_NARROW
+#if KIT_NARROW || KIT_TALL
     if (kit_text_width(title, 3) > KIT_W - 48) {
         int width = KIT_W - 48;
         int height = kit_text_height(width, 3, title);
@@ -1012,7 +1012,7 @@ static void watch_picture(const char *title)
         return;
     }
 #endif
-    kit_text_center(220, 3, KIT_TEXT, title);
+    kit_text_center(220 + (KIT_H-480)/2, 3, KIT_TEXT, title);
 }
 
 /* The panel is the player's until B. False: the handheld wants the app gone. */

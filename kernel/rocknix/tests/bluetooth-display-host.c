@@ -43,8 +43,33 @@ int main(void) {
         bird_screen_draw(reference,FB_STRIDE,left+20,128,lines[i],3,PANEL);
         if(!same(left,116,544,44))return 3;
     }
+    /* Ordinary disconnected and highlighted/unhighlighted names retain all
+     * their ink. Compare the whole row, not just its bounding rectangle. */
+    devices[0].connected=false;
+    strcpy(devices[0].name,"Original Pad");
+    for(int chosen=0;chosen<2;chosen++) {
+        unsigned ink=chosen?PANEL:PAPER, back=chosen?PAPER:PANEL;
+        memset(pixels,0,sizeof(pixels));memset(reference,0,sizeof(reference));
+        draw_row(&device,116,chosen);
+        bird_screen_fill(reference,FB_STRIDE,left,116,544,44,back);
+        bird_screen_draw(reference,FB_STRIDE,left+20,128,"ORIGINAL PAD",3,ink);
+        if(!same(left,116,544,44))return 5;
+    }
+    /* Section labels and the ordinary pairing guidance are draw-only;
+     * this never starts discovery or changes an actual controller. */
+    static const enum bird_row_kind kinds[]={BIRD_ROW_KNOWN,BIRD_ROW_OTHER,BIRD_ROW_NOTE};
+    static const char *const headings[]={"KNOWN DEVICES","OTHER DEVICES","PUT A CONTROLLER IN PAIRING MODE"};
+    for(unsigned i=0;i<sizeof(kinds)/sizeof(*kinds);i++) {
+        struct bird_row heading={.kind=kinds[i]};
+        int h=bird_row_height(&heading);
+        memset(pixels,0,sizeof(pixels));memset(reference,0,sizeof(reference));
+        draw_row(&heading,116,false);
+        bird_screen_fill(reference,FB_STRIDE,left,116,544,h,GROUND);
+        bird_screen_draw(reference,FB_STRIDE,left+20,124,headings[i],2,MUTED);
+        if(!same(left,116,544,h))return 6;
+    }
     memset(pixels,0,sizeof(pixels));
-    const char *labels[]={"A TURN BLUETOOTH ON","A TURN BLUETOOTH OFF","A CONNECT   X FORGET","A DISCONNECT   X FORGET"};
+    const char *labels[]={"A TURN BLUETOOTH ON","A TURN BLUETOOTH OFF","A CONNECT   X FORGET","A DISCONNECT   X FORGET","A PAIR"};
     for(unsigned i=0;i<sizeof(labels)/sizeof(*labels);i++){
         memset(pixels,0,sizeof(pixels));
         draw_hint(391,PAPER,PANEL,labels[i]);
@@ -54,6 +79,6 @@ int main(void) {
         if(lo<=0||hi>=BIRD_DEVICE_FB_WIDTH-1||hi<=lo||
             abs(lo+hi-(BIRD_DEVICE_FB_WIDTH-1))>8)return 4;
     }
-    puts("PASS two switch rows, two connected controller rows and four complete centered hints; no bus");
+    puts("PASS two switch rows, two connected and two disconnected controller rows, three headings and five complete centered hints; no bus");
     return 0;
 }

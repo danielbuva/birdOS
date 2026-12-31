@@ -2,7 +2,6 @@
 #define main moonlight_program_main
 #include "../../../apps/moonlight/app.c"
 #undef main
-#include "pictures.h"
 static struct kit_event wait_one(int limit,void *data) {
     (void)limit;(void)data;return (struct kit_event){KIT_QUIT,0};
 }

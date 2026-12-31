@@ -27,7 +27,14 @@ run good
 sed -n 1p "$work/flags" | grep -q -- "-fprofile-generate -fprofile-dir=$work/counts-good"
 sed -n 2p "$work/flags" | grep -q -- "-fprofile-use=$work/counts-good "
 [[ $(wc -l <"$work/counts-good.first") -eq 2 ]]
-for bad in broken empty; do
+# Bash before 4.1 goes on after a failed [[ ]] under set -e, and that check is all
+# that stops a core with no counts. The build runs in a newer Bash.
+bads=(broken empty)
+if bash -c 'set -e; [[ -n "" ]]; true' 2>/dev/null; then
+    bads=(broken)
+    echo 'skip - a core with no counts needs Bash that stops at a failed [[ ]]'
+fi
+for bad in "${bads[@]}"; do
     if run "$bad" >/dev/null 2>&1; then echo "$bad passed" >&2; exit 1; fi
 done
 echo "PASS cores are trained, and a different second build stops the recipe"

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from host_requirements import require_kit
 
 ROOT=Path(__file__).resolve().parents[3]
 KIT=ROOT/"apps/kit"
@@ -40,6 +41,7 @@ def axes(frame):
             found.append(("year" if vert==ink else "month", x))
     return found
 
+require_kit(os.environ.get("CC", "cc"))
 with tempfile.TemporaryDirectory(prefix="bird-calendar-axis-") as tmp:
     work=Path(tmp); languages=work/"languages"
     subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",languages],check=True)
