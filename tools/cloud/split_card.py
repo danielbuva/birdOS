@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The boot card while Linux still needs it for its own code. See docs/KERNEL_SPLIT.md."""
+from collections import Counter
+import re
+import struct
+
+
+ARCHIVE = 'bird-initramfs.cpio.gz'
+SECTOR, LANDING = 512, 32 << 10    # bird-late.c, fetch()
+
+
+def transfers(front, table, archive, left, copy):
+    """(block, piece, byte offset in the file, bytes) for each read Linux must make.
+
+    A piece begins with the sector it shares with the preceding block. Its
+    leading bytes count against the size of the landing area as well.
+    """
+    packed, count = struct.unpack_from('<2I', front, table)
+    if not 0 <= copy < left <= packed <= len(archive):
+        raise ValueError('no split handover')
+    first = packed - left
+    previous = None
+    for block in range(count):
+        start, size = struct.unpack_from('<2I', front, table + 16 + block * 16)
+        if start < first:
+            continue
+        if start != (first if previous is None else previous) or not size or start + size > packed:
+            raise ValueError('unexpected block boundaries')
+        previous = start + size
+        at = len(archive) - packed + start
+        for piece, offset in enumerate(range(at // SECTOR * SECTOR, at + size, LANDING)):
+            amount = min(LANDING, ((at + size - offset + SECTOR - 1) // SECTOR) * SECTOR)
+            yield block, piece, offset, amount
+    # U-Boot's copy of the middle part comes last. Linux never asks
+    # the card for it on this path.
+    if previous != packed - copy:
+        raise ValueError('missing last block')
+
+
+# Reaching /init alone proves little. Check a real file on the disk, even on
+# the whole kernel after a restart. No file or directory is written on the card.
+READ_CARD = r'''    mkdir("/check", 0755);
+    for (int i = 0; i < 500 && access("/dev/mmcblk0p1", F_OK); i++) usleep(10000);
+    if (!mount("/dev/mmcblk0p1", "/check", "vfat", MS_RDONLY, 0)) {
+        int f = open("/check/extlinux/extlinux.conf", O_RDONLY);
+        char name[10];
+        if (read(f, name, sizeof name) == sizeof name && !memcmp(name, "LABEL BIRD", sizeof name))
+            puts("card test: read the selector");
+        close(f);
+        umount("/check");
+    }
+'''
+
+
+def cases(row, words, front, table, fast, archive, layout):
+    length, left, middle = struct.unpack_from('<Q2I', fast, 48)
+    if length != struct.unpack_from('<I', front, table)[0]:
+        raise ValueError('FAST and the table disagree')
+    copy = 0
+    if middle:
+        address = table + 16 + layout['BLOCKS'] * 16 + layout['ARCHIVE']
+        at, copy = struct.unpack_from('<2I', front, address)
+        if not copy or at + copy != length:
+            raise ValueError('bad copy of the middle part')
+    reads = list(transfers(front, table, archive, left, copy))
+
+    plan = tuple((offset // SECTOR, amount) for _, _, offset, amount in reads)
+    if len(set(sector for sector, _ in plan)) != len(reads):
+        raise ValueError('a shared start sector needs a separate target')
+
+    def one(name, absent=0, missed=0, offset=0, order='', block=0, reason=None, args='', **extra):
+        options = dict(tf1=absent, order=order, plan=plan, **extra)
+        if missed:
+            options['spoiled'] = ('timeout', ARCHIVE, offset, missed)
+        if not args:
+            args = f'bird.late_{order or "before"}={block or 1} '
+        if reason:
+            return row('TF1 ' + name, 'U-Boot', None, 0x01, words(args), restarts=1, again=True, why=reason, **options)
+        return row('TF1 ' + name, 'fast', None, None, words(args), **options)
+
+    yield one('good')
+    yield one('absent once', 1)
+    yield one('absent three times', 3)
+    yield one('absent until restart', 4, reason='the card is missing')
+    for index, (block, piece, offset, _) in enumerate(reads):
+        where = f'block {block} piece {piece}'
+        yield one('absent at ' + where, 1, prefix=index, args=f'bird.late_prefix={block * 256 + piece} ')
+        yield one('timeout ' + where, 0, 1, offset)
+        yield one('six alone ' + where, 0, 6, offset, 'before', block)
+        for order in ('before', 'between', 'after'):
+            yield one(f'timeout {order} PF6 {where}', 1, 1, offset, order, block)
+            yield one(f'six {order} PF6 {where}', 1, 6, offset, order, block)
+    for block, piece, offset, _ in dict.fromkeys((reads[0], reads[-1])):
+        for order in ('before', 'between', 'after'):
+            # Before the driver begins, only the recovery start can sample the switch.
+            yield one(f'exhausted {order} PF6 at {block}.{piece}', int(order != 'before'), 7, offset, order, block,
+                      "the card can't be read")
+    block, _, offset, _ = reads[-1]
+    # With this link the final piece holds no code that a normal start uses.
+    # Check that a thread with no waiting core also has a way out.
+    yield one('fifteen in the background', 1, 15, offset, 'after', args='bird.late_after=1 ')
+    yield one('exhausted in the background', 1, 16, offset, 'after', reason="the card can't be read in the background",
+              args='bird.late_after=1 ')
+    yield one('exhausted after clearing the count', 1, 7, offset, 'after', block, "the card can't be read",
+              f'bird.late_cleared={block} ', cleared=True)
+
+
+def check(options, text, said, start):
+    """Never count an untriggered injection, an inverted order, or a start without the disk as a pass."""
+    problems = []
+    events = [line for line in said if line.startswith('TF1: ')]
+    samples = [line for line in events if ' PF6 ' in line]
+    faults = [line for line in events if ' timeout ' in line]
+    absent = options['tf1']
+    # When the first kernel restarts before its rescan only the second one sees the pin.
+    if len(samples) <= absent or any(line != f'TF1: PF6 {i + 1} {"absent" if i < absent else "present"}'
+                                    for i, line in enumerate(samples)):
+        problems.append(f'card detect {samples}')
+    if 'spoiled' in options:
+        _, file, at, count = options['spoiled']
+        sector = start[file] + at // SECTOR
+        if len(faults) != count or any(line != f'TF1: timeout CMD18 {sector} {"0x100" if i else "0x104"}'
+                                       for i, line in enumerate(faults)):
+            problems.append(f'missed answers at {sector} {faults}')
+        if len(samples) > absent and faults and options['order']:
+            first, found = events.index(samples[0]), events.index(samples[absent])
+            begin, end = events.index(faults[0]), max(i for i, line in enumerate(events) if ' timeout ' in line)
+            if not {'before': end < first, 'between': first < begin <= end < found, 'after': begin > found}[options['order']]:
+                problems.append('order of card detect and timeout')
+    elif faults:
+        problems.append('unexpected timeout')
+    if options.get('cleared') and not re.search(
+            r"^count=42534601\n(?s:.*?)^cleared=00000000\n(?s:.*?)the card can't be read(?s:.*?)^count=42534602$", text, re.M):
+        problems.append('the unfinished count was not cleared before the failure and restored on restart')
+    if not options.get('again'):
+        done = re.search(r'bird-late: Linux read on from sector (\w+), (\d+) parts, (\d+) errors', text)
+        if not done or int(done[2]) != len(options['plan']) or int(done[3]) != len(faults) or 'bird-late: all' not in text:
+            problems.append('late reads')
+        # Account for every piece and retry, including the shared sectors. A
+        # retry is at the interrupted piece, not the start of the block.
+        expected = Counter((start[ARCHIVE] + pos, size) for pos, size in options['plan'])
+        if 'spoiled' in options:
+            expected[sector, dict(options['plan'])[at // SECTOR]] += count
+        first = min(pos for pos, _ in expected)
+        last = max(pos + size // SECTOR for pos, size in expected)
+        sent = Counter((int(line.split()[2]), int(line.split()[3])) for line in events
+                       if line.startswith('TF1: CMD18 ') and first <= int(line.split()[2]) < last)
+        if 'prefix' in options and samples:
+            before = tuple((int(line.split()[2]) - start[ARCHIVE], int(line.split()[3]))
+                           for line in events[:events.index(samples[0])]
+                           if line.startswith('TF1: CMD18 ') and first <= int(line.split()[2]) < last)
+            at = options['prefix']
+            if before != options['plan'][:at]:
+                problems.append(f'expected the first {at} pieces at the negative sample, got {len(before)}')
+        if expected != sent:
+            problems.append(f'missing reads {expected - sent}, extra reads {sent - expected}')
+    if 'test: TF1 power off before the last block' in text:
+        problems.append('the controller powered off with late code on the card')
+    if 'card test: read the selector' not in text:
+        problems.append('no disk')
+    return problems

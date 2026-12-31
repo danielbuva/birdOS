@@ -1,0 +1,10 @@
+
+# Only for the H700 fault test. Append in a scratch copy of handheld-cases.txt.
+# The probe's /init mounts sysfs, looks at the clock and prints to the UART
+# while the driver may still be waiting for the requested piece. These paths
+# and the allocator must not fetch the target first.
+after can_nice
+kernfs_test_super kobj_ns_drop net_drop_ns dw8250_runtime_suspend
+extfrag_for_order refcount_dec_and_test raw_spin_lock_irqsave_check_contention
+net_passive_dec tty_open_proc_set_tty
+panel_mipi_status_work

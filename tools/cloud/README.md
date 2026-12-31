@@ -576,6 +576,44 @@ the power chip.
 python3 tools/cloud/check-card.py QEMU
 ```
 
+### The boot card during the split start
+
+Use the two-kernel setup of [check-bird-boot.py](check-bird-boot.py) with
+[the extra QEMU patch](../../docs/EMULATED_CARD.md#the-switch-on-the-boot-slot).
+Keep the whole kernel and its second archive. Build a **test** split kernel
+from the same source. After the usual patches apply [late-card-test.patch](late-card-test.patch)
+in the Linux tree and pass both `CFLAGS_bird-late.o=-DBIRD_LATE_TEST` and
+`CFLAGS_sunxi-mmc.o=-DBIRD_LATE_TEST` to make. In a scratch copy of the
+repo append [late-card-cases.txt](late-card-cases.txt) to
+`tools/kernel-split/handheld-cases.txt` before linking `timed` with
+`order.py --middle=0`. The test's own mounts and serial output can otherwise
+reach a block before the requested fault. Leave that list out of a regular build.
+
+Keep the usual `SESSION`, `TWO_PARTS`, `HALVES`, `ZSTD_HALVES`, `MIDDLE`,
+`START_FILE`, loader and pair settings. Point `SPLIT` at this link and
+`WHOLE` at the matching whole Image. With those variables exported, run
+
+```sh
+IN_TWO=1 CARD18=150 SPLIT_CARD=1 python3 tools/cloud/check-bird-boot.py QEMU DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_PANEL_DTB
+```
+
+For a quick regression try
+`ONLY='TF1 absent once$'` first with `split_card_guard=0`, then with
+`split_card_guard=1`. The former loses the disk. Leave out `ONLY` to try
+each piece Linux must read, or select a few with e.g. `ONLY='TF1 .* block 24 piece '`.
+The block numbers belong to the link. A test that misses its target fails.
+
+[split_card.py](split_card.py) gets the addresses from that kernel and
+the FAT image made for that start. Its reference is the actual packed
+file, including unaligned block boundaries and the duplicate middle
+part for U-Boot. Check the whole plan against the command log, the
+actual order of the errors and the samples, and Linux's count of checked
+blocks and read errors. A finished start must mount the volume read-only
+and read the selector. When retries run out, check the reason, the
+watchdog, the loader's count and the disk on the recovery start too.
+This guest uses a small /init. It tests the disk and the kernel. The
+menu and the application contract need a separate start.
+
 ## Audio guest
 
 [audio_guest.py](audio_guest.py) boots PipeWire on an emulated Cortex-A53 with
