@@ -663,6 +663,47 @@ to restore a lost count before the next start.
 This guest uses a small /init. It tests the disk and the kernel. The
 menu and the application contract need a separate start.
 
+### User instructions before PID 1 takes over
+
+[The init counter](count-init.c) measures
+[the interval between the two init programs](../../docs/APPS_READY_PATH.md#from-the-first-init-to-the-final-one).
+Build it on a little-endian Linux host with the same QEMU 8.2 headers
+as the card counter. Give it the **uncompressed executable files**
+from the guest, `/init` in the first archive and `/usr/lib/systemd/systemd`
+in SYSTEM. The latter is `bird-init`. These must be fixed-address A64
+executables. Do not give it a kernel, another link or the archive itself.
+
+```sh
+gcc -shared -fPIC -O2 -Wall -Wextra -Werror -I"$Q/include/qemu" tools/cloud/count-init.c -o /tmp/count-init.so
+```
+
+Use the same H700 guest with these extra options. Keep the serial
+port on a file separate from the card trace. Set `H700_TF1_TRACE=1`
+and capture standard error. Run one virtual machine per trace.
+
+```sh
+-accel tcg,thread=single -icount shift=2,sleep=off \
+-plugin file=/tmp/count-init.so,init=/tmp/early/init,supervisor=/tmp/system/usr/lib/systemd/systemd
+```
+
+All cores share a single TCG thread. Count each execution below
+the kernel mapping, beginning with the entry to `/init` and stopping
+before the entry to `bird-init`. This covers **all** processes in
+that interval. A child entering `/init` again increments `entries`
+without restarting the count. `svc` includes attempts to invoke
+system calls, including ones that fail.
+
+Require one `INIT begin`, one `INIT end` and one `INIT checked`,
+in that order. The last line gives the totals. An incomplete trace
+has no result. The plugin matches entry addresses and instruction
+sequences, including the second basic block of the supervisor on
+the same core. This depends on the startup assembly. Recheck the
+lengths if it changes. Count TF1 commands 17 and 18 between the
+first two marks as reads, 24 and 25 as writes. The length is in
+bytes. For a trial, separate the trial sectors from the ordinary
+card. Check the menu, application file, late reads and timing rules
+of the card independently. This counter cannot establish readiness.
+
 ## Audio guest
 
 [audio_guest.py](audio_guest.py) boots PipeWire on an emulated Cortex-A53 with
