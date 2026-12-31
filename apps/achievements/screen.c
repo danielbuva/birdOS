@@ -587,7 +587,11 @@ static void home_picture(struct kit_list *list)
         snprintf(text, sizeof(text), "%s, please sign in again. %zu wait on the card.", me.user, me.waiting);
     else
         snprintf(text, sizeof(text), "%s, %s points", me.user, me.score);
-    kit_text_wrap(50, 84, 620, 2, KIT_QUIET, text);
+    if (KIT_NARROW) {
+        kit_text_wrap(12, 84, KIT_W - 24, 2, KIT_QUIET, text);
+        list->scale = 2;
+    } else
+        kit_text_wrap(50, 84, 620, 2, KIT_QUIET, text);
     kit_list_draw(list);
     kit_help("A OPEN   B EXIT");
 }
