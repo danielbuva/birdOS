@@ -8,6 +8,16 @@ static struct counts controls[2][65536];
 
 int main(int argc, char **argv)
 {
+	/* A frame can finish early but still have to wait for its gate.
+	 * Give the screening tool the time left at double refresh. */
+	if (argc == 2 && !strcmp(argv[1], "--gate")) {
+		struct bird_pace pace;
+		bird_pace_start(&pace, HZ120, 2);
+		bird_pace_flip(&pace, HZ120);
+		int64_t due = pace.flip + pace.refreshes * pace.period;
+		printf("%" PRId64 " %" PRId64 "\n", due - bird_pace_gate(&pace), pace.lead);
+		return 0;
+	}
 	bool cold = argc == 2 && !strcmp(argv[1], "--cold");
 	if (!cold && argc != 1)
 		return 2;

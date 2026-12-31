@@ -120,6 +120,12 @@ def build(directory):
     return exe
 
 
+def wake_limit(exe, commit_us):
+    """At double refresh the submission timer can wake late even on an idle GPU."""
+    span, lead = map(int, subprocess.check_output([exe, "--gate"]).split())
+    return span - max(lead, commit_us * 1000)
+
+
 def encode(rows):
     if not 1 <= len(rows) <= 65536:
         raise ValueError("empty or overlong recording")
@@ -279,6 +285,9 @@ def main():
             controls = [load(c, scales[-1]) for c in a.control]
             grouped = any(row[4] & BREAK for rows in controls for row in rows)
             fixed = qualify([budget_us(rows) for rows in controls])
+            if a.screen:
+                limit = wake_limit(exe, a.commit_us)
+                worst = max(row[2] for rows in controls for row in rows)
         else:
             fixed = a.budget_us
         for test, path in enumerate(a.files, 1):
@@ -288,6 +297,7 @@ def main():
             if a.control and any(len(control) + 1 < len(rows) for control in controls):
                 parser.error("controls must cover the entire test, including later scenes")
             if a.screen:
+                worst = max(worst, max(row[2] for row in rows))
                 grouped |= any(row[4] & BREAK for row in rows)
                 compare = exercise if a.exercise else matrix
                 for scale in scales:
@@ -307,10 +317,16 @@ def main():
     if a.screen:
         policies = verdict(results)
         for policy in policies.values():
+            # Keep the raw replay results. A quiet held-out run cannot
+            # erase a wake in either control that would miss the gate.
+            if worst > limit:
+                policy["failures"].append("gate")
+                policy["decision"] = "reject"
             ok = a.exercise and not grouped and policy["decision"] == "trial"
             policy["trial_us"] = fixed if ok else 0
         print(json.dumps(dict(kind=a.kind, cpu_scale=scales[-1], tested_scales=scales, budget_us=fixed,
                               controls=len(a.control), tests=len(a.files), grouped=grouped,
+                              worst_wake_ns=worst, wake_limit_ns=limit,
                               gpu_us=a.gpu_us, commit_us=a.commit_us, exercise=a.exercise, policies=policies)))
         failed = any(p["decision"] == "reject" for p in policies.values())
     return int(failed)

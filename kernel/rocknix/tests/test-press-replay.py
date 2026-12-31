@@ -216,6 +216,46 @@ def screen(d):
         assert subprocess.run(command + [path], capture_output=True).returncode == 2
 
 
+def gate(d):
+    # The two controls are close so the observed spread doesn't veto
+    # the trial by itself. Only the first exceeds the limit on a retry.
+    def capture(name, late):
+        path = d / name
+        path.mkdir(exist_ok=True)
+        flips, rows = [], []
+        for i in range(900):
+            plan = (i+1) * 16666500
+            wake = plan + (late if i == 450 else 100000)
+            q, v = wake + 500000, plan + 16666500
+            flips.extend([f"Q {q} {i}", f"B {q} 0", f"V {v} {i}"])
+            rows.append(f"{plan} {wake} {q} 1 {v} {v} 0 32000000")
+        (path / "trace").write_text("\n".join(flips) + f"\nend {len(flips)}\n")
+        (path / "costs").write_text(replay.COLUMNS + "\n" + "\n".join(rows) + f"\nend {len(rows)}\n")
+        return path / "costs"
+
+    limit = 6333250
+    a, b, test = capture("a", limit), capture("b", limit - 100000), capture("test", 100000)
+    command = [sys.executable, "-B", replay.__file__, "costs", "--screen", "--exercise",
+               "--control", a, "--control", b, test]
+    run = subprocess.run(command, capture_output=True, text=True)
+    result = json.loads(run.stdout)
+    assert result["wake_limit_ns"] == result["worst_wake_ns"] == limit
+    assert result["policies"]["shrink"]["trial_us"] > 0
+    capture("a", limit + 1)
+    run = subprocess.run(command, capture_output=True, text=True)
+    result = json.loads(run.stdout)
+    assert run.returncode == 1 and result["worst_wake_ns"] == limit + 1
+    for p in result["policies"].values():
+        assert p["trial_us"] == 0 and "gate" in p["failures"] and p["comparisons"] == 128
+    capture("a", 100000)
+    capture("b", 100000)
+    capture("test", limit - 1)
+    run = subprocess.run(command + ["--commit-us", "2000"], capture_output=True, text=True)
+    result = json.loads(run.stdout)
+    assert run.returncode == 1 and result["wake_limit_ns"] == limit - 500000
+    assert "gate" in result["policies"]["shrink"]["failures"]
+
+
 def direct(d):
     # One older picture per edge. The second release takes one extra game run.
     events = ["S 1 0"]
@@ -300,6 +340,7 @@ with tempfile.TemporaryDirectory() as tmp:
     formats(d)
     model(d)
     screen(d)
+    gate(d)
     direct(d)
     feedback()
 print("press replay: ok")

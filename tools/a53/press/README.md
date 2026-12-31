@@ -97,6 +97,15 @@ policy gives a value to try. It stays zero on a loss, insufficient gain,
 a grouped redraw or a screen without `--exercise`. These values apply
 only to the workload and assumptions tested.
 
+Even if the GPU has finished, at 120 Hz the previous picture needs
+two refreshes. The driver waits until 0.5 ms into the second refresh
+before submitting the next picture. Leave 1.5 ms for the display worker,
+or its specified cost if larger. That leaves at most 6.33325 ms for a
+late wake. If `worst_wake_ns` from any control or test exceeds
+`wake_limit_ns`, `gate` rules out the trial. The report still includes
+every replay. With `clock` input this checks the assumed `--wake-us`.
+A quiet recording cannot bound the timer under other loads.
+
 `--screen` runs 32 combinations per held-out recording and speed,
 including both starts at 64 ms. Add `--exercise` for 128. It tries the
 sound write before and after the video callback,
