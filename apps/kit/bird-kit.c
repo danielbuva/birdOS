@@ -12,6 +12,12 @@
 #include "qrcodegen.h"
 #include "../../launcher/bird-device-contract.h"
 #include "../../launcher/bird-menu-dim.h"
+#ifdef BIRD_DEVICE_NO_STICKS
+#include "../../launcher/bird-dpad-mode.h"
+#ifndef BIRD_DPAD_OSD
+#define BIRD_DPAD_OSD "/run/bird/osd-target"
+#endif
+#endif
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -69,6 +75,13 @@ static short dirty_from[KIT_H], dirty_to[KIT_H];
 static bool dirty, qr_shown;
 static void (*on_show)(void);
 static bool grab_wanted, grabbed;
+#ifdef BIRD_DEVICE_NO_STICKS
+static void (*dpad_change)(void);
+void kit_on_dpad(void (*change)(void))
+{
+    dpad_change = change;
+}
+#endif
 
 #ifndef KIT_PAGE
 #define paged false             /* and the compiler leaves the rest out */
@@ -952,6 +965,9 @@ void kit_close(void)
     if (panel)
         kit_light();
     grab_wanted = grabbed = false;
+#ifdef BIRD_DEVICE_NO_STICKS
+    dpad_change = NULL;
+#endif
     outer_wait = NULL;
     if (panel)
         munmap((void *)panel, sizeof(canvas));
@@ -1202,6 +1218,24 @@ static void pad_event(const struct input_event *e)
         return;
     else if (e->type == EV_KEY && e->value != 2) {
         int button = kit_button_of(e->code);
+#ifdef BIRD_DEVICE_NO_STICKS
+        /* A native screen owns the shortcut here. A game menu that has
+         * grabbed the pad, or a window under the kiosk, has its own owner.
+         * Ignore the chord's X instead of editing the current text. */
+        if (e->code == BTN_WEST && e->value && held[KIT_MENU]) {
+            menu_tap = false;
+            if (grabbed && dpad_change) {
+                dpad_change();
+                /* Stop here even when the entire chord came in a single read. */
+                push(KIT_POSTED, 0);
+            } else if (!grabbed && !grab_wanted && access(BIRD_DPAD_OSD, F_OK) && errno == ENOENT) {
+                int choice = pad_choice();
+                if (choice != PAD_BAD)
+                    (void)pad_choose(choice != PAD_STICK, NULL);
+            }
+            return;
+        }
+#endif
         if (button == KIT_MENU) {       /* by the kernel's stamps: the app may be late */
             int64_t at = stamped && !queue_source ?
                          (int64_t)e->input_event_sec * 1000 + e->input_event_usec / 1000 : kit_now();

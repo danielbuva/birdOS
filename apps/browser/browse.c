@@ -1550,6 +1550,29 @@ static void stick_as_buttons(void)
     now_ = way;
 }
 
+#ifdef BIRD_DEVICE_NO_STICKS
+/* Fixed controls own the global shortcut in the kiosk. A chord must neither
+ * open the address box nor add a space to text already being edited. */
+static bool dpad_shortcut(const struct input_event *e)
+{
+    static bool menu, consumed;
+    if (e->type == EV_SYN && e->code == SYN_DROPPED)
+        menu = consumed = false;
+    if (e->type != EV_KEY)
+        return false;
+    if (e->code == BTN_MODE)
+        menu = e->value != 0;
+    if (e->code != BTN_WEST)
+        return false;
+    if (e->value == 1)
+        consumed = menu;
+    bool skip = consumed;
+    if (!e->value)
+        consumed = false;
+    return skip;
+}
+#endif
+
 static gboolean pad_ready(gint fd, GIOCondition condition, gpointer data)
 {
     (void)condition, (void)data;
@@ -1558,6 +1581,10 @@ static gboolean pad_ready(gint fd, GIOCondition condition, gpointer data)
     if (n <= 0)
         return n < 0 && errno == EAGAIN;
     for (int i = 0; i < n / (ssize_t)sizeof *e; i++) {
+#ifdef BIRD_DEVICE_NO_STICKS
+        if (dpad_shortcut(e + i))
+            continue;
+#endif
         if (e[i].type == EV_KEY && e[i].value != 2) {
             int code = kit_button_of(e[i].code);
             if (code && code != KIT_MENU)

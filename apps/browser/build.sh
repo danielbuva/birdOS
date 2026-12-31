@@ -25,7 +25,7 @@ if [ -z "${BIRD_INSIDE:-}" ]; then
     cache=${CCACHE_DIR:-$PWD/ccache}
     mkdir -p "$cache"
     exec docker run --rm ${net[@]+"${net[@]}"} -v "$PWD:/work" -v "$recipe/../..:/bird:ro" -v "$out:/out" -v "$cache:/ccache" \
-        -e CCACHE_DIR=/ccache -e BIRD_INSIDE=1 -e OWNER="$(id -u):$(id -g)" -w /work "$image" bash -euc "
+        -e CCACHE_DIR=/ccache -e BIRD_INSIDE=1 -e "BIRD_DEVICE=${BIRD_DEVICE:-}" -e OWNER="$(id -u):$(id -g)" -w /work "$image" bash -euc "
         apt-get update -qq
         DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $(echo $tools) >/dev/null
         bash /bird/apps/browser/build.sh /out

@@ -8,6 +8,9 @@
 #include "bird-kit.h"
 #include "game-menu.h"
 #include "bird-music.h"
+#ifdef BIRD_DEVICE_NO_STICKS
+#include "../../launcher/bird-dpad-mode.h"
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
@@ -196,9 +199,27 @@ static int dpad_stick(void)
     return n == 1 ? c == '1' : -1;
 }
 
+#ifdef BIRD_DEVICE_NO_STICKS
+static bool dpad_changed;
+static void dpad_chord(void)
+{
+    int on = dpad_stick();
+    if (on >= 0 && !locked && pad_choose(!on, DPAD_STICK))
+        dpad_changed = true;
+}
+#endif
+
 static void change_dpad(void)
 {
     int on = dpad_stick();
+#ifdef BIRD_DEVICE_NO_STICKS
+    int mode = pad_choice();
+    if (mode != PAD_PER_GAME) {
+        if (mode != PAD_BAD && on >= 0)
+            (void)pad_choose(!on, DPAD_STICK);
+        return;
+    }
+#endif
     int fd = open(DPAD_STICK, O_WRONLY | O_CLOEXEC);
     if (fd < 0)
         return;
@@ -234,7 +255,12 @@ static void own_rows(void)
     music_rows();
     int stick = dpad_stick();
     if (stick >= 0)
+#ifdef BIRD_DEVICE_NO_STICKS
+        add("dpad", "D-PAD AS STICK", stick ? "ON" : "OFF", "k<",
+            pad_choice() == PAD_PER_GAME ? "PER GAME" : "GAME SHORTCUT: MENU + X");
+#else
         add("dpad", "D-PAD AS STICK", stick ? "ON" : "OFF", "k<", "GAME SHORTCUT: MENU + X");
+#endif
     if (!access(MENU_CLIP_RING, F_OK))
         add("clip", "SAVE LAST 30 SECONDS", "", "k", "SAVES A VIDEO TO WATCH");
 #if HAS_GUIDE
@@ -630,6 +656,9 @@ int main(void)
     /* Only now: a tap from here on waits in the pad's queue for this program. */
     twice = told_twice();
     int64_t opened = kit_now();
+#ifdef BIRD_DEVICE_NO_STICKS
+    kit_on_dpad(dpad_chord);
+#endif
     kit_grab();
     kit_watch(&host, 1, host_ready, NULL);
 #if HAS_GUIDE
@@ -653,6 +682,13 @@ int main(void)
         alarm(10);
         if (e.type == KIT_QUIT)
             break;
+#ifdef BIRD_DEVICE_NO_STICKS
+        if (dpad_changed) {
+            dpad_changed = false;
+            own_rows();
+            draw();
+        }
+#endif
         if (e.type == KIT_TIME && late) {
             late = false;
             if (told_twice() && read_cards()) {

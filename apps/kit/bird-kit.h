@@ -70,6 +70,11 @@ void kit_on_show(void (*shown)(void));
 /* From the next moment on in which no button is held, no other program sees the
  * buttons, until kit_close or the end of this one. */
 void kit_grab(void);
+#ifdef BIRD_DEVICE_NO_STICKS
+/* The owner of an exclusive grab handles Menu + X, including inside
+ * a nested keyboard. The chord does not produce a text key. */
+void kit_on_dpad(void (*change)(void));
+#endif
 /* Every press up to now was for somebody else: for a program that opened the buttons
  * before the person asked for it. */
 void kit_forget(void);
