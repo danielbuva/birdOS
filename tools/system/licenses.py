@@ -10,6 +10,7 @@ notice, unless listed here with the reason, is named in "01 MISSING.txt" and on
 stderr; --strict stops instead. release.sh refuses a release build then.
 """
 import argparse
+import csv
 import gzip
 import hashlib
 from pathlib import Path
@@ -260,13 +261,42 @@ def collect(recipe, inputs, require):
     return folder, missing
 
 
+def manifest_notices(tree):
+    """Match Buildroot's declared target package to its legal-info directory.
+
+    Buildroot's BASENAME_RAW combines the package and DL_VERSION sanitized
+    by qstrip/sanitize (spaces, slashes and colons become underscores).
+    The manifest keeps the unsanitized version.
+    """
+    manifest = tree.parent/"manifest.csv"
+    if not manifest.is_file():
+        return {}
+    found = {}
+    with manifest.open(newline="", encoding="utf-8") as stream:
+        for row in csv.DictReader(stream):
+            package, version = row["PACKAGE"], row["VERSION"]
+            directory = package + "-" + re.sub(r"[ /:]", "_", version.strip())
+            head = [f"Source: {package} {version}"]
+            if row.get("LICENSE"):
+                head.append(f"Declared license: {row['LICENSE']}")
+            if row.get("SOURCE ARCHIVE"):
+                head.append(f"Source archive: {row['SOURCE ARCHIVE']}")
+            # Match the release inventory: do not include local build paths.
+            site = row.get("SOURCE SITE", "")
+            if site.startswith("https://"):
+                head.append(f"Source site: {site}")
+            found[directory] = head
+    return found
+
+
 def add_tree(folder, label, tree):
     """A folder of notices a build stage made: one part for each entry in it."""
+    named = manifest_notices(tree)
     for child in sorted(tree.iterdir()):
         files = sorted(p for p in child.rglob("*") if p.is_file()) if child.is_dir() else [child]
         if child.is_file() and child.name in {"manifest.csv", "host-manifest.csv"}:
             continue
-        folder.add(child.name, [f"Built by: {label}"],
+        folder.add(child.name, [f"Built by: {label}", *named.get(child.name, [])],
                    [(str(p.relative_to(tree)), p.read_bytes()) for p in files])
 
 
