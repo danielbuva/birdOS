@@ -173,7 +173,9 @@ static bool loop(void)
    slept = 0;
    static int64_t handed;
    own = bird_pace_frame(&video, &settings);
-   int64_t ready = clock_ns + 3 * MS, flip = bird_pace.flip + bird_pace.period;
+   int64_t ready = clock_ns + 3 * MS;
+   int64_t frame = bird_pace.period * bird_pace.refreshes;
+   int64_t flip = bird_pace.flip + frame;
    clock_ns = ready;
    if (bird_pace.ahead)
    {
@@ -181,7 +183,7 @@ static bool loop(void)
       clock_ns = flip > ready ? flip : ready;
       bird_pace_flip(&bird_pace, flip);
       bird_pace_shown(&bird_pace, handed);
-      flip += bird_pace.period;
+      flip += frame;
    }
    handed = ready;
    bird_pace_sent(&bird_pace);
@@ -279,8 +281,9 @@ int main(void)
    video.threaded = true; CHECK(!loop()); video.threaded = false;
    settings.uints.video_max_swapchain_images = 3; CHECK(!loop());
    settings.uints.video_max_swapchain_images = 2;
-   /* Four images: a spare picture at first, none once the frames are quick,
-    * and no later read without automatic delay. */
+   /* With a spare and one refresh per picture, finish by the preceding
+    * flip even with late reading. At double rate test both sides of
+    * zero with the real run-loop function. */
    settings.uints.video_max_swapchain_images = 4;
    settings.uints.video_frame_delay = 0;
    settings.bools.video_frame_delay_auto = false;
@@ -288,17 +291,27 @@ int main(void)
    bird_pace_flip(&bird_pace, clock_ns);
    CHECK(loop() && loop() && bird_pace.delay == -bird_pace.period && bird_pace_ahead(&bird_pace));
    for (int i = 0; i < 600; i++) CHECK(loop() && bird_pace.delay <= 0 && !video.frame_delay_effective);
-   CHECK(bird_pace.delay == 0 && !bird_pace_ahead(&bird_pace));
+   CHECK(bird_pace.peak == 3 * MS && bird_pace_ahead(&bird_pace));
+   CHECK(bird_pace.delay == -3 * MS - BIRD_PACE_GUARD);
    settings.bools.video_frame_delay_auto = true;
    for (int i = 0; i < 600; i++) CHECK(loop());
-   CHECK(bird_pace.delay > 11 * MS && bird_pace.late == 0);
+   CHECK(bird_pace.delay == -3 * MS - BIRD_PACE_GUARD && !bird_pace.late);
    menu.flags = MENU_ST_FLAG_ALIVE; CHECK(loop() && !slept && bird_pace_ahead(&bird_pace)); menu.flags = 0;
    bird_pace_start(&bird_pace, 1000000LL * 813 * 533 / 26000, 1);
    bird_pace_flip(&bird_pace, clock_ns);
    for (int i = 0; i < 600; i++) CHECK(loop());
-   CHECK(bird_pace.delay > 0);
+   CHECK(bird_pace.delay > bird_pace.floor && slept);
    audio.bird_short = true;
    CHECK(loop() && !slept && bird_pace.stopped && bird_pace_ahead(&bird_pace));
+   bird_pace_start(&bird_pace, 1000000LL * 813 * 533 / 52000, 2);
+   bird_pace_flip(&bird_pace, clock_ns);
+   settings.bools.video_frame_delay_auto = false;
+   for (int i = 0; i < 600; ++i) CHECK(loop() && bird_pace.delay <= 0);
+   CHECK(bird_pace.delay == 0 && !bird_pace_ahead(&bird_pace));
+   settings.bools.video_frame_delay_auto = true;
+   for (int i = 0; i < 600; ++i) CHECK(loop());
+   CHECK(bird_pace.delay == bird_pace.period - 3 * MS - BIRD_PACE_GUARD);
+   CHECK(video.frame_delay_effective == 4 && !bird_pace.late);
    bird_pace_start(&bird_pace, 1000000LL * 813 * 533 / 26000, 1);
    bird_pace_flip(&bird_pace, clock_ns);
    single = false;

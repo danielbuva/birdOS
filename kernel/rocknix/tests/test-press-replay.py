@@ -103,7 +103,7 @@ def model(d):
     assert replay.qualify([100000, 1]) == 100000
     a = replay.run(exe, len(rows), replay.encode(rows), 60, 64, 0, budget)
     assert not a["failed"]
-    assert a["arms"]["three"]["p50_ms"] - a["arms"]["shrink"]["p50_ms"] >= 16
+    assert a["arms"]["three"]["p50_ms"] - a["arms"]["shrink"]["p50_ms"] >= 11
     assert a["arms"]["shrink"]["sleeps"] and a["arms"]["both"]["sleeps"]
     b = replay.run(exe, len(rows), replay.encode(rows), 120, 48, 3, 0)
     assert not b["failed"] and not b["arms"]["both"]["sleeps"]
@@ -128,14 +128,22 @@ def model(d):
             assert cold["arms"][arm]["gaps"] == (ms == 64)
             assert cold["arms"][arm]["dry_ns"] == (512 * 10**9 // 48000 if ms == 64 else 0)
     assert all(r["arms"]["both"]["stopped"] == r["events"] for r in cases)
-    # A graph restart can lose less time yet have one more short pull.
-    # Keep it as a veto even though every steady-start comparison passes.
-    assert replay.verdict([r for r in cases if not r["cold"]])["shrink"]["decision"] == "trial"
-    verdict = replay.verdict(cases)["shrink"]
-    assert verdict["decision"] == "reject" and verdict["first_sound"]["cold"]
-    assert verdict["first_sound"]["run"] == 903
-    assert verdict["first_sound"]["audio"] == "after" and verdict["first_sound"]["events"]
+    # Run 903, just after a restart, used to cost an extra short pull
+    # even when the total time without sound fell. Cover the previous
+    # flip at 60 Hz and the second refresh of that picture at 120 Hz.
+    verdict = replay.verdict(cases)
+    for arm in ("shrink", "both"):
+        assert verdict[arm]["decision"] == "trial"
+        assert verdict[arm]["minimum_gain_ms"] >= 6.5
+        for hz, phase in [(60, 2), (120, 1), (120, 2)]:
+            check, = [r["arms"] for r in cases if r["cold"] and r["hz"] == hz and
+                      r["phase"] == phase and r["events"] and r["audio"] == "after"]
+            for metric in ("gaps", "dry_ns", "first_sound"):
+                assert check[arm][metric] == check["three"][metric]
     rows[900] = (18700000, 1500000, 70000, 300000, 0)
+    saved = replay.run(exe, len(rows), replay.encode(rows), 60, 64, 0, budget)
+    assert saved["arms"]["shrink"]["sleeps"] and not saved["arms"]["shrink"]["late"]
+    rows[900] = (21000000, 1500000, 70000, 300000, 0)
     rejected = replay.run(exe, len(rows), replay.encode(rows), 60, 64, 0, budget)
     assert "shrink.late" in rejected["failed"] and "both.stopped" in rejected["failed"]
     assert replay.verdict([a])["shrink"]["decision"] == "trial"
@@ -151,8 +159,25 @@ def model(d):
     results = list(replay.matrix(exe, rows, 8334))
     assert len(results) == 32
     policies = replay.verdict(results)
-    assert policies["shrink"]["decision"] == "trial"
+    assert policies["shrink"]["decision"] == "no gain"
+    assert policies["shrink"]["failures"] == []
     assert policies["late"]["decision"] == policies["both"]["decision"] == "reject"
+
+    # A short CPU run can still leave GPU work for the first burst of
+    # fast forward. Charging only submission loses the next normal flip.
+    burst = [(300000, 2500000, 140000, 300000, replay.AFTER)] * 1550
+    for i in range(563, 575):
+        burst[i] = (*burst[i][:4], replay.AFTER | replay.FAST)
+    burst[863] = (*burst[863][:4], replay.AFTER | replay.QUIET)
+    for ms in (40, 48, 64):
+        result = replay.run(exe, len(burst), replay.encode(burst), 60, ms, 1, 8334, cold=ms == 64)
+        for arm in ("shrink", "both"):
+            data = result["arms"][arm]
+            assert data["sleeps"] and not data["first_picture"] and not data["first_sound"]
+            for metric in ("late", "held", "dropped", "gaps", "dry_ns"):
+                assert data[metric] == result["arms"]["three"][metric]
+            # Even a gap shared with the control ends a moving trial.
+            assert data["stopped"] == (ms == 64)
 
 
 def screen(d):
@@ -175,13 +200,18 @@ def screen(d):
     record = json.loads(result.stdout)
     assert record["budget_us"] == 9500 and record["tested_scales"] == [1, 4]
     policies = record["policies"]
-    # One extra short pull after a cold restart vetoes shrinking, too.
-    assert policies["shrink"]["trial_us"] == 0
-    assert policies["shrink"]["first_sound"]["cold"]
-    assert "first_picture" not in policies["shrink"]
-    for name in ("both", "late"):
-        assert policies[name]["trial_us"] == 0 and policies[name]["comparisons"] == 256
-        assert policies[name]["first_picture"]["cpu_scale"] == 4
+    for name in ("shrink", "both"):
+        assert policies[name]["trial_us"] == 0 and not policies[name]["failures"]
+        assert policies[name]["decision"] == "no gain"
+    assert policies["late"]["trial_us"] == 0 and policies["late"]["comparisons"] == 256
+    assert policies["late"]["first_picture"]["cpu_scale"] == 4
+    # A fresh, independent check at the recorded speed alone can
+    # still qualify. The slowest scale must decide the full screen.
+    quick = subprocess.run(command[:-4] + [test], check=True, text=True, stdout=subprocess.PIPE)
+    record = json.loads(quick.stdout)
+    assert record["tested_scales"] == [1] and record["budget_us"] == 8334
+    for candidate in record["policies"].values():
+        assert candidate["trial_us"] == 8334 and candidate["comparisons"] == 128
     for path in (a, b):
         assert subprocess.run(command + [path], capture_output=True).returncode == 2
 

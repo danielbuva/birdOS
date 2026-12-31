@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Host check for tools/system/bird-pace.h: when RetroArch reads the pad.
 //
-// Run without arguments for assertions with "table" for model times or "stress" for all sound phases.
+// Without arguments check steady timing. "table" prints those times,
+// "cold" opens a 64 ms stream empty, "stress" tries every sound phase.
 #include "../../../tools/a53/press/replay.h"
 
 static unsigned long long seed;
@@ -274,16 +275,28 @@ static void shrinking(void) {
 	CHECK(!bird_pace_read(&p, t + WAKE, -1, 0, HALF));
 	CHECK(p.read == t + WAKE && p.delay == -HZ60);
 	p.warm = BIRD_PACE_WARMUP;
-	p.delay = -BIRD_PACE_SLEW;
+	p.peak = 4 * MS;
+	p.delay = 0;
 	bird_pace_sent(&p);
-	/* Exactly at the crossing, do not read a whole frame early. */
-	CHECK(bird_pace_read(&p, t + 4 * MS, -1, 0, HALF) == t + HZ60);
-	CHECK(!bird_pace_ahead(&p) && p.due == t + 2 * HZ60);
-	bird_pace_flip(&p, t + HZ60);
+	/* At one refresh per picture, leave time for all observed work. */
+	CHECK(bird_pace_read(&p, t + 4 * MS, -1, -1, HALF) == t + HZ60 - 4 * MS - BIRD_PACE_GUARD);
+	CHECK(bird_pace_ahead(&p) && p.due == t + 2 * HZ60);
+	/* At double rate the final refresh of the old picture is still
+	 * to come. Exactly at zero, do not read a whole frame early. */
+	bird_pace_start(&p, HZ120, 2);
+	p.budget = p.peak = 4 * MS;
+	p.floor = bird_pace_floor(&p);
+	p.delay = -BIRD_PACE_SLEW;
+	p.warm = BIRD_PACE_WARMUP;
+	bird_pace_flip(&p, t);
+	bird_pace_sent(&p);
+	CHECK(bird_pace_read(&p, t + 4 * MS, -1, 0, HALF) == t + 2 * HZ120);
+	CHECK(!bird_pace_ahead(&p) && p.due == t + 4 * HZ120);
+	bird_pace_flip(&p, t + 2 * HZ120);
 	bird_pace_shown(&p, t + 4 * MS);
-	t += 2 * HZ60;
+	t += 4 * HZ120;
 	next(&p, t);
-	bird_pace_shown(&p, t - HZ60 + 4 * MS);
+	bird_pace_shown(&p, t - 2 * HZ120 + 4 * MS);
 	/* A missed write can leave a few ms in the ring. There is no
 	 * sleep left to cancel. Give the writer back a whole run. */
 	p.budget = 10 * MS;
@@ -300,12 +313,12 @@ static void shrinking(void) {
 	p.blind = true;
 	bird_pace_sent(&p);
 	CHECK(!bird_pace_read(&p, t + WAKE, -1, -1, HALF) && !p.read);
-	CHECK(p.delay == -HZ60);
+	CHECK(p.delay == bird_pace_floor(&p));
 	bird_pace_interval(&p, 0);
 	bird_pace_interval(&p, 1);
-	CHECK(p.floor == -HZ60 && bird_pace_ahead(&p));
+	CHECK(p.floor == -HZ120 && bird_pace_ahead(&p));
 	bird_pace_interval(&p, 2);
-	CHECK(p.floor == -HZ60 + BIRD_PACE_GUARD);
+	CHECK(p.floor == -HZ120 + BIRD_PACE_GUARD);
 }
 
 static void repeated(void) {
@@ -395,10 +408,16 @@ static void transitions(void) {
 	struct result late = replay(trace, FRAMES, HZ60, 1, LATE, 12900 * US, 0);
 	struct result both = replay(trace, FRAMES, HZ60, 1, SHRINK_LATE, 12900 * US, 0);
 	CHECK(!late.sleeps && !late.late && !late.stopped);
-	CHECK(both.sleeps && !both.late && !both.stopped && both.p50 < 26);
-	/* Deliberately understate the cost of a new scene. The first miss
-	 * must be visible, and this mode must stay at the full queue. */
+	/* The 13 ms run fits. Its GPU tail now takes the rest of the
+	 * spare, so even a long quiet spell cannot restart the wait. */
+	CHECK(!both.late && !both.stopped && both.sleeps == 7664 - BIRD_PACE_WARMUP);
+	/* The observed peak covers a 19 ms run even when the control
+	 * understated it. A bigger surprise still has to fail the test
+	 * on its first miss and stay at the full queue. */
 	slow_scenes();
+	struct result saved = replay(trace, FRAMES, HZ60, 1, SHRINK, 12 * MS, 0);
+	CHECK(saved.sleeps && !saved.late && !saved.stopped);
+	trace[1800].cpu = 29 * MS;
 	struct result bad = replay(trace, FRAMES, HZ60, 1, SHRINK, 12 * MS, 0);
 	CHECK(bad.late == 1 && bad.held == 1 && bad.stopped);
 }
@@ -459,7 +478,8 @@ int main(int argc, char **argv) {
 		stress();
 		return failures != 0;
 	}
-	bool table = argc > 1 && !strcmp(argv[1], "table");
+	bool cold = argc > 1 && !strcmp(argv[1], "cold");
+	bool table = cold || (argc > 1 && !strcmp(argv[1], "table"));
 	arithmetic();
 	checkpoints();
 	shrinking();
@@ -474,8 +494,8 @@ int main(int argc, char **argv) {
 			if (table)
 				printf("%s | %d", traces[t].name, 60 * d);
 			for (int j = 0; j < 5; j++) {
-				r[j] = replay(trace, FRAMES, d == 2 ? HZ120 : HZ60, d, j,
-						(int64_t)(traces[t].cost * MS), TAKE / 2);
+				r[j] = replay_audio(trace, FRAMES, d == 2 ? HZ120 : HZ60, d, j,
+						(int64_t)(traces[t].cost * MS), 64, TAKE / 2, NULL, cold);
 				if (table)
 					printf(" | %.1f/%.1f %d/%d/%d", r[j].p50, r[j].p99,
 							r[j].late, r[j].held, r[j].gaps);
@@ -486,15 +506,21 @@ int main(int argc, char **argv) {
 			compare_run(r[TWO], r[LATE]);
 			compare_run(r[THREE], r[SHRINK]);
 			compare_run(r[THREE], r[SHRINK_LATE]);
-			/* Enough time for 9 ms or more after reserving for work,
-			 * the kernel and a late wake. */
-			if (d == 1 && traces[t].cost <= 22.5)
-				CHECK(r[SHRINK].p50 <= r[THREE].p50 - 9);
+			if (d == 1)
+				CHECK(r[SHRINK_LATE].p50 == r[SHRINK].p50);
 			if (traces[t].make == light) {
 				CHECK(r[LATE].p50 <= r[TWO].p50 - 9);
-				CHECK(r[SHRINK].p50 <= r[THREE].p50 - (d == 1 ? 16 : 7));
-				CHECK(r[SHRINK_LATE].p50 <= r[SHRINK].p50 - 7);
+				double gain = d == 1 ? (cold ? 10 : 9) : 7;
+				CHECK(r[SHRINK].p50 <= r[THREE].p50 - gain);
+				if (d == 2)
+					CHECK(r[SHRINK_LATE].p50 <= r[SHRINK].p50 - 2);
 			}
+			if (d == 1 && traces[t].make == middle)
+				CHECK(r[SHRINK].p50 <= r[THREE].p50 - 4.5);
+			if (d == 1 && traces[t].make == creep)
+				CHECK(r[SHRINK].p50 <= r[THREE].p50 - 6);
+			if (d == 1 && traces[t].make == slow_regular)
+				CHECK(r[SHRINK].sleeps > 0 && r[SHRINK].sleeps <= 150 - BIRD_PACE_WARMUP);
 		}
 	}
 	if (failures)

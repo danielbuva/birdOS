@@ -58,7 +58,7 @@ on a unit.
 
 | | Change | Saves | State |
 | --- | --- | --- | --- |
-| 1 | [The queue that shrinks](FRAME_LATENCY.md#the-queue-that-shrinks): the spare third image goes away while a game keeps up, for every RetroArch system that has it today | 9 to 17 (model). A fixed short queue gave 13 to 16 on a GBA and a PlayStation game (device, C) | **Off.** [Measure first](../tools/a53/press/README.md#replaying-a-workload). A time allowance is required |
+| 1 | [The queue that shrinks](FRAME_LATENCY.md#the-queue-that-shrinks) keeps part of the third image in reserve | 10.8 for light work, 5.0 for middle, none for a full frame (60 Hz model). A fixed short queue gave 13 to 16 on a GBA and a PlayStation game (device, C) | **Off.** [Measure first](../tools/a53/press/README.md#replaying-a-workload). A time allowance is required |
 | 2 | [Late reading](FRAME_LATENCY.md#late-reading): the game looks at the buttons just before it must | about 10 on light systems, 4 on middling ones (model). **2 to 5 in the first run (device, C)**, which pressed too early in the game. RetroArch's own cruder one took Kirby from 23.7 to 13.5 (device, B) | **Off.** Use the same time allowance and [check the sample](INPUT_LATENCY.md#when-the-game-reads) |
 | 3 | [1,024 samples for ports](AUDIO_SESSION.md#review-of-the-smaller-buffers) that name no sound buffer | about 85 of 130, sound only (guest) | **Written**, [sound-ports.patch](../tools/system/sound-ports.patch) |
 | 4 | [48 ms of sound for light systems](AUDIO_SESSION.md#review-of-the-smaller-buffers) | 10 to 18, sound only (guest). First run held on C, the press to the sound not measured yet | **Written**, one setting per system. Trial `late.py sound`, build 17 is enough |

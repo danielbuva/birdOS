@@ -152,6 +152,18 @@ static inline int64_t bird_pace_read(struct bird_pace *p, int64_t now,
    delay = frame - cost - p->lead;
    if (delay > 0 && delay < BIRD_PACE_GAIN)
       delay = 0;
+   /* A burst of fast forward can follow this picture immediately.
+    * If work spills past the previous flip, the first nonblocking
+    * draws can stack up behind it. Returning late from video can also
+    * delay the next sound write. Leave the observed peak plus a guard
+    * before the flip, or before its second refresh at double rate. */
+   if (least < 0)
+   {
+      int64_t latest = p->peak
+         ? frame - p->period - p->peak - BIRD_PACE_GUARD : p->floor;
+      if (delay > latest)
+         delay = latest;
+   }
    if (delay - p->floor < BIRD_PACE_GAIN)
       delay = p->floor;
    if (most >= 0 && delay > most)

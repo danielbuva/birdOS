@@ -14,11 +14,13 @@ From the repository root, on the host, with a C11 compiler and Python 3.
 ./run-host-tests.sh bird-pace press-replay
 cc -O2 -std=c11 kernel/rocknix/tests/check-frame-pace.c -o "$scratch/pace"
 "$scratch/pace" table
+"$scratch/pace" cold
 "$scratch/pace" stress
 ```
 
-The table uses identical work, timer and display worker times for each
-policy, with a bound supplied before each test. Stress covers the 40, 48
+Both tables use identical work, timer and display worker times for each
+policy, with a bound supplied before each test. The first assumes a
+primed stream. The second starts empty. Stress covers the 40, 48
 and 64 ms rings, four offsets into the sound cycle and both panel rates.
 The normal checks also exercise repeated pictures, fast forward, a menu
 or state change, a second display, loss of fence times and sound starvation.
@@ -30,10 +32,14 @@ models a 48 kHz sound ring with 0.5% rate control. The steady run starts
 with half the requested time in the ring. With `--cold`, use what
 `pwire_open` puts in it. At 64 ms that is nothing. At 40 and 48 ms the
 ring has extra room and the driver fills it halfway to the requested size.
-Count short pulls from the start, even before the first write. The
-writer feeds the ring once per run. Real cores can write in several pieces. Bursts, a slow display worker and a
-late timer have separate costs. A constant clock and the same sequence
-of work for all policies are assumptions.
+Count short pulls from the start, even before the first write.
+Both ways of shrinking reserve the peak time through GPU completion
+before the previous picture's last refresh. Check sound after video
+and the first ordinary picture after fast forward. The writer feeds
+the ring once per run. Real cores can write in several pieces.
+Bursts, a slow display worker and a late timer have separate costs.
+A constant clock and the same sequence of work for all policies are
+assumptions.
 
 ### Which recording
 
@@ -80,7 +86,8 @@ a grouped redraw or a screen without `--exercise`. These values apply
 only to the workload and assumptions tested.
 
 `--screen` runs 32 combinations per held-out recording and speed,
-including both starts at 64 ms. Add `--exercise` for 128. It tries the sound write before and after the video callback,
+including both starts at 64 ms. Add `--exercise` for 128. It tries the
+sound write before and after the video callback,
 both in normal play and with these simulated events over the same trace.
 
 - CPU work rises from one third to the full recorded cost by halfway.

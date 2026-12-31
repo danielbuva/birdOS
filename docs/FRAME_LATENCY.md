@@ -86,7 +86,8 @@ The allowance comes from two places.
 The loop waits for 120 measured pictures before moving the read later.
 It moves later by at most 80 microseconds per picture, within sound's rate
 correction. If getting rid of the spare would save less than 3 ms, keep
-it. If going later than zero adds less than 3 ms, stop at zero.
+it. Try a positive delay only if the work allowance leaves at least 3 ms.
+The limits below can shorten it further.
 The writer takes a snapshot of the ring without locking the graph. Leave
 enough sound for the next pull and the work about to start. Shorten the wait
 immediately when the reserve falls. With a short queue there may be no
@@ -107,16 +108,33 @@ owes the preceding picture all its refreshes.
 
 ### The queue that shrinks
 
-The same clock can keep part or all of a third image in reserve. With three
-images available, the game can start a refresh early. At zero head start,
-it works with the timing of two images. The spare stays available. If
-the core sends sound after drawing, waiting inside the video callback
-would delay that sound by a whole refresh when the head start reaches
-zero. Return to the core and wait just before the next input read instead.
-A positive delay requires late reading as well.
-On a doubled panel rate the gate permits less than one panel refresh of
-overlap. When crossing zero with a flip still pending, the loop waits for
-its target even at zero delay. Otherwise one read could come a frame early.
+With three images available the game can start up to a refresh early.
+The trial takes the part of that head start it can spare and spends it
+waiting before the next input read. The wait stays outside the video
+callback. A core that sends sound after video can still return from
+the callback at the original time.
+
+Two failures limit how far the read can move.
+
+- After a state reload the 64 ms sound stream can start empty. A later
+  write may cost one extra short pull even if less sound is missing in
+  total. Check the count and the missing duration after each run.
+- Fast forward can start while the GPU is still drawing the last normal
+  picture. A burst of work behind that picture can cost a refresh when
+  ordinary play resumes. Finishing the CPU work alone is insufficient.
+
+Reserve the largest measured time from the planned read through both
+CPU and GPU completion, plus 0.5 ms, before the preceding picture's
+last refresh. The control allowance still applies to the target flip.
+At 60 Hz this leaves part of the head start in place even with both
+settings on. For a game with two images, late reading can still start
+after the flip.
+
+At double rate the preceding picture stays for a second refresh.
+Shrinking alone stops at the first. With both settings the read can
+move later if the work still fits before the second. When crossing
+zero with a flip pending, wait for the flip even at zero delay.
+Otherwise one read could come a frame early.
 
 | Trial on unthreaded KMS | `video_max_swapchain_images` | `video_frame_delay_auto` |
 | --- | --- | --- |
@@ -134,27 +152,34 @@ For games normally using the video thread, compare against that setting
 as well. Losing speed on the single thread rules the change out.
 
 [The replay](../tools/a53/press/README.md) models 36,000 runs per row,
-one press every 7.3 ms, a 60 Hz panel and a 64 ms sound ring. Values are
-median and p99 milliseconds to the flip. These are model results.
+one press every 7.3 ms, a 60 Hz panel and a 64 ms sound ring starting
+empty. Run `check-frame-pace.c` with `cold` to reproduce it. Values are
+median and p99 milliseconds from a press to the flip. Both ways of
+shrinking give the same values here.
 
-| Work | Two | Two and late | Three | Shrink | Both |
-| --- | --- | --- | --- | --- | --- |
-| Light | 24.9 / 33.1 | 15.3 / 23.4 | 41.6 / 49.8 | 25.0 / 33.2 | 16.7 / 25.0 |
-| Middle | 24.9 / 33.1 | 21.2 / 29.4 | 41.6 / 49.8 | 25.0 / 33.2 | 21.3 / 29.5 |
-| Slowdown over ten minutes | 24.9 / 33.1 | 24.9 / 33.1 | 41.6 / 49.8 | 25.0 / 33.2 | 25.0 / 33.2 |
-| Fills a frame | 26.0 / 49.0 | 26.0 / 49.0 | 41.6 / 49.8 | 26.8 / 35.0 | 26.8 / 35.0 |
-| A 20 ms run every 5 s | 25.0 / 33.2 | 25.0 / 33.2 | 41.6 / 49.8 | 32.3 / 40.4 | 32.3 / 40.4 |
-| Pairs of slow frames | 25.2 / 48.7 | 25.2 / 48.7 | 41.6 / 49.7 | 30.3 / 38.5 | 30.3 / 38.5 |
-| A 60 ms stall every 40 s | 24.9 / 33.1 | 24.9 / 33.1 | 41.6 / 49.8 | 41.6 / 49.8 | 41.6 / 49.8 |
+| Work | Two | Two and late | Three | Shrink, with or without late reading |
+| --- | --- | --- | --- | --- |
+| Light | 24.9 / 33.1 | 15.3 / 23.5 | 41.6 / 49.8 | 30.8 / 39.0 |
+| Middle | 24.9 / 33.1 | 21.3 / 29.4 | 41.6 / 49.8 | 36.6 / 44.7 |
+| Slowdown over ten minutes | 24.9 / 33.1 | 24.9 / 33.1 | 41.6 / 49.8 | 34.8 / 45.7 |
+| Fills a frame | 26.0 / 49.0 | 26.0 / 49.0 | 41.6 / 49.8 | 41.6 / 49.8 |
+| A 20 ms run every 5 s | 25.0 / 33.2 | 25.0 / 33.2 | 41.6 / 49.8 | 41.6 / 49.8 |
+| Pairs of slow frames | 25.2 / 48.7 | 25.2 / 48.7 | 41.6 / 49.7 | 41.6 / 49.7 |
+| A 60 ms stall every 40 s | 24.9 / 33.1 | 24.9 / 33.1 | 41.6 / 49.8 | 41.6 / 49.8 |
 
-With an allowance up to 22.5 ms the shrinking queue saved 9 to 17 ms at
-60 Hz in these workloads. In the 20 ms case, three images and both forms
-of shrinking had no late pictures or short pulls. Two images had 120 late
-pictures and 230 short pulls. The 60 ms stalls closed the opportunity
-entirely. With a spare, all three policies had 15 late pictures, 30 extra
-refreshes and 43 short pulls. The tests also count missing sound duration,
-early pictures and drops. A deliberate underestimate loses a picture and
-stays at the original depth. That recording fails the comparison.
+In the light test the median saving with a spare is 10.8 ms. In the
+middle test it is 5.0 ms. On the 20 ms runs, all three policies with
+a spare have no late picture and one short pull including startup.
+Two images give 120 late pictures and 238 short pulls. The tests count
+extra refreshes, early pictures, drops and the duration of lost sound
+too. An unexpected stall can still lose the first picture. The clock
+then keeps the full queue and the trial fails.
+
+At 120 Hz the light test gives 32.7 ms with three images, 25.0 ms for
+shrinking and 22.5 ms with both settings. No short pulls in these three.
+The `table` command starts with the ring half full for comparison. At
+60 Hz that gives 41.6, 32.4 and 32.4 ms respectively. The different
+initial fill can change the peak when a write waits for room.
 
 For a new trial use the [recording and comparison tools](../tools/a53/press/README.md).
 Reject any increase in late pictures, repeated refreshes or sound gaps,
@@ -221,8 +246,8 @@ Read again from the traces, two things in the trial itself were wrong:
 | Vagrant Story (PlayStation) | 38.0, 40.4 | 26.4, 26.1 | 25.8, 25.4 |
 
 13 to 16 ms sooner, with no late picture in play in any of the 12 starts. In the busy burst V-Rally 3 lost 4 or 5 pictures with two images and
-none with three. Its slowest frame takes 16.7 ms, so it has no room to spare. That is the case [the queue that shrinks](#the-queue-that-shrinks) is
-made for: it takes the third image back when it is needed. It isn't tried yet, because it needs a newer RetroArch. Late reading found no room in either game.
+none with three. Its slowest frame takes 16.7 ms, so it has no room to spare. The [shrinking queue](#the-queue-that-shrinks)
+would keep the full spare after seeing such a cost. This fixed-queue trial did not test it. Late reading found no room in either game.
 
 ### Heavier games with the fixed short queue
 
