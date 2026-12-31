@@ -65,6 +65,9 @@ put(R / "PSP/PSP/SAVEDATA/A/DATA.BIN", "psp save")
 put(R / "bios/dc/vmu_save_A1.bin", "memory card")
 put(R / "ports/a port/save.dat", "port save")
 put(Path("/storage/.config/retroarch/retroarch.cfg"), "settings")
+lang = Path("/storage/.config/ppsspp/assets/lang")
+lang.parent.mkdir(parents=True)
+lang.symlink_to("/run/pack/lang")
 put(Path("/storage/.cache/iwd/net"), "wifi")
 os.symlink("retroarch.cfg", "/storage/.config/retroarch/link")
 put(Path("/storage/.config/system/configs/system.cfg"), "audio.volume=0")
@@ -85,6 +88,9 @@ def there(line):
 
 
 print(cover("on", "ports/a port"), end="")
+# The first launch mounts the pack after the folder has been copied.
+Path("/run/pack/lang").mkdir(parents=True)
+assert lang.is_dir()
 there("echo audio.volume=5 >/storage/.config/system/configs/system.cfg")
 there("echo there >>/storage/bird-data/Saves/gb/a.gb/there; echo there >/run/bird-data/ROMS/NDS/there.dsv")
 assert there("wc -c <'/storage/roms/NDS/a game.nds'").strip() == str(32 << 20)   # shows through there too
@@ -120,6 +126,7 @@ print("held open", file=log, flush=True)
 put(D / "Bird/runtime/storage.ext4", "holds more of /storage")
 put(Path("/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini"), "settings")
 said = cover("off")   # what always changes is no fault, and names nothing
+assert str(lang) not in said, said
 assert "1 files of the radios" in said and "1 files of the logs" in said and "iwd" not in said and "THE CARD CHANGED" not in said, said
 for line in ("changed: /storage/bird-data/Saves/gb/a.gb/a.srm", "gone: /storage/roms/PSP/PSP/SAVEDATA/A/DATA.BIN",
              "new: /storage/roms/NDS/ZZTEST.dsv", "new: /storage/.config/dsperate/new.ini"):
@@ -137,6 +144,35 @@ assert Path("/run/bird-shadow").exists()
 assert "ppsspp.ini" not in cover("drop", "ZZTEST", code=1)
 cover("drop", "ZZTEST", "there.dsv", "a.gb", "b.zip", "a game", "SAVEDATA/A", "vmu_save", "a port")
 assert not Path("/run/bird-shadow").exists()
+
+# The pack can also disappear, and a real change to the link must still be reported.
+cover("on")
+Path("/run/pack/lang").rmdir()
+assert str(lang) not in cover("off")
+cover("drop")
+Path("/run/pack/lang").mkdir()
+Path("/run/pack/next").mkdir()
+cover("on")
+st = lang.lstat()
+lang.unlink()
+lang.symlink_to("/run/pack/next")
+os.utime(lang, ns=(st.st_atime_ns, st.st_mtime_ns), follow_symlinks=False)
+said = cover("off")
+assert f"in memory only, changed: {lang}" in said and os.readlink(lang) == "/run/pack/lang", said
+cover("drop")
+
+# A retarget outside the copies must trip the card check even with equal length and time.
+real = D / "Bird/runtime/link"
+real.symlink_to("/run/pack/lang")
+cover("on")
+st = real.lstat()
+real.unlink()
+real.symlink_to("/run/pack/next")
+os.utime(real, ns=(st.st_atime_ns, st.st_mtime_ns), follow_symlinks=False)
+said = cover("off", code=3)
+assert f"ON THE CARD, changed: {real}" in said, said
+cover("drop")
+real.unlink()
 
 # A program that writes where nothing is covered.
 cover("on")
