@@ -5549,14 +5549,15 @@ static void draw_static_base(const struct launcher_palette *palette) {
     rectangle(SCREEN_SIDE, 36, 400, 40, palette->panel);
     rectangle(SCREEN_SIDE + 400, 36, SCREEN_SIDE, 40, palette->background);
     rectangle(0, 76, SCREEN_W, 28, palette->background);
-    rectangle(0, 104, SCREEN_SIDE, 288, palette->background);
-    rectangle(SCREEN_SIDE, 104, 32, 288, palette->sidebar);
+    rectangle(0, MENU_CONTENT_Y, SCREEN_SIDE, MENU_CONTENT_H, palette->background);
+    rectangle(SCREEN_SIDE, MENU_CONTENT_Y, SIDEBAR_WIDTH, MENU_CONTENT_H, palette->sidebar);
     if (!beside) draw_content_background(palette);
-    rectangle(SCREEN_SIDE + 400, 104, SCREEN_SIDE, 288, palette->background);
-    rectangle(0, 392, SCREEN_SIDE + 3, 3, palette->background);
-    rectangle(SCREEN_SIDE + 3, 392, 397, 3, palette->menu_shadow);
-    rectangle(SCREEN_SIDE + 400, 392, SCREEN_SIDE, 3, palette->background);
-    rectangle(0, 395, SCREEN_W, 85, palette->background);
+    rectangle(SCREEN_SIDE + MENU_TOP_BAR_WIDTH, MENU_CONTENT_Y, SCREEN_SIDE, MENU_CONTENT_H, palette->background);
+    rectangle(0, MENU_CONTENT_Y + MENU_CONTENT_H, SCREEN_SIDE + 3, MENU_SHADOW_H, palette->background);
+    rectangle(SCREEN_SIDE + 3, MENU_CONTENT_Y + MENU_CONTENT_H, MENU_TOP_BAR_WIDTH - 3, MENU_SHADOW_H, palette->menu_shadow);
+    rectangle(SCREEN_SIDE + MENU_TOP_BAR_WIDTH, MENU_CONTENT_Y + MENU_CONTENT_H, SCREEN_SIDE, MENU_SHADOW_H, palette->background);
+    rectangle(0, MENU_CONTENT_Y + MENU_CONTENT_H + MENU_SHADOW_H, SCREEN_W,
+              (int)RG34XX_FB_HEIGHT - (MENU_CONTENT_Y + MENU_CONTENT_H + MENU_SHADOW_H), palette->background);
     if (beside) draw_open_chrome(palette);
 }
 

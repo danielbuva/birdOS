@@ -177,6 +177,8 @@ def main():
     parser.add_argument("--cc", default=os.environ.get("CC", "clang"),
                         help="compiler and target options, shell-like quoting")
     parser.add_argument("--cflags", default="", help="additional compiler flags")
+    parser.add_argument("--screen", choices=("720x480","640x480","720x720"), default="720x480",
+                        help="build the original fixture for this existing device contract")
     parser.add_argument("--qemu", help="QEMU user binary supporting the selected trace or dispatch plugin")
     parser.add_argument("--dispatch-plugin", type=Path,
                         help="locally built launcher-action-dispatch.so from matching QEMU header")
@@ -220,6 +222,13 @@ def main():
     cc = shlex.split(args.cc)
     flags = ["-std=c11", "-O1", "-Wno-unused-function", "-Wno-unused-variable",
              *shlex.split(args.cflags)]
+    frame_bytes = FRAME_BYTES
+    if args.screen != "720x480":
+        width, height = map(int,args.screen.split("x"))
+        frame_bytes = width * height * 4
+        folder = ROOT / "devices" / ("rg35xxsp" if width == 640 else "rgcubexx")
+        flags += [f'-DBIRD_CONTRACT_HEADER="{folder / "bird-device-contract.h"}"',
+                  f'-DBIRD_THEME_HEADER="{folder / "theme.generated.h"}"']
     if args.qemu:
         flags += ["-static", "-fno-pie", "-no-pie"]  # marker PCs match nm
     source = ROOT / "kernel/rocknix/tests/launcher-action-host.c"
@@ -285,7 +294,7 @@ def main():
             run([*runner, profile, action, profile_raw])
             ordinary = run([*runner, release, action, release_raw], stdout=subprocess.PIPE)
             pixels = release_raw.read_bytes()
-            if len(pixels) != FRAME_BYTES or pixels != profile_raw.read_bytes():
+            if len(pixels) != frame_bytes or pixels != profile_raw.read_bytes():
                 raise RuntimeError(f"{action}: profile/release pixels differ")
             if args.qemu:
                 traced_raw = tmp / "traced.raw"

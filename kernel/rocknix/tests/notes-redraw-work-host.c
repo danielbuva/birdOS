@@ -35,9 +35,13 @@ static void verify(int mode)
     assert(!strcmp(notes.text[0],"An original short note.") && !strcmp(notes.text[1],"Another ordinary note."));
     assert(strlen(notes.text[2])==20*strlen("An original long note. "));
     assert(list.selected==(mode==MOVE?ADD_ROWS+1:ADD_ROWS));
+    /* The same complete ink check, outside the marked interval. The canvas
+     * pointer stays valid; fetching it for every pixel needlessly fills the
+     * bounded QEMU trace, particularly at square size. */
+    const uint32_t *canvas=kit_canvas();
     unsigned ink=0;
     for(int y=80;y<KIT_H-76;y++)for(int x=30;x<KIT_W-30;x++)
-        ink+=kit_canvas()[y*KIT_W+x]==KIT_TEXT;
+        ink+=canvas[y*KIT_W+x]==KIT_TEXT;
     assert(ink);
 }
 int main(int argc,char **argv)
