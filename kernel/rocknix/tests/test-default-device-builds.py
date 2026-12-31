@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""V1: byte-for-byte default vs explicit RG34XX-SP contract, compile/link only.
+
+Set BIRD_Q8_CC to the matched ARM64 Clang/LLD command. The same compiler,
+flags, sources and build directory are used for each pair; no device/card
+tree, media, real settings, or programs are run. This is a comparison build,
+not a release or a claim to cover programs with unavailable dependencies.
+"""
+import hashlib
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[3]
+KIT = ("apps/kit/bird-kit.c", "apps/kit/qrcodegen.c")
+CONTRACT = ROOT / "launcher/bird-device-contract.h"
+THEME = ROOT / "launcher/theme.generated.h"
+# Self-contained, project-owned program recipes. Preserve special source sets
+# and Picture's kit flag. Static comparison links remove host linker variance.
+APPS = {
+    "calculator": (("apps/calculator/calculator.c",), ()),
+    "battery": (("apps/battery/battery.c",), ()),
+    "screen": (("apps/screen/screen.c",), ()),
+    "shortcuts": (("apps/shortcuts/shortcuts.c",), ()),
+    "files": (("apps/files/files.c",), ("-std=gnu17",)),
+    "notes": (("apps/notes/notes-main.c","apps/notes/notes.c"), ()),
+    "picture": (("apps/picture/picture.c",), ("-DKIT_PICTURE_LIST",)),
+    "clock": (("apps/clock/clock.c","apps/clock/clock-data.c","apps/clock/ring.c"), ()),
+    "guide": (("apps/guide/guide-main.c","apps/guide/guide.c"), ()),
+    "radio": (("apps/radio/app.c","apps/radio/radio-data.c","apps/radio/radio-player.c"), ()),
+    "tv": (("apps/tv/app.c","apps/tv/list.c","apps/tv/guide.c","apps/radio/radio-data.c","apps/radio/radio-player.c"), ()),
+    "playtime": (("apps/playtime/screen.c",), ()),
+    "patches": (("apps/patches/patches-main.c","apps/patches/patches.c"), ()),
+    "games": (("apps/games/games.c",), ()),
+}
+cc = os.environ.get("BIRD_Q8_CC")
+if not cc:
+    print("SKIP: V1 needs BIRD_Q8_CC with the ARM64 source-build compiler")
+    sys.exit(77)
+cc = shlex.split(cc)
+assert "clang version 19.1.7" in subprocess.check_output([*cc,"--version"],text=True)
+env = {k:v for k,v in os.environ.items() if k not in ("BIRD_DEVICE","BIRD_LOCAL_LAUNCHER_DIR")}
+flags = ["-std=gnu11","-mcpu=cortex-a53","-Os","-static","-s","-ffunction-sections",
+         "-fdata-sections","-Wl,--gc-sections,--build-id=none",
+         "-I"+str(ROOT/"apps/kit"),"-I"+str(ROOT/"tools/phone"),
+         "-I"+str(ROOT/"apps/radio"),"-I"+str(ROOT/"launcher")]
+explicit = f'-DBIRD_CONTRACT_HEADER="{CONTRACT}"'
+# The matching sysroot's real static libm, if an app needs it (no stub).
+sysroot = next((Path(x.split("=",1)[1]) for x in cc if x.startswith("--sysroot=")),None)
+assert sysroot and (sysroot/"lib/libm-2.41.a").is_file()
+math = [str(sysroot/"lib/libm-2.41.a"),str(sysroot/"lib/libmvec.a")]
+assert Path(math[1]).is_file()
+with tempfile.TemporaryDirectory(prefix="bird-device-default-") as tmp:
+    work=Path(tmp)
+    with (work/"games-catalog.h").open("w") as f:
+        subprocess.run([sys.executable,"-B",ROOT/"apps/games/pack.py",ROOT/"apps/games/catalog.tsv"],stdout=f,check=True)
+    flags.append("-I"+str(work))
+    for name,(src,extra) in APPS.items():
+        outputs=[]
+        for mode in ("default","explicit"):
+            out=work/f"{name}-{mode}"
+            subprocess.run([*cc,*flags,*extra,*([explicit] if mode=="explicit" else []),
+                            *(str(ROOT/s) for s in (*src,*KIT)),*math,"-o",out],check=True,env=env,timeout=90)
+            outputs.append(out.read_bytes())
+        assert outputs[0]==outputs[1],name
+        print(f"{name} {len(outputs[0])} {hashlib.sha256(outputs[0]).hexdigest()}",flush=True)
+    # Use the existing freestanding build recipe, with an explicit canonical
+    # header passed by a compiler wrapper rather than inventing a device dir.
+    clang=Path(cc[0]);lld=clang.parent/"ld.lld"
+    readelf=clang.parent/"llvm-readelf"
+    if not readelf.is_file():
+        readelf=Path(shutil.which("readelf") or "")
+    assert lld.is_file() and readelf.is_file()
+    held=[]
+    for component in ("final-launcher","bird-input-tester"):
+        outputs=[]
+        gates=[]
+        for mode in ("default","explicit"):
+            wrapper=work/"compiler"
+            args=[str(clang)]
+            if mode=="explicit":
+                args += [explicit]
+                if component=="final-launcher":args += [f'-DBIRD_THEME_HEADER="{THEME}"']
+            wrapper.write_text("#!/bin/sh\nexec "+shlex.join(args)+' "$@"\n')
+            wrapper.chmod(0o755)
+            out=work/f"{component}-{mode}"
+            result=subprocess.run(["sh",ROOT/"kernel/rocknix/build-bird-local-binary.sh","--build",component,
+                                   "--object",work/"program.o","--output",out],
+                                  env={**env,"CLANG":str(wrapper),"LLD":str(lld),"READELF":str(readelf)},
+                                  capture_output=True,text=True,timeout=120)
+            if result.returncode and not (component=="bird-input-tester" and out.is_file()
+                                            and result.stderr.strip().endswith("input tester exceeded its binary budget")):
+                raise RuntimeError(f"{component} {mode}: {result.stderr}")
+            gates.append(result.returncode)
+            outputs.append(out.read_bytes())
+        assert gates[0]==gates[1] and outputs[0]==outputs[1],component
+        if gates[0]:
+            held.append(component)
+            print(f"HELD {component}: identical output, existing binary size gate failed in both builds",flush=True)
+        else:
+            print(f"{component} {len(outputs[0])} {hashlib.sha256(outputs[0]).hexdigest()}",flush=True)
+print(f"PASS {len(APPS)+2-len(held)} actual ARM64 program pairs byte-for-byte; {len(held)} held by existing build gates")
+print("NOT BUILT: external providers, Photos decoder, Terminal generated font/libvterm, Browser WPE, Achievements SDK, other apps and startup/device builds")
