@@ -59,6 +59,16 @@ REVIEWED={
         "Achievements you earn offline are saved on the card and sent the next time you're online.": ('AS CONQUISTAS OBTIDAS OFFLINE FICAM NO CARTÃO E SÃO ENVIADAS QUANDO VOCÊ VOLTA A FICAR ONLINE.','wrap'),
         "Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.": ('SEM ENTRAR NA CONTA, VOCÊ NÃO GANHA CONQUISTAS. AS PENDENTES FICAM NO CARTÃO E SÃO ENVIADAS AO ENTRAR DE NOVO.','wrap'),
     },
+    "ja": {
+        'A DETAILS   B BACK': ('A 詳細   B 戻る','hint'),
+        'DETAILS': ('詳細','text'),
+        'THE PC IS SLOW. CLOSE OTHER APPS ON IT': ('PCが遅いです。他のアプリを閉じてください','text'),
+        'Connected. Waiting for the other handheld...': ('接続済み。相手の本体を待っています...','text'),
+        'ALSO RINGS DURING GAMES': ('ゲーム中も鳴ります','text'),
+        "Couldn't sign in. Try again.": ('ログインできませんでした。もう一度お試しください。','wrap'),
+        "Achievements you earn offline are saved on the card and sent the next time you're online.": ('オフラインで獲得した実績はカードに保存され、次にオンラインになったときに送信されます。','wrap'),
+        "Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.": ('ログアウト中は実績を獲得できません。未送信の実績はカードに保存され、再ログイン時に送信されます。','wrap'),
+    },
 }
 MENU={
     "es": {"ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES":"AÑADE JUEGOS: GAME BOY, NES, SNES, MEGA DRIVE, ARCADE O PSP"},
@@ -66,6 +76,7 @@ MENU={
     "de": {'FASTEST GRAPHICS. APPLIES TO THE NEXT GAME': 'SCHNELLSTE GRAFIK. AB NÄCHSTEM SPIEL', 'THE MOST WIDELY USED': 'AM WEITESTEN VERBREITET', 'SOME GAMES ONLY WORK ON ONE': 'MANCHE SPIELE LAUFEN NUR AUF EINEM', 'ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES': 'SPIELE HINZUFÜGEN: GB, NES, SNES, MD, ARCADE ODER PSP', 'FASTEST': 'AM RASCHSTEN', 'OPENS FASTEST. EXTRAS YOU': 'STARTET AM RASCHSTEN.', 'TURN ON STILL WORK': 'AKTIVE EXTRAS BLEIBEN AN'},
     "it": {'FASTEST GRAPHICS. APPLIES TO THE NEXT GAME': 'GRAFICA PIÙ VELOCE. DAL PROSSIMO GIOCO', 'THE MOST WIDELY USED': 'IL PIÙ DIFFUSO', 'SOME GAMES ONLY WORK ON ONE': 'ALCUNI GIOCHI FUNZIONANO SOLO SU UNO', 'ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES': 'AGGIUNGI: GAME BOY, NES, SNES, MEGA DRIVE, ARCADE O PSP', 'OPENS FASTEST. EXTRAS YOU': 'APRE PIÙ IN FRETTA.', 'TURN ON STILL WORK': 'GLI EXTRA ATTIVI FUNZIONANO'},
     "pt": {'THE MOST WIDELY USED': 'O MAIS USADO', 'SOME GAMES ONLY WORK ON ONE': 'ALGUNS JOGOS SÓ FUNCIONAM EM UM', 'ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES': 'ADICIONE: GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OU PSP', 'FASTEST': 'MAIS RÁPIDO', 'OPENS FASTEST. EXTRAS YOU': 'ABRE MAIS RÁPIDO.', 'TURN ON STILL WORK': 'EXTRAS ATIVOS FUNCIONAM'},
+    "ja": {'THE MOST WIDELY USED': '最も広く使われています', 'SOME GAMES ONLY WORK ON ONE': '一方でしか動かないゲームもあります', 'ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES': 'GB, NES, SNES, MD, アーケード, PSPのゲームを追加', 'NOT ENOUGH DATA YET': 'まだデータが不足しています', 'UPDATER': 'アップデート', 'VIBRATION': '振動'},
 }
 cc=shutil.which(os.environ.get("CC","cc"))
 if sys.platform!="linux" or not cc:
