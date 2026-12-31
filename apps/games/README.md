@@ -39,7 +39,7 @@ carts are non-commercial.
 ## Tests on a computer
 
 The [first-picture test](../../kernel/rocknix/tests/test-games-first-picture.py) uses only
-original catalogue metadata. The [screen-size test](../../kernel/rocknix/tests/test-free-games-screen-size.py)
+original catalog metadata. The [screen-size test](../../kernel/rocknix/tests/test-free-games-screen-size.py)
 checks the default, narrow and square list layouts in all ten languages. These
 fixtures do not fetch game files, test the store or demonstrate Wi-Fi on a handheld.
 
