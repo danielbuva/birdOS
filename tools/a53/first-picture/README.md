@@ -165,3 +165,38 @@ when the event arrives. A repeat of the last warmup frame cannot start
 the measurement. The regular reader still requires the test pattern.
 A refused restore, a game without a new picture or a different display
 path cannot give a valid timing with this method.
+
+## Replaying the first inputs
+
+Use a separate pair of disposable RetroArch source copies and the same
+private test home and covers as for a real page flip. Keep these copies
+out of the system and timing tests. The extra work runs inside the game.
+
+1. After the normal patches, run `python3 -B "$LAB/observe-play.py" instrument 104`
+   in both RetroArch directories before compiling. Use 104 calls of
+   `retro_run` for the test programs or 296 for a longer sample.
+2. Start from identical settings, game and core options. For a restore,
+   compare the bytes of the starting state, its companions and the
+   battery save before each run. For a fresh launch use clean test homes.
+3. In the game's private writable `/run/bird`, create an empty file named
+   `test-play-once` just before the launch. Leave `test-session` absent.
+   The process consumes the request once and must create a new log before
+   adding any input. No system button events are sent. Wait until the log
+   has all the steps, quit normally and move it to the test computer.
+4. Compare the logs with
+   `python3 -B "$LAB/observe-play.py" compare 104 resume before.log after.log`.
+   Match the length to step 1 and use `fresh` for a launch without a
+   state. Add `--n64-pattern` only for the silent test cartridge which
+   never asks for input.
+
+The test calls the real controller reader first, then adds Start, Right,
+A and B during fixed intervals. The reader checks the step numbers and
+the success of a restore after the two warmup frames. Each step needs
+one video callback. It compares the buttons the core read, dimensions,
+new or repeated pictures, digests of active software pixels without
+stride padding, and audio frame counts and digests. Only synchronous
+callbacks on the thread running the core count. No sound or image is
+stored. Hardware pictures carry a marker. On every sixteenth step with
+new hardware output the test also samples the first 4 MiB of emulated
+system RAM. Use the display reader for the actual picture and listen
+to the output separately.
