@@ -1281,8 +1281,7 @@ def main():
             lost = start[options['lost']] if options.get('lost') else 0
             # The loader's read ends before that place.
             what, file, at, times = options.get('spoiled', (None,) * 4)
-            skip = f"+{options['prior']}" if options.get('prior') else ''
-            spoilt = what and f'{what}@{start[file] + at // 512}{skip}x{times}'
+            spoilt = what and f'{what}@{start[file] + at // 512}x{times}'
             dead = start[options['dead']] + options.get('at', 0) // 512 if options.get('dead') else 0
             if options.get('lab'):
                 trial(work, image_file, files, options['lab'], 'stress' if options.get('stress') else 'lab', options.get('spare'))

@@ -164,3 +164,17 @@ driver starts or after the driver takes the card. No change without BIRD_LATE_TE
  	.enable_sdio_irq = sunxi_mmc_enable_sdio_irq,
  	.start_signal_voltage_switch = sunxi_mmc_volt_switch,
  	.card_hw_reset	 = sunxi_mmc_hw_reset,
+--- a/arch/arm64/mm/bird-late-trail.h
++++ b/arch/arm64/mm/bird-late-trail.h
+@@ -265,8 +265,9 @@
+ 	bird_trail_tasks();
+-	/* Through a pointer, so that order.py doesn't bring all of printk() to the front. */
+-	READ_ONCE(trail_messages)();
+ #ifdef BIRD_LATE_TEST
++	/* The log reader below can itself need code still on the card. */
+ 	trail.text[trail_at] = 0;
+ 	test_say(trail.text);
+ #endif
++	/* Through a pointer, so that order.py doesn't bring all of printk() to the front. */
++	READ_ONCE(trail_messages)();
+ }

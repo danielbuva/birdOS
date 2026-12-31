@@ -1,7 +1,7 @@
 SPDX-License-Identifier: GPL-2.0-or-later
 QEMU 8.2.2 after h700-qemu.patch and h700-card-1v8.patch. See docs/EMULATED_CARD.md.
 H700_TF1_ABSENT counts absent PF6 samples. H700_CARD_BAD=timeout@SECTORxN
-withholds N answers at that exact start sector. Neither changes the other.
+withholds N answers at that exact start sector. timeout:BYTES also checks the length.
 
 --- a/hw/arm/h700.c
 +++ b/hw/arm/h700.c
@@ -42,26 +42,39 @@ withholds N answers at that exact start sector. Neither changes the other.
      case PI_DAT: w = pan_read(); break;
 --- a/hw/sd/allwinner-sdhost.c
 +++ b/hw/sd/allwinner-sdhost.c
-@@ -353,7 +353,7 @@
-             fprintf(stderr, "H700_CARD_BAD=%s: not WHAT@SECTOR[+GOOD][xTIMES]\n", text);
+@@ -342,5 +342,5 @@
+ {
+     static char what[32];
+-    static unsigned sector, good, times;
++    static unsigned sector, good, times, timeout_bytes;
+     static int state;
+     uint32_t id = s->command & SD_CMDR_CMDID_MASK, sectors = MAX(s->byte_count / 512, 1);
+@@ -354,5 +354,14 @@
              exit(2);
          }
 -        if (*what && strncmp(what, "late:", 5) && strcmp(what, "none") && strcmp(what, "answer") && strcmp(what, "crc") && strcmp(what, "stop")) {
++        if (!strncmp(what, "timeout:", 8)) {
++            char end;
++            if (sscanf(what + 8, "%u%c", &timeout_bytes, &end) != 1 ||
++                !timeout_bytes || timeout_bytes % 512) {
++                fprintf(stderr, "H700_CARD_BAD: invalid transfer size in %s\n", what);
++                exit(2);
++            }
++            what[7] = 0;
++        }
 +        if (*what && strncmp(what, "late:", 5) && strcmp(what, "timeout") && strcmp(what, "none") && strcmp(what, "answer") && strcmp(what, "crc") && strcmp(what, "stop")) {
              fprintf(stderr, "H700_CARD_BAD: no fault %s\n", what);
              exit(2);
-         }
-@@ -361,6 +361,9 @@
-     }
+@@ -362,4 +371,8 @@
      if (!*what || !times || (id != 17 && id != 18) || sector < s->command_arg || sector - s->command_arg >= sectors)
          return "";
-+    /* Two packed blocks can share one sector. Only fail the requested
-+     * start address, never a longer read that merely covers it. */
-+    if (!strcmp(what, "timeout") && sector != s->command_arg) return "";
++    /* A waiting core can ask for the next block first. Two pieces may
++     * share a start sector. Match the transfer, regardless of order. */
++    if (!strcmp(what, "timeout") && (sector != s->command_arg ||
++        (timeout_bytes && timeout_bytes != s->byte_count))) return "";
      if (good) {
          good--;
-         return "";
-@@ -461,6 +464,9 @@
+@@ -461,6 +474,9 @@
      const Card *card;
      const char *bad;
  
@@ -71,7 +84,7 @@ withholds N answers at that exact start sector. Neither changes the other.
      if (!card_on(s) || s->command & SD_CMDR_CLKCHANGE) {
          /* Told to stop in the middle of a read: nothing more arrives. */
          if (id == 12 && !(s->command & SD_CMDR_CLKCHANGE)) timer_del(s->dma_timer);
-@@ -473,13 +479,23 @@
+@@ -473,13 +489,23 @@
      s->cut = UINT32_MAX;
      s->pause_ns = 0;
      s->irq_status = 0;

@@ -45,8 +45,13 @@ RECLEAR = r'''    if (rtc != MAP_FAILED && !access(T "chosen/bird,late-archive",
         for (int i = 0; i < 3000 && !(rtc[0x118 / 4] & 255); i++) usleep(1000);
         errno = 0;
         if (rtc[0x118 / 4] == 0x42534601 && clear_unfinished("", 1) < 0 && errno == EBUSY
-            && rtc[0x118 / 4] == 0x42534601)
-            puts("card test: refused a late clear");
+            && rtc[0x118 / 4] == 0x42534601) {
+            /* The faulting core can still be sending its trail directly
+             * to the UART. Delay only this report, never the write. */
+            usleep(50000);
+            if (rtc[0x118 / 4] == 0x42534601)
+                puts("card test: refused a late clear");
+        }
     }
 '''
 
@@ -88,16 +93,19 @@ def cases(row, words, front, table, fast, archive, layout):
     reads = list(transfers(front, table, archive, left, copy))
 
     plan = tuple((offset // SECTOR, amount) for _, _, offset, amount in reads)
+    if len(set(plan)) != len(plan):
+        raise ValueError('two late pieces use the same start sector and length')
+    sectors = Counter(pos for pos, _ in plan)
 
     def one(name, absent=0, missed=0, target=0, order='', block=0, reason=None, args='', **extra):
         options = dict(tf1=absent, order=order, plan=plan, blocks=blocks, **extra)
         if missed:
             # A short final piece and the following block can *start* at
-            # the very same sector. Let earlier reads of that address finish.
-            sector, _ = plan[target]
+            # the very same sector. The core needing code can read either first.
+            sector, size = plan[target]
             options['target'] = target
-            options['prior'] = sum(pos == sector for pos, _ in plan[:target])
-            options['spoiled'] = ('timeout', ARCHIVE, sector * SECTOR, missed)
+            fault = f'timeout:{size}' if sectors[sector] > 1 else 'timeout'
+            options['spoiled'] = (fault, ARCHIVE, sector * SECTOR, missed)
         if not args:
             args = f'bird.late_{order or "before"}={block or 1} '
         if reason:
@@ -154,11 +162,16 @@ def check(options, text, said, start):
                                        for i, line in enumerate(faults)):
             problems.append(f'missed answers at {sector} {faults}')
         if faults:
-            prior = [int(line.split()[3]) for line in events[:events.index(faults[0])]
-                     if line.startswith(f'TF1: CMD18 {sector} ')]
-            wanted = [size for pos, size in options['plan'][:options['target'] + 1] if pos == at // SECTOR]
-            if prior != wanted:
-                problems.append(f'wrong read of sector {sector}: {prior} instead of {wanted}')
+            size = options['plan'][options['target']][1]
+            # Check the actual command preceding every timeout, independent
+            # of the transfer order and even when the kernel restarted.
+            command = None
+            for line in events:
+                if line.startswith(('TF1: CMD18 ', 'TF1: CMD17 ')):
+                    command = line.split()[1:4]
+                if ' timeout ' in line and command != ['CMD18', str(sector), str(size)]:
+                    problems.append(f'wrong read of sector {sector}: {command}, wanted {size} bytes')
+                    break
         if len(samples) > absent and faults and options['order']:
             first, found = events.index(samples[0]), events.index(samples[absent])
             begin, end = events.index(faults[0]), max(i for i, line in enumerate(events) if ' timeout ' in line)

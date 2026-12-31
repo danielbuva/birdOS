@@ -123,17 +123,24 @@ def rows(sizes):
 
 # Choose either of two reads beginning at sector 2, and prove we did.
 shared = [t for name, _, t in rows((32, 8192)) if name.startswith('TF1 timeout block ')]
-assert [(t['spoiled'][2], t['prior'], t['target']) for t in shared] == [(1024, 0, 0), (1024, 1, 1)]
+assert [(t['spoiled'][0], t['spoiled'][2]) for t in shared] == [('timeout:512', 1024), ('timeout:8704', 1024)]
 for i, t in enumerate(shared):
-    a, b = [f'TF1: CMD18 42 {size}' for _, size in t['plan']]
-    cmds = [a, b]
-    cmds[i:i] = [cmds[i], faults[0]]
+    target, other = [f'TF1: CMD18 42 {size}' for _, size in (t['plan'][i], t['plan'][1-i])]
     log = ready.replace('2 errors', '1 errors').replace('all 3', 'all 4')
     sample = ['TF1: PF6 1 present']
-    assert not card.check(t, log, cmds + sample, {card.ARCHIVE: 40})
-    # The multiset of commands alone would also accept this wrong order.
-    cmds[0], cmds[1 if i else 3] = cmds[1 if i else 3], cmds[0]
-    assert card.check(t, log, cmds + sample, {card.ARCHIVE: 40})
+    # The waiting core can reach the following block ahead of the background thread.
+    for valid in ([target, faults[0], target, other], [other, target, faults[0], target]):
+        assert not card.check(t, log, valid + sample, {card.ARCHIVE: 40})
+    # Same requests, wrong fault. A multiset alone would accept it.
+    wrong = [other, faults[0], target, target]
+    assert card.check(t, log, wrong + sample, {card.ARCHIVE: 40})
+    assert card.check(dict(t, again=True), log, wrong + sample, {card.ARCHIVE: 40})
+try:
+    rows((32, 32))
+except ValueError as exc:
+    assert 'same start sector and length' in str(exc)
+else:
+    raise AssertionError('identical transfers must not count as two distinct targets')
 print('ok - two reads starting at the same sector get separate targets')
 
 # The prefix and both blocks end within a sector. Both shared

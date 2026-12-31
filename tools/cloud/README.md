@@ -602,9 +602,11 @@ For a quick regression try
 `split_card_guard=1`. The former loses the disk. Leave out `ONLY` to try
 each piece Linux must read, or select a few with e.g. `ONLY='TF1 .* block 24 piece '`.
 The block numbers belong to the link. A test that misses its target fails.
-When two pieces begin on the same sector, the fault allows the earlier
-commands for that address to finish. The trace must show the requested
-occurrence and transfer size before the first missing answer.
+When two pieces begin on the same sector, a waiting core can ask for
+the second one first. Match both the sector and byte count. The trace
+must show that command before each missing answer. Reject a plan
+where both pieces have the same start and length. The controller
+alone cannot tell them apart.
 `ONLY='TF1 last retries '` combines three negative samples and six
 unanswered reads at the first and last pieces in each order. The
 same kernel must finish, without using the restart.

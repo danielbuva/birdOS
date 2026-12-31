@@ -53,8 +53,10 @@ and the card disagree during the [split start](KERNEL_SPLIT.md#the-boot-card-whi
   of the board. It models neither the length of a pulse nor a card pulled out.
 - `H700_CARD_BAD=timeout@SECTORxN` withholds an answer N times. Only
   CMD17 or CMD18 **beginning** at that sector counts. Two packed blocks
-  may share a sector, so a read passing through it has to work. No data
-  reaches memory. The first timeout includes command complete (`0x104`),
+  may share a sector, so a read passing through it has to work.
+  With `timeout:BYTES@SECTORxN` the transfer size must match too.
+  This tells apart two pieces beginning at one address even if the
+  second one is requested first. No data reaches memory. The first timeout includes command complete (`0x104`),
   the rest give response timeout alone (`0x100`). These are inputs to
   the test. They cannot tell why a real command went unanswered.
 - `H700_TF1_TRACE=1` prints each command on the first slot to standard
