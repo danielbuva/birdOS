@@ -28,6 +28,7 @@ SHIM = r"""
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <stdarg.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -44,6 +45,9 @@ ssize_t pread(int fd, void *to, size_t n, off_t at)
     static ssize_t (*real)(int, void *, size_t, off_t);
     if (!real) real = dlsym(RTLD_NEXT, "pread");
     say("read", volume(fd), at, (long)n);
+    const char *split = getenv("BIRD_TEST_RESERVED");
+    if (split && at == 0 && n == 31*512) n = 701;
+    if (split && at == 701 && !strcmp(split, "end")) return 0;
     return real(fd, to, n, at);
 }
 int posix_fadvise(int fd, off_t at, off_t n, int advice)
@@ -167,6 +171,20 @@ one, two = bird.stat().st_ino, data.stat().st_ino
 same = [x for x in seen if x[1] == one and x[0] in ("read", "ask")]
 check = [x for x in real if x[1] == one and x[0] in ("read", "ask")]
 assert len(same) > 60 and check[:len(same)] == same and len(check) - len(same) == 1, (len(same), len(check))
+# One contiguous read covers every reserved sector except the seal itself.
+assert [(at, size) for what, _, at, size in same if what == "read" and at < 32*512] == [
+    (0, 512), (0, 31*512), (31*512, 512)]
+# A short read resumes at exactly the next byte. EOF must run the checker.
+fallback = tmp / "full"
+fallback.write_text("#!/bin/sh\nexit 4\n")
+fallback.chmod(0o755)
+for split, expected in (("short", 0), ("end", 4)):
+    result = run(tmp / "fsck.vfat", "-p", "-a", bird, env={
+        "LD_PRELOAD": str(tmp / "shim.so"), "BIRD_TEST_RESERVED": split, "EARLY_FATSEAL_FSCK": str(fallback)},
+        capture_output=True, text=True, check=False, timeout=20)
+    assert f"read {one} 701 {31*512-701}\n" in result.stderr
+    assert result.returncode == expected and ("fsck.fat skipped" in result.stdout) == (split == "short")
+    assert bird.read_bytes() == before[0]
 # Every piece of a folder was asked for before it was read, one after the other in one request.
 first, asked = (32 + 2*struct.unpack_from("<I", before[0], 36)[0])*512, []
 for what, _, where, size in same:

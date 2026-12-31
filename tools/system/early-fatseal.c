@@ -225,11 +225,11 @@ static u32 measure(long fd, struct digest *d, u8 *map, int make) {
         return 0;
     seal = reserved - 1;
     if (seal == info || (backup && seal >= backup && seal <= backup + 2)) return 0;
-    for (i = 0; i < reserved; i++) {
-        if (i == seal) continue;
-        if (!read_all(fd, block, SECTOR, (u64)i * SECTOR)) return 0;
-        absorb(d, block, SECTOR);
-    }
+    /* The seal is last, so all the reserved sectors under it are contiguous.
+     * Read the boot sector again with them, just as for the original seal. */
+    _Static_assert(MAX_RESERVED * SECTOR <= sizeof block, "reserved area fits");
+    if (!read_all(fd, block, (u64)seal * SECTOR, 0)) return 0;
+    absorb(d, block, (u64)seal * SECTOR);
     bytes = fat_sectors * SECTOR;
     if (make) {
         for (i = 0; i < MAP_BYTES; i++) map[i] = 0;
