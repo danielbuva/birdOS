@@ -42,6 +42,19 @@ def test(directory):
     assert a["older"] == {0: 2} and a["emulated_vblanks"] == {1: 2}
     a = psp.report(trace, skip=2, span=4)
     assert a["vblanks"] == 5 and a["nominal_ns"] == 4*interval and a["elapsed_ns"] == 4*interval
+    assert a["early_in_window"] == 2 and a["frame_slots"] == [0, 1]
+    control = dict(a, early=0, early_in_window=0)
+    assert not psp.speed_failures(control, a)
+    assert psp.speed_failures(control, dict(a, elapsed_ns=4*interval+1)) == ["elapsed_ns"]
+    assert psp.speed_failures(control, dict(a, trend_percent=99.99)) == ["trend_percent"]
+    assert psp.speed_failures(control, dict(a, skipped_swaps=1, discarded=1)) == ["skipped_swaps", "discarded"]
+    assert psp.speed_failures(control, dict(a, early_in_window=0))
+    for other in (a, dict(control, frame_slots=[0]), dict(control, nominal_ns=4*interval+1)):
+        try:
+            psp.speed_failures(other, a)
+        except ValueError:
+            continue
+        raise AssertionError("accepted an unmatched PSP speed control")
     try:
         psp.report(trace, skip=4, span=6)
     except ValueError:

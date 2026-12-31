@@ -119,7 +119,7 @@ def report(path, feedback=None, skip=60, span=None, *, headless=False):
     require(swaps and len(swaps) == len(points["S"]), "unpaired swap")
     flips, sequences, statuses = panel(feedback, swaps, headless) if feedback else ([], [], [])
     require(len(points["W"]) == len(points["H"]) == len(points["E"]), "incomplete wait")
-    overlap, deferred, submitted, during = 0, 0, [], 0
+    overlap, deferred, submitted, during, tested = 0, 0, [], 0, 0
     for (e, wait), (w, early), (h, after) in zip(points["E"], points["W"], points["H"]):
         require(e <= w <= h and after == early and early <= wait <= 1, "misplaced limiter")
         if not wait:
@@ -127,6 +127,8 @@ def report(path, feedback=None, skip=60, span=None, *, headless=False):
         p, _, idx = next_point(points["P"], w, h + 1)
         deferred += 1
         overlap += early
+        if blanks[0][0] <= e and h <= blanks[-1][0]:
+            tested += early
         submitted.append(p - e)
         if idx in tasks:
             during += swaps[tasks[idx]][0] < h
@@ -134,7 +136,8 @@ def report(path, feedback=None, skip=60, span=None, *, headless=False):
                   trend_percent=round(trend(blanks), 5),
                   nominal_ns=nominal, elapsed_ns=elapsed,
                   presented_tasks=len(tasks), skipped_swaps=len(points["P"]) - len(swaps),
-                  deferred=deferred, early=overlap, swaps_before_wait_end=during,
+                  frame_slots=sorted({slot for _, slot in points["P"]}),
+                  deferred=deferred, early=overlap, early_in_window=tested, swaps_before_wait_end=during,
                   end_to_present_ms=timing(submitted) if submitted else None)
     if feedback:
         result.update(headless=headless, panel_reports=statuses.count("V"), discarded=statuses.count("D"),
@@ -191,9 +194,30 @@ def report(path, feedback=None, skip=60, span=None, *, headless=False):
     return result
 
 
+def speed_failures(control, trial):
+    """One slower run vetoes the change, including a late final wake."""
+    require(not control["early"], "the speed control used early presentation")
+    for key in ("vblanks", "nominal_ns", "frame_slots", "headless"):
+        require(control.get(key) == trial.get(key), "different " + key)
+    failed = []
+    if not trial["early_in_window"]:
+        failed.append("no early present in the speed window")
+    if trial["elapsed_ns"] > control["elapsed_ns"]:
+        failed.append("elapsed_ns")
+    if trial["trend_percent"] < control["trend_percent"]:
+        failed.append("trend_percent")
+    # A different pace of swaps outside the matched window can hide
+    # dropped frames. Require clean recordings all the way to exit.
+    for key in ("skipped_swaps", "discarded"):
+        if trial.get(key) or control.get(key):
+            failed.append(key)
+    return failed
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("runs", type=Path, nargs="+", help="directories with a psp file")
+    p.add_argument("--control", type=Path, help="compare speed to an independent stock run with --span")
     surface = p.add_mutually_exclusive_group()
     surface.add_argument("--panel", action="store_true", help="also require presentations and refresh counters")
     surface.add_argument("--headless", action="store_true", help="require timestamp-only headless presentations")
@@ -202,11 +226,25 @@ def main():
     a = p.parse_args()
     if a.skip < 0:
         p.error("invalid startup count")
-    for root in a.runs:
+    if a.control and not a.span:
+        p.error("speed comparison needs a matched --span")
+
+    def read(root):
         feedback = root / "presented" if a.panel or a.headless else None
-        result = report(root / "psp", feedback, a.skip, a.span, headless=a.headless)
+        return report(root / "psp", feedback, a.skip, a.span, headless=a.headless)
+
+    control = read(a.control) if a.control else None
+    failed = False
+    for root in a.runs:
+        result = read(root)
+        if control:
+            require(not (a.control / "psp").samefile(root / "psp"), "control must be independent")
+            result["elapsed_change_ns"] = result["elapsed_ns"] - control["elapsed_ns"]
+            result["failed"] = speed_failures(control, result)
+            failed |= bool(result["failed"])
         print(json.dumps(dict(run=root.name, **result)))
+    return int(failed)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

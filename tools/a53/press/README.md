@@ -355,7 +355,8 @@ and set. Run the speed test without injected keys in a repeatable scene.
 
 ```sh
 python3 -B tools/a53/press/psp.py --panel control early
-python3 -B tools/a53/press/psp.py --skip 60 --span 1800 stock1 early1 early2 stock2
+python3 -B tools/a53/press/psp.py --skip 60 --span 1800 --control stock1 early1
+python3 -B tools/a53/press/psp.py --skip 60 --span 1800 --control stock2 early2
 ```
 
 `--skip` and `--span` affect speed only. Compare the same count of emulated
@@ -363,7 +364,12 @@ vertical blank intervals and check that the nominal durations match.
 Speed is emulated duration divided by elapsed time. `trend_percent`
 also estimates speed from a straight line fitted to all the blank times.
 This makes a late wake at the very end easier to spot. Check both
-measures, count skipped swaps and inspect long intervals too. A faster swap cannot excuse any slower
-play. Check demanding scenes at full speed on the handheld. An offscreen
+measures and inspect long intervals too. With `--control` each comparison
+must use the same number of emulated intervals, nominal time and render
+slots. Require at least one early presentation within the speed window.
+A longer elapsed time, lower fitted speed, skipped swap or discarded
+presentation fails the pair. Even a noisy failure blocks a recommendation.
+Repeat with the order reversed and keep both results. A faster swap cannot
+excuse slower play. Check demanding scenes at full speed on the handheld. An offscreen
 run can show the order of the calls, but cannot establish how much time
 the display or GPU takes.
