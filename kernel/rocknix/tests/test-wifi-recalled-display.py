@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""E11: original recalled/current row presentation at three screen sizes."""
+"""E11: original saved/current row presentation at three screen sizes."""
 from pathlib import Path
 import shutil
 import subprocess

@@ -2,10 +2,9 @@
  * Nearby Wi-Fi networks straight from the kernel, for Tools > Wi-Fi
  * (docs/WIFI.md). Included by bird-wifi-screen.h.
  *
- * iwd and NetworkManager take 6 to 11 s to answer with a list the kernel has
- * after 1 to 3 s, so the screen asks nl80211 itself: radio on, three short
- * scans with the common channels first, and every network shown as soon as a
- * beacon or answer arrived. The services are only needed to join.
+ * Ask once with common channels first. The kernel can return results as
+ * they arrive. Starting separate scans made the driver wake repeatedly.
+ * The services are only needed to join.
  */
 
 #define NL_REQUEST 0x001
@@ -40,11 +39,12 @@
 #define BSS_IES 6
 #define BSS_SIGNAL_MBM 7
 #define BSS_STATUS 9
+#define BSS_SEEN_MS_AGO 10
 #define BSS_BEACON_IES 11
+#define BSS_LAST_SEEN_BOOTTIME 15
 
 #define RADIO_BUFFER 16384
-#define RADIO_STAGES 3
-#define RADIO_STAGE_LIMIT_NS 6000000000UL
+#define RADIO_SCAN_LIMIT_NS 6000000000UL
 /* A first join after a start took 25 s on C, and a login that is tried again
  * can take over a minute. */
 #define RADIO_LINK_LIMIT_NS 90000000000UL
@@ -53,24 +53,25 @@ struct wifi_radio {
     int command;
     int events;
     int family;
-    int scanning;   /* a stage is asked for or running */
-    int asked;      /* the kernel accepted this stage */
-    int stage;
-    u64 stage_began;
+    int scanning;   /* waiting for or running a scan */
+    int asked;      /* the kernel accepted our request */
+    int started;    /* its start notification arrived */
+    u32 interface;
+    u64 accepted;   /* after the driver woke */
     u64 link_until; /* look for the joined network until then */
     u64 began;      /* for the network log: when this scan was asked for, */
     u32 ready_ms;   /* when the radio was on, and how long each stage took */
-    u32 stage_ms[RADIO_STAGES];
+    u32 scan_ms;
 };
 
 /* Active answers come within 40 ms of a channel. Channels where the kernel
  * may only listen take about 110 ms each, so the rare ones go last. */
-static const u16 radio_channels[RADIO_STAGES][24] = {
-    {2412, 2437, 2462},
-    {2417, 2422, 2427, 2432, 2442, 2447, 2452, 2457,
-     5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805, 5825},
-    {2467, 2472, 5260, 5280, 5300, 5320, 5500, 5520, 5540, 5560, 5580, 5600,
-     5620, 5640, 5660, 5680, 5700, 5720},
+static const u16 radio_channels[] = {
+    2412, 2437, 2462,
+    2417, 2422, 2427, 2432, 2442, 2447, 2452, 2457,
+    5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805, 5825,
+    2467, 2472, 5260, 5280, 5300, 5320, 5500, 5520, 5540, 5560,
+    5580, 5600, 5620, 5640, 5660, 5680, 5700, 5720
 };
 
 static u8 radio_buffer[RADIO_BUFFER] __attribute__((aligned(8)));
@@ -275,39 +276,52 @@ static int radio_open(struct wifi_radio *radio) {
         }
     }
     radio->began = radio_now();
-    for (radio->stage = 0; radio->stage < RADIO_STAGES; radio->stage++)
-        radio->stage_ms[radio->stage] = 0;
+    radio->scan_ms = 0;
     if (!radio_power(radio)) {
         radio_close(radio);
         return 0;
     }
     radio->scanning = 1;
     radio->asked = 0;
-    radio->stage = 0;
-    radio->stage_began = radio_now();
-    radio->ready_ms = (u32)((radio->stage_began - radio->began) / 1000000UL);
+    radio->started = 0;
+    radio->accepted = 0;
+    radio->ready_ms = (u32)((radio_now() - radio->began) / 1000000UL);
     radio->link_until = 0;
     return 1;
 }
 
-/* Ask for the current stage. The kernel says busy while another scan runs. */
+/* A frequency is an 8-byte attribute. Allow for the header, interface,
+ * nested list and one wildcard name. The kernel skips disabled channels. */
 static void radio_ask(struct wifi_radio *radio) {
-    u8 message[256];
-    u8 list[24 * 8];
+    enum { channels = sizeof(radio_channels) / sizeof(radio_channels[0]) };
+    u8 list[channels * 8];
+    u8 message[NL_HEADER + 8 + 4 + sizeof(list) + 8];
     u32 interface = radio_index();
-    int count = 0;
     int size = 0;
     int length;
-    while (count < 24 && radio_channels[radio->stage][count]) {
-        u32 channel = radio_channels[radio->stage][count++];
-        size = radio_add(list, size, (u32)count, &channel, 4);
+    for (int i = 0; i < channels; i++) {
+        u32 channel = radio_channels[i];
+        size = radio_add(list, size, (u32)i + 1U, &channel, 4);
     }
     length = radio_begin(message, radio->family, NL_ACK, NL80211_TRIGGER_SCAN);
     length = radio_add(message, length, NL80211_IFINDEX, &interface, 4);
     length = radio_add(message, length, NL80211_SCAN_FREQUENCIES | 0x8000U, list, size);
     size = radio_add(list, 0, 1U, list, 0); /* any name */
     length = radio_add(message, length, NL80211_SCAN_SSIDS | 0x8000U, list, size);
-    if (radio_request(radio->command, message, length) == 0) radio->asked = 1;
+    /* A rescan may reuse these sockets. Discard complete old pairs before
+     * asking. If a completion races the write, radio_event handles it. */
+    static const struct timespec now = {0, 0};
+    for (int i = 0; i < 8; i++) {
+        struct pollfd poll = {radio->events, POLLIN, 0};
+        if (sys_ppoll(&poll, 1, &now) <= 0 || !(poll.revents & POLLIN) ||
+            sys_read(radio->events, radio_buffer, RADIO_BUFFER) <= 0) break;
+    }
+    if (radio_request(radio->command, message, length) == 0) {
+        radio->interface = interface;
+        radio->started = 0;
+        radio->asked = 1;
+        radio->accepted = radio_now();
+    }
 }
 
 /* What it takes to join, from the network's own description. */
@@ -371,7 +385,6 @@ static int radio_parse(const u8 *bss, int length, struct wifi_network *network) 
         value[1] > WIFI_SSID_MAX)
         return 0;
     network->ssid_length = value[1];
-    network->remembered = 0;
     for (index = 0; index < value[1]; index++) {
         u8 c = value[2 + index];
         if (c) named = 1;
@@ -405,10 +418,6 @@ static int radio_merge(struct wifi_network *list, int *count, const struct wifi_
     int index;
     for (index = 0; index < *count; index++) {
         if (!radio_same(&list[index], found)) continue;
-        if (list[index].remembered) {
-            radio_copy(&list[index], found, sizeof(*found));
-            return 1;
-        }
         if (found->in_use > list[index].in_use) list[index].in_use = 1;
         else if (found->signal <= list[index].signal) return 0;
         if (found->signal > list[index].signal) {
@@ -417,12 +426,7 @@ static int radio_merge(struct wifi_network *list, int *count, const struct wifi_
         }
         return 1;
     }
-    if (*count == WIFI_MAX_NETWORKS) {
-        for (index = *count - 1; index >= 0 && !list[index].remembered; index--) {}
-        if (index < 0) return 0;
-        radio_copy(&list[index], found, sizeof(*found));
-        return 1;
-    }
+    if (*count == WIFI_MAX_NETWORKS) return 0;
     radio_copy(&list[(*count)++], found, sizeof(*found));
     return 1;
 }
@@ -441,6 +445,21 @@ static void radio_sort(struct wifi_network *list, int count) {
     }
 }
 
+/* A dump can still contain networks from another place. The radio and
+ * this program both use CLOCK_BOOTTIME. Some drivers report only an age
+ * in ms. Measure that against the time before the dump, not after a wait. */
+static int radio_fresh(const u8 *bss, int length, u64 began, u64 before) {
+    int n = 0;
+    const u8 *stamp = radio_attribute(bss, length, BSS_LAST_SEEN_BOOTTIME, &n);
+    if (stamp && n == 8) {
+        u64 last = radio_u32(stamp) | (u64)radio_u32(stamp + 4) << 32;
+        return last >= began;
+    }
+    const u8 *age = radio_attribute(bss, length, BSS_SEEN_MS_AGO, &n);
+    return age && n == 4 && before >= began &&
+           (u64)radio_u32(age) * 1000000UL <= before - began;
+}
+
 /* Add what the kernel has heard so far. Returns 1 when the list changed. */
 static int radio_collect(struct wifi_radio *radio, struct wifi_network *list, int *count) {
     u8 message[32];
@@ -449,6 +468,7 @@ static int radio_collect(struct wifi_radio *radio, struct wifi_network *list, in
     int changed = 0;
     int length;
     if (!interface) return 0;
+    u64 before = radio_now();
     length = radio_begin(message, radio->family, NL_DUMP, NL80211_GET_SCAN);
     length = radio_add(message, length, NL80211_IFINDEX, &interface, 4);
     if (radio_send(radio->command, message, length) < 0) return 0;
@@ -465,7 +485,9 @@ static int radio_collect(struct wifi_radio *radio, struct wifi_network *list, in
             if (whole < 16 || whole > got || type == NL_DONE || type == NL_ERROR) return changed;
             if (whole > NL_HEADER) {
                 bss = radio_attribute(part + NL_HEADER, (int)whole - NL_HEADER, NL80211_BSS, &size);
-                if (bss && radio_parse(bss, size, &found)) changed |= radio_merge(list, count, &found);
+                if (bss && radio_parse(bss, size, &found) &&
+                    (found.in_use || radio_fresh(bss, size, radio->began, before)))
+                    changed |= radio_merge(list, count, &found);
             }
             whole = (whole + 3) & ~3L;
             part += whole;
@@ -474,25 +496,31 @@ static int radio_collect(struct wifi_radio *radio, struct wifi_network *list, in
     }
 }
 
-/* One waiting scan event. Returns 1 when our stage has ended. */
+/* The ACK and the notifications use different sockets. A previous scan
+ * can finish while the request blocks in the driver. Wait for this start
+ * on the event socket before accepting a completion on the same interface. */
 static int radio_event(struct wifi_radio *radio) {
     long got = sys_read(radio->events, radio_buffer, RADIO_BUFFER);
-    if (got < NL_HEADER || !radio->asked) return 0;
-    return radio_buffer[16] == NL80211_NEW_SCAN_RESULTS || radio_buffer[16] == NL80211_SCAN_ABORTED;
+    const u8 *id;
+    int n;
+    if (got < NL_HEADER || !radio->asked || radio_u16(radio_buffer + 4) != (u32)radio->family)
+        return 0;
+    id = radio_attribute(radio_buffer + NL_HEADER, (int)got - NL_HEADER, NL80211_IFINDEX, &n);
+    if (!id || n != 4 || radio_u32(id) != radio->interface) return 0;
+    if (radio_buffer[16] == NL80211_TRIGGER_SCAN) radio->started = 1;
+    return radio->started && (radio_buffer[16] == NL80211_NEW_SCAN_RESULTS ||
+                              radio_buffer[16] == NL80211_SCAN_ABORTED);
 }
 
-/* Move the scan on after a wait. ended says that our stage's event came. */
+/* Bound the time waiting for a busy radio separately. Once the driver
+ * accepts the request it still gets a whole scan to cover the slow channels. */
 static void radio_step(struct wifi_radio *radio, int ended) {
+    u64 now;
     if (!radio->scanning) return;
-    if (ended || radio_now() - radio->stage_began > RADIO_STAGE_LIMIT_NS) {
-        u64 now = radio_now();
-        radio->stage_ms[radio->stage] = (u32)((now - radio->stage_began) / 1000000UL);
+    now = radio_now();
+    if (ended || now - (radio->asked ? radio->accepted : radio->began) > RADIO_SCAN_LIMIT_NS) {
+        radio->scan_ms = (u32)((now - radio->began) / 1000000UL) - radio->ready_ms;
         radio->asked = 0;
-        radio->stage_began = now;
-        if (++radio->stage == RADIO_STAGES) {
-            radio->scanning = 0;
-            return;
-        }
-    }
-    if (!radio->asked) radio_ask(radio);
+        radio->scanning = 0;
+    } else if (!radio->asked) radio_ask(radio);
 }

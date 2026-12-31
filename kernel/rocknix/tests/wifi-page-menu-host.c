@@ -7,7 +7,7 @@
 static u8 saved[RG34XX_FB_BYTES];
 int main(int argc,char **argv)
 {
-    assert(argc==4);
+    assert(argc==5);
     film_root=argv[1];fb=film_screen;
     framebuffer_path=FRAMEBUFFER_PATH_RG34XX_XRGB8888;
     storage_ready=catalog_load_result=1;
@@ -32,10 +32,15 @@ int main(int argc,char **argv)
         draw_interactive_screen();
         int top=MENU_CONTENT_Y+(int)row*MENU_ROW_SPACING;
         assert(top>=0 && top+MENU_ROW_H<=RG34XX_FB_HEIGHT);
+        /* A known network that has not been heard is dimmed until
+         * a fresh result arrives. Still readable and actionable. */
+        int dim = !strcmp(argv[4], "saved") && row == 2;
+        assert(!!(served[row].flags & SERVED_MUTED) == dim);
+        u32 expected = dim ? pal.inert : pal.ink;
         unsigned ink=0;
         for(int y=top;y<top+MENU_ROW_H;y++)
             for(int x=MENU_ROW_LEFT;x<MENU_ROW_LEFT+MENU_ROW_WIDTH;x++)
-                ink+=((u32 *)film_screen)[y*(RG34XX_FB_STRIDE/4)+x]==pal.ink;
+                ink+=((u32 *)film_screen)[y*(RG34XX_FB_STRIDE/4)+x]==expected;
         assert(ink);
         if(string_length(served[row].label)>served_letters(node))
             assert(selected_text_scroll.text==served[row].label && selected_text_scroll.deadline_ms);

@@ -1,4 +1,4 @@
-/* E11: actual native row painter, fictional remembered/current network labels.
+/* E11: actual native row painter, fictional known/current network labels.
  * No scan, join, credentials, files of the app or service. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,7 +37,7 @@ int main(int argc,char **argv)
     FILE *out=fopen(argv[2],"wb"); assert(out);
     framebuffer=frame;
     struct wifi_screen s={0};
-    struct wifi_network known=original("Original remembered network");
+    struct wifi_network known=original("Original saved network");
     struct wifi_network nearby=original("Original nearby network");
     wifi_saved[0]=known;
     s.saved_count=1; s.count=1; s.radio.scanning=1;
@@ -49,9 +49,8 @@ int main(int argc,char **argv)
     for(unsigned i=0;i<sizeof(items)/sizeof(*items);i++){
         const struct wifi_network *name=i==2||i==3?&known:i==5||i==6?&nearby:NULL;
         wifi_networks[0]=i==2||i==3?known:nearby;
-        wifi_networks[0].remembered=i==2;
         wifi_networks[0].in_use=i==6;
-        const struct wifi_network *heard=name?&wifi_networks[0]:NULL;
+        const struct wifi_network *heard=name&&i!=2?&wifi_networks[0]:NULL;
         const char *tag=wifi_item_selectable(&items[i])?
           wifi_item_tag(&s,&items[i],name,heard):wifi_head_tag(&s,&items[i]);
         if(i==2)assert(!*tag);

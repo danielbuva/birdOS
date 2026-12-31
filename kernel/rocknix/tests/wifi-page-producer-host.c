@@ -41,7 +41,10 @@ int main(int argc,char **argv)
     s.saved_count=1;s.count=2;s.radio.scanning=1;
     int current=!strcmp(argv[2],"current");
     wifi_networks[0].in_use=current;
-    wifi_networks[0].remembered=!strcmp(argv[2],"remembered");
+    if(!strcmp(argv[2],"saved")){
+        wifi_networks[0]=wifi_networks[1];
+        s.count=1; /* known, but not heard here */
+    }
     wifi_page_left=1; /* actual composition stays in RAM; no publication */
     wifi_page_list(&s);
     assert(wifi_page.rows==(current?5:6));

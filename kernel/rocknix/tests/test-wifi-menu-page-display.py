@@ -31,10 +31,10 @@ with tempfile.TemporaryDirectory(prefix="bird-wifi-menu-display-") as tmp:
         subprocess.run([cc,"-std=gnu11","-O2","-w",*flags,HERE/"wifi-page-menu-host.c","-o",menu],check=True)
         for lang in ("en","de","es","fr","it","ja","ko","pt","ru","zh"):
             words="-" if lang=="en" else langs/(lang+".birdlang")
-            for kind,count in (("remembered",6),("heard",6),("current",5)):
+            for kind,count in (("saved",6),("heard",6),("current",5)):
                 subprocess.run([producer,words,kind,page],check=True,timeout=10)
                 original=page.read_bytes()
                 menuwords="-" if lang=="en" else "/storage/bird-data/Bird/languages/"+lang+".birdlang"
-                subprocess.run([menu,card,menuwords,str(count)],check=True,timeout=10)
+                subprocess.run([menu,card,menuwords,str(count),kind],check=True,timeout=10)
                 assert page.read_bytes()==original
 print("PASS 90 ordinary localized real Wi-Fi menu presentations, three sizes, no transport")

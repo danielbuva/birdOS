@@ -49,7 +49,6 @@ struct wifi_network {
     u8 signal;
     u8 security;
     u8 in_use;
-    u8 remembered; /* from the last search, not heard in this one */
     char hex[WIFI_SSID_MAX * 2 + 1];
 };
 
@@ -118,7 +117,6 @@ static int wifi_parse_scan(const char *text, int length,
         if (valid && field == 3 && hex_length >= 2 && (hex_length & 1) == 0) {
             network->hex[hex_length] = '\0';
             network->ssid_length = (u8)(hex_length / 2);
-            network->remembered = 0;
             for (index = 0; index < hex_length; index += 2)
                 network->ssid[index / 2] =
                     (u8)(wifi_hex_value(network->hex[index]) * 16 +
@@ -301,7 +299,6 @@ struct wifi_screen {
     int saved_count;     /* networks in wifi_saved */
     int info;            /* the message only tells, and B goes back */
     int stale;           /* Wi-Fi came on for one network: the list is not searched yet */
-    int recalled;        /* the list began as the last one: rows keep their order */
     int trying;          /* what the line of the chosen network says, WIFI_TRY_* */
     int failed;          /* what the helper answered when that is WIFI_TRY_FAILED */
     long services;       /* the running wifi-start, or 0 */
@@ -404,14 +401,13 @@ static int wifi_note_number(char *out, int length, const char *before, u32 value
 }
 
 /* Where the time went before the services were asked for, in milliseconds,
- * for the network log: the radio, each stage of the scan, and all of it. */
+ * for the network log: the radio, the scan, and all of it. */
 static const char *wifi_scan_note(const struct wifi_radio *radio) {
     static char note[96];
-    int length, stage;
+    int length;
     if (!radio->began) return 0;
     length = wifi_note_number(note, 0, "radio_ms=", radio->ready_ms);
-    for (stage = 0; stage < RADIO_STAGES; stage++)
-        length = wifi_note_number(note, length, stage ? "," : " stage_ms=", radio->stage_ms[stage]);
+    length = wifi_note_number(note, length, " stage_ms=", radio->scan_ms);
     length = wifi_note_number(note, length, " since_scan_ms=",
                               (u32)((radio_now() - radio->began) / 1000000UL));
     note[length] = '\0';
@@ -653,7 +649,7 @@ static const char *wifi_item_tag(const struct wifi_screen *screen, const struct 
     if (item->kind == WIFI_ITEM_OTHER) return network->security == WIFI_OPEN ? "OPEN" : "";
     /* A saved network in range joins by itself, once the services are up:
      * the first of them says so. */
-    if (!heard || heard->remembered || !(screen->radio.scanning || screen->radio.link_until)) return "";
+    if (!heard || !(screen->radio.scanning || screen->radio.link_until)) return "";
     for (index = 0; index < screen->count; index++)
         if (wifi_networks[index].in_use) return "";
     for (index = 0; index < item->index; index++)
@@ -837,87 +833,12 @@ static void wifi_draw_page(struct wifi_screen *screen, int whole) {
     }
 }
 
-/* The last whole list, so that the next one is there at once. In RAM only: the
- * names of the networks around are never written to the card. */
-#define WIFI_HEARD_FILE "/run/bird/wifi-heard"
-
-static void wifi_remember(const struct wifi_screen *screen) {
-    if (screen->count)
-        (void)wifi_put_file(WIFI_HEARD_FILE ".new", WIFI_HEARD_FILE, (const char *)wifi_networks,
-                            (unsigned)screen->count * sizeof(wifi_networks[0]));
-    else (void)syscall6(35, -100, (long)WIFI_HEARD_FILE, 0, 0, 0, 0);
-}
-
-/* Fills the list with the last one, each entry marked as not heard yet. */
-static int wifi_recall(void) {
-    static const char digits[] = "0123456789ABCDEF";
-    long fd = sys_open(WIFI_HEARD_FILE, O_RDONLY | O_CLOEXEC), got;
-    int count, index, at;
-    if (fd < 0) return 0;
-    got = sys_read((int)fd, wifi_networks, sizeof(wifi_networks));
-    sys_close((int)fd);
-    if (got <= 0 || got % (long)sizeof(wifi_networks[0])) return 0;
-    count = (int)(got / (long)sizeof(wifi_networks[0]));
-    for (index = 0; index < count; index++) {
-        struct wifi_network *network = &wifi_networks[index];
-        if (!network->ssid_length || network->ssid_length > WIFI_SSID_MAX) return 0;
-        for (at = 0; at < network->ssid_length; at++) {
-            network->hex[at * 2] = digits[network->ssid[at] >> 4];
-            network->hex[at * 2 + 1] = digits[network->ssid[at] & 15];
-        }
-        network->hex[at * 2] = '\0';
-        network->in_use = 0;
-        network->remembered = 1;
-    }
-    return count;
-}
-
-static int wifi_unconfirmed(const struct wifi_screen *screen) {
-    int index;
-    for (index = 0; index < screen->count; index++)
-        if (wifi_networks[index].remembered) return 1;
-    return 0;
-}
-
-/* The search ended: what it did not hear goes. A highlight on such a network
- * moves to the nearest one that stays, not back to the top. */
-static void wifi_prune(struct wifi_screen *screen) {
-    int index, kept = 0, held = -1;
-    for (index = 0; index < screen->count; index++) {
-        if (screen->held_kind == WIFI_ITEM_CURRENT && wifi_networks[index].remembered &&
-            screen->trying == WIFI_TRY_NONE && radio_same(&wifi_networks[index], &screen->held) &&
-            !wifi_is_saved(screen, &wifi_networks[index]))
-            held = kept;
-        /* The one a join failed on stays, to say so, until the next search. */
-        if (wifi_networks[index].remembered &&
-            !(screen->trying != WIFI_TRY_NONE && radio_same(&wifi_networks[index], &screen->chosen)))
-            continue;
-        if (kept != index) radio_copy(&wifi_networks[kept], &wifi_networks[index], sizeof(wifi_networks[0]));
-        kept++;
-    }
-    screen->count = kept;
-    if (held < 0) return;
-    for (index = held; index < kept; index++)
-        if (!wifi_is_saved(screen, &wifi_networks[index])) break;
-    if (index == kept)
-        for (index = held - 1; index >= 0; index--)
-            if (!wifi_is_saved(screen, &wifi_networks[index])) break;
-    if (index >= 0 && index < kept) radio_copy(&screen->held, &wifi_networks[index], sizeof(screen->held));
-}
-
 static int wifi_scan(struct wifi_screen *screen);
 
 static void wifi_back_to_list(struct wifi_screen *screen) {
     screen->view = wifi_switched_on() ? WIFI_VIEW_LIST : WIFI_VIEW_OFF;
-    if (screen->view == WIFI_VIEW_LIST && screen->stale) {
-        (void)wifi_scan(screen);
-        return;
-    }
-    /* A pick stopped the search: finish it, so that a network that has gone leaves. */
-    if (screen->view == WIFI_VIEW_LIST && !screen->radio.scanning && wifi_unconfirmed(screen) &&
-        radio_open(&screen->radio))
-        radio_ask(&screen->radio);
-    wifi_draw_page(screen, 1);
+    if (screen->view == WIFI_VIEW_LIST && screen->stale) (void)wifi_scan(screen);
+    else wifi_draw_page(screen, 1);
 }
 
 static void wifi_list_move(struct wifi_screen *screen, int step) {
@@ -935,9 +856,7 @@ static void wifi_list_move(struct wifi_screen *screen, int step) {
 /* Take in what the radio heard. The highlight stays on its network. */
 static void wifi_grow_list(struct wifi_screen *screen) {
     if (!radio_collect(&screen->radio, wifi_networks, &screen->count)) return;
-    if (!screen->recalled) radio_sort(wifi_networks, screen->count);
-    /* Heard after the search ended, while the page waits for the join. */
-    if (!screen->radio.scanning) wifi_remember(screen);
+    radio_sort(wifi_networks, screen->count);
     if (screen->view == WIFI_VIEW_LIST) wifi_draw_page(screen, 0);
 }
 
@@ -998,6 +917,7 @@ static void wifi_drain_input(int input) {
 static u16 wifi_wait_press(struct wifi_screen *screen) {
     struct wifi_radio *radio = &screen->radio;
     for (;;) {
+        static const struct timespec first = {0, 20000000L};
         static const struct timespec often = {0, 100000000L};
         static const struct timespec seldom = {0, 500000000L};
         static const struct timespec idle = {WIFI_LOOK_MS / 1000U, 0};
@@ -1011,7 +931,11 @@ static u16 wifi_wait_press(struct wifi_screen *screen) {
         poll[1].fd = radio->events;
         poll[0].events = poll[1].events = POLLIN;
         poll[0].revents = poll[1].revents = 0;
-        result = sys_ppoll(poll, rests ? 1 : 2, rests ? &idle : radio->scanning ? &often : &seldom);
+        /* Channels 1, 6 and 11 can answer in the first few tens of ms.
+         * Only look this often while those channels are passing. */
+        const struct timespec *timeout = rests ? &idle : !radio->scanning ? &seldom :
+            radio->asked && radio_now() - radio->accepted < 225000000UL ? &first : &often;
+        result = sys_ppoll(poll, rests ? 1 : 2, timeout);
         if (result == -EINTR) continue;
         if (result < 0) return 0;
         if (rests && !result && !wifi_tell_menu(0)) return 0;
@@ -1038,16 +962,12 @@ static u16 wifi_wait_press(struct wifi_screen *screen) {
             radio_step(radio, ended);
             if (radio->scanning) continue;
             /* Everything was heard. A saved network now connects by itself. */
-            wifi_prune(screen);
-            wifi_remember(screen);
             wifi_services_start(screen, 0);
             radio->link_until = radio_now() + RADIO_LINK_LIMIT_NS;
             if (screen->view == WIFI_VIEW_LIST) wifi_draw_page(screen, 0);
         } else {
             wifi_grow_list(screen);
-            /* A list that began as the last one is not sorted: it may stand anywhere. */
-            for (int index = 0; index < screen->count; index++)
-                if (wifi_networks[index].in_use) radio->link_until = 0;
+            if (screen->count && wifi_networks[0].in_use) radio->link_until = 0;
             if (radio->link_until && radio_now() > radio->link_until) {
                 /* Given up: the line stops saying that it is connecting. */
                 radio->link_until = 0;
@@ -1144,8 +1064,7 @@ static void wifi_attempt(struct wifi_screen *screen, const char *command, const 
     wifi_drain_input(screen->input);
     /* Look again: for the others after Wi-Fi came on for this one, and for
      * what the radio is on now after a join that did not happen. */
-    if ((screen->stale || screen->trying == WIFI_TRY_FAILED || wifi_stop_asked ||
-         wifi_unconfirmed(screen)) &&
+    if ((screen->stale || screen->trying == WIFI_TRY_FAILED || wifi_stop_asked) &&
         radio_open(&screen->radio)) {
         screen->stale = 0;
         radio_ask(&screen->radio);
@@ -1193,12 +1112,11 @@ static int wifi_scan(struct wifi_screen *screen) {
     screen->top = 0;
     screen->held_kind = WIFI_ITEM_NONE;
     screen->view = WIFI_VIEW_LIST;
-    screen->recalled = 0;
     if (radio_open(&screen->radio)) {
-        screen->count = wifi_recall();
-        screen->recalled = screen->count != 0;
-        radio_ask(&screen->radio);
+        /* The driver can block even on the request. Show the switch and
+         * known networks now. Nearby rows need a fresh radio answer. */
         wifi_draw_page(screen, 1);
+        radio_ask(&screen->radio);
         return 0;
     }
     /* The radio is down: the helper brings it up, and the page says so. */
@@ -1283,15 +1201,20 @@ static void wifi_forget(struct wifi_screen *screen) {
 static void wifi_session(struct wifi_screen *screen) {
     const struct wifi_network *network = 0;
     int asked = !wifi_paged && wifi_take_ask(screen);
-    wifi_read_saved(screen);
     if (asked) { /* the menu's page came here for the keyboard */
         network = &screen->chosen;
         if (!screen->naming) wifi_services_start(screen, 1);
         wifi_ask_text(screen, network);
-    } else if (wifi_switched_on()) {
-        wifi_keep_saved(screen);
-        (void)wifi_scan(screen);
-    } else wifi_draw_off(screen);
+    }
+    /* The keyboard already has the chosen network. Only the list and
+     * the result of a join need the helper's saved networks. */
+    wifi_read_saved(screen);
+    if (!asked) {
+        if (wifi_switched_on()) {
+            wifi_keep_saved(screen);
+            (void)wifi_scan(screen);
+        } else wifi_draw_off(screen);
+    }
     for (;;) {
         u16 code;
         /* Back to the menu's page: connected, or nothing was typed after all. */
@@ -1475,7 +1398,6 @@ static void wifi_application(char *const *envp, int paged) {
     screen.services = 0;
     screen.services_up = 0;
     screen.stale = 0;
-    screen.recalled = 0;
     screen.trying = WIFI_TRY_NONE;
     screen.unseen = 0;
     wifi_paged = paged;
