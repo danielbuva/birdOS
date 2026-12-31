@@ -35,7 +35,7 @@ There is no delete button. The file browser does that.
 ## Why it is quick
 
 - **Never larger than needed.** JPEG is made smaller while it is unpacked, in eighths, and everything is averaged down
-  row by row to 720 x 480. Going closer unpacks again for that size only.
+  row by row to the selected display's fitted size (720 x 480 on the RG34XX-SP). Going closer unpacks again for that size only.
 - **The small picture inside comes first.** Cameras store one in JPEG and HEIC. It stands there until the sharp one is ready.
 - **Ahead of the person.** In the grid the chosen picture is already being opened. While looking, the next two and the one before are.
 - **Up to four short-lived workers,** one for each core. They write into shared memory, and moving on ends work nobody needs.
