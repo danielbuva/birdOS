@@ -4,6 +4,11 @@
 #include <stdio.h>
 #include "../../../apps/sunvox/pad.c"
 
+#ifdef BIRD_PAD_SWITCH
+#define CENTRE 320
+#else
+#define CENTRE 360
+#endif
 static Uint32 test_now=1000;
 void *SDL_memset(void *dst,int c,size_t n) {return memset(dst,c,n);}
 Uint32 SDL_GetTicks(void) {return test_now;}
@@ -56,7 +61,7 @@ static void expect_click(Uint8 which,Uint8 mouse)
 {
     press(which,1);
     SDL_Event move=take(SDL_MOUSEMOTION);
-    assert(move.motion.x==360 && move.motion.y==240);
+    assert(move.motion.x==CENTRE && move.motion.y==240);
     SDL_Event down=take(SDL_MOUSEBUTTONDOWN);
     assert(down.button.button==mouse && down.button.state==SDL_PRESSED && down.button.clicks==1);
     press(which,0);
@@ -106,10 +111,10 @@ int main(void)
     axis_at(SDL_CONTROLLER_AXIS_LEFTX,32767);
     test_now+=10;tick();
     SDL_Event motion=take(SDL_MOUSEMOTION);
-    assert(motion.motion.x==367 && motion.motion.y==240 && motion.motion.timestamp==test_now && head==tail);
+    assert(motion.motion.x==CENTRE+7 && motion.motion.y==240 && motion.motion.timestamp==test_now && head==tail);
     press(SDL_CONTROLLER_BUTTON_LEFTSHOULDER,1);
     test_now+=10;tick();motion=take(SDL_MOUSEMOTION);
-    assert(motion.motion.x==368 && motion.motion.y==240 && head==tail);
+    assert(motion.motion.x==CENTRE+8 && motion.motion.y==240 && head==tail);
     press(SDL_CONTROLLER_BUTTON_LEFTSHOULDER,0);
     axis_at(SDL_CONTROLLER_AXIS_LEFTX,0);
     test_now+=10;tick();assert(head==tail);
@@ -131,6 +136,45 @@ int main(void)
     assert(repeated.key.keysym.sym==SDLK_RIGHT && repeated.key.repeat==1 && head==tail);
     press(SDL_CONTROLLER_BUTTON_DPAD_RIGHT,0);expect_key(SDLK_RIGHT,0,0);
     test_now+=100;tick();assert(head==tail);
+#ifdef BIRD_PAD_SWITCH
+    assert(width==640 && height==480);
+    /* Layouts may put the printed X on any logical face button. */
+    for(Uint8 face=SDL_CONTROLLER_BUTTON_A;face<=SDL_CONTROLLER_BUTTON_Y;face++){
+        for(int first=0;first<2;first++){
+            press(SDL_CONTROLLER_BUTTON_GUIDE,1);
+            press(face,1);
+            press(first?face:SDL_CONTROLLER_BUTTON_GUIDE,0);
+            press(first?SDL_CONTROLLER_BUTTON_GUIDE:face,0);
+            assert(head==tail && !modifiers && !left_down && !menu_held);
+        }
+    }
+    press(SDL_CONTROLLER_BUTTON_Y,1);expect_key(SDLK_LSHIFT,1,KMOD_LSHIFT);
+    press(SDL_CONTROLLER_BUTTON_GUIDE,1);
+    press(SDL_CONTROLLER_BUTTON_Y,0);expect_key(SDLK_LSHIFT,0,0);
+    press(SDL_CONTROLLER_BUTTON_GUIDE,0);
+    press(SDL_CONTROLLER_BUTTON_X,1);expect_key(SDLK_DELETE,1,0);
+    press(SDL_CONTROLLER_BUTTON_X,0);expect_key(SDLK_DELETE,0,0);
+
+    for(int i=0;i<2;i++){
+        Uint8 direction=i?SDL_CONTROLLER_BUTTON_DPAD_DOWN:SDL_CONTROLLER_BUTTON_DPAD_UP;
+        press(SDL_CONTROLLER_BUTTON_LEFTSHOULDER,1);
+        press(direction,1);
+        assert(take(SDL_MOUSEWHEEL).wheel.y==(i?-1:1) && head==tail && !arrow);
+        test_now+=290;tick();assert(head==tail);
+        test_now+=10;tick();assert(take(SDL_MOUSEWHEEL).wheel.y==(i?-1:1));
+        press(i?direction:SDL_CONTROLLER_BUTTON_LEFTSHOULDER,0);
+        test_now+=100;tick();assert(!scroll && head==tail);
+        press(i?SDL_CONTROLLER_BUTTON_LEFTSHOULDER:direction,0);
+        assert(head==tail && !slow);
+    }
+    press(SDL_CONTROLLER_BUTTON_DPAD_UP,1);expect_key(SDLK_UP,1,0);
+    press(SDL_CONTROLLER_BUTTON_BACK,1);press(SDL_CONTROLLER_BUTTON_BACK,0);
+    press(SDL_CONTROLLER_BUTTON_DPAD_UP,0);expect_key(SDLK_UP,0,0);
+    test_now+=500;tick();assert(help && head==tail && !arrow);
+    press(SDL_CONTROLLER_BUTTON_X,1);press(SDL_CONTROLLER_BUTTON_X,0);
+    assert(!help && head==tail);
+    puts("PASS 640: Menu chord, pointer, arrows, wheel and release order");
+#endif
     assert(!screen && !picture && !real_poll && !modifiers);
     puts("PASS ordinary SunVox queue: clicks, keys, directions, triggers, help, timed stick/scroll/repeats; no SDL session");
     return 0;

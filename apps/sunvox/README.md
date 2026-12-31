@@ -26,9 +26,11 @@ loads it.
 | R2 | Edit mode on / off |
 | Select | This list |
 
-The stick mappings above are for handhelds with sticks; the D-pad produces
-arrow keys, not pointer movement. A stickless pointer/scroll route still
-needs separate validation.
+On the RG35XX SP, **Menu + X** switches the D-pad between arrow keys and
+the pointer. This changes the [global choice](../../docs/DPAD_STICK.md).
+In arrow mode hold **L1** and press **Up** or **Down** to scroll. In pointer
+mode hold **L1** for fine movement. The first start uses a 640×480 window.
+An existing configuration stays as the person left it.
 
 ## Files
 

@@ -4,6 +4,9 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "bird-kit.h"
+#ifdef BIRD_DEVICE_NO_STICKS
+#define BIRD_PAD_SWITCH
+#endif
 #include "../../../apps/sunvox/pad.c"
 #include "first-picture-fixture.h"
 

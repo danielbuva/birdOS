@@ -45,8 +45,13 @@ static Uint32 window_id(void) {
 
 /* ---- pointer -------------------------------------------------------------------- */
 
+#ifdef BIRD_PAD_SWITCH
+static float x = 320, y = 240;
+static int width = 640, height = 480;
+#else
 static float x = 360, y = 240;
 static int width = 720, height = 480;
+#endif
 static int left_down, right_down, slow, moved;
 
 static void mouse_motion(void) {
@@ -128,13 +133,21 @@ static int help;
 static const char *const help_lines[] = {
     "SUNVOX BUTTONS",
     "",
+#ifdef BIRD_PAD_SWITCH
+    "MENU + X      ARROWS / POINTER",
+#else
     "LEFT STICK    POINTER",
+#endif
     "L1 HELD       SLOW POINTER",
     "A             CLICK, HOLD TO DRAG",
     "R1            RIGHT CLICK",
     "Y HELD        SHIFT",
+#ifdef BIRD_PAD_SWITCH
+    "L1 + UP/DOWN  SCROLL IN ARROW MODE",
+#else
     "D-PAD         ARROW KEYS",
     "RIGHT STICK   SCROLL",
+#endif
     "START         PLAY / STOP",
     "B             ESCAPE",
     "X             DELETE",
@@ -160,6 +173,9 @@ static const struct { char c; unsigned char row[7]; } font[] = {
     {'W', {17, 17, 17, 21, 21, 21, 10}}, {'X', {17, 17, 10, 4, 10, 17, 17}},
     {'Y', {17, 17, 10, 4, 4, 4, 4}},     {'1', {4, 12, 4, 4, 4, 4, 14}},
     {'2', {14, 17, 1, 2, 4, 8, 31}},     {',', {0, 0, 0, 0, 12, 4, 8}},
+#ifdef BIRD_PAD_SWITCH
+    {'+', {0, 4, 4, 31, 4, 4, 0}},
+#endif
     {'-', {0, 0, 0, 31, 0, 0, 0}},       {'/', {1, 1, 2, 4, 8, 16, 16}},
 };
 
@@ -240,8 +256,57 @@ static SDL_Keycode arrow;      /* the direction held, repeated as a keyboard rep
 static Uint32 arrow_next;
 static int trigger_held[2];
 
+#ifdef BIRD_PAD_SWITCH
+_Static_assert(SDL_CONTROLLER_BUTTON_MAX <= 32, "one bit for each button");
+static int menu_held, scroll;
+static Uint32 scroll_next;
+
+/* The system changes the pad mode. X can be any SDL face button after a
+ * layout change. Keep both edges of a chord here, even if Menu comes up
+ * first. A key already held before Menu or help still gets its release. */
+static int pad_shortcut(int which, int down) {
+    static Uint32 consumed;
+    if (which != SDL_CONTROLLER_BUTTON_GUIDE && !menu_held && !help && !slow && !consumed)
+        return 0;
+    if ((unsigned)which >= SDL_CONTROLLER_BUTTON_MAX) return 1;
+    if (which == SDL_CONTROLLER_BUTTON_GUIDE) {
+        menu_held = down;
+        return 1;
+    }
+    Uint32 bit = 1U << which;
+    int step = which == SDL_CONTROLLER_BUTTON_DPAD_UP ? 1 :
+               which == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? -1 : 0;
+    if (!down) {
+        if (which == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || (step && step == scroll)) scroll = 0;
+        if (!(consumed & bit)) return 0;
+        consumed &= ~bit;
+        return 1;
+    }
+    if (consumed & bit) return 1;
+    if (menu_held && which <= SDL_CONTROLLER_BUTTON_Y) {
+        consumed |= bit;
+        return 1;
+    }
+    if (help) {
+        help = 0;
+        moved = 1;
+    } else if (slow && step) {
+        scroll = step;
+        wheel(step);
+        scroll_next = SDL_GetTicks() + 300;
+    } else {
+        return 0;
+    }
+    consumed |= bit;
+    return 1;
+}
+#endif
+
 static void button(int which, int down) {
     static const SDL_Keycode arrows[] = {SDLK_UP, SDLK_DOWN, SDLK_LEFT, SDLK_RIGHT};
+#ifdef BIRD_PAD_SWITCH
+    if (pad_shortcut(which, down)) return;
+#else
     if (help) {
         if (down) {
             help = 0;
@@ -249,6 +314,7 @@ static void button(int which, int down) {
         }
         return;
     }
+#endif
     switch (which) {
     case SDL_CONTROLLER_BUTTON_A: mouse_button(SDL_BUTTON_LEFT, down); break;
     case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: mouse_button(SDL_BUTTON_RIGHT, down); break;
@@ -259,6 +325,10 @@ static void button(int which, int down) {
     case SDL_CONTROLLER_BUTTON_START: key(SDLK_F9, down, 0); break;
     case SDL_CONTROLLER_BUTTON_BACK:
         if (down) {
+#ifdef BIRD_PAD_SWITCH
+            scroll = 0;
+            arrow = 0;
+#endif
             help = 1;
             moved = 1;
         }
@@ -349,6 +419,12 @@ static void tick(void) {
         wheel(roll < 0 ? 1 : -1);
         wheel_next = now + (Uint32)(200 - 160 * (roll < 0 ? -roll : roll));
     }
+#ifdef BIRD_PAD_SWITCH
+    if (scroll && (Sint32)(now - scroll_next) >= 0) {
+        wheel(scroll);
+        scroll_next = now + 60;
+    }
+#endif
     if (arrow && (Sint32)(now - arrow_next) >= 0) {
         key(arrow, 1, 1);
         arrow_next = now + 60;
