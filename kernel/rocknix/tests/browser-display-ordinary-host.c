@@ -94,6 +94,45 @@ int main(int argc, char **argv)
     layer_hide(&note);
     return 0;
 }
+#elif defined(BIRD_ARROW_REDRAW)
+/* Q9: actual cached arrow move against a forced fresh buffer. */
+__attribute__((noinline,used)) void measure_begin(void){__asm__ volatile("" ::: "memory");}
+__attribute__((noinline,used)) void measure_end(void){__asm__ volatile("" ::: "memory");}
+static struct kit_event idle(int limit, void *data)
+{
+    (void)limit; (void)data;
+    return (struct kit_event){KIT_QUIT, 0};
+}
+int main(int argc, char **argv)
+{
+    assert(argc == 4);
+    kit_open_inside(idle,NULL);
+    by_stick=true; px=100; py=80;
+    draw_arrow();
+    assert(allocations==1 && arrow.w==26 && arrow.h==26);
+    if(!strcmp(argv[1],"right"))px+=40;
+    else if(!strcmp(argv[1],"down"))py+=40;
+    else {assert(!strcmp(argv[1],"diagonal"));px+=40;py+=40;}
+    bool fresh=!strcmp(argv[2],"old");
+    assert(fresh || !strcmp(argv[2],"new"));
+    measure_begin();
+    if(fresh)layer_hide(&arrow);
+    draw_arrow();
+    measure_end();
+    assert(arrow.x==(int)px && arrow.y==(int)py && arrow.w==26 && arrow.h==26);
+    assert(allocations==(fresh?2U:1U) && moves==(fresh?0U:1U));
+    uint32_t saved[26*26];
+    memcpy(saved,arrow.at,sizeof(saved));
+    layer_hide(&arrow);draw_arrow();
+    assert(!memcmp(saved,arrow.at,sizeof(saved)));
+    memset(kit_canvas(),0,(size_t)W*H*4);
+    for(int y=0;y<arrow.h;y++)
+        memcpy(kit_canvas()+(arrow.y+y)*W+arrow.x,saved+y*arrow.w,(size_t)arrow.w*4);
+    FILE *f=fopen(argv[3],"wb");assert(f);
+    assert(fwrite(kit_canvas(),4,(size_t)W*H,f)==(size_t)W*H && !fclose(f));
+    layer_hide(&arrow);
+    return 0;
+}
 #else
 int main(void)
 {
