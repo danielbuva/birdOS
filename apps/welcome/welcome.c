@@ -186,11 +186,27 @@ static bool pick_language(int *status)
 
 static void bird(const uint32_t *runs, int count, int x, int y)
 {
-    static uint32_t pixels[QUAIL_SIZE * QUAIL_SIZE];
-    for (int i = 0, at = 0; i < count; i += 2)
-        for (uint32_t n = 0; n < runs[i]; n++)
-            pixels[at++] = runs[i + 1];
-    kit_image(x, y, QUAIL_SIZE, QUAIL_SIZE, pixels, QUAIL_SIZE, 1);
+    /* The compiled artwork is already in paint order. Skip transparent
+     * runs and paint each opaque span within a row; do not expand a second
+     * copy of the image. The same complete rectangle remains damaged. */
+    for (int i = 0, at = 0; i < count; i += 2) {
+        int left = (int)runs[i];
+        uint32_t pixel = runs[i + 1];
+        if (!(pixel >> 24)) {
+            at += left;
+            continue;
+        }
+        while (left) {
+            int column = at % QUAIL_SIZE;
+            int span = QUAIL_SIZE - column;
+            if (span > left) span = left;
+            kit_fill(x + column, y + at / QUAIL_SIZE, span, 1,
+                     pixel & 0xffffffU);
+            at += span;
+            left -= span;
+        }
+    }
+    kit_changed(x, y, QUAIL_SIZE, QUAIL_SIZE);
 }
 #define BIRD(pose, x, y) bird(quail_##pose, COUNT(quail_##pose), x, y)
 
