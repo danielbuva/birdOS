@@ -164,8 +164,12 @@ static inline int64_t bird_pace_read(struct bird_pace *p, int64_t now,
    p->due = p->flip + (p->ahead + 1) * frame;
    /* Shorten the wait as the sound drains. Reverting to a full spare
     * on every small dip would make the writer race ahead, block on a
-    * full ring and mistake that block for a slow core. */
-   if (sound <= 0)
+    * full ring and mistake that block for a slow core.
+    * With no pending flip and less than half a frame in reserve,
+    * reading now may still leave too little for the next run. If the
+    * work may take longer than the reserve, let the writer use the
+    * spare again before the ring runs dry. */
+   if (sound <= 0 || (!p->ahead && p->floor < 0 && sound < cost && sound < frame / 2))
    {
       delay = p->floor;
       p->warm = 0;

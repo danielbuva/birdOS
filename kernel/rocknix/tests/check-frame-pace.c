@@ -284,6 +284,17 @@ static void shrinking(void) {
 	t += 2 * HZ60;
 	next(&p, t);
 	bird_pace_shown(&p, t - HZ60 + 4 * MS);
+	/* A missed write can leave a few ms in the ring. There is no
+	 * sleep left to cancel. Give the writer back a whole run. */
+	p.budget = 10 * MS;
+	CHECK(!bird_pace_read(&p, t + WAKE, -1, 0, 9 * MS));
+	CHECK(!bird_pace_ahead(&p) && p.warm);
+	t += HZ60;
+	next(&p, t);
+	CHECK(!bird_pace_read(&p, t + WAKE, -1, 0, 4 * MS));
+	CHECK(bird_pace_ahead(&p) && !p.warm && !p.stopped);
+	t += HZ60;
+	next(&p, t);
 	CHECK(!bird_pace_read(&p, t + WAKE, -1, -1, 0));
 	CHECK(bird_pace_ahead(&p) && !p.warm);
 	p.blind = true;

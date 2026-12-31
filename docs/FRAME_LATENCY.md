@@ -89,7 +89,10 @@ correction. If getting rid of the spare would save less than 3 ms, keep
 it. If going later than zero adds less than 3 ms, stop at zero.
 The writer takes a snapshot of the ring without locking the graph. Leave
 enough sound for the next pull and the work about to start. Shorten the wait
-immediately when the reserve falls. On a missing or restarting stream,
+immediately when the reserve falls. With a short queue there may be no
+wait left to cancel. If the remaining sound covers less than half a frame
+and could run out during the work, give the writer its spare frame back.
+On a missing or restarting stream,
 give up the wait. Even a partly empty pull is counted if the writer has
 already filled the ring again.
 
