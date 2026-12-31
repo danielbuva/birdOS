@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Split boot faults must hit the right read in the right order. No kernel tree required."""
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import struct
 import sys
 
@@ -52,7 +55,7 @@ for bad in ((front, at, archive, left - 1, copy), (front, at, archive, left, cop
 
 
 def verify(order, events, log=None):
-    options = dict(tf1=1, blocks=3, order=order, spoiled=('timeout', card.ARCHIVE, 512, 2), plan=((1, 1024), (2, 2048)))
+    options = dict(tf1=1, blocks=3, order=order, target=0, spoiled=('timeout', card.ARCHIVE, 512, 2), plan=((1, 1024), (2, 2048)))
     if log is None:
         log = ready
     return card.check(options, log, events, {card.ARCHIVE: 41})
@@ -67,7 +70,8 @@ present = 'TF1: PF6 2 present'
 faults = ['TF1: timeout CMD18 42 0x104', 'TF1: timeout CMD18 42 0x100']
 for order, events in [('before', [*faults, absent, present]), ('between', [absent, *faults, present]),
                       ('after', [absent, present, *faults])]:
-    events = events + ['TF1: CMD18 42 1024'] * 3 + ['TF1: CMD18 43 2048']
+    events.insert(events.index(faults[0]), 'TF1: CMD18 42 1024')
+    events += ['TF1: CMD18 42 1024'] * 2 + ['TF1: CMD18 43 2048']
     assert not verify(order, events)
     for i in range(len(events)):
         assert verify(order, events[:i] + events[i + 1:])
@@ -117,6 +121,21 @@ def rows(sizes):
     return list(card.cases(row, str, front, table, fast, archive, {}))
 
 
+# Choose either of two reads beginning at sector 2, and prove we did.
+shared = [t for name, _, t in rows((32, 8192)) if name.startswith('TF1 timeout block ')]
+assert [(t['spoiled'][2], t['prior'], t['target']) for t in shared] == [(1024, 0, 0), (1024, 1, 1)]
+for i, t in enumerate(shared):
+    a, b = [f'TF1: CMD18 42 {size}' for _, size in t['plan']]
+    cmds = [a, b]
+    cmds[i:i] = [cmds[i], faults[0]]
+    log = ready.replace('2 errors', '1 errors').replace('all 3', 'all 4')
+    sample = ['TF1: PF6 1 present']
+    assert not card.check(t, log, cmds + sample, {card.ARCHIVE: 40})
+    # The multiset of commands alone would also accept this wrong order.
+    cmds[0], cmds[1 if i else 3] = cmds[1 if i else 3], cmds[0]
+    assert card.check(t, log, cmds + sample, {card.ARCHIVE: 40})
+print('ok - two reads starting at the same sector get separate targets')
+
 # The prefix and both blocks end within a sector. Both shared
 # boundaries cost a second read. The backup copy is never fetched.
 image = bytearray(513)
@@ -142,3 +161,34 @@ for sizes in ((10000,), (40000,), (40000, 60123, 65000)):
     assert {t['tf1'] for _, path, t in trials if path == 'fast' and 'spoiled' not in t} == {0, 1, 2, 3}
     assert all(t['again'] and t['restarts'] == 1 for _, path, t in trials if path == 'U-Boot')
 print('ok - every late piece alone, before, during and after a negative sample')
+
+# The optional plugin writes one counter per instruction, across cores.
+symbols = """1000 08 t mmc_rescan
+1008 04 t something_else
+1010 04 T sunxi_mmc_request
+1020 04 t bird_late_background.isra.0
+1030 08 d bird_card_read
+1040 08 t bird_card_read"""
+functions = tuple(card.areas(symbols))
+assert len(functions) == 4
+with TemporaryDirectory() as folder:
+    counts = Path(folder) / 'counts'
+    for passing in (False, True, False):
+        card.prepare_count(counts, functions)
+        words = list(v for v, in struct.iter_unpack('=Q', counts.read_bytes()))
+        assert words == [4, 0x1000, 0x1008, 0x1010, 0x1014, 0x1020, 0x1024, 0x1040, 0x1048] + [0] * 6
+        if passing:
+            with counts.open('r+b') as output:
+                output.seek(9 * 8)
+                output.write(struct.pack('=6Q', 3, 2, 14, 1, 79, 17))
+            with redirect_stdout(StringIO()) as lines:
+                card.report_count(counts, functions)
+            assert 'guard mmc_rescan 2 3 5' in lines.getvalue()
+            assert 'other bird_card_read 2 79 96' in lines.getvalue()
+        else:
+            try:
+                card.report_count(counts, functions)
+                raise AssertionError('no hits')
+            except ValueError:
+                pass
+print('ok - count every instruction of the requested functions and start each guest at zero')

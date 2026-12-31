@@ -602,6 +602,9 @@ For a quick regression try
 `split_card_guard=1`. The former loses the disk. Leave out `ONLY` to try
 each piece Linux must read, or select a few with e.g. `ONLY='TF1 .* block 24 piece '`.
 The block numbers belong to the link. A test that misses its target fails.
+When two pieces begin on the same sector, the fault allows the earlier
+commands for that address to finish. The trace must show the requested
+occurrence and transfer size before the first missing answer.
 `ONLY='TF1 last retries '` combines three negative samples and six
 unanswered reads at the first and last pieces in each order. The
 same kernel must finish, without using the restart.
@@ -620,6 +623,27 @@ the files' byte sizes. Two links can cost the same sectors even when
 they compress to different sizes. The tests named `timeout block`
 also work without a kernel test hook. Those named `before PF6`,
 `between PF6`, `after PF6` and `absent at block` need the test link.
+
+For instruction counts on that same good start, build the optional
+QEMU 8.2 plugin against the tree used for the emulated board.
+
+```sh
+cc -std=c11 -O2 -fPIC -shared -I"$QEMU_SOURCE/include/qemu" tools/cloud/count-card.c -o /tmp/count-card.so
+IN_TWO=1 CARD18=150 SPLIT_CARD=1 ONLY='TF1 good$' SPLIT_COUNT=/tmp/count-card.so \
+    python3 tools/cloud/check-bird-boot.py QEMU DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_PANEL_DTB
+```
+
+Use the same compiler, guest, card profile and clock for both links.
+The plugin counts each A64 instruction that begins execution, across
+cores, in the named functions of `SPLIT/vmlinux`. Inspect the link for
+inlining. A helper can move into its caller. The `guard` rows cover
+the changed functions with GCC 14 and `other` includes their polling
+and I/O helpers. A first instruction hit can include a loop back to
+the top. Compare retries, calls and trips around each wait as well as
+the totals. A change in how long the emulated card takes to answer
+can add thousands of polls. These counts cover the test's own early
+archive and its clear of the unfinished count. The counts give
+neither elapsed time on the handheld nor the cost of a full boot.
 
 [split_card.py](split_card.py) gets the addresses from that kernel and
 the FAT image made for that start. Its reference is the actual packed

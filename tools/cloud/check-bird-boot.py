@@ -86,6 +86,9 @@ if SPLIT_CARD:
     if not WHOLE or not os.environ.get('IN_TWO') or not os.environ.get('SPLIT'):
         sys.exit('SPLIT_CARD needs WHOLE, SPLIT and IN_TWO')
     import split_card
+SPLIT_COUNT = os.environ.get('SPLIT_COUNT')
+if SPLIT_COUNT and (not SPLIT_CARD or os.environ.get('ONLY') != 'TF1 good$'):
+    sys.exit("SPLIT_COUNT needs SPLIT_CARD=1 ONLY='TF1 good$'")
 if WHOLE:
     SELECTOR = SELECTOR.replace('APPEND ', 'APPEND bird_release=v0.0.0-check ')
 # With KERNEL_FIRST=1 the selector names the panel: START reads the kernel before the tree and before the archive's place.
@@ -970,7 +973,8 @@ def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=N
     out.unlink(missing_ok=True)
     trace.write_text('')
     guest = subprocess.Popen(
-        [qemu, '-M', 'h700', '-m', f'{ram}M', '-display', 'none', '-monitor', 'none', *(('-trace', 'sdcard_normal_command') if lines else ()),
+        [qemu, *(('-plugin', f'file={SPLIT_COUNT},counts={work}/counts') if SPLIT_COUNT else ()),
+         '-M', 'h700', '-m', f'{ram}M', '-display', 'none', '-monitor', 'none', *(('-trace', 'sdcard_normal_command') if lines else ()),
          '-serial', f'file:{out}', '-drive', f'if=sd,index=0,format=raw,file={image}',
          *(('-drive', f'if=sd,index=2,format=raw,file={second}') if second else ()),
          '-device', f'loader,file={work / "sram"},addr={shared["SRAM"]:#x},force-raw=on',
@@ -1277,7 +1281,8 @@ def main():
             lost = start[options['lost']] if options.get('lost') else 0
             # The loader's read ends before that place.
             what, file, at, times = options.get('spoiled', (None,) * 4)
-            spoilt = what and f'{what}@{start[file] + at // 512}x{times}'
+            skip = f"+{options['prior']}" if options.get('prior') else ''
+            spoilt = what and f'{what}@{start[file] + at // 512}{skip}x{times}'
             dead = start[options['dead']] + options.get('at', 0) // 512 if options.get('dead') else 0
             if options.get('lab'):
                 trial(work, image_file, files, options['lab'], 'stress' if options.get('stress') else 'lab', options.get('spare'))
@@ -1298,7 +1303,12 @@ def main():
             # 1: trying. 2: never. 3: a failure of a card with another number. 4: Linux was about to restart.
             state = options.get('before', 0)
             note = state and (0x50000000 | (0, 1, 2, 2, 3)[state] << 26 | card_number ^ (state == 3))
+            if SPLIT_COUNT:
+                symbols = subprocess.check_output(['aarch64-linux-gnu-nm', '-n', '-S', Path(split) / 'vmlinux'], text=True)
+                functions = tuple(split_card.areas(symbols))
             for turn in range(3):
+                if SPLIT_COUNT:
+                    split_card.prepare_count(work / 'counts', functions)
                 text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
                                   options.get('deaf'), 90 if who and restarts < (1 if WHOLE else 3) and not options.get('again') else 200, options.get('lab'), options.get('on'), stage,
                                   options.get('lines', ()), options.get('bad') or spoilt, second, options.get('slow', 10), options.get('v18'), note, 2 if options.get('again') and restarts else 1, options.get('cpu supply'),
@@ -1432,6 +1442,8 @@ def main():
                 print(f'   Linux waited {waited[1]} us')
             if bad:
                 sys.exit(f'FAIL {name}: {bad}\n{found}\n{text[-3000:]}\n' + '\n'.join(said) + '\n' + (work / 'panel').read_text())
+            if SPLIT_COUNT:
+                split_card.report_count(work / 'counts', functions)
             print(f'ok {name}: ' + (f'{who} started Linux' if who else 'nothing started, as it must') +
                   (f' after {restarts} restarts' if restarts else ''), flush=True)
     print('PASS')

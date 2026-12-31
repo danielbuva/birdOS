@@ -88,13 +88,16 @@ def cases(row, words, front, table, fast, archive, layout):
     reads = list(transfers(front, table, archive, left, copy))
 
     plan = tuple((offset // SECTOR, amount) for _, _, offset, amount in reads)
-    if len(set(sector for sector, _ in plan)) != len(reads):
-        raise ValueError('a shared start sector needs a separate target')
 
-    def one(name, absent=0, missed=0, offset=0, order='', block=0, reason=None, args='', **extra):
+    def one(name, absent=0, missed=0, target=0, order='', block=0, reason=None, args='', **extra):
         options = dict(tf1=absent, order=order, plan=plan, blocks=blocks, **extra)
         if missed:
-            options['spoiled'] = ('timeout', ARCHIVE, offset, missed)
+            # A short final piece and the following block can *start* at
+            # the very same sector. Let earlier reads of that address finish.
+            sector, _ = plan[target]
+            options['target'] = target
+            options['prior'] = sum(pos == sector for pos, _ in plan[:target])
+            options['spoiled'] = ('timeout', ARCHIVE, sector * SECTOR, missed)
         if not args:
             args = f'bird.late_{order or "before"}={block or 1} '
         if reason:
@@ -106,28 +109,30 @@ def cases(row, words, front, table, fast, archive, layout):
     yield one('absent twice', 2)
     yield one('absent three times', 3)
     yield one('absent until restart', 4, reason='the card is missing')
-    for index, (block, piece, offset, _) in enumerate(reads):
+    for index, (block, piece, _, _) in enumerate(reads):
         where = f'block {block} piece {piece}'
         yield one('absent at ' + where, 1, prefix=index, args=f'bird.late_prefix={block * 256 + piece} ')
-        yield one('timeout ' + where, 0, 1, offset)
-        yield one('six alone ' + where, 0, 6, offset, 'before', block)
+        yield one('timeout ' + where, 0, 1, index)
+        yield one('six alone ' + where, 0, 6, index, 'before', block)
         for order in ('before', 'between', 'after'):
-            yield one(f'timeout {order} PF6 {where}', 1, 1, offset, order, block)
-            yield one(f'six {order} PF6 {where}', 1, 6, offset, order, block)
-    for block, piece, offset, _ in dict.fromkeys((reads[0], reads[-1])):
+            yield one(f'timeout {order} PF6 {where}', 1, 1, index, order, block)
+            yield one(f'six {order} PF6 {where}', 1, 6, index, order, block)
+    for index in dict.fromkeys((0, len(reads) - 1)):
+        block, piece, _, _ = reads[index]
         for order in ('before', 'between', 'after'):
             # Both limits at once. Each last retry must still get a turn.
-            yield one(f'last retries {order} PF6 at {block}.{piece}', 3, 6, offset, order, block)
+            yield one(f'last retries {order} PF6 at {block}.{piece}', 3, 6, index, order, block)
             # Before the driver begins, only the recovery start can sample the switch.
-            yield one(f'exhausted {order} PF6 at {block}.{piece}', int(order != 'before'), 7, offset, order, block,
+            yield one(f'exhausted {order} PF6 at {block}.{piece}', int(order != 'before'), 7, index, order, block,
                       "the card can't be read")
-    block, _, offset, _ = reads[-1]
+    index = len(reads) - 1
+    block = reads[index][0]
     # With this link the final piece holds no code that a normal start uses.
     # Check that a thread with no waiting core also has a way out.
-    yield one('fifteen in the background', 1, 15, offset, 'after', args='bird.late_after=1 ')
-    yield one('exhausted in the background', 1, 16, offset, 'after', reason="the card can't be read in the background",
+    yield one('fifteen in the background', 1, 15, index, 'after', args='bird.late_after=1 ')
+    yield one('exhausted in the background', 1, 16, index, 'after', reason="the card can't be read in the background",
               args='bird.late_after=1 ')
-    yield one('exhausted after clearing the count', 1, 7, offset, 'after', block, "the card can't be read",
+    yield one('exhausted after clearing the count', 1, 7, index, 'after', block, "the card can't be read",
               f'bird.late_cleared={block} ', cleared=True)
 
 
@@ -148,6 +153,12 @@ def check(options, text, said, start):
         if len(faults) != count or any(line != f'TF1: timeout CMD18 {sector} {"0x100" if i else "0x104"}'
                                        for i, line in enumerate(faults)):
             problems.append(f'missed answers at {sector} {faults}')
+        if faults:
+            prior = [int(line.split()[3]) for line in events[:events.index(faults[0])]
+                     if line.startswith(f'TF1: CMD18 {sector} ')]
+            wanted = [size for pos, size in options['plan'][:options['target'] + 1] if pos == at // SECTOR]
+            if prior != wanted:
+                problems.append(f'wrong read of sector {sector}: {prior} instead of {wanted}')
         if len(samples) > absent and faults and options['order']:
             first, found = events.index(samples[0]), events.index(samples[absent])
             begin, end = events.index(faults[0]), max(i for i, line in enumerate(events) if ' timeout ' in line)
@@ -171,7 +182,7 @@ def check(options, text, said, start):
         # retry is at the interrupted piece, not the start of the block.
         expected = Counter((start[ARCHIVE] + pos, size) for pos, size in options['plan'])
         if 'spoiled' in options:
-            expected[sector, dict(options['plan'])[at // SECTOR]] += count
+            expected[sector, options['plan'][options['target']][1]] += count
         first = min(pos for pos, _ in expected)
         last = max(pos + size // SECTOR for pos, size in expected)
         sent = Counter((int(line.split()[2]), int(line.split()[3])) for line in events
@@ -195,3 +206,63 @@ def check(options, text, said, start):
     if 'card test: read the selector' not in last.splitlines():
         problems.append('no disk')
     return problems
+
+
+# These names include the routines which absorb smaller static helpers
+# with GCC 14. Show the card wait loops separately. The number of trips
+# through a loop depends on when this particular guest gets an answer.
+GUARD = set("""
+bird_late_restart retry_block bird_late_serve bird_late_background bird_late_now
+mmc_rescan mmc_recheck_boot_card sunxi_mmc_before_reset sunxi_mmc_request
+sunxi_mmc_set_ios sunxi_mmc_handle_manual_stop sun6i_rtc_nvmem_write bird_late_write_count
+""".split())
+OTHER = set("""
+bird_late_stuck bird_late_read bird_late_part bird_late_rest bird_card_read
+mmc_gpio_get_cd mmc_power_off bird_card_begin bird_card_done
+""".split())
+
+
+def areas(symbols):
+    """Text ranges from nm -n -S on the vmlinux used to make this FAST."""
+    end = 0
+    for line in symbols.splitlines():
+        row = line.split()
+        if len(row) != 4 or row[2] not in ('T', 't') or row[3].split('.')[0] not in GUARD | OTHER:
+            continue
+        first, size = (int(x, 16) for x in row[:2])
+        if first < end or not size or size > 1 << 20 or (first | size) & 3:
+            raise ValueError(f'unexpected instruction range {line}')
+        end = first + size
+        yield row[3], first, end
+
+
+def prepare_count(path, functions):
+    """A fresh table for count-card.c, including after a retry on a busy host."""
+    if not functions or len(functions) > 128:
+        raise ValueError('check the linked kernel symbols')
+    with path.open('wb') as f:
+        f.write(struct.pack('=Q', len(functions)))
+        for _, first, end in functions:
+            f.write(struct.pack('=QQ', first, end))
+        f.truncate(f.tell() + sum((end - first) // 4 * 8 for _, first, end in functions))
+
+
+def report_count(path, functions):
+    """First instruction hits are a cross-check, not necessarily the number of calls."""
+    data = path.read_bytes()
+    offset = 8 + len(functions) * 16
+    used = set()
+    rows = []
+    for name, first, end in functions:
+        n = (end - first) // 4
+        hits = struct.unpack_from(f'={n}Q', data, offset)
+        offset += n * 8
+        base = name.split('.')[0]
+        if any(hits):
+            used.add(base)
+        rows.append(('guard' if base in GUARD else 'other', name, n, hits[0], sum(hits)))
+    if offset != len(data) or not {'mmc_rescan', 'sunxi_mmc_request', 'bird_late_background'} <= used:
+        raise ValueError('no instruction counts for this split link')
+    print('   group function linked_instructions first_instruction_hits instructions_executed')
+    for row in sorted(rows):
+        print('  ', *row)
