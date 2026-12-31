@@ -141,5 +141,46 @@
         "openat": 1
       }
     }
+  },
+  "licenses": {
+    "720x480": {
+      "calls": {
+        "clock_gettime": 1,
+        "close": 3,
+        "fstat": 1,
+        "getdents64": 2,
+        "openat": 4,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "640x480": {
+      "calls": {
+        "clock_gettime": 1,
+        "close": 3,
+        "fstat": 1,
+        "getdents64": 2,
+        "openat": 4,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "720x720": {
+      "calls": {
+        "clock_gettime": 1,
+        "close": 3,
+        "fstat": 1,
+        "getdents64": 2,
+        "openat": 4,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      }
+    }
   }
 }

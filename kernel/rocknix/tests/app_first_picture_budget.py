@@ -36,7 +36,7 @@ def check_first_picture(app,source,extra=(),prepare=None):
     syscalls="--syscalls" in sys.argv
     if syscalls:
         from app_syscall_counts import syscall_parser
-        assert app in {"notes","shortcuts","games","game-menu"}, "no ordinary call-count fixture"
+        assert app in {"notes","shortcuts","games","game-menu","licenses"}, "no ordinary call-count fixture"
         call_budget=HERE/"first-picture-syscall-budgets.json"
         call_expected={} if measure else json.loads(call_budget.read_text())[app]
         # The full-system V4 inventory already pins these exact original pixels.
