@@ -1,0 +1,16 @@
+# V2b: matched ARM64 Clang/LLD 19.1.7, Debian libc 2.41-11cross1, QEMU-user 10.0.13; 720x720.
+library:systems	42599
+library:games	56071
+library:favorites	56009
+library:recent	56317
+library:collections	51402
+library:collection	56006
+library:listen	30078
+library:read	53962
+library:watch	25153
+library:listen-list	28550
+library:read-list	50940
+library:watch-list	50940
+library:search	36441
+library:add-to	66274
+library:choices	245227

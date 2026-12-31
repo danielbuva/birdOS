@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""V2a: same ordinary launcher press fixtures at three compile-time sizes.
+"""V2: same ordinary launcher press fixtures at three compile-time sizes.
 
 Normalized dispatches per framebuffer pixel are a comparison metric, not
 retired instructions, pixels actually written, or handheld latency.
 """
+import argparse
 import os
 from pathlib import Path
 import re
@@ -26,15 +27,19 @@ def read_budget(path):
     return {key: int(value) for key, value in (line.split("\t") for line in
             path.read_text().splitlines() if line and not line.startswith("#"))}
 
-base = read_budget(HERE / "launcher-page-budgets.tsv")
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--library", action="store_true", help="use the original catalog-backed press fixtures")
+args = parser.parse_args()
+group = "library" if args.library else "page"
+base = read_budget(HERE / f"launcher-{group}-budgets.tsv")
 actual_base = None
 for width, height, suffix in ((720, 480, ""), (640, 480, "-640"), (720, 720, "-square")):
-    path = HERE / f"launcher-page-budgets{suffix}.tsv"
+    path = HERE / f"launcher-{group}-budgets{suffix}.tsv"
     budget = read_budget(path)
     assert budget.keys() == base.keys()
     result = subprocess.run([sys.executable, "-B", ROOT / "tools/cloud/check-launcher-actions.py",
                     "--cc", cc, "--qemu", qemu, "--nm", nm, "--screen", f"{width}x{height}",
-                    "--page-moves", "--budget-file", path], check=True, text=True, stdout=subprocess.PIPE)
+                    f"--{group}-moves", "--budget-file", path], check=True, text=True, stdout=subprocess.PIPE)
     print(result.stdout, end="", flush=True)
     actual = {name: int(count) for name, count in re.findall(
         r"^([a-z0-9:-]+) marked_guest_instruction_dispatches=(\d+)$", result.stdout, re.M)}
