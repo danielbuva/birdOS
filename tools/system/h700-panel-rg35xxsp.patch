@@ -1,27 +1,47 @@
 SPDX-License-Identifier: GPL-2.0+
 RG35XX SP v2 only, after h700-panel-early.patch. START can leave the
-post-reset wait to the probe worker. The SPI commands and the two
-delays after sleep-out stay with the existing driver.
+post-reset wait to the probe worker. Only the initial handoff shortens
+the waits. A retry or later full power cycle keeps the firmware delays.
 
 --- a/drivers/gpu/drm/panel/panel-mipi.c
 +++ b/drivers/gpu/drm/panel/panel-mipi.c
-@@ -191,6 +191,7 @@
+@@ -190,17 +190,24 @@
+ 	struct work_struct wake_work;
  	struct delayed_work status_work;
  	ktime_t woke;	/* EXIT_SLEEP_MODE was sent */
- 	ktime_t lit;	/* SET_DISPLAY_ON was sent */
+-	ktime_t lit;	/* SET_DISPLAY_ON was sent */
++	/* Record only the first enable. A later modeset can run before
++	 * the delayed status read, with different waits and wake time.
++	 */
++	ktime_t first_woke, lit, light_ready;
++	const char *first_source;
++	unsigned int first_wake_wait, first_light_wait;
 +	int reset_age;	/* whole ms from release to jump, -1 for a full reset */
  	bool early;	/* awake since probe and not yet claimed by prepare */
  	bool reported;
++	bool start_waits;	/* one successful wake after START released reset */
  };
-@@ -217,10 +218,32 @@
+ 
+ /*
+  * birdOS: the controller needs sleep_delay after it wakes before its picture
+  * is clean. Nothing else has to wait for that, so send the wake when the
+  * driver binds, beside the other drivers, and let the first prepare wait only
+- * for what is left. No delay is shortened. panel_mipi.early_wake=0 keeps the
+- * wake in prepare, for comparing the two on one kernel.
++ * for what is left. Only a valid reset handoff uses the short first waits.
++ * panel_mipi.early_wake=0 keeps the full sequence in prepare.
+  */
+ static bool early_wake = true;
+ module_param(early_wake, bool, 0444);
+@@ -217,8 +224,30 @@
  static bool panel_mipi_loader_woke(struct device *dev, u32 *ms)
  {
  	return early_wake && !loader_wake_used &&
 +	       !of_property_present(dev->of_node, "bird,reset-ms") &&
  	       !of_property_read_u32(dev->of_node, "bird,awake-ms", ms) &&
  	       *ms <= 10000;
- }
- 
++}
++
 +/* START released reset but sent no commands. Keep the line released only
 + * with the matching panel and its supply held on across the jump.
 + */
@@ -41,20 +61,64 @@ delays after sleep-out stay with the existing driver.
 +	held = supply && of_property_present(supply, "regulator-boot-on");
 +	of_node_put(supply);
 +	return held ? (int)age : -1;
-+}
-+
+ }
+ 
  /*
-  * birdOS, trials only, in ms: the length of the reset, the wait after it, the
-  * wait after the wake and the wait after the picture is switched on. On the
-@@ -637,22 +660,33 @@
+@@ -600,7 +629,12 @@
+ static int panel_mipi_enable(struct drm_panel *panel)
+ {
+ 	struct panel_mipi *mipi = to_panel_mipi(panel);
+-	int err;
++	bool start = mipi->start_waits;
++	int err;
++
++	mipi->start_waits = false;
++	if (!panel->prepared)
++		return -EIO;
+ 
+ 	PANEL_MIPI_TRANSACTION(mipi, {
+ 		err = panel_mipi_write(mipi, MIPI_DCS_SET_DISPLAY_ON);
+@@ -608,15 +642,22 @@
+ 	if (err)
+ 		return err;
+ 
++	if (!mipi->reported)
++		mipi->lit = ktime_get();
++
++	if (panel->backlight) {
++		unsigned int wait = trial_ms(&light_ms, start ? 20U :
++					     mipi->backlight_delay);
++
++		if (!mipi->reported)
++			mipi->first_light_wait = wait;
++		msleep(wait);
++	}
+ 	if (!mipi->reported) {
++		/* DRM can unblank on return. This is not an optical reading. */
++		mipi->light_ready = ktime_get();
+ 		mipi->reported = true;
+-		mipi->lit = ktime_get();
+ 		schedule_delayed_work(&mipi->status_work, msecs_to_jiffies(500));
+-	}
+-
+-	if (panel->backlight) {
+-		/* Wait for the picture to be ready before enabling backlight */
+-		msleep(trial_ms(&light_ms, mipi->backlight_delay));
+ 	}
+ 
+ 	return 0;
+@@ -637,21 +678,34 @@
  /* Power, reset, set-up and wake. The caller waits sleep_delay from mipi->woke. */
  static int panel_mipi_wake(struct panel_mipi *mipi)
  {
+-	int err;
+-
 +	int age = mipi->reset_age;
- 	int err;
- 
++	int err;
++
 +	/* Even a failed first attempt consumes the handoff. */
 +	mipi->reset_age = -1;
++	mipi->start_waits = false;
  	err = regulator_bulk_enable(ARRAY_SIZE(mipi->supplies), mipi->supplies);
  	if (err)
  		return err;
@@ -65,14 +129,13 @@ delays after sleep-out stay with the existing driver.
 -			gpiod_set_value_cansleep(mipi->reset, 1);
 -			wait_ms(trial_ms(&reset_ms, mipi->reset_delay));
 -			gpiod_set_value_cansleep(mipi->reset, 0);
--		}
-+		unsigned int delay = trial_ms(&init_ms, mipi->init_delay);
- 
--		wait_ms(trial_ms(&init_ms, mipi->init_delay));
++		unsigned int delay = trial_ms(&init_ms, age >= 0 ?
++					      50U : mipi->init_delay);
++
 +		if (age >= 0) {
 +			/* Linux time starts after the jump. Both terms round down. */
 +			s64 elapsed = age + ktime_to_ms(ktime_get());
- 
++
 +			if (elapsed < delay)
 +				wait_ms(delay - elapsed);
 +		} else {
@@ -82,12 +145,63 @@ delays after sleep-out stay with the existing driver.
 +				gpiod_set_value_cansleep(mipi->reset, 0);
 +			}
 +			wait_ms(delay);
-+		}
-+
+ 		}
+-
+-		wait_ms(trial_ms(&init_ms, mipi->init_delay));
+ 
  		/* Write the init-sequence */
  		err = panel_mipi_write_commands(mipi, mipi->commands.data,
- 						mipi->commands.size);
-@@ -1125,8 +1159,9 @@
+@@ -664,6 +718,7 @@
+ 		if (err)
+ 			break;
+ 		mipi->woke = ktime_get();
++		mipi->start_waits = age >= 0;
+ 	});
+ 
+ 	if (err)
+@@ -698,14 +753,11 @@
+ 		err_test = panel_mipi_read(mipi, MIPI_DCS_GET_DIAGNOSTIC_RESULT, &test, 1);
+ 	});
+ 	dev_info(mipi->panel.dev,
+-		 "woke %lld ms%s, picture on %lld ms, waits %u and %u ms, power mode %02x (%d), self-test %02x (%d)\n",
+-		 ktime_to_ms(mipi->woke),
+-		 ktime_to_ms(mipi->woke) < 0 ? " in the loader" :
+-		 early_wake ? " at probe" : "",
++		 "woke %lld ms%s, picture on %lld ms, waits %u and %u ms, power mode %02x (%d), self-test %02x (%d), light ready %lld ms\n",
++		 ktime_to_ms(mipi->first_woke), mipi->first_source,
+ 		 ktime_to_ms(mipi->lit),
+-		 trial_ms(&wake_ms, mipi->sleep_delay),
+-		 trial_ms(&light_ms, mipi->backlight_delay),
+-		 mode, err_mode, test, err_test);
++		 mipi->first_wake_wait, mipi->first_light_wait,
++		 mode, err_mode, test, err_test, ktime_to_ms(mipi->light_ready));
+ }
+ 
+ static int panel_mipi_prepare(struct drm_panel *panel)
+@@ -715,6 +767,9 @@
+ 	int err = 0;
+ 
+ 	flush_work(&mipi->wake_work);
++	if (!mipi->reported)
++		mipi->first_source = !mipi->early ? " at prepare" :
++				     mipi->woke <= 0 ? " in the loader" : " at probe";
+ 	if (mipi->early)
+ 		mipi->early = false;
+ 	else
+@@ -724,7 +779,11 @@
+ 		return err;
+ 	}
+ 
+-	wait = trial_ms(&wake_ms, mipi->sleep_delay);
++	wait = trial_ms(&wake_ms, mipi->start_waits ? 40U : mipi->sleep_delay);
++	if (!mipi->reported) {
++		mipi->first_woke = mipi->woke;
++		mipi->first_wake_wait = wait;
++	}
+ 	since = ktime_ms_delta(ktime_get(), mipi->woke);
+ 	if (since < wait)
+ 		msleep(wait - since);
+@@ -1125,8 +1184,9 @@
  	}
  
  	/* GPIO for /RESET */
@@ -98,15 +212,14 @@ delays after sleep-out stay with the existing driver.
  					      GPIOD_OUT_LOW : GPIOD_OUT_HIGH);
  	if (IS_ERR(mipi->reset))
  		return dev_err_probe(dev, PTR_ERR(mipi->reset),
-@@ -1260,8 +1295,10 @@
+@@ -1260,7 +1320,9 @@
  	if (err)
  		return dev_err_probe(&spi->dev, err, "Failed to init SPI\n");
  
 -	if (panel_mipi_loader_woke(&spi->dev, &awake_ms)) {
 +	if (mipi->reset_age >= 0) {
- 		loader_wake_used = true;
-+	} else if (panel_mipi_loader_woke(&spi->dev, &awake_ms)) {
 +		loader_wake_used = true;
++	} else if (panel_mipi_loader_woke(&spi->dev, &awake_ms)) {
+ 		loader_wake_used = true;
  		if (!regulator_bulk_enable(ARRAY_SIZE(mipi->supplies),
  					   mipi->supplies)) {
- 			mipi->woke = -ms_to_ktime(awake_ms);
