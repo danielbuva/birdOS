@@ -1,7 +1,12 @@
 # Clock
 
 Clock, calendar, alarms, timer and stopwatch in one app. Tools has Clock and Calendar; use L1/R1 in Clock to move between the clock, alarms, timer and stopwatch.
-State: **tested on a computer, on no handheld, in no build.** Uses the [app kit](../kit/README.md).
+State: the [app recipe](build.sh) builds the Clock UI and its waiting helper. The
+[display tests](../../kernel/rocknix/tests/test-clock-screen-size.py) and
+[isolated ARM64 guest first-picture tests](../../kernel/rocknix/tests/test-clock-first-picture-budgets.py)
+cover 720 x 480, 640 x 480 and 720 x 720. These tests use controlled times
+and do not establish an installed-image, alarm hardware or handheld result.
+Uses the [app kit](../kit/README.md).
 
 ## What was there
 

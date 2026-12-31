@@ -5,6 +5,8 @@ to the card. An optional app: nothing of it is in a build, and nothing of it run
 
 **State:** built for the handheld and used from start to end on a computer, as the real arm64 programs in their closed box on
 a virtual 720 x 480 panel. Not yet run [on a handheld](#on-a-handheld), and in no build.
+The [store build list](../../tools/apps/list.tsv) holds Browser for real graphics-chip
+validation and its long build; it is not an available store download.
 
 The engine is [WPE WebKit](https://wpewebkit.org) 2.54.5 with one small patch of ours, for a
 [freeze](patches/0001-wayland-read-deadlock.patch). Ours is the layer around it: the buttons, the screens and the closed box it runs in.
@@ -76,6 +78,15 @@ and a message bus that birdOS doesn't have.
 | Start | Not known. 7 seconds to a drawn page under emulation says nothing about the handheld |
 
 Nothing runs, and nothing stays in memory, after leaving.
+
+## Local interface tests
+
+[Display helper tests](../../kernel/rocknix/tests/test-browser-display-ordinary.py)
+exercise the actual local overlay helpers, not WebKit or transport.
+[Controls layout](../../kernel/rocknix/tests/test-browser-controls-size.py) covers
+all ten languages at 720x480, 640x480 and 720x720, with an existing Portuguese
+overlap noted on the default panel. The [overlay picture budget](../../kernel/rocknix/tests/test-browser-overlay-first-picture-budgets.py)
+is for these isolated draw calls, not opening a real web page.
 
 ## On a handheld
 

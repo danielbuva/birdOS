@@ -1,7 +1,12 @@
 # Game notes
 
 Notes pinned to a game, opened from the in-game menu: a password, where a key
-was, what to do next. State: tested on a computer. In no build, on no unit.
+was, what to do next. State: compiled into `bird-game-menu` by the current
+[system recipe](../../tools/system/console.sh). The
+[display tests](../../kernel/rocknix/tests/test-notes-screen-size.py) and
+[isolated ARM64 guest first-picture tests](../../kernel/rocknix/tests/test-notes-first-picture-budgets.py)
+cover 720 x 480, 640 x 480 and 720 x 720 with original notes.
+These checks do not establish a handheld or installed-build result.
 
 - Write them with the pad's keyboard, or send them from a phone, one after another with one scan: the handheld
   shows a code, the phone opens a page, what is typed there is encrypted with

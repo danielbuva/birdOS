@@ -65,8 +65,15 @@ paused game.
 | B | Back to the menu | |
 | Menu, or Menu + Y | Back to the game | |
 
-Text with 80 columns, as most hand-written guides have, is shown in 8x16 letters
-(88 columns). Prose without line breaks, as downloaded guides are, in 12x24.
+Text with 80 columns, as most hand-written guides have, is shown in 8x16 letters.
+Prose without line breaks, as downloaded guides are, uses 12x24 letters. The reader
+uses the screen size chosen at build time:
+
+| Screen | 8x16 columns × rows | 12x24 columns × rows |
+| --- | ---: | ---: |
+| 720x480 | 88 × 28 | 58 × 18 |
+| 640x480 | 80 × 28 | 52 × 18 |
+| 720x720 | 88 × 43 | 58 × 28 |
 
 The reader takes up to 8 MiB of text and cleans it in the same buffer. It
 only makes room for extra spaces when the text contains tabs. A failed
@@ -110,6 +117,13 @@ menu stays GPL. Letters: [Spleen](https://github.com/fcambus/spleen), BSD-2-Clau
 
 `./run-host-tests.sh guide`. The page drawer part needs the computer's MuPDF
 (`libmupdf-dev`).
+
+The [ordinary text test](../../kernel/rocknix/tests/test-guide-text-ordinary.py)
+checks both font sizes, exact wrapping, UTF-8 columns, sections and search at all
+three screen sizes, on the host and with the optional pinned ARM64 guest tools.
+The [text picture budget](../../kernel/rocknix/tests/test-guide-text-first-picture-budgets.py)
+measures an isolated text render, not document loading, an actual game session
+or handheld timing.
 
 ## On a handheld
 

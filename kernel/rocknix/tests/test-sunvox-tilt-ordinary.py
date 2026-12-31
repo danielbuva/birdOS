@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the exact SunVox adapter's ordinary stick response without SDL."""
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -12,13 +11,14 @@ CC = shutil.which("clang") or shutil.which("gcc")
 if sys.platform != "linux" or not CC:
     print("SKIP: SunVox tilt fixture requires Linux and a compiler")
     sys.exit(77)
-source = (ROOT / "apps/sunvox/pad.c").read_text()
-body, = re.findall(r"static float tilt\(int value\) \{.*?\n\}", source, re.S)
 with tempfile.TemporaryDirectory(prefix="bird-sunvox-tilt-") as tmp:
     tmp = Path(tmp)
     probe = tmp / "tilt.c"
-    probe.write_text("#include <assert.h>\n#include <math.h>\n#include <stdio.h>\n"
-                     + body + r"""
+    probe.write_text(r"""
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include "pad-tilt.h"
 int main(void)
 {
     float previous = tilt(-32768);
@@ -45,5 +45,5 @@ int main(void)
 """)
     exe = tmp / "tilt"
     subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-                    probe, "-lm", "-o", exe], check=True)
+                    "-I", ROOT / "apps/sunvox", probe, "-lm", "-o", exe], check=True)
     subprocess.run([exe], check=True, timeout=10)

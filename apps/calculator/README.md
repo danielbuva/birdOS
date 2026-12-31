@@ -1,7 +1,11 @@
 # Calculator
 
 A pocket calculator. One row under Tools.
-State: **tested on a computer, on no handheld, in no build.** Uses the [app kit](../kit/README.md).
+State: **tested on a computer and in isolated ARM64 guest fixtures.** The
+[display and keys](../../kernel/rocknix/tests/test-calculator-screen-size.py)
+and [first-picture work](../../kernel/rocknix/tests/test-calculator-first-picture-budgets.py)
+have checks at 720 x 480, 640 x 480 and 720 x 720. These checks do not
+establish a handheld or installed-build result. Uses the [app kit](../kit/README.md).
 
 - The arrows choose a key and A presses it. Y or START is =, X deletes the last character, SELECT clears.
 - `X` and `/` come before `+` and `-`. Brackets work, `2(3+4)` is 14, and open ones close by themselves.

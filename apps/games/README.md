@@ -24,8 +24,9 @@ with its SHA-256, and a file that differs is not kept. A newer list is a new pin
 2026-12-24.
 
 It is an app like any other: nothing of it is in a build or runs unless a person adds it, and Wi-Fi is on
-only while it is open ([bird-phone](../../docs/TRANSFER.md#wi-fi-for-a-job)). The store is still off, and
-nothing is published.
+only while it is open ([bird-phone](../../docs/TRANSFER.md#wi-fi-for-a-job)). Free Games is in the
+[app store build list](../../tools/apps/list.tsv), but the store itself is
+[still switched off](../../docs/APPS.md); being listed is not a published release.
 
 ## License check
 
@@ -34,6 +35,13 @@ license labels are corrected (`tidy` in [catalog.py](catalog.py)). Not checked: 
 the database's statement and were not compared with each author's repository. "Miku 15", "Touhou Spirits"
 and "8CE Attourny" are fan works, and the origin of the songs in "jub8 Song 1-6" is unknown. The WASM-4
 carts are non-commercial.
+
+## Tests on a computer
+
+The [first-picture test](../../kernel/rocknix/tests/test-games-first-picture.py) uses only
+original catalog metadata. The [screen-size test](../../kernel/rocknix/tests/test-free-games-screen-size.py)
+checks the default, narrow and square list layouts in all ten languages. These
+fixtures do not fetch game files, test the store or demonstrate Wi-Fi on a handheld.
 
 ## Owed on a handheld
 

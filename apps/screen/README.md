@@ -3,8 +3,12 @@
 Night light, color styles and a screen darker than the lowest brightness step.
 **Settings > Screen & sound > Screen colors** once the app is added.
 
-State: tested on a computer. In no build, on no unit. **No handheld register has been read yet**, so whether the
-panel's color unit answers on this chip is the first thing to check (S1).
+State: the [app recipe](build.sh) builds the screen UI and its apply helper.
+[Native layout tests](../../kernel/rocknix/tests/test-screen-size.py) and
+[isolated ARM64 guest first-picture tests](../../kernel/rocknix/tests/test-screen-first-picture-budgets.py)
+cover 720 x 480, 640 x 480 and 720 x 720. These tests do not read or write
+panel registers or establish an installed-image result. The panel's color unit
+still needs a separate physical check (S1).
 
 | Row | Choices |
 | --- | --- |
