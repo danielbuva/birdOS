@@ -45,7 +45,7 @@ assumptions.
 
 | `replay.py` input | Evidence | Limits |
 | --- | --- | --- |
-| `costs` | A planned wake, actual wake, handoff, GPU finish, target and flip for each measured picture | Use a continuous one-picture-per-run scene with valid fences. Check coverage against `trace` first. |
+| `costs` | A planned wake, actual wake, handoff, GPU finish, target and flip for each measured picture | Use a continuous one-picture-per-run scene with valid fences. Keep the matching `trace` beside it. |
 | `clock` | [frame-clock.c](../gaming-trial/frame-clock.c) counts one CPU thread including video for every core run | Other threads and the GPU are missing. A repeated picture cannot answer a press. Multiple callbacks need `--group-redraws` for stress only. |
 | `swaps` | `gl-replay/swaps.c` process CPU between swaps | Includes other threads. Parallel CPU time may exceed elapsed time. |
 | `stamps` | Increasing integer nanoseconds, JSON array, optionally gzipped | Includes waits. Stress only. |
@@ -55,6 +55,13 @@ In `costs`, `handed` includes locking the drawn buffer and asking for the
 fence. A `gpu` time before `handed` can mean that the work was already
 over. Use zero remaining GPU time in that case. A failed or unfinished
 fence ends the trial. The display worker still needs its own allowance.
+
+With `costs --screen` every control and test needs its own `trace`.
+The recorder can finish writing a valid file even if the driver stopped
+measuring partway through a game. Compare against every flip after the
+first five, which can include startup. A missing time there, even just
+one, rules out screening. `observe.py` reports the first such flip as
+`first_untimed`. A standalone `costs` file can still replay a workload.
 
 For any input except `costs`, supply an estimated `--gpu-us`. The tool
 assumes 100 microseconds of timer error without a recorded wake and 300

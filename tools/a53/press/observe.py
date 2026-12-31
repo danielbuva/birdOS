@@ -9,7 +9,7 @@ import math
 from pathlib import Path
 import statistics
 
-from replay import COLUMNS, costs
+from recording import COLUMNS, checked, costs, display, first_gap, read_trace
 
 
 def ms(samples):
@@ -17,21 +17,6 @@ def ms(samples):
     return dict(median=round(statistics.median(s) / 1e6, 3),
                 p99=round(s[math.ceil(.99 * len(s)) - 1] / 1e6, 3),
                 maximum=round(s[-1] / 1e6, 3))
-
-
-def checked(condition, message):
-    if not condition:
-        raise ValueError(message)
-
-
-def read_trace(path):
-    lines = path.read_text().splitlines()
-    checked(2 <= len(lines) <= 65537 and lines[-1] == f"end {len(lines)-1}", "incomplete trace")
-    for line in lines[:-1]:
-        k, t, a = line.split()
-        checked(len(k) == 1 and k in "SQVDBIURCGZ" and int(t) > 0 and int(a) >= 0,
-                f"invalid event or display error {k}")
-        yield k, int(t), int(a)
 
 
 def responses(events, edges, flips, code, refreshes):
@@ -102,20 +87,7 @@ def responses(events, edges, flips, code, refreshes):
 
 def observe(root, refreshes=1, code=305):
     events = list(read_trace(root / "trace"))
-    flips, pulls = [], []
-    pending = None
-    for k, t, a in events:
-        if k == "Q":
-            checked(pending is None, "two swaps pending")
-            pending = t, a
-        elif k == "V":
-            checked(pending and pending[0] <= t and (not flips or (flips[-1][1] < t and flips[-1][2] < a)),
-                    "missing or out of order flip")
-            flips.append((pending[0], t, a, pending[1]))
-            pending = None
-        elif k == "B":
-            pulls.append(a)
-    checked(len(flips) >= 2 and pending is None and pulls, "missing flips or sound pulls")
+    flips, pulls = display(events)
     intervals = [b[2] - a[2] for a, b in zip(flips, flips[1:])]
     report = dict(frames=len(flips), refreshes=refreshes, intervals=dict(Counter(intervals)),
                   late=sum(x > refreshes for x in intervals), held=sum(max(0, x-refreshes) for x in intervals),
@@ -125,7 +97,9 @@ def observe(root, refreshes=1, code=305):
     path = root / "costs"
     if path.read_text() != COLUMNS + "\nend 0\n":
         rows = list(costs(path))
-        checked({r[5] for r in rows} <= {v for _, v, _, _ in flips}, "unmatched cost")
+        gap = first_gap(flips, rows)
+        if gap:
+            report["first_untimed"] = gap
         report.update(measured=len(rows), delay_ms=ms([r[6] for r in rows]),
                       read_to_flip_ms=ms([r[5] - r[1] for r in rows]),
                       work_ms=ms([max(r[2], r[3]) - r[0] for r in rows]),
@@ -139,7 +113,7 @@ def failures(control, new):
     checked(control["frames"] == new["frames"] and control["refreshes"] == new["refreshes"],
             "different length or refresh setting")
     bad = [k for k in ("late", "early", "held", "short", "missing_bytes") if new[k] > control[k]]
-    if new.get("measured", 0) < new["frames"] - 5 or not new.get("measured"):
+    if new.get("first_untimed") or new.get("measured", 0) < max(1, new["frames"] - 5):
         bad.append("missing timing")
     if "response" in control or "response" in new:
         checked(control["response"]["edges"] == new["response"]["edges"], "unequal taps")

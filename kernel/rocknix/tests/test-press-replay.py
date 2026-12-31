@@ -248,6 +248,37 @@ def direct(d):
     assert "missing timing" in observe.failures(a, a)
     assert "short" in observe.failures(a, dict(a, measured=8, short=1))
     reject(observe.failures, a, dict(a, frames=9))
+
+    # Keep an end marker and the same row count. A hole at startup is
+    # allowed. A hole during play or losing the very last flip is not.
+    def timed(root, skip):
+        root.mkdir(exist_ok=True)
+        (root / "trace").write_text(trace)
+        times = [int(s.split()[1]) for s in events if s.startswith("V ")]
+        rows = [f"{t-90} {t-80} {t-10} 233333 {t} {t} 0 200"
+                for i, t in enumerate(times, 1) if i != skip]
+        p = root / "costs"
+        p.write_text(replay.COLUMNS + "\n" + "\n".join(rows) + f"\nend {len(rows)}\n")
+        return p
+
+    good = timed(d, 2)
+    assert not observe.failures(a, observe.observe(d))
+    assert len(replay.covered_costs(good)) == 7
+    for skip in (6, 8):
+        bad = timed(d, skip)
+        new = observe.observe(d)
+        assert new["first_untimed"] == skip and "missing timing" in observe.failures(a, new)
+        assert len(read(bad, "costs")) == 7
+        reject(replay.covered_costs, bad)
+    controls = [timed(d / name, 1) for name in ("first", "second")]
+    command = [sys.executable, "-B", replay.__file__, "costs", "--screen",
+               "--control", controls[0], "--control", controls[1], bad]
+    failed = subprocess.run(command, text=True, capture_output=True)
+    assert failed.returncode == 2 and "missing timing at flip 8" in failed.stderr
+    (controls[0].parent / "trace").unlink()
+    failed = subprocess.run(command, text=True, capture_output=True)
+    assert failed.returncode == 2 and "matching trace" in failed.stderr
+    (d / "costs").write_text(replay.COLUMNS + "\nend 0\n")
     for bad in [trace[:-3], trace.replace("Q ", "F ", 1), trace.replace("I ", "U ", 1),
                 trace.replace("V 9000050 8", "V 9000050 7"), trace.replace("G ", "Z ", 1)]:
         (d / "trace").write_text(bad)

@@ -12,36 +12,23 @@ import subprocess
 import sys
 import tempfile
 
+from recording import COLUMNS, costs, covered_costs
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "gaming-trial"))
 import frame_clock
 
-COLUMNS = "planned wake handed gpu due flip delay sound"
 METRICS = "p50_ms p99_ms max_ms late held early dropped gaps dry_ns sleeps stopped peak_ns first_picture first_sound".split()
 ARMS = "two three late shrink both".split()
 PAIRS = [("two", "late"), ("three", "shrink"), ("three", "both")]
 DUP, BREAK, FAST, DISPLAY, FENCE, QUIET, RESTORE, AFTER = (1 << n for n in range(8))
 
 
-def costs(path):
-    """One row per measured flip. A time before handoff can mean the GPU was already done."""
-    rows = path.read_text().splitlines()
-    if len(rows) < 3 or rows[0] != COLUMNS or rows[-1] != f"end {len(rows) - 2}" or len(rows) - 2 > 32768:
-        raise ValueError("missing or incomplete costs")
-    previous = 0
-    for row in rows[1:-1]:
-        planned, wake, handed, gpu, due, flip, delay, sound = map(int, row.split())
-        if not (0 < planned <= wake <= handed <= flip and 0 < gpu <= flip + 500000 and
-                0 < due and previous < flip and sound >= 0):
-            raise ValueError("inconsistent clocks or unavailable GPU time")
-        previous = flip
-        yield planned, wake, handed, gpu, due, flip, delay, sound
-
-
-def frames(path, kind, gpu_us, wake_us, commit_us, group_redraws=False):
+def frames(path, kind, gpu_us, wake_us, commit_us, group_redraws=False, require_trace=False):
     """Yield CPU, tail of GPU work, timer error, commit time (ns) and event flags."""
     if kind == "costs":
-        for planned, wake, handed, gpu, *_ in costs(path):
+        rows = covered_costs(path) if require_trace else costs(path)
+        for planned, wake, handed, gpu, *_ in rows:
             yield handed - wake, max(0, gpu - handed), wake - planned, commit_us * 1000, 0
         return
     if kind == "clock":
@@ -275,8 +262,12 @@ def main():
         parser.error("invalid time allowance")
 
     def load(path, scale):
-        data = frames(path, a.kind, a.gpu_us, a.wake_us, a.commit_us, a.group_redraws)
-        return [(cpu * scale, gpu, wake, commit, flags) for cpu, gpu, wake, commit, flags in data]
+        data = frames(path, a.kind, a.gpu_us, a.wake_us, a.commit_us, a.group_redraws,
+                      require_trace=a.screen)
+        try:
+            return [(cpu * scale, gpu, wake, commit, flags) for cpu, gpu, wake, commit, flags in data]
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
 
     failed = False
     results = []
