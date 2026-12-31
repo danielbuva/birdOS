@@ -182,5 +182,55 @@
         "openat": 1
       }
     }
+  },
+  "files-scan": {
+    "720x480": {
+      "calls": {
+        "close": 4,
+        "fcntl": 3,
+        "fstat": 1,
+        "fstatfs": 1,
+        "getdents64": 2,
+        "newfstatat": 6,
+        "openat": 5,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      },
+      "sha256": "2068daf447e32c4757988b83776657fa8cc2e9305aa74407a112bb860c6d4396"
+    },
+    "640x480": {
+      "calls": {
+        "close": 4,
+        "fcntl": 3,
+        "fstat": 1,
+        "fstatfs": 1,
+        "getdents64": 2,
+        "newfstatat": 6,
+        "openat": 5,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      },
+      "sha256": "dc375f47da621aaa1a2ae250e03f1beaa47b7e7c367bc76c74ae98e5a4dde2a0"
+    },
+    "720x720": {
+      "calls": {
+        "close": 4,
+        "fcntl": 3,
+        "fstat": 1,
+        "fstatfs": 1,
+        "getdents64": 2,
+        "newfstatat": 6,
+        "openat": 5,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      },
+      "sha256": "6a03cd50c90c6821ad29a87755b7d21efb5f126a4375da93731a1bd0b9655e23"
+    }
   }
 }

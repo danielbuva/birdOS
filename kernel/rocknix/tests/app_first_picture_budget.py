@@ -36,13 +36,16 @@ def check_first_picture(app,source,extra=(),prepare=None):
     syscalls="--syscalls" in sys.argv
     if syscalls:
         from app_syscall_counts import syscall_parser
-        assert app in {"notes","shortcuts","games","game-menu","licenses"}, "no ordinary call-count fixture"
+        assert app in {"notes","shortcuts","games","game-menu","licenses","files-scan"}, "no ordinary call-count fixture"
         call_budget=HERE/"first-picture-syscall-budgets.json"
         call_expected={} if measure else json.loads(call_budget.read_text())[app]
         # The full-system V4 inventory already pins these exact original pixels.
         call_hashes={size:digest for key,size,kib,digest in
                      (line.split("\t") for line in (HERE/"first-picture-guest-memory.tsv").read_text().splitlines()
                       if line and not line.startswith("#")) if key==app}
+        # Newly acquired views can have a separately reviewed reference hash.
+        if not measure and app=="files-scan":
+            call_hashes={size:entry["sha256"] for size,entry in call_expected.items()}
     budget=HERE/f"{app}-first-picture-budgets.tsv"
     expected={} if measure or syscalls else {
         name:tuple(map(int,values)) for name,*values in
@@ -83,9 +86,13 @@ def check_first_picture(app,source,extra=(),prepare=None):
                     marks,env=env,parser=syscall_parser(trace))
                 assert combined==count and stdout==a.stdout and traced.read_bytes()==plain.read_bytes()
                 print(f"{app} {name} calls "+json.dumps(calls,sort_keys=True),flush=True)
-                assert hashlib.sha256(plain.read_bytes()).hexdigest()==call_hashes[name]
+                if name in call_hashes:
+                    assert hashlib.sha256(plain.read_bytes()).hexdigest()==call_hashes[name]
+                else:
+                    assert measure and app=="files-scan"
                 if not measure:
-                    assert calls==call_expected[name],(app,name,calls,call_expected[name])
+                    wanted={k:v for k,v in call_expected[name].items() if k!="sha256"}
+                    assert calls==wanted,(app,name,calls,wanted)
             values=(count,int(m[1]))+((int(m[2]),) if m[2] is not None else ())
             measured[name]=values
             print(f"{name}\t"+"\t".join(map(str,values))+f"\t{hashlib.sha256(plain.read_bytes()).hexdigest()}",flush=True)
@@ -94,5 +101,5 @@ def check_first_picture(app,source,extra=(),prepare=None):
         verify()
     if not measure:
         assert (call_expected if syscalls else expected).keys()==measured.keys()
-    if syscalls:
+    if syscalls and not (measure and app=="files-scan"):
         assert call_hashes.keys()==measured.keys()
