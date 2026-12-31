@@ -59,7 +59,11 @@ case $# in
         tv_out=${7:-0} hdmi_modules=${7:-0}
         recipe=$(cd "$(dirname "$0")" && pwd -P)
         integration=$recipe/../../kernel/rocknix
-        contract=$recipe/../../launcher
+        case ${BIRD_DEVICE:-} in
+            '') contract=$recipe/../../launcher ;;
+            rg35xxsp|rg35xxh|rgcubexx|rg28xx) contract=$recipe/../../devices/$BIRD_DEVICE ;;
+            *) exit 2 ;;
+        esac
         checks=$work/checks
         mkdir "$checks"
         ;;
@@ -968,7 +972,11 @@ if [ -n "$other" ]; then
     make -j4 DTC_FLAGS=-@ "$other"
     scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$other" -o "$out/${other##*/}" $blobs
 fi
-scripts/dtc/dtc -q -I dtb -O dts "$out/${dt##*/}" |
+pad_tree=$dt
+if [ "${BIRD_DEVICE:-}" = rg35xxsp ]; then
+    pad_tree=$other
+fi
+scripts/dtc/dtc -q -I dtb -O dts "$out/${pad_tree##*/}" |
     python3 -B /recipe/h700-pad.py --check-board /contract/bird-device-contract.h
 make -j4 DTC_FLAGS=-@ Image modules
 # Equal-priority clock callbacks run in registration order. Inspect the

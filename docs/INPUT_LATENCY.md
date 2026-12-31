@@ -53,6 +53,10 @@ edge if the line really reads down. Then the old 5 ms timer settles it.
 
 ## Sticks
 
+On the RG35XX SP the driver skips the two unwired stick buttons before it requests any GPIOs
+or interrupts for them. Their codes stay in the pad's capabilities. Neither can start a chord
+while Menu is held. The D-pad can still [move the left stick](DPAD_STICK.md).
+
 Linux poll work sleeps in whole ticks plus one. At 300 Hz, 10 ms became four
 ticks. B agrees: its ADC fired [about 290 times a second](GAMING_STACK.md#first-baselines-on-b),
 which is 72 scans of four axes, or 13.8 ms. The shortest poll interval, 3 ms,

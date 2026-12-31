@@ -90,6 +90,7 @@ def identity(header):
         fields[k] = defines[k].strip('"')
     words = re.findall(r'0x[0-9a-f]+', defines["KEY_BITMAP_WORDS"])
     fields["KEYS"] = sum(int(word, 16) << (64*i) for i, word in enumerate(words))
+    fields["NO_STICKS"] = "#define BIRD_DEVICE_NO_STICKS 1" in header.splitlines()
     return fields
 
 
@@ -112,10 +113,13 @@ def check_board(dts, board):
         raise ValueError("review H700 gamepad wiring")
     props = dict(re.findall(r'^\t\t([\w-]+) = <([^>]+)>;', node, re.M))
     expected = {"joypad-product": board["PRODUCT"], "joypad-vendor": board["VENDOR"],
-                "joypad-revision": board["VERSION"], "poll-interval": 10, "amux-count": 4,
+                "joypad-revision": board["VERSION"], "poll-interval": 10,
+                "amux-count": 0 if board["NO_STICKS"] else 4,
                 "button-adc-scale": 2, "button-adc-deadzone": 128, "button-adc-flat": 32,
                 "button-adc-fuzz": 32, "rumble-boost-weak": 0, "rumble-boost-strong": 0}
-    for axis in ("x", "y", "rx", "ry"):
+    # A stickless board still names the mux pins but never reads the channels.
+    axes = () if board["NO_STICKS"] else ("x", "y", "rx", "ry")
+    for axis in axes:
         if f"invert-abs{axis};" not in node:
             raise ValueError(f"review H700 {axis} direction")
         for sign in ("n", "p"):
@@ -123,7 +127,7 @@ def check_board(dts, board):
     for name, value in expected.items():
         if int(props[name], 0) != value:
             raise ValueError(f"review H700 {name}")
-    if [int(v, 0) for v in props["amux-channel-mapping"].split()] != [0, 2, 1, 3]:
+    if axes and [int(v, 0) for v in props["amux-channel-mapping"].split()] != [0, 2, 1, 3]:
         raise ValueError("review H700 mux order")
     codes = [int(v, 0) for v in re.findall(r'linux,code = <(\w+)>;', node)]
     if (len(codes) != 17 or len(set(codes)) != 17 or max(codes) >= 768 or
