@@ -13,6 +13,12 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#ifdef BIRD_PRESS_CAPTURE
+#define MARK_CLOCK CLOCK_MONOTONIC
+#else
+#define MARK_CLOCK CLOCK_BOOTTIME
+#endif
+
 struct point { uint64_t ns; uint32_t arg; char kind; };
 static struct point points[65536];
 static _Atomic unsigned used;
@@ -23,7 +29,7 @@ static void mark2(char kind, uint32_t arg)
 {
     struct timespec t;
     int saved = errno;
-    if (!clock_gettime(CLOCK_BOOTTIME, &t)) {
+    if (!clock_gettime(MARK_CLOCK, &t)) {
         unsigned i = atomic_fetch_add_explicit(&used, 1, memory_order_relaxed);
         if (i < sizeof(points) / sizeof(*points))
             points[i] = (struct point){1000000000ULL * t.tv_sec + t.tv_nsec, arg, kind};
@@ -57,6 +63,9 @@ __attribute__((destructor)) static void finish(void)
 {
     if (getpid() != owner || output < 0)
         return;
+#ifdef BIRD_PRESS_CAPTURE
+    bird_write_costs();
+#endif
     FILE *f = fdopen(output, "w");
     if (!f)
         return;
@@ -87,13 +96,16 @@ static void (*flipped)(int, unsigned, unsigned, unsigned, void *);
 
 static void on_flip(int fd, unsigned frame, unsigned sec, unsigned usec, void *data)
 {
-    struct timespec up, mono;
     unsigned i = atomic_fetch_add_explicit(&used, 1, memory_order_relaxed);
-    clock_gettime(CLOCK_BOOTTIME, &up);    /* the marks' clock; events have the monotonic one */
+    uint64_t ns = 1000000000ULL * sec + 1000ULL * usec;
+#ifndef BIRD_PRESS_CAPTURE
+    struct timespec up, mono;
+    clock_gettime(MARK_CLOCK, &up);
     clock_gettime(CLOCK_MONOTONIC, &mono);
+    ns += 1000000000LL * (up.tv_sec - mono.tv_sec) + (up.tv_nsec - mono.tv_nsec);
+#endif
     if (i < sizeof(points) / sizeof(*points))
-        points[i] = (struct point){1000000000ULL * sec + 1000ULL * usec + 1000000000LL * (up.tv_sec - mono.tv_sec)
-                                   + (up.tv_nsec - mono.tv_nsec), frame, 'V'};
+        points[i] = (struct point){ns, frame, 'V'};
     flipped(fd, frame, sec, usec, data);
 }
 
@@ -131,12 +143,16 @@ ssize_t read(int fd, void *buf, size_t size)
     if (!original_read)
         return syscall(SYS_read, fd, buf, size);
     ssize_t n = original_read(fd, buf, size);
-    // Only the known injected south button in the pinned udev joypad batch.
+    // Key edges in the pinned udev joypad batch.
     if (size == 32 * sizeof(struct input_event) && n > 0) {
         const struct input_event *e = buf;
         for (size_t i = 0; i < (size_t)n / sizeof(*e); i++)
             if (e[i].type == EV_KEY && e[i].value == 1)
                 mark2('I', e[i].code);
+#ifdef BIRD_PRESS_CAPTURE
+            else if (e[i].type == EV_KEY && e[i].value == 0)
+                mark2('U', e[i].code);
+#endif
     }
     return n;
 }

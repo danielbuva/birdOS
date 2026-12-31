@@ -1,0 +1,151 @@
+# From a button to a flip
+
+These are lab tools. Nothing in this folder runs in a managed game.
+[Frame latency](../../../docs/FRAME_LATENCY.md#late-reading) describes the two
+RetroArch switches. First compare a fixed short queue with late reading.
+Then compare three images with the shrinking queue, alone and with late
+reading. Also keep a control with the normal video thread if the core uses it.
+
+## Replaying a workload
+
+From the repository root, on the host, with a C11 compiler and Python 3.
+
+```sh
+./run-host-tests.sh bird-pace press-replay
+cc -O2 -std=c11 kernel/rocknix/tests/check-frame-pace.c -o "$scratch/pace"
+"$scratch/pace" table
+"$scratch/pace" stress
+```
+
+The table uses identical work, timer and display worker times for each
+policy, with a bound supplied before each test. Stress covers the 40, 48
+and 64 ms rings, four offsets into the sound cycle and both panel rates.
+The normal checks also exercise repeated pictures, fast forward, a menu
+or state change, a second display, loss of fence times and sound starvation.
+
+The model calls [the same controller](../../system/bird-pace.h) the frontend
+uses. It overlaps CPU and GPU work, waits for the preceding flip before
+submitting the next and gates runs that need more than one refresh. It
+models a 48 kHz sound ring with 0.5% rate control. Its starting fill is
+half the requested time. The writer feeds the ring once per run. Real
+cores can write in several pieces. Bursts, a slow display worker and a
+late timer have separate costs. A constant clock and the same sequence
+of work for all policies are assumptions.
+
+### Which recording
+
+| `replay.py` input | Evidence | Limits |
+| --- | --- | --- |
+| `costs` | A planned wake, actual wake, handoff, GPU finish, target and flip for each measured picture | Use a continuous one-picture-per-run scene with valid fences. Check coverage against `trace` first. |
+| `clock` | [frame-clock.c](../gaming-trial/frame-clock.c) counts one CPU thread including video for every core run | Other threads and the GPU are missing. A repeated picture cannot answer a press. Multiple callbacks need `--group-redraws` for stress only. |
+| `swaps` | `gl-replay/swaps.c` process CPU between swaps | Includes other threads. Parallel CPU time may exceed elapsed time. |
+| `stamps` | Increasing integer nanoseconds, JSON array, optionally gzipped | Includes waits. Stress only. |
+| `intervals` | Elapsed milliseconds, JSON array, optionally gzipped | Use only when the original timestamps are missing. Stress only. |
+
+For any input except `costs`, supply an estimated `--gpu-us`. The tool
+assumes 100 microseconds of timer error without a recorded wake and 300
+microseconds for the display worker. Change these with `--wake-us` and
+`--commit-us`. The worker's time is not in a GPU fence. With `clock`,
+`--cpu-scale 4` quadruples the work in both the controls and test as a
+stress case. This cannot turn a computer into a handheld.
+
+```sh
+python3 -B tools/a53/press/replay.py clock --gpu-us 1800 --screen \
+    --control first.clock --control second.clock third.clock fourth.clock
+python3 -B tools/a53/press/replay.py costs --all-phases --ring-ms 48 \
+    --control a/costs --control b/costs c/costs
+```
+
+Use at least two independent controls covering the whole scene at the
+slowest expected clock. Keep the validation runs separate. The estimate
+allows the largest peak plus the largest of one observed spread, a quarter
+of the peak and 1.5 ms, with a minimum total of half a 60 Hz refresh.
+`--budget-us` supplies a known bound directly. Zero leaves the clock
+observing. `--envelope` uses the recording's own peak and can only test
+the arithmetic. It knows the future.
+
+`--screen` runs all 24 combinations per held-out recording. An increase
+in late or early pictures, refreshes held, dropped pictures, short pulls
+or time without sound rejects that policy. So does losing timing while
+delaying. A rejection exits nonzero even if a different policy passes.
+A trial also needs at least 3 ms off the median on each ordinary 60 Hz,
+64 ms comparison. A policy that stayed at its original depth earns no
+credit. Keep failures for the workload even if later runs pass. A new
+scene can always exceed what has been observed.
+
+## Reading an actual run
+
+Build the normal frontend from [apps.sh](../../system/apps.sh). To record,
+use the matching SDK and libretro headers, with `cc` below set to the
+cross compiler. The kit lives outside the image.
+
+```sh
+"$cc" -O2 -fPIC -shared tools/a53/press/record.c -ldl -o "$kit/record.so"
+"$cc" -O2 -fPIC -shared -DBIRD_PRESS_CAPTURE -I"$retroarch/libretro-common/include" \
+    tools/a53/gaming-trial/frame-clock.c -ldl -lz -o "$kit/button.so"
+PYTHONPATH=tools/system/save-count python3 -B tools/a53/gaming-trial/opening/button.py write "$games"
+```
+
+For timing, preload `record.so` in just the trial RetroArch process.
+It needs an empty private `/run/bird-lab` in memory and writes at exit.
+Use isolated saves. Set the per-game overrides described in
+[the queue table](../../../docs/FRAME_LATENCY.md#the-queue-that-shrinks).
+For controls with costs use the corresponding trial mode without
+`BIRD_PACE_BUDGET_US`. Setting it to the independently qualified budget
+allows movement. Check the delay actually moved. The two fixed controls
+produce empty costs. Compare play speed and output sound separately.
+
+Only for the generated button games, open `button.so` as the core with
+`/run/bird-lab/frame-core.so` linked to the real core and an empty
+`frame-clock` made with [frame_clock.py](../gaming-trial/frame_clock.py).
+Use an ordinary software core without run-ahead, filters or blending.
+`record.so` timestamps use CLOCK_MONOTONIC. Each file ends with its count.
+
+| Mark | What was observed |
+| --- | --- |
+| I, U | Button down or up in the batch the joypad driver read |
+| R, C | Start of a core run and the answer to its first request for A |
+| G, Z | Color at the center of the game picture, or no readable picture |
+| Q, V, D | Framebuffer submitted, kernel flip and its later dispatch |
+| B | Missing bytes on a sound pull, including zero for a complete pull |
+
+Save each run in its own directory. For the solid colors, `edges` is a
+JSON list of `[down, write_start_ns, write_end_ns]` or
+`[down, write_start_ns, flip_ns, sequence, framebuffer, before, after]`
+if the display was also sampled. The second form checks the actual
+changed framebuffer against the submitted picture. Compare the same
+number of pictures and presses. Capture shorter pieces before the trace
+fills. A timer and a kernel flip cannot tell when the glass changed.
+
+```sh
+python3 -B tools/a53/press/observe.py three
+python3 -B tools/a53/press/observe.py --control three shrink both
+```
+
+## Exercising the binary without a panel
+
+On Linux AArch64 in a disposable container, build `virtual.c` as
+`$kit/virtual.so` with the same SDK, `-O2 -fPIC -shared -ldl` and the
+pkg-config C flags for libdrm, libudev and libpipewire-0.3. Use
+[mesa-stand-in.py](../../system/mesa-stand-in.py) on the corresponding
+built Mesa tree to make `$kit/mesa.so`. The GPU finishes immediately.
+A clock stands in for scanout. The synthetic PipeWire graph services
+due 512-sample pulls when the writer enters or blocks. It exposes
+partial requests. It cannot measure output underruns.
+
+Use empty private tmpfs mounts on `/dev/input`, `/run/udev`,
+`/run/bird-lab`, `/run/bird` and `/storage`. No physical devices are
+needed. `lib` holds the loader and the target libraries. Additional
+library paths go in `--extra-libs`. This is an example with an assumed
+work allowance, for checking the switches only.
+
+```sh
+python3 -B tools/a53/press/virtual.py --kit "$kit" --lib "$lib" --exe "$retroarch_exe" \
+    --core "$core" --game "$games/ZZTEST-button.gb" --out "$results" \
+    --budget-us 9000 two three late shrink both tv fence
+```
+
+`tv` substitutes an HDMI connector. `fence` removes GPU finish times.
+Both must leave the long queue in place. Each run uses its own config,
+saves and log. Inspect timing loss in the log as well as in the report.
+Scheduling jitter on the host can cause real misses in this test.

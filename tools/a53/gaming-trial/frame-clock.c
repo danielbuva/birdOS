@@ -61,6 +61,10 @@ static void *symbol(const char *name)
 
 #define REAL(name) ((__typeof__(&retro_##name))symbol("retro_" #name))
 
+#ifdef BIRD_PRESS_CAPTURE
+#include "../press/button.h"
+#endif
+
 void retro_init(void)
 {
     run = REAL(run);
@@ -91,6 +95,9 @@ static void video(const void *data, unsigned width, unsigned height, size_t pitc
         show(data, width, height, pitch);
         return;
     }
+#ifdef BIRD_PRESS_CAPTURE
+    bird_press_video(data, width, height, pitch);
+#endif
     uint64_t before = ns(CLOCK_THREAD_CPUTIME_ID);
     show(data, width, height, pitch);
     f->video += ns(CLOCK_THREAD_CPUTIME_ID) - before;
@@ -118,6 +125,10 @@ void retro_run(void)
     struct frame *f = &trace->frames[n];
     *f = (struct frame){0};
     current = f;
+#ifdef BIRD_PRESS_CAPTURE
+    bird_press_read = false;
+    bird_press_point('R', n);
+#endif
     f->start = ns(CLOCK_MONOTONIC);
     uint64_t before = ns(CLOCK_THREAD_CPUTIME_ID);
     run();
@@ -179,11 +190,13 @@ __attribute__((destructor)) static void finish(void)
         dlclose(core);
 }
 
+#ifndef BIRD_PRESS_CAPTURE
 void retro_set_environment(retro_environment_t cb) { REAL(set_environment)(cb); }
+void retro_set_input_state(retro_input_state_t cb) { REAL(set_input_state)(cb); }
+#endif
 void retro_set_audio_sample(retro_audio_sample_t cb) { REAL(set_audio_sample)(cb); }
 void retro_set_audio_sample_batch(retro_audio_sample_batch_t cb) { REAL(set_audio_sample_batch)(cb); }
 void retro_set_input_poll(retro_input_poll_t cb) { REAL(set_input_poll)(cb); }
-void retro_set_input_state(retro_input_state_t cb) { REAL(set_input_state)(cb); }
 unsigned retro_api_version(void) { return REAL(api_version)(); }
 void retro_get_system_info(struct retro_system_info *i) { REAL(get_system_info)(i); }
 void retro_get_system_av_info(struct retro_system_av_info *i) { REAL(get_system_av_info)(i); }
