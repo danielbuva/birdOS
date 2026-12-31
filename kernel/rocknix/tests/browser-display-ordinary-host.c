@@ -14,9 +14,11 @@
 
 struct layer { int x, y, w, h; uint32_t *at; };
 struct pixels { uint32_t *at; };
-static struct layer note, ring;
+static struct layer note, ring, arrow;
 static struct { int x, y, l, t, w, h; } target;
-static bool in_panel;
+static bool in_panel, by_stick;
+static double px, py;
+static unsigned allocations, moves;
 static struct pixels *pixels(int w, int h, bool transparent)
 {
     (void)transparent;
@@ -25,6 +27,7 @@ static struct pixels *pixels(int w, int h, bool transparent)
     assert(p);
     p->at = calloc((size_t)w*h, sizeof(*p->at));
     assert(p->at);
+    allocations++;
     return p;
 }
 static void layer_hide(struct layer *l)
@@ -39,7 +42,14 @@ static void layer_put(struct layer *l, int x, int y, int w, int h, struct pixels
     *l = (struct layer){x,y,w,h,p->at};
     free(p);
 }
-#include "browser-display-fixture.h"
+static void layer_move(struct layer *l, int x, int y)
+{
+    assert(x >= 0 && y >= 0 && x + l->w <= W && y + l->h <= H);
+    if (l->x != x || l->y != y) moves++;
+    l->x = x;
+    l->y = y;
+}
+#include "../../../apps/browser/display.h"
 
 int main(void)
 {
@@ -65,7 +75,31 @@ int main(void)
     draw_ring();
     assert(ring.x==W-30 && ring.y==H-34 && ring.w==30 && ring.h==34);
     in_panel=true;draw_ring();assert(!ring.at && !ring.w);
+    in_panel=false;
+    px=100.5; py=80.5;
+    by_stick=true;
+    unsigned before=allocations;
+    draw_arrow();
+    assert(arrow.x==100 && arrow.y==80 && arrow.w==26 && arrow.h==26);
+    assert(allocations==before+1 && arrow.at[0]==0xff000000 && arrow.at[25]==0);
+    assert(arrow.at[10*26+3]==(0xff000000|KIT_ACTIVE) && arrow.at[25*26]==0);
+    uint32_t shape[26*26];
+    memcpy(shape,arrow.at,sizeof(shape));
+    uint32_t *first=arrow.at;
+    px=140; py=120;
+    draw_arrow();
+    assert(arrow.x==140 && arrow.y==120 && arrow.at==first && moves==1);
+    assert(allocations==before+1 && !memcmp(shape,arrow.at,sizeof(shape)));
+    in_panel=true;
+    draw_arrow();
+    assert(!arrow.at && !arrow.w);
+    in_panel=false;
+    draw_arrow();
+    assert(allocations==before+2 && !memcmp(shape,arrow.at,sizeof(shape)));
+    by_stick=false;
+    draw_arrow();
+    assert(!arrow.at && !arrow.w);
     layer_hide(&note);
-    puts("browser display: three centered text surfaces, three bounded rings, panel hide");
+    puts("browser display: three centered text surfaces, three bounded rings, and pointer create/move/hide/redraw");
     return 0;
 }

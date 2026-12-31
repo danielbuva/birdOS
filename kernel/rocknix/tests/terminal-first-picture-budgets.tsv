@@ -1,0 +1,4 @@
+# V3: guest dispatches, kit pixel writes, terminal cell pixel writes; in-memory first page
+720x480	2979241	453204	17280
+640x480	2997657	432084	15264
+720x720	3026449	647604	17280

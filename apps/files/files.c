@@ -611,10 +611,25 @@ static int marked(void)
     return count;
 }
 
-static void status(void)
+static void status_selection(void)
 {
     char text[400], when[32] = "";
-    int count = marked();
+    const struct entry *entry = &entries[list.selected];
+    time_t t = entry->time;
+    struct tm local;
+    if (!entry->folder && localtime_r(&t, &local))
+        strftime(when, sizeof(when), "%e %b %Y %H:%M  ", &local);
+    if (kit_text_width(entry->name, 3) <= KIT_W - 300) {
+        kit_status(when);
+        return;
+    }
+    snprintf(text, sizeof(text), "%s%s", when, entry->name);
+    kit_status(text);
+}
+
+static void status_count(int count)
+{
+    char text[400];
     if (held_count)
         snprintf(text, sizeof(text), held_count == 1 ? kit_word("START: paste %d item here   SELECT: cancel")
                                                       : kit_word("START: paste %d items here   SELECT: cancel"), held_count);
@@ -622,15 +637,25 @@ static void status(void)
         snprintf(text, sizeof(text), kit_word("%d selected"), count);
     else if (!entry_count)
         snprintf(text, sizeof(text), "This folder is empty");
-    else {
-        const struct entry *entry = &entries[list.selected];
-        time_t t = entry->time;
-        struct tm local;
-        if (!entry->folder && localtime_r(&t, &local))
-            strftime(when, sizeof(when), "%e %b %Y %H:%M  ", &local);
-        snprintf(text, sizeof(text), "%s%s", when, kit_text_width(entry->name, 3) > KIT_W - 300 ? entry->name : "");
-    }
+    else { status_selection(); return; }
     kit_status(text);
+}
+
+static void status(void)
+{
+    status_count(held_count ? 0 : marked());
+}
+
+/* With marked or held entries the status is independent of the selection;
+ * a held repeat at the end changes nothing at all. */
+static bool list_motion(struct kit_event e)
+{
+    int was = list.selected;
+    if (!kit_list_event(&list, e))
+        return false;
+    if (list.selected != was && !held_count && !marked())
+        status_selection();
+    return true;
 }
 
 /* Where this is: the folders down to here small, this one large. A long trail
@@ -1096,8 +1121,7 @@ static int screen(const char *start)
         struct kit_event e = kit_wait_press(-1);
         if (e.type == KIT_QUIT)
             break;
-        if (kit_list_event(&list, e)) {
-            status();
+        if (list_motion(e)) {
             continue;
         }
         if (e.type != KIT_PRESS)

@@ -74,8 +74,14 @@ static int find(const uint16_t *codes, int count, uint32_t letter)
     return '?' - 32;
 }
 
+#ifdef KIT_FIRST_PICTURE_PIXELS
+static uint64_t terminal_first_picture_pixels;
+#endif
 static void draw_cell(uint32_t *out, struct cell c, bool turned)
 {
+#ifdef KIT_FIRST_PICTURE_PIXELS
+    terminal_first_picture_pixels += (uint64_t)cell_w * (unsigned)cell_h;
+#endif
     uint32_t ink = c.ink & 0xffffff, paper = c.paper;
     if (turned) {
         paper = KIT_ACTIVE;

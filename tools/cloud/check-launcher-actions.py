@@ -12,6 +12,7 @@ import re
 import selectors
 import shlex
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -176,17 +177,42 @@ def main():
     parser.add_argument("--cc", default=os.environ.get("CC", "clang"),
                         help="compiler and target options, shell-like quoting")
     parser.add_argument("--cflags", default="", help="additional compiler flags")
+    parser.add_argument("--screen", choices=("720x480","640x480","720x720"), default="720x480",
+                        help="build the original fixture for this existing device contract")
     parser.add_argument("--qemu", help="QEMU user binary supporting the selected trace or dispatch plugin")
     parser.add_argument("--dispatch-plugin", type=Path,
                         help="locally built launcher-action-dispatch.so from matching QEMU header")
     parser.add_argument("--nm", default="nm")
-    parser.add_argument("--action", choices=ACTIONS, action="append",
-                        help="measure only selected actions (default: all five)")
+    parser.add_argument("--action", action="append",
+                        help="measure selected actions: move, wrap, page, select, back, page:<key>, app-page:<key>, or library:<key>")
+    parser.add_argument("--page-moves", action="store_true",
+                        help="measure Down once on every reachable generated menu page")
+    parser.add_argument("--library-moves",action="store_true",
+                        help="measure ordinary list movement with generated original catalog metadata")
+    parser.add_argument("--budget-file", type=Path,
+                        help="check marked dispatch limits listed as action<TAB>maximum")
     parser.add_argument("--barrier-proxy", action="store_true",
                         help="also count a no-inline profiled trace to barrier entry")
     args = parser.parse_args()
+    if sum(bool(x) for x in (args.page_moves,args.library_moves,args.action))>1:
+        parser.error("choose --page-moves, --library-moves, or individual --action values")
+    if args.action and any(a not in ACTIONS and not re.fullmatch(r"(?:(?:app-)?page|library):[a-z0-9-]+",a) for a in args.action):
+        parser.error("unknown action")
     if args.barrier_proxy and not args.qemu:
         parser.error("--barrier-proxy requires --qemu")
+    budgets = {}
+    if args.budget_file:
+        if not args.qemu or not (args.page_moves or args.library_moves):
+            parser.error("--budget-file requires --qemu and --page-moves or --library-moves")
+        for line in args.budget_file.read_text().splitlines():
+            if not line or line.startswith("#"):
+                continue
+            name, maximum = line.split("\t")
+            if name in budgets or not 0 < int(maximum) < MAX_TRACE_RECORDS:
+                raise ValueError("invalid or repeated budget entry")
+            budgets[name] = int(maximum)
+        if not budgets:
+            raise ValueError("empty dispatch budget")
     if args.dispatch_plugin:
         if not args.qemu:
             parser.error("--dispatch-plugin requires --qemu")
@@ -196,12 +222,25 @@ def main():
     cc = shlex.split(args.cc)
     flags = ["-std=c11", "-O1", "-Wno-unused-function", "-Wno-unused-variable",
              *shlex.split(args.cflags)]
+    frame_bytes = FRAME_BYTES
+    if args.screen != "720x480":
+        width, height = map(int,args.screen.split("x"))
+        frame_bytes = width * height * 4
+        folder = ROOT / "devices" / ("rg35xxsp" if width == 640 else "rgcubexx")
+        flags += [f'-DBIRD_CONTRACT_HEADER="{folder / "bird-device-contract.h"}"',
+                  f'-DBIRD_THEME_HEADER="{folder / "theme.generated.h"}"']
     if args.qemu:
         flags += ["-static", "-fno-pie", "-no-pie"]  # marker PCs match nm
     source = ROOT / "kernel/rocknix/tests/launcher-action-host.c"
-    print("compile:", shlex.join([*cc, *flags]), flush=True)
     with tempfile.TemporaryDirectory(prefix="bird-launcher-actions-") as directory:
         tmp = Path(directory)
+        if args.library_moves or any(a.startswith("library:") for a in args.action or ()):
+            if args.action and any(not a.startswith("library:") for a in args.action):
+                parser.error("measure library actions separately from the empty-catalogue fixture")
+            header=tmp/"made-up.h"
+            run([sys.executable,"-B",ROOT/"kernel/rocknix/tests/made-up-library.py",header])
+            flags += ["-DBIRD_Q8_LIBRARY",f'-DBIRD_CATALOG_HEADER="{header}"']
+        print("compile:", shlex.join([*cc, *flags]), flush=True)
         release = tmp / "release"
         profile = tmp / "profile"
         for exe, extra in ((release, []), (profile, ["-DBIRD_PROFILE"])):
@@ -227,13 +266,35 @@ def main():
                                     max_bytes=MAX_STDOUT_BYTES, max_records=32)
             return stream_trace([args.qemu, "-one-insn-per-tb", "-d", "exec,nochain",
                                  exe, action, output], symbols, barrier)
-        for action in args.action or ACTIONS:
+        selected = args.action or ACTIONS
+        if args.page_moves:
+            inventory = run([*runner,release,"--list-pages"],stdout=subprocess.PIPE,text=True).stdout.splitlines()
+            selected = []
+            for line in inventory:
+                if line.startswith("held page:"):
+                    print(line,flush=True)
+                    continue
+                action, rows = line.split()
+                if not re.fullmatch(r"(?:app-)?page:[a-z0-9-]+",action) or int(rows)<=0 or action in selected:
+                    raise RuntimeError(f"invalid generated page inventory: {line}")
+                selected.append(action)
+                print(f"{action} rows={rows}",flush=True)
+            if not selected:
+                raise RuntimeError("no reachable generated pages")
+        if args.library_moves:
+            inventory=run([*runner,release,"--list-library-moves"],stdout=subprocess.PIPE,text=True).stdout.splitlines()
+            if not inventory or len(inventory)!=len(set(inventory)) or any(not re.fullmatch(r"library:[a-z0-9-]+",a) for a in inventory):
+                raise RuntimeError("invalid library-move inventory")
+            selected=inventory
+        if budgets and set(selected)!=set(budgets):
+            raise RuntimeError("action inventory differs from dispatch budget; review coverage")
+        for action in selected:
             profile_raw = tmp / "profile.raw"
             release_raw = tmp / "release.raw"
             run([*runner, profile, action, profile_raw])
             ordinary = run([*runner, release, action, release_raw], stdout=subprocess.PIPE)
             pixels = release_raw.read_bytes()
-            if len(pixels) != FRAME_BYTES or pixels != profile_raw.read_bytes():
+            if len(pixels) != frame_bytes or pixels != profile_raw.read_bytes():
                 raise RuntimeError(f"{action}: profile/release pixels differ")
             if args.qemu:
                 traced_raw = tmp / "traced.raw"
@@ -242,6 +303,8 @@ def main():
                     raise RuntimeError(f"{action}: traced/ordinary fixture output differs")
                 traced_raw.unlink()
                 print(f"{action} marked_guest_instruction_dispatches={instructions}", flush=True)
+                if budgets and instructions > budgets[action]:
+                    raise RuntimeError(f"{action}: {instructions} dispatches exceed budget {budgets[action]}")
             if args.barrier_proxy:
                 proxy_raw = tmp / "proxy.raw"
                 proxy_plain = run([*runner, proxy, action, proxy_raw], stdout=subprocess.PIPE)
