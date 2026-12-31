@@ -132,6 +132,7 @@ with tempfile.TemporaryDirectory(prefix="bird-steps.") as tmp:
             assert found == 1, name
         return lambda: recipe.write_text(text)
     assert rebuilt(flip("n64_corner", "n64_translate")) == {"mupen64plus_next"}
+    assert rebuilt(flip("n64_first")) == {"mupen64plus_next"}
     assert rebuilt(flip("mgba_rest")) == {"mgba"}
     assert rebuilt(flip("saturn_fast")) == {"yabasanshiro"}
     assert rebuilt(flip("n64_corner", "mgba_rest")) == {"mupen64plus_next", "mgba"}

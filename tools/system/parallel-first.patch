@@ -1,0 +1,61 @@
+birdOS: leave initially empty N64 tables alone at first power-on.
+
+Only the core's static machine qualifies. Each subsequent power-on and
+each subsequent initialization still clear all previous entries. No
+change to the translation logic or the format of a saved machine.
+Same license as the files. See docs/GAME_LAUNCH.md.
+
+diff --git a/mupen64plus-core/src/device/r4300/tlb.c b/mupen64plus-core/src/device/r4300/tlb.c
+--- a/mupen64plus-core/src/device/r4300/tlb.c
++++ b/mupen64plus-core/src/device/r4300/tlb.c
+@@ -26,6 +26,7 @@
+ #include "device/aleck64/aleck64.h"
+ #include "device/r4300/r4300_core.h"
+ #include "device/rdram/rdram.h"
++#include "main/main.h"
+ 
+ #include <assert.h>
+ #include <string.h>
+@@ -35,7 +36,16 @@
+ void poweron_tlb(struct tlb* tlb)
+ {
+     /* clear TLB entries */
++    /* The two lookup tables of the core's static machine start at
++     * zero. The first power-on precedes any instruction or load of
++     * a state. A reset or another game must clear them again. */
++    static int powered;
+     memset(tlb->entries, 0, 32 * sizeof(tlb->entries[0]));
++    if (!powered && tlb == &g_dev.r4300.cp0.tlb)
++    {
++        powered = 1;
++        return;
++    }
+     memset(tlb->LUT_r, 0, 0x100000 * sizeof(tlb->LUT_r[0]));
+     memset(tlb->LUT_w, 0, 0x100000 * sizeof(tlb->LUT_w[0]));
+ }
+diff --git a/mupen64plus-core/src/device/r4300/cached_interp.c b/mupen64plus-core/src/device/r4300/cached_interp.c
+--- a/mupen64plus-core/src/device/r4300/cached_interp.c
++++ b/mupen64plus-core/src/device/r4300/cached_interp.c
+@@ -969,12 +969,19 @@
+ 
+ void init_blocks(struct cached_interp* cinterp)
+ {
++    /* No block has been compiled before the first call. Leave the
++     * initially null pointers in the static machine alone. Still mark
++     * every page invalid, also on the first call. */
++    static int initialized;
+     size_t i;
++    memset(cinterp->invalid_code, 1, sizeof(cinterp->invalid_code));
++    if (!initialized && cinterp == &g_dev.r4300.cached_interp)
++    {
++        initialized = 1;
++        return;
++    }
+     for (i = 0; i < 0x100000; ++i)
+-    {
+-        cinterp->invalid_code[i] = 1;
+         cinterp->blocks[i] = NULL;
+-    }
+ }
+ 
+ void free_blocks(struct cached_interp* cinterp)

@@ -3,6 +3,18 @@
 What happens between pressing A on a game and seeing its first picture, how long each part takes, and what could be
 faster.
 
+## First use of the N64 address tables
+
+This experiment is off. `n64_first` in [cores.sh](../tools/system/cores.sh) applies
+[the core patch](../tools/system/parallel-first.patch). The first
+power-on of the core's static machine can use the zero values already
+in its two address translation tables and its block pointers. It still
+marks every code page invalid. Another machine, a reset and subsequent
+initializations clear the tables as usual. No translator or saved state
+format changes.
+
+Run `./run-host-tests.sh game-launch` for the checks with dirty tables.
+
 ## Checked against the recordings (2026-12-24)
 
 - **Game Boy holds.** In the first `f-pre` start and all five of `f-gb-warmcold` the save claim comes 133 to 137 ms
