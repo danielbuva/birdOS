@@ -602,6 +602,9 @@ For a quick regression try
 `split_card_guard=1`. The former loses the disk. Leave out `ONLY` to try
 each piece Linux must read, or select a few with e.g. `ONLY='TF1 .* block 24 piece '`.
 The block numbers belong to the link. A test that misses its target fails.
+`ONLY='TF1 last retries '` combines three negative samples and six
+unanswered reads at the first and last pieces in each order. The
+same kernel must finish, without using the restart.
 
 The first line for TF1 counts the payload in 512-byte sectors. The
 front file and the archive prefix each round up. Linux starts each

@@ -103,6 +103,7 @@ def cases(row, words, front, table, fast, archive, layout):
 
     yield one('good')
     yield one('absent once', 1)
+    yield one('absent twice', 2)
     yield one('absent three times', 3)
     yield one('absent until restart', 4, reason='the card is missing')
     for index, (block, piece, offset, _) in enumerate(reads):
@@ -115,6 +116,8 @@ def cases(row, words, front, table, fast, archive, layout):
             yield one(f'six {order} PF6 {where}', 1, 6, offset, order, block)
     for block, piece, offset, _ in dict.fromkeys((reads[0], reads[-1])):
         for order in ('before', 'between', 'after'):
+            # Both limits at once. Each last retry must still get a turn.
+            yield one(f'last retries {order} PF6 at {block}.{piece}', 3, 6, offset, order, block)
             # Before the driver begins, only the recovery start can sample the switch.
             yield one(f'exhausted {order} PF6 at {block}.{piece}', int(order != 'before'), 7, offset, order, block,
                       "the card can't be read")

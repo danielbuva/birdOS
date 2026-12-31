@@ -127,13 +127,18 @@ assert card.payload_sectors(image, bytes(1280 + 80000 + 90000), plan) == (2, 3, 
 for sizes in ((10000,), (40000,), (40000, 60123, 65000)):
     trials = rows(sizes)
     plan = trials[0][2]['plan']
-    assert len(trials) == len({name for name, _, _ in trials}) == 9 * len(plan) + (13 if len(plan) > 1 else 10)
+    assert len(trials) == len({name for name, _, _ in trials}) == 9 * len(plan) + (20 if len(plan) > 1 else 14)
     assert [t['prefix'] for _, _, t in trials if 'prefix' in t] == list(range(len(plan)))
     for sector, _ in plan:
         missed = sorted((t['spoiled'][3], t['tf1'], t['order']) for _, path, t in trials
                         if path == 'fast' and 'spoiled' in t and t['spoiled'][2] == 512 * sector
-                        and t['spoiled'][3] <= 6)
+                        and t['tf1'] <= 1 and t['spoiled'][3] <= 6)
         assert missed == sorted([(1, 0, ''), (6, 0, 'before')] +
                                 [(n, 1, order) for n in (1, 6) for order in ('before', 'between', 'after')])
+    limits = {(t['spoiled'][2], t['order']) for _, path, t in trials
+              if path == 'fast' and t['tf1'] == 3 and 'spoiled' in t and t['spoiled'][3] == 6}
+    assert limits == {(sector * 512, when) for sector, _ in (plan[0], plan[-1])
+                      for when in ('before', 'between', 'after')}
+    assert {t['tf1'] for _, path, t in trials if path == 'fast' and 'spoiled' not in t} == {0, 1, 2, 3}
     assert all(t['again'] and t['restarts'] == 1 for _, path, t in trials if path == 'U-Boot')
 print('ok - every late piece alone, before, during and after a negative sample')
