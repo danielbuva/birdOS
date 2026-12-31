@@ -1,0 +1,94 @@
+# Counting a game start
+
+The test presses A on a game in Recent. The launcher writes the ordinary
+request and exits. The guest starts `bird-scope` with that request. The
+installed frontend in the test filesystem opens the core. An independent
+reader checks the buffer being scanned out at each refresh.
+
+Game Boy and SNES use [our moving patterns](../frame_roms.py).
+The PlayStation disc and N64 cartridge draw red, green and blue bands.
+The N64 cartridge uses the HLE display list builder from the source
+revision in [cores.lock](../../system/cores.lock). The guest selects the
+HLE signal processor explicitly for that test. The CPU setting stays at
+its default. No game, console firmware, save or account is needed.
+
+## What it counts
+
+The reader samples RGB inside the frame. It ignores the menu buffer,
+black frames, padding, alpha, a uniform flash and notices confined to the
+edges. It waits for a pattern in the center on Game Boy and SNES. On
+PlayStation and N64 all three colors have to be in place at every
+sample. The reader skips a buffer with an unfinished write, brackets
+each read with the [Linux DMA buffer synchronization calls](https://docs.kernel.org/driver-api/dma-buf.html)
+and checks that the display still names the same buffer afterward. These are tests
+of specific programs. A dark title or a logo outside the sampled area in
+another game can take longer to register.
+
+QEMU runs with a single translation thread. Three harmless instructions in
+[the reader](probe.c) mark the press, each return from the wait for a
+refresh and the recognition of the picture. [The plugin](count.c) counts
+each guest instruction that runs from the press through the wait for the
+matching refresh. This includes Linux, the other tasks and checks of
+earlier frames. The last sample is outside the count.
+
+The other clock is virtual time from the press to the display event.
+It includes idle time. The report also gives the launcher's proportional
+share of memory before the press and the frontend's share just after
+the picture, in KiB. Software rendering in this guest costs a great many
+CPU instructions. Neither clock measures the wait on a handheld or
+the time for light to reach a particular row.
+
+The first start of **each** system drops the guest's page cache after
+the menu is ready. The second leaves the cache alone. Both use new
+processes. A tiny service responder supplies readiness in the guest,
+audio goes to the null driver, and automatic saves are off. This test
+cannot establish sound, input timing, resume, power or save safety.
+
+## Running a pair
+
+Use a Linux build environment with the birdOS cross compiler, a static
+AArch64 BusyBox, [H700 QEMU 8.2.2](../../cloud/README.md#boot-order-guest)
+configured with `--enable-plugins`, device tree tools, cpio,
+SquashFS tools and a native C compiler. Use the same board files, test
+programs, Linux build, launcher and cores for both runs. Run in a
+temporary directory. Set `LAB` to this directory in the checkout and
+`REPO` to the checkout's root.
+
+1. Set `ROOT` to the staged system tree with `usr/bin/bird-scope`, the
+   shared libraries, packaged defaults, RetroArch assets and the four
+   libretro cores with their info files and identities. Set `SDK` to the
+   apps SDK. Set `SOFTPIPE` to a staged build of Mesa for AArch64 with
+   EGL, GBM, GLES, Gallium swrast and shared glapi, without LLVM. It
+   supplies the display driver in the guest only. Use the target's own
+   Mesa version.
+2. Set `N64_TOOLS` to `tools/ci` of the pinned ParaLLEl N64 source.
+   Make the four programs, the catalog and the reader once.
+
+```sh
+python3 -B "$LAB/pictures.py" roms "$N64_TOOLS"
+python3 -B "$REPO/generate-launcher-catalog.py" roms --output catalog.h --binary-output library.catalog
+aarch64-birdos-linux-gnu-gcc -std=gnu11 -O2 -mcpu=cortex-a53 -static -s \
+    -I"$SDK/usr/include/libdrm" -Wall -Wextra -Werror "$LAB/probe.c" -o probe
+```
+
+3. Set `QEMU_H700` to the emulator and `QEMU_INCLUDE` to the folder
+   containing the upstream [8.2.2 plugin header](https://github.com/qemu/qemu/blob/v8.2.2/include/qemu/qemu-plugin.h).
+   Supply the uncompressed kernel `Image`, board description, static
+   BusyBox, launcher and two builds of RetroArch. Use a regular file for
+   each test filesystem. The emulator keeps writes in a temporary layer.
+   The initramfs and the writable home disappear on exit.
+
+```sh
+export QEMU_H700 QEMU_INCLUDE
+for name in before after; do
+    bash "$LAB/card.sh" "$ROOT" "$SDK" "$SOFTPIPE" "$name/retroarch" . "$name.card"
+    bash "$LAB/run.sh" Image board.dtb "$name.card" busybox bird-launcher probe >"$name.log"
+done
+python3 -B "$LAB/compare.py" before.log after.log
+```
+
+The comparison requires a complete pair in the same order with the same
+first sampled pixels for each case. The individual logs include the
+refresh sequence, sample colors and the display buffer number. For one
+case, append e.g. `GB-cold GB-again` to the arguments of `run.sh`. The
+comparison needs all four systems.

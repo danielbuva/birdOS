@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Check the display reader and the serial report before using the board."""
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+here = Path(__file__).resolve().parents[3] / 'tools/a53/first-picture'
+sys.path.insert(0, str(here))
+import compare
+import pictures
+
+
+def sample():
+    sections = []
+    for name, start in compare.CASES:
+        case = f"{name} {start}"
+        sections.append(f"""BEGIN {case}
+MEM menu Rss: 240
+Pss: 210
+INSTRUCTIONS 123456 waits=12 sample=13
+press 2 menu=7 digest=11223344
+scan 100 at=101 seq=50 buffer=8 sig=aaaaaa00 colors=ff0000,00ff00,0000ff inner=255 lit=50 wrong=0
+picture 100 sampled=101 sig=aaaaaa00
+MEM play Rss: 5000
+Pss: 4800
+END {case} 0""")
+    return "\n".join([*sections, 'DONE', ''])
+
+
+def rejects(before, broken):
+    try:
+        compare.compare(before, compare.read(broken))
+    except ValueError:
+        return
+    raise AssertionError("accepted incomplete or changed launch")
+
+
+def main():
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        binary = folder / 'reader'
+        subprocess.run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+                        '-I', here, here / 'check-pixels.c', '-o', binary], check=True)
+        subprocess.run([binary], check=True)
+        pictures.ps(folder / 'demo.cue')
+        data = (folder / 'demo.bin').read_bytes()
+        assert len(data) == 64 * 2352
+        assert data[16 * 2352 + 25:16 * 2352 + 30] == b'CD001'
+        assert data.count(b'PS-X EXE') == 1
+        assert 'FILE "demo.bin" BINARY' in (folder / 'demo.cue').read_text()
+    log = sample()
+    result = compare.read(log)
+    with redirect_stdout(StringIO()) as stream:
+        compare.compare(result, result)
+    assert len(stream.getvalue().splitlines()) == 9
+    for old, new in [('DONE', ''), ('END PS cold 0', 'END PS cold 3'),
+                     ('INSTRUCTIONS', 'count'), ('GB cold', 'GB again'),
+                     ('11223344', 'aaaaaa00'), ('inner=255', 'inner=0'),
+                     ('waits=12', 'waits=0'), ('sampled=101', 'sampled=99'),
+                     ('00ff00', 'ff0000'), ('menu Rss', 'game Rss'),
+                     ('123456', '0'), ('aaaaaa00', 'bbbbbb00'),
+                     ('wrong=0', 'wrong=1'), ('buffer=8', 'buffer=7'), ('menu=7', 'menu=0'),
+                     ('sample=13', 'sample=0'), ('colors=', 'r='),
+                     ('END GB', 'FAIL\nEND GB')]:
+        rejects(result, log.replace(old, new))
+    print('ok: game pixels, CD image and complete matching runs')
+
+
+if __name__ == '__main__':
+    main()
