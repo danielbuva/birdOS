@@ -32,7 +32,7 @@ def timing(ns):
                 p99=round(a[math.ceil(len(a)*.99)-1]/1e6, 3), maximum=round(a[-1]/1e6, 3))
 
 
-def panel(path, swaps):
+def panel(path, swaps, headless=False):
     feedback = list(values(path, 32768))
     require(len(feedback) == len(swaps), "need feedback for every SDL swap")
     last = seq = 0
@@ -45,7 +45,11 @@ def panel(path, swaps):
             pending = status == "Q"
             continue
         require(not pending, "feedback gap")
-        require(status == "V" and flip >= issued and flip > last and frame > seq, "invalid presentation")
+        require(status == "V" and flip >= issued and flip > last, "invalid presentation")
+        if headless:
+            require(frame == 0 and flags == 0, "expected a headless presentation without a refresh counter")
+        else:
+            require(frame > seq, "missing or repeated refresh counter")
         last, seq = flip, frame
     return [row[1][1] for row in feedback], [row[1][2] for row in feedback], [row[0] for row in feedback]
 
@@ -60,7 +64,27 @@ def next_point(data, t, end, match=None):
     raise ValueError("missing stage or response outside tap")
 
 
-def report(path, feedback=None, skip=60, span=None):
+def trend(blanks):
+    """Estimate speed from all timestamps, alongside the exact elapsed time.
+
+    Regress elapsed time on cumulative emulated time. Subtract the first
+    timestamp to keep precision. This reduces the effect of a single late
+    wake at either end. A long stall in the middle will still count.
+    """
+    emulated, elapsed = [], []
+    total = 0
+    for ns, period in blanks:
+        emulated.append(total)
+        elapsed.append(ns - blanks[0][0])
+        total += period
+    center = sum(emulated) / len(emulated)
+    divisor = sum((x - center) * y for x, y in zip(emulated, elapsed))
+    require(divisor > 0, "no progress")
+    return 100 * sum((x - center) ** 2 for x in emulated) / divisor
+
+
+def report(path, feedback=None, skip=60, span=None, *, headless=False):
+    require(not headless or feedback, "headless measurements need compositor feedback")
     points = collections.defaultdict(list)
     for kind, (ns, arg) in values(path, 131072):
         require(len(kind) == 1 and kind in "ICKGFLBEWHPSTV" and ns > 0 and arg >= 0, "invalid trace event")
@@ -93,7 +117,7 @@ def report(path, feedback=None, skip=60, span=None):
             tasks[i] = n
             swaps.append((s, v))
     require(swaps and len(swaps) == len(points["S"]), "unpaired swap")
-    flips, sequences, statuses = panel(feedback, swaps) if feedback else ([], [], [])
+    flips, sequences, statuses = panel(feedback, swaps, headless) if feedback else ([], [], [])
     require(len(points["W"]) == len(points["H"]) == len(points["E"]), "incomplete wait")
     overlap, deferred, submitted, during = 0, 0, [], 0
     for (e, wait), (w, early), (h, after) in zip(points["E"], points["W"], points["H"]):
@@ -106,13 +130,14 @@ def report(path, feedback=None, skip=60, span=None):
         submitted.append(p - e)
         if idx in tasks:
             during += swaps[tasks[idx]][0] < h
-    result = dict(vblanks=len(blanks), speed_percent=round(speed * 100, 3), interval_ms=timing(intervals),
+    result = dict(vblanks=len(blanks), speed_percent=round(speed * 100, 5), interval_ms=timing(intervals),
+                  trend_percent=round(trend(blanks), 5),
                   nominal_ns=nominal, elapsed_ns=elapsed,
                   presented_tasks=len(tasks), skipped_swaps=len(points["P"]) - len(swaps),
                   deferred=deferred, early=overlap, swaps_before_wait_end=during,
                   end_to_present_ms=timing(submitted) if submitted else None)
     if feedback:
-        result.update(panel_reports=statuses.count("V"), discarded=statuses.count("D"),
+        result.update(headless=headless, panel_reports=statuses.count("V"), discarded=statuses.count("D"),
                       pending=statuses.count("Q"))
     # Only the generated game has one A read and SetFrameBuf per vblank
     # and the same two buffers alternating. Do not infer a response in
@@ -149,16 +174,18 @@ def report(path, feedback=None, skip=60, span=None):
             steps["panel"] = flips[n]
             first = bisect_right(shown, start)
             older.append(bisect_left(shown, flips[n]) - first)
-            refreshes.append(refresh_count(start, shown, seq, first, sequences[n]))
+            if not headless:
+                refreshes.append(refresh_count(start, shown, seq, first, sequences[n]))
         else:
             older.append(n - bisect_right(swaps_at, start))
         ticks.append(bisect_right(points["B"], (swap, math.inf)) - bisect_right(points["B"], (start, math.inf)))
         for left, right in zip(steps, list(steps)[1:]):
             times[left + "_to_" + right].append(steps[right] - steps[left])
         times["total"].append(steps.get("panel", swap) - start)
-    if feedback:
+    if feedback and not headless:
         result["estimated_refreshes"] = dict(collections.Counter(refreshes))
-    result.update(edges=len(older), end="presentation" if feedback else "swap",
+    end = "headless" if headless else "presentation" if feedback else "swap"
+    result.update(edges=len(older), end=end,
                   older=dict(collections.Counter(older)), emulated_vblanks=dict(collections.Counter(ticks)),
                   milliseconds={k: timing(v) for k, v in times.items()})
     return result
@@ -167,14 +194,18 @@ def report(path, feedback=None, skip=60, span=None):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("runs", type=Path, nargs="+", help="directories with a psp file")
-    p.add_argument("--panel", action="store_true", help="also require the presented file from feedback.c")
+    surface = p.add_mutually_exclusive_group()
+    surface.add_argument("--panel", action="store_true", help="also require presentations and refresh counters")
+    surface.add_argument("--headless", action="store_true", help="require timestamp-only headless presentations")
     p.add_argument("--skip", type=int, default=60, help="skip startup vblanks in speed only")
     p.add_argument("--span", type=int, help="compare speed over exactly this many vblank intervals")
     a = p.parse_args()
     if a.skip < 0:
         p.error("invalid startup count")
     for root in a.runs:
-        print(json.dumps(dict(run=root.name, **report(root / "psp", root / "presented" if a.panel else None, a.skip, a.span))))
+        feedback = root / "presented" if a.panel or a.headless else None
+        result = report(root / "psp", feedback, a.skip, a.span, headless=a.headless)
+        print(json.dumps(dict(run=root.name, **result)))
 
 
 if __name__ == "__main__":

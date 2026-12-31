@@ -263,6 +263,12 @@ compositor's presentation time still excludes the scan to the row and
 the panel's response. Without this library the last timestamp is the
 start of the swap.
 
+A headless kiosk can return presentation timestamps with every refresh
+counter and flag set to zero. Use `--headless` only for that case. It
+counts older buffers that the compositor presented, with no estimate of
+physical refreshes. The panel check rejects these reports. Headless
+timers can run slower than the emulated display.
+
 Copy `psp` and, when present, `presented` from `/run/bird-lab` into a fresh
 directory for each run. Compare the same settings with the switch unset
 and set. Run the speed test without injected keys in a repeatable scene.
@@ -274,8 +280,10 @@ python3 -B tools/a53/press/psp.py --skip 60 --span 1800 stock1 early1 early2 sto
 
 `--skip` and `--span` affect speed only. Compare the same count of emulated
 vertical blank intervals and check that the nominal durations match.
-Speed is emulated duration divided by elapsed time. Count skipped swaps
-and inspect long intervals too. A faster swap cannot excuse any slower
+Speed is emulated duration divided by elapsed time. `trend_percent`
+also estimates speed from a straight line fitted to all the blank times.
+This makes a late wake at the very end easier to spot. Check both
+measures, count skipped swaps and inspect long intervals too. A faster swap cannot excuse any slower
 play. Check demanding scenes at full speed on the handheld. An offscreen
 run can show the order of the calls, but cannot establish how much time
 the display or GPU takes.

@@ -36,6 +36,8 @@ def test(directory):
     a = psp.report(trace, presented, 0)
     assert a["speed_percent"] == 100 and a["edges"] == 2 and a["early"] == 5
     assert a["panel_reports"] == 10 and a["estimated_refreshes"] == {1: 2}
+    assert a["trend_percent"] == 100 and not a["headless"]
+    assert psp.trend([(50, 10), (70, 15), (100, 10)]) == 50
     assert a["end"] == "presentation" and psp.report(trace, skip=0)["end"] == "swap"
     assert a["older"] == {0: 2} and a["emulated_vblanks"] == {1: 2}
     a = psp.report(trace, skip=2, span=4)
@@ -66,7 +68,19 @@ def test(directory):
                 panel.replace(wp[2], wp[1]), panel.replace(" 3 3\n", " 2 3\n")):
         presented.write_text(bad)
         rejected()
+    headless = [" ".join(x.split()[:3]) + " 0 0" for x in wp]
+    presented.write_text("\n".join(headless) + "\nend 10\n")
+    rejected()
+    b = psp.report(trace, presented, 0, headless=True)
+    assert b["headless"] and b["end"] == "headless" and "estimated_refreshes" not in b
+    assert b["older"] == {0: 2}
     presented.write_text(panel)
+    try:
+        psp.report(trace, presented, 0, headless=True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted a refresh counter as a headless clock")
     for bad in (text.replace("I ", "! ", 1), text[:-4],
                 text.replace(f"T {interval+80} 0", f"T {interval+80} 1"),
                 text.replace(f"L {4*interval+40} {0x04088000}", f"L {4*interval+40} {0x04000000}"),
