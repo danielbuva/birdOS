@@ -12,7 +12,7 @@ hides box art). The first line is the one place on the handheld that
 says birdOS. It takes the colors of the look in use.
 
 The menu opens Welcome once on a new card. Select + Start skips the
-introduction. Settings > System > Welcome opens it again.
+introduction. Settings > System > Replay intro opens it again.
 
 The game count comes from the catalog when the talk reaches that point.
 With no games, Welcome explains how to copy them. If the catalog is not
@@ -28,7 +28,7 @@ ready yet, the talk ends without waiting for the scan. The
 - `run_welcome` in the supervisor runs it and brings the menu back. Exit 1 puts the file back. Around it, on a card
   with Wi-Fi, it does what `run_wifi` does: background jobs are stopped and the last network stop waited for, and
   the network is stopped behind the menu only if the Wi-Fi screen was opened (it stays on if it was joined).
-- **Again:** Settings > System > Welcome plays the talk once more, without the language list (Language has its own
+- **Again:** Settings > System > Replay intro plays the talk once more, without the language list (Language has its own
   row) and without a mark left behind.
 - **Cost on every other card:** one `openat` that finds nothing, once a start, after the menu takes buttons
   (`launcher-runtime-host.c` counts it). No later menu looks.

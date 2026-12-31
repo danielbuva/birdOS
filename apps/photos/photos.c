@@ -506,20 +506,26 @@ static void draw_cell(int at)
         kit_text(x + CELL_W / 2 - 8, y + CELL_H / 2 - 14, 3, KIT_QUIET, "?");
 }
 
-static void grid_title(void)
+static void grid_title_text(void)
 {
     char text[64];
-    kit_fill(50, 18, KIT_W - 100, 46, KIT_BACK);
     snprintf(text, sizeof(text), kit_word("%d OF %d"), chosen + 1, count);
     int w = kit_text_width(text, 3);
     kit_text(KIT_W - 66 - w, 26, 3, KIT_TEXT, text);
     kit_text_cut(66, 26, KIT_W - 150 - w, 3, KIT_TEXT, album->title);
 }
 
+static void grid_title(void)
+{
+    kit_fill(50, 18, KIT_W - 100, 46, KIT_BACK);
+    grid_title_text();
+}
+
 static void draw_grid(void)
 {
     kit_page("");
-    grid_title();
+    /* This standalone page already cleared the heading to KIT_BACK. */
+    grid_title_text();
     for (int i = 0; i < ACROSS * DOWN; i++)
         draw_cell(top * ACROSS + i);
     kit_help(album_count > 1 ? "A VIEW   L1 R1 PAGE   START SLIDESHOW   B FOLDERS" :

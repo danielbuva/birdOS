@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../../../apps/kit/bird-kit.h"
+#include "first-picture-fixture.h"
 #include "../../../apps/kit/bird-read.h"
 
 static char expected[512];
@@ -46,23 +47,39 @@ static void close_kit(void){kit_closes++;}
 #undef kit_close
 
 static struct kit_event wait_kit(int timeout){
+#ifdef BIRD_FIRST_PICTURE
+    measure_end();
+#endif
     assert(timeout==-1);
     waits++;
     assert(opens==1 && lines==3 && closes==1 && kit_opens==1);
     assert(chosen[0]==KIT_SELECT && chosen[1]==KIT_R1 && !odd);
     assert(list.count==ACTIONS);
+    const uint32_t *canvas=kit_canvas();
     unsigned ink=0;
     for(int y=80;y<400;y++)for(int x=50;x<KIT_W-50;x++)
-        ink+=kit_canvas()[y*KIT_W+x]==KIT_TEXT;
+        ink+=canvas[y*KIT_W+x]==KIT_TEXT;
     assert(ink);
+#ifdef BIRD_FIRST_PICTURE
+    first_picture_capture();
+#endif
     return (struct kit_event){KIT_QUIT,0};
 }
 int main(int argc,char **argv){
+#ifdef BIRD_FIRST_PICTURE
+    assert(argc==3);
+#else
     assert(argc==2);
+#endif
     snprintf(expected,sizeof expected,"%s/shortcuts",argv[1]);
     assert(!setenv("BIRD_STATE",argv[1],1));
+#ifdef BIRD_FIRST_PICTURE
+    first_picture_begin(argv[2]);
+#endif
     assert(!shortcut_main());
     assert(waits==1 && kit_closes==1);
+#ifndef BIRD_FIRST_PICTURE
     puts("PASS one settings stream, two recorded lines plus EOF, one first-picture wait");
+#endif
     return 0;
 }

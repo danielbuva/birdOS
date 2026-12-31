@@ -113,6 +113,12 @@ def stage(work, headers_root):
         if not found:
             raise SystemExit(f"no headers for {name}: install its -dev package")
         shutil.copytree(found, sdk / name)
+    # zlib supplies just these public headers, not the host C library.
+    for header in ("zlib.h", "zconf.h"):
+        found = next((p for p in (headers_root / "usr/include" / header,
+                                 headers_root / "usr/include/x86_64-linux-gnu" / header) if p.is_file()), None)
+        if found:
+            shutil.copy(found, sdk / header)
     (sdk / "dbus-arch/dbus").mkdir(parents=True)
     shutil.copy(next((headers_root / "usr/lib").glob("*/dbus-1.0/include/dbus/dbus-arch-deps.h")), sdk / "dbus-arch/dbus")
     return {**onward_inputs(work), "/recipe": SYSTEM, "/kit": ROOT, "/phone": ROOT / "tools/phone", "/contract": contract,
@@ -133,12 +139,18 @@ def main():
     parser.add_argument("--cc", help="default: aarch64-linux-gnu-gcc-14, or clang")
     parser.add_argument("--headers-root", type=Path, default=Path("/"),
                         help="root containing usr/include and usr/lib dependency headers (default: /)")
+    parser.add_argument("--compile-only", action="store_true",
+                        help="skip clang's menu/look link checks; compile system and player only")
+    parser.add_argument("--extra-warnings", action="store_true",
+                        help="also check format literals and strict prototypes in compile-only lanes")
     args = parser.parse_args()
     clang = args.which == "clang"
     cc = shutil.which(args.cc or ("clang" if clang else "aarch64-linux-gnu-gcc-14"))
     if not cc:
         raise SystemExit("no such compiler")
     failed, count = [], 0
+    extra_warnings = (["-Wformat=2", "-Wno-format-nonliteral", "-Wstrict-prototypes"]
+                      if args.extra_warnings else [])
 
     def run(label, command, **more):
         nonlocal count
@@ -159,7 +171,7 @@ def main():
         first = ["--target=aarch64-linux-gnu", "-Wno-unused-command-line-argument"] if clang else []
         for recipe, name, words in commands():
             flags, sources = split(words)
-            flags = first + [mapped(f, where) for f in flags] + ["-isystem", str(where["/sdk"])]
+            flags = first + [mapped(f, where) for f in flags] + ["-isystem", str(where["/sdk"])] + extra_warnings
             variants = [[], ["-DBIRD_SPLIT"]] if name == "bird-scope" else [[]]
             for extra in variants:
                 for source in sources:
@@ -167,8 +179,9 @@ def main():
                         [cc, *flags, *extra, "-c", mapped(source, where), "-o", "/dev/null"])
         # Ubuntu's fortify headers warn where the SDK's don't.
         run("player: bird-play.c", ["sh", ROOT / "apps/player/build.sh", "/dev/null", cc, *first, "-mcpu=cortex-a53",
-                                    "-O2", "-fpie", "-c", "-U_FORTIFY_SOURCE"])
-        if clang:
+                                    "-O2", "-fpie", "-c", "-U_FORTIFY_SOURCE",
+                                    "-isystem", str(where["/sdk"]), *extra_warnings])
+        if clang and not args.compile_only:
             tools = {"CLANG": cc, "LLD": shutil.which("ld.lld"), "READELF": shutil.which("llvm-readelf")}
             if not all(tools.values()):
                 raise SystemExit("needs ld.lld and llvm-readelf")

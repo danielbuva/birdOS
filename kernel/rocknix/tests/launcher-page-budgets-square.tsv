@@ -1,0 +1,26 @@
+# V2: matched ARM64 Clang/LLD 19.1.7, Debian libc 2.41-11cross1, QEMU-user 10.0.13; 720x720.
+page:home	28000
+page:menu-play	62132
+page:menu-tools	29931
+page:menu-manage	36949
+page:menu-quit	72693
+page:menu-manage-network	34195
+page:menu-manage-screen	39314
+page:menu-manage-appearance	29733
+page:menu-manage-controls	26237
+page:menu-manage-battery	72612
+page:menu-manage-games	69150
+page:menu-manage-system	32805
+page:menu-manage-screen-step	39354
+page:menu-manage-appearance-topbar	30975
+page:menu-manage-controls-keys	45327
+page:menu-manage-games-saves	31227
+page:menu-manage-system-about	81218
+page:menu-manage-system-storage	23662
+page:menu-manage-system-menulock	43884
+app-page:menu-create	26967
+app-page:menu-play-ports	54612
+app-page:menu-create-art	52031
+app-page:menu-create-music	57895
+app-page:menu-create-writing	64665
+app-page:menu-manage-appearance-themes	60506
