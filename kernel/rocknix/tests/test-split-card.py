@@ -117,6 +117,13 @@ def rows(sizes):
     return list(card.cases(row, str, front, table, fast, archive, {}))
 
 
+# The prefix and both blocks end within a sector. Both shared
+# boundaries cost a second read. The backup copy is never fetched.
+image = bytearray(513)
+struct.pack_into('<I', image, 56, 80000 + 90000)
+plan = rows((40000, 40000))[0][2]['plan']
+assert card.payload_sectors(image, bytes(1280 + 80000 + 90000), plan) == (2, 3, 158)
+
 for sizes in ((10000,), (40000,), (40000, 60123, 65000)):
     trials = rows(sizes)
     plan = trials[0][2]['plan']

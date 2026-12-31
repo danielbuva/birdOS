@@ -66,6 +66,14 @@ READ_CARD = r'''    mkdir("/check", 0755);
 '''
 
 
+def payload_sectors(fast, archive, plan):
+    """No faults. Count a shared sector each time it is requested."""
+    left, = struct.unpack_from('<I', fast, 56)
+    front = (len(fast) + SECTOR - 1) // SECTOR
+    prefix = (len(archive) - left + SECTOR - 1) // SECTOR
+    return front, prefix, sum(size // SECTOR for _, size in plan)
+
+
 def cases(row, words, front, table, fast, archive, layout):
     length, left, middle = struct.unpack_from('<Q2I', fast, 48)
     if length != struct.unpack_from('<I', front, table)[0]:

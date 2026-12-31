@@ -392,7 +392,12 @@ def beside(files, work, start, revised):
         linked = os.environ['SPLIT']
         layout = runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))
         table = layout['places_of'](Path(linked))['bird_late_table']
-        return tuple(split_card.cases(row, words, divided(linked)[0], table, fast, archive, layout))
+        cases = tuple(split_card.cases(row, words, divided(linked)[0], table, fast, archive, layout))
+        plan = cases[0][2]['plan']
+        first, prefix, rest = split_card.payload_sectors(fast, archive, plan)
+        print(f'TF1 payload without faults, 512-byte sectors: FAST {first}, archive prefix {prefix}, '
+              f'Linux {rest} in {len(plan)} reads, total {first + prefix + rest}', flush=True)
+        return cases
     entry = struct.unpack_from('<Q', start, 16)[0] - 0x4a100000
     hangs = signed(start, at=entry, instruction=0x14000000)
     (work / 'fast-front').write_bytes(divided(os.environ['SPLIT'])[0])

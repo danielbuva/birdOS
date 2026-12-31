@@ -603,6 +603,21 @@ For a quick regression try
 each piece Linux must read, or select a few with e.g. `ONLY='TF1 .* block 24 piece '`.
 The block numbers belong to the link. A test that misses its target fails.
 
+The first line for TF1 counts the payload in 512-byte sectors. The
+front file and the archive prefix each round up. Linux starts each
+block at the containing sector, so a shared sector can be read again.
+The whole loader's backup copy is excluded. This is a prediction for
+a good start. The test checks every Linux transfer against it. It does
+not count filesystem metadata, the loader, the whole kernel or the
+test's later read of the selector.
+
+To compare the ordinary links, drop both test flags and the added
+list, then run `ONLY='TF1 good$'` with each regular `SPLIT`. Include
+the files' byte sizes. Two links can cost the same sectors even when
+they compress to different sizes. The tests named `timeout block`
+also work without a kernel test hook. Those named `before PF6`,
+`between PF6`, `after PF6` and `absent at block` need the test link.
+
 [split_card.py](split_card.py) gets the addresses from that kernel and
 the FAT image made for that start. Its reference is the actual packed
 file, including unaligned block boundaries and the duplicate middle
