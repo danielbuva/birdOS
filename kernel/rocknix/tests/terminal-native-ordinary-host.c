@@ -84,6 +84,19 @@ int main(int argc, char **argv)
     if(argc==4) return redraw_case(argv[1],argv[2],argv[3]);
 #endif
     assert(cell_h==(small?16:24) && cell_w==(small?8:12) && pty.fd==-1);
+#ifdef BIRD_TERMINAL_INITIAL_REFERENCE
+    /* The first picture must match the established cursor-row painter.
+     * The same libvterm reset supplies the blank cells and cursor. */
+    static uint32_t first[KIT_W*KIT_H];
+    memcpy(first,kit_canvas(),sizeof(first));
+    assert(cursor_shown && cursor.row>=0 && cursor.row<rows &&
+           cursor.col>=0 && cursor.col<columns);
+    dirty[cursor.row]=true;
+    draw_rows();
+    draw_help();
+    if (typing) kit_keys_draw(&keys);
+    assert(!memcmp(first,kit_canvas(),sizeof(first)));
+#endif
     write_text("Original\r\n\033[4mTest\033[0m");
     assert(cell_at((VTermPos){0,0}).letter=='O');
     struct cell c=cell_at((VTermPos){1,0});
