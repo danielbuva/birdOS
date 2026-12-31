@@ -15,6 +15,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 APP = ROOT/"apps/vulkan"
+unit = "check" if "--check" in sys.argv else "page"
 ccs = [shlex.split(os.environ.get(name, "")) for name in ("BIRD_Q8_CC", "BIRD_ARM64_GCC")]
 paths = [os.environ.get(name) for name in ("BIRD_SDL2_SOURCE", "BIRD_VULKAN_HEADERS_SOURCE", "BIRD_GLSLANG")]
 if not all(ccs) or not all(paths):
@@ -44,8 +45,8 @@ with tempfile.TemporaryDirectory(prefix="bird-vulkan-page-compile-") as temp:
         result = subprocess.run([*cc, "-mcpu=cortex-a53", "-O2", "-std=gnu11", "-Wall", "-Wextra", "-Werror",
                                  "-Wformat=2", "-Wstrict-prototypes", "-I", vk/"include", "-I", work,
                                  "-I", sdl/"include", "-I", ROOT/"apps/kit", "-I", ROOT/"launcher",
-                                 "-c", APP/"page.c", "-o", obj], capture_output=True, text=True, timeout=90)
+                                 "-c", APP/(unit + ".c"), "-o", obj], capture_output=True, text=True, timeout=90)
         assert result.returncode == 0 and not result.stderr, (name, result.returncode)
         elf = obj.read_bytes()[:64]
         assert elf[:6] == b"\x7fELF\x02\x01" and struct.unpack_from("<HH", elf, 16) == (1, 183)
-        print(f"PASS Vulkan page: ARM64 {name}, actual compiled shader headers, zero diagnostics")
+        print(f"PASS Vulkan {unit}: ARM64 {name}, actual compiled shader headers, zero diagnostics")
