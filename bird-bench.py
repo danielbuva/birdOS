@@ -376,23 +376,36 @@ def release_steps(log):
     # These boundaries nest inside init_release_loader. Reject partial,
     # duplicate or interleaved traces without losing the outer time.
     matches = re.findall(r"^\[\s*(\d+)\.(\d{6})\]\s+bird-init "
-                         r"(step=release_loader(?:_done)?|release=[\w-]+)$", log, re.M)
+                         r"((?:step|release)=[\w-]+)$", log, re.M)
+    loader = [i for i, (_, _, key) in enumerate(matches)
+              if key.startswith("release=") or key in ("step=release_loader", "step=release_loader_done")]
+    if not loader:
+        return {}
+    matches = matches[loader[0]:loader[-1] + 1]
     phases = tuple(key for _, _, key in matches)
+    times = [int(sec) * 1000000 + int(us) for sec, us, _ in matches]
+    if times != sorted(times):
+        return {}
+    # bird-onward opens storage before returning from the loader. Like
+    # init_steps, end the bind at the first storage mark. Require all
+    # three storage intervals and the return, even though we omit them.
+    finish = ("step=release_loader_done",)
+    storage = ("step=storage_image", "step=storage_namespace", "step=storage_done")
     # The native verifier checks the inventory, sizes and hashes in one
     # interval. Only the shell fallback marks the two inner boundaries.
     for inside in (("mount_setup", "inventory", "wait_images", "bind"),
                    ("mount_setup", "inventory", "sizes", "hashes", "wait_images", "bind"),
                    ("mount", "inventory", "sizes", "hashes", "bind")):
-        if phases == ("step=release_loader", *("release=" + name for name in inside),
-                      "step=release_loader_done"):
+        prefix = ("step=release_loader", *("release=" + name for name in inside))
+        if phases == prefix + finish:
+            break
+        if "sizes" not in inside and phases == prefix + storage + finish:
+            times = times[:-len(storage)]
             break
     else:
         return {}
     if "sizes" not in inside:
         inside = ("mount_setup", "verify", "wait_images", "bind")
-    times = [int(sec) * 1000000 + int(us) for sec, us, _ in matches]
-    if times != sorted(times):
-        return {}
     return {name: (end - start) / 1000 for name, start, end in
             zip(("hook", *inside), times, times[1:])}
 

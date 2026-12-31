@@ -385,6 +385,45 @@ ActiveEnterTimestampMonotonic=5760421"""
                     log.replace("step=release_loader_done", "step=other")):
             self.assertEqual(parse(bad), {})
 
+    def test_onward_counts_storage_once(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        parse = device["release_steps"]
+        log = """\
+[    0.020000] bird-init step=card_mode
+[    0.021000] bird-init step=release_loader
+[    0.023000] bird-init release=mount_setup
+[    0.025000] bird-init release=inventory
+[    0.029000] bird-init release=wait_images
+[    0.030000] bird-init release=bind
+[    0.036000] bird-init step=storage_image
+[    0.043000] bird-init step=storage_namespace
+[    0.045000] bird-init step=storage_done
+[    0.050000] bird-init step=release_loader_done
+[    0.051000] bird-init step=mount_sysroot
+[    0.052000] bird-init step=done
+"""
+        steps = device["init_steps"](log)
+        self.assertEqual(parse(log), dict(hook=2, mount_setup=2, verify=4, wait_images=1, bind=6))
+        self.assertEqual(sum(parse(log).values()), steps["release_loader"])
+        self.assertEqual(sum(steps.values()), 32)
+        for bad in (log.replace("storage_image", "unrelated"), log.replace("storage_namespace", "storage_done"),
+                    log.replace("0.043000", "0.046000"), log.replace("0.050000", "0.044000"),
+                    log.replace("step=release_loader_done", "step=other"),
+                    log.replace("step=card_mode", "release=bind"), log.replace("step=done", "release=inventory")):
+            self.assertEqual(parse(bad), {})
+        # With the usual order the storage steps are outside the hook.
+        shell = log.split("[    0.036000]")[0] + """\
+[    0.036000] bird-init step=release_loader_done
+[    0.037000] bird-init step=mount_sysroot
+[    0.039000] bird-init step=mount_storage
+[    0.040000] bird-init step=storage_image
+[    0.044000] bird-init step=storage_namespace
+[    0.046000] bird-init step=storage_done
+[    0.052000] bird-init step=done
+"""
+        self.assertEqual(parse(shell), parse(log))
+
     def test_autostart_requires_one_successful_ordered_trace(self):
         device = {}
         exec(BENCH["DEVICE_COLLECTOR"], device)

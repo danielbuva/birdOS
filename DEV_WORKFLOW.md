@@ -395,8 +395,11 @@ filesystem identification and I/O. It does not isolate ext4 CPU time.
 `release_inventory`, `release_sizes` and `release_hashes` run on BIRD
 while those lookups proceed. Hashing includes uncached reads. The
 `release_wait_images` interval measures only the remaining wait before
-`release_bind`. The loader joins the mount worker even if verification
-fails. Earlier serial builds report the full mount and image lookup as
+`release_bind`. In the optional native continuation the first storage
+mark ends the bind interval. The following three storage intervals
+are already separate rows in the top-level count, even though the
+loader has yet to return. The loader joins the mount worker even if
+verification fails. Earlier serial builds report the full mount and image lookup as
 `release_mount`. Compare the loader total across both layouts.
 
 The immutable initramfs includes `/opt/bird/bird-sha256` for the runtime
