@@ -180,13 +180,34 @@ def main():
     parser.add_argument("--dispatch-plugin", type=Path,
                         help="locally built launcher-action-dispatch.so from matching QEMU header")
     parser.add_argument("--nm", default="nm")
-    parser.add_argument("--action", choices=ACTIONS, action="append",
-                        help="measure only selected actions (default: all five)")
+    parser.add_argument("--action", action="append",
+                        help="measure selected actions: move, wrap, page, select, back, page:<key>, or app-page:<key>")
+    parser.add_argument("--page-moves", action="store_true",
+                        help="measure Down once on every reachable generated menu page")
+    parser.add_argument("--budget-file", type=Path,
+                        help="check marked dispatch limits listed as action<TAB>maximum")
     parser.add_argument("--barrier-proxy", action="store_true",
                         help="also count a no-inline profiled trace to barrier entry")
     args = parser.parse_args()
+    if args.page_moves and args.action:
+        parser.error("choose --page-moves or individual --action values")
+    if args.action and any(a not in ACTIONS and not re.fullmatch(r"(?:app-)?page:[a-z0-9-]+",a) for a in args.action):
+        parser.error("unknown action")
     if args.barrier_proxy and not args.qemu:
         parser.error("--barrier-proxy requires --qemu")
+    budgets = {}
+    if args.budget_file:
+        if not args.qemu or not args.page_moves:
+            parser.error("--budget-file requires --qemu and --page-moves")
+        for line in args.budget_file.read_text().splitlines():
+            if not line or line.startswith("#"):
+                continue
+            name, maximum = line.split("\t")
+            if name in budgets or not 0 < int(maximum) < MAX_TRACE_RECORDS:
+                raise ValueError("invalid or repeated budget entry")
+            budgets[name] = int(maximum)
+        if not budgets:
+            raise ValueError("empty dispatch budget")
     if args.dispatch_plugin:
         if not args.qemu:
             parser.error("--dispatch-plugin requires --qemu")
@@ -227,7 +248,24 @@ def main():
                                     max_bytes=MAX_STDOUT_BYTES, max_records=32)
             return stream_trace([args.qemu, "-one-insn-per-tb", "-d", "exec,nochain",
                                  exe, action, output], symbols, barrier)
-        for action in args.action or ACTIONS:
+        selected = args.action or ACTIONS
+        if args.page_moves:
+            inventory = run([*runner,release,"--list-pages"],stdout=subprocess.PIPE,text=True).stdout.splitlines()
+            selected = []
+            for line in inventory:
+                if line.startswith("held page:"):
+                    print(line,flush=True)
+                    continue
+                action, rows = line.split()
+                if not re.fullmatch(r"(?:app-)?page:[a-z0-9-]+",action) or int(rows)<=0 or action in selected:
+                    raise RuntimeError(f"invalid generated page inventory: {line}")
+                selected.append(action)
+                print(f"{action} rows={rows}",flush=True)
+            if not selected:
+                raise RuntimeError("no reachable generated pages")
+            if budgets and set(selected) != set(budgets):
+                raise RuntimeError("generated page inventory differs from dispatch budget; review coverage")
+        for action in selected:
             profile_raw = tmp / "profile.raw"
             release_raw = tmp / "release.raw"
             run([*runner, profile, action, profile_raw])
@@ -242,6 +280,8 @@ def main():
                     raise RuntimeError(f"{action}: traced/ordinary fixture output differs")
                 traced_raw.unlink()
                 print(f"{action} marked_guest_instruction_dispatches={instructions}", flush=True)
+                if budgets and instructions > budgets[action]:
+                    raise RuntimeError(f"{action}: {instructions} dispatches exceed budget {budgets[action]}")
             if args.barrier_proxy:
                 proxy_raw = tmp / "proxy.raw"
                 proxy_plain = run([*runner, proxy, action, proxy_raw], stdout=subprocess.PIPE)
