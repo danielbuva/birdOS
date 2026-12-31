@@ -1,13 +1,14 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <assert.h>
 #include <string.h>
+#define BIRD_FLIP_ROWS 1
 #include "picture.h"
 
 int main(void)
 {
     /* Pitch includes padding. The upper byte and padding are not visible. */
     enum { W = 360, H = 240, P = W * 4 + 128 };
-    static uint8_t data[H][P];
+    static uint8_t data[2 * H][P];
     struct picture black = measure(data[0], W, H, P);
     assert(!game_picture(&black, false) && !game_picture(&black, true));
     memset(data, 255, sizeof(data));
@@ -40,5 +41,15 @@ int main(void)
     memset(data[H / 2], 0, P);
     struct picture wrong = measure(data[0], W, H, P);
     assert(!game_picture(&wrong, true));
+    uint32_t left[64], right[64];
+    assert(!measure_rows(data[0], W, H, P, left));
+    assert(measure_rows(data[0], W, 2 * H, P, left));
+    data[385][W] ^= 1;
+    data[390][W + 3] ^= 1; /* alpha */
+    data[391][W] ^= 1;     /* unsampled */
+    data[395][W + 2] ^= 1;
+    assert(measure_rows(data[0], W, 2 * H, P, right));
+    for (unsigned i = 0; i < 64; i++)
+        assert((left[i] != right[i]) == (i == 61 || i == 63));
     return 0;
 }

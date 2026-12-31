@@ -51,6 +51,26 @@ static struct picture measure(const uint8_t *p, unsigned width, unsigned height,
     return x;
 }
 
+#ifdef BIRD_FLIP_ROWS
+/* For separate checks of mismatches. Keep the exact sampling grid and
+ * the same RGB order as measure(), resetting the digest on each row. */
+static bool measure_rows(const uint8_t *p, unsigned width, unsigned height,
+                         unsigned pitch, uint32_t result[64])
+{
+    if (height != 480)
+        return false;
+    for (unsigned k = 0; k < 64; k++) {
+        const uint8_t *row = p + (size_t)(80 + 5 * k) * pitch;
+        uint32_t h = 2166136261U;
+        for (unsigned i = width/4; i < width*3/4; i += 7)
+            for (unsigned c = 0; c < 3; c++)
+                h = (h ^ row[i*4+c]) * 16777619U;
+        result[k] = h;
+    }
+    return true;
+}
+#endif
+
 static bool bands(const struct picture *p)
 {
     if (p->wrong)

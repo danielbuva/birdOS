@@ -88,6 +88,13 @@ static void access_pixels(int fd, uint64_t op)
     }
 }
 
+#ifdef BIRD_FLIP_ROWS
+#ifndef BIRD_FLIP_READER
+#error Row diagnostics need the completed flip reader
+#endif
+static uint32_t row_digest[64];
+#endif
+
 static bool sample(int fd, uint32_t fb, struct picture *out)
 {
     struct drm_mode_fb_cmd2 b = { .fb_id = fb };
@@ -126,10 +133,13 @@ static bool sample(int fd, uint32_t fb, struct picture *out)
     const uint8_t *p = map + b.offsets[0];
     access_pixels(dma.fd, DMA_BUF_SYNC_START);
     *out = measure(p, b.width, b.height, b.pitches[0]);
+#ifdef BIRD_FLIP_ROWS
+    ok = measure_rows(p, b.width, b.height, b.pitches[0], row_digest);
+#endif
     access_pixels(dma.fd, DMA_BUF_SYNC_END);
     munmap((void *)map, size);
     close(dma.fd);
-    return true;
+    return ok;
 }
 
 static uint32_t current(int fd, uint32_t crtc)
@@ -237,6 +247,12 @@ static int watch(int pad, const char *card, bool stripes)
                    fb, p.digest, p.samples[0], p.samples[1], p.samples[2], p.spread, p.inner, p.lit, p.rows, p.wrong);
         if (ok && !seen++) {
             MARK(3);
+#ifdef BIRD_FLIP_ROWS
+            fputs("hashes", stdout);
+            for (unsigned i = 0; i < 64; ++i)
+                printf(" %08x", row_digest[i]);
+            putchar('\n');
+#endif
             printf("picture %lld sampled=%lld sig=%08x\n",
                    (long long)(blank - start), (long long)(t - start), p.digest);
         }

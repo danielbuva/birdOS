@@ -200,3 +200,18 @@ stored. Hardware pictures carry a marker. On every sixteenth step with
 new hardware output the test also samples the first 4 MiB of emulated
 system RAM. Use the display reader for the actual picture and listen
 to the output separately.
+
+## Locating a difference on the screen
+
+If the first picture has a different digest, repeat that single launch
+in each arm with a separate reader compiled with `-DBIRD_FLIP_READER`
+and `-DBIRD_FLIP_ROWS`. Use a 480-line display. The extra sampling makes
+these runs unsuitable for timings. The reader adds 64 digests for the
+same RGB samples grouped by row. No picture is saved.
+
+Use `python3 -B "$LAB/rows.py" before.log after.log` on the two reader
+logs. It prints the y coordinates that differ and exits 1 on differences.
+An incomplete log gives an error. When only the rows near a notice
+differ, repeat with the notice disabled on both sides to isolate it.
+Check the visible text with normal settings too. Equal row digests do
+not establish that the pixels outside the sampling grid agree.

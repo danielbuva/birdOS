@@ -59,6 +59,21 @@ def check_logs():
     reject(compare, n64, change(n64, 16, 7, "0000000000000020"), 104, False, True)
 
 
+def check_rows():
+    differences = runpy.run_path(str(lab / "rows.py"))["differences"]
+    scan = "scan 10 at=12 seq=3 buffer=8 sig=11223344 inner=254"
+    frame = "picture 10 sampled=12 sig=11223344"
+    values = [f"{i:08x}" for i in range(64)]
+    before = "\n".join((scan, "hashes " + " ".join(values), frame))
+    assert not differences(before, before)
+    changed = before.replace(values[61], "abcd0001").replace(values[63], "abcd0002")
+    assert differences(before, changed.replace("11223344", "55667788")) == [385, 395]
+    for bad in (changed, before + "\n" + before, before.replace(values[-1], ""),
+                before.replace("at=12", "at=11"), before.replace("hashes", "truncated"),
+                before.replace("11223344", "55667788"), before.replace(scan, "")):
+        reject(differences, bad, before)
+
+
 def check_source():
     source = """/**
  * core_init_libretro_cbs:
@@ -82,5 +97,6 @@ def check_source():
 
 if __name__ == "__main__":
     check_logs()
+    check_rows()
     check_source()
     print("play comparison and instrumentation checks passed")
