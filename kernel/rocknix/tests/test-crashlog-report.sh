@@ -224,3 +224,22 @@ cp "$here/tools/system/"{bird-crashlog.c,bird-refuses.h,bird-report.h,bird-room.
 { head -c 8192 /dev/zero; head -c 5000 /dev/zero | tr '\0' x; head -c 9000 /dev/urandom; } >"$root/dev/mmcblk0"
 "$tmp/crashlog-loader" report "$root" | grep -qx "Loader ${sum:0:8}, started by bird-boot"
 echo "ok - the loader on the card has a name"
+
+# The panel name in the report belongs to the board the program was built for.
+check_panel() {
+    local device=$1 pair out
+    shift
+    "$CC" -std=gnu11 -Os -Wall -Wextra -Werror \
+        -DBIRD_CONTRACT_HEADER="\"$here/devices/$device/bird-device-contract.h\"" \
+        -o "$tmp/crashlog-$device" "$here/tools/system/bird-crashlog.c"
+    for pair in "$@"; do
+        printf 'anbernic,%s\0panel-mipi-dpi-spi\0' "${pair%:*}" >"$root/sys/bus/spi/devices/spi0.0/of_node/compatible"
+        out=$("$tmp/crashlog-$device" report "$root")
+        grep -qx "Memory 1984 MB, ${pair#*:} screen" <<<"$out"
+        # A centred notice has 624 pixels, 52 letters at 12 pixels each.
+        awk 'length > 52 { exit 1 }' <<<"$out"
+    done
+}
+check_panel rg35xxsp rg35xx-plus-panel:first rg35xx-sp-v2-panel:second rg34xx-sp-panel:unknown
+check_panel rg35xxh rg35xx-plus-panel:first rg35xx-plus-rev6-panel:second rg35xx-sp-v2-panel:unknown
+echo "ok - the panel revision matches the selected handheld and the notice fits"

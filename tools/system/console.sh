@@ -442,7 +442,7 @@ install -m644 /import/import_os_saves.py /import/other_saves.py /import/other_li
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
-    -I/contract -I/kit/launcher -o usr/bin/bird-crashlog /recipe/bird-crashlog.c
+    -I/contract -I/kit/launcher "${panel[@]}" -o usr/bin/bird-crashlog /recipe/bird-crashlog.c
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
