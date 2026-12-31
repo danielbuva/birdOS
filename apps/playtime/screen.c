@@ -204,12 +204,13 @@ static void build_totals(bool systems, enum period period)
 
 static void build_history(enum by by)
 {
-    char text[48];
     rows.n = 0;
     build_past(by);
     for (size_t i = 0; i < past.n; i++) {
-        period_text(text, sizeof(text), past.at[i].start, by);
-        add_row(&rows, text, past.at[i].play);
+        struct row r = { .seconds = past.at[i].play };
+        /* Preserve the original history label's 48-byte formatting limit. */
+        period_text(r.label, 48, past.at[i].start, by);
+        PUSH(rows, r);
     }
 }
 

@@ -12,11 +12,27 @@ static struct kit_event wait_one(int limit,void *data) {
     (void)limit;(void)data;return (struct kit_event){KIT_QUIT,0};
 }
 static struct kit_event wait_fixture(int timeout);
+#ifdef PLAYTIME_HISTORY_REFERENCE
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+static bool count_history_labels;
+static unsigned history_label_copies;
+static int history_snprintf(char *out,size_t size,const char *format,...)
+{
+    if(count_history_labels&&!strcmp(format,"%s"))history_label_copies++;
+    va_list args;va_start(args,format);
+    int result=vsnprintf(out,size,format,args);
+    va_end(args);return result;
+}
+#define snprintf history_snprintf
+#endif
 #define main playtime_program_main
 #define kit_wait_press wait_fixture
 #include "../../../apps/playtime/screen.c"
 #undef main
 #undef kit_wait_press
+#undef snprintf
 #include "playtime-ordinary-fixture.h"
 
 static const struct example {
@@ -117,6 +133,34 @@ static void fresh_list_reference(void)
 }
 #endif
 
+#ifdef PLAYTIME_HISTORY_REFERENCE
+static void history_label_reference(void)
+{
+    fixture_totals();kit_open_inside(wait_one,NULL);
+    unsigned checked=0;
+    for(int profile=0;profile<2;profile++) {
+        strcpy(person,profile?"demo":"");
+        for(enum by by=BY_DAY;by<BYS;by++) {
+            history_label_copies=0;count_history_labels=true;
+            build_history(by);
+            count_history_labels=false;
+            assert(rows.n==past.n&&rows.n>0);
+            assert(history_label_copies==0); /* no re-format of completed labels */
+            for(size_t i=0;i<rows.n;i++) {
+                char text[48];
+                struct row reference={.seconds=past.at[i].play};
+                period_text(text,sizeof(text),past.at[i].start,by);
+                snprintf(reference.label,sizeof(reference.label),"%s",text);
+                assert(!memcmp(&reference,&rows.at[i],sizeof(reference)));
+                checked++;
+            }
+        }
+    }
+    person[0]=0;
+    printf("PASS %u exact history row bytes, no repeated label copies\n",checked);
+}
+#endif
+
 int main(int argc,char **argv)
 {
 #ifdef BIRD_FIRST_PICTURE
@@ -157,6 +201,9 @@ int main(int argc,char **argv)
     assert(argc==1);
 #ifdef PLAYTIME_FRESH_LIST_REFERENCE
     fresh_list_reference();
+#endif
+#ifdef PLAYTIME_HISTORY_REFERENCE
+    history_label_reference();
 #endif
     static uint32_t saved[KIT_W*KIT_H];
     for(unsigned i=0;i<sizeof(cases)/sizeof(*cases);i++) {
