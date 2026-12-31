@@ -55,6 +55,9 @@ def check_guest_size(at, flags, source, env, scenarios, budget, cc, qemu, trace,
     marks=trace.marker_addresses(os.environ.get("BIRD_Q8_NM","nm"),guest)
     # Both ordinary and traced fixtures receive exactly the same original data.
     env={**env,"KIT_LANGUAGE":"en"}
+    # Calibration selects a build, not a different guest environment.
+    # Keep the selector out of the guest stack/environment in both runs.
+    env.pop("BIRD_Q9_SCREEN", None)
     measured={}
     for kind,strict_cut in scenarios:
         rows=[]
