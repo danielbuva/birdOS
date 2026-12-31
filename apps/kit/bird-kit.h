@@ -200,6 +200,10 @@ uint32_t *kit_canvas(void);     /* KIT_W * KIT_H, for your own drawing... */
  * Finish writing and call kit_changed before drawing with the kit again.
  * NULL for an empty band or one outside the screen. */
 uint32_t *kit_rows(int y, int height);
+/* For an opaque picture that supplies every pixel across the whole band.
+ * The returned rows are uninitialized. Replace the entire width of every
+ * row and call kit_changed before any further drawing or display. */
+uint32_t *kit_replace_rows(int y, int height);
 void kit_changed(int x, int y, int w, int h); /* ...then say where */
 
 /* ---- The usual screen ---- */

@@ -58,12 +58,34 @@ static void compare_strokes(void)
     fresh_rows(0);
 }
 
+static void replace_band(void)
+{
+    memset(plain, 1, sizeof(plain));
+    assert(!kit_replace_rows(-1, 1));
+    assert(!kit_replace_rows(1, 0));
+    assert(!kit_replace_rows(KIT_H - 1, 2));
+    assert(!kit_replace_rows(KIT_H, 1));
+    uint32_t *out = kit_replace_rows(1, KIT_H - 2);
+    assert(out == canvas + KIT_W && kit_first_picture_pixels == 0);
+    for (int i = 0; i < (KIT_H - 2) * KIT_W; i++)
+        out[i] = KIT_ACTIVE;
+    kit_changed(0, 1, KIT_W, KIT_H - 2);
+    expect(0, 1, KIT_W, KIT_H - 2);
+    assert(plain[0] && plain[KIT_H - 1]);
+    assert(kit_rows(0, KIT_H) == canvas);
+    assert(kit_first_picture_pixels == 2 * KIT_W);
+    for (int y = 0; y < KIT_H; y++)
+        for (int x = 0; x < KIT_W; x++)
+            assert(canvas[y * KIT_W + x] == (y && y < KIT_H - 1 ? KIT_ACTIVE : KIT_BACK));
+}
+
 int main(void)
 {
     for (int x = 0; x < KIT_W; x++)
         background[x] = KIT_BACK;
 
     compare_strokes();
+    replace_band();
 
     /* A standalone page can still have implicit background rows. */
     panel = screen;

@@ -136,6 +136,14 @@ uint32_t *kit_rows(int y, int height)
     return canvas + y * KIT_W;
 }
 
+uint32_t *kit_replace_rows(int y, int height)
+{
+    if (y < 0 || y >= KIT_H || height < 1 || height > KIT_H - y)
+        return NULL;
+    memset(plain + y, 0, (size_t)height);
+    return canvas + y * KIT_W;
+}
+
 uint32_t *kit_canvas(void)
 {
     /* The caller can keep this pointer across a clear. */
