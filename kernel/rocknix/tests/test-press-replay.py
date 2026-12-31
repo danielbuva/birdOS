@@ -95,6 +95,12 @@ def model(d):
     assert "shrink.late" in rejected["failed"] and "both.stopped" in rejected["failed"]
     assert replay.verdict([a])["shrink"]["decision"] == "trial"
     assert replay.verdict([a, rejected])["shrink"]["decision"] == "reject"
+    assert replay.verdict([a, dict(rejected, test=2)])["shrink"]["first_picture"] == {
+        "run": 901, "test": 2, "hz": 60, "ring_ms": 64, "phase": 0}
+    rows[900] = (31000000, 1500000, 70000, 300000, 0)
+    gap = replay.run(exe, len(rows), replay.encode(rows), 60, 64, 0, budget)
+    assert gap["arms"]["late"]["gaps"] == gap["arms"]["two"]["gaps"] == 1
+    assert "late.dry_ns" in gap["failed"] and gap["arms"]["late"]["first_sound"] == 901
     reject(replay.verdict, [b])
     rows[900] = (12553000, 1800000, 100000, 300000, 0)
     results = list(replay.matrix(exe, rows, 8334))

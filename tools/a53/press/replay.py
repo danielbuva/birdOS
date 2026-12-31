@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE.parent / "gaming-trial"))
 import frame_clock
 
 COLUMNS = "planned wake handed gpu due flip delay sound"
-METRICS = "p50_ms p99_ms max_ms late held early dropped gaps dry_ns sleeps stopped peak_ns".split()
+METRICS = "p50_ms p99_ms max_ms late held early dropped gaps dry_ns sleeps stopped peak_ns first_picture first_sound".split()
 ARMS = "two three late shrink both".split()
 PAIRS = [("two", "late"), ("three", "shrink"), ("three", "both")]
 DUP, BREAK = 1, 2
@@ -136,7 +136,7 @@ def run(exe, count, body, hz, latency, phase, budget):
             raise ValueError("incomplete replay row")
         arms[key] = {k: (float(v) if k.endswith("_ms") else int(v)) for k, v in zip(METRICS, fields)}
     failed = [f"{new}.{metric}" for old, new in PAIRS for metric in
-              ("late", "held", "early", "dropped", "gaps", "dry_ns", "stopped")
+              ("late", "held", "early", "dropped", "gaps", "dry_ns", "stopped", "first_picture", "first_sound")
               if arms[new][metric] > arms[old][metric]]
     return dict(hz=hz, ring_ms=latency, phase=phase, budget_us=budget, frames=count, arms=arms, failed=failed)
 
@@ -159,7 +159,14 @@ def verdict(results):
                  if r["hz"] == 60 and r["ring_ms"] == 64]
         if not gains:
             raise ValueError("missing ordinary panel comparison")
-        out[new] = dict(failures=problems, comparisons=len(results), active=active,
+        first = {}
+        for key in ("first_picture", "first_sound"):
+            failures = [r for r in results if r["arms"][new][key]]
+            if failures:
+                r = min(failures, key=lambda x: x["arms"][new][key])
+                first[key] = dict(run=r["arms"][new][key], test=r.get("test"),
+                                  hz=r["hz"], ring_ms=r["ring_ms"], phase=r["phase"])
+        out[new] = dict(failures=problems, comparisons=len(results), active=active, **first,
                         minimum_gain_ms=round(min(gains), 3),
                         decision="reject" if problems else "no gain" if min(gains) < 3 else "trial")
     return out
@@ -216,14 +223,14 @@ def main():
             fixed = qualify([budget_us(rows) for rows in controls])
         else:
             fixed = a.budget_us
-        for path in a.files:
+        for test, path in enumerate(a.files, 1):
             if a.control and any(path.samefile(c) for c in a.control):
                 parser.error("test and controls must be independent")
             rows = load(path)
             if a.control and any(len(control) + 1 < len(rows) for control in controls):
                 parser.error("controls must cover the entire test, including later scenes")
             if a.screen:
-                results.extend(matrix(exe, rows, fixed))
+                results.extend(dict(r, test=test) for r in matrix(exe, rows, fixed))
                 continue
             body = encode(rows)
             budget = budget_us(rows) if a.envelope else fixed

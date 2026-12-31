@@ -66,8 +66,12 @@ the arithmetic. It knows the future.
 
 `--screen` runs all 24 combinations per held-out recording. An increase
 in late or early pictures, refreshes held, dropped pictures, short pulls
-or time without sound rejects that policy. So does losing timing while
-delaying. A rejection exits nonzero even if a different policy passes.
+or time without sound rejects that policy. Check the running totals at
+each core run, including repeats, and once more after the last flip.
+`first_picture` and `first_sound` locate the first excess in each category.
+Tests and runs count from one, in input order. A later recovery cannot
+erase the failure. Losing timing while delaying also fails. The tool exits
+nonzero on any rejection, even if a different policy passes.
 A trial also needs at least 3 ms off the median on each ordinary 60 Hz,
 64 ms comparison. A policy that stayed at its original depth earns no
 credit. Keep failures for the workload even if later runs pass. A new

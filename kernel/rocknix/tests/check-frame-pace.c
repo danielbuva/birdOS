@@ -392,7 +392,25 @@ static void transitions(void) {
 	CHECK(bad.late == 1 && bad.held == 1 && bad.stopped);
 }
 
+/* The trial can lose an image first and the control can catch up.
+ * Keep the first loss even if every final count is equal. */
+static void checkpoints(void)
+{
+	struct counts baseline[2];
+	struct result control = {0}, trial = {0};
+	checkpoint(baseline, THREE, 1, &control);
+	trial.held = trial.late = trial.gaps = 1;
+	trial.dry = MS;
+	checkpoint(baseline, SHRINK, 1, &trial);
+	control.held = control.late = control.gaps = 1;
+	control.dry = MS;
+	checkpoint(baseline, THREE, 2, &control);
+	checkpoint(baseline, SHRINK, 2, &trial);
+	CHECK(trial.first_picture == 1 && trial.first_sound == 1);
+}
+
 static void stress(void) {
+	static struct counts controls[2][FRAMES];
 	static const int sizes[] = { 40, 48, 64 };
 	unsigned runs = 0, active = 0;
 	for (unsigned t = 0; t < sizeof(traces) / sizeof(*traces); t++) {
@@ -403,15 +421,17 @@ static void stress(void) {
 					struct result r[5];
 					for (int j = 0; j < 5; j++)
 						r[j] = replay_audio(trace, FRAMES, d == 2 ? HZ120 : HZ60,
-							d, j, (int64_t)(traces[t].cost * MS), sizes[k], phase * take_ns(sizes[k]) / 4);
+							d, j, (int64_t)(traces[t].cost * MS), sizes[k], phase * take_ns(sizes[k]) / 4,
+							controls[j == TWO || j == LATE ? TWO : THREE]);
 					for (int j = LATE; j <= SHRINK_LATE; j++) {
 						struct result b = r[j == LATE ? TWO : THREE], a = r[j];
 						runs++;
 						active += a.sleeps > 0;
 						if (a.early > b.early || a.late > b.late || a.held > b.held ||
-								a.drops > b.drops || a.gaps > b.gaps || a.dry > b.dry || a.stopped) {
-							fprintf(stderr, "failed %s %d Hz %d ms phase %d policy %d\n",
-								traces[t].name, d * 60, sizes[k], phase, j);
+								a.drops > b.drops || a.gaps > b.gaps || a.dry > b.dry || a.stopped ||
+								a.first_picture || a.first_sound) {
+							fprintf(stderr, "failed %s %d Hz %d ms phase %d policy %d picture %d sound %d\n",
+								traces[t].name, d * 60, sizes[k], phase, j, a.first_picture, a.first_sound);
 							failures++;
 						}
 					}
@@ -427,6 +447,7 @@ int main(int argc, char **argv) {
 	}
 	bool table = argc > 1 && !strcmp(argv[1], "table");
 	arithmetic();
+	checkpoints();
 	shrinking();
 	repeated();
 	transitions();

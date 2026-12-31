@@ -37,7 +37,32 @@ struct result {
 	double p50, p99, max;
 	int late, early, held, drops, gaps, sleeps, stopped;
 	int64_t dry, peak;
+	int first_picture, first_sound;
 };
+
+/* Check after each run, even on a repeat, fast forward or a drop.
+ * A later recovery must not hide a loss. The two controls have distinct
+ * queue depths. Each trial uses exactly the same runs as its control. */
+struct counts {
+	int late, early, held, drops, gaps;
+	int64_t dry;
+};
+
+static void checkpoint(struct counts *control, enum how how, int run, struct result *r)
+{
+	if (!control || !run)
+		return;
+	struct counts *b = control + run - 1;
+	if (how == TWO || how == THREE) {
+		*b = (struct counts){r->late, r->early, r->held, r->drops, r->gaps, r->dry};
+		return;
+	}
+	if (!r->first_picture && (r->late > b->late || r->early > b->early ||
+			r->held > b->held || r->drops > b->drops))
+		r->first_picture = run;
+	if (!r->first_sound && (r->gaps > b->gaps || r->dry > b->dry))
+		r->first_sound = run;
+}
 
 static int compare(const void *a, const void *b)
 {
@@ -99,7 +124,8 @@ static int64_t produce(struct stream *s, int64_t now, int64_t frame, struct resu
  * follows it. A repeated picture cannot answer one. Lost refreshes count
  * individually as well as by the number of late pictures. */
 static struct result replay_audio(const struct frame *trace, int frames, int64_t period,
-		unsigned refreshes, enum how how, int64_t budget, int latency, int64_t phase)
+		unsigned refreshes, enum how how, int64_t budget, int latency, int64_t phase,
+		struct counts *control)
 {
 	struct bird_pace pace;
 	struct result r = {0};
@@ -118,6 +144,7 @@ static struct result replay_audio(const struct frame *trace, int frames, int64_t
 	bird_pace_sent(&pace);
 	bird_pace_flip(&pace, last);
 	for (int i = 0; i < frames; i++) {
+		checkpoint(control, how, i, &r);
 		const struct frame *f = &trace[i];
 		bool nonblock = (f->event & FAST) != 0;
 		if (nonblock != fast) {
@@ -227,6 +254,7 @@ static struct result replay_audio(const struct frame *trace, int frames, int64_t
 	}
 	if (!fast)
 		consume(&audio, last, &r);
+	checkpoint(control, how, frames, &r);
 	if (n) {
 		qsort(wait, n, sizeof(*wait), compare);
 		r.p50 = wait[n / 2] / 1e6;
@@ -241,6 +269,6 @@ static struct result replay_audio(const struct frame *trace, int frames, int64_t
 static inline struct result replay(const struct frame *trace, int frames, int64_t period,
 		unsigned refreshes, enum how how, int64_t budget, int64_t phase)
 {
-	return replay_audio(trace, frames, period, refreshes, how, budget, 64, phase);
+	return replay_audio(trace, frames, period, refreshes, how, budget, 64, phase, NULL);
 }
 #endif
