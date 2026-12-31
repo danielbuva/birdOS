@@ -9,6 +9,8 @@ Whoever wants to take it away has to know first that nothing is wrong. card_map.
 alone doesn't: it follows blocks, not checksums, names or the card's own tables
 (kernel/rocknix/tests/test-card-whole.py compares both with fsck.exfat). Any doubt
 counts, also one that harms nobody. This only reads, and changes nothing itself.
+Only an offline volume gives a stable answer. An open file that has just been
+unlinked can still own space until the last process closes it.
 """
 import os
 import struct
@@ -52,12 +54,30 @@ class Volume(card_map.Volume):
             self.doubts.append("a name written in part")
 
     def boot_region(self):
-        region = self.read(0, 12 * self.sector)
-        # The flags and the share in use change without a new checksum.
-        body = region[:106] + region[108:112] + region[113:11 * self.sector]
-        want = struct.pack("<I", turn(0, body, 32)) * (self.sector // 4)
-        if region[510:512] != b"\x55\xaa" or region[11 * self.sector:] != want:
-            self.doubts.append("the first sectors")
+        size = 12 * self.sector
+        first = None
+        for offset in (0, size):
+            region = self.read(offset, size)
+            # VolumeFlags and PercentInUse need not agree with the second copy.
+            body = region[:106] + region[108:112] + region[113:11 * self.sector]
+            want = struct.pack("<I", turn(0, body, 32)) * (self.sector // 4)
+            if region[510:512] != b"\x55\xaa" or region[11 * self.sector:] != want:
+                self.doubts.append("the second boot region" if offset else "the first sectors")
+            if offset and body != first:
+                self.doubts.append("the boot regions disagree")
+            first = body
+
+    def unaccounted(self):
+        # faults() already checked that no runs overlap and all their bits
+        # are set. Compare totals without a second bitmap or another read.
+        # Count the case table, bitmap and root too. Ignore the padding bits.
+        n, tail = divmod(self.count, 8)
+        used = int.from_bytes(self.bitmap[:n], "little").bit_count()
+        if tail:
+            used += (self.bitmap[n] & ((1 << tail) - 1)).bit_count()
+        fixed = sum(b - a + 1 for _, runs in self.fixed for a, b in runs)
+        files = sum(b - a + 1 for _, runs in self.files.values() for a, b in runs)
+        return used - fixed - files
 
     def chain(self, first, size, contiguous=False):
         runs = super().chain(first, size, contiguous)
@@ -125,6 +145,9 @@ def doubts(device):
     os.sync()
     volume = Volume(device)
     found = volume.doubts + [card_map.say(fault) for fault in sorted(volume.faults())]
+    if not found and (count := volume.unaccounted()):
+        # These might include bad clusters. Never free them from this count.
+        found.append(f"unaccounted allocated clusters: {count}")
     if volume.lost:
         found.append("Bird/.lost- is there")
     if volume.flags & FAILED:

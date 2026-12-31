@@ -118,6 +118,34 @@ class Damage(unittest.TestCase):
         b[106] |= card_whole.FAILED
         self.assertFalse(self.both(b)[1])
 
+    def test_unused_allocation(self):
+        """A successful read-only fsck can leave allocated space with no owner."""
+        for dirty in (0, card_whole.DIRTY):
+            b = bytearray(self.image)
+            b[106] |= dirty
+            empty = [c for c in range(2, self.count + 2) if c not in self.used]
+            for block in empty[0], empty[2], empty[-1]:
+                self.mark(b, block, True)
+            self.path.write_bytes(b)
+            self.assertEqual(card_map.look(self.path), [])
+            self.assertEqual(card_whole.doubts(self.path),
+                             (["unaccounted allocated clusters: 3"], dirty))
+            # A bad cluster must not be offered for reuse either.
+            struct.pack_into("<I", b, self.fat + 4 * empty[0], 0xFFFFFFF7)
+            self.assertFalse(self.both(b)[1])
+
+    def test_other_boot_region(self):
+        b = bytearray(self.image)
+        second = 12 * 512
+        b[second + 106] ^= card_whole.DIRTY
+        b[second + 112] = 0xFF
+        self.assertTrue(self.both(b)[1])
+        b[second + 84] ^= 1
+        self.assertFalse(self.both(b)[1])
+        b[second + 84] ^= 1
+        b[second + 11 * 512] ^= 1
+        self.assertFalse(self.both(b)[1])
+
     def test_moved_aside(self):
         """What the updater set aside is a reason to leave the mark alone."""
         keep = bytearray(self.image), set(self.used), self.next

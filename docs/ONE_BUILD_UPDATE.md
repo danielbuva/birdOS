@@ -943,14 +943,32 @@ emptied one save at two of the four. So copy the saves to a computer before any 
 the old build is renamed to `Bird/runtime/.NAME.deleting` first, which counts as temporary. From
 every such cut point tried, "keep" then finished and no save was lost.
 
-Linux does not notice this, and the exFAT driver keeps saying "not properly unmounted" from
-one bad stop until a repair tool clears it, so that message is no sign either.
+**What the warning means.** Linux keeps the dirty bit it found at
+mount, even if every later shutdown succeeds. It sets the same bit
+while writing a healthy volume. Read the warning at mount and check
+the volume offline. A clean shutdown note alone cannot settle it.
+The first partition's FAT check says nothing about DATA.
 
-**May the mark be cleared?** Nothing clears it yet. `card_map.py` alone is no ground for it: on a small volume damaged
-one place at a time it called 14 of 26 kinds of damage clean that `fsck.exfat` 1.2.2 objects to, such as checksums, names and the
-first sectors. [card_whole.py](../kernel/rocknix/provision/card_whole.py) reads by those rules too and only reads. In 27 kinds of
-damage, 60 times each with two seeds, it called nothing whole that `fsck.exfat` objects to
-([test-card-whole.py](../kernel/rocknix/tests/test-card-whole.py)). It has read no real card yet. `fsck.exfat -n` calls a volume clean that has only the mark.
+**What a check can miss.** On a small damaged volume `card_map.py`
+accepted 14 of 26 faults that `fsck.exfat` 1.2.2 reported. The
+[read-only inspector](../kernel/rocknix/provision/card_whole.py)
+checks names, both boot regions, checksums and file chains too. The
+[small volume test](../kernel/rocknix/tests/test-card-whole.py) checks
+these against the Linux checker. A successful `fsck.exfat -n` can
+still leave allocated clusters that no file or directory reaches. After
+checking for overlapping runs and free blocks in use, the inspector
+counts every allocated cluster and compares that count with the files,
+directories, bitmap and case table. It reports a difference. It never
+frees those clusters. A bad cluster or a file unlinked while open can
+also look unclaimed.
+
+**Where to recover.** DATA backs both SYSTEM and the writable storage
+image. A read-only remount, a sync or hiding one mount point does not
+release them. The safe place to check is before the first mount, with
+exclusive access, or in a card reader. Read first. After a repair,
+close, reopen, check again and account for the space. Do not clear the
+mark by hand. A checker that chooses between two claims can throw away
+a save, as above. None of this adds a scan to ordinary starts.
 
 **Half a name.** With the full-size builds 1 of 1.2 million cut points falls inside the name of
 the new build's signature, because the entry spans two sectors. In the guest main's updater, which
