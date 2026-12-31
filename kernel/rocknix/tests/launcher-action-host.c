@@ -55,11 +55,72 @@ static int list_pages(void) {
     return 0;
 }
 
+#ifdef BIRD_Q8_LIBRARY
+/* The catalog header was generated from made-up-library.py, not a card. */
+struct library_move {const char *name;u32 view,section;};
+static const struct library_move library_moves[]={
+    {"systems",VIEW_SYSTEMS,0},{"games",VIEW_GAMES,0},
+    {"favorites",VIEW_FAVORITES,0},{"recent",VIEW_RECENT,0},
+    {"collections",VIEW_COLLECTIONS,0},{"collection",VIEW_COLLECTION,0},
+    {"listen",VIEW_MEDIA_CATEGORIES,CATALOG_MEDIA_SECTION_LISTEN},
+    {"read",VIEW_MEDIA_CATEGORIES,CATALOG_MEDIA_SECTION_READ},
+    {"watch",VIEW_MEDIA_CATEGORIES,CATALOG_MEDIA_SECTION_WATCH},
+    {"listen-list",VIEW_MEDIA_ENTRIES,CATALOG_MEDIA_SECTION_LISTEN},
+    {"read-list",VIEW_MEDIA_ENTRIES,CATALOG_MEDIA_SECTION_READ},
+    {"watch-list",VIEW_MEDIA_ENTRIES,CATALOG_MEDIA_SECTION_WATCH},
+    {"search",VIEW_SEARCH,0},{"add-to",VIEW_ADD,0},{"choices",VIEW_CHOICES,0},
+};
+
+static int setup_library_move(struct navigation_batch *batch,const struct library_move *which) {
+    u32 start=which->view;
+    if (start==VIEW_SEARCH || start==VIEW_ADD) start=VIEW_GAMES;
+    if (start==VIEW_CHOICES) start=VIEW_SYSTEMS;
+    setup_navigation_test(batch,start);
+    if (which->section) {
+        media_section=which->section;
+        active_media_category=section_first(&catalog,media_section);
+    }
+    if (which->view==VIEW_FAVORITES) {
+        set_favorite(0U,1);set_favorite(1U,1);
+    } else if (which->view==VIEW_RECENT) {
+        recent_loaded=1;recent_limit=RECENT_DEFAULT;recent_count=2U;
+        recent_items[0]=1U;recent_items[1]=0U;
+    } else if (which->view==VIEW_COLLECTIONS || which->view==VIEW_ADD) {
+        collections_read=1;collection_count=0U;
+        add_collection_name("Original Alpha.txt");add_collection_name("Original Beta.txt");
+    } else if (which->view==VIEW_COLLECTION) {
+        strcpy(open_name,"ORIGINAL TRIP");open_count=2U;open_section=0U;
+        open_items[0]=0U;open_items[1]=1U;
+    }
+    if (which->view==VIEW_SEARCH) {view=VIEW_SEARCH;search_open();}
+    else if (which->view==VIEW_ADD) {storage_ready=1;open_add();}
+    else if (which->view==VIEW_CHOICES) {
+        storage_ready=1;
+        for (selection=0;selection<current_count();selection++) {
+            const struct play_system *system=choices_name(item_on_row(selection));
+            if (system && !system->arcade) break;
+        }
+        if (selection>=current_count()) return 0;
+        choices_step(BTN_START,"");
+    }
+    reset_navigation_batch(batch);
+    return view==which->view && (view==VIEW_SEARCH || current_count()>=1U);
+}
+#endif
+
 int main(int argc, char **argv) {
     struct navigation_batch batch;
     struct input_event event = {.type=EV_KEY,.value=1};
     u32 initial_view, initial_selection=0, final_view, final_selection;
     int action, page_move=0;
+#ifdef BIRD_Q8_LIBRARY
+    const struct library_move *library=NULL;
+    if(argc==2 && !strcmp(argv[1],"--list-library-moves")) {
+        for (u32 i=0;i<sizeof(library_moves)/sizeof(library_moves[0]);i++)
+            printf("library:%s\n",library_moves[i].name);
+        return 0;
+    }
+#endif
     if (argc == 2 && !strcmp(argv[1],"--list-pages")) return list_pages();
     if (argc != 3) return 2;
     if (!strcmp(argv[1],"move")) {
@@ -89,8 +150,25 @@ int main(int argc, char **argv) {
         initial_view=final_view=TEST_PAGE(page);
         page_move=1;final_selection=1;
         event.code=BTN_DPAD_DOWN;
-    } else return 2;
-    setup_navigation_test(&batch,initial_view);
+    }
+#ifdef BIRD_Q8_LIBRARY
+    else if(!strncmp(argv[1],"library:",8)) {
+        for(u32 i=0;i<sizeof(library_moves)/sizeof(library_moves[0]);i++)
+            if(!strcmp(argv[1]+8,library_moves[i].name)) library=&library_moves[i];
+        if(!library) return 2;
+        initial_view=final_view=library->view;
+        final_selection=1U;event.code=BTN_DPAD_DOWN;
+    }
+#endif
+    else return 2;
+#ifdef BIRD_Q8_LIBRARY
+    if(library) {
+        if(!setup_library_move(&batch,library)) {fprintf(stderr,"library fixture unavailable: %s\n",argv[1]);return 2;}
+        if(view==VIEW_SEARCH) initial_selection=final_selection=SEARCH_KEYS;
+        else final_selection=current_count()>1?1U:0U;
+    } else
+#endif
+        setup_navigation_test(&batch,initial_view);
     if (page_move) {
         if (view!=VIEW_MENU || menu_page!=(initial_view>>8) || !menu_row_count) return 2;
         final_selection=menu_row_count>1?1U:0U;
@@ -98,6 +176,13 @@ int main(int argc, char **argv) {
     selection=initial_selection; reset_selected_text_scroll(); draw_screen();
 #ifdef BIRD_PROFILE
     bird_profile_reset();
+#ifdef BIRD_Q8_LIBRARY
+    /* Search and Choices paint and call the barrier directly, rather than
+     * starting a batched render. Mark that existing paint only in the
+     * profile fixture; the dispatch count uses the unprofiled executable. */
+    if(library && (view==VIEW_SEARCH || view==VIEW_CHOICES))
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_SELECTION_MOVEMENT);
+#endif
 #endif
     fake_syscall_trace_count=0;
     measure_begin();
@@ -107,6 +192,9 @@ int main(int argc, char **argv) {
     if (action != ACTION_NONE || (view | (view == VIEW_MENU ? menu_page << 8 : 0U)) != final_view || selection != final_selection) {
         fprintf(stderr,"unexpected state: action=%d view=%u selection=%u\n", action,view,selection); return 1;
     }
+#ifdef BIRD_Q8_LIBRARY
+    if(library && view==VIEW_SEARCH && search_key!=10U) return 1;
+#endif
 #ifdef BIRD_PROFILE
     {
         u64 bytes=0,visible=0,commits=0,pre=0;

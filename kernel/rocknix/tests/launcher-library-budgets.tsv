@@ -1,0 +1,17 @@
+# Q8: ARM64 Clang/LLD 19.1.7, Debian libc 2.41-11cross1, QEMU-user 10.0.13, -O1 static.
+# Upper limits are measured guest dispatches over generated original catalog metadata.
+library:systems	42764
+library:games	56347
+library:favorites	56285
+library:recent	56593
+library:collections	51651
+library:collection	56282
+library:listen	30169
+library:read	54208
+library:watch	25208
+library:listen-list	28636
+library:read-list	51186
+library:watch-list	51186
+library:search	36559
+library:add-to	66589
+library:choices	205427

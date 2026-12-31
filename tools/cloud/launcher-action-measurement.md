@@ -216,3 +216,33 @@ python3 -B kernel/rocknix/tests/test-launcher-page-budgets.py
 Without these explicit tools the host runner reports a skip. Native
 `--page-moves` exercises the same pages and pixel comparisons but does not
 claim an instruction count. No tool downloads are performed by the test.
+
+### Q8: ordinary library view budgets (guest only)
+
+`--library-moves` builds a separate fixture using the existing
+`made-up-library.py` catalogue generator. Fifteen cases start at an
+ordinary selectable row (or the first Search keyboard key): Systems,
+Games, Favorites, Recent, Collections, an open collection, Listen/Read/Watch
+shelves and their entry lists, Search, Add to and emulator choices. The
+catalogue consists only of original fictional names and metadata; no media
+or game images are opened. Add to and Choices are entered through the
+existing mocked launcher harness, with **only Down** measured, not selecting
+an action, applying settings or writing to a card. The Search and Choices
+direct paint paths call the framebuffer barrier without starting a batched
+render; the profile-only fixture marks that render separately. The release
+instruction measurement does not include this instrumentation. All cases
+retain the exact full-redraw and release/profile/trace framebuffer checks.
+
+The matched tools and flags are the same as the generated-page fixture.
+The limits in `kernel/rocknix/tests/launcher-library-budgets.tsv` are the
+observed counts (25,208–205,427 dispatches), not hardware or elapsed time:
+
+```sh
+# BIRD_Q8_CC and BIRD_Q8_QEMU as above
+python3 -B kernel/rocknix/tests/test-launcher-library-budgets.py
+```
+
+The catalogue is generated in the runner's own temporary directory and
+removed at exit. Neither a physical catalogue nor an external service is
+used. These two suites cover one ordinary directional press per generated
+page and selected catalogue-backed views, not every action or combination.
