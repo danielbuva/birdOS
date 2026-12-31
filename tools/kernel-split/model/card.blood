@@ -123,6 +123,11 @@ pub struct Card {
     pub requests: u8 = 2u8,
 }
 
+// Tests with either fault budget check first-start progress as well as
+// eventual progress. The individual safety tests can then give the specific
+// counterexample (two owners, an unnecessary restart, a lost scan, ...).
+fn checks_progress(m: Card) -> bool { m.absent != 0u8 || m.reads_only }
+
 fn lack(s: Slot, c: u8) -> Lack { if c == 0u8 { s.a } else { s.b } }
 
 fn put_lack(s: Slot, c: u8, x: Lack) -> Slot {
@@ -498,7 +503,10 @@ impl verify.Model<Slot, Do> for Card {
     fn check(m: Self, s: Slot, mut broken: Vec<verify.FailureId>) {
         if s.wrong == 6u8 { broken.push(verify.FailureId.invariant("card-scan", verify.FailureKind.Custom("a negative sample leaves the disk missing"))) }
         if s.wrong == 7u8 { broken.push(verify.FailureId.invariant("card-gave", verify.FailureKind.Custom("a reset or write followed a failed read of the remaining code"))) }
-        if m.reads_only && !m.broken && s.over && s.absent < 4u8 && m.most - s.faults < 7u8 {
+        // A bad first read must end the start. After it passes verification,
+        // even a hanging driver request counts against the same allowance.
+        if checks_progress(m) && s.over && s.front != 2u8 && !m.broken &&
+           s.absent < 4u8 && m.most - s.faults < 7u8 {
             broken.push(verify.FailureId.invariant("card-brief", verify.FailureKind.Custom("a short fault ended the start")))
         }
         if s.wrong == 3u8 { broken.push(verify.FailureId.invariant("card-junk", verify.FailureKind.Custom("code runs that isn't what was packed"))) }
@@ -549,7 +557,7 @@ pub fn card(name: str, m: Card, broken: str) needs { std.test.Asserts } {
         verify.Proof.Proved { stats } => {
             if stats is verify.ProofStats.Graph { states, edges, .. } { let _x = dbg("${name}: PROVED states=${states} edges=${edges}") }
             assert broken == ""
-            if m.absent != 0u8 || m.reads_only {
+            if checks_progress(m) {
                 let live = sp.try_liveness(found.space.clone(), .{ name: name.clone() })
                 if live is verify.Proof.Violated { detail, .. } { let _x = dbg("progress: ${detail}") }
                 assert live is verify.Proof.Proved { .. }

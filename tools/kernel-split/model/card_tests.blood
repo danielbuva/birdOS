@@ -36,3 +36,8 @@ test "card, switch and one fault" { card("switch and one fault", .{ fast: true, 
 test "card, switch and six missing answers" { card("switch and six", .{ reads_only: true, most: 6u8, absent: 3u8, fast: true }, "") }
 test "card, switch and exhausted reads" { card("switch and exhausted", .{ reads_only: true, broken: true, absent: 4u8, requests: 1u8 }, "") }
 test "card, switch and seven missing answers" { card("switch and seven", .{ reads_only: true, most: 7u8, absent: 4u8, requests: 1u8 }, "") }
+test "card, mixed faults at fast speed" { card("mixed at fast speed", .{ fast: true, absent: 3u8, most: 2u8 }, "") }
+test "card, six mixed faults at fast speed" { card("six mixed at fast speed", .{ fast: true, absent: 3u8, most: 6u8 }, "") }
+test "card, late errors with a second request" { card("seven with two requests", .{ fast: true, reads_only: true, most: 7u8, absent: 4u8 }, "") }
+test "card, exhausted with a second request" { card("exhausted with two requests", .{ fast: true, reads_only: true, broken: true, absent: 4u8 }, "") }
+test "card, an early reset loses a short fault" { card("reset and switch", .{ reset_waits: false, absent: 1u8 }, "card-brief") }

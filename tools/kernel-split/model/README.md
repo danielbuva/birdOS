@@ -133,16 +133,24 @@ bounded faults, all smaller numbers of faults in any order.
 | Negative samples | Faults | Ordinary requests | States |
 | ---: | --- | ---: | ---: |
 | 1 | One, anywhere | 2 | 102,883 |
+| 3 | Two, anywhere | 2 | 305,214 |
+| 3 | Six, anywhere | 2 | 3,748,958 |
 | 3 | Six missed reads of missing code | 2 | 2,419,560 |
-| 4 | Seven missed reads of missing code | 1 | 2,067,504 |
-| 4 | No further read of missing code works | 1 | 1,912,582 |
+| 4 | Seven missed reads of missing code | 2 | 3,740,396 |
+| 4 | No further read of missing code works | 2 | 3,631,101 |
+
+“Anywhere” shares one allowance among the first read, the driver
+taking over, ordinary requests and reads of missing code. An ordinary
+request can hang. The driver can have to set up the controller again.
+A bad first read must still fail verification. After that check,
+three negative samples and six faults in any order must leave the
+first start working.
 
 The tests check safety and progress. A run can stand still at any step.
 Work already due must eventually get a turn. A new request or a new need
 for code is optional. Every run reaches a disk with all the code checked
-or calls for a restart. Three negative samples and six missed reads still
-have to finish on the first start. An overlapping write can fail. A reset
-must wait for the code or ask for a restart.
+or calls for a restart. An overlapping write can fail. A reset must
+wait for the code or ask for a restart.
 
 The proof counts attempts, not elapsed time. It assumes that a working
 controller makes progress within the time limits, and that the driver and
