@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Test the same drawing both ways, with the panel in ordinary memory. */
+#define KIT_FIRST_PICTURE_PIXELS 1
 #include "bird-kit.c"
 #include <assert.h>
 
@@ -21,10 +22,48 @@ static void expect(int x, int y, int w, int h)
     assert(!kit_damage(&a, &b, &c, &d));
 }
 
+static void fresh_rows(int lazy)
+{
+    memset(canvas, 0x32, sizeof(canvas));
+    for (int y = 0; y < KIT_H; y++)
+        plain[y] = lazy == 1 || (lazy == 2 && y % 2);
+    kit_first_picture_pixels = 0;
+}
+
+/* Letter strokes share the reference painter's clipping, lazy background
+ * rows and pixel accounting. Include corners and partly materialized rows. */
+static void compare_strokes(void)
+{
+    bool saved[KIT_H];
+    for (int size = 1; size <= 5; size++) {
+        int positions[][2] = {{0, 0}, {11, 9}, {KIT_W - size, KIT_H - size},
+                              {-1, 1}, {2, -1}, {KIT_W - 1, KIT_H - 1}};
+        for (unsigned i = 0; i < sizeof(positions) / sizeof(positions[0]); i++) {
+            int x = positions[i][0], y = positions[i][1];
+            for (int lazy = 0; lazy < 3; lazy++) {
+                fresh_rows(lazy);
+                paint(x, y, size, size, KIT_TEXT);
+                memcpy(screen, canvas, sizeof(screen));
+                memcpy(saved, plain, sizeof(saved));
+                uint64_t writes = kit_first_picture_pixels;
+
+                fresh_rows(lazy);
+                paint_square(x, y, size, size, KIT_TEXT);
+                assert(!memcmp(screen, canvas, sizeof(screen)));
+                assert(!memcmp(saved, plain, sizeof(saved)));
+                assert(writes == kit_first_picture_pixels);
+            }
+        }
+    }
+    fresh_rows(0);
+}
+
 int main(void)
 {
     for (int x = 0; x < KIT_W; x++)
         background[x] = KIT_BACK;
+
+    compare_strokes();
 
     /* A standalone page can still have implicit background rows. */
     panel = screen;

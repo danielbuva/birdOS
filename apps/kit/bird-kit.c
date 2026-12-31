@@ -284,7 +284,12 @@ static void paint(int x, int y, int w, int h, uint32_t color)
             continue;
         uint32_t *row = write_row(y);
         KIT_COUNT_PIXELS(right - x);
-        for (int i = x; i < right; i++)
+        /* A large clock digit fills many short rows. Store four pixels
+         * at a time without touching the start of the next stroke. */
+        int i = x;
+        for (; i + 4 <= right; i += 4)
+            row[i] = row[i + 1] = row[i + 2] = row[i + 3] = color;
+        for (; i < right; i++)
             row[i] = color;
     }
 }
@@ -297,11 +302,35 @@ void kit_fill(int x, int y, int w, int h, uint32_t color)
     kit_changed(x, y, w, h);
 }
 
+/* Most text is made of one-, two- or three-pixel squares. Write the
+ * common case directly when all the rows already have their background.
+ * Keep clipping and untouched rows on the ordinary paint path. */
+static void paint_square(int x, int y, int w, int h, uint32_t color)
+{
+    if (w != h || w < 1 || w > 3 || x < 0 || x > KIT_W - w || y < 0 || y > KIT_H - h ||
+        plain[y] || (w > 1 && plain[y + 1]) || (w > 2 && plain[y + 2])) {
+        paint(x, y, w, h, color);
+        return;
+    }
+#ifdef KIT_TEXT_AUDIT
+    kit_audit_paint(x, y, w, h);
+#endif
+    KIT_COUNT_PIXELS(w * h);
+    uint32_t *p = canvas + y * KIT_W + x;
+    p[0] = color;
+    if (w > 1)
+        p[1] = p[KIT_W] = p[KIT_W + 1] = color;
+    if (w > 2) {
+        p[2] = p[KIT_W + 2] = color;
+        p[2 * KIT_W] = p[2 * KIT_W + 1] = p[2 * KIT_W + 2] = color;
+    }
+}
+
 /* The letters, shared with the Wi-Fi screen. */
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
-#define rectangle paint
+#define rectangle paint_square
 #define string_length(s) ((int)strlen(s))
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -494,7 +523,7 @@ static int hint_measure(const char *text, int bytes)
     snprintf(part, sizeof(part), "%.*s", bytes, text);
     return letters(part) * 12;
 }
-#define HINT_PIXEL(x, y, color) paint(x, y, 1, 1, color)
+#define HINT_PIXEL(x, y, color) paint_square(x, y, 1, 1, color)
 #define HINT_LETTERS hint_letters
 #define HINT_MEASURE hint_measure
 #include "../../launcher/bird-hint.h"
@@ -1477,12 +1506,6 @@ static void one_line(int y, uint32_t color, const char *text)
     kit_text_cut(50, y, WIDE, 2, color, words_of(text));
 }
 
-static void hint_line(int y, const char *text)
-{
-    kit_fill(0, y - 5, KIT_W, 27, KIT_BACK);
-    kit_hint_center(0, KIT_W, y, KIT_BAR, KIT_BACK, text);
-}
-
 #if KIT_NARROW
 void kit_status_margin(const char *text, int margin)
 {
@@ -1512,8 +1535,10 @@ void kit_help(const char *text)
     kit_fill(0, KIT_H - 54, KIT_W, 54, KIT_BACK);
     if (kit_hint_two_lines(0, KIT_W, KIT_H - 49, KIT_BAR, KIT_BACK, text))
         return;
+#else
+    kit_fill(0, KIT_H - 45, KIT_W, 27, KIT_BACK);
 #endif
-    hint_line(KIT_H - 40, text);
+    kit_hint_center(0, KIT_W, KIT_H - 40, KIT_BAR, KIT_BACK, text);
 }
 
 void kit_progress(int y, int done, int all)
