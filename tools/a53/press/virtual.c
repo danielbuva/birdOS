@@ -19,6 +19,7 @@
 #undef ioctl
 #include <errno.h>
 #include <fcntl.h>
+#include <gbm.h>
 #include <linux/dma-buf.h>
 #include <linux/sync_file.h>
 #include <time.h>
@@ -29,7 +30,7 @@ struct dma_buf_export_sync_file { __u32 flags; __s32 fd; };
 #define DMA_BUF_IOCTL_EXPORT_SYNC_FILE _IOWR(DMA_BUF_BASE, 2, struct dma_buf_export_sync_file)
 #endif
 
-static int64_t panel, audio, ready;
+static int64_t panel, audio;
 static const int64_t period = 813 * 533 * 1000000LL / 26000;
 static int64_t take = 512 * 1000000000LL / 48000;
 
@@ -77,8 +78,7 @@ drmModeConnectorPtr drmModeGetConnector(int fd, uint32_t id_number)
 
 int drmModePageFlip(int fd, uint32_t crtc, uint32_t buffer, uint32_t flags, void *data)
 {
-    ready = ns();
-    panel = (ready / period + 1) * period;
+    panel = (ns() / period + 1) * period;
     return lab_flip(fd, crtc, buffer, flags, data);
 }
 
@@ -93,11 +93,10 @@ int drmHandleEvent(int fd, drmEventContextPtr context)
 }
 
 /* Mesa's null GPU produces no fence. It has already finished. */
-int drmPrimeHandleToFD(int fd, uint32_t handle, uint32_t flags, int *out)
+int gbm_bo_get_fd(struct gbm_bo *bo)
 {
-    (void)fd; (void)handle; (void)flags;
-    *out = open("/dev/null", O_RDONLY | O_CLOEXEC);
-    return *out < 0 ? -1 : 0;
+    (void)bo;
+    return open("/dev/null", O_RDONLY | O_CLOEXEC);
 }
 
 int ioctl(int fd, unsigned long request, ...)

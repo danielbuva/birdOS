@@ -34,16 +34,16 @@ def function(head, patch=patch):
 # A threaded driver owns KMS state. Never touch it from the main loop.
 assert "   if (VIDEO_DRIVER_IS_THREADED_INTERNAL(video_st) || !bird_pace.period)" in added
 assert "   bird_pace_break();" in added
-# The flip waits for its refresh before it is queued, and the finish time is
-# asked for after, in that order.
-order = [added.index(l) for l in (
-    "   if ((gate = bird_pace_gate(&bird_pace)) > bird_pace_now())",
-    "   ahead = max_swapchain_images >= 3;",
-    "   if ((drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm)))",
-    "      bird_pace_job    = bird_pace_queued(drm->next_bo);",
-    "      bird_pace_sent(&bird_pace);",
-    "   if (ahead && gbm_surface_has_free_buffers(drm->gbm_surface))")]
-assert order == sorted(order)
+# Compile the swap body too. Leave EGL, mode changes and front-end
+# settings out of this test. The buffer and the fence overlap a flip.
+def swap():
+    source = [s[1:] for s in patch.splitlines() if s.startswith(("+", " "))]
+    decl = source.index("   int64_t gate;")
+    start = source.index("   measure = bird_pace.read && !bird_pace.blind && drm->interval;")
+    body = source[decl:source.index("   bool ahead, measure;") + 1]
+    body += source[start:source.index("}", start) + 1]
+    return "static void swap(gfx_ctx_drm_data_t *drm, unsigned max_swapchain_images)\n{\n" + "\n".join(body) + "\n"
+
 
 HARNESS = r"""
 #include <errno.h>
@@ -66,21 +66,24 @@ enum { DMA_BUF_SYNC_READ = 1, DMA_BUF_IOCTL_EXPORT_SYNC_FILE = 100, SYNC_IOC_FIL
 struct bird_pace bird_pace;
 
 /* The kernel: one sync file with up to three jobs. */
-static int export_fails, info_fails, jobs, status[3];
+static int export_fails, info_fails, jobs, status[3], exports;
 static __u64 ended[3];
+static int last_info, last_closed;
 static int ioctl(int fd, int request, void *arg)
 {
    if (request == DMA_BUF_IOCTL_EXPORT_SYNC_FILE)
    {
       struct dma_buf_export_sync_file *out = arg;
       if (fd != 7 || out->flags != DMA_BUF_SYNC_READ) abort();
+      exports++;
       if (export_fails) return -1;
-      out->fd = 9;
+      out->fd = 8 + exports;
       return 0;
    }
    struct sync_file_info *info = arg;
    struct sync_fence_info *one = (void*)(uintptr_t)info->sync_fence_info;
-   if (fd != 9 || info->num_fences < 3) abort();
+   if (fd < 9 || fd > 8 + exports || info->num_fences < 3) abort();
+   last_info = fd;
    if (info_fails) return -1;
    info->num_fences = jobs;
    if (jobs > 3) return 0;
@@ -127,16 +130,58 @@ static bool state_manager_frame_is_reversed(void) { return reversed; }
 #define HAVE_PIPEWIRE 1
 #define bird_pace_measure ((void (*)(const struct bird_pace *, int64_t, int64_t))0)
 static bool bird_pace_paused, single = true;
-typedef struct { bool waiting; } gfx_ctx_drm_data_t;
-static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
-{
-   if (block) abort();
-   return drm->waiting;
-}
+struct drm_fb { int bird_buf, fb_id; };
+struct gbm_bo { struct drm_fb *fb; };
+typedef struct {
+   bool waiting, interval, waiting_for_flip;
+   int gbm_surface;
+   struct gbm_bo *next_bo;
+} gfx_ctx_drm_data_t;
 static int bird_pace_job = -1;
 static int64_t bird_pace_handed;
-static int closed;
-static void fake_close(int fd) { if (fd != 9) abort(); closed++; }
+static int closed, returned, locked, released, at_wait, at_lock, waits;
+static bool refused, missing;
+static struct gbm_bo image;
+static void fake_close(int fd)
+{
+   if (fd >= 9 && fd <= 8 + exports) { last_closed = fd; closed++; }
+   else if (fd == 7) returned++;
+   else abort();
+}
+#define RARCH_WARN(x) ((void)0)
+static void *gbm_bo_get_user_data(struct gbm_bo *bo) { return bo->fb; }
+static int gbm_bo_get_fd(struct gbm_bo *bo) { if (bo != &image) abort(); return 7; }
+static struct gbm_bo *gbm_surface_lock_front_buffer(int surface)
+{
+   if (surface != 5) abort();
+   at_lock = waits;
+   locked++;
+   return missing ? NULL : &image;
+}
+static bool gbm_surface_has_free_buffers(int surface) { return surface == 5; }
+static void gbm_surface_release_buffer(int surface, struct gbm_bo *bo)
+{
+   if (surface != 5 || bo != &image) abort();
+   released++;
+}
+static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
+{
+   if (!drm->interval && block) abort();
+   at_wait = exports;
+   waits++;
+   return drm->waiting;
+}
+static bool switch_mode, no_fb;
+static int flips;
+static struct drm_fb *drm_fb_get_from_bo(struct gbm_bo *bo)
+{
+   static struct drm_fb fb;
+   if (bo != &image) abort();
+   return no_fb ? NULL : &fb;
+}
+#define RARCH_DBG(x) ((void)0)
+#define drmModeSetCrtc(...) abort()
+#define drmModePageFlip(...) (flips++, refused ? -1 : 0)
 #define close fake_close
 static bool bird_pace_panel(void) { return single; }
 static const char *budget = "3000";
@@ -229,7 +274,7 @@ int main(void)
 
    /* Repeating a picture can collect a flip. Retire its fence at once
     * before the next read can discard the cost. Never block on it. */
-   gfx_ctx_drm_data_t drm = { true };
+   gfx_ctx_drm_data_t drm = { .waiting = true };
    bird_pace_start(&bird_pace, 16 * MS, 1);
    bird_pace_flip(&bird_pace, clock_ns);
    bird_pace.read = clock_ns + MS;
@@ -242,6 +287,73 @@ int main(void)
    bird_pace_flip(&bird_pace, clock_ns + 16 * MS);
    CHECK(bird_pace_skip(&drm) && closed == 1 && bird_pace_job == -1);
    CHECK(bird_pace.seen == 1 && bird_pace.repeats == 2 && !bird_pace.blind);
+
+   /* A draw can finish during the previous flip. Hold its fence
+    * across the wait, then retire it only with the matching flip. */
+   gfx_ctx_drm_data_t display = { .gbm_surface = 5, .interval = true };
+   struct drm_fb fb = {0};
+   export_fails = 0;
+   closed = exports = waits = 0;
+   bird_pace_start(&bird_pace, 16 * MS, 1);
+   bird_pace_flip(&bird_pace, clock_ns);
+   bird_pace.read = clock_ns - MS;
+   swap(&display, 4);
+   CHECK(at_wait == 1 && !at_lock && locked == 1 && !released);
+   CHECK(returned == 1 && closed == 0 && bird_pace_job == 9);
+   CHECK(display.waiting_for_flip && !bird_pace.blind && !bird_pace.seen);
+   ended[0] = clock_ns + 2 * MS;
+   clock_ns += 16 * MS;
+   bird_pace_flip(&bird_pace, clock_ns);
+   image.fb = &fb;
+   bird_pace.read = clock_ns - MS;
+   swap(&display, 4);
+   CHECK(at_wait == 2 && at_lock == 1 && returned == 1 && fb.bird_buf == 8);
+   CHECK(bird_pace.seen == 1 && !bird_pace.blind && closed == 1 && bird_pace_job == 10);
+   CHECK(last_info == 9 && last_closed == 9);
+   /* A failed wait owns only the new buffer and fence. */
+   bird_pace.read = clock_ns;
+   display.waiting = true;
+   swap(&display, 4);
+   CHECK(locked == 3 && released == 1 && closed == 2 && bird_pace_job == 10);
+   CHECK(last_info == 9 && last_closed == 11);
+   /* A refused flip already releases the buffer. Do not release twice. */
+   display.waiting = false;
+   refused = true;
+   swap(&display, 4);
+   CHECK(locked == 4 && released == 2 && closed == 4 && bird_pace_job == -1);
+   CHECK(!display.waiting_for_flip && !bird_pace.read && !bird_pace.sent);
+   CHECK(last_info == 10 && last_closed == 12 && !display.next_bo);
+   refused = false;
+   missing = true;
+   bird_pace.read = clock_ns;
+   swap(&display, 4);
+   CHECK(locked == 5 && exports == 4 && released == 2 && !display.waiting_for_flip);
+   missing = false;
+   /* No early lock or export in ordinary play or fast forward. */
+   swap(&display, 3);
+   CHECK(at_lock == waits && exports == 4 && locked == 6);
+   display.interval = false;
+   display.waiting = true;
+   bird_pace.read = clock_ns;
+   swap(&display, 4);
+   CHECK(locked == 6 && released == 2 && exports == 4);
+   display.interval = true;
+   display.waiting = false;
+   export_fails = 1;
+   swap(&display, 4);
+   CHECK(bird_pace.blind && bird_pace_job == -1 && display.waiting_for_flip);
+
+   /* First use can fail while registering a framebuffer. The game
+    * must keep its chance to save after losing the display. */
+   image.fb = NULL;
+   no_fb = true;
+   export_fails = 0;
+   bird_pace.blind = false;
+   bird_pace.read = clock_ns;
+   int before = flips;
+   swap(&display, 4);
+   CHECK(flips == before && released == 3 && !display.next_bo && !display.waiting_for_flip);
+   CHECK(last_closed == 14 && returned == 2 && bird_pace_job == -1);
 
    interrupted = 1; bird_pace_sleep(clock_ns + 5);
    CHECK(slept == clock_ns && bird_pace_now() == clock_ns);
@@ -342,11 +454,15 @@ with tempfile.TemporaryDirectory() as tmp:
         "void bird_pace_sleep(int64_t until)",
         "static int bird_pace_fence(int buf)",
         "static int64_t bird_pace_finished(int fence)",
+        "static int bird_pace_capture(struct gbm_bo *bo)",
         "static void bird_pace_over(void)",
         "void bird_pace_break(void)",
         "static int64_t bird_pace_budget(const char *value)",
         "int64_t bird_pace_sound(void)",
         "static bool bird_pace_frame(video_driver_state_t *video_st, settings_t *settings)"))
+    functions += function("static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm, struct gbm_bo *drawn)",
+                          (SYSTEM/"bird-leave.patch").read_text())
+    functions += swap()
     functions += function("bool bird_pace_skip(void *data)", (SYSTEM/"bird-repeat.patch").read_text())
     (tmp/"glue.c").write_text(HARNESS.replace("FUNCTIONS", functions))
     subprocess.run(flags + ["-I", SYSTEM, "-o", tmp/"glue", tmp/"glue.c"], check=True)

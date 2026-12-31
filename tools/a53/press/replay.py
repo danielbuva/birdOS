@@ -24,7 +24,7 @@ DUP, BREAK, FAST, DISPLAY, FENCE, QUIET, RESTORE, AFTER = (1 << n for n in range
 
 
 def costs(path):
-    """One row per measured flip. A kernel time of 1 can mean the fence already signaled."""
+    """One row per measured flip. A time before handoff can mean the GPU was already done."""
     rows = path.read_text().splitlines()
     if len(rows) < 3 or rows[0] != COLUMNS or rows[-1] != f"end {len(rows) - 2}" or len(rows) - 2 > 32768:
         raise ValueError("missing or incomplete costs")

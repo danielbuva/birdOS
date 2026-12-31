@@ -139,29 +139,42 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
  }
 
  static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
-@@ -583,11 +678,56 @@ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm)
+@@ -558,11 +653,11 @@ static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
     return false;
  }
 
-+/* Ask when the GPU will have finished the picture just queued. */
-+static int bird_pace_queued(struct gbm_bo *bo)
+-static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm)
++static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm, struct gbm_bo *drawn)
+ {
+    struct drm_fb *fb = NULL;
+
+-   drm->next_bo      = gbm_surface_lock_front_buffer(drm->gbm_surface);
++   drm->next_bo      = drawn;
+    fb                = (struct drm_fb*)gbm_bo_get_user_data(drm->next_bo);
+
+    if (!fb)
+@@ -583,11 +678,58 @@ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm, struct gbm_bo *drawn)
+    return false;
+ }
+
++/* Ask before waiting for the previous flip. Once this draw finishes,
++ * the buffer can forget the time. The first use of a buffer has no
++ * framebuffer yet to keep its fd for later. */
++static int bird_pace_capture(struct gbm_bo *bo)
 +{
 +   int fence;
 +   struct drm_fb *fb = (struct drm_fb*)gbm_bo_get_user_data(bo);
-+   if (!bird_pace.read || bird_pace.blind)
-+      return -1;
-+   if (!fb)
++   int buf           = fb ? fb->bird_buf - 1 : -1;
++   if (buf < 0)
 +   {
-+      bird_pace.blind = true;
-+      return -1;
-+   }
-+   if (!fb->bird_buf)
-+   {
-+      int buf = -1;
-+      if (!drmPrimeHandleToFD(g_drm_fd, gbm_bo_get_handle(bo).u32, DRM_CLOEXEC, &buf) && buf >= 0)
++      buf = gbm_bo_get_fd(bo);
++      if (fb && buf >= 0)
 +         fb->bird_buf = buf + 1;
 +   }
-+   if ((fence = bird_pace_fence(fb->bird_buf - 1)) < 0)
++   fence = bird_pace_fence(buf);
++   if (!fb && buf >= 0)
++      close(buf);
++   if (fence < 0)
 +   {
 +      RARCH_WARN("[KMS] No GPU finish time from this kernel. The pad is read without delay.\n");
 +      bird_pace.blind = true;
@@ -191,41 +204,66 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
     gfx_ctx_drm_data_t        *drm = (gfx_ctx_drm_data_t*)data;
     settings_t *settings           = config_get_ptr();
     unsigned max_swapchain_images  = settings->uints.video_max_swapchain_images;
-+   int64_t gate, handed;
-+   bool ahead;
++   int64_t gate;
++   int64_t handed                = 0;
++   int job                       = -1;
++   struct gbm_bo *drawn          = NULL;
++   bool ahead, measure;
 
     /* Recreate the surface */
     if (switch_mode)
-@@ -623,6 +763,8 @@ static void gfx_ctx_drm_swap_buffers(void *data)
+@@ -623,6 +765,17 @@ static void gfx_ctx_drm_swap_buffers(void *data)
     egl_swap_buffers(&drm->egl);
  #endif
 
-+   handed = bird_pace_now();
++   /* Keep the new buffer separate from drm->next_bo. The previous
++    * flip still owns that slot. Only the trial takes a buffer early. */
++   measure = bird_pace.read && !bird_pace.blind && drm->interval;
++   if (measure)
++   {
++      drawn = gbm_surface_lock_front_buffer(drm->gbm_surface);
++      if (drawn)
++         job = bird_pace_capture(drawn);
++      handed = bird_pace_now();
++   }
 +
     /* I guess we have to wait for flip to have taken
      * place before another flip can be queued up.
      *
-@@ -630,15 +772,29 @@ static void gfx_ctx_drm_swap_buffers(void *data)
+@@ -630,15 +783,42 @@ static void gfx_ctx_drm_swap_buffers(void *data)
      * (nonblocking mode, so just drop the frame). */
     if (gfx_ctx_drm_wait_flip(drm, drm->interval))
++   {
++      if (job >= 0)
++         close(job);
++      if (drawn)
++         gbm_surface_release_buffer(drm->gbm_surface, drawn);
        return;
++   }
 +   bird_pace_over();
 +
-+   if ((gate = bird_pace_gate(&bird_pace)) > bird_pace_now())
++   gate = bird_pace_gate(&bird_pace);
++   if (gate && gate > bird_pace_now())
 +      bird_pace_sleep(gate);
 
 -   drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm);
 +   /* Let the core send sound after its video callback. With a spare,
 +    * wait before reading the next input, even at zero head start. */
 +   ahead = max_swapchain_images >= 3;
-+   if ((drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm)))
++   if (!measure)
++      drawn = gbm_surface_lock_front_buffer(drm->gbm_surface);
++   if ((drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm, drawn)))
 +   {
 +      bird_pace_handed = handed;
-+      bird_pace_job    = bird_pace_queued(drm->next_bo);
++      bird_pace_job    = job;
 +      bird_pace_sent(&bird_pace);
 +   }
 +   else
++   {
++      if (job >= 0)
++         close(job);
 +      bird_pace_idle(&bird_pace);
++   }
 
     /* Triple-buffered page flips */
 -   if (     max_swapchain_images >= 3
@@ -238,7 +276,7 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
  }
 
  static void gfx_ctx_drm_get_video_size(void *data,
-@@ -703,6 +859,13 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
+@@ -703,6 +883,13 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
 
     /* Make sure we acknowledge all page-flips. */
     gfx_ctx_drm_wait_flip(drm, true);
@@ -252,7 +290,7 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 
  #ifdef HAVE_EGL
     egl_destroy(&drm->egl);
-@@ -1064,6 +1227,11 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
+@@ -1064,6 +1251,11 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
        configuration_set_float(settings, settings->floats.video_refresh_rate, hz);
        bird_moved = true;
     }

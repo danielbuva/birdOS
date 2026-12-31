@@ -51,6 +51,11 @@ assumptions.
 | `stamps` | Increasing integer nanoseconds, JSON array, optionally gzipped | Includes waits. Stress only. |
 | `intervals` | Elapsed milliseconds, JSON array, optionally gzipped | Use only when the original timestamps are missing. Stress only. |
 
+In `costs`, `handed` includes locking the drawn buffer and asking for the
+fence. A `gpu` time before `handed` can mean that the work was already
+over. Use zero remaining GPU time in that case. A failed or unfinished
+fence ends the trial. The display worker still needs its own allowance.
+
 For any input except `costs`, supply an estimated `--gpu-us`. The tool
 assumes 100 microseconds of timer error without a recorded wake and 300
 microseconds for the display worker. Change these with `--wake-us` and

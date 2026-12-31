@@ -83,6 +83,13 @@ The allowance comes from two places.
   latter. A slow frame can increase the allowance for the rest of the mode.
   The loop cannot forget a spike just before it happens again.
 
+Take the fence as soon as the buffer is drawn. Waiting for the preceding
+flip first can let the GPU finish and the buffer forget its completion
+time. Keep the two buffers and their fences separate until that flip
+arrives. If the work has already finished at the request, charge through
+the request itself. Outside the trial, acquire the buffer after the wait
+as usual.
+
 The loop waits for 120 measured pictures before moving the read later.
 It moves later by at most 80 microseconds per picture, within sound's rate
 correction. If getting rid of the spare would save less than 3 ms, keep
