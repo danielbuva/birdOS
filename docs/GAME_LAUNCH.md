@@ -45,6 +45,18 @@ The save claim and both warmup frames before applying a saved position
 stay in place. A game can show its title before it restores. A first
 visible picture alone cannot establish the time to resume.
 
+The executable keeps the GNU lookup table for dynamic symbols. The
+system loader already uses it. Leaving out the duplicate System V
+table makes room for the extra code without changing the list of
+symbols exported to the media module. Check the read-ahead after
+linking. A small shift of a section across a block boundary can add
+a whole block to the work after the menu appears.
+
+For each staged root, compare the RetroArch line from
+`echo /usr/bin/retroarch | python3 -B tools/system/start-blocks.py "$ROOT"`.
+It should ask for the same blocks. Also check the line in
+`usr/lib/bird/first-game` in the finished system.
+
 ### ParaLLEl N64
 
 `n64_first` in [cores.sh](../tools/system/cores.sh) applies

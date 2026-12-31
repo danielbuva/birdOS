@@ -3,6 +3,18 @@ birdOS: start the game over the menu's active display mode.
 RetroArch 1.22.2, after the other system patches. See docs/GAME_LAUNCH.md.
 The changes have the license of each file they touch.
 
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -242,7 +242,7 @@
+ 
+ $(TARGET): $(RARCH_OBJ) media.list start.ld
+ 	@$(if $(Q), $(shell echo echo LD $@),)
+-	$(Q)$(LINK) -o $@ $(RARCH_OBJ) -Wl,-T,start.ld,-z,pack-relative-relocs -Wl,--as-needed,--dynamic-list=media.list $(LIBS) $(LDFLAGS) $(LIBRARY_DIRS)
++	$(Q)$(LINK) -o $@ $(RARCH_OBJ) -Wl,-T,start.ld,-z,pack-relative-relocs,--hash-style=gnu -Wl,--as-needed,--dynamic-list=media.list $(LIBS) $(LDFLAGS) $(LIBRARY_DIRS)
+ 
+ libretroarch-media.so: $(MEDIA_OBJ)
+ 	@$(if $(Q), $(shell echo echo LD $@),)
 diff --git a/audio/common/pipewire.c b/audio/common/pipewire.c
 --- a/audio/common/pipewire.c
 +++ b/audio/common/pipewire.c
