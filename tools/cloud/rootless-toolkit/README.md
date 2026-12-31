@@ -100,9 +100,9 @@ the workflow has not been executed in a GitHub runner by this experiment.
 The Files prepared V3 gate uses the original fixed UTC-08:00 display
 fixture. Notes prepared V3 uses UTC and a fixed guest environment.
 Both retain their original ceilings and independent X4 syscall gates.
-Native-plus-guest Q9 and fixtures requiring additional pinned SDK/source
-material (Terminal, Achievements, Remote Access, SunVox) retain their
-existing separate prerequisites.
+Fixtures requiring additional pinned SDK/source material (Terminal,
+Achievements, Remote Access, SunVox) retain their existing separate
+prerequisites.
 
 ## Independent ARM64 guest memory lane
 
@@ -130,3 +130,21 @@ budget is rebased. Vulkan text V4 stays separate after the unchanged
 pixels; its V3 gate remains enabled. SDK-dependent V4 fixtures also stay
 separate. The GitHub
 runner has not been executed by the cloud experiment.
+
+
+## Independent native and ARM64 redraw lane
+
+```sh
+python3 -B tools/cloud/run-arm64-budgets.py /path/to/fresh/root --redraw --logs /path/to/logs
+```
+
+Use the same verified user-mode toolkit and a native GCC with C library
+development headers (the matrix adds `gcc libc6-dev` from the dated signed
+archive). This separate matrix job runs original in-memory or generated
+UI reference comparisons and the matching Q9 ARM64 dispatch gates. It
+rejects optional guest skips and requires all three guest screen sizes.
+The ordinary Scraper status repaint gate uses the existing direct V3
+style test, which independently requires all three screen limits. Neither
+job changes the hourly host partitions, requires a service or physical
+screen, or rebases a limit. Guide's Q9 drift and SDK-dependent redraw gates
+remain separate. The GitHub job has not yet run.

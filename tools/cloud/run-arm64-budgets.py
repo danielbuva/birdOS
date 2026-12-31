@@ -30,13 +30,24 @@ GUEST_SUITES=tuple(f"test-{s}-first-picture-budgets.py" for s in V4)+(
     "test-first-picture-guest-memory.py","test-wifi-page-first-picture-guest-memory.py",
     "test-bluetooth-page-first-picture-guest-memory.py",
 )
+# Native test + matched ARM64 redraw of original or in-memory UI fixtures.
+# The prior Guide ceiling drift and additional SDK fixtures remain separate.
+REDRAW=("battery","calculator","clock","files","games","notes","patches",
+        "photos","picture","playtime","radio","screen","tv","browser-arrow")
+REDRAW_DIRECT=("test-scraper-status-redraw-budgets.py",)
+REDRAW_SUITES=tuple(f"test-{s}-redraw-work.py" for s in REDRAW)+(
+    "test-photos-info-redraw.py","test-photos-viewer-redraw.py","test-welcome-replay-redraw.py",
+)+REDRAW_DIRECT
+REDRAW_SCREENS={"guest screen=720x480","guest screen=640x480","guest screen=720x720"}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("root",type=Path,help="verified extracted toolkit/root")
     p.add_argument("--jobs",type=int,default=2)
-    p.add_argument("--guest",action="store_true",help="run the separate V4 guest memory lane")
-    p.add_argument("--only",action="append",choices=sorted(set(SUITES+GUEST_SUITES)),help="local subset; CI runs the whole selected lane")
+    lane=p.add_mutually_exclusive_group()
+    lane.add_argument("--guest",action="store_true",help="run the separate V4 guest memory lane")
+    lane.add_argument("--redraw",action="store_true",help="run the separate native+ARM64 Q9 redraw lane")
+    p.add_argument("--only",action="append",choices=sorted(set(SUITES+GUEST_SUITES+REDRAW_SUITES)),help="local subset; CI runs the whole selected lane")
     p.add_argument("--logs",type=Path,required=True)
     args=p.parse_args()
     if not 1<=args.jobs<=4:p.error("--jobs must be 1 to 4")
@@ -52,7 +63,7 @@ def main():
     for exe,version in ((clang,"clang version 19.1.7"),(qemu,"version 10.0.13")):
         actual=subprocess.check_output([exe,"--version"],env=env,text=True)
         if version not in actual:raise SystemExit(f"unmatched tool: {exe}")
-    allowed=GUEST_SUITES if args.guest else SUITES
+    allowed=GUEST_SUITES if args.guest else REDRAW_SUITES if args.redraw else SUITES
     if args.only and not set(args.only)<=set(allowed):p.error("selected suite does not belong to this lane")
     if args.guest:
         a=r.parent/"arm64"
@@ -63,15 +74,23 @@ def main():
     args.logs.mkdir(parents=True,exist_ok=True)
     suites=args.only or allowed
     def run(name):
-        with (args.logs/(name+".log")).open("w") as log:
+        path=args.logs/(name+".log")
+        with path.open("w") as log:
             try:
                 extra=["--guest-memory"] if args.guest and name.endswith("-budgets.py") else []
                 result=subprocess.run([sys.executable,"-B",TESTS/name,*extra],cwd=ROOT,env=env,
                                       stdout=log,stderr=subprocess.STDOUT,timeout=1200)
-                return name,result.returncode
             except subprocess.TimeoutExpired:
                 log.write("\nFAIL: budget suite exceeded its bounded execution time\n")
                 return name,124
+        if args.redraw and name not in REDRAW_DIRECT and result.returncode==0:
+            # Q9's optional helper can return success without guest coverage.
+            # The independent CI lane requires all three actual guest screens.
+            lines=path.read_text().splitlines()
+            if any(line.startswith("SKIP:") for line in lines) or {line for line in lines if line.startswith("guest screen=")}!=REDRAW_SCREENS:
+                with path.open("a") as log:log.write("\nFAIL: mandatory three-screen guest redraw coverage missing\n")
+                return name,77
+        return name,result.returncode
     results=[]
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         for future in as_completed([pool.submit(run,name) for name in suites]):
