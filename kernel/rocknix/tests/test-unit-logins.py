@@ -86,7 +86,7 @@ class Unit:
         self.save(UUID)
         text = re.sub(r"(?<![\w$}./*])/(?=(run|storage|proc|sys|var|flash|usr/lib/modules|usr/bin/systemctl)\b)", f"{self.at}/", SCRIPT)
         # The clock of a stand-in /proc doesn't run.
-        text = text.replace('now() {', 'now() { echo ${EPOCHREALTIME/./} | cut -c 6-13; return; ').replace("until_ok 20000", "until_ok 200")
+        text = text.replace('now() {', 'now() { local t=${EPOCHREALTIME/./}; echo $((10#${t:5:8})); return; ').replace("until_ok 20000", "until_ok 200")
         text = text.replace("until_ok 10000", "until_ok 300").replace("until_ok 5000", "until_ok 300")
         assert "until_ok 200 test" in text and text.count(str(self.at)) > 20
         (self.at / "script").write_text(text)
