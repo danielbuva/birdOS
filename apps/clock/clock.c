@@ -159,6 +159,29 @@ struct field {
     const char *after;
 };
 
+static inline void field_number(const struct field *f, bool active, int x, int y, int scale)
+{
+    char text[16];
+    snprintf(text, sizeof(text), "%0*d", f->width, f->value);
+    kit_text(x, y, scale, active ? KIT_ACTIVE : KIT_TEXT, text);
+}
+
+static inline void field_arrows(int center, int y, int scale)
+{
+    for (int row = 0; row < 10; row++) {
+        kit_fill(center - row, y - 28 + row, 2 * row + 1, 1, KIT_ACTIVE);
+        kit_fill(center - row, y + 7 * scale + 27 - row, 2 * row + 1, 1, KIT_ACTIVE);
+    }
+}
+
+static inline void field_draw(const struct field *f, bool active, int x, int y, int scale)
+{
+    field_number(f, active, x, y, scale);
+    if (active)
+        field_arrows(x + (f->width * 6 * scale - scale) / 2, y, scale);
+    kit_text(x + f->width * 6 * scale, y, scale, KIT_QUIET, f->after);
+}
+
 static void fields_draw(const struct field *f, int count, int at, int y, int scale)
 {
     int step = 6 * scale, all = 0, x;
@@ -167,17 +190,36 @@ static void fields_draw(const struct field *f, int count, int at, int y, int sca
     x = (KIT_W - all + scale) / 2;
     kit_fill(0, y - 34, KIT_W, 9 * scale + 68, KIT_BACK);
     for (int i = 0; i < count; i++) {
-        char text[16];
-        int w = f[i].width * step - scale;
-        snprintf(text, sizeof(text), "%0*d", f[i].width, f[i].value);
-        kit_text(x, y, scale, i == at ? KIT_ACTIVE : KIT_TEXT, text);
-        if (i == at)
-            for (int row = 0; row < 10; row++) {
-                kit_fill(x + w / 2 - row, y - 28 + row, 2 * row + 1, 1, KIT_ACTIVE);
-                kit_fill(x + w / 2 - row, y + 7 * scale + 27 - row, 2 * row + 1, 1, KIT_ACTIVE);
-            }
-        kit_text(x + f[i].width * step, y, scale, KIT_QUIET, f[i].after);
+        field_draw(&f[i], i == at, x, y, scale);
         x += (f[i].width + (int)strlen(f[i].after)) * step;
+    }
+}
+
+/* Date/time editors: only one number changes, or the highlight moves.
+ * Their fixed-width numeric fields and separators occupy disjoint cells. */
+static void fields_redraw(const struct field *f, int count, int at, int was)
+{
+    const int y = 190, scale = 9, step = 6 * scale;
+    int all = 0;
+    for (int i = 0; i < count; i++)
+        all += (f[i].width + (int)strlen(f[i].after)) * step;
+    int x = (KIT_W - all + scale) / 2;
+    for (int i = 0; i < count; i++) {
+        int width = (f[i].width + (int)strlen(f[i].after)) * step;
+        if (i == was || i == at) {
+            int digits = f[i].width * step;
+            kit_fill(x, y, digits, 7 * scale, KIT_BACK);
+            field_number(&f[i], i == at, x, y, scale);
+            if (was != at) {
+                int center = x + (digits - scale) / 2;
+                if (i == was) {
+                    kit_fill(center - 9, y - 28, 19, 10, KIT_BACK);
+                    kit_fill(center - 9, y + 7 * scale + 18, 19, 10, KIT_BACK);
+                } else
+                    field_arrows(center, y, scale);
+            }
+        }
+        x += width;
     }
 }
 
@@ -198,6 +240,18 @@ static bool fields_event(struct field *f, int count, int *at, struct kit_event e
     return true;
 }
 
+static void fields_move(struct field *f, int count, int *at, struct kit_event e)
+{
+    int was = *at;
+    /* A date from the clock can be beyond the editor's supported year.
+     * Keep full repaint if its initial number might exceed its cell. */
+    bool fixed = f[0].value <= f[0].last;
+    if (fields_event(f, count, at, e) && fixed)
+        fields_redraw(f, count, *at, was);
+    else
+        fields_draw(f, count, *at, 190, 9);
+}
+
 /* A question with numbers. False: B. */
 static bool ask_numbers(const char *title, const char *note, struct field *f, int count)
 {
@@ -205,8 +259,8 @@ static bool ask_numbers(const char *title, const char *note, struct field *f, in
     kit_page(title);
     kit_status(note);
     kit_help("A SAVE   B CANCEL   DPAD CHANGE");
+    fields_draw(f, count, at, 190, 9);
     for (;;) {
-        fields_draw(f, count, at, 190, 9);
         struct kit_event e = kit_wait_press(-1);
         if (e.type == KIT_QUIT) {
             quit = true;
@@ -216,7 +270,7 @@ static bool ask_numbers(const char *title, const char *note, struct field *f, in
             return true;
         if (e.type == KIT_PRESS && e.code == KIT_B)
             return false;
-        fields_event(f, count, &at, e);
+        fields_move(f, count, &at, e);
     }
 }
 

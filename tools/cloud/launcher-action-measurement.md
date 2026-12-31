@@ -183,3 +183,66 @@ retirement, memory-bus time, physical syscalls or screen latency. No
 new cut or visual/launcher change proposed. The plugin facility is
 verified; exact full frontend/core workloads and device confirmation
 remain separate.
+
+### Q8: ordinary page movement budgets (guest only)
+
+`--page-moves` inventories every generated page through the actual menu
+table and page-opening code. In the ordinary empty-catalogue fixture, 19
+pages are reachable; six additional pages require installed app rows, so
+the same fixture supplies ten invented app rows through `read_app_rows`
+without opening any app. Each case starts again at row zero, sends Down
+once, checks the expected selection (including a one-row wrap), and
+requires one profiled render/barrier and exact full-redraw, ordinary,
+profiled and traced framebuffer equivalence. No setting is selected or
+changed; no real files or devices are used. The 25 generated-page limits
+are in `kernel/rocknix/tests/launcher-page-budgets.tsv`. The inventory
+must match that table exactly: new or removed pages need explicit review.
+Catalog-backed list views and alternate selections are separate coverage,
+not measured by this generated-page fixture.
+
+The baseline uses Clang/LLD 19.1.7, Debian ARM64 cross libc 2.41-11cross1
+and GCC cross runtime 14.2.0-19cross1, QEMU-user 10.0.13, the runner's
+static `-O1` flags, and bounded one-instruction-per-TB streaming. The
+limits are each observed dispatch count (range 23,730 to 81,690), not
+retired instructions, host elapsed time or RG34XX-SP timing. Run with the
+same compiler, sysroot and emulator; don't silently increase the limit.
+
+```sh
+export BIRD_Q8_CC='clang --target=aarch64-linux-gnu --sysroot=/path/to/cross/usr/aarch64-linux-gnu --gcc-install-dir=/path/to/cross/usr/lib/gcc-cross/aarch64-linux-gnu/14 -fuse-ld=lld'
+export BIRD_Q8_QEMU=/path/to/qemu-aarch64
+python3 -B kernel/rocknix/tests/test-launcher-page-budgets.py
+```
+
+Without these explicit tools the host runner reports a skip. Native
+`--page-moves` exercises the same pages and pixel comparisons but does not
+claim an instruction count. No tool downloads are performed by the test.
+
+### Q8: ordinary library view budgets (guest only)
+
+`--library-moves` builds a separate fixture using the existing
+`made-up-library.py` catalogue generator. Fifteen cases start at an
+ordinary selectable row (or the first Search keyboard key): Systems,
+Games, Favorites, Recent, Collections, an open collection, Listen/Read/Watch
+shelves and their entry lists, Search, Add to and emulator choices. The
+catalogue consists only of original fictional names and metadata; no media
+or game images are opened. Add to and Choices are entered through the
+existing mocked launcher harness, with **only Down** measured, not selecting
+an action, applying settings or writing to a card. The Search and Choices
+direct paint paths call the framebuffer barrier without starting a batched
+render; the profile-only fixture marks that render separately. The release
+instruction measurement does not include this instrumentation. All cases
+retain the exact full-redraw and release/profile/trace framebuffer checks.
+
+The matched tools and flags are the same as the generated-page fixture.
+The limits in `kernel/rocknix/tests/launcher-library-budgets.tsv` are the
+observed counts (25,208–205,427 dispatches), not hardware or elapsed time:
+
+```sh
+# BIRD_Q8_CC and BIRD_Q8_QEMU as above
+python3 -B kernel/rocknix/tests/test-launcher-library-budgets.py
+```
+
+The catalogue is generated in the runner's own temporary directory and
+removed at exit. Neither a physical catalogue nor an external service is
+used. These two suites cover one ordinary directional press per generated
+page and selected catalogue-backed views, not every action or combination.

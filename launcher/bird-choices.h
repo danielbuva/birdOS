@@ -368,16 +368,41 @@ static __attribute__((noinline, minsize)) void choices_draw(
     }
 }
 
-static __attribute__((noinline, minsize)) void choices_redraw(void) {
+/* On the tall plain page, a selection move does not change which choices
+ * exist. The last possible row starts eight row-spacings down; ten rows
+ * also cover translated tall glyphs and two-line notes. The part below
+ * is already blank from the complete page paint. Full value changes and
+ * look-specific frames still use their existing path. */
+static __attribute__((noinline, minsize)) void choices_redraw(
+#if RG34XX_FB_HEIGHT >= 720U
+    int selection_only
+#else
+    void
+#endif
+) {
     struct launcher_palette palette;
     LOOK(if (look_frame()) return;)
     load_launcher_palette(&palette);
     pending_render_invalid |= RENDER_INVALID_PENDING_STATUS | RENDER_INVALID_HELP;
-    redraw_content_region(&palette);
+#if RG34XX_FB_HEIGHT >= 720U
+    if (selection_only) {
+        const int height = MENU_ROW_SPACING * 10;
+        rectangle(MENU_LEFT, MENU_CONTENT_Y, MENU_DIVIDER_WIDTH, height, palette.well);
+        rectangle(MENU_ROW_LEFT, MENU_CONTENT_Y, MENU_ROW_WIDTH, height, palette.menu_panel);
+        choices_draw(&palette);
+    } else
+#endif
+        redraw_content_region(&palette);
     redraw_invalid_footer(&palette);
     pending_render_invalid = 0U;
     framebuffer_barrier();
 }
+
+#if RG34XX_FB_HEIGHT >= 720U
+#define CHOICES_REDRAW(move) choices_redraw(move)
+#else
+#define CHOICES_REDRAW(move) choices_redraw()
+#endif
 
 /* Back to the list, without drawing: the caller does. */
 static void choices_leave(void) {
@@ -439,11 +464,11 @@ static __attribute__((noinline, minsize)) void choices_change(int direction) {
     before = *value;
     *value = (before + (direction < 0 ? count - 1U : 1U)) % count;
     choices.failed = 0;
-    choices_redraw();
+    CHOICES_REDRAW(0);
     if (choices_write() < 0) {
         *value = before;
         choices.failed = 1;
-        choices_redraw();
+        CHOICES_REDRAW(0);
         log_text("play_choice result=save-failed\n");
     }
 }
@@ -458,7 +483,7 @@ static __attribute__((noinline, minsize)) int choices_input(u32 code) {
         while (!choices_row(next));
         if (next != selection) {
             selection = next;
-            choices_redraw();
+            CHOICES_REDRAW(1);
         }
     } else if (code == BTN_DPAD_LEFT) {
         choices_change(-1);

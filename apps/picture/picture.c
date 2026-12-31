@@ -608,6 +608,21 @@ static void draw(const char *failed)
     }
 }
 
+/* List movement already draws the changed rows (or the scrolled list).
+ * Only the option note and its action hints depend on the selected row. */
+static bool picture_move(struct kit_list *here, struct kit_event e)
+{
+    if (!kit_list_event(here, e))
+        return false;
+    if (at == PAGE) {
+        kit_status(note());
+        kit_help(page.selected == ONE_GAME ? "A OPEN  B BACK" : "A CHANGE  Y RESET  B BACK");
+    } else if (at == GAME) {
+        kit_status(look_note(games_list.selected, game_page.selected));
+    }
+    return true;
+}
+
 static const char *change(int step)
 {
     int s = page.selected, count = 0, value[SETTINGS] = {-1, -1, -1};
@@ -716,8 +731,8 @@ int main(void)
         if (e.type == KIT_PRESS && (side || e.code == KIT_B || e.code == KIT_A || e.code == KIT_Y)) {
             if (!press(e))
                 break;
-        } else if (!side && kit_list_event(here, e) && (at == PAGE || at == GAME)) {
-            draw("");
+        } else if (!side) {
+            picture_move(here, e);
         }
     }
     kit_close();
