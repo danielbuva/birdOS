@@ -1,10 +1,19 @@
 # The memory card at 1.8 V
 
-**State: the switch by Linux described first is an experiment, off, in no build. Build 38 uses the [switch before Linux](#before-linux) instead.** The switch is `card_1v8` in
-[kernel.sh](../tools/system/kernel.sh). With it on, a start is as before, and Linux changes the card's voltage only when a
-program writes to `/sys/block/mmcblk0/signal_1v8`. No program in birdOS does yet.
+**Start with [Before Linux](#before-linux) for the current implementation.**
+Build 38 introduced switching in `START`. Since build 45 a new card defaults
+to Standard (3.3 V). Choosing Fast requests 1.8 V. An update preserves the
+existing [speed choice](#two-start-files) when the build offers both.
+A request for Fast does not guarantee that the card can run at that speed.
 
-The card runs at 50 MHz today and gives [24 MB/s](SD_CARD.md#the-bus-is-at-its-limit). The faster speeds of the SD standard need 1.8 V on
+The sections before [Before Linux](#before-linux) describe an earlier
+experiment in which Linux switches after the menu appears. The current `card_1v8=1`
+setting in [kernel.sh](../tools/system/kernel.sh) includes the driver and,
+with `card_kept=1`, the handoff from `START`. The driver exposes
+`/sys/block/mmcblk0/signal_1v8`, but birdOS does not request a second
+switch from userspace.
+
+At standard speed the card runs at 50 MHz and gives [24 MB/s](SD_CARD.md#the-bus-is-at-its-limit). The faster speeds of the SD standard need 1.8 V on
 the card's lines: SDR50 at 100 MHz and SDR104, here at no more than 150 MHz. In theory that is 50 and 75 MB/s. What a card really gives,
 nobody knows before a handheld has run it. birdOS starts at 3.3 V as always, and Linux would switch once the menu is up.
 
