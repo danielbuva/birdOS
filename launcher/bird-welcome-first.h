@@ -105,9 +105,6 @@ static __attribute__((noinline, minsize)) u64 welcome_timeout(u64 timeout_ms) {
 #define QUAIL_BARE
 #include "../apps/welcome/quail3d.h"
 
-/* Where the welcome's first line is said from (spots[CENTRE] in welcome.c). */
-#define WELCOME_PERCH_X 360
-#define WELCOME_PERCH_Y 236
 /* Tells the welcome that he is sitting there already (supervisor.sh run_welcome). */
 #define WELCOME_LANDED "/run/bird/welcome-landed"
 /* This start began with the welcome's program: the supervisor writes the start anew at
@@ -118,7 +115,7 @@ static __attribute__((noinline, minsize)) u64 welcome_timeout(u64 timeout_ms) {
 
 static void welcome_fly_begin(void) {
     for (u32 i = 0U; i < KIT_W * KIT_H; i++) welcome_canvas[i] = WELCOME_BACK;
-    quail_do(QUAIL_FLY_IN, WELCOME_PERCH_X, WELCOME_PERCH_Y, (int64_t)boot_ms());
+    quail_do(QUAIL_FLY_IN, QUAIL_HOME_X, QUAIL_HOME_Y, (int64_t)boot_ms());
 }
 
 static int welcome_landed(void) { return !welcome_screen || !q.flying; }

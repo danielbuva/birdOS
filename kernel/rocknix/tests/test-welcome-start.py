@@ -17,7 +17,6 @@ if not sys.platform.startswith("linux") or not CC:
 sys.path.insert(0, str(ROOT / "tools/look"))
 import demo
 
-FRAME = 720 * 480 * 4
 PATHS = dict(HANDOFF_ACTION_PATH="/run/bird/bird-launch-action", STORAGE_READY_SIGNAL="/run/bird/bird-storage-ready",
              STORAGE_ANCHOR_MARKER="/run/bird/bird-storage-anchor-ready")
 
@@ -39,11 +38,17 @@ for word in ("welcome_screen", "welcome_hold", "welcome_image", "welcome_fly", "
 with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
     film = tmp / "film"
-    subprocess.run([CC, "-std=gnu11", "-O1", "-w", "-DFILM_PLAIN", "-DBIRD_WELCOME_FIRST",
-                    *(f'-D{k}="{v}"' for k, v in PATHS.items()), "-o", film, ROOT / "tools/look/film.c", "-lm"],
-                   check=True)
+    def build(device=None):
+        flags = []
+        if device:
+            folder = ROOT / "devices" / device
+            flags = [f'-DBIRD_CONTRACT_HEADER="{folder}/bird-device-contract.h"',
+                     f'-DBIRD_THEME_HEADER="{folder}/theme.generated.h"']
+        subprocess.run([CC, "-std=gnu11", "-O1", "-w", "-DFILM_PLAIN", "-DBIRD_WELCOME_FIRST", *flags,
+                        *(f'-D{k}="{v}"' for k, v in PATHS.items()), "-o", film, ROOT / "tools/look/film.c", "-lm"],
+                       check=True)
 
-    def first(name, mark, look, script):
+    def first(name, mark, look, script, size=720 * 480 * 4):
         """The frames; what the menu left for the supervisor in /run/bird; the mark left."""
         card = tmp / name
         demo.make_card(card / "storage")
@@ -55,7 +60,8 @@ with tempfile.TemporaryDirectory() as tmp:
         (tmp / "script").write_text(script)
         done = subprocess.run([film, card, tmp / "script"], capture_output=True, check=True)
         data = done.stdout
-        frames = [memoryview(data[at:at + FRAME]).cast("I") for at in range(0, len(data), FRAME)]
+        assert len(data) % size == 0, (name, len(data), size)
+        frames = [memoryview(data[at:at + size]).cast("I") for at in range(0, len(data), size)]
         run = card / "run/bird"
         left = {p.name: p.read_bytes() for p in run.iterdir() if p.is_file()}
         return frames, left, (state / "welcome").exists()
@@ -66,12 +72,21 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # A new card: he flies in from above, the card is ready meanwhile, and the welcome opens
     # once he has landed. Its own menu is never on the screen.
-    frames, left, mark = first("new", True, "xmbird", "100 d\n200 a\n300 H\n900 .\n")
-    assert not quail(frames[0]) and quail(frames[-1]) > 2000, "he flies in from above"
-    assert all(frame[0] == 0xff0a0e14 and frame[-1] == 0xff0a0e14 for frame in frames), "the menu showed"
-    assert left["bird-launch-action"] == b"23\n" and left["bird-launch-request"] == b"welcome\n", left
-    assert "welcome-landed" in left and left["bird-first-frame-ready"] == b"xmbird\n" and not mark, left
-    assert 15 <= len(frames) <= 30, len(frames)  # The flight is 0.65 s.
+    def landing(name, width, height):
+        frames, left, mark = first(name, True, "xmbird", "100 d\n200 a\n300 H\n900 .\n", width * height * 4)
+        assert not quail(frames[0]) and quail(frames[-1]) > 2000, "he flies in from above"
+        assert all(frame[0] == 0xff0a0e14 and frame[-1] == 0xff0a0e14 for frame in frames), "the menu showed"
+        assert left["bird-launch-action"] == b"23\n" and left["bird-launch-request"] == b"welcome\n", left
+        assert "welcome-landed" in left and left["bird-first-frame-ready"] == b"xmbird\n" and not mark, left
+        assert 15 <= len(frames) <= 30, len(frames)  # The flight is 0.65 s.
+        # Welcome resumes at its central perch. Compare the same 640 by 480
+        # around the centre, so changing resolution cannot move him at handoff.
+        frame = frames[-1].cast("B")
+        start = ((height - 480) // 2 * width + (width - 640) // 2) * 4
+        return b"".join(frame[pos:pos + 640 * 4] for pos in range(start, start + 480 * width * 4, width * 4))
+
+    build()
+    landed = landing("new", 720, 480)
     # The next start when the rewrite did not happen: straight on to the theme, no greeting.
     frames, left, mark = first("again", False, "xmbird", "300 H\n900 .\n")
     assert left["bird-launch-action"] == b"13\n" and left["bird-first-frame-ready"] == b"xmbird\n", left
@@ -84,4 +99,8 @@ with tempfile.TemporaryDirectory() as tmp:
     frames, left, mark = first("slow", True, "xmbird", "19000 .\n1600 .\n100 .\n")
     assert frames[-1][0] != 0xff0a0e14 or len(set(frames[-1])) > 1, "no menu came"
     assert mark and "bird-launch-action" not in left, left
+
+    for device, width, height in (("rg35xxsp", 640, 480), ("rgcubexx", 720, 720)):
+        build(device)
+        assert landing(device, width, height) == landed, (device, "he landed off his perch")
 print("ok - a new card sees him fly in, then the welcome; the ordinary menu program has none of it")

@@ -27,6 +27,10 @@
 #include <string.h>
 #endif
 
+/* The first program flies him here. Welcome resumes on this same perch. */
+#define QUAIL_HOME_X (KIT_W / 2)
+#define QUAIL_HOME_Y (KIT_H / 2 - 4)
+
 /* How blocky (big blocks, picked of three, 2026-12-25): corners around the
  * body, screen pixels to one of ours, and which of the rings below are used. */
 #define QUAIL_SIDES 4
