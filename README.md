@@ -72,6 +72,7 @@ There is no fallback kernel or interface on the card.
 | Updates, cards and recovery | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md) · [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md) · [PROVISIONING](docs/PROVISIONING.md) |
 | RetroArch and Cortex-A53 tuning | [tools/retroarch](tools/retroarch/README.md) · [tools/a53](tools/a53/README.md) |
 | Lessons from retired stages | [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md#lessons-from-retired-stages) |
+| Engineering research and validation | [RESEARCH_INDEX](docs/RESEARCH_INDEX.md) |
 
 ## License
 

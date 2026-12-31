@@ -1,0 +1,46 @@
+# Engineering research and validation
+
+These pages record measurements, source reviews, experiments and proposals.
+Their own dates, evidence labels and dispositions apply; an experiment is
+not necessarily in the current build or installed on a handheld. See the
+[roadmap](../ROADMAP.md) for the current product state.
+
+## Build, delivery and startup
+
+- [Host suite scheduling](CLOUD_HOST_RUNNER.md)
+- [Composition reproducibility](COMPOSITION_REPRODUCIBILITY.md)
+- [Signed three-build chain in an ARM64 guest](CLOUD_UPDATE_CHAIN.md)
+- [Boot audit dependency disposition](BOOT_AUDIT_DEPENDENCIES.md)
+- [SYSTEM dependency inventory](SYSTEMD_DEPENDENCIES.md)
+
+## Device, storage and idle behavior
+
+- [Late Bluetooth LE gamepad after pairing](BLUETOOTH_LE_PAIRING.md)
+- [exFAT upstream maintenance](EXFAT_UPSTREAM_MAINTENANCE_REVIEW.md)
+- [Maintenance sequence](MAINTENANCE_ORDER_REVIEW.md)
+- [MMC host and SD cache maintenance](MMC_HOST_MAINTENANCE_REVIEW.md)
+- [MMC new-request reset](MMC_REQUEST_REVIEW.md)
+- [SDIO driver reliability](RTW88_SDIO_MAINTENANCE_REVIEW.md)
+- [Idle timer attribution](IDLE_TIMER_ATTRIBUTION.md)
+- [Idle deadlines and wake-up work](IDLE_WAITS.md)
+- [PipeWire ALSA quantum-growth wake correction](PIPEWIRE_WAKE_REVIEW.md)
+
+## Games, graphics and emulators
+
+- [First Game Boy launch: library byte budget](FIRST_GAME_LIBRARIES.md)
+- [Game settings owners](GAME_SETTINGS_OWNERS.md)
+- [Flycast AICA logical flags](FLYCAST_ARM7_REVIEW.md)
+- [Flycast depth-only comparison](FLYCAST_DEPTH_REVIEW.md)
+- [Gearsystem fresh-ROM initialization](GEARSYSTEM_STARTUP_TRIAL.md)
+- [Panfrost GPU texture copy](MESA_GPU_COPY_REVIEW.md)
+- [Mesa indexed-draw investigation](MESA_INDEX_TRIAL.md)
+- [Panfrost cached CPU mapping](MESA_MAPPED_BO_REVIEW.md)
+- [Emulator defaults on a stickless handheld](STICKLESS_EMULATORS.md)
+
+## Interface and display
+
+- [Sideways panel proposal](ROTATED_PANEL_PROPOSAL.md)
+- [Screen-sized art and generators](SCREEN_ART_DIMENSIONS.md)
+- [Native text layout audit](SCREEN_TEXT_AUDIT.md)
+- [Translation key inventory](SCREEN_TRANSLATION_INVENTORY.md)
+- [Square 720×720 game-picture geometry](SQUARE_GAME_FIT.md)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host-only audit of links inside tracked Markdown (no network requests)."""
+"""Host-only audit of tracked Markdown links and docs reachability (no network requests)."""
 import argparse
 import html
 import posixpath
@@ -118,14 +118,12 @@ def anchors(text):
     return used | explicit
 
 
-def resolve(root, source, raw, tracked, dirs, anchor_cache):
+def local_target(source, raw):
+    """Return the local path and fragment, or None for an external link."""
     raw = html.unescape(raw)
     if not raw or raw.startswith("//"):
         return None
-    try:
-        parsed = urlsplit(raw)
-    except ValueError:
-        return "malformed URL"
+    parsed = urlsplit(raw)
     if parsed.scheme or parsed.netloc:
         return None
     path = unquote(parsed.path)
@@ -135,9 +133,19 @@ def resolve(root, source, raw, tracked, dirs, anchor_cache):
         target = posixpath.normpath(posixpath.join(posixpath.dirname(source), path))
     else:
         target = source
+    return target, unquote(parsed.fragment)
+
+
+def resolve(root, source, raw, tracked, dirs, anchor_cache):
+    try:
+        local = local_target(source, raw)
+    except ValueError:
+        return "malformed URL"
+    if local is None:
+        return None
+    target, anchor = local
     if target not in tracked and target not in dirs:
         return f"missing tracked path: {target}"
-    anchor = unquote(parsed.fragment)
     if not anchor:
         return None
     if target in dirs:
@@ -178,6 +186,7 @@ def audit(root):
     broken = []
     files = sorted(p for p in tracked if p.lower().endswith(".md"))
     count = 0
+    graph = {source: set() for source in files}
     for source in files:
         text = (root / source).read_text(encoding="utf-8")
         for line, raw in links(text):
@@ -190,6 +199,29 @@ def audit(root):
                 count += 1
             if why:
                 broken.append((source, line, raw, why))
+            else:
+                local = local_target(source, raw)
+                if local:
+                    target, _ = local
+                    if target in dirs:
+                        target = posixpath.join(target, "README.md") if target != "." else "README.md"
+                    if target in graph:
+                        graph[source].add(target)
+    # A cycle of documents can have incoming links yet remain undiscoverable.
+    # Follow only valid local links from the primary README, including pages
+    # outside docs/ that serve as documentation indexes.
+    seen = set()
+    pending = ["README.md"] if "README.md" in graph else []
+    while pending:
+        page = pending.pop()
+        if page in seen:
+            continue
+        seen.add(page)
+        pending.extend(graph[page] - seen)
+    if "README.md" in graph:
+        for page in sorted(set(files) - seen):
+            if page.startswith("docs/"):
+                broken.append((page, 1, page, "unreachable from README.md"))
     return len(files), count, broken
 
 
@@ -231,6 +263,16 @@ A title!
         (root / "README.md").write_text("# Test\n[wrong](other.md#wrong)\n")
         files, count, bad = audit(root)
         assert (files, count) == (2, 1) and len(bad) == 1 and bad[0][3].startswith("unknown heading")
+        # Two ordinary pages that link to each other are not reachable until
+        # a valid link connects their cycle to the documentation index.
+        (root / "docs").mkdir()
+        (root / "docs/first.md").write_text("# First\n[Next](second.md)\n")
+        (root / "docs/second.md").write_text("# Second\n[First](first.md)\n")
+        (root / "README.md").write_text("# Test\n[Other](other.md)\n")
+        subprocess.run(["git", "-C", folder, "add", "docs"], check=True)
+        assert [item[0] for item in audit(root)[2]] == ["docs/first.md", "docs/second.md"]
+        (root / "other.md").write_text("# Other\n[Research](/docs/first.md)\n")
+        assert audit(root) == (4, 4, [])
 
 
 if __name__ == "__main__":
@@ -241,5 +283,5 @@ if __name__ == "__main__":
     files, count, broken = audit(args.root)
     for src, line, raw, why in broken:
         print(f"{src}:{line}: {raw}: {why}")
-    print(f"Markdown: {files} files, {count} relative destinations, {len(broken)} broken")
+    print(f"Markdown: {files} files, {count} relative destinations, {len(broken)} link/reachability findings")
     raise SystemExit(bool(broken))
