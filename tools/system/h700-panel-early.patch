@@ -62,7 +62,7 @@
 +{
 +	int set = READ_ONCE(*trial);
 +
-+	return set < 0 ? ms : set;
++	return set < 0 ? ms : (unsigned int)set;
 +}
 +
 +/*
