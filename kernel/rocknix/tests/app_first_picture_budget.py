@@ -1,0 +1,67 @@
+"""V3: actual app entry to first wait, using an embedded canvas fixture.
+
+Uninstrumented marked dispatches and separately instrumented shared kit canvas
+pixel writes; no panel copy, physical timing or directly written app buffers.
+"""
+import hashlib
+import importlib.util
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+
+ROOT=Path(__file__).resolve().parents[3]
+HERE=Path(__file__).parent
+KIT=ROOT/"apps/kit"
+
+def check_first_picture(app,source,extra=()):
+    cc=os.environ.get("BIRD_Q8_CC")
+    qemu=os.environ.get("BIRD_Q8_QEMU")
+    if not cc or not qemu:
+        print("SKIP: first picture needs matched ARM64 Clang/LLD and QEMU-user")
+        sys.exit(77)
+    assert "clang version 19.1.7" in subprocess.check_output([*shlex.split(cc),"--version"],text=True)
+    assert "version 10.0.13" in subprocess.check_output([qemu,"--version"],text=True)
+    spec=importlib.util.spec_from_file_location("action_trace",ROOT/"tools/cloud/check-launcher-actions.py")
+    trace=importlib.util.module_from_spec(spec);spec.loader.exec_module(trace)
+    measure="--measure" in sys.argv
+    budget=HERE/f"{app}-first-picture-budgets.tsv"
+    expected={} if measure else {
+        name:tuple(map(int,values)) for name,*values in
+        (line.split("\t") for line in budget.read_text().splitlines() if line and not line.startswith("#"))
+    }
+    measured={}
+    with tempfile.TemporaryDirectory(prefix="bird-app-first-picture-") as tmp:
+        at=Path(tmp);words=at/"words"
+        subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",words],check=True)
+        (at/"layout").write_text("normal\n");(at/"style").write_text("colour\n")
+        env={**os.environ,"KIT_WORDS":str(words),"KIT_LAYOUT":str(at/"layout"),
+             "KIT_LAYOUT_STYLE":str(at/"style"),"KIT_LANGUAGE":"en"}
+        for width,height,device in ((720,480,None),(640,480,"rg35xxsp"),(720,720,"rgcubexx")):
+            name=f"{width}x{height}"
+            flags=["-std=gnu11","-O1","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",
+                   "-I",KIT,"-static","-fno-pie","-no-pie","-DBIRD_FIRST_PICTURE",*extra]
+            if device:
+                flags += [f'-DBIRD_CONTRACT_HEADER="{ROOT/"devices"/device/"bird-device-contract.h"}"']
+            release=at/"release";profile=at/"profile"
+            for binary,profile_flags in ((release,[]),(profile,["-DKIT_FIRST_PICTURE_PIXELS"])):
+                subprocess.run([*shlex.split(cc),*flags,*profile_flags,*source,
+                                KIT/"bird-kit.c",KIT/"qrcodegen.c","-o",binary],check=True)
+            plain=at/"plain.raw";painted=at/"profile.raw";traced=at/"trace.raw"
+            a=subprocess.run([qemu,release,plain],capture_output=True,check=True,timeout=90,env=env)
+            p=subprocess.run([qemu,profile,painted],capture_output=True,check=True,timeout=90,text=True,env=env)
+            m=re.fullmatch(r"pixels=(\d+)\n",p.stdout)
+            assert m and plain.stat().st_size==width*height*4
+            assert plain.read_bytes()==painted.read_bytes()
+            marks=trace.marker_addresses(os.environ.get("BIRD_Q8_NM","nm"),release)
+            (count,_),stdout=trace.stream_trace([qemu,"-one-insn-per-tb","-d","exec,nochain",release,traced],marks,env=env)
+            assert stdout==a.stdout and traced.read_bytes()==plain.read_bytes()
+            values=(count,int(m[1]));measured[name]=values
+            print(f"{name}\t{values[0]}\t{values[1]}\t{hashlib.sha256(plain.read_bytes()).hexdigest()}",flush=True)
+            if not measure:
+                assert all(v<=limit for v,limit in zip(values,expected[name],strict=True)),(name,values,expected[name])
+    if not measure:
+        assert expected.keys()==measured.keys()

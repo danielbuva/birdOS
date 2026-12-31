@@ -93,11 +93,21 @@ static void page_list(struct kit_list *list);
 
 /* ---- Drawing ---- */
 
+/* Test-only logical canvas writes. Panel copies and app-owned direct canvas
+ * writes are separate; this counts the actual shared paint/materialize work. */
+#ifdef KIT_FIRST_PICTURE_PIXELS
+uint64_t kit_first_picture_pixels;
+#define KIT_COUNT_PIXELS(n) (kit_first_picture_pixels += (uint64_t)(n))
+#else
+#define KIT_COUNT_PIXELS(n) ((void)0)
+#endif
+
 static uint32_t *write_row(int y)
 {
     uint32_t *row = canvas + y * KIT_W;
     if (plain[y]) {
         memcpy(row, background, sizeof(background));
+        KIT_COUNT_PIXELS(KIT_W);
         plain[y] = false;
     }
     return row;
@@ -215,6 +225,7 @@ static void paint(int x, int y, int w, int h, uint32_t color)
             if (!x && right == KIT_W)
                 plain[y] = false;
             uint32_t *row = write_row(y);
+            KIT_COUNT_PIXELS(right - x);
             if (sample)
                 memcpy(row + x, sample, (size_t)(right - x) * sizeof(*row));
             else {
@@ -229,6 +240,7 @@ static void paint(int x, int y, int w, int h, uint32_t color)
         if (plain[y] && color == background[0])
             continue;
         uint32_t *row = write_row(y);
+        KIT_COUNT_PIXELS(right - x);
         for (int i = x; i < right; i++)
             row[i] = color;
     }
