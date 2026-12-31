@@ -11,7 +11,11 @@
 typedef unsigned char u8;
 typedef unsigned int u32;
 
+#ifdef BIRD_CONTRACT_HEADER
+#include BIRD_CONTRACT_HEADER
+#else
 #include "bird-device-contract.h"
+#endif
 
 #define AT_FDCWD (-100)
 #define O_RDONLY 0
@@ -62,10 +66,12 @@ static int probe(void) {
     return result;
 }
 
-#define WIDTH 720
-#define HEIGHT 480
+#define WIDTH ((int)BIRD_DEVICE_FB_WIDTH)
+#define HEIGHT ((int)BIRD_DEVICE_FB_HEIGHT)
 #define SCALE 3
-#define ADVANCE (6 * SCALE)
+/* Keep forty columns of 5x7 letters with at least one pixel between them. */
+#define ADVANCE (WIDTH / 40)
+_Static_assert(ADVANCE > 5 * SCALE, "repair messages do not fit");
 #define BACKGROUND 0x00102040u
 #define TEXT 0x00ffffffu
 /* 5x7 columns, bit 0 on top, for ' ' to 'Z'. bird-rescue.c has the same. */
@@ -89,9 +95,10 @@ static int failed(void) {
     static u32 row[WIDTH];
     long fd = syscall4(56, AT_FDCWD, (long)BIRD_DEVICE_FRAMEBUFFER_NODE, O_WRONLY, 0);
     if (fd < 0) return 1;
+    int top = 90 + (HEIGHT - 480) / 2;
     for (int y = 0; y < HEIGHT; y++) {
-        int line = (y - 90) / 64, inside = (y - 90) % 64;
-        const char *s = y >= 90 && line < 5 && inside < 7 * SCALE ? lines[line] : "";
+        int line = (y - top) / 64, inside = (y - top) % 64;
+        const char *s = y >= top && line < 5 && inside < 7 * SCALE ? lines[line] : "";
         int n = 0;
         while (s[n]) n++;
         int left = (WIDTH - n * ADVANCE) / 2;

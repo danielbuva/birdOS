@@ -1328,10 +1328,17 @@ static int fix_screen(void) {
 }
 
 /* ---- screen, buttons and entry ---- */
-#define WIDTH 720
-#define HEIGHT 480
+#ifdef BIRD_CONTRACT_HEADER
+#include BIRD_CONTRACT_HEADER
+#else
+#include "bird-device-contract.h"
+#endif
+#define WIDTH ((int)BIRD_DEVICE_FB_WIDTH)
+#define HEIGHT ((int)BIRD_DEVICE_FB_HEIGHT)
 #define SCALE 3
-#define ADVANCE (6 * SCALE)
+/* Keep forty columns of 5x7 letters with at least one pixel between them. */
+#define ADVANCE (WIDTH / 40)
+_Static_assert(ADVANCE > 5 * SCALE, "repair messages do not fit");
 #define BACKGROUND 0x00102040u
 #define TEXT 0x00ffffffu
 /* 5x7 columns, bit 0 on top, for ' ' to 'Z' and '_'. */
@@ -1350,6 +1357,7 @@ static void draw(const char *const *lines, int count, int top, int step) {
     static u32 row[WIDTH];
     long fd = framebuffer();
     if (fd < 0) return;
+    top += (HEIGHT - 480) / 2;
     for (int y = 0; y < HEIGHT; y++) {
         int line = (y - top) / step, inside = (y - top) % step;
         const char *s = y >= top && line < count && inside < 7 * SCALE ? lines[line] : 0;
@@ -1430,7 +1438,6 @@ int main(int argc, char **argv) {
     return status;
 }
 #else
-#include "bird-device-contract.h"
 #define BIRD_DEVICE "/dev/mmcblk0p1"
 #define DATA_DEVICE "/dev/mmcblk0p2"
 static long open_write(const char *path) { return call(56, HERE, (long)path, 1, 0, 0); }

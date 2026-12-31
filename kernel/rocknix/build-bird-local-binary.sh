@@ -368,8 +368,8 @@ compile_worker() {
 		set -- "$@" -I "$LAUNCHER_DIR"
 	fi
 	case "$COMPONENT:${BIRD_DEVICE:-}" in
-		bird-input-tester:) ;;
-		bird-input-tester:*|bird-fixed-controls:rg35xxsp|bird-mpv-controls:rg35xxsp)
+		bird-input-tester:|bird-rescue:|bird-card-keys:) ;;
+		bird-input-tester:*|bird-rescue:*|bird-card-keys:*|bird-fixed-controls:rg35xxsp|bird-mpv-controls:rg35xxsp)
 			set -- "$@" "-DBIRD_CONTRACT_HEADER=\"$ROOT/devices/$BIRD_DEVICE/bird-device-contract.h\"" ;;
 	esac
 	[ "$COMPONENT" != bird-rescue ] || set -- "$@" -I "$BIRD_RESCUE_TRUST_DIR"
