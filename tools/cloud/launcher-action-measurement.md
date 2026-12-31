@@ -187,7 +187,7 @@ remain separate.
 ### Q8: ordinary page movement budgets (guest only)
 
 `--page-moves` inventories every generated page through the actual menu
-table and page-opening code. In the ordinary empty-catalogue fixture, 19
+table and page-opening code. In the ordinary empty-catalog fixture, 19
 pages are reachable; six additional pages require installed app rows, so
 the same fixture supplies ten invented app rows through `read_app_rows`
 without opening any app. Each case starts again at row zero, sends Down
@@ -220,11 +220,11 @@ claim an instruction count. No tool downloads are performed by the test.
 ### Q8: ordinary library view budgets (guest only)
 
 `--library-moves` builds a separate fixture using the existing
-`made-up-library.py` catalogue generator. Fifteen cases start at an
+`made-up-library.py` catalog generator. Fifteen cases start at an
 ordinary selectable row (or the first Search keyboard key): Systems,
 Games, Favorites, Recent, Collections, an open collection, Listen/Read/Watch
 shelves and their entry lists, Search, Add to and emulator choices. The
-catalogue consists only of original fictional names and metadata; no media
+catalog consists only of original fictional names and metadata; no media
 or game images are opened. Add to and Choices are entered through the
 existing mocked launcher harness, with **only Down** measured, not selecting
 an action, applying settings or writing to a card. The Search and Choices
@@ -242,7 +242,7 @@ observed counts (25,208–205,427 dispatches), not hardware or elapsed time:
 python3 -B kernel/rocknix/tests/test-launcher-library-budgets.py
 ```
 
-The catalogue is generated in the runner's own temporary directory and
-removed at exit. Neither a physical catalogue nor an external service is
+The catalog is generated in the runner's own temporary directory and
+removed at exit. Neither a physical catalog nor an external service is
 used. These two suites cover one ordinary directional press per generated
-page and selected catalogue-backed views, not every action or combination.
+page and selected catalog-backed views, not every action or combination.
