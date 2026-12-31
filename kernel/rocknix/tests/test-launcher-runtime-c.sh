@@ -83,6 +83,15 @@ python3 -B "$ROOT/generate-launcher-menu.py" --languages "$TMP/languages"
 	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
 	-o "$TMP/recent-games-host"
 "$TMP/recent-games-host"
+# The same library on a narrower screen, including wider pictures and videos.
+"$CC" -std=c11 -O0 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
+	-Wno-unused-function -Wno-unused-variable \
+	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \
+	-DBIRD_CONTRACT_HEADER=\"$ROOT/devices/rg35xxsp/bird-device-contract.h\" \
+	-DBIRD_THEME_HEADER=\"$ROOT/devices/rg35xxsp/theme.generated.h\" \
+	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
+	-o "$TMP/recent-games-host-narrow"
+"$TMP/recent-games-host-narrow"
 # The same with the empty battery's switch on (docs/LOW_BATTERY.md).
 "$CC" -std=c11 -O0 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
 	-Wno-unused-function -Wno-unused-variable -DBIRD_BATTERY_EMPTY=1 \

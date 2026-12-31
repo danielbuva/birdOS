@@ -197,13 +197,19 @@ static void png_take(png_structp png, png_bytep to, size_t size)
 static void png_quiet(png_structp png, png_const_charp text) { (void)png, (void)text; }
 static void png_stop(png_structp png, png_const_charp text) { (void)text; png_longjmp(png, 1); }
 
-/* The stored size: within the room the menu has, never made larger. */
+/* Fit new artwork to the list. The file format also accepts a wider
+ * picture, e.g. when a person brings a library from another handheld. */
+#if defined(KIT_NARROW) && KIT_NARROW
+#define STORED_WIDTH ART_NARROW_WIDTH
+#else
+#define STORED_WIDTH ART_WIDTH
+#endif
 static bool fitted(struct shrink *s)
 {
     s->w = s->from_w, s->h = s->from_h;
-    if (s->w > ART_WIDTH || s->h > ART_HEIGHT) {
-        if (s->w * ART_HEIGHT >= s->h * ART_WIDTH)
-            s->h = (s->h * ART_WIDTH + s->w / 2) / s->w, s->w = ART_WIDTH;
+    if (s->w > STORED_WIDTH || s->h > ART_HEIGHT) {
+        if (s->w * ART_HEIGHT >= s->h * STORED_WIDTH)
+            s->h = (s->h * STORED_WIDTH + s->w / 2) / s->w, s->w = STORED_WIDTH;
         else
             s->w = (s->w * ART_HEIGHT + s->h / 2) / s->h, s->h = ART_HEIGHT;
         if (s->w < 8 || s->h < 8)

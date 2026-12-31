@@ -19,7 +19,8 @@ typedef unsigned int art_u32;
 typedef unsigned long long art_u64;
 
 #define ART_MAGIC 0x3154524144524942ULL /* "BIRDART1" */
-#define ART_WIDTH 288U                  /* the room beside the menu's list */
+#define ART_WIDTH 288U                  /* largest picture on disk on any card */
+#define ART_NARROW_WIDTH 208U           /* beside a list on a 640 pixel screen */
 #define ART_HEIGHT 272U
 #define ART_UNIT 512U                   /* pictures start on a card sector */
 #define ART_MAX_ENTRIES 65536U

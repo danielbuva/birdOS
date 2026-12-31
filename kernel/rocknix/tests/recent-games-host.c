@@ -1333,7 +1333,11 @@ static void sliding(void) { expect(beside == BESIDE_SLIDING, "the list is not mo
 static u32 at_pixel(int x, int y) { return pixels[y * (int)RG34XX_FB_WIDTH + x]; }
 static void open_large(void) {
     expect(beside == BESIDE_OPEN && picture_width == 288U && picture_height == 272U, "the large picture is not open");
-    expect(at_pixel(BESIDE_X + 8, PICTURE_TOP) == 0xff0000U && at_pixel(BESIDE_X + 295, PICTURE_TOP + 271) == 0xff0000U,
+    int w = SCREEN_W < 720 ? 208 : 288, h = SCREEN_W < 720 ? 196 : 272;
+    expect(at_pixel(BESIDE_X + 8, PICTURE_TOP) == 0xff0000U &&
+           at_pixel(BESIDE_X + 7 + w, PICTURE_TOP + h - 1) == 0xff0000U &&
+           at_pixel(BESIDE_X + 8 + w, PICTURE_TOP + h - 1) != 0xff0000U &&
+           at_pixel(BESIDE_X + 7 + w, PICTURE_TOP + h) != 0xff0000U,
            "the picture is not where it belongs");
     like_a_full_picture();
 }
@@ -1366,12 +1370,12 @@ static void pictures_behind(void) { expect(!strcmp(item_name(item_on_row(selecti
 static void pictures_in_rows(void) { expect(!strcmp(item_name(item_on_row(selection)), "BOX ART  IN ROWS"), "not in rows"); }
 static int is_red(int x, int y) { return (at_pixel(x, y) & 0xffffU) == 0U && at_pixel(x, y) >> 16 > 80U; }
 static void large_behind(void) {
-    expect(beside == BESIDE_CLOSED && behind && is_red(0, 0) && is_red(719, 479) && is_red(300, 90) &&
-               is_red(159, 200) && is_red(165, MENU_HELP_Y) && !is_red(300, 200), "the picture is not behind the menu");
+    expect(beside == BESIDE_CLOSED && behind && is_red(0, 0) && is_red(SCREEN_W - 1, (int)RG34XX_FB_HEIGHT - 1) && is_red(300, 90) &&
+               is_red(FRAME_HOME_X - 1, 200) && is_red(FRAME_HOME_X + 5, MENU_HELP_Y) && !is_red(300, 200), "the picture is not behind the menu");
     like_a_full_picture();
 }
 static void none_behind(void) {
-    expect(!behind && picture_item == shelf + 1U && !is_red(0, 0) && !is_red(165, MENU_HELP_Y), "the wallpaper is not back");
+    expect(!behind && picture_item == shelf + 1U && !is_red(0, 0) && !is_red(FRAME_HOME_X + 5, MENU_HELP_Y), "the wallpaper is not back");
     like_a_full_picture();
 }
 static int thumbs(void) {
@@ -1423,6 +1427,27 @@ static void put_pictures(const char *system, u64 serial, int copy) {
     expect(art_offset(&(struct art_entry){ .at = 0x59U, .width = 100U, .height = 60U }, 1) + 300U < f->size, "short");
 }
 
+static void check_details_pictures(void) {
+    finished_read = finished_count = 1U;
+    finished_items[0] = shelf;
+    menu_word[WORD_PLAYERS] = "JUGADORES";
+    details_open();
+    expect(saver == SAVER_DETAILS, "the game page did not open");
+    int middle = SCREEN_W < 720 ? SCREEN_W / 4 : 192;
+    int right = SCREEN_W - middle;
+    expect(at_pixel(middle - 144, 96) == 0xff0000U && at_pixel(middle + 143, 367) == 0xff0000U &&
+           at_pixel(right - 144, 96) == 0xff0000U && at_pixel(right + 143, 367) == 0xff0000U &&
+           at_pixel(SCREEN_W / 2, 200) == details_colour.back, "cover and screenshot overlap");
+    int year = 0;
+    for (int y = 384; y < 405; y++)
+        for (int x = 24; x < 72; x++) year |= at_pixel(x, y) == details_colour.text;
+    expect(year, "the cover hid the first line of facts");
+    for (int y = 410; y < 432; y++)
+        for (int x = DETAILS_RIGHT - 136; x < DETAILS_RIGHT - 122; x++)
+            expect(at_pixel(x, y) == details_colour.back, "the player count ran into the tick");
+    stop_saver();
+}
+
 static void game_pictures(void) {
     static const char scraper[] = "bird-apps 1\nrow\tscraper\ttools\tSCRAPER\nend\t1\n";
     char system[32], name[48];
@@ -1441,6 +1466,18 @@ static void game_pictures(void) {
     put(APPS, scraper);
     RUN(0, {6000, at_home_again}, {6001, nothing_opened}, {6002, at_shelf}, {6003, keep_screen}, {6900, closed},
         {6901, same_screen}, {6902, press_down}, {8000, closed}, {8001, done});
+
+    scenario = "two full pictures above the facts";
+    new_card();
+    put(APPS, scraper);
+    put_pictures(system, 1U, 0);
+    snprintf(name, sizeof(name), "%s.pix", system);
+    f = find(name, 0);
+    struct art_about facts = { .year = 2001, .players = 2, .genre = "ABCDEFGHIJKLMNOPQRSTUVWXYZ1" };
+    memcpy(f->data + 0x58 * 512, &facts, sizeof(facts));
+    snprintf(name, sizeof(name), "%s.snap", system);
+    put_pictures(name, 1U, 0);
+    RUN(0, {6000, at_shelf}, {6500, open_large}, {6501, check_details_pictures}, {6600, done});
 
     scenario = "the list slides";
     new_card();
@@ -1846,8 +1883,14 @@ static void kids_saver(void) {
     expect(!card->picture_opens && !card->picture_reads, "a child was shown a random game");
 }
 
+#if BIRD_DEVICE_FB_WIDTH < 720U
+/* A clip made on a wider screen. Three frames fit the test card's file. */
+#define CLIP_W 256U
+#define CLIP_H 160U
+#else
 #define CLIP_W 32U
 #define CLIP_H 24U
+#endif
 static void put_clip(void) {
     static const u16 colors[3] = {0xf800U, 0x07e0U, 0x001fU};
     struct clip_head head = {CLIP_MAGIC, CLIP_W, CLIP_H, 10U, 3U};
@@ -1865,6 +1908,13 @@ static void put_clip(void) {
 static u32 seen_colors;
 static void look_at_clip(void) {
     u32 pixel = at_pixel(BESIDE_X + BESIDE_WIDTH / 2, PICTURE_TOP + 4);
+#if BIRD_DEVICE_FB_WIDTH < 720U
+    expect(at_pixel(BESIDE_X + 8, PICTURE_TOP) == pixel &&
+           at_pixel(BESIDE_X + 215, PICTURE_TOP + 129) == pixel &&
+           at_pixel(BESIDE_X + 216, PICTURE_TOP + 129) != pixel &&
+           at_pixel(BESIDE_X + 215, PICTURE_TOP + 130) != pixel,
+           "the video changed size or wrote over its edge");
+#endif
     seen_colors |= pixel == 0xff0000U ? 1U : pixel == 0x00ff00U ? 2U : pixel == 0x0000ffU ? 4U : 0U;
 }
 static void clip_runs(void) {

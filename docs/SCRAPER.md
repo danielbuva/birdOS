@@ -217,7 +217,7 @@ screen sizes, not measured on a full card).
 With **Settings > Appearance > Box art** set to Video ([MENU](MENU.md#sounds-screensaver-and-clips)), opening the scraper also takes the
 videos already on the card apart (`clips.h`): `ROMS/<system>/videos` or `media/videos`, named like the game, with or
 without `-video`, as other systems' scrapers leave them. mpv writes the first 15 seconds as 12 pictures a second, at
-most 256x192, and they are stored as BC1 frames in `clips/<hash of the game's path>.clp`. That is about **4.4 MB a
+most 256x192 (208x192 on a 640-pixel screen), and they are stored as BC1 frames in `clips/<hash of the game's path>.clp`. That is about **4.4 MB a
 game**. A newer video is taken apart again; a broken one is tried again at each run.
 
 Nothing is downloaded: the picture server we use has no videos. ScreenScraper has them, but needs a developer key
@@ -237,7 +237,9 @@ makes room for the current games by dropping just enough entries for absent game
 to mark the entries to keep. The other copy of the table stays intact. No original picture is deleted.
 If the second card was out, some of its pictures may need to be scraped again when it returns.
 
-A picture is at most 288x272, the room beside the menu's list, so the menu never scales. It is stored in BC1 blocks (half a
+A picture fits beside the list, up to 288x272 on a 720-pixel screen or 208x272 on a 640-pixel screen.
+The menu draws these at their stored size. On a narrower screen it can also fit wider pictures and video frames
+from an existing library without changing the files. A picture is stored in BC1 blocks (half a
 byte for each pixel), with the same one at a quarter of the size right behind it. Details are one sector, `struct art_about`:
 year, players, genre, developer, publisher, all short plain text.
 

@@ -167,6 +167,9 @@ class Scraper(unittest.TestCase):
         cls.tools = pathlib.Path(tempfile.mkdtemp())
         flags = ["-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-parentheses", "-Wno-unused-function",
                  "-I", str(KIT), "-I", str(ROOT / "tools/phone"), "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
+        if try_app.W == 640:
+            flags[0:0] = [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"',
+                          "-DKIT_STATUS_SPACING"]
         cls.program = cls.tools / "bird-scraper"
         flags.append(f'-DBIRD_NOTICE_FILE="{cls.tools / "notice"}"')
         cls.command = os.environ.get("BIRD_SCRAPER", str(cls.program)).split()
@@ -310,7 +313,9 @@ class Scraper(unittest.TestCase):
 
     def finished(self, app):
         """The count turns green at the end, and only then."""
-        self.until(lambda: struct.pack("<I", 0x56d38a) in app.pixels()[720 * 4 * 364:720 * 4 * 391])
+        y = 343 if try_app.W == 640 else 364
+        stride = try_app.W * 4
+        self.until(lambda: struct.pack("<I", 0x56d38a) in app.pixels()[stride * y:stride * (y + 27)])
         time.sleep(0.3)
 
     def run_once(self):
@@ -525,7 +530,9 @@ class Scraper(unittest.TestCase):
         (videos / "Contra.mkv").write_bytes(b"broken")
         (videos / "Nobody.mp4").write_bytes(b"film")
         frame = png(16, 8, (255, 0, 0)).hex()
-        env = self.player("if b'broken' == pathlib.Path(sys.argv[-1]).read_bytes(): sys.exit(1)\n"
+        width = 208 if try_app.W == 640 else 256
+        env = self.player(f"assert any('scale={width}:192:' in arg for arg in sys.argv)\n"
+                          "if b'broken' == pathlib.Path(sys.argv[-1]).read_bytes(): sys.exit(1)\n"
                           f"for n in (1, 2, 3): (out / f'{{n:08}}.png').write_bytes(bytes.fromhex('{frame}'))\n")
         # off, as a new card has it: no video is touched
         self.clip_run(env)
@@ -562,9 +569,9 @@ class Scraper(unittest.TestCase):
         self.clip_run({"BIRD_PLAYER": mpv}, ["Contra.sfc"])
         data = self.clip("Contra.sfc").read_bytes()
         width, height, fps, frames = struct.unpack_from("<HHHH", data, 8)
-        self.assertEqual((width, height, fps), (256, 192, 12))
+        self.assertEqual((width, height, fps), (208, 156, 12) if try_app.W == 640 else (256, 192, 12))
         self.assertIn(frames, range(23, 27))
-        self.assertEqual(len(data), 512 + frames * 64 * 48 * 8)
+        self.assertEqual(len(data), 512 + frames * (width // 4) * (height // 4) * 8)
 
     # ---- a run ----
 
@@ -887,13 +894,15 @@ class Scraper(unittest.TestCase):
         self.assertEqual(self.run_once()["with"], "4")
         self.assertEqual((self.phone_runs(), self.server.asked), (0, []))
         self.assertEqual(self.picture("SNES", "My Hack.sfc"), (64, 64, (0, 0, 255), "O"))
-        self.assertEqual(self.picture("SNES", "Super Metroid (USA).sfc"), (288, 144, (0, 255, 0), "O"))
+        width = 208 if try_app.W == 640 else 288
+        self.assertEqual(self.picture("SNES", "Super Metroid (USA).sfc"), (width, width // 2, (0, 255, 0), "O"))
         self.assertEqual(self.picture("PICO", "celeste.p8.png")[:2], (128, 128))
         self.assertEqual(self.picture("Ports", "Some Port.sh"), (100, 50, (255, 0, 0), "O"))
         # another one in its place, and then none
         (self.roms / "SNES/images/super metroid (usa).PNG").write_bytes(png(320, 320, (255, 0, 0)))
         self.run_once()
-        self.assertEqual(self.picture("SNES", "Super Metroid (USA).sfc")[:3], (272, 272, (255, 0, 0)))
+        side = min(width, 272)
+        self.assertEqual(self.picture("SNES", "Super Metroid (USA).sfc")[:3], (side, side, (255, 0, 0)))
         (self.roms / "SNES/images/super metroid (usa).PNG").unlink()
         self.run_once()
         self.assertEqual(self.picture("SNES", "Super Metroid (USA).sfc")[3], "B")

@@ -150,9 +150,17 @@ static __attribute__((noinline, minsize)) void details_draw(void) {
         details_copy(genre, about.genre, 28U);
         if (about.players) (void)append_number(players, 0U, about.players % 100U);
         if (shot) {
-            details_along(&along, DETAILS_FACT_X, year);
-            details_along(&along, DETAILS_FACT_X, maker);
+            details_along(&along, 384, year);
+            details_along(&along, 384, maker);
             along = 24;
+            /* On a narrower page keep the whole player count beside the
+             * genre, clear of the tick. Leave the usual 30 pixels between. */
+            if (SCREEN_W < 720 && players[0]) {
+                u32 word = (u32)string_length(menu_word[about.players == 1U ? WORD_PLAYER : WORD_PLAYERS]);
+                u32 count = (u32)string_length(players) + 1U + (word > 16U ? 16U : word);
+                u32 room = (DETAILS_RIGHT - 136U - 24U - 30U) / 12U;
+                if (room < 28U + count && is_finished(item)) genre[room > count ? room - count : 0U] = 0;
+            }
             details_along(&along, 410, genre);
             if (players[0]) {
                 char line[32];
@@ -180,7 +188,8 @@ static __attribute__((noinline, minsize)) void details_draw(void) {
 
     /* The same store the list reads. Without a screenshot the box has the
      * left half to itself, above the facts' height; with one, both sit higher. */
-    int middle = shot ? 192 : 184, top = shot ? 96 : 100, tall = shot ? 272 : 288;
+    int middle = SCREEN_W < 720 ? SCREEN_W / 4 : (shot ? 192 : 184);
+    int top = shot ? 96 : 100, tall = shot ? 272 : 288;
     read_cover(item, entry); /* the page has already read the facts */
     if (picture_width)
         art_draw((u32 *)(void *)fb + (top + (tall - (int)picture_height) / 2) * (int)RG34XX_FB_WIDTH +
@@ -199,7 +208,7 @@ static __attribute__((noinline, minsize)) void details_draw(void) {
                        art_offset(&snap, 0)) == 0) {
             art_draw((u32 *)(void *)fb +
                          (96 + (272 - (int)snap.height) / 2) * (int)RG34XX_FB_WIDTH +
-                         SCREEN_W - 192 - (int)snap.width / 2,
+                         SCREEN_W - middle - (int)snap.width / 2,
                      RG34XX_FB_WIDTH, picture_blocks, snap.width, snap.height);
             framebuffer_barrier();
         }
