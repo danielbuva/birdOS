@@ -79,6 +79,16 @@ REVIEWED={
         "Achievements you earn offline are saved on the card and sent the next time you're online.": ('오프라인에서 달성한 업적은 카드에 저장되며 다음에 온라인에 연결하면 전송됩니다.','wrap'),
         "Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.": ('로그아웃 상태에서는 업적을 얻을 수 없습니다. 아직 전송되지 않은 업적은 카드에 저장되며 다시 로그인하면 전송됩니다.','wrap'),
     },
+    "zh": {
+        'A DETAILS   B BACK': ('A 详情   B 返回','hint'),
+        'DETAILS': ('详情','text'),
+        'THE PC IS SLOW. CLOSE OTHER APPS ON IT': ('电脑太慢。请关闭其他应用','text'),
+        'Connected. Waiting for the other handheld...': ('已连接。等待对方掌机...','text'),
+        'ALSO RINGS DURING GAMES': ('游戏中也会响','text'),
+        "Couldn't sign in. Try again.": ('无法登录。请重试。','text'),
+        "Achievements you earn offline are saved on the card and sent the next time you're online.": ('离线获得的成就会保存在卡上，下次联网时发送。','wrap'),
+        "Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.": ('未登录时无法获得成就。未发送的成就保存在卡上，重新登录后发送。','wrap'),
+    },
 }
 MENU={
     "es": {"ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES":"AÑADE JUEGOS: GAME BOY, NES, SNES, MEGA DRIVE, ARCADE O PSP"},
@@ -88,6 +98,7 @@ MENU={
     "pt": {'THE MOST WIDELY USED': 'O MAIS USADO', 'SOME GAMES ONLY WORK ON ONE': 'ALGUNS JOGOS SÓ FUNCIONAM EM UM', 'ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES': 'ADICIONE: GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OU PSP', 'FASTEST': 'MAIS RÁPIDO', 'OPENS FASTEST. EXTRAS YOU': 'ABRE MAIS RÁPIDO.', 'TURN ON STILL WORK': 'EXTRAS ATIVOS FUNCIONAM'},
     "ja": {'THE MOST WIDELY USED': '最も広く使われています', 'SOME GAMES ONLY WORK ON ONE': '一方でしか動かないゲームもあります', 'ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES': 'GB, NES, SNES, MD, アーケード, PSPのゲームを追加', 'NOT ENOUGH DATA YET': 'まだデータが不足しています', 'UPDATER': 'アップデート', 'VIBRATION': '振動'},
     "ko": {'THE MOST WIDELY USED': '가장 널리 사용됨', 'SOME GAMES ONLY WORK ON ONE': '일부 게임은 한쪽에서만 실행됨', 'ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES': 'GB, NES, SNES, MD, 아케이드, PSP 게임을 추가하세요', 'NOT ENOUGH DATA YET': '아직 데이터가 부족함'},
+    "zh": {'THE MOST WIDELY USED': '用得最多', 'SOME GAMES ONLY WORK ON ONE': '有些游戏只在其中一个能运行', 'ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES': '请添加GB, NES, SNES, MD, 街机或PSP游戏', 'NOT ENOUGH DATA YET': '数据还不足'},
 }
 cc=shutil.which(os.environ.get("CC","cc"))
 if sys.platform!="linux" or not cc:
