@@ -41,7 +41,8 @@ the display-on command from the end of the backlight wait.
 `BIRD_DEVICE=rg35xxsp` goes to the `kernel`, `apps`, `dsperate`, `providers` (or
 `native-apps` for `system-native`), system image (such as
 `system-full`) and `boot-test` steps of `tools/system/build.sh`
-and to the `start` step and the signing of the card files. Build the menu hosts
+and to the `start` step and the signing of the card files. Use it for the
+[Welcome start program](../apps/welcome/start/build.sh) too. Build the menu hosts
 and the system image for the same panel. They share the menu and video buffers.
 A card signed with a key made for that device alone refuses every RG34XX-SP update.
 

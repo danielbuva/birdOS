@@ -19,6 +19,29 @@ NAMES = ("rg35xxsp", "rg35xxh")
 
 
 class OtherScreens(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("clang") and shutil.which("ld.lld"), "the early menu needs clang and lld")
+    def test_welcome_start_uses_the_selected_device(self):
+        # A direct build and the card recipe with explicit headers must
+        # produce the same two programs, including the one in the archive.
+        panel = ROOT / "devices/rg35xxsp"
+        flags = (f'-DBIRD_CONTRACT_HEADER="{panel}/bird-device-contract.h" '
+                 f'-DBIRD_THEME_HEADER="{panel}/theme.generated.h"')
+        with tempfile.TemporaryDirectory() as tmp:
+            def build(name, device="", extra=""):
+                out = pathlib.Path(tmp) / name
+                env = dict(os.environ, CC="clang", BIRD_DEVICE=device, BIRD_LOOK_FLAGS=extra, BIRD_LOOK_CHECK="1")
+                subprocess.run(["sh", ROOT / "tools/look/build.sh", "welcome-first", out], env=env, check=True)
+                return [(out / part).read_bytes() for part in ("bird-launcher-early", "bird-launcher")]
+
+            original = build("default")
+            explicit = build("explicit", extra=flags)
+            chosen = build("selected", "rg35xxsp")
+            combined = build("both", "rg35xxsp", flags)
+            for old, want, got, both in zip(original, explicit, chosen, combined):
+                self.assertTrue(want != old, "the explicit narrow menu was unchanged")
+                self.assertTrue(got == want, "the welcome ignored the selected panel")
+                self.assertTrue(both == want, "the two ways to set the panel disagreed")
+
     def test_made_files_are_current(self):
         for name in (*NAMES, "rgcubexx", "rg28xx"):
             subprocess.run([sys.executable, "-B", str(SCREEN), "--check", name], check=True)
