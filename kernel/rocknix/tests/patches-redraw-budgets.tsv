@@ -1,0 +1,5 @@
+# ARM64 Clang/LLD 19.1.7 / QEMU 10.0.13; two identical ordinary redraw runs.
+move	130053
+detail	419857
+detail-qr	1666205
+return	1125262

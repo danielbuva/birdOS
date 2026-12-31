@@ -149,10 +149,26 @@ static void pages_clamp(struct pages *p)
         p->x = 0;
 }
 
-static void pages_draw(struct pages *p, const char *path, const char *note)
+static void pages_footer(const struct pages *p, const char *path, const char *note)
 {
     char right[96];
-    kit_fill(0, 0, KIT_W, KIT_H, PAPER);
+    snprintf(right, sizeof(right), "%s  %d/%d", note, p->page + 1, p->count);
+    kit_fill(0, KIT_H - 24, KIT_W, 24, KIT_BAR);
+    int hint_room = kit_hint_width(right) + 16;
+    if (hint_room < KIT_W / 2) hint_room = KIT_W / 2;
+    if (hint_room > KIT_W - 16) hint_room = KIT_W - 16;
+    kit_hint_center(KIT_W - hint_room, hint_room, KIT_H - 19, KIT_BAR_TEXT, KIT_BAR, right);
+    kit_text_cut(8, KIT_H - 19, KIT_W - hint_room - 16, 2, KIT_BAR_TEXT, name_of(path));
+}
+
+#ifdef KIT_FIRST_PICTURE_PIXELS
+/* Separate from shared kit paint/materialization: actual direct page copies. */
+static uint64_t guide_first_picture_direct_pixels;
+#endif
+static void pages_draw(struct pages *p, const char *path, const char *note)
+{
+    /* The footer has its own opaque fill; never clear it to paper first. */
+    kit_fill(0, 0, KIT_W, VIEW, PAPER);
     int left = p->width < KIT_W ? (KIT_W - p->width) / 2 : 0;
     int top = p->height < VIEW ? (VIEW - p->height) / 2 : 0;
     int width = p->width < KIT_W ? p->width : KIT_W;
@@ -162,15 +178,12 @@ static void pages_draw(struct pages *p, const char *path, const char *note)
         for (int row = 0; row < height; row++)
             memcpy(pixels + row * KIT_W + left, p->pixels + (size_t)(p->y + row) * (size_t)p->width + p->x,
                    (size_t)width * 4);
+#ifdef KIT_FIRST_PICTURE_PIXELS
+        guide_first_picture_direct_pixels += (uint64_t)width * height;
+#endif
         kit_changed(left, top, width, height);
     }
-    snprintf(right, sizeof(right), "%s  %d/%d", note, p->page + 1, p->count);
-    kit_fill(0, KIT_H - 24, KIT_W, 24, KIT_BAR);
-    int hint_room = kit_hint_width(right) + 16;
-    if (hint_room < KIT_W / 2) hint_room = KIT_W / 2;
-    if (hint_room > KIT_W - 16) hint_room = KIT_W - 16;
-    kit_hint_center(KIT_W - hint_room, hint_room, KIT_H - 19, KIT_BAR_TEXT, KIT_BAR, right);
-    kit_text_cut(8, KIT_H - 19, KIT_W - hint_room - 16, 2, KIT_BAR_TEXT, name_of(path));
+    pages_footer(p, path, note);
 }
 
 struct outline { int count, page[200]; char name[200][80]; };

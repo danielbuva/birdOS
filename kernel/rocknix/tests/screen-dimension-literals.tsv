@@ -1,0 +1,437 @@
+# V6 existing decimal 720/640/480 source-token locations; path, count, normalized source line.
+# Includes fixed-design coordinates, compatibility/reference dimensions and nongeometry uses; this is a review baseline, not a claim of bugs.
+# Generated assets/font data and named check/test files excluded; no source ownership or theme changes.
+apps/battery/battery.c	1	enum { LEFT = 72 , TOP = 80 + ( KIT_H - 480 ) / 2 , WIDE = KIT_W - 144 , HIGH = 300 } ;
+apps/battery/battery.c	1	kit_text ( 50 , y + ( KIT_H - 480 ) / 2 , 2 , KIT_QUIET , name ) ;
+apps/battery/battery.c	1	kit_text ( 50 , y + 28 + ( KIT_H - 480 ) / 2 , 3 , KIT_TEXT , text ) ;
+apps/battery/battery.c	2	kit_text_wrap ( 50 , ( KIT_W < 720 ? 354 : 364 ) + ( KIT_H - 480 ) / 2 , KIT_W - 80 , 2 , KIT_QUIET ,
+apps/browser/controls.h	1	kit_text ( CAPTION_X , 84 + ( KIT_H - 480 ) / 2 + i * 32 , 2 , KIT_TEXT , lines [ i ] [ 1 ] ) ;
+apps/browser/controls.h	1	kit_text ( CONTROL_X , 84 + ( KIT_H - 480 ) / 2 + i * 32 , 2 , KIT_ACTIVE , lines [ i ] [ 0 ] ) ;
+apps/calculator/calculator.c	1	# define BODY_Y ( ( KIT_H - 480 ) / 2 )
+apps/clock/clock.c	1	# define BODY_Y ( ( KIT_H - 480 ) / 2 )
+apps/clock/clock.c	1	int day = ( i + 1 ) % 7 , x = 64 + ( KIT_W - 720 ) / 2 + i * 86 ;
+apps/clock/clock.c	1	int offset = KIT_W = = 720 ? 27 : ( cell_w - kit_text_width ( day , 2 ) ) / 2 ;
+apps/clock/ring.c	2	double out_edge = step - at < 480 ? ( step - at ) / 480 . 0 : 1 ;
+apps/game-menu/game-menu.h	1	# define MENU_PANEL_WIDTH 720
+apps/game-menu/game-menu.h	1	part [ 0 ] < = MENU_PANEL_WIDTH - part [ 2 ] & & part [ 1 ] < = 480 - part [ 3 ] ;
+apps/guide/guide-find.h	1	kit_qr ( 50 , 84 + ( KIT_H - 480 ) / 2 , 280 , link ) ;
+apps/guide/guide-find.h	2	kit_text_wrap ( ( KIT_W - 640 ) / 2 , 120 , 640 , 3 , KIT_TEXT , title ) ;
+apps/guide/guide-find.h	1	kit_text_wrap ( 354 , 84 + ( KIT_H - 480 ) / 2 , KIT_W - 370 , 2 , KIT_TEXT , text ) ;
+apps/guide/guide-pages.h	2	return down > 8192 * 720 / KIT_W ? 8192 : down * zoom_width [ zoom ] / 720 - 40 ;
+apps/guide/guide.c	1	return KIT_W = = 640 & & ! big ? 0 : 8 ;
+apps/guide/page.c	1	fz_layout_document ( ctx , doc , 360 , 480 , 11 ) ;
+apps/guide/page.c	1	y = ( int ) ( ( quad . ul . y - box . y0 ) * 720 / ( box . x1 - box . x0 ) ) ;
+apps/kit/bird-ask.c	1	int side = KIT_W < 720 ? 20 : 50 ;
+apps/kit/bird-kit.c	1	# if BIRD_DEVICE_FB_WIDTH < 720U
+apps/kit/bird-kit.h	1	# define KIT_H 480
+apps/kit/bird-kit.h	1	# define KIT_W 720
+apps/kit/bird-kit.h	1	# if defined ( BIRD_CONTRACT_HEADER ) & & BIRD_DEVICE_FB_HEIGHT > 480U
+apps/kit/bird-kit.h	1	# if defined ( BIRD_CONTRACT_HEADER ) & & BIRD_DEVICE_FB_WIDTH < 720U
+apps/kit/bird-look.h	1	{ STR , offsetof ( struct bird_look , width ) , 380 , 720 } ,
+apps/moonlight/app.c	1	args [ n + + ] = STR , args [ n + + ] = KIT_W = = 640 ? STR : STR ;
+apps/moonlight/app.c	1	enum { MAX_NOTICE_H = KIT_W = = 640 ? NOTICE_H + 22 : NOTICE_H } ;
+apps/moonlight/app.c	1	int gap = KIT_W < 720 ? 4 : 10 ;
+apps/moonlight/app.c	1	int left = KIT_W < 720 ? 24 : 50 ;
+apps/moonlight/app.c	1	int wide = KIT_W < 720 ? KIT_W - 284 : 410 ;
+apps/moonlight/app.c	2	int y = 70 + ( KIT_H - 480 ) / 2 , margin = KIT_W < 720 ? 12 : 50 ;
+apps/moonlight/app.c	1	int y = kit_text_wrap ( left , 72 + ( KIT_H - 480 ) / 2 , wide , 2 , KIT_TEXT , STR ) ;
+apps/moonlight/app.c	1	kit_qr ( qr , 80 + ( KIT_H - 480 ) / 2 , 200 , link ) ;
+apps/moonlight/app.c	1	kit_text_wrap ( qr , 290 + ( KIT_H - 480 ) / 2 , 220 , 2 , KIT_QUIET , STR ) ;
+apps/patches/patches.c	1	if ( KIT_W < 720 & & * r - > page ) {
+apps/photos/photos.c	1	# define DOWN ( 3 + ( KIT_H - 480 ) / ( CELL_H + 8 ) )
+apps/player/play-screen.h	1	const bool ours = screen . width = = MENU_PANEL_WIDTH & & screen . height = = 480 ;
+apps/player/play-screen.h	1	const bool ours = screen . width > = MENU_PANEL_WIDTH & & screen . height > = 480 ;
+apps/player/play-screen.h	1	struct drm_mode_create_dumb dumb = { . width = MENU_PANEL_WIDTH , . height = 480 , . bpp = 32 } ;
+apps/player/play-screen.h	1	struct drm_mode_fb_cmd2 fb = { . width = MENU_PANEL_WIDTH , . height = 480 , . pixel_format = DRM_FORMAT_XRGB8888 ,
+apps/player/play-test.h	2	p - > bytes = 720 * 480 * 4 ;
+apps/player/play-test.h	1	screen . height = 480 ;
+apps/player/play-test.h	1	screen . pitch = 720 * 4 ;
+apps/player/play-test.h	1	screen . width = 720 ;
+apps/scraper/scraper-status.h	1	if ( KIT_W > = 720 ) {
+apps/scraper/store.h	2	char name [ 480 ] ;
+apps/screen/colour.h	1	{ 1000 , 1000 , 1000 } , { 1000 , 930 , 820 } , { 1000 , 850 , 640 } , { 1000 , 760 , 460 } } ;
+apps/screen/colour.h	1	{ 1000 , 720 , 180 } , { 620 , 1000 , 420 } } ;
+apps/shortcuts/shortcuts.c	1	# define SHORTCUT_SCALE ( KIT_W < 720 ? 2 : 0 )
+apps/sunvox/pad.c	2	static int width = 720 , height = 480 ;
+apps/tv/app.c	3	char tmp [ 720 ] ;
+apps/tv/app.c	1	kit_text_center ( 220 + ( KIT_H - 480 ) / 2 , 3 , KIT_TEXT , title ) ;
+apps/tv/list.c	1	else if ( width > = 720 )
+apps/warbler-deck/skin.h	1	# define WB_H 480
+apps/warbler-deck/skin.h	1	# define WB_W 720
+apps/welcome/welcome.c	1	# define BODY_Y ( ( KIT_H - 480 ) / 2 )
+apps/welcome/welcome.c	2	[ CORNER ] = { 104 , 216 + BODY_Y , ( KIT_W + 204 ) / 2 , 134 + BODY_Y , ( KIT_W - 240 ) / 24 , { 354 + ( ( int ) KIT_W - 720 ) / 4 , 576 + 3 * ( ( int ) KIT_W - 720 ) / 4 } , 320 + BODY_Y } ,
+apps/welcome/welcome.c	2	[ LEFT ] = { 104 , 240 + BODY_Y , ( KIT_W + 204 ) / 2 , 230 + BODY_Y , ( KIT_W - 240 ) / 24 , { 354 + ( ( int ) KIT_W - 720 ) / 4 , 576 + 3 * ( ( int ) KIT_W - 720 ) / 4 } , 320 + BODY_Y } ,
+apps/welcome/welcome.c	2	[ RIGHT ] = { KIT_W - 104 , 240 + BODY_Y , ( KIT_W - 204 ) / 2 , 230 + BODY_Y , ( KIT_W - 240 ) / 24 , { 144 + ( ( int ) KIT_W - 720 ) / 4 , 366 + 3 * ( ( int ) KIT_W - 720 ) / 4 } , 320 + BODY_Y } ,
+apps/welcome/welcome.c	1	if ( KIT_W < 720 & & lines > 4 )
+apps/welcome/welcome.c	1	int scale = KIT_W < 720 ? 2 : x + kit_text_width ( words , 3 ) < = KIT_W - 12 ? 3 : 2 ;
+apps/welcome/welcome.c	2	kit_fill ( 0 , KIT_H - ( KIT_W < 720 ? 54 : 48 ) , KIT_W , KIT_W < 720 ? 54 : 48 , KIT_BACK ) ;
+apps/welcome/welcome.c	1	step ( 78 , ( KIT_W < 720 ? 374 : 384 ) + BODY_Y , faded ( KIT_QUIET ) , SAY_OR_WIFI ) ;
+apps/welcome/welcome.c	1	step ( 78 , ( KIT_W < 720 ? 398 : 414 ) + BODY_Y , faded ( KIT_QUIET ) , TRAIL_SHARING ) ;
+apps/welcome/welcome.c	1	y + = KIT_W < 720 ? 36 : 34 ;
+launcher/amber/amber.h	1	# define AH 480
+launcher/amber/amber.h	1	# define AW 720
+launcher/amber/amber.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/amber/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) am_fitted ( & am_list_face , x , ( mid ) - AM_LIST_LINE / 2 , text , colour , 640 , 0 )
+launcher/artbook/artbook.h	1	# define ABN_H 480
+launcher/artbook/artbook.h	1	# define ABN_W 720
+launcher/artbook/artbook.h	1	for ( int column = x ; column < x + w ; column + + ) abn_back [ row * 720 + column ] = tone ;
+launcher/artbook/artbook.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/artbook/look.h	1	( abn_ready ? ( void ) abn_text ( abn_help , x , mid , text , 0xff000000U | ( colour ) , 640 ) \
+launcher/avocet/avocet.h	1	av_stroke ( FW / 2 + k * 18 , AV_HORIZON - up , FW / 2 + k * 180 , 480 - up , 2 , 0x0d4a4fU , 230U ) ;
+launcher/bellbird/bellbird.h	1	# define BB_H 480
+launcher/bellbird/bellbird.h	1	# define BB_W 720
+launcher/bellbird/bellbird.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/bellbird/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) bb_write ( & bb_small , x , ( mid ) + 6 , text , colour , 640 )
+launcher/bird-card-keys.c	1	# define HEIGHT 480
+launcher/bird-card-keys.c	1	# define WIDTH 720
+launcher/bird-choices.h	3	# if RG34XX_FB_HEIGHT > = 720U
+launcher/bird-collection-screen.h	1	# if BIRD_DEVICE_FB_WIDTH < 720
+launcher/bird-details.h	1	# define DETAILS_FACT_CHARS ( ( int ) RG34XX_FB_WIDTH > = 720 ? 26U : 24U )
+launcher/bird-details.h	1	# define DETAILS_FACT_X ( ( int ) RG34XX_FB_WIDTH > = 720 ? 384 : 328 )
+launcher/bird-device-contract.h	1	# define BIRD_DEVICE_FB_HEIGHT 480U
+launcher/bird-device-contract.h	1	# define BIRD_DEVICE_FB_WIDTH 720U
+launcher/bird-input-tester.c	1	# define LAYOUT_W 720U
+launcher/bird-launcher.c	1	# define MENU_CONTENT_H ( 288 + ( ( ( int ) RG34XX_FB_HEIGHT - 480 ) / 32 ) * 32 )
+launcher/bird-quick-edit.h	1	# define QUICK_EDIT_X ( ( SCREEN_W - 720 ) / 2 )
+launcher/bird-quick-edit.h	1	int height = 16 + 40 + ( int ) quick_count * 34 + 68 , top = ( 480 - height ) / 2 ;
+launcher/bird-quick-edit.h	1	rectangle ( 0 , 0 , SCREEN_W , 480 , 0x0a0e14U ) ;
+launcher/bird-rescue.c	1	# define HEIGHT 480
+launcher/bird-rescue.c	1	# define WIDTH 720
+launcher/bird-wifi-screen.h	1	# if BIRD_DEVICE_FB_WIDTH < 720
+launcher/bird-wifi-screen.h	1	int x = 640 - words_length ( value ) * 18 , row ;
+launcher/birdcube/birdcube.h	1	# define CH 480
+launcher/birdcube/birdcube.h	1	# define CW 720
+launcher/birdcube/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) cube_text ( & cube_small , x , mid , text , colour , 256U , 640 )
+launcher/bladebird/bladebird.h	1	# define BH 480
+launcher/bladebird/bladebird.h	1	# define BSHEET_RIGHT 640
+launcher/bladebird/bladebird.h	1	# define BW 720
+launcher/bladebird/bladebird.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/bladebird/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) blade_text ( & blade_small , x , mid , text , colour , 256U , 640 , 0 )
+launcher/bowerbird/bowerbird.h	1	# define BW_H 480
+launcher/bowerbird/bowerbird.h	1	# define BW_W 720
+launcher/bowerbird/bowerbird.h	1	( ( volatile u32 * ) ( fb + ( u64 ) ( u32 ) ( bw_top + y ) * RG34XX_FB_STRIDE ) ) [ x ] = bw_band [ y * 720 + x ] ;
+launcher/bowerbird/bowerbird.h	1	bw_band [ y * 720 + x ] = ( ( volatile u32 * ) ( fb + ( u64 ) ( u32 ) ( bw_top + y ) * RG34XX_FB_STRIDE ) ) [ x ] ;
+launcher/bowerbird/bowerbird.h	1	bw_text_middle ( 0 , 720 , 220 , goodbye_word , 0xffffffU , 1 ) ;
+launcher/bowerbird/bowerbird.h	2	for ( int i = 0 ; i < rows * 720 ; i + + ) bw_band [ i ] = page [ y0 * 720 + i ] ;
+launcher/bowerbird/bowerbird.h	2	for ( int x = 0 ; x < 720 ; x + + )
+launcher/bowerbird/bowerbird.h	2	for ( int x = at . x0 ; x < at . x1 ; x + + ) page [ ( y0 + row ) * 720 + x ] = bw_band [ row * 720 + x ] ;
+launcher/bowerbird/bowerbird.h	1	int h = 116 + v - > count * 46 , top = ( 480 - h ) / 2 ;
+launcher/bowerbird/bowerbird.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/cardinal/cardinal.h	1	( void ) cd_text ( & ink_big , 360 - ink_width ( & ink_big , goodbye_title ( ) ) / 2 , 250 , goodbye_title ( ) , 0x1c2a22U , 640 ) ;
+launcher/cardinal/cardinal.h	1	t * ( 256 - t ) / 640 ) ;
+launcher/chorus/chorus.h	1	# define CH 480
+launcher/chorus/chorus.h	1	# define CW 720
+launcher/chorus/chorus.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/chorus/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) ch_text ( & ch_small , x , mid , text , colour , 256U , 640 , 256 )
+launcher/cockatoo/cockatoo.h	1	# define CKT_HIGH 480
+launcher/cockatoo/cockatoo.h	1	# define CKT_WIDE 720
+launcher/cockatoo/cockatoo.h	1	ckt_line ( CKT_L , 360 , 97 - ckt_cap [ CKT_L ] / 2 , shown , ( u32 ) string_length ( shown ) , 480 , CKT_INK ) ;
+launcher/condor/condor.h	1	# define CONDOR_H 480
+launcher/condor/condor.h	1	# define CONDOR_W 720
+launcher/cormorant/cormorant.h	4	const long length = 720L * 720L + 480L * 480L ;
+launcher/cormorant/cormorant.h	1	int x = gears [ i ] [ 0 ] - ( 720 - FW ) , y = gears [ i ] [ 1 ] , r = gears [ i ] [ 2 ] ;
+launcher/cormorant/cormorant.h	2	u32 across = ( u32 ) ( 720L * 256 * 65536 / length ) , down = ( u32 ) ( 480L * 256 * 65536 / length ) ;
+launcher/courser/courser.h	1	# define CH 480
+launcher/courser/courser.h	1	# define CW 720
+launcher/courser/courser.h	1	( void ) cr_text ( & cr_big , 40 , 30 , cr_item_title ( add_item , title , sizeof ( title ) ) , CINK , 640 ) ;
+launcher/courser/courser.h	1	( void ) cr_text ( & cr_small , 120 , 300 , cr_note ( note , words , sizeof ( words ) ) , CSOFT , 480 ) ;
+launcher/courser/courser.h	1	CSOFT , 480 ) ;
+launcher/courser/courser.h	1	{ 5 , { { 360 , 198 } , { 436 , 198 } , { 502 , 132 } , { 668 , 132 } , { 720 , 80 } } } ,
+launcher/courser/courser.h	1	{ 6 , { { 118 , 62 } , { 222 , 62 } , { 290 , 130 } , { 290 , 236 } , { 340 , 286 } , { 720 , 286 } } } ,
+launcher/courser/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) cr_text ( & cr_small , x , mid , text , colour , 640 )
+launcher/crossbill/crossbill.h	1	( void ) cw_text ( & ink_big , 360 - ink_width ( & ink_big , goodbye_title ( ) ) / 2 , 330 , goodbye_title ( ) , INK_TEXT , 640 ) ;
+launcher/dipper/dipper.h	1	# define DH 480
+launcher/dipper/dipper.h	1	# define DW 720
+launcher/dipper/dipper.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/dipper/dipper.h	1	static const struct dp_box across [ 3 ] = { { 512 , 120 , 720 , 376 } , { 0 , 0 , 0 , 0 } , { 0 , 120 , 208 , 376 } } ;
+launcher/dipper/dipper.h	2	static const struct dp_box panel [ 3 ] = { { 0 , 24 , 512 , 456 } , { 24 , 56 , 696 , 480 } , { 208 , 24 , 720 , 456 } } ;
+launcher/dipper/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) dp_text ( & dp_small , x , mid , text , colour , 256U , 640 )
+launcher/duckling/duckling.h	1	# define DUCK_H 480
+launcher/duckling/duckling.h	1	# define DUCK_W 720
+launcher/duckling/duckling.h	1	duck_oval ( 640 , 490 , 360 , 180 , 0xa4cb98U , 256U ) ;
+launcher/dunnock/dunnock.h	1	# define DK_H 480
+launcher/dunnock/dunnock.h	1	# define DK_W 720
+launcher/dunnock/dunnock.h	1	const struct { int x , y , w , h ; } at = { 120 , 60 , 480 , 360 } ;
+launcher/dunnock/dunnock.h	1	dk_box ( 120 , top , 480 , 112 , back ) ;
+launcher/familiar/familiar.h	1	# define FH 480
+launcher/familiar/familiar.h	1	# define FW 720
+launcher/familiar/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) fam_text ( & fam_font_small , x , mid , text , colour , 640 )
+launcher/fantail/draw.h	1	# define INK_SH 480
+launcher/fantail/draw.h	1	# define INK_SW 720
+launcher/fantail/draw.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) ink_text ( & ink_small , x , mid , text , colour , 640 )
+launcher/fantail/fantail.h	1	( void ) ink_text ( & ink_big , 360 - ink_width ( & ink_big , goodbye_title ( ) ) / 2 , 170 , goodbye_title ( ) , INK_TEXT , 640 ) ;
+launcher/finch/finch.h	1	# define FH 480
+launcher/finch/finch.h	1	# define FW 720
+launcher/finch/finch.h	1	fn_disc ( 640 , 303 , 3 , 0xfff7e8U , 190U ) ;
+launcher/finch/finch.h	1	fn_x0 = 0 , fn_x1 = 720 ;
+launcher/finch/finch.h	2	for ( int i = 0 ; i < rows * 720 ; i + + ) fn_band [ i ] = page [ y0 * 720 + i ] ;
+launcher/finch/finch.h	2	for ( int x = at . x0 ; x < at . x1 ; x + + ) page [ ( y0 + row ) * 720 + x ] = fn_band [ row * 720 + x ] ;
+launcher/finch/finch.h	1	int h = 116 + v - > count * 46 , top = ( 480 - h ) / 2 ;
+launcher/finch/finch.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/finch/look.h	1	# define LOOK_TOAST_BEGIN fn_x0 = 0 , fn_x1 = 720 , fn_y0 = toast_at . y0 , fn_y1 = toast_at . y1
+launcher/finch/look.h	1	# define LOOK_TOAST_INTO ( fn_band - toast_at . y0 * 720 )
+launcher/finch/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) fn_text ( & fn_small , x , mid , text , colour , 640 )
+launcher/gannet/gannet.h	1	# define GN_H 480
+launcher/gannet/gannet.h	1	# define GN_W 720
+launcher/gannet/gannet.h	1	int cx = picture ? 640 - ( int ) picture_width / 2 : 556 ;
+launcher/gannet/gannet.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/gannet/gannet.h	1	int picture = gn_has_picture ( ) & & 640 - ( int ) picture_width > = GN_END + 20 & &
+launcher/gannet/gannet.h	1	int x = 640 - ( int ) picture_width , y = GN_ROW_Y - 6 ;
+launcher/gannet/gannet.h	1	{ 250 , 122 , 0x2aa0c6 } , { 480 , 96 , 0x1578ab } , { 760 , 56 , 0x0e5890 } ,
+launcher/gannet/gannet.h	1	{ GN_FISH , 0 , 596 , 370 } , { GN_FISH , 0 , 632 , 352 } , { GN_FISH , 0 , 640 , 388 } ,
+launcher/gannet/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) gn_text ( & gn_small , x , mid , text , colour , 256U , 640 )
+launcher/goldcrest/goldcrest.h	1	( void ) gc_text ( & ink_big , 360 - ink_width ( & ink_big , goodbye_title ( ) ) / 2 , 270 , goodbye_title ( ) , INK_TEXT , 640 ) ;
+launcher/goshawk/goshawk.h	1	# define GOS_H 480
+launcher/goshawk/goshawk.h	1	# define GOS_W 720
+launcher/goshawk/goshawk.h	1	gos_quad ( 0 , GOS_H , 470 , 210 , 720 , 460 , 0x3a1450U ) ;
+launcher/halcyon/halcyon.h	1	# define HY_H 480
+launcher/halcyon/halcyon.h	1	# define HY_W 720
+launcher/halcyon/halcyon.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/halcyon/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) hy_text ( & hy_small , x , mid , text , colour , 256U , 640 )
+launcher/heron/heron.h	1	fk_line ( m - 270 , 480 - from , m * 3 / 5 - 18 , HE_LINE - from , 3 , HE_BOARD ) ;
+launcher/heron/heron.h	1	int cx = FW * 234 / 720 ;
+launcher/heron/heron.h	1	int cx = FW / 2 , gap = FW * 300 / 720 ;
+launcher/heron/heron.h	1	int x0 = FW * 408 / 720 ;
+launcher/hummingbird/hummingbird.h	1	# define HH 480
+launcher/hummingbird/hummingbird.h	1	# define HW 720
+launcher/hummingbird/hummingbird.h	1	hb_centred ( & hb_big , 360 + round [ n ] [ 0 ] , 336 + round [ n ] [ 1 ] , name , HB_WHITE , 256U , 640 ) ;
+launcher/hummingbird/hummingbird.h	1	hb_centred ( & hb_big , 360 , 336 , name , muted > > tile & 1U & & ! inside ? HB_DIM : look . tone , 256U , 640 ) ;
+launcher/hummingbird/hummingbird.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/hummingbird/hummingbird.h	1	{ 38 , 180 , 5 } , { 690 , 150 , 6 } , { 96 , 306 , 3 } , { 640 , 290 , 4 } , { 300 , 36 , 4 } , { 440 , 22 , 3 } ,
+launcher/hummingbird/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) hb_text ( & hb_small , x , mid , text , colour , 256U , 640 )
+launcher/jotter/jotter.h	1	# define JH 480
+launcher/jotter/jotter.h	1	# define JW 720
+launcher/kestrel/kestrel.h	1	# define KES_H 480
+launcher/kestrel/kestrel.h	1	# define KES_W 720
+launcher/kestrel/kestrel.h	1	const struct { int x , y , w , h ; } at = { 120 , 60 , 480 , 360 } ;
+launcher/kingfisher/kingfisher.h	1	# define KF_H 480
+launcher/kingfisher/kingfisher.h	1	# define KF_W 720
+launcher/kingfisher/kingfisher.h	1	for ( int column = x ; column < x + w ; column + + ) kf_page [ row * 720 + column ] = tone ;
+launcher/kingfisher/kingfisher.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/kingfisher/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) kf_text ( & kf_small , x , mid , text , colour , 256U , 640 )
+launcher/lark/lark.h	1	int split = FW * 468 / 720 ;
+launcher/lark/lark.h	1	int wide = FW * 330 / 720 ;
+launcher/lifelist/lifelist.h	1	# define LH 480
+launcher/lifelist/lifelist.h	1	# define LW 720
+launcher/lifelist/lifelist.h	1	for ( int column = x ; column < x + w ; column + + ) ll_back [ row * 720 + column ] = tone ;
+launcher/lifelist/lifelist.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/lifelist/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) ll_text ( & ll_note , x , mid , text , colour , 640 )
+launcher/linnet/linnet.h	1	# define LH 480
+launcher/linnet/linnet.h	1	# define LW 720
+launcher/linnet/linnet.h	1	for ( int column = x ; column < x + w ; column + + ) ln_back [ row * 720 + column ] = tone ;
+launcher/linnet/linnet.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/linnet/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) ln_text ( & ln_note , x , mid , text , colour , 640 )
+launcher/lookout/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) lk_text ( & lk_small , x , mid , text , colour , 256U , 640 )
+launcher/lookout/lookout.h	1	# define LH 480
+launcher/lookout/lookout.h	1	# define LW 720
+launcher/lookout/lookout.h	1	for ( int angle = 560 ; angle < = 720 ; angle + = 8 ) {
+launcher/lookout/lookout.h	1	for ( int column = x ; column < x + w ; column + + ) lk_back [ row * 720 + column ] = tone ;
+launcher/lookout/lookout.h	1	if ( row = = selection ) lk_band ( 40 , y - 18 , 640 , 36 , LK_BRASS , 120U ) ;
+launcher/lookout/lookout.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/lookout/lookout.h	1	lk_band ( 40 , 74 , 640 , 2 , LK_BRASS , 256U ) ;
+launcher/lorikeet/lorikeet.h	1	# define LO_H 480
+launcher/lorikeet/lorikeet.h	1	# define LO_W 720
+launcher/lovebird/lovebird.h	1	( void ) ink_text ( & ink_big , 360 - ink_width ( & ink_big , goodbye_title ( ) ) / 2 , 130 , goodbye_title ( ) , INK_TEXT , 640 ) ;
+launcher/lyrebird/lyrebird.h	1	# define LH 480
+launcher/lyrebird/lyrebird.h	1	# define LW 720
+launcher/magpie/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) mp_text ( & mp_small , x , mid , text , colour , 640 )
+launcher/magpie/magpie.h	1	# define MP_H 480
+launcher/magpie/magpie.h	1	# define MP_W 720
+launcher/magpie/magpie.h	1	( void ) mp_text ( & mp_big , 640 , top + 53 , STR , MP_RED , 30 ) ;
+launcher/magpie/magpie.h	1	( void ) mp_text ( & mp_mid , 640 , 80 , text , MP_MUTED , 60 ) ;
+launcher/magpie/magpie.h	1	MP_INK , 640 ) ;
+launcher/magpie/magpie.h	1	for ( int column = x ; column < x + w ; column + + ) mp_back [ row * 720 + column ] = tone ;
+launcher/magpie/magpie.h	1	if ( note ) mp_wrapped ( & mp_mid , 360 , 350 , note , MP_WOOD , 640 , 2 , 28 ) ;
+launcher/magpie/magpie.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/magpie/magpie.h	1	mp_box ( 40 , top + 26 , 640 , 56 , 16 , lit ? MP_YELLOW : MP_WHITE , MP_INK ) ;
+launcher/nightingale/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) ng_text ( & ng_small_font , x , mid , text , colour , 256U , 640 )
+launcher/nightingale/nightingale.h	1	# define NG_H 480
+launcher/nightingale/nightingale.h	1	# define NG_W 720
+launcher/nightingale/nightingale.h	1	( u64 ) ( u32 ) part * 720U ) ;
+launcher/nightingale/nightingale.h	1	for ( int column = x ; column < x + w ; column + + ) ng_back [ row * 720 + column ] = tone ;
+launcher/nightingale/nightingale.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/nightingale/nightingale.h	1	ng . box [ 0 ] = 480 , ng . box [ 1 ] = 164 , ng . box [ 2 ] = 700 , ng . box [ 3 ] = 390 ;
+launcher/nightjar/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) nj_text ( & nj_small , x , mid , text , colour , 256U , 640 )
+launcher/nightjar/nightjar.h	1	# define NH 480
+launcher/nightjar/nightjar.h	1	# define NW 720
+launcher/nightjar/nightjar.h	1	for ( int column = x ; column < x + w ; column + + ) nj_back [ row * 720 + column ] = tone ;
+launcher/nightjar/nightjar.h	2	if ( nj_grid_view ( ) ) return now - nj_input_ms > = 480U & & now - nj_at . moved > = 480U ;
+launcher/nightjar/nightjar.h	2	if ( width > 640 ) width = 640 ;
+launcher/nightjar/nightjar.h	1	ni_text ( & nj_small , 360 - nj_width ( & nj_small , system ) / 2 , 420 , system , 0xe6e8e2U , 640 ) ;
+launcher/nightjar/nightjar.h	2	ni_text ( & nj_small , w > 640 ? 40 : 360 - w / 2 , 420 , note , NJ_WHITE , 640 ) ;
+launcher/nuthatch/nuthatch.h	1	( void ) ink_text ( & ink_big , 360 - ink_width ( & ink_big , goodbye_title ( ) ) / 2 , 240 , goodbye_title ( ) , INK_TEXT , 640 ) ;
+launcher/nuthatch/nuthatch.h	1	ink_box ( 240 , 200 , 480 , 262 , 10 , INK_PAPER ) ;
+launcher/peacock/look.h	2	# define LOOK_TOAST_BEGIN pk_to = saver_hold , pk_w = 720 , pk_y0 = 0 , pk_y1 = 480
+launcher/peacock/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) pk_text ( & pk_small , x , mid , text , colour , 640 , 256 )
+launcher/peacock/peacock.h	1	# define KH 480
+launcher/peacock/peacock.h	1	# define KW 720
+launcher/peacock/peacock.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/peacock/peacock.h	1	pk_centre ( & pk_big , KW / 2 , 82 , text , KINK , 640 , 2 * 256 ) ;
+launcher/peacock/peacock.h	2	pk_to = ( u32 * ) ( void * ) fb , pk_w = 720 , pk_y0 = 0 , pk_y1 = 480 ;
+launcher/phoebe/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) dp_text ( & dp_small , x , mid , text , colour , 256U , 640 )
+launcher/phoebe/phoebe.h	1	# define DH 480
+launcher/phoebe/phoebe.h	1	# define DW 720
+launcher/phoebe/phoebe.h	1	# define PB_ART_H 480U
+launcher/pigeonholes/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) pg_text ( & pg_small , x , mid , text , colour , 640 )
+launcher/pigeonholes/pigeonholes.h	1	# define PH 480
+launcher/pigeonholes/pigeonholes.h	1	# define PW 720
+launcher/pigeonholes/pigeonholes.h	1	* x = 480 , * y = 68 + ( int ) ( selection > 6U ? 6U : selection ) * 44 ;
+launcher/pigeonholes/pigeonholes.h	2	at = at < 0 ? 0 : at > 720 ? 720 : at ;
+launcher/pigeonholes/pigeonholes.h	1	if ( note ) pg_middle ( & pg_small , 360 , 280 , pg_case ( note , title , sizeof ( title ) , 1 ) , PG_FAINT , 640 ) ;
+launcher/pigeonholes/pigeonholes.h	1	int dx = x - 500 , up = 720 - y , a = dx < 0 ? - dx : dx , turn ;
+launcher/pigeonholes/pigeonholes.h	1	pg_card ( ( struct pg_rect ) { 120 , y - 20 , 480 , 40 } , lit ? PG_RING : 0xffffffU ,
+launcher/pipit/pipit.h	2	for ( int i = x < 0 ? 0 : x ; i < x + w & & i < 720 ; i + + ) pp_full [ j * 720 + i ] = tone ;
+launcher/pipit/pipit.h	1	for ( int j = y < 0 ? 0 : y ; j < y + h & & j < 480 ; j + + )
+launcher/pipit/pipit.h	1	for ( u32 i = 0U ; i < pp_art_w ; i + + ) pp_full [ ( y + ( int ) j ) * 720 + x + ( int ) i ] = pp_art [ j * pp_art_w + i ] ;
+launcher/pipit/pipit.h	2	for ( u32 x = 0U ; x < 720U ; x + + ) to [ x ] = pp_full [ y * 720U + x ] ;
+launcher/pipit/pipit.h	1	for ( u32 x = 0U ; x < 720U ; x + + ) {
+launcher/pipit/pipit.h	1	for ( u32 y = 0U ; y < 480U ; y + + )
+launcher/pipit/pipit.h	1	for ( u32 y = 0U ; y < 480U ; y + + ) {
+launcher/pipit/pipit.h	1	pp_full [ ( y + ( int ) j ) * 720 + x + ( int ) i ] = pp_front_px [ j / 2U * pp_front_tex . w + i / 2U ] ;
+launcher/pipit/pipit.h	1	pp_full [ y * 720U + x ] = dim ? ( c > > 2 & 0x3f3f3fU ) : c ;
+launcher/pipit/pipit.h	2	static u32 pp_full [ 720 * 480 ] __attribute__ ( ( aligned ( 16 ) ) ) ;
+launcher/pipit/read.h	2	for ( int i = x < 0 ? 0 : x ; i < x + w & & i < 720 ; i + + ) rd_shape_to [ j * 720 + i ] = tone ;
+launcher/pipit/read.h	1	for ( int j = y < 0 ? 0 : y ; j < y + h & & j < 480 ; j + + )
+launcher/pipit/read.h	2	if ( ! share | | px < 0 | | px > = 720 | | py < 0 | | py > = 480 ) continue ;
+launcher/pipit/read.h	1	u32 * at = & to [ py * 720 + px ] , keep = 256U - share ;
+launcher/plumage/paint.h	1	# define PLH 480
+launcher/plumage/paint.h	1	# define PLW 720
+launcher/plumage/plumage.h	1	if ( length & & ! search_count ) pl_line ( 40 , 84 , 640 , pl_cased ( menu_word [ WORD_NO_MATCH ] , 0U , w . label , sizeof ( w . label ) , 0 ) , 0 , 0 ) ;
+launcher/plumage/plumage.h	1	pl_line ( 40 , 36 , 640 , length ? text : pl_cased ( menu_word [ WORD_SEARCH_HINT ] , 0U , w . label , sizeof ( w . label ) , 0 ) , 0 , 0 ) ;
+launcher/plumage/plumage.h	1	pl_line ( 40 , 82 + ( int ) i * 36 , 640 , pl_row ( item_on_row ( first + i ) , 0U , & w , & value ) , first + i = = selection , 0 ) ;
+launcher/puffin/puffin.h	1	int move = ( FW - 720 ) / 4 ;
+launcher/roadrunner/roadrunner.h	2	{ 356 , 262 } , { 420 , 262 } , { 640 , 262 } , { 676 , 238 } , { 720 , 222 } } ;
+launcher/robin/scene.h	1	# define RH 480
+launcher/robin/scene.h	1	# define RW 720
+launcher/robin/scene.h	1	if ( spring ) rb_cluster ( 5U , 640 , 180 , 90 , 70 , 60 , 4 , c - > leaf + 3 , 1U ) ;
+launcher/robin/scene.h	1	rb_land ( 392 , 30 , 20 , 640 , 26 , c - > ground , rb_mix ( c - > ground , c - > near , 110U ) ) ;
+launcher/robin/scene.h	1	rb_rect ( 454 , 324 , 480 , 348 , 0x3a2630 , 256U ) ;
+launcher/robin/scene.h	1	rb_rect ( 466 , 420 , 471 , 480 , 0x78583f , 256U ) ;
+launcher/robin/scene.h	1	rb_rect ( 466 , 420 , 486 , 480 , 0x5a4032 , 256U ) ;
+launcher/robin/scene.h	1	rb_rect ( 486 , 437 , 720 , 441 , c - > leaf [ 0 ] , 256U ) ;
+launcher/robin/scene.h	1	rb_rect ( 486 , 440 , 720 , 449 , 0x5a4032 , 256U ) ;
+launcher/robin/scene.h	1	rb_rect ( 600 , 430 , 612 , 480 , 0x5a4032 , 256U ) ;
+launcher/robin/scene.h	1	rb_rect ( 694 , 430 , 706 , 480 , 0x5a4032 , 256U ) ;
+launcher/robin/scene.h	2	{ 646 , 390 , 640 , 250 , 17 , 11 } , { 640 , 268 , 590 , 190 , 10 , 4 } , { 641 , 250 , 668 , 168 , 10 , 4 } ,
+launcher/roller/roller.h	1	( void ) ink_text ( & ink_big , 360 - ink_width ( & ink_big , goodbye_title ( ) ) / 2 , 170 , goodbye_title ( ) , 0xffffffU , 640 ) ;
+launcher/roller/roller.h	1	( void ) rl_dots ( 28 , 37 , LOOK_SAYS ( STR ) , 5 , RLAMBER , 480 ) ;
+launcher/roller/roller.h	1	( void ) rl_dots ( 28 , 37 , menu_node [ MENU_NODE_HOME ] . label , 5 , RLAMBER , 480 ) ;
+launcher/roost/flock.h	1	# define FLOCK_H 480
+launcher/roost/flock.h	1	# define FLOCK_W 720
+launcher/roost/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) roost_text ( & roost_small , x , mid , text , colour , 256U , 640 )
+launcher/roost/roost.h	1	# define RH 480
+launcher/roost/roost.h	1	# define RW 720
+launcher/roost/scene.h	1	# define PUT ( x , y ) scene_ground [ ( ( y ) - SCENE_KEPT ) * 720 + ( x ) ]
+launcher/roost/scene.h	2	canvas [ y * 720 + ( int ) x ] = scene_ground [ ( y - SCENE_KEPT ) * 720 + ( int ) x ] ;
+launcher/roost/scene.h	1	for ( int x = 0 ; x < 720 ; x + + ) PUT ( x , y ) = ink ;
+launcher/roost/scene.h	2	for ( int x = 0 ; x < 720 ; x + + ) scene_ground [ ( y - SCENE_KEPT ) * 720 + x ] = tone ;
+launcher/roost/scene.h	1	for ( int x = 0 ; x < 720 ; x + + ) {
+launcher/roost/scene.h	1	for ( int x = 0 ; x < 720 ; x + = 3 ) {
+launcher/roost/scene.h	1	for ( int y = 0 ; y < 480 ; y + + ) {
+launcher/roost/scene.h	1	for ( int y = 458 ; y < 480 ; y + + )
+launcher/roost/scene.h	1	for ( int y = cy - radius ; y < 480 ; y + + ) {
+launcher/roost/scene.h	1	for ( u32 x = 0U ; x < 720U ; x + + )
+launcher/roost/scene.h	1	for ( u32 x = 0U ; x < 720U ; x + = 16U ) {
+launcher/roost/scene.h	1	if ( x > = 0 & & x < 720 & & ( x - cx ) * ( x - cx ) + dy * dy < = radius * radius )
+launcher/roost/scene.h	2	static u32 scene_ground [ ( 480 - SCENE_KEPT ) * 720 ] __attribute__ ( ( aligned ( 16 ) ) ) ;
+launcher/roost/scene.h	1	u32 * row = canvas + y * 720 , shift = ( u32 ) y * 5U & 7U ;
+launcher/roost/scene.h	1	{ 410 , 0xffbe7d } , { 480 , 0xffd294 } ,
+launcher/sandpiper/sandpiper.h	1	( void ) fk_text_c ( & sandpiper_note , x + ( FW > = 720 ? 102 : 94 ) , 289 , title , INK_TEXT , 180 ) ;
+launcher/sandpiper/sandpiper.h	1	int x = 180 - ( 720 - FW ) / 4 + k * pitch - shift ;
+launcher/sandpiper/sandpiper.h	1	int x = FW > = 720 ? 30 + ( int ) i * 228 : 20 + ( int ) i * 206 ;
+launcher/sandpiper/sandpiper.h	1	sp_photo ( x , 168 , FW > = 720 ? 204 : 188 , 138 , 36 , item , XI_GAME ) ;
+launcher/shearwater/paint.h	1	# define PT_H 480
+launcher/shearwater/paint.h	1	# define PT_W 720
+launcher/shearwater/shearwater.h	3	u32 r = 24U - ( u32 ) y * 16U / 480U , g = 48U - ( u32 ) y * 30U / 480U , b = 66U - ( u32 ) y * 38U / 480U ;
+launcher/shrike/shrike.h	1	# define SHRIKE_H 480
+launcher/shrike/shrike.h	1	# define SHRIKE_W 720
+launcher/shrike/shrike.h	1	int edge = 474 - y * 120 / 480 ;
+launcher/siskin/siskin.h	3	int point [ 3 ] [ 2 ] = { { 104 - ( 720 - FW ) / 2 , 236 } , { 124 - ( 720 - FW ) / 2 , 247 } , { 104 - ( 720 - FW ) / 2 , 258 } } ;
+launcher/siskin/siskin.h	2	si_spine ( 78 - ( 720 - FW ) / 2 + 66 * near / 256 , y , 480 , fk_hue ( ( u32 ) i , si_hues , 9U ) , name ,
+launcher/skylark/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) sk_text ( & sk_small , x , mid , text , colour , 256U , 640 )
+launcher/skylark/skylark.h	1	# define SK_H 480
+launcher/skylark/skylark.h	1	# define SK_W 720
+launcher/skylark/skylark.h	1	for ( int column = x ; column < x + w ; column + + ) sk_back [ row * 720 + column ] = tone ;
+launcher/skylark/skylark.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/skylark/skylark.h	1	int sx = up ? 90 + 540 * hour / 1024 : minute < 720U ? 90 : 630 ;
+launcher/skylark/skylark.h	1	{ 480 , 0x3a72c4 , 0x86b4e8 , 0xffd9b4 , 0xfff0c8 } ,
+launcher/skylark/skylark.h	1	{ 640 , 300 , 150 , 5 } , { 200 , 312 , 200 , 4 } ,
+launcher/skylark/skylark.h	1	{ 720 , 0x1257c4 , 0x3f97e8 , 0xb8e6ff , 0xffffff } ,
+launcher/slot-launcher.c	1	# define CART_SCREEN_H 480U
+launcher/slot-launcher.c	1	# define CART_SCREEN_W 720U
+launcher/slot-launcher.c	1	rectangle ( 0 , 0 , 720 , 36 , palette - > background ) ;
+launcher/slot-launcher.c	1	rectangle ( 0 , 395 , 720 , 85 , palette - > background ) ;
+launcher/slot-launcher.c	1	rectangle ( 0 , 76 , 720 , 28 , palette - > background ) ;
+launcher/stopover/flaps.h	1	# define SP_H 480
+launcher/stopover/flaps.h	1	# define SP_W 720
+launcher/swift/swift.h	1	# define SW_H 480
+launcher/swift/swift.h	1	# define SW_W 720
+launcher/swift/swift.h	1	( void ) sw_text ( SW_M , 640 , top + 12 , STR , ink , 30 ) ;
+launcher/swift/swift.h	1	if ( panel ) sw_panel ( 720 - SW_PANEL_W - 6 ) ;
+launcher/swift/swift.h	1	menu_word [ search_length ? WORD_NO_MATCH : WORD_SEARCH_HINT ] , SW_SOFT , 640 ) ;
+launcher/swift/swift.h	1	sw_box ( 120 , 160 , 480 , 156 , SW_WHITE ) ;
+launcher/swift/swift.h	1	sw_box ( 128 , 168 , 480 , 156 , SW_INK ) ;
+launcher/swift/swift.h	1	sw_text_middle ( SW_M , 0 , 720 , 230 , goodbye_word , 0xffffffU ) ;
+launcher/tanager/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) tn_text ( & tn_small , x , mid , text , colour , 256U , 640 )
+launcher/tanager/tanager.h	1	# define TN_H 480
+launcher/tanager/tanager.h	1	# define TN_W 720
+launcher/tanager/tanager.h	1	for ( int column = x ; column < x + w ; column + + ) tn_back [ row * 720 + column ] = tone ;
+launcher/tanager/tanager.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/tanager/tanager.h	1	tn_line ( ( struct tn_rect ) { 40 , 70 + ( int ) i * 40 , 640 , 34 } , row = = selection , 0 ,
+launcher/tanager/tanager.h	1	tn_middle ( & tn_small , 360 , 290 , tn_case ( note , title , sizeof ( title ) , 1 ) , TN_WHITE , 200U , 640 ) ;
+launcher/tanager/tanager.h	1	tn_round ( ( struct tn_rect ) { 120 , 413 , 480 , 26 } , 13 , TN_SUN , 256U ) ;
+launcher/tern/look.h	2	# define LOOK_TOAST_BEGIN tern_into ( saver_hold , 720 , 480 )
+launcher/tern/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) tern_text ( & tern_small , x , mid , text , colour , 640 )
+launcher/tern/tern.h	1	# define TH 480
+launcher/tern/tern.h	1	# define TW 720
+launcher/tern/tern.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/tern/tern.h	2	tern_into ( ( u32 * ) ( void * ) fb , 720 , 480 ) ;
+launcher/tumbler/tumbler.h	1	( void ) ink_text ( & ink_big , 16 , 28 , ink_place ( root , words , sizeof ( words ) ) , TLAMP , 480 ) ;
+launcher/tumbler/tumbler.h	1	( void ) ink_text ( & ink_big , 360 - ink_width ( & ink_big , goodbye_title ( ) ) / 2 , 80 , goodbye_title ( ) , 0xffffffU , 640 ) ;
+launcher/turnstone/scene.h	1	# define TS_FAR_W 480
+launcher/violetear/violetear.h	1	# define VT_H 480
+launcher/violetear/violetear.h	1	# define VT_W 720
+launcher/violetear/violetear.h	1	( ( volatile u32 * ) ( fb + ( u64 ) ( u32 ) ( vt_top + y ) * RG34XX_FB_STRIDE ) ) [ x ] = vt_band [ y * 720 + x ] ;
+launcher/violetear/violetear.h	2	for ( int i = 0 ; i < rows * 720 ; i + + ) vt_band [ i ] = page [ y0 * 720 + i ] ;
+launcher/violetear/violetear.h	2	for ( int x = 0 ; x < 720 ; x + + )
+launcher/violetear/violetear.h	2	for ( int x = at . x0 ; x < at . x1 ; x + + ) page [ ( y0 + row ) * 720 + x ] = vt_band [ row * 720 + x ] ;
+launcher/violetear/violetear.h	1	int h = 116 + v - > count * 46 , top = ( 480 - h ) / 2 ;
+launcher/violetear/violetear.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/violetear/violetear.h	1	vt_band [ y * 720 + x ] = ( ( volatile u32 * ) ( fb + ( u64 ) ( u32 ) ( vt_top + y ) * RG34XX_FB_STRIDE ) ) [ x ] ;
+launcher/violetear/violetear.h	1	vt_text_middle ( 0 , 720 , 225 , goodbye_word , VT_VIOLET , 1 ) ;
+launcher/waxbill/waxbill.h	1	# define WX_H 480
+launcher/waxbill/waxbill.h	1	# define WX_W 720
+launcher/weaver/weaver.h	1	( void ) wv_text ( & ink_big , 360 - ink_width ( & ink_big , goodbye_title ( ) ) / 2 , 34 , goodbye_title ( ) , INK_TEXT , 640 ) ;
+launcher/wheelbird/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) wb_text ( & wb_small , x , mid , text , colour , 640 )
+launcher/wheelbird/wheelbird.h	1	# define WH 480
+launcher/wheelbird/wheelbird.h	1	# define WW 720
+launcher/wheelbird/wheelbird.h	1	for ( int column = x ; column < x + w ; column + + ) wb_back [ row * 720 + column ] = tone ;
+launcher/wheelbird/wheelbird.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/xmbird/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) ( ( void ) ( colour ) , xmb_text ( & xmb_small , x , mid , text , 256U , 640 , 0 ) )
+launcher/xmbird/xmbird.h	1	# define XH 480
+launcher/xmbird/xmbird.h	1	# define XW 720
+launcher/xmbird/xmbird.h	1	for ( int column = x ; column < x + w ; column + + ) xmb_back [ row * 720 + column ] = tone ;
+launcher/xmbird/xmbird.h	1	if ( row = = selection ) xmb_band ( 40 , y - 16 , 640 , 33 , 44U ) ;
+launcher/xmbird/xmbird.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
+launcher/xmbird/xmbird.h	1	xmb_band ( 40 , 92 , 640 , 1 , 70U ) ;
+tools/system/bird-about.h	1	# if defined ( BIRD_CONTRACT_HEADER ) & & BIRD_DEVICE_FB_WIDTH = = 640
+tools/system/bird-charge-picture.h	1	# define PICTURE_HEIGHT 480
+tools/system/bird-charge-picture.h	1	# define PICTURE_WIDTH 720
+tools/system/bird-clip-trial.c	1	# define HEIGHT 480
+tools/system/bird-clip-trial.c	1	# define WIDTH 640
+tools/system/bird-crashlog.c	1	char from [ 512 ] , to [ 640 ] ;
+tools/system/bird-frame.h	1	if ( pip . w & & pip . seq ! = was - > seq & & bird_frame . map & & v . screen_w = = BIRD_PIP_PANEL_W & & v . screen_h = = 480 )
+tools/system/bird-frame.h	1	if ( v . screen_w ! = BIRD_PIP_PANEL_W | | v . screen_h ! = 480 )
+tools/system/bird-frame.h	1	now . bar_y + BIRD_PIP_BAR_H > 480 )
+tools/system/bird-frame.h	1	now . y + now . h + BIRD_PIP_BORDER > 480 | | now . bar_y < 0 | |
+tools/system/bird-level.h	1	s . scale = height > = 960 ? ( int ) height / 480 : 1 ;
+tools/system/bird-menu-plane.h	1	# define BIRD_MENU_W 720
+tools/system/bird-menu-plane.h	1	enum { BIRD_MENU_H = 480 } ;
+tools/system/bird-osd.h	1	s . scale = height > = 960 ? ( int ) height / 480 : 1 ;
+tools/system/bird-pip.h	1	# define BIRD_PIP_PANEL_W 720
+tools/system/bird-session.h	1	# if defined ( BIRD_CONTRACT_HEADER ) & & BIRD_DEVICE_FB_WIDTH = = 640
+tools/system/bird-stats-choice.h	1	char temporary [ 640 ] ;
+tools/system/bird-stats-choice.h	2	char title [ 600 ] , line [ 640 ] , copy [ 640 ] ;
+tools/system/bird-stats-choice.h	1	char title [ 600 ] , line [ 640 ] ;
+tools/system/bird-stats.h	1	if ( menu | | fd < 0 | | screen_w ! = BIRD_PIP_PANEL_W | | screen_h ! = 480 )
+tools/system/bird-tune.h	3	level = into < 480U ? ( int ) into * 2400 / 480 : 2400 - ( int ) ( ( into - 480U ) * 2000U / TUNE_STEP ) ;
