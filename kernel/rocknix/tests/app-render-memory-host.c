@@ -232,6 +232,26 @@ static void render_step(unsigned i){
     /* B-only event source: read-only catalogue display, never GET or GET ALL. */
     shelf_screen(shelves[0]);
 }
+#elif defined(ACHIEVEMENTS_HOME_CASE)
+#include "../../../apps/achievements/screen.c"
+static void prepare(void) {}
+static void render_step(unsigned i) {
+    static const int expected[][6]={{SIGN_IN_ROW,COUNTS_ROW},
+        {SYNC_ROW,ALL_ROW,COUNTS_ROW},
+        {SIGN_IN_ROW,GAMES_ROW,COUNTS_ROW,OUT_ROW},
+        {SYNC_ROW,GAMES_ROW,ALL_ROW,COUNTS_ROW,OUT_ROW}};
+    static const int counts[]={2,3,4,5};
+    unsigned state=i%4;
+    memset(&me,0,sizeof me);
+    me.on=(state&2)!=0;
+    me.account=(state&1)!=0;
+    if(me.on){strcpy(me.user,"Example Player");strcpy(me.score,"120");}
+    me.waiting=i%19;game_count=(int)(i%47);
+    struct kit_list list={.label=home_label,.value=home_value,.y=160,.selected=(int)((i/4)%counts[state])};
+    home_picture(&list);
+    assert(list.count==counts[state]);
+    for(int row=0;row<list.count;row++)assert(rows[row]==expected[state][row]);
+}
 #elif defined(ACHIEVEMENTS_HELP_CASE)
 #include "../../../apps/achievements/achievements-help.h"
 static unsigned help_returns;
