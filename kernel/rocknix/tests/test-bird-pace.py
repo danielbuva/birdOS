@@ -38,6 +38,7 @@ assert "   bird_pace_break();" in added
 # asked for after, in that order.
 order = [added.index(l) for l in (
     "   if ((gate = bird_pace_gate(&bird_pace)) > bird_pace_now())",
+    "   ahead = max_swapchain_images >= 3;",
     "   if ((drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm)))",
     "      bird_pace_job    = bird_pace_queued(drm->next_bo);",
     "      bird_pace_sent(&bird_pace);",
@@ -173,16 +174,18 @@ static bool loop(void)
    static int64_t handed;
    own = bird_pace_frame(&video, &settings);
    int64_t ready = clock_ns + 3 * MS, flip = bird_pace.flip + bird_pace.period;
+   clock_ns = ready;
    if (bird_pace.ahead)
    {
+      /* The event carries the kernel time even when collected later. */
       clock_ns = flip > ready ? flip : ready;
-      bird_pace_flip(&bird_pace, clock_ns);
+      bird_pace_flip(&bird_pace, flip);
       bird_pace_shown(&bird_pace, handed);
       flip += bird_pace.period;
    }
    handed = ready;
    bird_pace_sent(&bird_pace);
-   if (settings.uints.video_max_swapchain_images > 3 && bird_pace_ahead(&bird_pace))
+   if (settings.uints.video_max_swapchain_images >= 3)
       return own;
    clock_ns = flip > ready ? flip : ready;
    bird_pace_flip(&bird_pace, clock_ns);

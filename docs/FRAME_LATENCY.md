@@ -108,8 +108,12 @@ owes the preceding picture all its refreshes.
 ### The queue that shrinks
 
 The same clock can keep part or all of a third image in reserve. With three
-images available, the game can start a refresh early. Zero head start means
-two images suffice. A positive delay then requires late reading as well.
+images available, the game can start a refresh early. At zero head start,
+it works with the timing of two images. The spare stays available. If
+the core sends sound after drawing, waiting inside the video callback
+would delay that sound by a whole refresh when the head start reaches
+zero. Return to the core and wait just before the next input read instead.
+A positive delay requires late reading as well.
 On a doubled panel rate the gate permits less than one panel refresh of
 overlap. When crossing zero with a flip still pending, the loop waits for
 its target even at zero delay. Otherwise one read could come a frame early.

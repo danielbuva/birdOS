@@ -215,9 +215,9 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 +      bird_pace_sleep(gate);
 
 -   drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm);
-+   /* Four images: birdOS keeps the third one spare only while the game needs it. */
-+   ahead = max_swapchain_images == 3 || (max_swapchain_images > 3 &&
-+         (!drm->interval || !bird_pace.checked || bird_pace_ahead(&bird_pace)));
++   /* Let the core send sound after its video callback. With a spare,
++    * wait before reading the next input, even at zero head start. */
++   ahead = max_swapchain_images >= 3;
 +   if ((drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm)))
 +   {
 +      bird_pace_handed = handed;

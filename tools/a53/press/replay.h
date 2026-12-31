@@ -238,7 +238,7 @@ static struct result replay_audio(const struct frame *trace, int frames, int64_t
 		if (f->event & FENCE)
 			pace.blind = true;
 		bird_pace_sent(&pace);
-		if (how == THREE || (spare && bird_pace_ahead(&pace))) {
+		if (how == THREE || spare) {
 			pending = shown;
 			pending_ready = gpu;
 			now = queued;
