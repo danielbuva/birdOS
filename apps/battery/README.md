@@ -3,8 +3,13 @@
 What is left, the last day as a graph, and how long a full charge lasts in each game.
 **Settings > Battery > History** once the app is added.
 
-State: tested on a computer. In no build, on no unit. It needs the base change that writes the battery journal, which is
-on main after build 19.
+State: the [app recipe](build.sh) builds the Battery history UI. It needs
+the base change that writes the battery journal, which landed on main after
+build 19. [Native display tests](../../kernel/rocknix/tests/test-battery-screen-size.py)
+and [isolated ARM64 guest first-picture tests](../../kernel/rocknix/tests/test-battery-first-picture-budgets.py)
+cover 720 x 480, 640 x 480 and 720 x 720; the
+[ordinary estimate test](../../kernel/rocknix/tests/test-battery-estimates-ordinary.py)
+uses fictional gauge samples. None establishes device battery life or an installed-image result.
 
 | Page (L1, R1) | Shows |
 | --- | --- |
