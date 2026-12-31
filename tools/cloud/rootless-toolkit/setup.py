@@ -26,6 +26,8 @@ ARM64_USER = {
 RELEASE_SHA = "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870"
 INDEX_SHA = "be3d7d96a040eda0505c1808cccc67f183bbc05dff0842c50f88e6c396557412"
 INDEX_SIZE = 9679304
+GUEST_INDEX_SHA = "5b9a010e6730e4019e90fcb81c92ad59f061955890d691b7d111637d3f8d3dab"
+GUEST_INDEX_SIZE = 9614816
 KEYRING = Path("/usr/share/keyrings/debian-archive-keyring.gpg")
 
 
@@ -68,41 +70,53 @@ def main():
     parser.add_argument("--fetch", action="store_true", help="explicitly fetch missing locked files once")
     parser.add_argument("--extract", action="store_true", help="extract into a new workspace/root (must not exist)")
     parser.add_argument("--snapshot", action="store_true", help="use the exact dated official Debian snapshot, never fall back")
-    parser.add_argument("--arm64-user", action="store_true", help="select only the ARM64 user-mode budget packages from the lock")
+    lane = parser.add_mutually_exclusive_group()
+    lane.add_argument("--arm64-user", action="store_true", help="select only the ARM64 user-mode budget packages from the lock")
+    lane.add_argument("--arm64-guest", action="store_true", help="add locked full-system and arm64 guest image inputs to the user subset")
     args = parser.parse_args()
     base = SNAPSHOT if args.snapshot else BASE
     work = args.workspace.resolve()
     if args.fetch:
         work.mkdir(parents=True, exist_ok=True)
-    if args.extract and (work / "root").exists():
+    if args.extract and ((work / "root").exists() or (args.arm64_guest and (work / "arm64").exists())):
         raise SystemExit("root already exists; use a fresh workspace")
-    release, index = work / "InRelease", work / "Packages.xz"
+    release = work / "InRelease"
+    indexes = [("amd64", work / "Packages.xz", INDEX_SHA, INDEX_SIZE)]
+    if args.arm64_guest:
+        indexes.append(("arm64", work / "arm64-Packages.xz", GUEST_INDEX_SHA, GUEST_INDEX_SIZE))
     obtain(release, "dists/trixie/InRelease", RELEASE_SHA, args.fetch, base=base)
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         authenticated = Path(tmp) / "Release"
         subprocess.run(["sqv", "--keyring", str(KEYRING), "--output", str(authenticated),
                         "--cleartext", str(release)], check=True)
         text = authenticated.read_text()
-        expected = f"{INDEX_SHA} {INDEX_SIZE} main/binary-amd64/Packages.xz"
         section = text.split("SHA256:\n", 1)[1]
-        if expected not in [" ".join(line.split()) for line in section.splitlines()
-                            if line.startswith(" ")]:
-            raise SystemExit("signed release does not name the locked index")
-    obtain(index, "dists/trixie/main/binary-amd64/Packages.xz",
-           INDEX_SHA, args.fetch, INDEX_SIZE, base=base)
+        signed = {" ".join(line.split()) for line in section.splitlines() if line.startswith(" ")}
+        for arch, _, sha, size in indexes:
+            if f"{sha} {size} main/binary-{arch}/Packages.xz" not in signed:
+                raise SystemExit("signed release does not name the locked index")
     fields = ("Package", "Version", "Architecture", "Size", "SHA256", "Filename")
-    rows = {tuple(row.get(key, "") for key in fields) for row in metadata(index)}
+    rows = set()
+    for arch, index, sha, size in indexes:
+        obtain(index, f"dists/trixie/main/binary-{arch}/Packages.xz", sha, args.fetch, size, base=base)
+        rows.update(tuple(row.get(key, "") for key in fields) for row in metadata(index))
     packages = []
     locked = [tuple(line.split("\t")) for line in args.lock.read_text().splitlines()]
-    if args.arm64_user:
+    if args.arm64_user or args.arm64_guest:
         locked = [row for row in locked if row and row[0] in ARM64_USER]
         if len(locked) != len(ARM64_USER) or {row[0] for row in locked} != ARM64_USER:
             raise SystemExit("ARM64 user-mode lock subset is incomplete or duplicated")
+    if args.arm64_guest:
+        extra = [tuple(line.split("\t")) for line in Path(__file__).with_name("guest-packages.tsv").read_text().splitlines()]
+        if len(extra) != 15 or len({row[0] for row in extra}) != 15 or {row[0] for row in extra} & ARM64_USER:
+            raise SystemExit("guest lock subset is incomplete or duplicated")
+        locked.extend(extra)
     for row in locked:
         if len(row) != 6 or row not in rows:
             raise SystemExit("package lock does not match signed index")
         name, version, arch, size, sha, rel = row
-        if arch not in ("amd64", "all") or not rel.startswith("pool/") or ".." in rel.split("/"):
+        guest = args.arm64_guest and arch == "arm64" and name in {"busybox-static", "linux-image-6.12.117+deb13-cloud-arm64"}
+        if (arch not in ("amd64", "all") and not guest) or not rel.startswith("pool/") or ".." in rel.split("/"):
             raise SystemExit("unexpected architecture or package path")
         package = work / "debs" / Path(rel).name
         obtain(package, rel, sha, args.fetch, int(size), base=base)
@@ -110,12 +124,14 @@ def main():
                                         "Version", "Architecture"], text=True)
         if info.splitlines() != [f"Package: {name}", f"Version: {version}", f"Architecture: {arch}"]:
             raise SystemExit(f"package identity differs: {name}")
-        packages.append(package)
+        packages.append((package, guest))
     if args.extract:
         root = work / "root"
         root.mkdir()
-        for package in packages:
-            subprocess.run(["dpkg-deb", "-x", str(package), str(root)], check=True)
+        if args.arm64_guest:
+            (work / "arm64").mkdir()
+        for package, guest in packages:
+            subprocess.run(["dpkg-deb", "-x", str(package), str(work / "arm64" if guest else root)], check=True)
     print(f"{len(packages)} signed-index packages verified")
 
 

@@ -1,4 +1,4 @@
-name: Matched ARM64 user budgets
+name: Matched ARM64 budgets
 
 # Independent from the hourly Host tests and their existing partitions.
 # Runs on main after review/merge, and can be requested separately.
@@ -16,6 +16,11 @@ concurrency:
 
 jobs:
   ordinary:
+    name: ${{ matrix.toolkit }} budgets
+    strategy:
+      fail-fast: false
+      matrix:
+        toolkit: [user, guest]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container:
@@ -34,17 +39,32 @@ jobs:
           apt-get -o Dir::Etc::sourcelist=/tmp/bird-budget-snapshot.list -o Dir::Etc::sourceparts=- install -y -q --no-install-recommends \
             python3 curl sqv debian-archive-keyring git binutils \
             libedit2 libffi8 libxml2 libz3-4 libzstd1 zlib1g libstdc++6 libgcc-s1 libc6
+      - name: Install host libraries for the independent TCG guest
+        if: matrix.toolkit == 'guest'
+        shell: sh
+        run: |
+          set -eu
+          apt-get -o Dir::Etc::sourcelist=/tmp/bird-budget-snapshot.list -o Dir::Etc::sourceparts=- install -y -q --no-install-recommends \
+            libgnutls30t64 libpixman-1-0 libpng16-16t64 libjpeg62-turbo libsasl2-2 libudev1 \
+            libseccomp2 libnuma1 libglib2.0-0t64 librdmacm1t64 libibverbs1 libbpf1 \
+            libnettle8t64 libgmp10 libhogweed6t64 libfuse3-4 libatomic1
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify and extract the exact matched ARM64 user toolkit
+      - name: Verify and extract the exact matched ARM64 toolkit
         shell: sh
         run: |
-          python3 -B tools/cloud/rootless-toolkit/setup.py "$RUNNER_TEMP/bird-arm64-user" --snapshot --arm64-user --fetch --extract
-      - name: Run the ordinary guest budgets directly; no skipped tests
+          python3 -B tools/cloud/rootless-toolkit/setup.py "$RUNNER_TEMP/bird-arm64-user" --snapshot --arm64-${{ matrix.toolkit }} --fetch --extract
+      - name: Run the ordinary user budgets directly; no skipped tests
+        if: matrix.toolkit == 'user'
         shell: sh
         run: |
           python3 -B tools/cloud/run-arm64-budgets.py "$RUNNER_TEMP/bird-arm64-user/root" --jobs 2 --logs "$RUNNER_TEMP/bird-arm64-logs"
+      - name: Run original isolated V4 memory fixtures; no skipped tests
+        if: matrix.toolkit == 'guest'
+        shell: sh
+        run: |
+          python3 -B tools/cloud/run-arm64-budgets.py "$RUNNER_TEMP/bird-arm64-user/root" --guest --jobs 2 --logs "$RUNNER_TEMP/bird-arm64-logs"
       - name: Show test logs on failure
         if: failure()
         shell: sh
