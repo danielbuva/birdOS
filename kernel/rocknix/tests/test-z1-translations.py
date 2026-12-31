@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Reviewed ordinary wording: exact generated lookup and three-size text fit."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT=Path(__file__).resolve().parents[3]
+KIT=ROOT/"apps/kit"
+# Each language's reviewed corrections are independent of the English keys.
+REVIEWED={
+    "es": {
+        "A DETAILS   B BACK": ("A DETALLES   B ATRÁS","hint"),
+        "DETAILS": ("DETALLES","text"),
+        "THE PC IS SLOW. CLOSE OTHER APPS ON IT": ("EL PC VA LENTO. CIERRA OTRAS APPS EN ÉL","text"),
+        "Connected. Waiting for the other handheld...": ("CONECTADO. ESPERANDO A LA OTRA CONSOLA...","text"),
+        "ALSO RINGS DURING GAMES": ("TAMBIÉN SUENA DURANTE LOS JUEGOS","text"),
+    },
+}
+MENU={
+    "es": {"ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES":"AÑADE JUEGOS: GAME BOY, NES, SNES, MEGA DRIVE, ARCADE O PSP"},
+}
+cc=shutil.which(os.environ.get("CC","cc"))
+if sys.platform!="linux" or not cc:
+    print("SKIP: native reviewed wording needs Linux and a C compiler")
+    sys.exit(77)
+for lang, expected in MENU.items():
+    rows=dict(line.split("\t",1) for line in (ROOT/"launcher/menu-text"/f"{lang}.tsv").read_text().splitlines() if "\t" in line and not line.startswith("#"))
+    for key,value in expected.items(): assert rows[key]==value,(lang,key,rows[key])
+with tempfile.TemporaryDirectory(prefix="bird-z1-wording-") as tmp:
+    work=Path(tmp);words=work/"words"
+    subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",words],check=True)
+    (work/"layout").write_text("normal\n");(work/"style").write_text("colour\n")
+    source=work/"wording.c"
+    source.write_text(r'''
+#include "bird-kit.h"
+#include <assert.h>
+#include <string.h>
+static struct kit_event none(int limit,void *data){(void)limit;(void)data;return (struct kit_event){KIT_QUIT,0};}
+int main(int argc,char **argv){
+    assert(argc==4);kit_open_inside(none,NULL);kit_page("APP");
+    assert(!strcmp(kit_word(argv[1]),argv[2]));
+    if(!strcmp(argv[3],"hint")) {
+        assert(kit_hint_width(argv[1])>0 && kit_hint_width(argv[1])<=KIT_W);
+        kit_help(argv[1]);
+    } else {
+        assert(kit_text_width(argv[1],2)>0 && kit_text_width(argv[1],2)<=KIT_W-100);
+        kit_status(argv[1]);
+    }
+    return 0;
+}
+''')
+    count=0
+    for device in (None,"rg35xxsp","rgcubexx"):
+        exe=work/"check"; flags=[]
+        if device:flags=[f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/{device}/bird-device-contract.h"']
+        subprocess.run([cc,"-std=gnu11","-O1","-Wall","-Wextra","-Werror","-I",KIT,*flags,
+                        source,KIT/"bird-kit.c",KIT/"qrcodegen.c","-lm","-o",exe],check=True)
+        for lang, reviewed in REVIEWED.items():
+            env={**os.environ,"KIT_WORDS":str(words),"KIT_LANGUAGE":lang,"KIT_LAYOUT":str(work/"layout"),"KIT_LAYOUT_STYLE":str(work/"style")}
+            for key,(value,kind) in reviewed.items():
+                subprocess.run([exe,key,value,kind],env=env,check=True,timeout=10)
+                count+=1
+    print(f"PASS {count} reviewed native wording/fit checks and {sum(map(len,MENU.values()))} menu notes")
