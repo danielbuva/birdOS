@@ -12,6 +12,18 @@ SDL_Window *SDL_GetMouseFocus(void) {return NULL;}
 Uint32 SDL_GetWindowID(SDL_Window *window) {(void)window;assert(0);return 0;}
 SDL_Scancode SDL_GetScancodeFromKey(SDL_Keycode code) {(void)code;return SDL_SCANCODE_UNKNOWN;}
 SDL_GameController *SDL_GameControllerOpen(int index) {(void)index;assert(0);return NULL;}
+/* tick may request a redraw; the fixture deliberately has no screen or
+ * picture, so none of these actual renderer boundaries may be reached. */
+int SDL_RenderClear(SDL_Renderer *renderer) {(void)renderer;assert(0);return -1;}
+int SDL_GetRenderDrawColor(SDL_Renderer *renderer,Uint8 *r,Uint8 *g,Uint8 *b,Uint8 *a)
+{(void)renderer;(void)r;(void)g;(void)b;(void)a;assert(0);return -1;}
+int SDL_SetRenderDrawColor(SDL_Renderer *renderer,Uint8 r,Uint8 g,Uint8 b,Uint8 a)
+{(void)renderer;(void)r;(void)g;(void)b;(void)a;assert(0);return -1;}
+int SDL_GetRendererOutputSize(SDL_Renderer *renderer,int *w,int *h)
+{(void)renderer;(void)w;(void)h;assert(0);return -1;}
+int SDL_RenderFillRect(SDL_Renderer *renderer,const SDL_Rect *rect)
+{(void)renderer;(void)rect;assert(0);return -1;}
+
 
 static void press(Uint8 which,int down)
 {
@@ -88,7 +100,38 @@ int main(void)
     assert(help && head==tail);
     press(SDL_CONTROLLER_BUTTON_LEFTSHOULDER,1);press(SDL_CONTROLLER_BUTTON_LEFTSHOULDER,0);
     assert(!help && !slow && head==tail);
+    /* Actual timed stick movement and keyboard repeats, with deterministic
+     * monotonic test time and no external event dispatch. */
+    tick();assert(head==tail);
+    axis_at(SDL_CONTROLLER_AXIS_LEFTX,32767);
+    test_now+=10;tick();
+    SDL_Event motion=take(SDL_MOUSEMOTION);
+    assert(motion.motion.x==367 && motion.motion.y==240 && motion.motion.timestamp==test_now && head==tail);
+    press(SDL_CONTROLLER_BUTTON_LEFTSHOULDER,1);
+    test_now+=10;tick();motion=take(SDL_MOUSEMOTION);
+    assert(motion.motion.x==368 && motion.motion.y==240 && head==tail);
+    press(SDL_CONTROLLER_BUTTON_LEFTSHOULDER,0);
+    axis_at(SDL_CONTROLLER_AXIS_LEFTX,0);
+    test_now+=10;tick();assert(head==tail);
+
+    axis_at(SDL_CONTROLLER_AXIS_RIGHTY,-32767);
+    test_now+=10;tick();
+    SDL_Event roll=take(SDL_MOUSEWHEEL);
+    assert(roll.wheel.y==1 && roll.wheel.preciseY==1.f && head==tail);
+    test_now+=20;tick();assert(head==tail);
+    test_now+=20;tick();roll=take(SDL_MOUSEWHEEL);
+    assert(roll.wheel.y==1 && head==tail);
+    axis_at(SDL_CONTROLLER_AXIS_RIGHTY,0);
+
+    press(SDL_CONTROLLER_BUTTON_DPAD_RIGHT,1);expect_key(SDLK_RIGHT,1,0);
+    test_now+=290;tick();assert(head==tail);
+    test_now+=10;tick();SDL_Event repeated=take(SDL_KEYDOWN);
+    assert(repeated.key.keysym.sym==SDLK_RIGHT && repeated.key.repeat==1 && head==tail);
+    test_now+=60;tick();repeated=take(SDL_KEYDOWN);
+    assert(repeated.key.keysym.sym==SDLK_RIGHT && repeated.key.repeat==1 && head==tail);
+    press(SDL_CONTROLLER_BUTTON_DPAD_RIGHT,0);expect_key(SDLK_RIGHT,0,0);
+    test_now+=100;tick();assert(head==tail);
     assert(!screen && !picture && !real_poll && !modifiers);
-    puts("PASS ordinary SunVox queue: clicks, keys, directions, trigger edges and help; no SDL session");
+    puts("PASS ordinary SunVox queue: clicks, keys, directions, triggers, help, timed stick/scroll/repeats; no SDL session");
     return 0;
 }
