@@ -14,6 +14,8 @@ static struct kit_event wait_one(int limit,void *data) {
 }
 __attribute__((noinline,used)) void measure_begin(void) {__asm__ volatile("" ::: "memory");}
 __attribute__((noinline,used)) void measure_end(void) {__asm__ volatile("" ::: "memory");}
+#define FIRST_PICTURE_EXISTING_MARKERS
+#include "first-picture-fixture.h"
 
 static struct kit_list *prepare(int kind,int selected)
 {
@@ -32,6 +34,10 @@ static void move(struct kit_list *here,struct kit_event e,int optimized)
 
 int main(int argc,char **argv)
 {
+#ifdef BIRD_FIRST_PICTURE
+    assert(argc==2);
+    first_picture_begin(argv[1]);
+#endif
     kit_open_inside(wait_one,NULL);
     for(int i=0;i<ALL;i++) if(!strcmp(all[i].folder,"ARDUBOY"))shown[0]=i;
     systems=1;
@@ -40,6 +46,18 @@ int main(int argc,char **argv)
     static char *original_games[]={"Original game"};
     games=original_games;game_count=1;
     games_list=(struct kit_list){.count=game_count,.label=game_label,.value=game_value};
+#ifdef BIRD_FIRST_PICTURE
+    at=SYSTEMS;
+    list=(struct kit_list){.count=systems+1,.label=list_label,.value=list_value};
+#if KIT_NARROW || KIT_TALL
+    list.stack_long_value=true;
+#endif
+    draw("");
+    measure_end();
+    assert(list.selected==0 && list.count==2);
+    first_picture_capture();
+    return 0;
+#endif
     if(argc==4) {
         int kind=!strcmp(argv[1],"game"),optimized=!strcmp(argv[2],"new");
         struct kit_list *here=prepare(kind,0);
