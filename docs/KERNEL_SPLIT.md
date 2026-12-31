@@ -314,14 +314,24 @@ also avoid the overlap. It would put every last read in front of storage.
   controller at all, the existing three-second limit without progress
   applies after the first five seconds allowed for other work.
 
+[The link check](../tools/kernel-split/audit-settled.py) also inspects
+the recheck and the two functions that drain the card before a reset.
+Their own instructions and direct branch targets must be available
+by the time the driver starts. The check cannot follow an arbitrary
+function pointer. The board test exercises the boot slot's actual
+card-detect callback.
+
 A restart records an unfinished start even if applications are already
 ready. Checking the count every millisecond leaves a gap before the
 watchdog fires. A concurrent clear through the RTC driver can still
 arrive in that gap. [The same switch](../tools/system/split-card-count.patch)
 makes that driver refuse the clear once a restart begins. An earlier
 writer gets up to 1 ms to finish one store and readback with interrupts
-off. This adds no card read. It adds one RTC read when applications
-are already ready.
+off. The linked code check requires the writer to fit in the front
+or in one of the 128 KiB blocks that came with the driver. The first
+instruction can fault before the writer claims the word. Then the
+whole block is executable. The writer calls no other code. This adds
+no card read. It adds one RTC read after applications are ready.
 
 U-Boot then loads the **whole** kernel. The card must be readable
 again. No software can finish starting from a card that is gone for

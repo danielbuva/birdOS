@@ -10,6 +10,29 @@ sites, overlap = audit["sites"], audit["overlap"]
 
 
 class LinkedRecords(unittest.TestCase):
+    def test_guard_available_before_the_card_answers(self):
+        def ready(start, op=0xd503201f):
+            return audit["available_to_driver"](start, struct.pack("<II", op, 0xd65f03c0), 0x60000, 0x80000)
+
+        self.assertTrue(ready(0x5fff8, 0x97ffffff))    # bl to an earlier routine
+        self.assertFalse(ready(0x5fffc))               # crosses the driver's boundary
+        self.assertFalse(ready(0x60000))
+        self.assertFalse(ready(0x5fff8, 0x94000002))   # bl to the first missing word
+        self.assertFalse(ready(0x5fff8, 0x54000040))   # b.eq to the same word
+
+    def test_restart_count_fits_one_publication(self):
+        def check(start, op=0x14000001):
+            audit["check_count"](start, struct.pack("<II", op, 0xd65f03c0), 0x20000, 0x31000, 0x61000)
+
+        for at in (0x1fff8, 0x31000, 0x3effc, 0x3fff8, 0x60ff8):
+            check(at)
+        for at in (0x1fffc, 0x30000, 0x3fffc, 0x60ffc, 0x80000):
+            with self.assertRaisesRegex(ValueError, "driver"):
+                check(at)
+        for call in (0x94000002, 0x17ffffff, 0xd61f0200, 0xd63f0020):
+            with self.assertRaisesRegex(ValueError, "call out"):
+                check(0x35000, call)
+
     def test_middle_objects(self):
         text = """ .data.driver 0x1080 0x10 vmlinux.o
  .bird_late.m.000010.ro

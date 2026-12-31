@@ -3,7 +3,7 @@
 3022b314c248ef6e  tools/system/card-find.patch
 68d239c45a838916  tools/system/card-kept.patch
 abdb98c78c324a6b  tools/system/split-card-guard.patch
-f09cc0a74efede87  tools/system/split-card-count.patch
+f155cff2eae1990e  tools/system/split-card-count.patch
 7812718023217a2f  tools/system/card-1v8-split.patch
 ae507c246780be47  tools/system/middle-part.patch
 4254fc74781e3874  tools/system/first-blocks-ready.patch

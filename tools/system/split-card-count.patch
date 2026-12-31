@@ -63,7 +63,7 @@ the last millisecond before reset.
  
 +/*
 + * Only the driver writes this word for /init. Keep the store and
-+ * readback here in the front, interrupts off. The two full exchanges
++ * readback in one block, interrupts off. The two full exchanges
 + * (here and in restart) keep the writer and the first failing core
 + * from both missing one another. No lock on the exception path.
 + */
