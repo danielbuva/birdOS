@@ -30,10 +30,8 @@ look = True
 E = dict(os.environ, ANY='1', XDG_RUNTIME_DIR='/var/run/0-runtime-dir', PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir')
 class Watch(p.Watch):
     '''As in pace2.py with a sixth of the rows, because the buffer is slow memory, and a checksum for each: something may blink in a paused picture.'''
-    def run(s):
-        p.zlib = type('', (), dict(crc32=staticmethod(lambda b: [zlib.crc32(b[i:i+2880]) for i in range(0, len(b), 2880)])))
-        p.range = lambda *a: range(a[0], a[1], a[2]*6) if len(a) == 3 else range(*a)
-        super().run()
+    step = 36
+    def checksum(s, rows): return [zlib.crc32(row) for row in rows]
 def lay(path, text):
     if text is not None: open(path, 'w').write(text)
     elif os.path.exists(path): os.unlink(path)

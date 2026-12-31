@@ -40,6 +40,11 @@ START = 315
 class Watch(threading.Thread):
     '''Each vblank: which buffer the CRTC scans out and a checksum of sampled rows.'''
     def __init__(s): super().__init__(daemon=True); s.rows = []; s.go = True; s.err = None; s.maps = {}
+    step = 6
+    def checksum(s, rows): return zlib.crc32(b''.join(rows))
+    def sample(s, m):
+        data, pitch, end, height = m
+        return s.checksum(data[y*pitch:y*pitch+end] for y in range(6, height, s.step))
     def run(s):
         try:
             s.fd = os.open('/dev/dri/card1', os.O_RDWR | os.O_CLOEXEC)
@@ -48,8 +53,9 @@ class Watch(threading.Thread):
             while s.go:
                 v = bytearray(24); struct.pack_into('IIQ', v, 0, 1, 1, 0); fcntl.ioctl(s.fd, 0xc018643a, v)
                 t = now(); c = bytearray(104); struct.pack_into('I', c, 12, s.crtc); fcntl.ioctl(s.fd, 0xc06864a1, c); fb = struct.unpack_from('I', c, 16)[0]
+                if not fb: continue
                 m = s.maps.get(fb) or s.map(fb)
-                if m: s.rows.append((t, fb, zlib.crc32(b''.join(m[0][y*m[1]:y*m[1]+2880] for y in range(6, 480, 6))), now()))
+                s.rows.append((t, fb, s.sample(m), now()))
         except Exception as x: s.err = repr(x)
     def map(s, fb):
         g = bytearray(104); struct.pack_into('I', g, 0, fb); fcntl.ioctl(s.fd, 0xc06864ce, g)
@@ -57,7 +63,10 @@ class Watch(threading.Thread):
         if not h0: raise RuntimeError('no handle')
         p = bytearray(12); struct.pack_into('IIi', p, 0, h0, 0x80000, -1); fcntl.ioctl(s.fd, 0xc00c642d, p); d = struct.unpack_from('i', p, 8)[0]
         s.info = dict(w=w, h=h, pitch=pitch, mod=mod, off=off); mm = mmap.mmap(d, os.lseek(d, 0, 2), mmap.MAP_SHARED, mmap.PROT_READ); os.close(d)
-        s.maps[fb] = (memoryview(mm)[off:], pitch); return s.maps[fb]
+        fcntl.ioctl(s.fd, 0x40086409, struct.pack('II', h0, 0))
+        end = w*(2 if g[12:16] == b'RG16' else 4)
+        if end > pitch: raise RuntimeError('unsupported scanout format')
+        s.maps[fb] = (memoryview(mm)[off:], pitch, end, h); return s.maps[fb]
 def crtc():
     fd = os.open('/dev/dri/card1', os.O_RDWR | os.O_CLOEXEC); a = (ctypes.c_uint32*8)(); b = bytearray(64); struct.pack_into('4Q', b, 0, 0, ctypes.addressof(a), 0, 0); struct.pack_into('4I', b, 32, 0, 8, 0, 0)
     fcntl.ioctl(fd, 0xc04064a0, b); os.close(fd); return a[0]
