@@ -169,8 +169,9 @@ if [ "$early_tables" != 0 ]; then
         -DBIRD_STORAGE_TOO="$((early_tables - 1))" /recipe/early-tables.c -o usr/sbin/bird-tables
 fi
 # Reads asked for as soon as /storage is open, by the call in mount-storage.sh:
-# 1 for bird-ready's small files, 2 for the menu's shell (bash) behind them, 0 for none. 3 is 2 with PID 1's program and
-# /init's last look at SYSTEM in front: up to 10 ms at applications (estimate), off until a handheld has tried it.
+# 1 for bird-ready's small files, 2 for the menu's shell (bash) behind them, 0 for none.
+# 3 and 4 also look up /init's last two names on SYSTEM before the settings.
+# Only 3 brings the contents of PID 1 forward as well. Both experiments are off.
 early_warm=2
 if [ "$early_warm" != 0 ]; then
     "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \

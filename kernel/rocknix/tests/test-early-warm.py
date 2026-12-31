@@ -57,7 +57,8 @@ urgent += [["list", x] for x in over] + [["read", machine]] + [["look", x] for x
 
 with tempfile.TemporaryDirectory() as directory:
     tmp = Path(directory)
-    for name, more in (("warm", []), ("warm-shell", ["-DBIRD_WARM=2"]), ("warm-first", ["-DBIRD_WARM=3"])):
+    for name, more in (("warm", []), ("warm-shell", ["-DBIRD_WARM=2"]), ("warm-first", ["-DBIRD_WARM=3"]),
+                       ("warm-paths", ["-DBIRD_WARM=4"])):
         subprocess.run([CC, "-DBIRD_HOST", "-O1", "-Wall", "-Wextra", "-Werror", *more,
                         ROOT / "tools/system/early-warm.c", "-o", tmp / name], check=True)
     storage, data, system, scripts = roots = [tmp / x for x in ("storage", "data", "system", "scripts")]
@@ -116,13 +117,16 @@ with tempfile.TemporaryDirectory() as directory:
     assert ask(*roots, program="warm-shell") == (0, first + [["whole", x] for x in line + shell + own])
     assert ask(*roots) == (0, first)
     # With 3: the same, but PID 1's program and /init's last look at SYSTEM stand right behind the hand-over's folders.
-    said = [subprocess.run([tmp / x, *roots], capture_output=True, text=True, check=True).stdout.splitlines() for x in ("warm-shell", "warm-first")]
+    said = [subprocess.run([tmp / x, *roots], capture_output=True, text=True, check=True).stdout.splitlines() for x in ("warm-shell", "warm-first", "warm-paths")]
     said = [[" ".join(x.split()[:2]) for x in lines] for lines in said]
     at = said[0].index(f"list {over[-1]}") + 1
     built = (ROOT / "kernel/rocknix/build-stock-root-early-initramfs.sh").read_text()
     last = re.search(r"^\[ \"\$\(grep -Fxc '  if \[ ! -d \"/sysroot/(\S+)/\$BIRD_KERNEL_RELEASE/\" -a -f \"/sysroot/(\S+)\" \]", built, re.M)
     assert said[1][at:at + 3] == [f"look {last[1]}/{kernel}", f"look {last[2]}", f"whole {line[0]}"] and last[2] == line[0]
     assert said[1][:at] + said[1][at + 3:] == [x for x in said[0] if x != f"whole {line[0]}"]
+    # With 4, only /init's two lookups arrive early. PID 1 stays after the settings.
+    assert said[2] == said[0][:at] + said[1][at:at + 2] + said[0][at:]
+    assert said[2].count(f"whole {line[0]}") == 1
     (scripts / "supervisor.sh").unlink(), (scripts / "first-frame-prep.sh").unlink(), scripts.rmdir()
     assert ask(*roots, program="warm-shell") == (0, first + [["whole", x] for x in line + shell])
 
