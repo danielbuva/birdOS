@@ -13,8 +13,8 @@ decided while it runs.
 
 An app built on the [kit](../apps/kit/README.md) takes the screen's size from the same header:
 build it with `BIRD_DEVICE=NAME CC=$PWD/tools/device/cc.sh`. The kit's title, lists, boxes and
-keyboard follow the width. What an app places itself is the app's to fit, and stays cut at the
-right edge until it does.
+keyboard follow the width. An app that positions its own controls must leave room for them
+on each panel.
 
 A 640x480 screen is as high as ours, so the default menu is the middle of the 720 one.
 
@@ -23,11 +23,18 @@ A 640x480 screen is as high as ours, so the default menu is the middle of the 72
 | `rg28xx` | Kernel tree, panel file and names only. The panel is 480x640, mounted sideways, and nothing turns the picture: the menu and apps built at 640x480 can't show, and no card is composed. |
 | `rg35xxh` | The build switch only: menu, apps, kernel tree. No `START` (U-Boot starts the card). Panel, memory and sticks are unread. No card was made. |
 | `rgcubexx` | The build switch only: a 720x720 menu (longer box, picture mirrored above and below), kit apps, kernel tree. No `START`. Apps that place things themselves and the game picture are unchecked. No card was made. |
-| `rg35xxsp` | First card build. In the emulator with 1 GB it starts up to ready applications and the menu draws at 640x480. Never on a handheld. Not done: looks, the layouts of the apps, Scraper pictures for the narrower panel. |
+| `rg35xxsp` | Development target with 1 GB and a 640x480 screen. The menu, app kit, game overlays and update screens use the narrow panel. [Covers and clips](../docs/SCRAPER.md) fit in 208 pixels beside the list. The menu can still read wider artwork from an existing library. |
 
 The RG35XX SP comes with two different panels. The tree and panel file for the second one
 (`rg35xx-sp-v2-panel`) have the timings of the stock system on the unit that was read:
 24 MHz, 720 x 560 total. The first one's are 800 x 500.
+
+On the second panel, `START` releases reset. With a valid timestamp Linux
+counts that elapsed time toward the first 50 ms, wakes the panel and allows
+40 ms before the display-on command. DRM can turn the backlight on after a
+further 20 ms. The driver uses the panel's usual delays for a full reset
+without that handoff. [Boot measurements](../DEV_WORKFLOW.md) distinguish
+the display-on command from the end of the backlight wait.
 
 ## A card build
 
@@ -50,3 +57,5 @@ To look at it without a handheld, `tools/cloud/check-loader-build.py --card IMAG
 its tree (`no_sticks` in `tools/system/card.py`), or the empty input reads as a right stick held part way up.
 The generated header marks the SP as having no sticks. Its input tester omits the two stick clicks and eight
 directions, while still matching the driver's full gamepad capabilities.
+[Menu + X](../docs/DPAD_STICK.md) lets the D-pad serve as a left stick in games,
+apps and picture in picture. Lists and text entry keep the usual directions.
