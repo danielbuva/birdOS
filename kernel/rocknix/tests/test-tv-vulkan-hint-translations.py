@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[3]
 KIT = ROOT / 'apps/kit'
 KEYS = ('A WATCH   Y FAVORITE   B BACK', 'A WATCH   Y REMOVE   B BACK', 'A RUN THE CHECKS   B BACK')
 app = (ROOT / 'apps/tv/app.c').read_text()
-vulkan = (ROOT / 'apps/vulkan/page.c').read_text()
+vulkan = (ROOT / 'apps/vulkan/page-text.h').read_text()
 assert all(f'kit_help("{key}");' in app for key in KEYS[:2])
 assert f'kit_help("{KEYS[2]}");' in vulkan
 LANGS = ('de', 'es', 'fr', 'it', 'ja', 'ko', 'pt', 'ru', 'zh')

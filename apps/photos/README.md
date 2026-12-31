@@ -1,7 +1,17 @@
 # Photos
 
 Looks at pictures, also those of iPhones. One row at the top of Watch, pictures in `MEDIA/Photos`.
-State: **tested on a computer and as ARM programs in an emulator, on no handheld, in no build.** Uses the [app kit](../kit/README.md).
+State: the [app recipe](build.sh) builds Photos and its HEIC helper from
+pinned sources. [Native display](../../kernel/rocknix/tests/test-photos-screen-size.py),
+[square geometry](../../kernel/rocknix/tests/test-square-files-photos-geometry.py) and
+[isolated ARM64 guest first-picture](../../kernel/rocknix/tests/test-photos-first-picture-budgets.py)
+checks cover the three screen sizes. The
+[ordinary ARM64 decoder tests](../../kernel/rocknix/tests/test-photos-stb-ordinary-guest.py)
+cover BMP, GIF, PNG/WebP alpha, and JPEG EXIF orientations 1–8 with viewer turns;
+the [HEIC test](../../kernel/rocknix/tests/test-photos-heic-ordinary-guest.py)
+also exercises thumbnail/full decoding. These use original synthetic images,
+not user photos, and do not establish installed-image or handheld viewing results.
+Uses the [app kit](../kit/README.md).
 
 ## What was there
 
@@ -35,7 +45,7 @@ There is no delete button. The file browser does that.
 ## Why it is quick
 
 - **Never larger than needed.** JPEG is made smaller while it is unpacked, in eighths, and everything is averaged down
-  row by row to 720 x 480. Going closer unpacks again for that size only.
+  row by row to the selected display's fitted size (720 x 480 on the RG34XX-SP). Going closer unpacks again for that size only.
 - **The small picture inside comes first.** Cameras store one in JPEG and HEIC. It stands there until the sharp one is ready.
 - **Ahead of the person.** In the grid the chosen picture is already being opened. While looking, the next two and the one before are.
 - **Up to four short-lived workers,** one for each core. They write into shared memory, and moving on ends work nobody needs.

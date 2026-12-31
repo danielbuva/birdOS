@@ -2,8 +2,13 @@
 
 Which buttons save, load, speed up or rewind a game. **Settings > Controls > Shortcuts** once the app is added.
 
-State: tested on a computer. **In no build, on no unit.** The half that reads the choice
-(`tools/system/bird-session.h`) is in build 17 (on A), not tried there.
+State: the [app recipe](build.sh) builds the Shortcut settings UI.
+[Native layout tests](../../kernel/rocknix/tests/test-shortcuts-screen-size.py)
+cover 720 x 480 and 640 x 480. The
+[isolated ARM64 guest first-picture tests](../../kernel/rocknix/tests/test-shortcuts-first-picture-budgets.py)
+also cover 720 x 720. Neither exercises in-game saves.
+The reader in `tools/system/bird-session.h` first appeared in build 17 (on A);
+the UI checks do not establish an installed-image or in-game result.
 Build 16 and older save choices that no game follows.
 
 - **A**, then the new button. A button that was taken swaps places. **X** clears an optional action (not Hold), **Y** brings the usual ones back.
