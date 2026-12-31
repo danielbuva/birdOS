@@ -3,9 +3,13 @@
 Live television over Wi-Fi, as an optional [app](../../docs/APPS.md), from channel lists the owner
 brings (M3U, the form most IPTV services give out). birdOS ships no channels and points to none.
 
-State: **written, and tried once on a handheld over a wired (USB) network with test channels
-([Speed](#on-the-handheld)). Not yet tried over Wi-Fi or with HTTPS. It is in no build and the
-store does not offer it yet.**
+State: the [app recipe](build.sh) builds TV. It was tried once on a handheld
+over a wired (USB) network with test channels ([Speed](#on-the-handheld)).
+The [app store build list](../../tools/apps/list.tsv) still holds it for Wi-Fi,
+HTTPS and listening validation. [Native display tests](../../kernel/rocknix/tests/test-tv-screen-size.py)
+and [isolated ARM64 guest first-picture tests](../../kernel/rocknix/tests/test-tv-first-picture-budgets.py)
+cover the three screen sizes using fictional channel names. These do not
+establish live reception, a published package or installed-image results.
 
 ## Using it
 
