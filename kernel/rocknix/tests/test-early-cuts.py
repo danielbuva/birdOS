@@ -38,7 +38,7 @@ BESIDE = {
     "devices-beside": "records-beside",
     "start-reads-first": "files-ahead",
     "first-blocks-ready": "start-reads-first",
-    "split-card-guard": "both-kernels",
+    "split-card-guard": "both-kernels", "files-sooner": "files-later",
 }
 for name, before in BESIDE.items():
     switch = "inputs_beside" if name == "input-numbers" else name.replace("-", "_")

@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-2.0-only
+Linux 7.0.11 with files-later.patch. Try the shorter delay alone,
+leaving the layout and lifetime of every folder unchanged.
+
+--- a/drivers/base/files_later.c
++++ b/drivers/base/files_later.c
+@@ -15,8 +15,8 @@
+ #include <linux/sysfs.h>
+ #include <linux/workqueue.h>
+ 
+-/* The menu is usable by then, and the card not yet mounted. */
+-#define FILES_LATER_MS	100
++/* Give the menu a head start. PID 1 still waits at the same barrier. */
++#define FILES_LATER_MS	20
+ 
+ static void files_later_make(struct work_struct *work)
+ {

@@ -513,6 +513,13 @@ if [ "$tree_later" = 1 ]; then
     [ "$files_later" = 1 ]
     recipe_patch "$recipe/tree-later.patch" -p1 --fuzz=0
 fi
+# The same 20 ms as tree_later, without moving any folders. Off.
+# PID 1 still reads files_later before starting any service.
+files_sooner=0
+if [ "$files_sooner$tree_later" = 10 ]; then
+    [ "$files_later" = 1 ]
+    recipe_patch "$recipe/files-sooner.patch" -p1 --fuzz=0
+fi
 # USB, the crypto unit and the temperature sensor are probed as /init begins, and bird-init waits for them as for those files.
 # 3 ms at the menu (estimate). Off until a handheld has tried it.
 probe_later=0
