@@ -48,3 +48,5 @@ To look at it without a handheld, `tools/cloud/check-loader-build.py --card IMAG
 
 **Sticks.** The RG35XX SP has none, but the upstream tree names their input. The card build takes `io-channels` out of
 its tree (`no_sticks` in `tools/system/card.py`), or the empty input reads as a right stick held part way up.
+The generated header marks the SP as having no sticks. Its input tester omits the two stick clicks and eight
+directions, while still matching the driver's full gamepad capabilities.
