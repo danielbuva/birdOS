@@ -588,8 +588,11 @@ static void home_picture(struct kit_list *list)
     else
         snprintf(text, sizeof(text), "%s, %s points", me.user, me.score);
     if (KIT_NARROW) {
-        kit_text_wrap(12, 84, KIT_W - 24, 2, KIT_QUIET, text);
-        list->scale = 2;
+        /* Keep the full-size sign-in page. Long names and sync counts
+         * need more room once the player has an account. */
+        int margin = me.on ? 12 : 50;
+        kit_text_wrap(margin, 84, KIT_W - 2 * margin, 2, KIT_QUIET, text);
+        list->scale = me.on || me.account ? 2 : 3;
         /* All five possible rows fit. kit_page already cleared the rest. */
         list->rows = n;
     } else
