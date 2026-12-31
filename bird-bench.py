@@ -375,18 +375,24 @@ def release_steps(log):
     # duplicate or interleaved traces without losing the outer time.
     matches = re.findall(r"^\[\s*(\d+)\.(\d{6})\]\s+bird-init "
                          r"(step=release_loader(?:_done)?|release=[\w-]+)$", log, re.M)
-    phases = ("mount", "inventory", "sizes", "hashes", "bind")
-    if len(matches) > 1 and matches[1][2] == "release=mount_setup":
-        phases = ("mount_setup", "inventory", "sizes", "hashes", "wait_images", "bind")
-    expected = ["step=release_loader", *("release=" + name for name in phases),
-                "step=release_loader_done"]
-    if [key for _, _, key in matches] != expected:
+    phases = tuple(key for _, _, key in matches)
+    # The native verifier checks the inventory, sizes and hashes in one
+    # interval. Only the shell fallback marks the two inner boundaries.
+    for inside in (("mount_setup", "inventory", "wait_images", "bind"),
+                   ("mount_setup", "inventory", "sizes", "hashes", "wait_images", "bind"),
+                   ("mount", "inventory", "sizes", "hashes", "bind")):
+        if phases == ("step=release_loader", *("release=" + name for name in inside),
+                      "step=release_loader_done"):
+            break
+    else:
         return {}
+    if "sizes" not in inside:
+        inside = ("mount_setup", "verify", "wait_images", "bind")
     times = [int(sec) * 1000000 + int(us) for sec, us, _ in matches]
     if times != sorted(times):
         return {}
     return {name: (end - start) / 1000 for name, start, end in
-            zip(("hook", *phases), times, times[1:])}
+            zip(("hook", *inside), times, times[1:])}
 
 
 def autostart_steps(lines):
