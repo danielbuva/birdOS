@@ -983,9 +983,8 @@ static const struct wifi_network *wifi_choose(struct wifi_screen *screen,
     const struct wifi_network *heard = wifi_heard(screen, network);
     radio_copy(&screen->chosen, heard ? heard : network, sizeof(screen->chosen));
     if (screen->chosen.security == WIFI_OTHER) return 0;
-    screen->radio.scanning = 0;
-    screen->radio.link_until = 0;
-    /* On it already: there is nothing to start or to type. */
+    /* The choice is a copy. Let the list finish while details or the
+     * keyboard are open so Back shows later answers from this search. */
     if (screen->chosen.in_use) return &screen->chosen;
     wifi_services_start(screen, 1);
     return &screen->chosen;
@@ -1010,16 +1009,9 @@ static void wifi_show_stopping(void) {
 
 /* The network is the one the handheld is on: it moves to the top. */
 static void wifi_now_on(struct wifi_screen *screen) {
-    int index, found = -1;
-    for (index = 0; index < screen->count; index++) {
-        wifi_networks[index].in_use = 0;
-        if (radio_same(&screen->chosen, &wifi_networks[index])) found = index;
-    }
-    if (found < 0 && screen->count < WIFI_MAX_NETWORKS) {
-        found = screen->count++;
-        radio_copy(&wifi_networks[found], &screen->chosen, sizeof(screen->chosen));
-    }
-    if (found >= 0) wifi_networks[found].in_use = 1;
+    for (int index = 0; index < screen->count; index++) wifi_networks[index].in_use = 0;
+    screen->chosen.in_use = 1;
+    (void)radio_merge(wifi_networks, &screen->count, &screen->chosen);
     radio_sort(wifi_networks, screen->count);
 }
 
@@ -1029,6 +1021,9 @@ static void wifi_attempt(struct wifi_screen *screen, const char *command, const 
                          const char *extra, const char *password, int length, int turn_on) {
     int status = 1; /* stopped before the join: it did not happen */
     int index;
+    /* Only a join interrupts a pending scan. */
+    screen->radio.scanning = 0;
+    screen->radio.link_until = 0;
     /* Joining leaves the network it was on; the radio says which it is after. */
     for (index = 0; index < screen->count; index++) wifi_networks[index].in_use = 0;
     screen->view = WIFI_VIEW_LIST;
@@ -1171,8 +1166,6 @@ static void wifi_take_name(struct wifi_screen *screen) {
     chosen->security = WIFI_PSK;
     chosen->in_use = 0;
     screen->naming = 0;
-    screen->radio.scanning = 0;
-    screen->radio.link_until = 0;
     wifi_services_start(screen, 1);
     wifi_ask_text(screen, chosen);
 }

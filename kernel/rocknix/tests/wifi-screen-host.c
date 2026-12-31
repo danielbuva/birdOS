@@ -788,6 +788,52 @@ int main(void) {
             wifi_application(envp, 0);
             ok &= check(start_count == 0 && join_count == 0, "leaving at once starts no service");
         }
+        /* Open the first row before another channel answers. Going back
+         * must neither freeze a partial list nor start a second search. */
+        {
+            static const u16 open_back[] = {BIRD_BUTTON_A, BIRD_BUTTON_B, BIRD_BUTTON_B};
+            struct air nearby[] = {{"First", -50 * 100, WIFI_PSK, 0, 1},
+                                   {"Later", -40 * 100, WIFI_PSK, 0, 6}};
+            air = nearby;
+            air_count = 2;
+            for (int attempt = 0; attempt < 4; attempt++) {
+                int connected = attempt & 1;
+                nearby[0].status = connected;
+                script(open_back, 3);
+                press_after[0] = 2;
+                press_after[1] = attempt < 2 ? 3 : 14;
+                press_after[2] = 16;
+                wifi_application(envp, 0);
+                ok &= check(press_next == 3 && !join_count && triggers == 1 &&
+                            wifi_page_screen->count == 2 && !stage_left,
+                            connected ? "more networks after closing connection details"
+                                      : "more networks after cancelling the keyboard");
+            }
+            air = sky;
+            air_count = 10;
+        }
+        /* A late association and a hidden join both need room at capacity.
+         * Before a sort the weakest row can be anywhere. */
+        {
+            struct wifi_screen full = {.count = WIFI_MAX_NETWORKS};
+            struct wifi_network active = {.ssid = "Late", .hex = "4C617465",
+                                          .ssid_length = 4, .signal = 11, .in_use = 1};
+            memset(wifi_networks, 0, sizeof(wifi_networks));
+            for (int i = 0; i < WIFI_MAX_NETWORKS; i++) {
+                snprintf(wifi_networks[i].hex, sizeof(wifi_networks[i].hex), "%02X", 64 + i);
+                wifi_networks[i].signal = (u8)(i == 3 ? 2 : 80);
+            }
+            ok &= check(radio_merge(wifi_networks, &full.count, &active) &&
+                        full.count == WIFI_MAX_NETWORKS && wifi_networks[3].in_use &&
+                        radio_same(&wifi_networks[3], &active), "last association fits a full dump");
+            full.chosen = (struct wifi_network){.ssid = "New", .hex = "4E6577", .ssid_length = 3};
+            wifi_now_on(&full);
+            ok &= check(full.count == WIFI_MAX_NETWORKS && wifi_networks[0].in_use &&
+                        radio_same(&wifi_networks[0], &full.chosen), "a hidden join is current");
+            for (int i = 1; i < full.count; i++)
+                ok &= check(!wifi_networks[i].in_use && wifi_networks[i].signal == 80,
+                            "only the previous weakest row was replaced");
+        }
         /* Only what is actually in range now. Stale entries from the
          * kernel must not become nearby rows after a move. */
         {

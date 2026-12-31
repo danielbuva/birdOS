@@ -426,8 +426,16 @@ static int radio_merge(struct wifi_network *list, int *count, const struct wifi_
         }
         return 1;
     }
-    if (*count == WIFI_MAX_NETWORKS) return 0;
-    radio_copy(&list[(*count)++], found, sizeof(*found));
+    if (*count == WIFI_MAX_NETWORKS) {
+        /* The current connection may arrive at the end of a crowded
+         * dump. Keep it even before the first sort, replacing the
+         * weakest other row without disturbing equal signals. */
+        if (!found->in_use) return 0;
+        index = *count - 1;
+        for (int i = 0; i < *count - 1; i++)
+            if (radio_before(&list[index], &list[i])) index = i;
+    } else index = (*count)++;
+    radio_copy(&list[index], found, sizeof(*found));
     return 1;
 }
 

@@ -106,8 +106,12 @@ NetworkManager, the resolver and the clock service resident, also while a game r
 | Radio work | `kernel/rocknix/stock-root/bird-network.sh` `wifi-start`, `wifi-join`, `wifi-scan` | Starts the stack behind the list, writes and connects a profile. `wifi-scan` is the slower list, used only when the kernel can't be asked |
 
 A scan dump can include old entries. The page compares the kernel's last-seen time
-or reported age with the start of this search. The current connection is always
-shown. A completion from an earlier search can already be queued when the radio
+or reported age with the start of this search. Opening connection details or
+the standalone password keyboard leaves this search running. Back shows the
+answers that arrived in the meantime. If all 32 rows are full, the active
+connection takes the weakest network's place.
+
+A completion from an earlier search can already be queued when the radio
 accepts the next request. Only a completion after the start notification on the
 same interface ends the new search. A timeout bounds each wait if the driver goes
 quiet. The log's `stage_ms` is now one duration for the whole search.
