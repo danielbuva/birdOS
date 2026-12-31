@@ -1,0 +1,55 @@
+Let threaded OpenGL present the finished picture during the speed limiter's wait.
+
+With BIRD_PSP_EARLY_PRESENT=1, give the render thread both tasks before
+the emulation thread sleeps. Keep the same absolute deadline, swap interval,
+number of pictures in flight and fence for reusing a buffer. Leave startup,
+the menu, alternate speeds and frames without a deferred wait alone.
+
+License: GPL-2.0-or-later, as PPSSPP.
+
+diff --git a/Core/FrameTiming.h b/Core/FrameTiming.h
+--- a/Core/FrameTiming.h
++++ b/Core/FrameTiming.h
+@@ -12,6 +12,7 @@
+ public:
+ 	void DeferWaitUntil(double until, double *curTimePtr);
+ 	void PostSubmit();
++	bool HasDeferredWait() const { return waitUntil_ != 0.0; }
+ 	void ComputePresentMode(Draw::DrawContext *draw, bool fastForward);
+
+ 	bool FastForwardNeedsSkipFlip() const {
+diff --git a/UI/NativeApp.cpp b/UI/NativeApp.cpp
+--- a/UI/NativeApp.cpp
++++ b/UI/NativeApp.cpp
+@@ -1599,9 +1599,19 @@
+ 	}
+ 	g_draw->EndFrame();
+
+-	// This, between EndFrame and Present, is where we should actually wait to do present time management.
+-	// There might not be a meaningful distinction here for all backends..
+-	g_frameTiming.PostSubmit();
++	// On threaded GL, Present queues a swap behind the drawing commands.
++	// Only the emulation thread needs to wait for the next emulated frame.
++	static const bool earlyPresent = [] {
++		const char *value = getenv("BIRD_PSP_EARLY_PRESENT");
++		return value && value[0] == '1' && value[1] == 0;
++	}();
++	const bool overlap = earlyPresent && renderCounter >= 10 && !resizedThisFrame &&
++		g_frameTiming.HasDeferredWait() && (renderFlags & ScreenRenderFlags::HANDLED_THROTTLING) &&
++		GetUIState() == UISTATE_INGAME && graphicsContext->NeedsSeparateEmuThread() &&
++		g_Config.iGPUBackend == (int)GPUBackend::OPENGL && !PSP_CoreParameter().fastForward &&
++		PSP_CoreParameter().fpsLimit == FPSLimit::NORMAL;
++	if (!overlap)
++		g_frameTiming.PostSubmit();
+
+ 	if (renderCounter < 10 && ++renderCounter == 10) {
+ 		// We're rendering fine, clear out failure info.
+@@ -1609,6 +1619,8 @@
+ 	}
+
+ 	g_draw->Present(g_frameTiming.PresentMode());
++	if (overlap)
++		g_frameTiming.PostSubmit();
+
+ 	// Not done if we resized at the start of the frame, the swapchain is new.
+ 	if (!resizedThisFrame) {
