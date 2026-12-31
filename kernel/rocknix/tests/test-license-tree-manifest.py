@@ -9,6 +9,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT/"tools/system"))
 import licenses
+import locked
 
 with tempfile.TemporaryDirectory(prefix="bird-license-source-") as tmp:
     at = Path(tmp)
@@ -54,6 +55,37 @@ with tempfile.TemporaryDirectory(prefix="bird-license-source-") as tmp:
     assert (at/"generic"/"fixture.txt").read_text() == (
         "fixture\nBuilt by: apps\n\n---- fixture ----\nLocal fictional notice.\n\n\n")
 
+# Exercise the actual source locks for the ordinary explicit stage copies,
+# not a separate, hand-maintained list of URLs.
+recipe_dir = ROOT/"tools/system"
+sources = locked.entries(recipe_dir)
+reviews = locked.reviews(recipe_dir)
+with tempfile.TemporaryDirectory(prefix="bird-stage-license-") as tmp:
+    at = Path(tmp)
+    for stage, copies in (
+        ("birdOS apps stage", {
+            "LuaJIT": "luajit.tgz", "libplacebo": "placebo.tgz", "glad": "glad.tgz",
+            "Vulkan-Headers": "vulkan-headers.tgz", "RetroArch": "source.tgz",
+            "ldacBT": "ldacbt.tgz", "libldac": "libldac.tgz",
+            "libldac.NOTICE": "libldac.tgz", "libfreeaptx": "freeaptx.tgz",
+            "fdk-aac": "fdk-aac.tgz", "LICENSE.GPL": "mpv.tgz",
+        }),
+        ("port libraries", {"openal-soft": "providers/openal-soft.tgz"}),
+    ):
+        tree = at/stage/"licenses"
+        tree.mkdir(parents=True)
+        for name in copies:
+            (tree/name).write_text("Original fictional notice.\n")
+        folder = licenses.Folder()
+        licenses.add_tree(folder, stage, tree, recipe_dir)
+        out = at/stage/"device"
+        folder.write(out, "credits\n")
+        for name, key in copies.items():
+            lines = (out/(name+".txt")).read_text().splitlines()
+            assert "Source: "+sources[key]["url"] in lines, name
+            assert "License: "+reviews[key]["license"] in lines, name
+            assert "Original fictional notice." in lines, name
+
 recipe = (ROOT/"tools/system/port-libs.sh").read_text()
 # The actual per-package make invocation needs preparation before it appends
 # rows; the resulting CSV must travel alongside, not inside, the notice tree.
@@ -62,4 +94,4 @@ assert recipe.index('make -C root "${opts[@]}" legal-info-prepare') < recipe.ind
 assert 'cp root/legal-info/manifest.csv out/manifest.csv' in recipe
 assert recipe.index('cp root/legal-info/manifest.csv out/manifest.csv') < recipe.index(
     'cp -a out /publish/port-libs')
-print("PASS: four manifest/notice joins, generic stage and port-libs recipe ordering")
+print("PASS: four manifest joins, 12 locked stage copy joins, generic stage and port-libs recipe ordering")

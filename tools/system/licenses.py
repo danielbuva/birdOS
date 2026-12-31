@@ -289,14 +289,42 @@ def manifest_notices(tree):
     return found
 
 
-def add_tree(folder, label, tree):
+# These names are the copies made in apps.sh and port-libs.sh. The source
+# records remain in the input locks; no separate URL or version inventory.
+STAGE_SOURCES = {
+    "birdOS apps stage": {
+        "LuaJIT": "luajit.tgz", "libplacebo": "placebo.tgz",
+        "glad": "glad.tgz", "Vulkan-Headers": "vulkan-headers.tgz",
+        "RetroArch": "source.tgz", "ldacBT": "ldacbt.tgz",
+        "libldac": "libldac.tgz", "libldac.NOTICE": "libldac.tgz",
+        "libfreeaptx": "freeaptx.tgz", "fdk-aac": "fdk-aac.tgz",
+    },
+    "port libraries": {"openal-soft": "providers/openal-soft.tgz"},
+}
+
+
+def stage_source(label, name, recipe):
+    if recipe is None:
+        return []
+    key = STAGE_SOURCES.get(label, {}).get(name)
+    if label == "birdOS apps stage" and name.startswith("LICENSE."):
+        key = "mpv.tgz"  # apps.sh copies mpv/LICENSE.* with its basename
+    if key is None:
+        return []
+    source = locked.entries(recipe)[key]
+    review = locked.reviews(recipe).get(key, {})
+    return [f"Source: {source['url']}", f"License: {review.get('license') or 'see below'}"]
+
+
+def add_tree(folder, label, tree, recipe=None):
     """A folder of notices a build stage made: one part for each entry in it."""
     named = manifest_notices(tree)
     for child in sorted(tree.iterdir()):
         files = sorted(p for p in child.rglob("*") if p.is_file()) if child.is_dir() else [child]
         if child.is_file() and child.name in {"manifest.csv", "host-manifest.csv"}:
             continue
-        folder.add(child.name, [f"Built by: {label}", *named.get(child.name, [])],
+        folder.add(child.name, [f"Built by: {label}", *named.get(child.name, []),
+                                *stage_source(label, child.name, recipe)],
                    [(str(p.relative_to(tree)), p.read_bytes()) for p in files])
 
 
@@ -318,7 +346,7 @@ def main():
         if not Path(path).is_dir():
             missing.append(f"{label}: no folder {path}")
         else:
-            add_tree(folder, label, Path(path))
+            add_tree(folder, label, Path(path), args.recipe)
     report = "license texts are missing:\n"+"\n".join(missing)
     if missing and args.strict:
         raise SystemExit(report)
