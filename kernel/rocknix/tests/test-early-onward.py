@@ -120,11 +120,16 @@ with tempfile.TemporaryDirectory() as folder:
     if sys.platform == "darwin" or len(tools) == 3:
         for enabled in (False, True):
             name = "bird-early-init" + ("-onward" if enabled else "")
-            subprocess.run(["sh", ROCK/"build-bird-local-binary.sh", "--build", name,
-                            "--object", work/"init.o", "--output", work/"init"], check=True,
-                           env=None if sys.platform == "darwin" else dict(os.environ, **tools))
-            binary = (work/"init").read_bytes()
-            assert (b"/usr/sbin/bird-onward\0" in binary) == enabled and b"/bird-init-shell\0" in binary
+            env = os.environ.copy()
+            if sys.platform != "darwin":
+                env.update(tools)
+            for device in ("", "rg35xxsp"):
+                subprocess.run(["sh", ROCK/"build-bird-local-binary.sh", "--build", name,
+                                "--object", work/"init.o", "--output", work/"init"], check=True,
+                               env=dict(env, BIRD_DEVICE=device))
+                binary = (work/"init").read_bytes()
+                assert (b"/usr/sbin/bird-onward\0" in binary) == enabled and b"/bird-init-shell\0" in binary
+                assert b"/brightness\0" in binary and (b"/bl_power\0" in binary) == (device == "")
     else:
         print("skip - the two /init programs need clang, lld and llvm-readelf")
     hand = (STOCK/"bird-hand-rest.sh").read_bytes()

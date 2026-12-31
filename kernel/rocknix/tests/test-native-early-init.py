@@ -54,6 +54,11 @@ static int nextfd, mounts, unwinds, fifo, clones, pid_records, releases, kills, 
 static int mount_fail, unwind_fail, log_fail, clone_fail, record_fail, panel_missing;
 static int second_missing, second_refused, busybox_missing, trailer_at, umasks;
 static char second[128];
+#ifdef BIRD_PANEL_CONTROLS_BACKLIGHT
+enum { early_unblank = 0 };
+#else
+enum { early_unblank = 1 };
+#endif
 static int brightness, blank, pipes, exec_fail, fifo_fail, mkdir_fail, pipe_fail;
 static int anchor_checks, anchor_sleeps, anchor_ready_at, anchor_unsupported, anchor_incomplete;
 static int sleep_interrupted, sleep_failed, anchor_empty;
@@ -93,6 +98,7 @@ long bird_test_call(long nr, long a, long b, long c, long d, long e) {
         const char *path = (const char *)b;
         assert(a == AT_FDCWD && (c & O_CLOEXEC));
         if (log_fail && !strcmp(path, LOG)) return -2;
+        if (strstr(path, "/bl_power")) assert(early_unblank);
         if (panel_missing && strstr(path, "/backlight/")) return -2;
         if (!strcmp(path, SECOND_PART)) {
             /* The menu runs, and nothing that needs a shell does. */
@@ -151,7 +157,7 @@ long bird_test_call(long nr, long a, long b, long c, long d, long e) {
     if (nr == SYS_clone) {
         clones++;
         /* The guard comes first, the shell's deadline once the files are there. */
-        assert(fifo && (clones == 1 ? !brightness : panel_missing || (brightness && blank)));
+        assert(fifo && (clones == 1 ? !brightness : panel_missing || (brightness && blank == early_unblank)));
         assert(clones < 3 || second_missing || trailer_at == 124);
         if (clone_fail == clones) return -11;
         return 100 + clones;
@@ -302,9 +308,10 @@ with tempfile.TemporaryDirectory(prefix="bird-native-early-") as tmp:
     (tmp / "shell").write_text(candidate)
     subprocess.run(["sh", "-n", tmp / "shell"], check=True)
     (tmp / "model.c").write_text(model)
-    subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
-                    "-I", ROCK / "stock-root", tmp / "model.c", "-o", tmp / "model"], check=True)
-    subprocess.run([tmp / "model"], check=True)
+    for flags in ([], ["-DBIRD_PANEL_CONTROLS_BACKLIGHT"]):
+        subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", *flags,
+                        "-I", ROCK / "stock-root", tmp / "model.c", "-o", tmp / "model"], check=True)
+        subprocess.run([tmp / "model"], check=True)
 
     # The files it makes, from archives as second.py lets them through, and from broken ones.
     (tmp / "maker.c").write_text(maker)

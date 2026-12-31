@@ -353,11 +353,14 @@ static const char *prepare(char **envp, long *guard) {
     watch_file = open_path(WATCHDOG_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     menu_file = open_path(LAUNCHER_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (log < 3 || null < 3 || watch_file < 3 || menu_file < 3) return "no early files";
-    /* Same initial brightness and unblank order as bird-early.sh. */
+    /* Set the level before the launcher starts. On the RG35XX SP the panel
+     * may still be asleep. Let DRM unblank it after the first picture. */
     if (!put(BIRD_EARLY_PANEL "/brightness", "250\n"))
         (void)write_all(log, "early brightness unavailable\n", sizeof("early brightness unavailable\n")-1);
+#ifndef BIRD_PANEL_CONTROLS_BACKLIGHT
     if (!put(BIRD_EARLY_PANEL "/bl_power", "0\n"))
         (void)write_all(log, "early backlight unavailable\n", sizeof("early backlight unavailable\n")-1);
+#endif
     /* The launcher appends, so that nothing it or a child wrote is lost. */
     close_fd(log);
     log = open_path(LOG, O_WRONLY | O_APPEND, 0);
