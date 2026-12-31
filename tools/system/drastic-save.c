@@ -7,9 +7,16 @@
 #define BIRD_SAVE_RAW
 #include "bird-save.h"
 #include "bird-close.h"
+#include "bird-aside.h"
 #include "drastic-slot.h"
+#if __has_include("bird-notice.h") /* the build adds the folder */
+#include "bird-notice.h"
+#else
+#include "../../launcher/bird-notice.h"
+#endif
 
 #define FOOTER 122
+#define LARGEST ((size_t)16 << 20) /* more than any cartridge's save */
 #define SNAPSHOT (2 * 256 * 192 * 2)
 /* Bytes after the optional screenshot and cartridge in the v14
  * 2.5.2.2 payload. A short body must never seed a future save. */
@@ -26,7 +33,7 @@ static _Thread_local struct {
     ino_t inode;
     size_t disk, length, capacity, held;
     unsigned char *image;
-    bool blocked, created, dirty, writing, looked;
+    bool blocked, created, dirty, writing, looked, cut;
 } game;
 
 static void fault(void)
@@ -102,23 +109,36 @@ static void retire(void)
 }
 
 /* A cut can leave a file of the right size with zeros from some place on. DraStic
- * reads it, and the game begins anew. Such a file has not the end that DraStic
- * writes, and stays once as NAME.dsv.damaged. One look, at a game's first save. */
+ * reads it, and the game begins anew. A file without the end that DraStic writes,
+ * or of a length no cartridge has, stays as NAME.dsv.damaged, the next one as
+ * .damaged2. After KEPT_SAVES of them the game saves on. One look, at a game's
+ * first save. */
+#define KEPT_SAVES 9
 static bool original_kept(const char *path)
 {
-    char kept[PATH_MAX], end[16];
-    int fd, n = snprintf(kept, sizeof(kept), "%s.damaged", path);
-    if (!game.inode || game.looked)
+    char end[16];
+    if (!game.inode || game.looked || !game.disk) /* an empty file needs no copy */
         return true;
-    fd = original();
-    bool read = fd >= 0 && fetch(fd, end, sizeof(end), game.disk - sizeof(end));
-    if (fd >= 0)
-        close(fd);
-    if (!read || n >= (int)sizeof(kept))
-        return false;
-    if (memcmp(end, "|-DESMUME SAVE-|", sizeof(end)) &&
-        (bird_absent(kept) ? !bird_save_copy(path, kept, NULL) : access(kept, F_OK)))
-        return false;
+    bool intact = false;
+    size_t cart = game.disk > FOOTER ? game.disk - FOOTER : 0;
+    if (!game.cut && cart >= 512 && !(cart & (cart - 1))) {
+        int fd = original();
+        bool read = fd >= 0 && fetch(fd, end, sizeof(end), game.disk - sizeof(end));
+        if (fd >= 0)
+            close(fd);
+        if (!read)
+            return false;
+        intact = !memcmp(end, "|-DESMUME SAVE-|", sizeof(end));
+    }
+    for (int number = 1; !intact && number <= KEPT_SAVES; number++) {
+        enum bird_aside result = bird_aside_at(path, number, true);
+        if (result == ASIDE_FAILED)
+            return false;
+        if (result == ASIDE_OK) {
+            bird_notice("notice", 4000, "old-save-kept");
+            break;
+        }
+    }
     return game.looked = true;
 }
 
@@ -140,6 +160,7 @@ static bool publish(void)
     game.inode = st.st_ino;
     game.disk = game.length;
     game.created = false;
+    game.cut = false;
     /* Directory sync failed after replacement. Retain the dirty image
      * for retry against our new inode, still refusing outside changes. */
     if (result != BIRD_COMMITTED)
@@ -348,9 +369,12 @@ static void restore(const unsigned char *data, size_t length)
     /* With backup included: type, address mask, ID, address byte
      * count, then the complete cartridge. Larger NAND is external. */
     size_t bytes = (size_t)u32(data + start + 4) + 1;
+    /* After a short file, the chip is the one cut_short() made of it, and
+     * the file has no footer to fetch. */
+    bool cut = game.cut;
     if (bytes < 512 || bytes > 512 * 1024 || (bytes & (bytes - 1)) ||
         length != start + 13 + bytes + MACHINE ||
-        (game.disk != bytes + FOOTER && game.disk != bytes))
+        (cut ? game.length != bytes : game.disk != bytes + FOOTER && game.disk != bytes))
         return;
     if (!publish()) {
         game.blocked = true;
@@ -359,9 +383,10 @@ static void restore(const unsigned char *data, size_t length)
     }
     drop();
     int fd = original();
-    game.image = malloc(game.disk);
+    size_t room = cut ? bytes : game.disk;
+    game.image = malloc(room);
     bool ok = fd >= 0 && game.image &&
-              (bytes == game.disk || fetch(fd, game.image + bytes, FOOTER, bytes));
+              (cut || bytes == game.disk || fetch(fd, game.image + bytes, FOOTER, bytes));
     if (fd >= 0)
         close(fd);
     if (!ok) {
@@ -370,8 +395,10 @@ static void restore(const unsigned char *data, size_t length)
         fault();
         return;
     }
-    game.capacity = game.disk;
-    game.held = bytes;
+    game.capacity = room;
+    if (cut)
+        game.length = bytes;
+    game.held = cut ? 0 : bytes;
     memcpy(game.image, data + start + 13, bytes);
 }
 
@@ -449,8 +476,7 @@ FILE *fopen(const char *path, const char *mode)
     game.reader = file;
     game.blocked = !game.path;
     if (file) {
-        if (!fstat(fileno(file), &st) && S_ISREG(st.st_mode) && st.st_size >= 512 &&
-            st.st_size <= INT32_MAX) {
+        if (!fstat(fileno(file), &st) && S_ISREG(st.st_mode) && st.st_size <= INT32_MAX) {
             game.device = st.st_dev;
             game.inode = st.st_ino;
             game.length = game.disk = st.st_size;
@@ -465,11 +491,53 @@ FILE *fopen(const char *path, const char *mode)
 
 FILE *fopen64(const char *path, const char *mode) { return fopen(path, mode); }
 
+/* A save that a cut left short or empty. Only when the file really ended there:
+ * one read asked for a whole cartridge, got every byte the file has and met no
+ * error. DraStic then gets what is left of the save and the rest of the chip
+ * empty; the next save writes a whole one, and the short file is kept beside it.
+ * Under 512 bytes nothing is left, and the game begins anew. */
+static bool cut_short(void *dest, size_t size, size_t count, FILE *file)
+{
+    size_t want = count <= LARGEST / size ? size * count : 0;
+    if (game.blocked || game.dirty || game.writing || ferror(file) || !feof(file) || want < 512 || (want & (want - 1)) ||
+        want <= game.disk || ftello(file) != (off_t)game.disk)
+        return false;
+    unsigned char *image = malloc(want + FOOTER), end[16];
+    size_t left = game.disk >= 512 ? game.disk : 0;
+    int fd = original();
+    bool ok = image && fd >= 0;
+    if (ok) {
+        memset(image, left ? 0xff : 0, want + FOOTER);
+        ok = fetch(fd, image, left, 0);
+    }
+    if (fd >= 0)
+        close(fd);
+    if (!ok) {
+        free(image);
+        return false;
+    }
+    /* A whole save of a smaller size ends in DraStic's footer, which is no game data. */
+    if (left >= 512 + FOOTER) {
+        memcpy(end, image + left - sizeof(end), sizeof(end));
+        if (!memcmp(end, "|-DESMUME SAVE-|", sizeof(end)))
+            memset(image + left - FOOTER, 0xff, FOOTER);
+    }
+    memcpy(dest, image, want);
+    free(game.image);
+    game.image = image;
+    game.capacity = want + FOOTER;
+    game.length = want;
+    game.cut = true;
+    return true;
+}
+
 static size_t observed(void *dest, size_t size, size_t count, FILE *file, size_t n)
 {
     if (file == slot.file && n && n == count)
         read_slot(dest, n * size);
     if (file == game.reader && size && n < count) {
+        if (cut_short(dest, size, count, file))
+            return count;
         game.blocked = true;
         fault();
     }

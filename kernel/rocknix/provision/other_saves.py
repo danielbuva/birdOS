@@ -434,6 +434,15 @@ class Finder:
             self.ledger["cards"][self.second["id"]] = self.mark
             while len(self.ledger["cards"]) > 16:
                 self.ledger["cards"].pop(next(iter(self.ledger["cards"])))
-        write(self.data/LEDGER, json.dumps(self.ledger, ensure_ascii=False).encode("utf-8", "surrogateescape"))
+        try:
+            ledger = json.dumps(self.ledger, ensure_ascii=False).encode("utf-8", "surrogateescape")
+        except UnicodeEncodeError:  # a damaged list can name half a character: write it as \u
+            ledger = json.dumps(self.ledger).encode("ascii")
+        write(self.data/LEDGER, ledger)
         text = [f"Saves on the card in the second slot ({self.system_name()}). It is only read.", "", *self.said]
-        write(self.data/LIST, ("\n".join(text) + "\n").encode("utf-8", "surrogateescape"))
+        text = "\n".join(text) + "\n"
+        try:
+            text = text.encode("utf-8", "surrogateescape")
+        except UnicodeEncodeError:  # as above, such as the date of an earlier copy
+            text = text.encode("utf-8", "replace")
+        write(self.data/LIST, text)

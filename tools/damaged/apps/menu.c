@@ -867,7 +867,7 @@ static void a_list_changes(int which)
             const char *start = end;
             while (start > was && start[-1] != '\n') start--;
             n = (size_t)(end - start);
-            if (end < was + size && n > 14 && !memcmp(start, "/storage/roms/", 14) && !memchr(start, 0, n) && start[n - 1] != '\r') line = start;
+            if (end < was + size && n > 14 && n <= CATALOG_PATH_MAX_BYTES && !memcmp(start, "/storage/roms/", 14) && !memchr(start, 0, n) && start[n - 1] != '\r') line = start;
             end = start > was ? start - 1 : was;
         }
         for (size_t i = 0; line && i < n; i++) if ((uint8_t)line[i] < 32 || line[i] == 127) line = NULL;

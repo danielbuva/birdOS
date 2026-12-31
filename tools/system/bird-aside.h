@@ -67,7 +67,7 @@ static enum bird_aside bird_aside_at(const char *path, int number, bool copy)
     return !copy || bird_save_sync(bird_save_parent(kept)) ? ASIDE_OK : ASIDE_FAILED;
 }
 
-static bool bird_set_aside(const char *path)
+static __attribute__((unused)) bool bird_set_aside(const char *path)
 {
     for (int number = 1; number < 100; number++) {
         enum bird_aside result = bird_aside_at(path, number, true);
