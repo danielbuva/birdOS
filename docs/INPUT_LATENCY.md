@@ -94,6 +94,10 @@ already pauses and restores whatever value it finds.
    whole run with [frame delay](FRAME_LATENCY.md#late-reading) keeps the
    core's idea of when a button changes intact. Reading again halfway
    through emulation could give two different answers in one run.
+   For other games, [compare the same scene with and without a press](../tools/a53/press/README.md#a-games-own-delay).
+   The first differing row shows how many more runs the game needed.
+   Its position in the source image still has to be mapped to the screen
+   before estimating the scan to that row.
 3. **Very short taps can vanish in RetroArch.** Its udev driver keeps only the
    latest state, so a press and release between two reads are both lost. That
    needs a tap shorter than one frame, or a long stall. If a trace ever shows

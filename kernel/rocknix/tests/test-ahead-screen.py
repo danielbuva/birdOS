@@ -39,7 +39,7 @@ static retro_environment_t ask;
 static retro_input_state_t pad;
 static retro_input_poll_t poll_pad;
 static void (*line)(unsigned first, unsigned count, const void *pixels, unsigned width, size_t pitch);
-static unsigned strip = 1, frame, row_us, lie, back;
+static unsigned strip = 1, frame, row_us, lie, back, button, history;
 static uint16_t picture[HIGH][WIDE];
 
 static unsigned option(const char *key)
@@ -77,6 +77,7 @@ void retro_init(void)
     row_us = option("fake_row_us");
     lie = option("fake_lie");
     back = option("fake_back");
+    button = option("fake_button");
 }
 void retro_deinit(void) {}
 void retro_get_system_info(struct retro_system_info *info)
@@ -92,13 +93,15 @@ void retro_unload_game(void) {}
 void retro_run(void)
 {
     poll_pad();
-    pad(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A);
+    history = (history << 1) | (unsigned)pad(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A);
     frame++;
     work(row_us * 10);                          /* the console's own blank */
     bool takes_back = back && frame % 7 == 3;
     for (unsigned row = 0; row < HIGH; row++) {
         work(row_us);
         draw(row, lie && row == 100);
+        if (button && row == 53 && (history & 4))
+            picture[row][42] ^= 1;
         if (line && (row + 1) % strip == 0)
             line(row + 1 - strip, strip, picture[row + 1 - strip], WIDE, sizeof(picture[0]));
         if (takes_back && row == HIGH / 2) {
@@ -132,6 +135,22 @@ with tempfile.TemporaryDirectory() as tmp:
     console = build(tmp / "console.so", tmp / "console.c", more=["-shared", "-fPIC"])
     game = tmp / "game.bin"
     game.write_bytes(b"game")
+    # A changes one pixel two runs later. B is never sampled.
+    press = ROOT / "tools/a53/press"
+    reader = build(tmp / "game-read", press / "game-read.c", more=["-ldl"])
+
+    def response(button):
+        return json.loads(subprocess.check_output(
+            [sys.executable, "-B", press / "game_read.py", reader, console, game,
+             "--before", "5:start:2", "--at", "30", "--button", button],
+            env=dict(os.environ, AHEAD_CORE_OPTIONS="fake_button=1")))
+
+    hit = response("a")
+    assert hit["sample_offset"] == 0 and hit["extra_runs"] == 2
+    assert hit["first_row"] == hit["last_row"] == 53 and hit["changed_rows"] == 1
+    miss = response("b")
+    assert miss["sample_offset"] is None and miss["extra_runs"] is None
+
     probe = build(tmp / "line-probe", LAB / "line-probe.c", more=["-ldl"])
 
     ran = subprocess.run([probe, console, game, "--frames", "120", "--warm", "10"], capture_output=True, text=True,

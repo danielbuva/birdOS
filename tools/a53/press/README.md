@@ -113,7 +113,7 @@ cross compiler. The kit lives outside the image.
 ```sh
 "$cc" -O2 -fPIC -shared tools/a53/press/record.c -ldl -o "$kit/record.so"
 "$cc" -O2 -fPIC -shared -DBIRD_PRESS_CAPTURE -I"$retroarch/libretro-common/include" \
-    tools/a53/gaming-trial/frame-clock.c -ldl -lz -o "$kit/button.so"
+    tools/a53/gaming-trial/frame-clock.c -ldl -o "$kit/button.so"
 PYTHONPATH=tools/system/save-count python3 -B tools/a53/gaming-trial/opening/button.py write "$games"
 ```
 
@@ -170,6 +170,42 @@ lines at [the panel's timing](../../../docs/AHEAD_OF_LIGHT.md#what-the-hardware-
 For `--refreshes 2` the estimate assumes double the pixel clock.
 It excludes the switch, driver time before injection and pixel response.
 Do not use the estimate for an external screen.
+
+## A game's own delay
+
+Use [game_read.py](game_read.py) and [game-read.c](game-read.c) on the
+computer to count runs in a particular scene. They use the unmodified
+software core and the [row lab's frontend](../ahead/ahead-core.h).
+Give them an unpacked test copy with no player data beside it, in an
+isolated directory. The program and core must target the same machine.
+This example uses a native compiler and the Linux loader.
+
+```sh
+cc -std=c11 -O2 -Iapps/player tools/a53/press/game-read.c -ldl -o "$kit/game-read"
+python3 -B tools/a53/press/game_read.py "$kit/game-read" "$core" "$copy" \
+    --before 180:start:4 --at 600 --button a --hold 1 --window 32
+```
+
+This presses Start for four runs starting at run 180. Count from one.
+Each run of the core gets one stable pad state. Compare a released pad
+with A down on run 600. Repeat both in reverse order. Start a new process
+and empty save directory each time. Each pair with the same input must
+agree on the pad requests and the checksum of every visible source row in
+the window. The picture before the test press must match across all four.
+
+`sample_offset` counts runs before the core first asks for that button
+during the press. `extra_runs` counts further runs until the first row
+differs from the control. A missing sample or no visible difference in
+the window gives null. Neither is evidence of a same-run response.
+The first and last rows count from zero in the game image, before any
+scaling or cropping. A different image can be a change to a later scene,
+even when the game did nothing immediately. Repeat at adjacent runs and
+at different points in play.
+
+These are counts. They do not locate a read of an emulated register
+within the run. At one run per 60 Hz refresh each extra run would cost
+about 16.67 ms before the display queue and the scan. Only a measured
+flip of the responding picture can tie that estimate to the panel.
 
 ## Checking wake times against the panel
 
