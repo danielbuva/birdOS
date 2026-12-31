@@ -5,7 +5,7 @@
 # sysroot (kernel/rocknix/kiosk/), and links against the exact libraries of the
 # pinned ROCKNIX SYSTEM tree so its symbol and ABI resolution is the device's.
 #
-# usage: build-bird-kiosk.sh OUTPUT
+# usage: [BIRD_DEVICE=rg35xxsp] build-bird-kiosk.sh OUTPUT
 
 set -eu
 
@@ -50,6 +50,13 @@ tar -xzf "$SYSROOT_TARBALL" -C "$WORK/sysroot"
 SR=$WORK/sysroot
 CRT=$SR/usr/lib/aarch64-linux-gnu
 GCC_CRT=$(ls -d "$SR"/usr/lib/gcc/aarch64-linux-gnu/*)
+
+# Match the menu plane built by tools/system/apps.sh. A 720-wide plane
+# cannot open over a 640-wide game.
+if [ -n "${BIRD_DEVICE:-}" ]; then
+	export BIRD_CC="$CLANG"
+	CLANG=$ROOT/tools/device/cc.sh
+fi
 
 "$CLANG" --target=aarch64-linux-gnu -mcpu=cortex-a53 -mno-outline-atomics -O2 -std=c11 \
 	-fno-ident -ffunction-sections -fdata-sections \
