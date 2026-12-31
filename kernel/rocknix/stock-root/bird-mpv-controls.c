@@ -19,7 +19,11 @@ typedef unsigned long u64;
 typedef signed int s32;
 typedef signed long s64;
 
+#ifdef BIRD_CONTRACT_HEADER
+#include BIRD_CONTRACT_HEADER
+#else
 #include "bird-device-contract.h"
+#endif
 #include "bird-menu-dim.h"
 
 #define AT_FDCWD (-100)
@@ -628,6 +632,10 @@ static int handle_gamepad(const struct input_event *event,
         return 0;
     }
     if (event->value != 1) return 0;
+#ifdef BIRD_DEVICE_NO_STICKS
+    /* The global shortcut must not change tracks or seek as well. */
+    if (state->menu_held && event->code == BIRD_BUTTON_X) return 0;
+#endif
     if (state->menu_held &&
         (event->code == BTN_DPAD_LEFT || event->code == BTN_DPAD_RIGHT ||
          event->code == BTN_DPAD_DOWN || event->code == BTN_DPAD_UP)) {

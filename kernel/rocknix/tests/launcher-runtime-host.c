@@ -137,6 +137,10 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
                         long a4, long a5) {
     (void)a0;
     (void)a3;
+#ifdef BIRD_DPAD_FIXTURE
+    long result = mode_io(number, a0, a1, a2, a3);
+    if (result != -9999) return result;
+#endif
     if (fake_sockets && (number == 198 || number == 50)) return number == 198 ? FAKE_SOCKET : 0;
     if (fake_sockets && number == 57 && a0 == FAKE_SOCKET) return 0;
     if (fake_sockets && number == 206) {

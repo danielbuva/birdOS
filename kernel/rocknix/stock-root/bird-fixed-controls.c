@@ -32,7 +32,11 @@ typedef unsigned long u64;
 typedef signed int s32;
 typedef signed long s64;
 
+#ifdef BIRD_CONTRACT_HEADER
+#include BIRD_CONTRACT_HEADER
+#else
 #include "bird-device-contract.h"
+#endif
 #include "bird-menu-dim.h"
 
 #define AT_FDCWD (-100)
@@ -1403,6 +1407,26 @@ static void send_zoom(u16 code) {
     tell_player(&player, text, append(append(text, "BIRD_ZOOM "), word));
 }
 
+#ifdef BIRD_DEVICE_NO_STICKS
+static long sys_fsync(int fd) {
+    return syscall6(82, fd, 0, 0, 0, 0, 0);
+}
+
+static long fixed_rename(const char *from, const char *to) {
+    return syscall6(38, AT_FDCWD, (long)from, AT_FDCWD, (long)to, 0, 0);
+}
+
+#define BIRD_DPAD_SMALL
+#define fixed_open sys_open
+#define fixed_create sys_open_mode
+#define fixed_unlink sys_unlink
+#include "bird-dpad-mode.h"
+#undef fixed_open
+#undef fixed_create
+#undef fixed_unlink
+#undef BIRD_DPAD_SMALL
+#endif
+
 /* The driver changes what the D-pad sends. Whoever shows the game says so. */
 static void change_dpad(void) {
     struct player player;
@@ -1410,11 +1434,21 @@ static void change_dpad(void) {
     char *end = text;
     u64 stick;
 
-    if (!find_player(&player) || !read_number(DPAD_STICK, &stick) ||
-        !write_number(DPAD_STICK, !stick))
+    if (!find_player(&player) || !read_number(DPAD_STICK, &stick))
+        return;
+#ifdef BIRD_DEVICE_NO_STICKS
+    int arrows = player.family == AF_UNIX && !sys_faccessat(BIRD_DPAD_ARROWS);
+    if (arrows)
+        stick = pad_choice() == PAD_STICK;
+    int ok = pad_choose(!stick, arrows ? 0 : DPAD_STICK);
+    end = append(end, player.family == AF_INET ? "SHOW_MSG " : "SAY ");
+    end = append(end, !ok ? "SETTING NOT SAVED" : stick ? "D-PAD: BUTTONS" : "D-PAD: LEFT STICK");
+#else
+    if (!write_number(DPAD_STICK, !stick))
         return;
     end = append(end, player.family == AF_INET ? "SHOW_MSG " : "SAY ");
     end = append(end, stick ? "D-PAD: BUTTONS" : "D-PAD: LEFT STICK");
+#endif
     if (player.family != AF_INET) end = append(end, "\n");
     tell_player(&player, text, end);
 }

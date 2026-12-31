@@ -6245,6 +6245,10 @@ static __attribute__((noinline, minsize)) const char *selected_action(void) {
         const char *word = served[selected_node() - SERVED_FIRST].a;
         return word && *word ? word : 0;
     }
+#ifdef BIRD_DEVICE_NO_STICKS
+    if (storage_ready && !menu_lock && selected_node() == MENU_NODE_MANAGE_CONTROLS_KEYS_DPAD)
+        return menu_word[WORD_CHANGE];
+#endif
     if (kind == MENU_KIND_INFO || row_is_muted(selection)) return 0;
     return menu_word[on_language_row() ? WORD_OPEN :
                      node_changes_here(selected_node()) ? WORD_CHANGE : WORD_SELECT];
@@ -7564,6 +7568,10 @@ static __attribute__((noinline, minsize)) const char *selected_note(void) {
         return menu_word[WORD_GAMES_NONE_NOTE];
     if (node->kind == MENU_KIND_INFO && node->target == MENU_INFO_VERSION)
         return MENU_VERSION_NOTE;
+#ifdef BIRD_DEVICE_NO_STICKS
+    if (node->kind == MENU_KIND_INFO && node->target == MENU_INFO_KEYS_DPAD)
+        return menu_keys[MENU_INFO_KEYS_DPAD - MENU_INFO_KEYS];
+#endif
     if (node->kind == MENU_KIND_INFO && node->target >= MENU_INFO_KEYS)
         return menu_word[WORD_SHORTCUT_NOTE];
     if (node->kind == MENU_KIND_INFO)
@@ -7694,6 +7702,17 @@ static __attribute__((noinline, minsize)) void read_player_name(void) {
     (void)append_text(players_text, 0U, line);
 }
 
+#ifdef BIRD_DEVICE_NO_STICKS
+#define BIRD_DPAD_SMALL
+#include "bird-dpad-mode.h"
+#undef BIRD_DPAD_SMALL
+
+static const char *pad_label(int mode) {
+    return mode == PAD_PER_GAME ? "PER GAME" :
+        menu_word[mode == PAD_STICK ? WORD_ON : mode == PAD_BUTTONS ? WORD_OFF : WORD_NOT_SAVED];
+}
+#endif
+
 /* What the page's rows about the handheld say, after the page is on screen.
  * The memory row is read once a launcher. */
 static __attribute__((noinline, minsize)) void refresh_page_info(void) {
@@ -7729,6 +7748,10 @@ static __attribute__((noinline, minsize)) void refresh_page_info(void) {
             (void)append_text(text, length, MENU_VERSION);
         } else if (node->target == MENU_INFO_TIME_LEFT) {
             read_time_left(text, length);
+#ifdef BIRD_DEVICE_NO_STICKS
+        } else if (node->target == MENU_INFO_KEYS_DPAD) {
+            (void)append_room(text, length, pad_label(pad_choice()), sizeof(info_text[0]) - 1U);
+#endif
         } else if (node->target >= MENU_INFO_KEYS) {
             (void)append_text(text, length, menu_keys[node->target - MENU_INFO_KEYS]);
         } else {
@@ -8579,6 +8602,16 @@ static __attribute__((noinline, minsize)) int select_current(void) {
         change_setting(1);
         rendered = 1;
     } else if (view == VIEW_MENU && selected_kind() == MENU_KIND_INFO) {
+#ifdef BIRD_DEVICE_NO_STICKS
+        if (storage_ready && !menu_lock && selected_node() == MENU_NODE_MANAGE_CONTROLS_KEYS_DPAD) {
+            int mode = pad_choice();
+            if (mode == PAD_BAD || !pad_choose(mode == PAD_BUTTONS ? PAD_PER_GAME :
+                    mode == PAD_STICK ? PAD_BUTTONS : PAD_STICK, 0))
+                draw_status_with(menu_word[WORD_NOT_SAVED]);
+            else
+                refresh_page_info();
+        }
+#endif
         rendered = 1;
     } else if (view == VIEW_MENU && selected_kind() == MENU_KIND_POWER) {
         if (pending_launch.kind != PENDING_LAUNCH_NONE) {
@@ -9369,6 +9402,27 @@ static int handle_batched_input_event(struct navigation_batch *batch,
     struct input_event press;
     if (event->type != EV_KEY) return dispatch_input_event(batch, event);
     if (event->code != BTN_MODE) {
+#ifdef BIRD_DEVICE_NO_STICKS
+        /* Match the physical chord after the launcher's button mapping. */
+        if (menu_armed && event->value == 1 && event->code == layout_code(button_layout, BTN_WEST)) {
+            menu_cancel();
+            if (storage_ready && !menu_lock && !code_state) {
+                int mode = pad_choice();
+                int next = mode == PAD_STICK ? PAD_BUTTONS : PAD_STICK;
+                if (mode == PAD_BAD || !pad_choose(next, 0))
+                    toast_say(TOAST_WARNING, TOAST_STAY_MS, menu_word[WORD_NOT_SAVED]);
+                else {
+                    char line[TOAST_LINE];
+                    u32 end = append_text(line, 0U, menu_node[MENU_NODE_MANAGE_CONTROLS_KEYS_DPAD].label);
+                    (void)append_text(line, append_text(line, end, "  "), pad_label(next));
+                    if (view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_CONTROLS_KEYS)
+                        refresh_page_info();
+                    toast_say(TOAST_NOTICE, TOAST_STAY_MS, line);
+                }
+            }
+            return ACTION_NONE;
+        }
+#endif
         if (event->value == 1) menu_cancel();
         return dispatch_input_event(batch, event);
     }

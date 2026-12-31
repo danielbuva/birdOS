@@ -199,6 +199,18 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
                       ((int)a2 & O_ACCMODE) | ((int)a2 & O_CREAT ? HOST_CREAT : 0), 0600);
         return fd < 0 ? -ENOENT_LINUX : fd;
     }
+#ifdef BIRD_DEVICE_NO_STICKS
+    if (number == 82 && fake_panel[0]) return fsync((int)a0);
+    if (number == 38 && fake_panel[0]) {
+        char from[128], to[128];
+        return rename(panel_path((const char *)a1, from, sizeof(from)),
+                      panel_path((const char *)a3, to, sizeof(to)));
+    }
+    if (number == 48 && !strcmp((const char *)a1, BIRD_DPAD_ARROWS)) {
+        char path[128];
+        return access(panel_path((const char *)a1, path, sizeof(path)), F_OK) ? -ENOENT_LINUX : 0;
+    }
+#endif
     if (number == 48 && !strcmp((const char *)a1, SWITCH_ENABLED)) {
         fake_switch_asked++;
         return fake_switch ? 0 : -ENOENT_LINUX;
@@ -1094,11 +1106,28 @@ int main(int argc, char **argv) {
             pad_at(&menu, 12150, BTN_X, 0);
             ok &= check(shown("2<BIRD_MENU ready>2<BIRD_MENU no>2<SHOW_MSG D-PAD: LEFT STICK>") && read_number(DPAD_STICK, &stick) && stick == 1,
                         "Menu and X in RetroArch");
+#ifdef BIRD_DEVICE_NO_STICKS
+            ok &= check(pad_choice() == PAD_STICK, "the game chose the global stick");
+#endif
             put_text(OSD_TARGET, "kiosk\n");
             pad_at(&menu, 12200, BTN_X, 1);
             pad_at(&menu, 12300, BTN_MODE, 0);
             ok &= check(shown("1<SAY D-PAD: BUTTONS\n>") && read_number(DPAD_STICK, &stick) && stick == 0,
                         "Menu and X under the kiosk, and no menu after it");
+#ifdef BIRD_DEVICE_NO_STICKS
+            ok &= check(pad_choice() == PAD_BUTTONS, "global choice in a kiosk game");
+            put_text(BIRD_DPAD_ARROWS, "1\n");
+            change_dpad();
+            ok &= check(shown("1<SAY D-PAD: LEFT STICK\n>") && pad_choice() == PAD_STICK &&
+                        pad_live(DPAD_STICK) == 0, "a reader keeps its arrows after the chord");
+            put_text(BIRD_DPAD_DIR "/lock", "yes\n");
+            change_dpad();
+            ok &= check(shown("1<SAY SETTING NOT SAVED\n>") && pad_choice() == PAD_STICK &&
+                        pad_live(DPAD_STICK) == 0, "a locked choice is untouched");
+            forget(BIRD_DPAD_DIR "/lock");
+            forget(BIRD_DPAD_ARROWS);
+            forget(BIRD_DPAD_MODE);
+#endif
             forget(OSD_TARGET);
             pad_at(&menu, 12400, BTN_MODE, 1);
             pad_at(&menu, 12500, BTN_X, 1);

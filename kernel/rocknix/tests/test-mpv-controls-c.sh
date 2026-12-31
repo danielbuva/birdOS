@@ -11,3 +11,7 @@ ${CC:-clang} -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function \
 	"$ROOT/kernel/rocknix/tests/mpv-controls-host.c" \
 	-o "$TMP/mpv-controls-host"
 "$TMP/mpv-controls-host"
+${CC:-clang} -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function \
+    -I "$ROOT/launcher" -DBIRD_CONTRACT_HEADER="\"$ROOT/devices/rg35xxsp/bird-device-contract.h\"" \
+    "$ROOT/kernel/rocknix/tests/mpv-controls-host.c" -o "$TMP/mpv-controls-sp"
+"$TMP/mpv-controls-sp"
