@@ -1,0 +1,260 @@
+birdOS: translate the built-in OpenGL programs when building RetroArch.
+
+Use the running frontend's own SPIRV-Cross code in the host generator.
+Keep compilation by the GL driver and the full runtime translator.
+Same license as RetroArch. See docs/GAME_LAUNCH.md.
+
+diff --git a/gfx/drivers_shader/shader_gl3.cpp b/gfx/drivers_shader/shader_gl3.cpp
+--- a/gfx/drivers_shader/shader_gl3.cpp
++++ b/gfx/drivers_shader/shader_gl3.cpp
+@@ -135,14 +135,143 @@
+ 
+ RETRO_END_DECLS
+ 
++#include "bird-programs.h"
++
++/* Both paths use the same GL calls. Only the translation of a known pair
++ * of shaders to source, attribute numbers and texture bindings can go. */
++static GLuint bird_gl_create(const char *vertex_source, const char *fragment_source,
++      GLuint &vertex_shader, GLuint &fragment_shader)
++{
++   vertex_shader   = gl3_compile_shader(GL_VERTEX_SHADER, vertex_source);
++   fragment_shader = gl3_compile_shader(GL_FRAGMENT_SHADER, fragment_source);
++
++   if (!vertex_shader || !fragment_shader)
++   {
++      RARCH_ERR("[GLCore] One or more shaders failed to compile.\n");
++      if (vertex_shader)
++         glDeleteShader(vertex_shader);
++      if (fragment_shader)
++         glDeleteShader(fragment_shader);
++      return 0;
++   }
++
++   GLuint program = glCreateProgram();
++   if (!program)
++   {
++      glDeleteShader(vertex_shader);
++      glDeleteShader(fragment_shader);
++      return 0;
++   }
++   glAttachShader(program, vertex_shader);
++   glAttachShader(program, fragment_shader);
++   return program;
++}
++
++static void bird_gl_attribute(GLuint program, uint32_t location)
++{
++   char loc_buf[64];
++   snprintf(loc_buf, sizeof(loc_buf), "RARCH_ATTRIBUTE_%d", location);
++   glBindAttribLocation(program, location, loc_buf);
++}
++
++static GLuint bird_gl_finish(GLuint program, GLuint vertex_shader,
++      GLuint fragment_shader, gl3_buffer_locations *loc, bool flatten,
++      const uint32_t *textures, size_t count)
++{
++   glLinkProgram(program);
++   glDeleteShader(vertex_shader);
++   glDeleteShader(fragment_shader);
++
++   GLint status;
++   glGetProgramiv(program, GL_LINK_STATUS, &status);
++   if (!status)
++   {
++      GLint length;
++      glGetProgramiv(program, GL_INFO_LOG_LENGTH, &length);
++      if (length > 0)
++      {
++         char *info_log = (char*)malloc(length);
++
++         if (info_log)
++         {
++            glGetProgramInfoLog(program, length, &length, info_log);
++            RARCH_ERR("[GLCore] Failed to link program: %s\n", info_log);
++            free(info_log);
++         }
++      }
++      glDeleteProgram(program);
++      return 0;
++   }
++
++   glUseProgram(program);
++
++   if (loc)
++   {
++      loc->flat_ubo_fragment            = -1;
++      loc->flat_ubo_vertex              = -1;
++      loc->flat_push_vertex             = -1;
++      loc->flat_push_fragment           = -1;
++      loc->buffer_index_ubo_vertex      = GL_INVALID_INDEX;
++      loc->buffer_index_ubo_fragment    = GL_INVALID_INDEX;
++
++      if (flatten)
++      {
++         loc->flat_ubo_vertex           = glGetUniformLocation(program, "RARCH_UBO_VERTEX");
++         loc->flat_ubo_fragment         = glGetUniformLocation(program, "RARCH_UBO_FRAGMENT");
++         loc->flat_push_vertex          = glGetUniformLocation(program, "RARCH_PUSH_VERTEX");
++         loc->flat_push_fragment        = glGetUniformLocation(program, "RARCH_PUSH_FRAGMENT");
++      }
++      else
++      {
++         loc->buffer_index_ubo_vertex   = glGetUniformBlockIndex(program, "RARCH_UBO_VERTEX");
++         loc->buffer_index_ubo_fragment = glGetUniformBlockIndex(program, "RARCH_UBO_FRAGMENT");
++      }
++   }
++
++   /* Force proper bindings for textures. */
++   for (size_t i = 0; i < count; i++)
++   {
++      uint32_t binding = textures[i];
++      char loc_buf[64];
++      snprintf(loc_buf, sizeof(loc_buf), "RARCH_TEXTURE_%d", binding);
++      GLint location = glGetUniformLocation(program, loc_buf);
++      if (location >= 0)
++         glUniform1i(location, binding);
++   }
++
++   glUseProgram(0);
++   return program;
++}
++
+ GLuint gl3_cross_compile_program(
+       const uint32_t *vertex, size_t vertex_size,
+       const uint32_t *fragment, size_t fragment_size,
+       gl3_buffer_locations *loc, bool flatten)
+ {
+    GLuint program = 0;
++   GLuint vertex_shader, fragment_shader;
+    try
+    {
++      const uint32_t target = gl3_get_cross_compiler_target_version();
++      const bird_gl_program *known = bird_gl_lookup(target, vertex, vertex_size,
++            fragment, fragment_size, flatten);
++      if (known)
++      {
++         program = bird_gl_create(known->vertex, known->fragment,
++               vertex_shader, fragment_shader);
++         if (program)
++         {
++            for (size_t i = 0; i < known->attribute_count; i++)
++               bird_gl_attribute(program, known->attributes[i]);
++            program = bird_gl_finish(program, vertex_shader, fragment_shader,
++                  loc, flatten, known->textures, known->texture_count);
++            if (program)
++               return program;
++         }
++         /* Compilation or linking failed. The GL objects are gone. */
++      }
++
++      /* Begin shared SPIRV-Cross translation. */
+       spirv_cross::ShaderResources vertex_resources;
+       spirv_cross::ShaderResources fragment_resources;
+       spirv_cross::CompilerGLSL vertex_compiler(vertex, vertex_size / 4);
+@@ -153,7 +282,7 @@
+ #else
+       opts.es                               = false;
+ #endif
+-      opts.version                          = gl3_get_cross_compiler_target_version();
++      opts.version                          = target;
+       opts.fragment.default_float_precision = spirv_cross::CompilerGLSL::Options::Precision::Highp;
+       opts.fragment.default_int_precision   = spirv_cross::CompilerGLSL::Options::Precision::Highp;
+       opts.enable_420pack_extension         = false;
+@@ -261,90 +390,15 @@
+ 
+       std::string vertex_source     = vertex_compiler.compile();
+       std::string fragment_source   = fragment_compiler.compile();
+-      GLuint vertex_shader   = gl3_compile_shader(GL_VERTEX_SHADER, vertex_source.c_str());
+-      GLuint fragment_shader = gl3_compile_shader(GL_FRAGMENT_SHADER, fragment_source.c_str());
+-
+-      if (!vertex_shader || !fragment_shader)
+-      {
+-         RARCH_ERR("[GLCore] One or more shaders failed to compile.\n");
+-         if (vertex_shader)
+-            glDeleteShader(vertex_shader);
+-         if (fragment_shader)
+-            glDeleteShader(fragment_shader);
++      /* End shared SPIRV-Cross translation. */
++      program = bird_gl_create(vertex_source.c_str(), fragment_source.c_str(),
++            vertex_shader, fragment_shader);
++      if (!program)
+          return 0;
+-      }
+-
+-      program = glCreateProgram();
+-      glAttachShader(program, vertex_shader);
+-      glAttachShader(program, fragment_shader);
+       for (spirv_cross::Resource &res : vertex_resources.stage_inputs)
+-      {
+-         char loc_buf[64];
+-         uint32_t _loc = vertex_compiler.get_decoration(res.id, spv::DecorationLocation);
+-         snprintf(loc_buf, sizeof(loc_buf), "RARCH_ATTRIBUTE_%d", _loc);
+-         glBindAttribLocation(program, _loc, loc_buf);
+-      }
+-      glLinkProgram(program);
+-      glDeleteShader(vertex_shader);
+-      glDeleteShader(fragment_shader);
+-
+-      GLint status;
+-      glGetProgramiv(program, GL_LINK_STATUS, &status);
+-      if (!status)
+-      {
+-         GLint length;
+-         glGetProgramiv(program, GL_INFO_LOG_LENGTH, &length);
+-         if (length > 0)
+-         {
+-            char *info_log = (char*)malloc(length);
+-
+-            if (info_log)
+-            {
+-               glGetProgramInfoLog(program, length, &length, info_log);
+-               RARCH_ERR("[GLCore] Failed to link program: %s\n", info_log);
+-               free(info_log);
+-               glDeleteProgram(program);
+-               return 0;
+-            }
+-         }
+-      }
+-
+-      glUseProgram(program);
+-
+-      if (loc)
+-      {
+-         loc->flat_ubo_fragment            = -1;
+-         loc->flat_ubo_vertex              = -1;
+-         loc->flat_push_vertex             = -1;
+-         loc->flat_push_fragment           = -1;
+-         loc->buffer_index_ubo_vertex      = GL_INVALID_INDEX;
+-         loc->buffer_index_ubo_fragment    = GL_INVALID_INDEX;
+-
+-         if (flatten)
+-         {
+-            loc->flat_ubo_vertex           = glGetUniformLocation(program, "RARCH_UBO_VERTEX");
+-            loc->flat_ubo_fragment         = glGetUniformLocation(program, "RARCH_UBO_FRAGMENT");
+-            loc->flat_push_vertex          = glGetUniformLocation(program, "RARCH_PUSH_VERTEX");
+-            loc->flat_push_fragment        = glGetUniformLocation(program, "RARCH_PUSH_FRAGMENT");
+-         }
+-         else
+-         {
+-            loc->buffer_index_ubo_vertex   = glGetUniformBlockIndex(program, "RARCH_UBO_VERTEX");
+-            loc->buffer_index_ubo_fragment = glGetUniformBlockIndex(program, "RARCH_UBO_FRAGMENT");
+-         }
+-      }
+-
+-      /* Force proper bindings for textures. */
+-      for (uint32_t &binding : texture_binding_fixups)
+-      {
+-         char loc_buf[64];
+-         snprintf(loc_buf, sizeof(loc_buf), "RARCH_TEXTURE_%d", binding);
+-         GLint location = glGetUniformLocation(program, loc_buf);
+-         if (location >= 0)
+-            glUniform1i(location, binding);
+-      }
+-
+-      glUseProgram(0);
++         bird_gl_attribute(program, vertex_compiler.get_decoration(res.id, spv::DecorationLocation));
++      program = bird_gl_finish(program, vertex_shader, fragment_shader, loc,
++            flatten, texture_binding_fixups.data(), texture_binding_fixups.size());
+    }
+    catch (const std::exception &e)
+    {

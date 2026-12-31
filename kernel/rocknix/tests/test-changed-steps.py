@@ -45,6 +45,7 @@ CASES = {
     # By name, and the emulators' change runs the checks of saves in the apps step.
     S+"kernel.sh": {"boot"}, S+"exfat-rename.patch": {"boot"}, "kernel/uboot-fast/base.config": {"boot"},
     S+"cores.sh": {"cores", "apps"}, S+"parallel-renderer.patch": {"cores", "apps"}, S+"cores.lock": {"cores", "apps"},
+    S+"bird-gl-programs.patch": {"apps"}, S+"game-programs.py": {"apps"}, S+"check-game-programs.cpp": {"apps"},
     S+"apps.sh": {"apps"}, S+"bird-pipewire.patch": {"apps"}, S+"armhf.sources": {"apps"},
     S+"check-handover.py": {"apps"}, "kernel/rocknix/stock-root/bird-kiosk.c": {"apps"},
     S+"reader.patch": {"providers"}, S+"reader.sources": {"providers"}, S+"ppsspp.patch": {"providers"},

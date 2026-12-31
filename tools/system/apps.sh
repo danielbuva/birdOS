@@ -50,6 +50,8 @@ apps_prepare_frontend_inputs() {
 soft_edge=0
 # Hand the active display to a game and overlap setup (docs/GAME_LAUNCH.md).
 game_launch=0
+# Translate the fixed GL programs on the builder (docs/GAME_LAUNCH.md).
+game_programs=0
 # kernel.sh's video_decoder (docs/VIDEO_DECODE.md).
 video_decoder=0
 # The caller has changed into the extracted RetroArch directory.
@@ -108,6 +110,7 @@ apps_patch_frontend() {
     # A big position is packed and unpacked by three threads (docs/GAME_LAUNCH.md, A saved position).
     recipe_git_apply "$recipe/bird-unpack.patch"
     if (( game_launch )); then recipe_git_apply "$recipe/bird-game-launch.patch"; fi
+    if (( game_programs )); then recipe_git_apply "$recipe/bird-gl-programs.patch"; fi
     if (( soft_edge )); then recipe_git_apply "$recipe/sound-soft-edge.patch"; fi
     cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" "$recipe/bird-player.h" .
     cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
@@ -222,6 +225,7 @@ frontend() (
     mv "$dest/usr/share/rgui" "$dest/usr/share/retroarch-assets/"
     cd retroarch
     apps_patch_frontend /recipe /contract
+    if (( game_programs )); then python3 -B /recipe/game-programs.py prepare; fi
     # Exercise the generated table against scoped settings on the builder.
     /usr/bin/cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror "${panel[@]}" -I. /recipe/check-session.c -o ../check-session
     ../check-session
@@ -325,6 +329,7 @@ bluetooth_audio
 frontend
 find "$dest/usr/bin" "$dest/usr/lib" "$dest/usr/share/retroarch/filters" -type f \
     \( -name '*.so*' -o -path "$dest/usr/bin/*" \) -exec "${prefix}strip" {} +
+if (( game_programs )); then python3 -B /recipe/game-programs.py check "$dest/usr/bin/retroarch"; fi
 check_frontend
 (cd "$dest" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >manifest.sha256
 pw=/work/root/build/pipewire-1.6.12

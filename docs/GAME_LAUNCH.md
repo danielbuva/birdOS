@@ -5,8 +5,8 @@ faster.
 
 ## Starting over the menu's picture
 
-Two experiments are off. Both keep a fresh process for each launch.
-Neither changes what runs at power-on or while browsing. A process kept
+Three experiments are off. All keep a fresh process for each launch.
+None changes what runs at power-on or while browsing. A process kept
 ready at the menu would either repeat most of its work or have to give
 the next game its threads, devices and settings. Instead, Linux can keep
 showing the page the menu left on the display.
@@ -57,6 +57,31 @@ For each staged root, compare the RetroArch line from
 It should ask for the same blocks. Also check the line in
 `usr/lib/bird/first-game` in the finished system.
 
+### Built-in OpenGL programs
+
+`game_programs` in [apps.sh](../tools/system/apps.sh) can be tried
+independently of the display change. On each launch the same shaders
+for text, blending and the game picture usually pass through a C++
+translator before the graphics driver sees them. The [generator](../tools/system/game-programs.py)
+runs the translator from this copy of RetroArch on the build computer.
+It saves the GLSL source, vertex attributes and texture bindings for
+OpenGL ES 3.1 and 3.2 in the executable.
+
+The [GL driver patch](../tools/system/bird-gl-programs.patch) compares
+the target version, uniform layout, both lengths and every byte of
+both SPIR-V programs. Any other combination goes through the original
+translator, as does a pair the driver refuses to compile or link.
+The graphics driver still builds the actual program on the handheld.
+Reflection, user shaders and graphics settings stay available.
+
+With this option on, the [builder check](../tools/system/check-game-programs.cpp)
+compares the calls to GL for all eight combinations. It changes each
+input word in turn and simulates failed shader compilation, program
+creation and linking. The startup list leaves the GLSL translator code
+for later. The stripped executable must fit the original read-ahead
+budget of 45 blocks. Check cold launches with a custom shader as well
+as the default one. A custom shader may now have to read those pages.
+
 ### ParaLLEl N64
 
 `n64_first` in [cores.sh](../tools/system/cores.sh) applies
@@ -69,7 +94,7 @@ format changes.
 
 ### Checks
 
-Run `./run-host-tests.sh game-launch first-picture` for the mode checks,
+Run `./run-host-tests.sh game-launch game-programs first-picture` for the mode checks,
 buffer ownership, failed preparations, black pixels, dirty resets and
 measurement tests. [Counting a game start](../tools/a53/first-picture/)
 covers the four consoles, the two cache conditions, a completed flip
