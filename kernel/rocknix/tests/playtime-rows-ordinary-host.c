@@ -1,8 +1,18 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Actual Playtime screen aggregation, invented in-memory records only. */
+#define _GNU_SOURCE
+#include <time.h>
+static unsigned calendar_conversions;
+static struct tm *counted_gmtime_r(const time_t *when,struct tm *out)
+{
+    calendar_conversions++;
+    return gmtime_r(when,out);
+}
+#define gmtime_r counted_gmtime_r
 #define main playtime_program_main
 #include "../../../apps/playtime/screen.c"
 #undef main
+#undef gmtime_r
 #include <assert.h>
 
 #include "playtime-ordinary-fixture.h"
@@ -37,8 +47,36 @@ static void first_person(void)
     periods(BY_MONTH,months,2);periods(BY_WEEK,weeks,3);
 }
 
+static void ordinary_weekdays(void)
+{
+    static const char *const days[]={"SUN","MON","TUE","WED","THU","FRI","SAT"};
+    unsigned checked=0;
+    /* Valid ordinary calendar dates only, beginning at Playtime's plausible
+     * date floor. Use the old UTC day conversion as the reference. */
+    for(long n=day_number(20260101),end=day_number(20991231);n<=end;n++) {
+        struct tm tm=day_tm(n);
+        int date=number_date(n),monday=number_date(n-(tm.tm_wday+6)%7);
+        calendar_conversions=0;
+        assert(period_start(date,BY_WEEK)==monday&&calendar_conversions==1);
+        assert(period_start(date,BY_DAY)==date);
+        assert(period_start(date,BY_MONTH)==date/100*100+1);
+        char text[48],reference[48];
+        const char *month=kit_word(month_names[date/100%100-1]);
+        if(month_first())
+            snprintf(reference,sizeof(reference),"%s, %s %d, %d",days[tm.tm_wday],month,date%100,date/10000);
+        else
+            snprintf(reference,sizeof(reference),"%s %d %s %d",kit_word(days[tm.tm_wday]),date%100,month,date/10000);
+        calendar_conversions=0;
+        period_text(text,sizeof(text),date,BY_DAY);
+        assert(!strcmp(text,reference)&&calendar_conversions==0);
+        checked++;
+    }
+    printf("PASS %u ordinary weekday/date/label comparisons with no redundant conversion\n",checked);
+}
+
 int main(void)
 {
+    ordinary_weekdays();
     fixture_totals();
     first_person();
     strcpy(person,"demo");
