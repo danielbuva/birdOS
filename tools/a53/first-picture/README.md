@@ -92,3 +92,35 @@ first sampled pixels for each case. The individual logs include the
 refresh sequence, sample colors and the display buffer number. For one
 case, append e.g. `GB-cold GB-again` to the arguments of `run.sh`. The
 comparison needs all four systems.
+
+## Measuring a real page flip
+
+With a GPU and three buffers, the CRTC can name a new submission before
+the reader finishes looking at the one the display just accepted.
+Reading that ID at each refresh can miss the very first picture. Use
+the kernel's completion event and the corresponding framebuffer ID
+instead. This is a separate measurement from the guest count.
+
+In each disposable RetroArch source tree after applying the system
+patches, run `python3 -B "$LAB/observe-flip.py"` once before compiling.
+Build a second copy of the reader with `-DBIRD_FLIP_READER`. Use the
+same instrumentation on both sides of a comparison. Keep the ordinary
+guest reader and guest binaries for counting.
+
+Run in an isolated test home with a private writable `/run/bird` and
+a private input FIFO for the launcher. Protect the test data with
+[the gaming trial covers](../gaming-trial/). With the game highlighted
+in Recent, run `probe INPUT CARD bands` for the disc or the N64 cartridge
+and `probe INPUT CARD pattern` for the other two tests. Supply the FIFO
+and the display's DRM device as `INPUT` and `CARD`. The session runner
+must start the game normally when the launcher exits with its request.
+
+The reader creates a FIFO before pressing A. The first callback opens
+it and reports the buffer ID with the kernel's sequence and time. This
+happens after the flip. The reader rejects a buffer that is still being
+drawn or a second event arriving before the sample is complete. A
+late callback can report an earlier flip. Use the first field of
+`picture` for elapsed microseconds to that flip. The `sampled` field
+measures time to receipt. The two can differ by more than a refresh.
+A blocking modeset has no flip event. Use the independent reader and
+the application log to test that fallback.

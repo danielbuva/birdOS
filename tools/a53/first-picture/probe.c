@@ -28,6 +28,9 @@
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef BIRD_FLIP_READER
+#include <sys/stat.h>
+#endif
 
 static void die(const char *what)
 {
@@ -153,6 +156,14 @@ static int watch(int pad, const char *card, bool stripes)
         fputs("could not read the menu buffer before A\n", stderr);
         return 1;
     }
+#ifdef BIRD_FLIP_READER
+    const char *pipe = "/run/bird/first-picture";
+    if (mkfifo(pipe, 0600))
+        die("create first-picture FIFO");
+    int events = open(pipe, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    if (events < 0)
+        die("open first-picture FIFO");
+#endif
     int64_t start = us(), up = start + 45000;
     MARK(1);
     key(pad, BTN_EAST, 1);
@@ -161,26 +172,60 @@ static int watch(int pad, const char *card, bool stripes)
     bool released = false;
     int count = 0, seen = 0;
     while (us() < start + 30000000LL) {
+#ifdef BIRD_FLIP_READER
+        struct pollfd waiter = { .fd = events, .events = POLLIN };
+        int ready = poll(&waiter, 1, released ? 250 : 5);
+        if (ready < 0)
+            die("wait for flip");
+#else
         union drm_wait_vblank v = { .request = { .type = _DRM_VBLANK_RELATIVE, .sequence = 1 } };
         int error = ioctl(fd, DRM_IOCTL_WAIT_VBLANK, &v);
+#endif
         MARK(2);
         int64_t t = us();
         if (!released && up <= t) {
             key(pad, BTN_EAST, 0);
             released = true;
         }
+#ifdef BIRD_FLIP_READER
+        /* The CRTC can already name the next queued buffer. The flip
+         * event identifies the one the display accepted. Each report
+         * fits in a single atomic write to the private FIFO. */
+        if (!ready)
+            continue;
+        uint32_t event[4];
+        if (read(events, event, sizeof(event)) != sizeof(event))
+            die("read flip");
+        uint32_t sequence = event[0], fb = event[3];
+        int64_t blank = event[1] * 1000000LL + event[2];
+        if (!fb || blank < start || blank > t) {
+            fprintf(stderr, "invalid flip report\n");
+            exit(1);
+        }
+#else
         if (error) {
             usleep(5000);
             continue;
         }
+        uint32_t sequence = v.reply.sequence;
         int64_t blank = v.reply.tval_sec * 1000000LL + v.reply.tval_usec;
         uint32_t fb = current(fd, ids[0]);
         if (!fb || fb == menu)
             continue;
+#endif
         struct picture p;
+#ifdef BIRD_FLIP_READER
+        if (!sample(fd, fb, &p) || poll(&waiter, 1, 0) != 0) {
+            fprintf(stderr, "missed a flip or a buffer\n");
+            exit(1);
+        }
+        if (p.digest == before.digest)
+            continue;
+#else
         if (!sample(fd, fb, &p) || p.digest == before.digest ||
             current(fd, ids[0]) != fb)
             continue;
+#endif
         if (fb == previous && p.digest == digest)
             continue;
         previous = fb;
@@ -188,7 +233,7 @@ static int watch(int pad, const char *card, bool stripes)
         bool ok = game_picture(&p, stripes);
         if (++count <= 18 || (ok && !seen))
             printf("scan %lld at=%lld seq=%u buffer=%u sig=%08x colors=%06x,%06x,%06x spread=%u inner=%u lit=%u rows=%06x wrong=%u\n",
-                   (long long)(blank - start), (long long)(t - start), v.reply.sequence,
+                   (long long)(blank - start), (long long)(t - start), sequence,
                    fb, p.digest, p.samples[0], p.samples[1], p.samples[2], p.spread, p.inner, p.lit, p.rows, p.wrong);
         if (ok && !seen++) {
             MARK(3);
@@ -200,6 +245,11 @@ static int watch(int pad, const char *card, bool stripes)
     }
     if (!released)
         key(pad, BTN_EAST, 0);
+#ifdef BIRD_FLIP_READER
+    close(events);
+    if (unlink(pipe))
+        die("remove first-picture FIFO");
+#endif
     close(fd);
     return !seen;
 }

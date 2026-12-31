@@ -39,9 +39,40 @@ def rejects(before, broken):
     raise AssertionError("accepted incomplete or changed launch")
 
 
+def check_flip(folder):
+    """Run the actual event hook on a synthetic driver in a private directory."""
+    source = folder / 'gfx/drivers_context/drm_ctx.c'
+    source.parent.mkdir(parents=True)
+    source.write_text("""static void drm_flip_handler(int fd, unsigned frame,
+      unsigned sec, unsigned usec, void *data)
+{
+   (void)fd;
+   *(bool*)data = false;
+}
+struct buffer { unsigned fb_id; };
+static void queue(struct buffer *fb)
+{
+   if (drmModePageFlip(g_drm_fd, g_crtc_id, fb->fb_id, 1) != 0)
+      assert(0);
+}
+""")
+    edit = [sys.executable, '-B', here / 'observe-flip.py']
+    subprocess.run(edit, cwd=folder, check=True)
+    assert subprocess.run(edit, cwd=folder, capture_output=True).returncode != 0
+    code = source.read_text()
+    assert code.count('"/run/bird/first-picture"') == 1
+    source.write_text(code.replace('"/run/bird/first-picture"', '"report"'))
+    binary = folder / 'flip'
+    subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
+                    '-I', folder, here / 'check-flip.c', '-o', binary], check=True)
+    for case in ('pipe', 'file', 'link'):
+        subprocess.run([binary, case], cwd=folder, check=True)
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
+        check_flip(folder)
         binary = folder / 'reader'
         subprocess.run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
                         '-I', here, here / 'check-pixels.c', '-o', binary], check=True)
