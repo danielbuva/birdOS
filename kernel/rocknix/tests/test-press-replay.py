@@ -90,6 +90,16 @@ def model(d):
     assert a["arms"]["shrink"]["sleeps"] and a["arms"]["both"]["sleeps"]
     b = replay.run(exe, len(rows), replay.encode(rows), 120, 48, 3, 0)
     assert not b["failed"] and not b["arms"]["both"]["sleeps"]
+    # Each sound order gets a clean run and a separate run with breaks.
+    moved = list(replay.disturbed(rows))
+    assert moved[0][0] == 1000000 and moved[-1][0] == 3000000
+    assert moved[3000][0] == 9000000 and moved[3000][4] == replay.BREAK | replay.RESTORE
+    assert sum(r[4] == replay.FAST for r in moved) == 12
+    assert moved[8000][4] == replay.QUIET and moved[10000][4] == replay.DISPLAY
+    cases = list(replay.exercise(exe, rows[:3600], budget))
+    assert len(cases) == 96
+    assert all(r["arms"]["both"]["stopped"] == r["events"] for r in cases)
+    assert replay.verdict(cases)["shrink"]["decision"] == "trial"
     rows[900] = (18700000, 1500000, 70000, 300000, 0)
     rejected = replay.run(exe, len(rows), replay.encode(rows), 60, 64, 0, budget)
     assert "shrink.late" in rejected["failed"] and "both.stopped" in rejected["failed"]

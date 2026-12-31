@@ -26,6 +26,7 @@ enum event {
 	FENCE = 16,       /* no valid finish time */
 	QUIET = 32,       /* no samples by the end of this run */
 	RESTORE = 64,     /* the stream starts again half full */
+	AFTER = 128,      /* the core sends audio after the video callback */
 };
 
 struct frame {
@@ -177,7 +178,9 @@ static struct result replay_audio(const struct frame *trace, int frames, int64_t
 			}
 		}
 		int64_t handed = read + f->cpu;
-		if (!fast && !(f->event & QUIET))
+		bool writes = !fast && !(f->event & QUIET);
+		bool after = (f->event & AFTER) && !(f->event & DUP);
+		if (writes && !after)
 			handed = produce(&audio, handed, frame, &r);
 		if (f->event & DUP) {
 			now = handed;
@@ -247,6 +250,8 @@ static struct result replay_audio(const struct frame *trace, int frames, int64_t
 			bird_pace_shown(&pace, gpu);
 			now = shown + WAKE;
 		}
+		if (writes && after)
+			now = produce(&audio, now, frame, &r);
 	}
 	if (pending) {
 		bird_pace_flip(&pace, pending);

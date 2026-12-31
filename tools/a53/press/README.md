@@ -50,7 +50,7 @@ microseconds for the display worker. Change these with `--wake-us` and
 stress case. This cannot turn a computer into a handheld.
 
 ```sh
-python3 -B tools/a53/press/replay.py clock --gpu-us 1800 --screen \
+python3 -B tools/a53/press/replay.py clock --gpu-us 1800 --screen --exercise \
     --control first.clock --control second.clock third.clock fourth.clock
 python3 -B tools/a53/press/replay.py costs --all-phases --ring-ms 48 \
     --control a/costs --control b/costs c/costs
@@ -64,8 +64,22 @@ of the peak and 1.5 ms, with a minimum total of half a 60 Hz refresh.
 observing. `--envelope` uses the recording's own peak and can only test
 the arithmetic. It knows the future.
 
-`--screen` runs all 24 combinations per held-out recording. An increase
-in late or early pictures, refreshes held, dropped pictures, short pulls
+`--screen` runs 24 combinations per held-out recording. Add `--exercise`
+for 96. It tries the sound write before and after the video callback,
+both in normal play and with these simulated events over the same trace.
+
+- CPU work rises from one third to the full recorded cost by halfway.
+  The allowance still comes from full-cost controls.
+- A quarter of the way through, restore a state. Add 7 ms of work,
+  restart the stream half full and discard timing across the break.
+- At halfway, fast forward for 12 runs. At two thirds, skip one audio
+  write. At five sixths, signal a second display for the rest of the run.
+
+Use long scenes so the controller has time to settle between events.
+A short recording may never leave warmup. These events are assumptions,
+even when all the costs come from a real game.
+
+An increase in late or early pictures, refreshes held, dropped pictures, short pulls
 or time without sound rejects that policy. Check the running totals at
 each core run, including repeats, and once more after the last flip.
 `first_picture` and `first_sound` locate the first excess in each category.
@@ -73,7 +87,8 @@ Tests and runs count from one, in input order. A later recovery cannot
 erase the failure. Losing timing while delaying also fails. The tool exits
 nonzero on any rejection, even if a different policy passes.
 A trial also needs at least 3 ms off the median on each ordinary 60 Hz,
-64 ms comparison. A policy that stayed at its original depth earns no
+64 ms comparison, in each sound order tested. The simulated events can
+reject a policy but do not count toward its gain. A policy that stayed at its original depth earns no
 credit. Keep failures for the workload even if later runs pass. A new
 scene can always exceed what has been observed.
 

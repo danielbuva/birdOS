@@ -20,7 +20,7 @@ COLUMNS = "planned wake handed gpu due flip delay sound"
 METRICS = "p50_ms p99_ms max_ms late held early dropped gaps dry_ns sleeps stopped peak_ns first_picture first_sound".split()
 ARMS = "two three late shrink both".split()
 PAIRS = [("two", "late"), ("three", "shrink"), ("three", "both")]
-DUP, BREAK = 1, 2
+DUP, BREAK, FAST, DISPLAY, FENCE, QUIET, RESTORE, AFTER = (1 << n for n in range(8))
 
 
 def costs(path):
@@ -156,7 +156,7 @@ def verdict(results):
         # Require the gain on each held-out run at the ordinary panel rate
         # and ring size. The smaller rings and doubled mode are stress tests.
         gains = [r["arms"][old]["p50_ms"] - r["arms"][new]["p50_ms"] for r in results
-                 if r["hz"] == 60 and r["ring_ms"] == 64]
+                 if r["hz"] == 60 and r["ring_ms"] == 64 and not r.get("events")]
         if not gains:
             raise ValueError("missing ordinary panel comparison")
         first = {}
@@ -166,6 +166,8 @@ def verdict(results):
                 r = min(failures, key=lambda x: x["arms"][new][key])
                 first[key] = dict(run=r["arms"][new][key], test=r.get("test"),
                                   hz=r["hz"], ring_ms=r["ring_ms"], phase=r["phase"])
+                if "audio" in r:
+                    first[key].update(audio=r["audio"], events=r["events"])
         out[new] = dict(failures=problems, comparisons=len(results), active=active, **first,
                         minimum_gain_ms=round(min(gains), 3),
                         decision="reject" if problems else "no gain" if min(gains) < 3 else "trial")
@@ -180,6 +182,37 @@ def matrix(exe, rows, budget):
                 yield run(exe, len(rows), body, hz, ms, phase, budget)
 
 
+def disturbed(rows):
+    """Slow down toward the recorded costs. Keep the control budget fixed."""
+    n = len(rows)
+    if n < 96:
+        raise ValueError("too few runs to separate the events")
+    for i, (cpu, gpu, wake, commit, flags) in enumerate(rows):
+        if i < n // 2:
+            cpu = cpu * (n + 4 * i) // (3 * n)
+        if i == n // 4:
+            flags |= BREAK | RESTORE
+            cpu += 7000000
+        if n // 2 <= i < n // 2 + 12:
+            flags |= FAST
+        if i == 2 * n // 3:
+            flags |= QUIET
+        if i == 5 * n // 6:
+            flags |= DISPLAY
+        yield cpu, gpu, wake, commit, flags
+
+
+def exercise(exe, rows, budget):
+    """Test both sound orders in normal play and during transitions."""
+    for events in (False, True):
+        trace = list(disturbed(rows)) if events else rows
+        for order in ("before", "after"):
+            if order == "after":
+                trace = [(cpu, gpu, wake, commit, flags | AFTER) for cpu, gpu, wake, commit, flags in trace]
+            for result in matrix(exe, trace, budget):
+                yield dict(result, audio=order, events=events)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("kind", choices=("costs", "clock", "swaps", "stamps", "intervals"))
@@ -190,6 +223,7 @@ def main():
     parser.add_argument("--ring-ms", type=int, choices=(40, 48, 64), default=64)
     parser.add_argument("--group-redraws", action="store_true", help="clock stress only, group multiple draws in one run")
     parser.add_argument("--screen", action="store_true", help="summarize all sizes and phases, with separate controls")
+    parser.add_argument("--exercise", action="store_true", help="also screen both sound orders and transitions")
     parser.add_argument("--cpu-scale", type=int, default=1, help="multiply clock CPU time in a stress test")
     parser.add_argument("--all-phases", action="store_true", help="try four offsets into a graph cycle")
     group = parser.add_mutually_exclusive_group(required=True)
@@ -199,6 +233,8 @@ def main():
     a = parser.parse_args()
     if not 1 <= a.cpu_scale <= 100 or (a.cpu_scale != 1 and a.kind != "clock"):
         parser.error("CPU scaling requires clock data and a factor in 1..100")
+    if a.exercise and not a.screen:
+        parser.error("--exercise needs --screen")
     if a.screen and (not a.control or a.kind not in ("clock", "costs")):
         parser.error("screening needs independent clock or costs controls")
     if a.group_redraws and a.kind != "clock":
@@ -230,7 +266,8 @@ def main():
             if a.control and any(len(control) + 1 < len(rows) for control in controls):
                 parser.error("controls must cover the entire test, including later scenes")
             if a.screen:
-                results.extend(dict(r, test=test) for r in matrix(exe, rows, fixed))
+                compare = exercise if a.exercise else matrix
+                results.extend(dict(r, test=test) for r in compare(exe, rows, fixed))
                 continue
             body = encode(rows)
             budget = budget_us(rows) if a.envelope else fixed
@@ -246,7 +283,7 @@ def main():
         policies = verdict(results)
         print(json.dumps(dict(kind=a.kind, cpu_scale=a.cpu_scale, budget_us=fixed,
                               controls=len(a.control), tests=len(a.files), grouped=a.group_redraws,
-                              gpu_us=a.gpu_us, commit_us=a.commit_us, policies=policies)))
+                              gpu_us=a.gpu_us, commit_us=a.commit_us, exercise=a.exercise, policies=policies)))
         failed = any(p["decision"] == "reject" for p in policies.values())
     return int(failed)
 

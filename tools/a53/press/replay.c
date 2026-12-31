@@ -22,7 +22,7 @@ int main(void)
 				&f->cpu, &f->gpu, &f->late, &f->commit, &f->event) != 5 ||
 				f->cpu < 0 || f->cpu > 5000 * MS || f->gpu < 0 || f->gpu > 5000 * MS ||
 				f->late < 0 || f->late > 5000 * MS || f->commit <= 0 ||
-				f->commit > 5000 * MS || f->event > 127)
+				f->commit > 5000 * MS || f->event > 255)
 			return 2;
 		span += f->cpu + f->gpu + f->late + f->commit;
 	}
