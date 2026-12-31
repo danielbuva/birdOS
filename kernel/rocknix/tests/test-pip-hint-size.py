@@ -20,22 +20,29 @@ with tempfile.TemporaryDirectory(prefix="bird-pip-size-") as tmp:
     subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",words],check=True)
     (at/"layout").write_text("normal\n")
     (at/"style").write_text("colour\n")
-    shapes=((720,480),(640,480),(720,720))
-    for w,h in shapes:
+    shapes=((720,480,"default"),(640,480,"rg35xxsp"),(640,480,"rg35xxh"),(720,720,"square"))
+    for w,h,device in shapes:
         flags=(["-DKIT_COMPACT_HINTS",f'-DBIRD_CONTRACT_HEADER="{Path(__file__).with_name("square-display-contract.h")}"']
                if h==720 else [] if w==720 else
-               ["-DKIT_COMPACT_HINTS",f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
+               ["-DKIT_COMPACT_HINTS",f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/{device}/bird-device-contract.h"'])
         subprocess.run([cc,"-std=gnu11","-O1","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",*flags,
-                        "-I",KIT,"-o",at/f"{w}-{h}",Path(__file__).with_name("pip-hint-size-host.c"),
+                        "-I",KIT,"-o",at/device,Path(__file__).with_name("pip-hint-size-host.c"),
                         KIT/"bird-kit.c",KIT/"qrcodegen.c"],check=True)
     for lang,digest in BEFORE.items():
-        counts=[]
-        for w,h in shapes:
+        for w,h,device in shapes:
             raw=at/"frames.raw"
-            p=subprocess.run([at/f"{w}-{h}",raw],env={**os.environ,"KIT_WORDS":str(words),"KIT_LANGUAGE":lang,
+            p=subprocess.run([at/device,raw,'0'],env={**os.environ,"KIT_WORDS":str(words),"KIT_LANGUAGE":lang,
                 "KIT_LAYOUT":str(at/"layout"),"KIT_LAYOUT_STYLE":str(at/"style")},check=True,timeout=20,capture_output=True,text=True)
             data=raw.read_bytes();assert len(data)==w*h*4
-            if w==720 and h==480: assert hashlib.sha256(data).hexdigest()==digest,lang
-            counts.append(int(p.stdout))
-        assert counts[0]==counts[1]==counts[2],(lang,counts)
-print("PASS ten exact default PiP frames and ten narrow and ten square complete two-row ink/height checks in unchanged 52px bar")
+            if device=="default":
+                assert hashlib.sha256(data).hexdigest()==digest,lang
+                full,switched=map(int,p.stdout.split())
+                assert full>0 and switched>0
+            else:
+                expected=switched if device=="rg35xxsp" else full
+                assert int(p.stdout)==expected,(device,lang,p.stdout,expected)
+                if device=="rg35xxsp":
+                    q=subprocess.run([at/device,raw,'1'],env={**os.environ,"KIT_WORDS":str(words),"KIT_LANGUAGE":lang,
+                        "KIT_LAYOUT":str(at/"layout"),"KIT_LAYOUT_STYLE":str(at/"style")},check=True,timeout=20,capture_output=True,text=True)
+                    assert int(q.stdout)==expected and raw.read_bytes()!=data,(lang,q.stdout,expected)
+print("PASS exact default PiP frames and complete controls in 52px on SP, H and square in ten languages")

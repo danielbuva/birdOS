@@ -33,11 +33,31 @@ static void pip_join(char *out,size_t size,char groups[][96],int count)
 }
 #endif
 
-static void pip_hint_picture(void)
+static void pip_hint_picture(int free_move)
 {
+    (void)free_move;
+#ifdef BIRD_DEVICE_NO_STICKS
+    kit_fill(0, 0, KIT_W, BIRD_PIP_BAR_H, 0x101018);
+#else
     kit_fill(0, 0, KIT_W, KIT_H, 0x101018);
+#endif
 #if KIT_NARROW || KIT_TALL
     const char *first=kit_word(pip_hints[0]), *second=kit_word(pip_hints[1]);
+#ifdef BIRD_DEVICE_NO_STICKS
+    /* The first two translated groups are STICK <move> and DPAD <corner>.
+     * Name the current action first and the switch second. */
+    char controls[192];
+    const char *move=strchr(first,' '), *split=strstr(first,"  ");
+    const char *rest=split ? strstr(split+2,"  ") : NULL;
+    if (move && split && move<split && rest && !strncmp(split+2,"DPAD ",5)) {
+        const char *corner=split+7;
+        int n=(int)(split-move-1), m=(int)(rest-corner);
+        snprintf(controls,sizeof(controls),"DPAD %.*s  M + X %.*s%s",
+                 free_move?n:m,free_move?move+1:corner,
+                 free_move?m:n,free_move?corner:move+1,rest);
+        first=controls;
+    }
+#endif
     if (kit_hint_width(first)>KIT_W || kit_hint_width(second)>KIT_W) {
         char joined[384];
         snprintf(joined,sizeof(joined),"%s  %s",first,second);

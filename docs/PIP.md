@@ -1,7 +1,7 @@
 # Picture in picture
 
-A small video over a game. **State: written, host tests only. In no build, run on no handheld.** RetroArch, the MPV library
-and bird-pip build for the handheld's processor on a computer. Nothing here ran on the H700's display.
+A small video plays over a game. RetroArch shows the window. The separate bird-pip program
+plays the video with the MPV library.
 
 ## Using it
 
@@ -12,13 +12,17 @@ Recent list. Everyone shares the place in the video. **Menu + A** gives the butt
 | Button | While the video has the buttons |
 | --- | --- |
 | Left stick | Moves the window freely |
-| D-pad | Puts it against that side |
+| D-pad | Puts it against that side. On the RG35XX SP it moves freely in stick mode |
 | L1, R1 | Smaller, bigger (220, 300 or 400 pixels wide) |
 | A | Pause and play |
 | L2, R2 | Back or on 10 seconds |
 | Y | Hear the video or the game |
 | X | Close the window |
 | B or Menu | Back to the game |
+
+On the **RG35XX SP**, press **Menu + X** while the window has the buttons to switch between
+moving freely and snapping to an edge. This changes the [global D-pad choice](DPAD_STICK.md).
+Press **B** to play with that choice. Press **X** alone to close the window.
 
 Subtitles never have a box behind them. A file with its own look (ASS styles, or pictures as on a disc) is shown as it
 is, so it gets small with the window. Plain text (SRT, WebVTT) is drawn white with a dark outline and enlarged so that
