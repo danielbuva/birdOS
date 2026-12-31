@@ -1,0 +1,145 @@
+{
+  "notes": {
+    "720x480": {
+      "calls": {
+        "close": 3,
+        "faccessat": 1,
+        "fstat": 1,
+        "openat": 4,
+        "read": 4
+      },
+      "failed": {
+        "faccessat": 1,
+        "openat": 1
+      }
+    },
+    "640x480": {
+      "calls": {
+        "close": 3,
+        "faccessat": 1,
+        "fstat": 1,
+        "openat": 4,
+        "read": 4
+      },
+      "failed": {
+        "faccessat": 1,
+        "openat": 1
+      }
+    },
+    "720x720": {
+      "calls": {
+        "close": 3,
+        "faccessat": 1,
+        "fstat": 1,
+        "openat": 4,
+        "read": 4
+      },
+      "failed": {
+        "faccessat": 1,
+        "openat": 1
+      }
+    }
+  },
+  "shortcuts": {
+    "720x480": {
+      "calls": {
+        "close": 3,
+        "fcntl": 1,
+        "fstat": 2,
+        "openat": 4,
+        "read": 4
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "640x480": {
+      "calls": {
+        "close": 3,
+        "fcntl": 1,
+        "fstat": 2,
+        "openat": 4,
+        "read": 4
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "720x720": {
+      "calls": {
+        "close": 3,
+        "fcntl": 1,
+        "fstat": 2,
+        "openat": 4,
+        "read": 4
+      },
+      "failed": {
+        "openat": 1
+      }
+    }
+  },
+  "games": {
+    "720x480": {
+      "calls": {
+        "close": 2,
+        "openat": 3,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "640x480": {
+      "calls": {
+        "close": 2,
+        "openat": 3,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "720x720": {
+      "calls": {
+        "close": 2,
+        "openat": 3,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      }
+    }
+  },
+  "game-menu": {
+    "720x480": {
+      "calls": {
+        "close": 4,
+        "openat": 5,
+        "read": 4
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "640x480": {
+      "calls": {
+        "close": 4,
+        "openat": 5,
+        "read": 4
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "720x720": {
+      "calls": {
+        "close": 4,
+        "openat": 5,
+        "read": 4
+      },
+      "failed": {
+        "openat": 1
+      }
+    }
+  }
+}
