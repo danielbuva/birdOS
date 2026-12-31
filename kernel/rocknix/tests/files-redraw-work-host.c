@@ -24,6 +24,8 @@ static struct kit_event wait_one(int limit,void *data) {
 }
 __attribute__((noinline,used)) void measure_begin(void) {__asm__ volatile("" ::: "memory");}
 __attribute__((noinline,used)) void measure_end(void) {__asm__ volatile("" ::: "memory");}
+#define FIRST_PICTURE_EXISTING_MARKERS
+#include "first-picture-fixture.h"
 
 enum {PLAIN,MARKED,HELD,CLAMP,MODES};
 static struct entry original[12];
@@ -52,6 +54,16 @@ static void move(struct kit_event e,int optimized)
 
 int main(int argc,char **argv)
 {
+#ifdef BIRD_FIRST_PICTURE
+    assert(argc==2);
+    first_picture_begin(argv[1]);
+    kit_open_inside(wait_one,NULL);
+    prepare(PLAIN,0);
+    measure_end();
+    assert(list.selected==0 && entry_count==12);
+    first_picture_capture();
+    return 0;
+#endif
     kit_open_inside(wait_one,NULL);
     if(argc==4) {
         int mode=!strcmp(argv[1],"marked")?MARKED:!strcmp(argv[1],"held")?HELD:!strcmp(argv[1],"clamp")?CLAMP:PLAIN;
