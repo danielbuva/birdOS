@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Measure a press through the kit on a file panel with no physical buttons."""
+import hashlib
+import io
 import os
 from pathlib import Path
 import select
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 KIT = ROOT / "apps/kit"
@@ -23,6 +27,61 @@ CC = shutil.which(os.getenv("CC", "cc"))
 
 
 class Timing(unittest.TestCase):
+    def panel(self, data, w, h, *, pad=0, bpp=32, offset=0, pitch=None):
+        var = struct.pack("=7I", w, h, w + pad, h + offset, pad, offset, bpp)
+        fix = bytearray(80)
+        struct.pack_into("=I", fix, 24, len(data))
+        struct.pack_into("=I", fix, 48, pitch if pitch is not None else (w + pad) * 4)
+        with patch("builtins.open", return_value=io.BytesIO(data)), \
+             patch.object(press.fcntl, "ioctl", side_effect=lambda fp, op, buf: {0x4600: var, 0x4602: fix}[op]):
+            return press.picture()
+
+    def test_idle_menu_before_the_first_game_and_after_a_return(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            ready = folder / "bird-first-frame-ready"
+            with patch.object(press, "BIRD", folder), patch.object(press, "FRAME", ready):
+                self.assertFalse(press.menu_idle())
+                ready.touch()
+                self.assertTrue(press.menu_idle())
+                playing = folder / "playing"
+                playing.write_text("game\n")
+                self.assertFalse(press.menu_idle())
+                playing.write_bytes(b"")
+                self.assertTrue(press.menu_idle())
+                for name in ("app-open", "content-session.pid", "content-runner-1.state",
+                             "saving-game", "unsaved-game", "bird-launch-request", "bird-launch-action"):
+                    mark = folder / name
+                    mark.touch()
+                    self.assertFalse(press.menu_idle(), name)
+                    mark.unlink()
+                playing.unlink()
+                playing.symlink_to("missing")
+                self.assertFalse(press.menu_idle())
+
+    def test_visible_menu_rows(self):
+        for w, h in ((720, 480), (640, 480), (720, 720)):
+            with self.subTest(size=(w, h)):
+                lines = [bytes([y % 251]) * (w * 4) for y in range(h)]
+                rows = hashlib.sha256(b"".join(lines[96:h-90])).hexdigest()
+                plain = self.panel(b"".join(lines), w, h)
+                self.assertEqual(press.row(plain), rows)
+                padded = bytes((w + 4) * 4) + b"".join(b"x" * 16 + line for line in lines)
+                self.assertEqual(self.panel(padded, w, h, pad=4, offset=1), plain)
+                self.assertEqual(plain, (b"".join(lines), w, h))
+                lines[h-91] = bytes(w * 4)
+                self.assertNotEqual(press.row(self.panel(b"".join(lines), w, h)), rows)
+
+    def test_wrong_screen_cannot_authenticate_a_row(self):
+        screen = bytes(640 * 480 * 4)
+        for kw in (dict(pitch=2556), dict(bpp=16), dict(offset=1)):
+            with self.assertRaises(RuntimeError):
+                self.panel(screen, 640, 480, **kw)
+        with self.assertRaises(RuntimeError):
+            self.panel(screen[:-1], 640, 480)
+        with self.assertRaises(RuntimeError):
+            self.panel(screen, 480, 640)
+
     def test_insertion(self):
         self.assertRaises(ValueError, mark.marked, mark.marked(SOURCE))
         self.assertRaises(ValueError, mark.marked, SOURCE.replace("void kit_show(", "void show("))
