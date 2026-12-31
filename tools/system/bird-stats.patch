@@ -93,5 +93,5 @@ index 4fe1584..4be3ad2 100644
     bird_frame_close();
 +   bird_stats_hide();
     bird_pace_over();
-    /* For a trial on a unit: only a game that had late reading on says this. */
+    /* For a trial on a unit. */
     if (bird_pace.period && bird_pace.seen)
