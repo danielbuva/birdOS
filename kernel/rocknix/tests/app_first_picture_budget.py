@@ -19,7 +19,7 @@ ROOT=Path(__file__).resolve().parents[3]
 HERE=Path(__file__).parent
 KIT=ROOT/"apps/kit"
 
-def check_first_picture(app,source,extra=(),prepare=None):
+def check_first_picture(app,source,extra=(),prepare=None,*,fixture_timezone=None,fixture_rasters=None):
     if "--guest-memory" in sys.argv:
         from guest_memory_runner import check_app_memory
         return check_app_memory(app,source,extra,prepare)
@@ -56,8 +56,14 @@ def check_first_picture(app,source,extra=(),prepare=None):
         at=Path(tmp);words=at/"words"
         subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",words],check=True)
         (at/"layout").write_text("normal\n");(at/"style").write_text("colour\n")
-        env={**os.environ,"KIT_WORDS":str(words),"KIT_LAYOUT":str(at/"layout"),
-             "KIT_LAYOUT_STYLE":str(at/"style"),"KIT_LANGUAGE":"en"}
+        # The prepared V3 fixture can pin its locale/timezone and bounded guest
+        # environment without altering the separate V4/X4 acquisition fixtures.
+        env=dict(os.environ)
+        if fixture_timezone is not None and not syscalls:
+            env={key:os.environ[key] for key in ("PATH","LD_LIBRARY_PATH") if key in os.environ}
+            env.update(LC_ALL="C",LANG="C",TZ=fixture_timezone,PYTHONDONTWRITEBYTECODE="1")
+        env.update(KIT_WORDS=str(words),KIT_LAYOUT=str(at/"layout"),
+                   KIT_LAYOUT_STYLE=str(at/"style"),KIT_LANGUAGE="en")
         # A fixture may prepare its own original read-only data/compiler inputs.
         # These are outside the marked app interval, and checked after all runs.
         fixture_flags,fixture_args,verify = prepare(at) if prepare else ([],[],lambda:None)
@@ -95,7 +101,10 @@ def check_first_picture(app,source,extra=(),prepare=None):
                     assert calls==wanted,(app,name,calls,wanted)
             values=(count,int(m[1]))+((int(m[2]),) if m[2] is not None else ())
             measured[name]=values
-            print(f"{name}\t"+"\t".join(map(str,values))+f"\t{hashlib.sha256(plain.read_bytes()).hexdigest()}",flush=True)
+            digest=hashlib.sha256(plain.read_bytes()).hexdigest()
+            print(f"{name}\t"+"\t".join(map(str,values))+f"\t{digest}",flush=True)
+            if fixture_rasters is not None and not syscalls and not measure:
+                assert digest==fixture_rasters[name],(app,name,digest)
             if not measure and not syscalls:
                 assert all(v<=limit for v,limit in zip(values,expected[name],strict=True)),(name,values,expected[name])
         verify()

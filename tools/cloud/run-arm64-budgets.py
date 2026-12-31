@@ -10,10 +10,10 @@ import sys
 ROOT=Path(__file__).resolve().parents[2]
 TESTS=ROOT/"kernel/rocknix/tests"
 # Explicit ordinary, self-contained fixtures. SDK-dependent, full-system V4,
-# and the currently drifting Notes/Files V3 limits are intentionally separate.
+# and the currently drifting Notes V3 limits are intentionally separate.
 # Their ordinary file acquisition has an independent X4 syscall gate.
 V3=("ask","battery","bluetooth-page","browser-overlay","calculator","clock",
-    "game-menu","games","guide","guide-text","launcher","licenses",
+    "files","game-menu","games","guide","guide-text","launcher","licenses",
     "moonlight","patches","photos","picture","playtime","playtime-long",
     "profiles","radio","scraper-status","screen","shortcuts","tv",
     "vulkan-text","welcome","wifi-page")

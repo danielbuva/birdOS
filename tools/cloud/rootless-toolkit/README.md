@@ -97,8 +97,9 @@ and its existing partitions are unchanged. The separate CI workflow uses
 a pinned Debian 13.8 slim amd64 manifest and the dated signed tool archive;
 the workflow has not been executed in a GitHub runner by this experiment.
 
-Notes and Files prepared V3 gates with environment-sensitive baselines are
-not enabled in this lane yet; both have independent X4 syscall gates.
+The Files prepared V3 gate uses the original fixed UTC-08:00 display
+fixture; Notes prepared V3 remains separate pending its environment fix.
+Both have independent X4 syscall gates.
 Full-system V4, native-plus-guest Q9, and fixtures requiring additional
 pinned SDK/source material (Terminal, Achievements, Remote Access,
 SunVox) retain their existing separate prerequisites.
