@@ -266,7 +266,8 @@ Scheduling jitter on the host can cause real misses in this test.
 
 ## PSP
 
-[psp-present.patch](../../system/psp-present.patch) is off by default.
+[psp-present.patch](psp-present.patch) belongs only to the lab. The
+normal build contains neither the switch nor the observer.
 In normal play the emulation thread can finish a drawing job, wait for
 the speed limiter and only then ask the render thread to swap. With
 `BIRD_PSP_EARLY_PRESENT=1` it queues that same swap behind the drawing job
@@ -292,6 +293,7 @@ provider SDK and LLVM with MIPS support. The following commands assume a
 configured Ninja tree in `build`. Keep this binary separate from the image.
 
 ```sh
+git apply "$lab/psp-present.patch"
 git apply "$lab/psp-probe.patch"
 cp "$lab/psp-observer.h" SDL/
 ninja -C build -j3 PPSSPPSDL

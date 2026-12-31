@@ -9,10 +9,10 @@ import tempfile
 
 root = Path(__file__).resolve().parents[3]
 system = root / "tools/system"
-patch = (system / "psp-present.patch").read_text()
+patch = (root / "tools/a53/press/psp-present.patch").read_text()
 for f in (system / "providers.sh", system / "psp-source-review.json", root / "tools/psp-cpu/prepare.sh"):
     text = f.read_text()
-    assert text.count("psp-present.patch") == 1 and text.index("psp-frames.patch") < text.index("psp-present.patch")
+    assert "psp-frames.patch" in text and "psp-present.patch" not in text
     assert "psp-probe" not in text
 
 head, body = patch.split("diff --git a/UI/NativeApp.cpp")

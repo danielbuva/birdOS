@@ -110,7 +110,6 @@ ninja -C sdl3-ttf/build -j3 install
     git apply /recipe/psp-ahead.patch
     git apply /recipe/psp-early.patch
     git apply /recipe/psp-frames.patch
-    git apply /recipe/psp-present.patch
     # StartEarly reads the desktop size before SDL has a display.
     if [[ -f /contract/panel.h ]]; then
         grep -qx '#define BIRD_DEVICE_FB_WIDTH 640U' /contract/panel.h

@@ -26,7 +26,6 @@ git apply "$recipe/psp-levels.patch"
 git apply "$recipe/psp-ahead.patch"
 git apply "$recipe/psp-early.patch"
 git apply "$recipe/psp-frames.patch"
-git apply "$recipe/psp-present.patch"
 
 # Only the disposable control drops the joined changes. enable.sh can
 # then restore any subset without applying the same changes twice.
