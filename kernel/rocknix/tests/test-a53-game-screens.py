@@ -61,4 +61,37 @@ with tempfile.TemporaryDirectory() as folder:
         assert struct.unpack_from(">II", raw, 16) == (w, h)
         size, = struct.unpack_from(">I", raw, 33)
         assert zlib.decompress(raw[41:41+size]) == bytes((w*3+1)*h-3)+b'\x03\x02\x01'
+# The app kit reports Menu on the release of a short tap. B acts on press.
+# Waiting with Menu held times out and turns the tap into a long press.
+for button in (316, 304):
+    clock = SimpleNamespace(ns=0, showing=True, fb=7)
+    keys = []
+    def send(code, value):
+        keys.append((code, value))
+        if (code == 316 and not value) or (code == 304 and value):
+            clock.showing = False
+
+    def wait(predicate):
+        for _ in range(3):
+            clock.ns += 1
+            if predicate():
+                return clock.ns
+            if not clock.showing:
+                clock.fb = 8
+        return None
+
+    def menu():
+        if not clock.showing:
+            clock.fb = 0  # No picture yet.
+        return clock.showing
+
+    pad = SimpleNamespace(key=send, now=lambda: clock.ns)
+    display = SimpleNamespace(game=1, menu=menu, one=lambda _: (1, clock.fb))
+    closed, tap = definitions("visits.py", "closed", "tap", p=pad, P=display, MENU=316, wait=wait,
+                              time=SimpleNamespace(sleep=lambda dt: setattr(clock, "ns", clock.ns+round(dt*1000))),
+                              held=lambda: [], pictures=lambda: {}, ms=lambda start, end: end-start)
+    result = closed({}, button)
+    assert keys == [(button, 1), (button, 0)]
+    assert (result["close_ms"], result["game_ms"]) == (1, 3), result
+
 print("game measurements: padded and unpadded rows, overlays, and captures at all three screen sizes")

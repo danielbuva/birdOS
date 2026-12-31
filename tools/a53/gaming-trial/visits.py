@@ -99,8 +99,14 @@ def wait(test, seconds=3):
     while time.monotonic() < end:
         if test(): return p.now()
         time.sleep(.001)
-def tap(code, hold=.08): p.key(code, 1); time.sleep(hold); t = p.now(); p.key(code, 0); return t   # Menu opens when it is let go
-def press(code): t = p.now(); p.key(code, 1); time.sleep(.06); p.key(code, 0); time.sleep(.12); return t   # everything in the menu acts when it goes down
+def tap(code, hold=.08):
+    p.key(code, 1)
+    try:
+        time.sleep(hold)
+        return p.now()  # Menu acts on release, both to open and to close.
+    finally:
+        p.key(code, 0)
+def press(code): t = p.now(); p.key(code, 1); time.sleep(.06); p.key(code, 0); time.sleep(.12); return t   # B and the direction buttons act on press
 def held():   # buttons the pad still says are down
     b = bytearray(96); fcntl.ioctl(p.padfd, 0x80604518, b); return [n for n in range(768) if b[n//8] >> n % 8 & 1]
 def flips(seconds):
@@ -116,7 +122,19 @@ def opened(name=None):
     if at and name: time.sleep(.05); o['photo'] = P.photo(name)
     return o
 def closed(o, code):
-    before = P.one(P.game)[1]; t = p.now(); p.key(code, 1); gone = wait(lambda: not P.menu()); first = wait(lambda: P.one(P.game)[1] != before); p.key(code, 0); time.sleep(.1)
+    before = P.one(P.game)[1]
+    if code == MENU:
+        t = tap(code)
+    else:
+        t = p.now()
+        p.key(code, 1)
+    try:
+        gone = wait(lambda: not P.menu())
+        first = gone and wait(lambda: P.one(P.game)[1] not in (0, before))
+    finally:
+        if code != MENU:
+            p.key(code, 0)
+    time.sleep(.1)
     o.update(close_ms=gone and ms(t, gone), game_ms=first and ms(t, first)); o['after'] = pictures(); o['held'] = held(); return o
 def visit(i, name=None):
     o = dict(before=pictures()); o.update(opened(name)); time.sleep(.4)
