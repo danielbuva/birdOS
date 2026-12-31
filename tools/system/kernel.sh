@@ -163,6 +163,8 @@ if [ "$panel_early" = 1 ]; then
         recipe_patch "$recipe/h700-panel-rg35xxsp.patch" -p1 --fuzz=0
         sed -n '/^static bool panel_mipi_loader_woke(/,/^}/p
                 /^static int panel_mipi_loader_reset(/,/^}/p
+                /^static unsigned int trial_ms(/,/^}/p
+                /^static int panel_mipi_enable(/,/^}/p
                 /^static int panel_mipi_wake(/,/^}/p
                 /^static int panel_mipi_prepare(/,/^}/p' drivers/gpu/drm/panel/panel-mipi.c >"$checks/panel-sp.inc"
         cc -std=c11 -Wall -Wextra -Werror -I"$checks" "$recipe/check-panel-rg35xxsp.c" -o "$checks/check-panel-sp"

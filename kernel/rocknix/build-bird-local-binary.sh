@@ -371,6 +371,10 @@ compile_worker() {
 		"-DBIRD_CONTRACT_HEADER=\"$ROOT/devices/$BIRD_DEVICE/bird-device-contract.h\""
 	[ "$COMPONENT" != bird-rescue ] || set -- "$@" -I "$BIRD_RESCUE_TRUST_DIR"
 	[ "$COMPONENT" != bird-early-init-onward ] || set -- "$@" -DBIRD_ONWARD
+	case "$COMPONENT:${BIRD_DEVICE:-}" in
+		bird-early-init:rg35xxsp|bird-early-init-onward:rg35xxsp)
+			set -- "$@" -DBIRD_PANEL_CONTROLS_BACKLIGHT ;;
+	esac
 	if [ "$COMPONENT" = bird-release-verify-source ]; then
 		python3 -B "$ROOT/tools/system/card.py" --input-header >"$OBJECT_PATH.inputs.h" || \
 			fail 'source release inventory generation failed'
