@@ -10,7 +10,9 @@ port opens.
 the first time 5.3 s for the general one and 0.5 s for the common ones, afterward 15 and 7 ms,
 because they are kept. The start screen of Zelda 64: Recompiled 1.2.2 stood there for two minutes
 (215 MB while its shaders were compiled, 53 MB with kept ones). With build 23 ports find the
-app too, see [below](#shown-on-a-handheld). In no build and not in the store's list.
+app too, see [below](#shown-on-a-handheld). In no build; the
+[store build list](../../tools/apps/list.tsv) holds Vulkan pending the two
+handheld checks below.
 
 ## What is in it
 
@@ -111,6 +113,18 @@ compiles some shaders of its own.
 
 `bin/check` needs no window. Its argument is the last check to run, 1 to 6, so a new driver can be
 tried one step at a time. 6 also times 4,000 draws.
+
+## Cloud test scope
+
+The [text page test](../../kernel/rocknix/tests/test-vulkan-page-ordinary.py)
+checks the actual text renderer in ten languages without a graphics API.
+The [isolated picture budget](../../kernel/rocknix/tests/test-vulkan-text-first-picture-budgets.py)
+measures that renderer at three panel sizes, not the cube or driver.
+[Page](../../kernel/rocknix/tests/test-vulkan-page-compilers.py) and
+[check](../../kernel/rocknix/tests/test-vulkan-check-compilers.py) compilation tests
+use pinned SDL2 2.30.12 and Vulkan-Headers 1.4.372, all ten generated shader
+headers and two ARM64 compilers. Compiling these source files is not linking
+the application, running CTS or testing the GPU.
 
 ## Owed on a handheld
 

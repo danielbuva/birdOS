@@ -318,14 +318,7 @@ static int pad_event(const SDL_Event *event) {
     return event->type >= SDL_JOYAXISMOTION && event->type < SDL_CONTROLLERAXISMOTION;
 }
 
-/* Stick position to -1..1, nothing near the middle, fine movement just past it. */
-static float tilt(int value) {
-    float v = value / 32767.0f, dead = 0.18f;
-    float past = (v < 0 ? -v : v) - dead;
-    if (past <= 0) return 0;
-    past /= 1 - dead;
-    return (v < 0 ? -past : past) * past;
-}
+#include "pad-tilt.h"
 
 /* What the sticks and a held direction have done since the last time round. */
 static void tick(void) {

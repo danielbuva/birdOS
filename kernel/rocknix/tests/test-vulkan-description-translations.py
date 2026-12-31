@@ -19,7 +19,7 @@ KIT = ROOT / 'apps/kit'
 KEYS = ('For ports that need Vulkan. They find it from build 22 on.',
         'This is an experiment. Some games will not start, or draw wrong pictures.')
 LANGS = ('de', 'es', 'fr', 'it', 'ja', 'ko', 'pt', 'ru', 'zh')
-source = (ROOT / 'apps/vulkan/page.c').read_text()
+source = (ROOT / 'apps/vulkan/page-text.h').read_text()
 for y, color, key in zip((180, 250), ('KIT_TEXT', 'KIT_QUIET'), KEYS):
     assert f'kit_text_wrap(24, {y}, 390, 2, {color}, "{key}");' in source
 

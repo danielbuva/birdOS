@@ -36,6 +36,8 @@ APPS = {
     "playtime": (("apps/playtime/screen.c",), ()),
     "patches": (("apps/patches/patches-main.c","apps/patches/patches.c"), ()),
     "games": (("apps/games/games.c",), ()),
+    # Native music UI executable only; no skin generation or media playback.
+    "warbler-deck": (("apps/warbler-deck/deck.c",), ()),
 }
 cc = os.environ.get("BIRD_Q8_CC")
 if not cc:
@@ -104,4 +106,12 @@ with tempfile.TemporaryDirectory(prefix="bird-device-default-") as tmp:
         else:
             print(f"{component} {len(outputs[0])} {hashlib.sha256(outputs[0]).hexdigest()}",flush=True)
 print(f"PASS {len(APPS)+2-len(held)} actual ARM64 program pairs byte-for-byte; {len(held)} held by existing build gates")
-print("NOT BUILT: external providers, Photos decoder, Terminal generated font/libvterm, Browser WPE, Achievements SDK, other apps and startup/device builds")
+print("NOT RUN BY THIS TEST: other app/SDK builds; see these independent parity gates:")
+for test in ("test-terminal-default-device-build.py", "test-achievements-default-device-build.py",
+             "test-photos-default-device-build.py", "test-system-app-default-device-build.py",
+             "test-bluetooth-default-device-build.py", "test-transfer-default-device-build.py",
+             "test-remote-default-device-build.py"):
+    assert (Path(__file__).parent / test).is_file(), test
+    print("  " + test)
+print("NOT ESTABLISHED BY THIS TEST: full external provider/Browser WPE/streaming-engine "
+      "builds, production SDK, complete image, startup/device or theme parity.")

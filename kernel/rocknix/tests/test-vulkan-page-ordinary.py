@@ -2,7 +2,6 @@
 """Whole actual draw_page function with invented labels; no graphics API."""
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -14,16 +13,13 @@ CC=shutil.which("clang") or shutil.which("gcc")
 if sys.platform!="linux" or not CC:
     print("SKIP: Vulkan text page requires Linux and compiler")
     sys.exit(77)
-source=(ROOT/"apps/vulkan/page.c").read_text()
-body,=re.findall(r"static void draw_page\(void\)\n\{.*?\n\}", source,re.S)
 with tempfile.TemporaryDirectory(prefix="bird-vulkan-page-") as name:
     tmp=Path(name)
     words=tmp/"words"
     subprocess.run([sys.executable,"-B", ROOT/"generate-launcher-menu.py",
                     "--languages",words],check=True)
-    (tmp/"vulkan-page-fixture.h").write_text(body+"\n")
     exe=tmp/"page"
-    subprocess.run([CC,"-std=gnu11","-O2","-I",KIT,"-I",tmp,
+    subprocess.run([CC,"-std=gnu11","-O2","-I",KIT,
                     Path(__file__).with_name("vulkan-page-ordinary-host.c"),
                     KIT/"bird-kit.c",KIT/"qrcodegen.c","-lm","-o",exe],check=True)
     for lang in ("","de","es","fr","it","ja","ko","pt","ru","zh"):

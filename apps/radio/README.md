@@ -3,8 +3,12 @@
 Internet radio, as an optional [app](../../docs/APPS.md). The RG34XX-SP has no FM receiver that
 we know of, so stations come over Wi-Fi.
 
-State: **the app is written, tested on a computer and packs as a `.birdapp`. It is in no build and
-the store does not exist yet. Nothing has run on a handheld.**
+State: the [app recipe](build.sh) builds Radio, and the
+[app store build list](../../tools/apps/list.tsv) includes it. That list alone
+does not establish a published or installed package. [Native display tests](../../kernel/rocknix/tests/test-radio-screen-size.py)
+and [isolated ARM64 guest first-picture tests](../../kernel/rocknix/tests/test-radio-first-picture-budgets.py)
+cover 720 x 480, 640 x 480 and 720 x 720 with fictional station names.
+These checks do not establish live reception, audio playback or a handheld result.
 
 ## Using it
 

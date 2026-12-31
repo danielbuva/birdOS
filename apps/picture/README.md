@@ -4,12 +4,16 @@ Shape, size and sharpness of the picture for each system or for all at once, and
 [frame and screen effect](../../docs/PICTURE_FRAMES.md) for all games, a system or one game.
 **Settings > Screen & sound > Game picture** once the app is added.
 
-State: tested on a computer. In no build, on no unit. Every build already reads the first three settings when a
-game starts. BEZEL and SCREEN EFFECT need a RetroArch built with `bird-frame.patch`.
+State: the [app recipe](build.sh) builds the Picture settings UI.
+[Native layout tests](../../kernel/rocknix/tests/test-picture-compound-size.py)
+and [isolated ARM64 guest first-picture tests](../../kernel/rocknix/tests/test-picture-first-picture-budgets.py)
+cover 720 x 480, 640 x 480 and 720 x 720. These do not establish an installed-image
+or in-game display result. The game launcher reads the first three settings when
+a game starts. BEZEL and SCREEN EFFECT need a RetroArch built with `bird-frame.patch`.
 
 | Row | Choices |
 | --- | --- |
-| ASPECT RATIO | ORIGINAL, FILL the whole 3:2 screen, or SQUARE pixels |
+| ASPECT RATIO | ORIGINAL, FILL (stretch to the whole screen), or SQUARE pixels |
 | INTEGER SCALING | Every pixel the same size, often with a border. Off: as large as fits |
 | SMOOTHING | Smoothed or sharp pixels |
 | BEZEL | None, SLATE, SHELL or GLOW |
