@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""T3y: real pinned Photos decoder positive BMP/GIF guest check.
+"""T3y/af: real pinned Photos decoder positive BMP/GIF/PNG/WebP guest check.
 
 Use the V1d comparison toolchain and source pins. The unmodified recipe
 compiles decoder objects/libraries; a test-only driver links a separate
 diagnostic against those real objects. Only that diagnostic runs in QEMU,
-on two original 4x2 color patterns generated in scratch. No user media,
+on four original 4x2 images generated in scratch. No user media,
 viewer, file mutation, fault inputs, external content or device.
 """
 import json
@@ -49,7 +49,7 @@ def main():
     try:
         from PIL import Image
     except ImportError:
-        print("SKIP: Pillow required to generate the two original tiny patterns")
+        print("SKIP: Pillow required to generate the original tiny patterns")
         sys.exit(77)
     for compiler in (cc, cxx):
         assert "clang version 19.1.7" in subprocess.check_output([*compiler, "--version"], text=True)
@@ -83,12 +83,19 @@ def main():
         bmp, gif = work / "original.bmp", work / "original.gif"
         original.convert("RGB").save(bmp)
         original.save(gif, optimize=False)
-        before = [p.read_bytes() for p in (bmp, gif)]
-        result = subprocess.run([qemu, diagnostic, bmp, gif], capture_output=True,
+        alpha = Image.new("RGBA", (4, 2))
+        alpha.putdata([(240,32,16,255),(16,96,208,128),(64,192,32,64),(240,208,48,0),
+                       (16,96,208,200),(240,208,48,32),(240,32,16,1),(64,192,32,255)])
+        png, webp = work / "original.png", work / "original.webp"
+        alpha.save(png)
+        alpha.save(webp, lossless=True, exact=True)
+        inputs = (bmp, gif, png, webp)
+        before = [p.read_bytes() for p in inputs]
+        result = subprocess.run([qemu, diagnostic, *inputs], capture_output=True,
                                 text=True, check=True, timeout=30)
         print(result.stdout, end="")
-        assert [p.read_bytes() for p in (bmp, gif)] == before
-        for kind in ("BMP", "GIF"):
+        assert [p.read_bytes() for p in inputs] == before
+        for kind in ("BMP", "GIF", "PNG", "WebP"):
             for turn in range(4):
                 assert f"PASS {kind} quarter-turn {turn}: eight exact original pixels" in result.stdout
 
