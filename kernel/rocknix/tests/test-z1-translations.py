@@ -29,10 +29,21 @@ REVIEWED={
         "Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.": ('DÉCONNECTÉ, VOUS NE GAGNEZ PAS DE SUCCÈS. CEUX EN ATTENTE RESTENT SUR LA CARTE ET SERONT ENVOYÉS À LA RECONNEXION.','wrap'),
         "Couldn't sign in. Try again.": ('CONNEXION IMPOSSIBLE. RÉESSAYEZ.','text'),
     },
+    "de": {
+        'A DETAILS   B BACK': ('A DETAILS   B ZURÜCK','hint'),
+        'DETAILS': ('DETAILS','text'),
+        'THE PC IS SLOW. CLOSE OTHER APPS ON IT': ('PC LANGSAM. ANDERE APPS SCHLIESSEN.','text'),
+        'Connected. Waiting for the other handheld...': ('VERBUNDEN. WARTE AUF DAS ANDERE GERÄT...','text'),
+        'ALSO RINGS DURING GAMES': ('KLINGELT AUCH IM SPIEL','text'),
+        "Couldn't sign in. Try again.": ('ANMELDUNG FEHLGESCHLAGEN. VERSUCHE ES ERNEUT.','wrap'),
+        "Achievements you earn offline are saved on the card and sent the next time you're online.": ('OFFLINE VERDIENTE ERFOLGE BLEIBEN AUF DER KARTE UND WERDEN GESENDET, SOBALD DU WIEDER ONLINE BIST.','wrap'),
+        "Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.": ('OHNE ANMELDUNG SAMMELST DU KEINE ERFOLGE. AUSSTEHENDE ERFOLGE BLEIBEN AUF DER KARTE UND WERDEN NACH DER ANMELDUNG GESENDET.','wrap'),
+    },
 }
 MENU={
     "es": {"ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES":"AÑADE JUEGOS: GAME BOY, NES, SNES, MEGA DRIVE, ARCADE O PSP"},
     "fr": {'ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES':'AJOUTEZ : GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OU PSP'},
+    "de": {'FASTEST GRAPHICS. APPLIES TO THE NEXT GAME': 'SCHNELLSTE GRAFIK. AB NÄCHSTEM SPIEL', 'THE MOST WIDELY USED': 'AM WEITESTEN VERBREITET', 'SOME GAMES ONLY WORK ON ONE': 'MANCHE SPIELE LAUFEN NUR AUF EINEM', 'ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES': 'SPIELE HINZUFÜGEN: GB, NES, SNES, MD, ARCADE ODER PSP', 'FASTEST': 'AM RASCHSTEN', 'OPENS FASTEST. EXTRAS YOU': 'STARTET AM RASCHSTEN.', 'TURN ON STILL WORK': 'AKTIVE EXTRAS BLEIBEN AN'},
 }
 cc=shutil.which(os.environ.get("CC","cc"))
 if sys.platform!="linux" or not cc:

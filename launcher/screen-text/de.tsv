@@ -21,16 +21,16 @@ PASSWORD	PASSWORT
 Your password isn't saved	WIRD EINMAL GESENDET UND NIE GESPEICHERT
 Signing in	MELDE AN
 Couldn't reach RetroAchievements. Try again in a moment.	RETROACHIEVEMENTS ANTWORTET NICHT. GLEICH NOCH EINMAL VERSUCHEN.
-Couldn't sign in. Try again.	DAS HAT NICHT GEKLAPPT.
+Couldn't sign in. Try again.	ANMELDUNG FEHLGESCHLAGEN. VERSUCHE ES ERNEUT.
 EARNED	VERDIENT
 This list is damaged. Update your games to download it again.	DIESE LISTE IST BESCHÄDIGT. AKTUALISIERE DEINE SPIELE, UM SIE NEU ZU HOLEN.
-A DETAILS   B BACK	A WAS TUN   B ZURÜCK
+A DETAILS   B BACK	A DETAILS   B ZURÜCK
 MY GAMES	MEINE SPIELE
 No achievement lists yet. Play a game and then update, or download the lists for all your games now.	NOCH HAT KEIN SPIEL EINE LISTE. SPIELE EINS UND AKTUALISIERE, ODER HOLE ALLE LISTEN AUF EINMAL.
 ACHIEVEMENTS / MY GAMES	ERFOLGE / MEINE SPIELE
 A OPEN   B BACK	A ÖFFNEN   B ZURÜCK
 ACHIEVEMENTS / HOW IT WORKS	ERFOLGE / WAS ZÄHLT
-Achievements you earn offline are saved on the card and sent the next time you're online.	WAS DU VERDIENST, BLEIBT AUF DER KARTE, AUCH OHNE STROM, UND GEHT RAUS, SOBALD DU ONLINE BIST.
+Achievements you earn offline are saved on the card and sent the next time you're online.	OFFLINE VERDIENTE ERFOLGE BLEIBEN AUF DER KARTE UND WERDEN GESENDET, SOBALD DU WIEDER ONLINE BIST.
 Send them within 14 days. After that they still count, but they're dated the day you send them.	INNERHALB VON 14 TAGEN SENDEN. SPÄTERE ZÄHLEN AUCH, ABER MIT DEM TAG DES SENDENS.
 All achievements count as casual (softcore). Hardcore mode, leaderboards and play time don't work offline, because RetroAchievements can't check them without a connection.	ALLES ZÄHLT ALS LOCKER (SOFTCORE). HARDCORE, BESTENLISTEN UND SPIELZEIT NICHT, WEIL RETROACHIEVEMENTS SIE OHNE NETZ NICHT PRÜFEN KANN.
 Each game needs its achievement list first. Lists for recently played games download when you're online.	EIN SPIEL BRAUCHT ERST SEINE LISTE. ZULETZT GESPIELTE BEKOMMEN SIE, SOBALD DU ONLINE BIST.
@@ -49,7 +49,7 @@ This reads each game once, which takes longer for large disc games. You can stop
 DOWNLOAD	HOLEN
 NOT NOW	JETZT NICHT
 Sign out?	ABMELDEN?
-Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	DIE SPIELE SAMMELN NICHT MEHR. WAS WARTET, BLEIBT AUF DER KARTE UND GEHT RAUS, WENN DU DICH WIEDER ANMELDEST.
+Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	OHNE ANMELDUNG SAMMELST DU KEINE ERFOLGE. AUSSTEHENDE ERFOLGE BLEIBEN AUF DER KARTE UND WERDEN NACH DER ANMELDUNG GESENDET.
 SIGN OUT	ABMELDEN
 STAY	BLEIBEN
 Signing out	MELDE AB
@@ -275,7 +275,7 @@ A START   ARROWS CHANGE   B BACK	A START   PFEILE ÄNDERN   B ZURÜCK
 A PAUSE   X 1 MORE MINUTE   Y END   B BACK	A PAUSE   X 1 MIN MEHR   Y ENDE   B ZURÜCK
 A RESUME   X 1 MORE MINUTE   Y END   B BACK	A WEITER   X 1 MIN MEHR   Y ENDE   B ZURÜCK
 RINGS %s	KLINGELT %s
-ALSO RINGS DURING GAMES	SPIEL RUHIG. ES KLINGELT AUCH IM SPIEL
+ALSO RINGS DURING GAMES	KLINGELT AUCH IM SPIEL
 PAUSED	PAUSIERT
 LAP %d	RUNDE %d
 A STOP   X LAP   B BACK (KEEPS RUNNING)	A STOPP   X RUNDE   B ZURÜCK, LÄUFT WEITER
@@ -423,7 +423,7 @@ Asking the PC...	FRAGE DEN PC...
 WEAK WI-FI. MOVE CLOSER TO THE ROUTER	SCHWACHES WLAN. NÄHER AN DEN ROUTER
 2.4 GHZ WI-FI IS CROWDED. TRY 5 GHZ	2,4-GHZ-WLAN IST VOLL. 5 GHZ PROBIEREN
 SLOW NETWORK. IS THE PC ON A CABLE?	LANGSAMES NETZ. HÄNGT DER PC AM KABEL?
-THE PC IS SLOW. CLOSE OTHER APPS ON IT	DER PC SENDET SEIN BILD LANGSAM
+THE PC IS SLOW. CLOSE OTHER APPS ON IT	PC LANGSAM. ANDERE APPS SCHLIESSEN.
 TOO DEMANDING. TRY A LOWER PICTURE QUALITY	ZU VIEL FÜRS GERÄT. LEICHTERES BILD WÄHLEN
 NOTES	NOTIZEN
 Couldn't save the note. Is the card full?	NOTIZ NICHT GESPEICHERT. IST DIE KARTE VOLL?
@@ -996,7 +996,7 @@ Disconnecting...	SCHLIESSE DIE VERBINDUNG...
 Not found. Check the code, and that both are on the same Wi-Fi.	NICHT GEFUNDEN. CODE PRÜFEN UND OB BEIDE IM SELBEN WLAN SIND.
 Looking for the other handheld over Bluetooth...	SUCHE DAS ANDERE GERÄT PER BLUETOOTH...
 Not found. Check the code, and that the other handheld still shows it.	NICHT GEFUNDEN. CODE PRÜFEN UND OB DER ANDERE SCHIRM IHN NOCH ZEIGT.
-Connected. Waiting for the other handheld...	VERBUNDEN. WARTE AUF DAS ANDERE SPIEL...
+Connected. Waiting for the other handheld...	VERBUNDEN. WARTE AUF DAS ANDERE GERÄT...
 The game didn't start on the other handheld.	DAS ANDERE SPIEL STARTETE NICHT.
 Starting...	STARTET...
 2 PLAYERS	2 SPIELER
@@ -1181,7 +1181,7 @@ The card couldn't be read. The state wasn't saved.	Karte nicht lesbar. Der Spiel
 The battery save couldn't be read. This session won't be saved.	Batteriespeicher nicht lesbar. Diese Sitzung wird nicht gespeichert.
 CONNECT	VERBINDET
 DISCONNECT	TRENNT
-DETAILS	WAS TUN
+DETAILS	DETAILS
 SCAN AGAIN	SUCHEN
 TRY AGAIN	NOCH MAL
 TYPE PASSWORD	PASSWORT
