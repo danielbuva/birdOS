@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The early start with the data partition opened beside the release check (two_lines.py) and with bird/ in one file (packed.py).
 
-usage: check-two-lines.py [--reuse-reads] [--ahead-events] [--warm-order 2|3|4] [--map-later] [--only NAME,...] [--forms NAME,...] [--times N] [--keep DIR] [--late DIRECTORY] QEMU IMAGE DTB BUSYBOX DOSFSTOOLS INIT_SCRIPTS
+usage: check-two-lines.py [--reuse-reads] [--ahead-events] [--warm-order 2|3|4] [--script-folder] [--map-later] [--only NAME,...] [--forms NAME,...] [--times N] [--keep DIR] [--late DIRECTORY] QEMU IMAGE DTB BUSYBOX DOSFSTOOLS INIT_SCRIPTS
 
 Starts Linux on the h700-qemu.patch board with the real /init, launcher, early
 programs, release loader and hooks, on the same card in these forms: one (today's), both
@@ -19,6 +19,7 @@ the one made on the build computer. Use --map-later for a kernel with map_later.
 --ahead-events makes bird-ahead wait for the partition with inotify.
 --warm-order selects the order of the reads in bird-warm. 3 looks up the last two
 names on SYSTEM and reads PID 1 early. 4 brings just the lookups forward.
+--script-folder opens the folder for the final scripts before /init moves /flash.
 All have to arrive with the same mounts. A damaged release, and every step of
 the data partition that can fail, has to stop all with the same reason, with
 nothing left mounted and PID 1 never started. A BIRD that was not closed has to be repaired on
@@ -277,6 +278,7 @@ class Bench:
                 source = {"lists": "tables"}.get(hint, hint)
                 storage = 1 + reuse if hint == "lists" else 0
                 run("aarch64-linux-gnu-gcc", *flags, seal, f"-DBIRD_WARM={self.args.warm_order}", f"-DBIRD_STORAGE_TOO={storage}",
+                    f"-DBIRD_SCRIPT_FOLDER={int(self.args.script_folder)}",
                     f"-DBIRD_SELECTED_RELEASE={2 * reuse}", f"-DMAP_LATER={int(self.args.map_later)}",
                     f"-DBIRD_AHEAD_EVENTS={int(self.args.ahead_events)}", "-I", STOCK,
                     ROOT/f"tools/system/early-{source}.c", "-o", root/f"usr/sbin/bird-{source}")
@@ -741,6 +743,7 @@ def main():
     parser.add_argument("--times", type=int, default=0)
     parser.add_argument("--reuse-reads", action="store_true")
     parser.add_argument("--ahead-events", action="store_true")
+    parser.add_argument("--script-folder", action="store_true")
     parser.add_argument("--warm-order", type=int, choices=(2, 3, 4), default=2)
     parser.add_argument("--map-later", action="store_true")
     parser.add_argument("--first", action="store_true")

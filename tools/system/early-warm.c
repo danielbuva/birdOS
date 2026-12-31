@@ -28,6 +28,8 @@
  * waited 8 to 11 ms behind the reads for the files below, in each of four starts on A.
  * With -DBIRD_WARM=4 only the two lookups come forward. Reading the
  * program itself can take the place of requests for the settings.
+ * With -DBIRD_SCRIPT_FOLDER=1 open the scripts folder with the other
+ * folders. The actual reads stay last, even if /init moves /flash.
  * Freestanding AArch64 Linux.
  */
 #define MOST (64 * 1024)    /* of one file, and bird-ready takes no longer one */
@@ -80,6 +82,9 @@ static const char *const looked_at_system[] = { "etc/profile.d/999-export" };
 static const char *const read_system[] = { "usr/bin/bird-ready" };
 #ifndef BIRD_WARM
 #define BIRD_WARM 1
+#endif
+#ifndef BIRD_SCRIPT_FOLDER
+#define BIRD_SCRIPT_FOLDER 0
 #endif
 #define BLOCK (128 * 1024)
 /* Whole files, in this order: the way to "ready", then the menu's shell. */
@@ -190,6 +195,7 @@ static int run(long argc, const char *const *argv)
     long storage, data, system;
     if (argc != 5 || (data = folder(argv[2])) < 0 || (storage = folder(argv[1])) < 0 || (system = folder(argv[3])) < 0)
         return 1;
+    long release = BIRD_WARM >= 2 && BIRD_SCRIPT_FOLDER ? folder(argv[4]) : -1;
     warm(storage, 0, 0, next_storage, COUNT(next_storage));
     list(storage, UPDATE);
     warm(data, 0, 0, next_data, COUNT(next_data));
@@ -211,7 +217,8 @@ static int run(long argc, const char *const *argv)
     done(data);
     warm_whole(system, line + program_first, COUNT(line) - program_first);
     warm_whole(system, shell, COUNT(shell));
-    long release = folder(argv[4]);
+    if (release < 0)
+        release = folder(argv[4]);
     if (release >= 0)
         warm_whole(release, scripts, COUNT(scripts));
     return 0;

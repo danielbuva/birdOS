@@ -173,10 +173,12 @@ fi
 # 3 and 4 also look up /init's last two names on SYSTEM before the settings.
 # Only 3 brings the contents of PID 1 forward as well. Both experiments are off.
 early_warm=2
+# Keep the scripts folder open across the move of /flash. The scripts still come last.
+early_script_folder=0
 if [ "$early_warm" != 0 ]; then
     "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
         -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \
-        -DBIRD_WARM="$early_warm" /recipe/early-warm.c -o usr/sbin/bird-warm
+        -DBIRD_WARM="$early_warm" -DBIRD_SCRIPT_FOLDER="$early_script_folder" /recipe/early-warm.c -o usr/sbin/bird-warm
 fi
 # The ordinary way from the menu to PID 1 in one program, where the script starts about 25: applications 30 to 50 ms
 # sooner (estimate). /init execs it when it is there, and it goes on with the script at anything that isn't ordinary.

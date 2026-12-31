@@ -127,11 +127,43 @@ with tempfile.TemporaryDirectory() as directory:
     # With 4, only /init's two lookups arrive early. PID 1 stays after the settings.
     assert said[2] == said[0][:at] + said[1][at:at + 2] + said[0][at:]
     assert said[2].count(f"whole {line[0]}") == 1
+    # /init can move /flash away before the last two scripts are opened.
+    # Move the folder on the first settings lookup, without a timer or a mount.
+    move = tmp / "move.h"
+    move.write_text("""#define _GNU_SOURCE
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/stat.h>
+static int move_on_stat(int fd, const char *path, struct stat *st, int flags)
+{
+    static int moved;
+    if (!moved++ && rename("scripts", "moved"))
+        perror("moving scripts");
+    return fstatat(fd, path, st, flags);
+}
+#define fstatat move_on_stat
+""")
+    for keep in (0, 1):
+        subprocess.run([CC, "-DBIRD_HOST", "-O1", "-Wall", "-Wextra", "-Werror", "-DBIRD_WARM=3",
+                        f"-DBIRD_SCRIPT_FOLDER={keep}", "-include", move, ROOT / "tools/system/early-warm.c",
+                        "-o", tmp / "moving"], check=True)
+        got = subprocess.run([tmp / "moving", *roots], cwd=tmp, capture_output=True, text=True, check=True)
+        assert not got.stderr and not scripts.exists()
+        (tmp / "moved").rename(scripts)
+        observed = [" ".join(x.split()[:2]) for x in got.stdout.splitlines()]
+        assert observed == (said[1] if keep else said[1][:-len(own)]), observed[-4:]
+        if keep:
+            absent = subprocess.run([tmp / "moving", *roots[:3], "absent"], cwd=tmp, capture_output=True,
+                                    text=True, check=True)
+            assert not absent.stderr and not scripts.exists()
+            (tmp / "moved").rename(scripts)
+            assert [" ".join(x.split()[:2]) for x in absent.stdout.splitlines()] == said[1][:-len(own)]
     (scripts / "supervisor.sh").unlink(), (scripts / "first-frame-prep.sh").unlink(), scripts.rmdir()
     assert ask(*roots, program="warm-shell") == (0, first + [["whole", x] for x in line + shell])
 
 recipe = (ROOT / "tools/system/early.sh").read_text()
 assert "\nearly_warm=2\n" in recipe and recipe.count("early-warm.c") == 1
+assert "\nearly_script_folder=0\n" in recipe
 call = "[ ! -x /usr/sbin/bird-warm ] || /usr/sbin/bird-warm /storage /birddata /sysroot /flash/bird &\n"
 assert hook.count("bird-warm") == 2 and call in hook
 # After /storage is open, before the folder it also reads is moved.
