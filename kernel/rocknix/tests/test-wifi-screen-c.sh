@@ -18,10 +18,13 @@ if grep -n 'wifi_argv\[[0-9]\] *= *screen->password' "$SCREEN"; then
 fi
 
 CC=${CC:-clang}
-"$CC" -std=c11 -O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wall -Wextra -Werror \
-	-Wno-unused-function -Wno-unused-variable -Wno-macro-redefined \
-	-I "$ROOT/launcher" \
-	"$ROOT/kernel/rocknix/tests/wifi-screen-host.c" -o "$TMP/wifi-screen-host"
+check_wifi_screen() {
+    "$CC" -std=c11 -O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+        -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -Wno-macro-redefined \
+        -I "$ROOT/launcher" "$@" \
+        "$ROOT/kernel/rocknix/tests/wifi-screen-host.c" -o "$TMP/wifi-screen-host"
+    "$TMP/wifi-screen-host"
+}
 # The Linux cloud sandbox may refuse LeakSanitizer's process inspection.
 # Probe an independent clean binary, not the Wi-Fi test. Retain ASan/UBSan,
 # every assertion and the cross-build checks; report the absent facility.
@@ -29,21 +32,25 @@ printf 'int main(void) { return 0; }\n' | "$CC" -std=c11 -O1 \
     -fsanitize=address,undefined -fno-sanitize-recover=undefined \
     -x c - -o "$TMP/sanitizer-control"
 leak_unavailable=no
-if "$TMP/sanitizer-control" >"$TMP/sanitizer-control.log" 2>&1; then
-    "$TMP/wifi-screen-host"
-else
-    status=$?
+status=0
+"$TMP/sanitizer-control" >"$TMP/sanitizer-control.log" 2>&1 || status=$?
+if [ "$status" -ne 0 ]; then
     if [ "$status" -eq 1 ] &&
        grep -Fq 'LeakSanitizer has encountered a fatal error' "$TMP/sanitizer-control.log" &&
        grep -Fq 'LeakSanitizer does not work under ptrace' "$TMP/sanitizer-control.log" &&
        ! grep -Eq 'ERROR: AddressSanitizer|runtime error:' "$TMP/sanitizer-control.log"; then
         leak_unavailable=yes
-        ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}detect_leaks=0" "$TMP/wifi-screen-host"
+        export ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}detect_leaks=0"
     else
         cat "$TMP/sanitizer-control.log" >&2
         exit "$status"
     fi
 fi
+
+check_wifi_screen
+for device in rg35xxsp rgcubexx; do
+    check_wifi_screen "-DBIRD_CONTRACT_HEADER=\"$ROOT/devices/$device/bird-device-contract.h\""
+done
 
 # The device build, with and without Wi-Fi, when an AArch64 toolchain exists.
 FLAGS='--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror'

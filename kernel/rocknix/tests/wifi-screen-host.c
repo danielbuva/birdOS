@@ -5,6 +5,7 @@
  * it drew. With BIRD_WIFI_SCREENSHOTS=DIR it also writes each frame shown
  * before a press as DIR/frame-NN.ppm. */
 
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -518,6 +519,9 @@ static void script(const u16 *codes, int count) {
 }
 
 static u32 at(int x, int y) {
+    /* The checks use the coordinates of the 720-wide layout. */
+    x -= (720 - (int)BIRD_DEVICE_FB_WIDTH) / 2;
+    assert((unsigned)x < BIRD_DEVICE_FB_WIDTH && (unsigned)y < BIRD_DEVICE_FB_HEIGHT);
     return host_frame[y * BIRD_DEVICE_FB_WIDTH + x];
 }
 
