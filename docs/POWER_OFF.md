@@ -34,6 +34,9 @@ don't shorten it.
 
 1. **Wait for the last process, not for a clock** (step 7). TERM, up to 21 s, KILL, up to 5 s. 21 s
    is what `bird-scope` gives a live save. The old "10 s" lasted 11 to 13 E, since it also read `/proc` every round.
+   During that wait PID 1 gives the Wi-Fi daemon (`iwd`) its usual 100 ms to stop. It normally waits a fixed
+   second after TERM and has no persistent state to save. Only the service's own process can be ended early.
+   Its deadline runs alongside the wait for games and other writers.
 2. **Settings compared without a program** (step 5). bash compares the two files itself. A difference, a missing or empty
    file or a zero byte starts the script as before. The log keeps its lines, so `bird-bench.py shutdown` reads it.
    Before replacing a settings backup, the script checks the copy for a complete last line,

@@ -218,6 +218,10 @@ def main():
         tmp = Path(tmp)
         root = tmp / "root"
         root.mkdir()
+        wait = tmp / "shutdown-wait"
+        subprocess.run([cc, "-std=gnu11", "-O1", "-Wno-missing-field-initializers",
+                        TABLE.with_name("shutdown-wait.c"), "-o", wait], check=True)
+        subprocess.run([wait], check=True, timeout=10)
         binary = tmp / "bird-init"
         subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-missing-field-initializers",
                         f'-DBIRD_INIT_TABLE="{TABLE}"', f'-DTROOT="{root}"', "-DSHUTDOWN_LIMIT_MS=4000", "-DCARD_STUCK_MS=1500",
