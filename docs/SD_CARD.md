@@ -1,8 +1,8 @@
 # SD card latency
 
-How reads reach the card, what was changed to make them faster, and what C
-still has to confirm. **Installed on A, B and C since 2026-12-21.** Times come
-from an emulated guest unless they say C.
+The measurements below describe specific builds and cards. For the current
+[card speed choice](CARD_1V8.md#two-start-files), distinguish the speed
+requested at startup from the speed the controller actually uses.
 
 SYSTEM is a zstd squashfs file on the exFAT data partition, mounted through
 a loop device. A program start goes page fault, squashfs, loop, exFAT, card.
@@ -90,16 +90,15 @@ Reads of 1 MiB do not change.
 
 ## The bus is at its limit
 
-The card runs in High Speed: 50 MHz, four bits, 25 MB/s in theory, 23.8 MB/s
-[measured in the loader](../kernel/uboot-fast/README.md). Faster modes need
-1.8 V signalling. **The chip can give it**: bit 0 of `0x0300b350` moves the
-slot's pins, and Linux could switch the card once the menu is up. That is
-written, tested in an emulator, has run on one handheld, and is off:
-[CARD_1V8](CARD_1V8.md). The vendor's device tree leaves it off for this slot.
-A card leaves the 1.8 V mode only when its power goes, and its rail, `cldo3`,
-also feeds most other pins and stays on in every restart. After a hang the boot
-ROM would meet such a card at 3.3 V, which has to be tried first. Without it,
-what is left is reading fewer bytes, in longer runs, while something else happens.
+At Standard speed the four-bit bus runs at 50 MHz. Its theoretical limit is
+25 MB/s and the loader [measured 23.8 MB/s](../kernel/uboot-fast/README.md).
+This limit applies to Standard mode. Fast mode asks [START to switch before
+Linux](CARD_1V8.md#before-linux). Linux inherits the card session. The
+earlier experiment that switched after the menu appeared remains disabled.
+
+A restart does not cut power to the slot. A card can therefore remain at
+1.8 V across a restart. See [restart handling](CARD_1V8.md#a-restart-with-the-card-still-at-18-v)
+for the recovery path.
 
 A build that switches the card keeps two words of the clock chip for good,
 `0x07000120` and `0x07000124`. The trials of [deep sleep](DEEP_SLEEP.md) use the
