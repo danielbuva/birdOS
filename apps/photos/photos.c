@@ -452,7 +452,12 @@ static void schedule(void)
 
 /* Part of a picture, stretched to w x h pixels and placed with its corner at x, y. Pixels
  * are repeated or skipped: what stays on the screen is always 1 to 1. */
+#if KIT_NARROW
+static inline __attribute__((always_inline)) void stretch_mark(const struct picture *from, int x, int y, int w, int h,
+                         int left, int up, int right, int down, bool mark)
+#else
 static void stretch(const struct picture *from, int x, int y, int w, int h, int left, int up, int right, int down)
+#endif
 {
     left = left < x ? x : left;
     up = up < y ? y : up;
@@ -472,8 +477,18 @@ static void stretch(const struct picture *from, int x, int y, int w, int h, int 
                 *out++ = in[at >> 32];
         }
     }
-    kit_changed(left, up, right - left, down - up);
+#if KIT_NARROW
+    if (mark)
+#endif
+        kit_changed(left, up, right - left, down - up);
 }
+#if KIT_NARROW
+static void stretch(const struct picture *from, int x, int y, int w, int h,
+                    int left, int up, int right, int down)
+{
+    stretch_mark(from, x, y, w, h, left, up, right, down, true);
+}
+#endif
 
 static const char *reason(int state)
 {
@@ -624,11 +639,29 @@ static void draw_picture(void)
         best = fit[e->fit].picture;
     else if (e->thumb != NOTHING && !e->turn && thumb[e->thumb].picture->state >= PREVIEW)
         best = thumb[e->thumb].picture;
+#if KIT_NARROW
+    if (best && frame(&x, &y, &w, &h)) {
+        /* frame() centers smaller axes and clamps larger ones to the
+         * panel edges. A covering frame overwrites every pixel itself. */
+        bool covering = w >= KIT_W && h >= KIT_H;
+        if (!covering)
+            kit_fill(0, 0, KIT_W, KIT_H, 0);
+        /* On a letterboxed picture, the clear already marked the entire
+         * panel, so do not mark the image's subrectangle again. */
+        stretch_mark(best, x, y, w, h, 0, 0, KIT_W, KIT_H, covering);
+        draw_info();
+        return;
+    }
+    kit_fill(0, 0, KIT_W, KIT_H, 0);
+    if (e->fit != NOTHING && fit[e->fit].picture->state < 0)
+        kit_text_center(200, 3, KIT_QUIET, reason(fit[e->fit].picture->state));
+#else
     kit_fill(0, 0, KIT_W, KIT_H, 0);
     if (best && frame(&x, &y, &w, &h))
         stretch(best, x, y, w, h, 0, 0, KIT_W, KIT_H);
     else if (e->fit != NOTHING && fit[e->fit].picture->state < 0)
         kit_text_center(200, 3, KIT_QUIET, reason(fit[e->fit].picture->state));
+#endif
     draw_info();
 }
 

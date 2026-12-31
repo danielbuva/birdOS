@@ -26,6 +26,10 @@ loads it.
 | R2 | Edit mode on / off |
 | Select | This list |
 
+The stick mappings above are for handhelds with sticks; the D-pad produces
+arrow keys, not pointer movement. A stickless pointer/scroll route still
+needs separate validation.
+
 ## Files
 
 Songs are in `CREATE/SunVox`, with the instruments and effects copied there on the first start. A
@@ -33,6 +37,15 @@ WAV exported into that folder is also copied to `LISTEN/SunVox`. The song being 
 when SunVox closes, also by the exit chord, and once a minute. SunVox writes that file in place, so
 the start script keeps a copy of the last one that was whole and puts it back after a power cut.
 Songs you save yourself are written the same way by SunVox and have no copy.
+
+## Tests on a computer
+
+[Pad mapping](../../kernel/rocknix/tests/test-sunvox-pad-ordinary.py) uses the
+real adapter with the pinned SDL2 headers and a local fake event sink.
+[Stick response](../../kernel/rocknix/tests/test-sunvox-tilt-ordinary.py) checks
+all 65,536 values, and the [help picture budget](../../kernel/rocknix/tests/test-sunvox-help-first-picture-budgets.py)
+measures its isolated overlay. These do not start SunVox, play sound or
+measure a handheld.
 
 ## Owed on a handheld
 
