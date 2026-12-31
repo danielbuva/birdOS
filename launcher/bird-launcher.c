@@ -5714,12 +5714,12 @@ __attribute__((noinline, minsize)) static int rows_have_pictures(void) {
     return pictures_mode == PICTURES_ROWS && view_takes_pictures();
 }
 
-static int row_text_x(void) {
-    return MENU_TEXT_X + (rows_have_pictures() ? ROW_PICTURE_WIDTH + 4 : 0);
+static int row_text_x(int pictures) {
+    return MENU_TEXT_X + (pictures ? ROW_PICTURE_WIDTH + 4 : 0);
 }
 
-static u32 row_text_limit(void) {
-    return MENU_LIST_TEXT_LIMIT - (rows_have_pictures() ? ROW_PICTURE_LETTERS : 0U);
+static u32 row_text_limit(int pictures) {
+    return MENU_LIST_TEXT_LIMIT - (pictures ? ROW_PICTURE_LETTERS : 0U);
 }
 
 /* A row that says "LABEL  VALUE": every value ends at the same place, at the
@@ -5815,8 +5815,9 @@ static const char *current_selected_text(void) {
     u32 item = item_on_row(selection);
     const char *name = item_name(item);
     struct row_value value;
-    scroll_x = row_text_x();
-    scroll_letters = row_text_limit();
+    int pictures = rows_have_pictures();
+    scroll_x = row_text_x(pictures);
+    scroll_letters = row_text_limit(pictures);
     scroll_scale_x = MENU_ITEM_SCALE_X;
     scroll_is_value = 0;
     if (item_is_served(item)) {
@@ -6026,8 +6027,10 @@ static void draw_list_row(u32 item_index, u32 screen_row,
         draw_row_value(item, name, y, is_selected, tone, palette))
         return;
     if (is_selected) bind_selected_text_scroll(current_selected_text());
-    draw_row_text(row_text_x(), y, name, tone, row_text_limit(), is_selected);
-    if (rows_have_pictures()) draw_row_picture(item, screen_row);
+    /* The row geometry and the thumbnail use the same picture decision. */
+    int pictures = rows_have_pictures();
+    draw_row_text(row_text_x(pictures), y, name, tone, row_text_limit(pictures), is_selected);
+    if (pictures) draw_row_picture(item, screen_row);
     if (view == VIEW_ADD ? add_row_is_member(item_index)
                          : view != VIEW_FAVORITES && is_item_favorite(item))
         draw_text(MENU_CONTENT_RIGHT - 18,
