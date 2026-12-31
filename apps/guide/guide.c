@@ -607,7 +607,9 @@ static void draw_text(const struct text *t, const char *path, const char *find, 
     int width = t->big ? 12 : 8, height = t->big ? 24 : 16;
     int margin = text_margin(t->big);
     size_t length = find ? strlen(find) : 0;
-    kit_fill(0, 0, KIT_W, KIT_H, PAPER);
+    /* wrap() keeps all text above the opaque status footer. The paper
+     * fill already marks the entire text area, including direct glyphs. */
+    kit_fill(0, 0, KIT_W, KIT_H - 24, PAPER);
     for (int row = 0; row < t->rows && t->top + row < t->lines; row++) {
         struct line l = t->line[t->top + row];
         if (!l.length)
@@ -634,7 +636,6 @@ static void draw_text(const struct text *t, const char *path, const char *find, 
             if (c != ' ')
                 glyph(cell, t->big, c, i < marked ? PAPER : head ? KIT_ACTIVE : INK);
         }
-        kit_changed(0, y, KIT_W, height);
     }
     int last = t->lines - t->rows;
     status(path, last > 0 ? (t->top * 100 + last / 2) / last : 100, note);
