@@ -19,6 +19,9 @@ HERE=Path(__file__).parent
 KIT=ROOT/"apps/kit"
 
 def check_first_picture(app,source,extra=(),prepare=None):
+    if "--guest-memory" in sys.argv:
+        from guest_memory_runner import check_app_memory
+        return check_app_memory(app,source,extra,prepare)
     cc=os.environ.get("BIRD_Q8_CC")
     qemu=os.environ.get("BIRD_Q8_QEMU")
     if not cc or not qemu:
