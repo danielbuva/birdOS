@@ -2,22 +2,25 @@
 
 This page is about choosing what goes on your card: which systems and features, picked on the website.
 
-> **Read before changing the page.** The thread "Release a small birdOS alpha" owns it.
-> It is connected to the packs since 2026-12-22, with the download still off.
->
-> - the owner decided on **one build with one signature**. A person's card is a set of its
->   packs. The page never makes separately built or separately signed versions.
-> - Wi-Fi, HDMI and Bluetooth may land in the build when they are ready. They stay in the
->   `hidden` list of [options.json](../configurator/options.json) until they have been
->   tried on a handheld. [What each needs](#before-an-option-appears-on-the-page).
+The [catalog](../configurator/options.json) controls public downloads and
+tester access separately. The public download is off. A tester build can
+still be available. Since build 21, large emulators are separate parts
+that can be added or removed on the handheld.
 
-State: **the page is ready with its download off.** Since build 21 the big emulators are
-separate parts that the handheld can delete and add.
-The owner set the goal on 2026-12-22: a person picks a preset, adjusts options and gets
-a birdOS made from those choices. The first alpha [waits for it](ALPHA.md).
+The builder assembles one signed release. The signature covers the optional
+parts. The selection itself is unsigned. The page does not build or sign
+a separate release for each person.
 
-The owner approved one signature that covers every optional part on 2026-12-22, with the
-card's choice left unsigned.
+See [the checks for new options](#before-an-option-appears-on-the-page) before making a hidden option available.
+
+## SD card speed
+
+Since build 45, a build can offer [two signed start files](CARD_1V8.md#two-start-files).
+A new card defaults to Standard. For Fast, [the page](../site/compose.js)
+uses the writes recorded for the selected theme or the default layout.
+If those writes are missing, the page reports the problem instead of
+silently making a Standard card. Updating an existing card keeps its
+selection when both speeds are available.
 
 ## What works today
 
