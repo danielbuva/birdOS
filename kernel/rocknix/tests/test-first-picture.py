@@ -62,11 +62,37 @@ static void queue(struct buffer *fb)
     code = source.read_text()
     assert code.count('"/run/bird/first-picture"') == 1
     source.write_text(code.replace('"/run/bird/first-picture"', '"report"'))
-    binary = folder / 'flip'
-    subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
-                    '-I', folder, here / 'check-flip.c', '-o', binary], check=True)
-    for case in ('pipe', 'file', 'link'):
-        subprocess.run([binary, case], cwd=folder, check=True)
+    for check in ("flip", "resume"):
+        if check == "resume":
+            (folder / "runloop.c").write_text("""static void apply(void)
+{
+      bird_resume_apply();
+}
+""")
+            (folder / "gfx/video_driver.c").write_text("""void video_driver_frame(const void *data, unsigned width,
+      unsigned height, size_t pitch)
+{
+   (void)width;
+   (void)height;
+   (void)pitch;
+}
+""")
+            (folder / "gfx/drivers").mkdir()
+            (folder / "gfx/drivers/gl3.c").write_text("""static void draw(uint64_t frame_count)
+{
+   struct gl3_filter_chain_texture texture;
+   (void)texture;
+}
+""")
+            edit = [sys.executable, "-B", here / "observe-resume.py"]
+            subprocess.run(edit, cwd=folder, check=True)
+            assert subprocess.run(edit, cwd=folder, capture_output=True).returncode != 0
+        binary = folder / check
+        flags = ["-DTEST_RESUME"] if check == "resume" else []
+        subprocess.run(["cc", "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                        "-I", folder, here / "check-flip.c", "-o", binary], check=True)
+        for case in ("pipe", "file", "link"):
+            subprocess.run([binary, case], cwd=folder, check=True)
 
 
 def main():

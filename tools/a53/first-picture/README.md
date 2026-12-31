@@ -124,3 +124,38 @@ late callback can report an earlier flip. Use the first field of
 measures time to receipt. The two can differ by more than a refresh.
 A blocking modeset has no flip event. Use the independent reader and
 the application log to test that fallback.
+
+## Testing the ordinary launch after failure
+
+Enable the experiment in the [frontend recipe](../../system/apps.sh)
+in a disposable source tree. After patching RetroArch and before
+compilation, run `python3 -B "$LAB/fail-launch.py"` in its source
+directory. Do this on a fresh copy without the flip hook. The script
+rejects an unexpected source layout.
+
+The test refuses the early GBM device and private sound client. It
+also refuses the first page flip over the menu. The driver has to use
+the usual blocking commit. Run the ordinary guest reader again. Check
+the same pictures, the simulated failures in the log for the paths
+used, and the recovery message. The guest has no sound server. Test
+the sound failure separately with PipeWire selected, an active server
+and a new game session. Check that the ordinary client opens, the
+first picture appears and the game can save and resume. Neither
+instrument belongs in a system build.
+
+## Timing a restore
+
+Use a second pair of disposable source trees. Run `observe-flip.py` as
+above and then `python3 -B "$LAB/observe-resume.py"` before compiling.
+Use glcore on KMS. Save one position per game in the test home. Restore
+the very same position, its companion files and battery save before
+each comparison. Require the log to say that the restore succeeded.
+
+These copies only report flips from the first new video callback with
+pixels after the restore. The frame number follows the picture through
+the video thread. The driver records whether it qualifies when it
+queues the flip, since it might already be drawing the following frame
+when the event arrives. A repeat of the last warmup frame cannot start
+the measurement. The regular reader still requires the test pattern.
+A refused restore, a game without a new picture or a different display
+path cannot give a valid timing with this method.
