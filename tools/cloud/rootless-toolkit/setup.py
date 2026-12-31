@@ -13,6 +13,16 @@ import subprocess
 import tempfile
 
 BASE = "https://deb.debian.org/debian/"
+SNAPSHOT = "https://snapshot.debian.org/archive/debian/20261122T000000Z/"
+# Only packages required for the existing matched ARM64 user-mode budgets.
+ARM64_USER = {
+    "qemu-user", "binutils-common", "binutils-aarch64-linux-gnu",
+    "gcc-14-cross-base", "gcc-14-aarch64-linux-gnu-base",
+    "clang-19", "lld-19", "libclang-cpp19", "libclang1-19",
+    "libclang-common-19-dev", "libllvm19", "llvm-19-linker-tools",
+    "libc6-arm64-cross", "libc6-dev-arm64-cross", "linux-libc-dev-arm64-cross",
+    "libgcc-14-dev-arm64-cross", "libgcc-s1-arm64-cross",
+}
 RELEASE_SHA = "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870"
 INDEX_SHA = "be3d7d96a040eda0505c1808cccc67f183bbc05dff0842c50f88e6c396557412"
 INDEX_SIZE = 9679304
@@ -30,12 +40,12 @@ def verified(path, expected, size=None):
         raise SystemExit(f"missing or incorrect locked file: {path}")
 
 
-def obtain(path, relative, expected, fetch, size=None):
+def obtain(path, relative, expected, fetch, size=None, *, base=BASE):
     if not path.exists() and fetch:
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".download-", delete=True) as tmp:
             subprocess.run(["curl", "--proto", "=https", "--proto-redir", "=https",
-                            "-fLSs", "--max-time", "180", BASE + relative,
+                            "-fLSs", "--max-time", "180", base + relative,
                             "-o", tmp.name], check=True)
             verified(Path(tmp.name), expected, size)
             # Copy only after verification. The temporary file remains private.
@@ -57,14 +67,17 @@ def main():
     parser.add_argument("--lock", type=Path, default=Path(__file__).with_name("packages.tsv"))
     parser.add_argument("--fetch", action="store_true", help="explicitly fetch missing locked files once")
     parser.add_argument("--extract", action="store_true", help="extract into a new workspace/root (must not exist)")
+    parser.add_argument("--snapshot", action="store_true", help="use the exact dated official Debian snapshot, never fall back")
+    parser.add_argument("--arm64-user", action="store_true", help="select only the ARM64 user-mode budget packages from the lock")
     args = parser.parse_args()
+    base = SNAPSHOT if args.snapshot else BASE
     work = args.workspace.resolve()
     if args.fetch:
         work.mkdir(parents=True, exist_ok=True)
     if args.extract and (work / "root").exists():
         raise SystemExit("root already exists; use a fresh workspace")
     release, index = work / "InRelease", work / "Packages.xz"
-    obtain(release, "dists/trixie/InRelease", RELEASE_SHA, args.fetch)
+    obtain(release, "dists/trixie/InRelease", RELEASE_SHA, args.fetch, base=base)
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         authenticated = Path(tmp) / "Release"
         subprocess.run(["sqv", "--keyring", str(KEYRING), "--output", str(authenticated),
@@ -76,19 +89,23 @@ def main():
                             if line.startswith(" ")]:
             raise SystemExit("signed release does not name the locked index")
     obtain(index, "dists/trixie/main/binary-amd64/Packages.xz",
-           INDEX_SHA, args.fetch, INDEX_SIZE)
+           INDEX_SHA, args.fetch, INDEX_SIZE, base=base)
     fields = ("Package", "Version", "Architecture", "Size", "SHA256", "Filename")
     rows = {tuple(row.get(key, "") for key in fields) for row in metadata(index)}
     packages = []
-    for line in args.lock.read_text().splitlines():
-        row = tuple(line.split("\t"))
+    locked = [tuple(line.split("\t")) for line in args.lock.read_text().splitlines()]
+    if args.arm64_user:
+        locked = [row for row in locked if row and row[0] in ARM64_USER]
+        if len(locked) != len(ARM64_USER) or {row[0] for row in locked} != ARM64_USER:
+            raise SystemExit("ARM64 user-mode lock subset is incomplete or duplicated")
+    for row in locked:
         if len(row) != 6 or row not in rows:
             raise SystemExit("package lock does not match signed index")
         name, version, arch, size, sha, rel = row
         if arch not in ("amd64", "all") or not rel.startswith("pool/") or ".." in rel.split("/"):
             raise SystemExit("unexpected architecture or package path")
         package = work / "debs" / Path(rel).name
-        obtain(package, rel, sha, args.fetch, int(size))
+        obtain(package, rel, sha, args.fetch, int(size), base=base)
         info = subprocess.check_output(["dpkg-deb", "-f", str(package), "Package",
                                         "Version", "Architecture"], text=True)
         if info.splitlines() != [f"Package: {name}", f"Version: {version}", f"Architecture: {arch}"]:

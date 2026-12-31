@@ -73,3 +73,32 @@ need a matched kernel and runtime, and were not attempted. No Saturn,
 PCSX, PPSSPP, DSperate or other emulator core, game, or firmware was
 acquired or built in this step. Availability of the compiler and QEMU
 user runner is not an emulator compatibility or performance claim.
+
+## Matched ARM64 user budget lane
+
+The fixed official Debian snapshot at
+`https://snapshot.debian.org/archive/debian/20261122T000000Z/` was checked
+against the same InRelease and compressed Packages index digests. It is an
+explicit archive choice, not a mirror fallback. The `--arm64-user` option
+selects 17 existing lock entries (133,404,008 compressed bytes), without
+changing their versions, hashes or signature requirements.
+
+```sh
+python3 -B tools/cloud/rootless-toolkit/setup.py /path/to/fresh --snapshot --arm64-user --fetch --extract
+python3 -B tools/cloud/run-arm64-budgets.py /path/to/fresh/root --logs /path/to/logs
+```
+
+The direct launcher is independent of `run-host-tests.sh` (which strips
+`BIRD_*` from its test children). It runs only its explicit ordinary
+ARM64-user allowlist, sets a fixed process-local environment, verifies the
+compiler/QEMU versions, and treats a skip or failure as a failure. There
+is no measure/rebase switch in the lane. The ordinary Host tests workflow
+and its existing partitions are unchanged. The separate CI workflow uses
+a pinned Debian 13.8 slim amd64 manifest and the dated signed tool archive;
+the workflow has not been executed in a GitHub runner by this experiment.
+
+Notes and Files prepared V3 gates with environment-sensitive baselines are
+not enabled in this lane yet; both have independent X4 syscall gates.
+Full-system V4, native-plus-guest Q9, and fixtures requiring additional
+pinned SDK/source material (Terminal, Achievements, Remote Access,
+SunVox) retain their existing separate prerequisites.
