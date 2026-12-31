@@ -426,6 +426,54 @@ ActiveEnterTimestampMonotonic=5760421"""
             output.side_effect = PermissionError
             self.assertIsNone(read())
 
+    def test_panel_and_late_marks_use_the_event_not_the_log_timestamp(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        read = device["display_and_late"]
+        old = ("[    0.643000] panel-mipi spi0.0: woke -6 ms in the loader, picture on 120 ms, "
+               "waits 120 and 20 ms, power mode 9c (0), self-test 00 (0)\n")
+        new = ("[    0.612345] panel-mipi spi0.0: woke 48 ms at probe, picture on 92 ms, "
+               "waits 40 and 20 ms, power mode 00 (-5), self-test 00 (0), light ready 115 ms\n")
+        split = ("[    0.744444] bird-late: all 61 blocks in place at 835 ms, 21 there at 109, "
+                 "the last at 834, 2 misses, longest 4123 us\n")
+        panel = dict(panel_picture_on=92, panel_light_ready=115)
+        late = dict(counter_to_late_all=835, late_misses=2, late_longest=4.123)
+        self.assertEqual(read(old), dict(panel_picture_on=120))
+        self.assertEqual(read(new + split), dict(panel, **late))
+        self.assertEqual(read(new.replace("at probe", "at prepare")), panel)
+        self.assertEqual(read(split.replace("2 misses, longest 4123", "0 misses, longest 0")),
+                         dict(counter_to_late_all=835, late_misses=0, late_longest=0))
+        for bad in (old + new, new.replace("115 ms", "91 ms"), new.replace("48 ms", "93 ms"),
+                    new.replace("spi0.0", "spi1.1"), new.rstrip() + " extra\n", new[:83] + "\n"):
+            self.assertEqual(read(bad + split), late, bad)
+        for bad in (split * 2, split.replace("21 there", "62 there"), split.replace("834", "836"),
+                    split.replace("109", "835"), split.replace("4123 us", "4 ms")):
+            self.assertEqual(read(new + bad), panel, bad)
+
+    def test_report_pairs_display_times_but_never_offsets_late_twice(self):
+        def sample(offset, marks):
+            reply = dict(launcher_log=SAMPLE_LOG, boot_id=str(offset), systemd_state="running",
+                         failed_units=[], display_and_late=marks)
+            row = BENCH["collect_sample"]("boot", execute=lambda *a, **kw: json.dumps(reply))
+            row["metrics"]["counter_minus_boottime"] = offset
+            return row
+
+        marks = dict(panel_picture_on=92, panel_light_ready=115, counter_to_late_all=835,
+                     late_misses=2, late_longest=4.123)
+        rows = [sample(85, marks), sample(87, marks)]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertFalse(BENCH["print_report"]([("a", rows), ("b", [rows[0], sample(89, {})])]))
+        text = out.getvalue()
+        for name, value in (("counter_to_panel_picture_on", 178), ("counter_to_panel_light_ready", 201),
+                            ("counter_to_late_all", 835)):
+            self.assertRegex(text, name + rf" \[ms\] n=2 .*median={value}\b")
+            self.assertNotIn(name + " [ms] first=", text)
+        self.assertIn("counter_to_input_ready [ms] first=", text)
+        self.assertIn("late_misses [count] n=2", text)
+        self.assertNotIn("late_misses [ms]", text)
+        self.assertNotIn("late_longest [ms] first=", text)
+
     def test_tf1_io_requires_two_distinct_complete_partitions(self):
         device = {}
         exec(BENCH["DEVICE_COLLECTOR"], device)

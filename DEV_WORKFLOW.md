@@ -489,11 +489,23 @@ Add `--clock` to `boot` or `boot-sample` to do this after collection on
 each boot. The probe must match the boot ID, release ID, manifest and
 kernel. The report uses the midpoint of the captured bounds (maximum
 window 1 ms) for `counter_minus_boottime`. It adds each boot's offset to
-that boot's milestones before summarizing `counter_to_usable`,
-`counter_to_storage_ready` and `counter_to_application_ready`. The
-last two are computed at report time, including for older captures.
-Each counter metric requires coverage across all valid boots in the file.
-The raw bounds stay in the JSON.
+that boot's milestones before summarizing them. The report includes
+`counter_to_launcher_start`, `counter_to_input_ready`, `counter_to_usable`,
+`counter_to_storage_ready` and `counter_to_application_ready` for older
+captures too. The raw bounds stay in the JSON.
+
+The panel reports its first display-on command as `panel_picture_on` on
+the Linux clock. Drivers that record when DRM can unblank also give
+`panel_light_ready`. With `--clock` the report adds
+`counter_to_panel_picture_on` and `counter_to_panel_light_ready`. A camera
+is still needed to time the first visible picture. The line appears in
+the log about half a second after the command.
+
+The split kernel records `counter_to_late_all` on the ARM counter itself,
+so it needs no offset. `late_misses` counts requests that had to wait
+for a block and `late_longest` gives the longest wait in milliseconds.
+The report drops an optional measurement if any valid boot in that file
+lacks it. It never infers the backlight time from the configured wait.
 
 ### Recovering a failed game save
 
