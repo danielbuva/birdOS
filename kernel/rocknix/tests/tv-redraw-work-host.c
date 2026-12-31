@@ -5,6 +5,8 @@
 #include "../../../apps/kit/bird-kit.h"
 __attribute__((noinline,used)) void measure_begin(void) {__asm__ volatile("" ::: "memory");}
 __attribute__((noinline,used)) void measure_end(void) {__asm__ volatile("" ::: "memory");}
+#define FIRST_PICTURE_EXISTING_MARKERS
+#include "first-picture-fixture.h"
 static struct kit_event wait_one(int limit,void *data) {
     (void)limit;(void)data;return (struct kit_event){KIT_QUIT,0};
 }
@@ -22,6 +24,12 @@ static int before,waits;
 static struct kit_event wait_fixture(int timeout)
 {
     assert(timeout==-1);
+#ifdef BIRD_FIRST_PICTURE
+    measure_end();
+    waits++;
+    first_picture_capture();
+    return (struct kit_event){KIT_PRESS,KIT_B};
+#endif
     int step=waits++;
     if(step<before)return (struct kit_event){KIT_PRESS,KIT_DOWN};
     if(step==before) {
@@ -59,6 +67,14 @@ static void reference(int selected)
 }
 int main(int argc,char **argv)
 {
+#ifdef BIRD_FIRST_PICTURE
+    assert(argc==2);
+    waits=0;
+    first_picture_begin(argv[1]);
+    setup();
+    assert(group_list() && waits==1 && list.groups==GROUPS);
+    return 0;
+#endif
     if(argc==4) {
         run_case(!strcmp(argv[1],"scroll")?SCROLL:MOVE);
         FILE *out=fopen(argv[3],"wb");assert(out);
