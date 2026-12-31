@@ -36,6 +36,8 @@ APPS = {
     "playtime": (("apps/playtime/screen.c",), ()),
     "patches": (("apps/patches/patches-main.c","apps/patches/patches.c"), ()),
     "games": (("apps/games/games.c",), ()),
+    # Native music UI executable only; no skin generation or media playback.
+    "warbler-deck": (("apps/warbler-deck/deck.c",), ()),
 }
 cc = os.environ.get("BIRD_Q8_CC")
 if not cc:
