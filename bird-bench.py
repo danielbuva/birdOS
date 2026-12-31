@@ -327,6 +327,8 @@ def init_boundaries(log, steps):
                                          [done, *marks[:-1]], marks):
                 interval(name, start, end)
             intervals["switch_root_mark"] = marks[-1] / 1000
+            if "check_disks" in steps:
+                interval("disk_checks_to_switch_root", timestamp("bird-init step=check_disks"), marks[-1])
         setup = timestamp("kernel-overlays-setup: setup base modules")
         ready = timestamp("kernel-overlays-setup: done")
         if None not in (done, setup, ready, banner) and done <= setup <= ready <= banner:
@@ -1243,10 +1245,17 @@ def pid1_menu_intervals(values):
 
 def boot_readiness_intervals(values):
     # Every interval is calculated inside one row, before aggregating boots.
-    # The switch-root printk and native-main CLOCK_BOOTTIME boundary are
-    # comparable only during unsuspended startup (see the measurement plan).
+    # Preserve the old cross-clock difference for earlier reports. Even
+    # without a suspend, printk and CLOCK_BOOTTIME can have different
+    # origins. Use only the latter for menu, PID 1 and publication. Never
+    # substitute a centisecond stamp for a missing precise one.
     pairs = (("readiness_menu_to_storage", "usable", "storage_ready"),
              ("readiness_storage_to_application", "storage_ready", "application_ready"),
+             ("readiness_menu_to_native_init", "usable", "native_init_main_entry_boottime"),
+             ("readiness_menu_to_application_publish", "usable", "application_publish"),
+             ("readiness_storage_to_application_publish", "storage_ready", "application_publish"),
+             ("readiness_native_init_to_application_publish", "native_init_main_entry_boottime", "application_publish"),
+             ("readiness_profile_to_application_publish", "profile_publish", "application_publish"),
              ("native_init_switch_root_to_main_entry", "init_switch_root_mark",
               "native_init_main_entry_boottime"))
     return {name: round(values[end] - values[start], 3)
@@ -1266,7 +1275,8 @@ def print_report(datasets, *, navigate_ms=None):
            for name in row.get("metrics", {})):
         print("Native boot-mark payloads are CLOCK_BOOTTIME. Service *_pid1_relative "
               "offsets start at final PID1's monotonic origin, not kernel entry. "
-              "Switch-root-to-main-entry spans printk and BOOTTIME; use unsuspended startup only.")
+              "Switch-root-to-main-entry is a raw difference between printk and BOOTTIME. "
+              "Their origins can differ even without suspend. Use readiness_* for elapsed times.")
     if "shutdown" in kinds:
         print("shutdown measures SSH acknowledgement to last USB ping reply on the host. "
               "Physical power loss requires a separate observation.")

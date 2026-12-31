@@ -432,7 +432,12 @@ The report pairs the same boot's /init timestamp with `launcher_start`,
 from the three archive measurements above, including on older captures.
 All samples need ordered markers. Launcher times have 1 ms resolution
 even when subtracting the kernel timestamp leaves fractional milliseconds.
-Compare `usable` separately to include earlier Linux work.
+These three differences cross from the kernel log to the boot clock.
+Their origins can differ, even without suspend. Keep the raw differences
+separate from elapsed times. Compare `usable` to include earlier Linux
+work. For the time from the menu to applications, use
+`readiness_menu_to_application_publish` in a [matched report](docs/BOOT_STAGES.md)
+with the six-decimal publication time from the same boot.
 
 `init_sysroot_to_loop` and `init_sysroot_loop_to_storage` split
 `init_mount_sysroot` at the loop0 capacity message. The latter ends

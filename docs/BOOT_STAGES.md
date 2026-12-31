@@ -570,12 +570,22 @@ uses the actual logged duration, not subtraction of rounded log stamps.
 Incomplete, failed, stopped or multiply started services are omitted.
 Older logs can still supply complete service timings without marks.
 The report keeps optional fields only when every valid boot in a series
-has them. It computes `readiness_menu_to_storage`,
-`readiness_storage_to_application`, and
-`native_init_switch_root_to_main_entry` within each boot, before
-summarizing. The last spans the kernel printk and BOOTTIME clocks;
-interpret it only for unsuspended startup. A missing or reversed
-boundary contributes no interval.
+has them. It computes intervals before summarizing, within each boot.
+`readiness_menu_to_storage` and `readiness_storage_to_application`
+use the menu's ms and the file's whole centiseconds. When the precise
+publication stamps agree with the files, `readiness_*_to_application_publish`
+gives separate intervals from the menu, storage, native PID 1 entry
+and profile publication. The report never fills a missing precise
+time with a rounded one.
+
+**Keep the two clocks separate.** `init_disk_checks_to_switch_root`
+stays on the kernel log clock. `readiness_menu_to_native_init` and
+the intervals to publication stay on the boot clock. The older
+`native_init_switch_root_to_main_entry` is a raw difference across
+those clocks. Their origins can differ even on a boot with no suspend.
+It can understate a positive interval or be absent because the
+timestamps look reversed. Do not use it to price the handover.
+See [the breakdown](APPS_READY_PATH.md#the-line-today).
 
 On the Mac, after the complete source-built guest acceptance for the
 exact marked build (both profiles), collect on A in the same lid/power,

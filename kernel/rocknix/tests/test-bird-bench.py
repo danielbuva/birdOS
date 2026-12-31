@@ -262,6 +262,11 @@ ActiveEnterTimestampMonotonic=5760421"""
         marks = [f"[    1.{i}00000] bird-handoff mark={name}\n" for i, name in enumerate(names)]
         def read(log):
             return device["init_boundaries"](log, device["init_steps"](log))
+        disk = "[    0.433221] bird-init step=check_disks\n"
+        full = disk + start + "".join(marks)
+        self.assertEqual(read(full)["disk_checks_to_switch_root"], 966.779)
+        for early in (disk + full, full.replace("433221", "600000"), full.removesuffix(marks[-1])):
+            self.assertNotIn("disk_checks_to_switch_root", read(early))
         self.assertEqual(read(start + "".join(marks)), dict(done_to_handoff=200, handoff=100,
                          mount_moves=100, overlays_call=100, overlays_to_switch_root=100,
                          switch_root_mark=1400))
@@ -996,6 +1001,26 @@ class TransportTests(unittest.TestCase):
         del rows[0]["metrics"]["init_free_to_pid1"]
         self.assertNotIn("init_pid1_to_", report())
         self.assertIn("usable [ms] n=3", report())
+
+    def test_publication_intervals_stay_on_one_clock(self):
+        pair = BENCH["boot_readiness_intervals"]
+        # printk can be ahead of CLOCK_BOOTTIME even on a fresh boot.
+        row = dict(usable=43, storage_ready=105, application_ready=140,
+                   init_switch_root_mark=121.5, native_init_main_entry_boottime=121,
+                   profile_publish=142.013, application_publish=142.55)
+        self.assertEqual(pair(row), dict(readiness_menu_to_storage=62, readiness_storage_to_application=35,
+                                        readiness_menu_to_native_init=78, readiness_menu_to_application_publish=99.55,
+                                        readiness_storage_to_application_publish=37.55,
+                                        readiness_native_init_to_application_publish=21.55,
+                                        readiness_profile_to_application_publish=.537))
+        for stamp in (None, float("nan"), float("inf"), 1):
+            other = dict(row)
+            if stamp is None:
+                del other["application_publish"]
+            else:
+                other["application_publish"] = stamp
+            self.assertFalse(any("publish" in key for key in pair(other)))
+            self.assertEqual(pair(other)["readiness_storage_to_application"], 35)
 
     def test_native_init_report_pairs_same_boot_before_comparison(self):
         rows = [dict(kind="boot", boot_id=str(i), valid=True, metrics=dict(
