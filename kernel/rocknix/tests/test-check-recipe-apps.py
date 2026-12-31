@@ -198,6 +198,16 @@ print('generated fixture')
     assert (work / "retroarch/notes.txt").read_text() == following
     (recipe / "apps.sh").write_text(script)
 
+    # The game path uses the session and resume code. It applies before soft_edge.
+    assert script.count("\ngame_launch=0\n") == 1
+    (recipe / "apps.sh").write_text(script.replace("\ngame_launch=0\n", "\ngame_launch=1\n"))
+    following = previous.replace("stage=bird-unpack", "stage=bird-unpack, bird-game-launch")
+    (recipe / "bird-game-launch.patch").write_text(diff("notes.txt", previous, following))
+    work = fresh("frontend-game-launch")
+    stage_app(inputs, work, "frontend", recipe, contract, bird)
+    assert (work / "retroarch/notes.txt").read_text() == following
+    (recipe / "apps.sh").write_text(script)
+
     # Bad context must fail the real shared Git patch call and stop before
     # following patches or generation. No specially crafted input beyond
     # an ordinary mismatched trusted text patch.

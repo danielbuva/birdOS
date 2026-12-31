@@ -48,6 +48,8 @@ apps_prepare_frontend_inputs() {
 # A game's sound falls to silence and rises again instead of breaking off (docs/AUDIO_SESSION.md, "Clicks at a
 # game's edges"). Off until a build with it has been heard on C and leaving a game was timed.
 soft_edge=0
+# Hand the active display to a game and overlap setup (docs/GAME_LAUNCH.md).
+game_launch=0
 # kernel.sh's video_decoder (docs/VIDEO_DECODE.md).
 video_decoder=0
 # The caller has changed into the extracted RetroArch directory.
@@ -105,6 +107,7 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-kept.patch"
     # A big position is packed and unpacked by three threads (docs/GAME_LAUNCH.md, A saved position).
     recipe_git_apply "$recipe/bird-unpack.patch"
+    if (( game_launch )); then recipe_git_apply "$recipe/bird-game-launch.patch"; fi
     if (( soft_edge )); then recipe_git_apply "$recipe/sound-soft-edge.patch"; fi
     cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" "$recipe/bird-player.h" .
     cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h

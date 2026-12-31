@@ -30,14 +30,24 @@ def check(folder, name, code):
     binary = folder / name
     command = [os.environ.get("CC", "cc"), "-std=gnu11", "-O2", "-Wall", "-Wextra",
                "-Werror", "-I", str(folder), str(checks / f"check-{name}.c"), "-o", str(binary)]
+    if name == "workers":
+        command.append("-pthread")
     subprocess.run(command, check=True)
     subprocess.run([binary], check=True)
 
 
 def main():
+    ra = postimage(recipe / "bird-game-launch.patch")
     n64 = postimage(recipe / "parallel-first.patch")
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
+        check(folder, "display", section(ra, "static bool bird_same_mode(") +
+              section(ra, "static bool bird_menu_buffer(") +
+              section(ra, "static bool gfx_ctx_drm_wait_flip(") +
+              section(ra, "static bool gfx_ctx_drm_queue_flip("))
+        check(folder, "workers", section(ra, "#define BIRD_PANEL_CARD", "static bool bird_take_gbm(") +
+              section(ra, "static pthread_t bird_sound_thread;", "void bird_end_sound("))
+        check(folder, "clear", section(ra, "static bool bird_use_clear("))
         check(folder, "tables", section(n64, "void init_blocks(") + section(n64, "void poweron_tlb("))
 
 

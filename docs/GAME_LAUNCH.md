@@ -3,9 +3,51 @@
 What happens between pressing A on a game and seeing its first picture, how long each part takes, and what could be
 faster.
 
-## First use of the N64 address tables
+## Starting over the menu's picture
 
-This experiment is off. `n64_first` in [cores.sh](../tools/system/cores.sh) applies
+Two experiments are off. Both keep a fresh process for each launch.
+Neither changes what runs at power-on or while browsing. A process kept
+ready at the menu would either repeat most of its work or have to give
+the next game its threads, devices and settings. Instead, Linux can keep
+showing the page the menu left on the display.
+
+### RetroArch
+
+`game_launch` in [apps.sh](../tools/system/apps.sh) applies
+[the frontend patch](../tools/system/bird-game-launch.patch).
+The ordinary session still selects the emulator, files, controller
+layout and settings. The changes are in the work after that choice.
+
+- On the built-in panel alone, compare the active mode with the mode
+  the game chose, including the clock and blanking intervals. Check the
+  position, dimensions and format of the current buffer. If they agree,
+  the first page flip can put the game on the screen. The display driver
+  skips its separate black picture and initial mode change. It never
+  gives the menu's buffer to GBM. A refused flip uses the ordinary
+  blocking commit with the game's own buffer. A TV, another mode or a
+  missing answer from the driver keeps the usual startup.
+- For the system copies of Gambatte, Snes9x and PCSX ReARMed with
+  glcore and KMS, make a GBM device while the core loads. ParaLLEl N64
+  can start this when it requests OpenGL ES, after choosing its renderer.
+  Only the normal video driver can take the device and set up the screen.
+- Prepare the local PipeWire client while video starts. The server
+  must still have had its chance to restore volume before the client
+  connects. Choosing a route and making the stream stay in the sound
+  driver. If either worker fails, the regular driver does its own setup.
+  Join both workers and close anything unused, including on failed starts.
+- A game can draw only black for many refreshes. After the first draw,
+  the stock shader can leave the cleared buffer alone for another all-zero
+  RGB565 picture. The upload, overlays, flip, sound and emulation still
+  run. The check ends at the first nonzero pixel or ineligible frame.
+  A hardware renderer and custom shaders keep their own drawing.
+
+The save claim and both warmup frames before applying a saved position
+stay in place. A game can show its title before it restores. A first
+visible picture alone cannot establish the time to resume.
+
+### ParaLLEl N64
+
+`n64_first` in [cores.sh](../tools/system/cores.sh) applies
 [the core patch](../tools/system/parallel-first.patch). The first
 power-on of the core's static machine can use the zero values already
 in its two address translation tables and its block pointers. It still
@@ -13,7 +55,15 @@ marks every code page invalid. Another machine, a reset and subsequent
 initializations clear the tables as usual. No translator or saved state
 format changes.
 
-Run `./run-host-tests.sh game-launch` for the checks with dirty tables.
+### Checks
+
+Run `./run-host-tests.sh game-launch first-picture` for the mode checks,
+buffer ownership, failed preparations, black pixels, dirty resets and
+measurement tests. [Counting a game start](../tools/a53/first-picture/)
+covers the four consoles, the two cache conditions, a completed flip
+on a real display and an injected failure. The guest draws in software,
+so avoiding a black draw can save many more instructions there than on
+a handheld with a GPU.
 
 ## Checked against the recordings (2026-12-24)
 
