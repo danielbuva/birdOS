@@ -44,6 +44,14 @@
 #pragma GCC diagnostic ignored "-Wunused-function" /* Its writes and its fsck.fat are not used here. */
 #include "early-fatseal.c"
 
+#ifndef BIRD_AHEAD_EVENTS
+#define BIRD_AHEAD_EVENTS 0
+#endif
+#if BIRD_AHEAD_EVENTS
+#define BIRD_WAIT_READER
+#include "bird-wait-tf1.c"
+#endif
+
 #define WAIT 10
 #define TRIES 2000              /* for a card that answers later than /init starts: 0.5 s, as bird-wait-tf1 */
 #define FIRST 4096u             /* of a folder: 40 to 60 names */
@@ -136,9 +144,18 @@ static int this_release(const u8 *entry, u32 left) {
 }
 #endif
 
+/* With early_ahead=3 the first walk finds MUOS and remembers the
+ * neighboring folders in the root and Bird. Still ask for those only
+ * after the release's files. The process visits just one partition. */
+enum walk { DIRECT, LATER, ROOT_ONCE, BIRD_ONCE };
+static struct {
+    u64 at[2 * (sizeof beside / sizeof *beside)];
+    u32 count, bytes, muos;
+} pending;
+
 /* Ask for the first piece of NEXT in this folder, or of each folder in it if NEXT is empty. Returns where NEXT is, 0 without it.
  * With LATER: of those in the list above instead. */
-static u32 folder(long fd, const struct exfat *v, u32 cluster, const char *next, int later) {
+static u32 folder(long fd, const struct exfat *v, u32 cluster, const char *next, int how) {
     u8 names[FIRST];
     u32 at, i, found = 0, size = v->cluster < FIRST ? v->cluster : FIRST;
     if (!inside(v, cluster) || !read_all(fd, names, size, place(v, cluster))) return 0;
@@ -155,8 +172,15 @@ static u32 folder(long fd, const struct exfat *v, u32 cluster, const char *next,
             if (!*next && !this_release(e, size - at)) continue;
 #endif
             if (*next && is(e, next)) found = first;
-            for (i = 0; later && i < sizeof beside / sizeof *beside && !is(e, beside[i]); i++) {}
-            if (later ? i < sizeof beside / sizeof *beside : found == first || !*next) ask(fd, place(v, first), size);
+            if (BIRD_SELECTED_RELEASE > 1 && how == ROOT_ONCE && is(e, "MUOS")) pending.muos = first;
+            for (i = 0; how != DIRECT && i < sizeof beside / sizeof *beside && !is(e, beside[i]); i++) {}
+            if (BIRD_SELECTED_RELEASE > 1 && how >= ROOT_ONCE && i < sizeof beside / sizeof *beside &&
+                pending.count < sizeof pending.at / sizeof *pending.at) {
+                pending.at[pending.count++] = place(v, first);
+                pending.bytes = size;
+            }
+            if (how == LATER ? i < sizeof beside / sizeof *beside : found == first || !*next)
+                ask(fd, place(v, first), size);
         }
     }
     return found;
@@ -169,6 +193,10 @@ static void exfat(long fd, int later) {
     u8 boot[SECTOR];
     u32 i, root, bird, muos;
     u64 table;
+    if (BIRD_SELECTED_RELEASE > 1 && later) {
+        for (i = 0; i < pending.count; i++) ask(fd, pending.at[i], pending.bytes);
+        return;
+    }
     ask(fd, 0, 12 * SECTOR); /* All of these are read and summed up by the mount. */
     if (!read_all(fd, boot, SECTOR, 0)) return;
     for (i = 0; i < 8; i++)
@@ -183,11 +211,13 @@ static void exfat(long fd, int later) {
     if (!inside(&v, root)) return;
     ask(fd, table + (u64)root * 4 / PAGE * PAGE, PAGE);
     /* /Bird/runtime/RELEASE/ROCKNIX-SYSTEM and /MUOS/runtime/ROCKNIX-STORAGE */
-    bird = folder(fd, &v, root, "Bird", later);
-    if (bird) bird = folder(fd, &v, bird, "runtime", later);
+    bird = folder(fd, &v, root, "Bird", BIRD_SELECTED_RELEASE > 1 ? ROOT_ONCE : later);
+    if (bird) bird = folder(fd, &v, bird, "runtime", BIRD_SELECTED_RELEASE > 1 ? BIRD_ONCE : later);
     if (later) return;
     if (bird) folder(fd, &v, bird, "", 0);
-    muos = folder(fd, &v, root, "MUOS", 0);
+    muos = BIRD_SELECTED_RELEASE > 1 ? pending.muos : folder(fd, &v, root, "MUOS", DIRECT);
+    if (BIRD_SELECTED_RELEASE > 1 && muos)
+        ask(fd, place(&v, muos), v.cluster < FIRST ? v.cluster : FIRST);
     if (muos) folder(fd, &v, muos, "runtime", 0);
 }
 
@@ -213,10 +243,14 @@ static int ahead(int argc, char **argv) {
     struct digest d;
     u8 map[MAP_BYTES];
     long bird = -1, data = -1;
-    int i;
     if (argc < 5) return 1;
+#if BIRD_AHEAD_EVENTS
+    if (open_partitions(argc - 3, argv + 3, &bird, &data)) return 1;
+#else
+    int i;
     for (i = 0; i < TRIES && (bird = sys_open(argv[3], 0)) < 0; i++) moment();
     for (i = 4; i < argc && data < 0; i++) data = sys_open(argv[i], 0);
+#endif
     if (bird < 0 || data < 0 || !small_blocks(bird) || !small_blocks(data) || !mark(argv[1])) return 1;
     measure(bird, &d, map, 0);
 #if BIRD_SELECTED_RELEASE

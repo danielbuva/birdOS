@@ -144,14 +144,17 @@ early_seal_reads=0
 # starts it when it is there, and nothing depends on it. On A applications 50 ms sooner
 # and the menu no later (docs/APPS_READY_PATH.md, 12).
 # 2 leaves other releases' folders out of the queue before the release check. Off.
+# 3 also visits each exFAT folder just once, asking for its neighbors after the release. Off.
 early_ahead=1
+# 1 waits for the partition the same way as /init, without a timer. Off.
+early_ahead_events=0
 # As in kernel.sh: with 1 the data partition's map of free space is not asked for, because nobody waits for it.
 map_later=1
 if [ "$early_ahead" != 0 ]; then
     "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
         -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \
         -DMAP_LATER="$map_later" -DBIRD_SELECTED_RELEASE="$((early_ahead - 1))" -DBIRD_SEAL_READS="$early_seal_reads" \
-        /recipe/early-ahead.c -o usr/sbin/bird-ahead
+        -DBIRD_AHEAD_EVENTS="$early_ahead_events" -I /bird /recipe/early-ahead.c -o usr/sbin/bird-ahead
 fi
 # The part of SYSTEM's folder lists that a start reads, in three reads instead of about 17. The call stands
 # after the data mount in post-flash.sh, behind the usable menu. On for build 25: on A applications are ready

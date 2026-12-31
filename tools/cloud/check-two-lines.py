@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The early start with the data partition opened beside the release check (two_lines.py) and with bird/ in one file (packed.py).
 
-usage: check-two-lines.py [--only NAME,...] [--forms NAME,...] [--times N] [--keep DIR] [--late DIRECTORY] QEMU IMAGE DTB BUSYBOX DOSFSTOOLS INIT_SCRIPTS
+usage: check-two-lines.py [--reuse-reads] [--ahead-events] [--map-later] [--only NAME,...] [--forms NAME,...] [--times N] [--keep DIR] [--late DIRECTORY] QEMU IMAGE DTB BUSYBOX DOSFSTOOLS INIT_SCRIPTS
 
 Starts Linux on the h700-qemu.patch board with the real /init, launcher, early
 programs, release loader and hooks, on the same card in these forms: one (today's), both
@@ -13,6 +13,10 @@ and -warm bird-warm (early-warm.c), which asks for the files that bird-ready com
 of /init's script (early-onward.c), with all three. PID 1 has to find the same environment and files. The refused-N
 cases tell it to refuse at its check number N: the script then has to start all as if nothing had been. SYSTEM is a small stand-in with lists as long
 as the real one's, whose PID 1 reports what it finds.
+--reuse-reads tries early_ahead=3, early_tables=3 (in -lists) and early_seal_reads=1
+together. The seal in the single program has to match the one in fsck.vfat and
+the one made on the build computer. Use --map-later for a kernel with map_later.
+--ahead-events makes bird-ahead wait for the partition with inotify.
 All have to arrive with the same mounts. A damaged release, and every step of
 the data partition that can fail, has to stop all with the same reason, with
 nothing left mounted and PID 1 never started. A BIRD that was not closed has to be repaired on
@@ -228,8 +232,10 @@ class Bench:
                          READELF=shutil.which("llvm-readelf") or shutil.which("readelf")), stdout=subprocess.DEVNULL)
         flags = "-Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables -fno-pic -no-pie " \
                 "-static -nostdlib -Wl,--build-id=none,-z,noexecstack,-e,_start".split()
+        reuse = int(self.args.reuse_reads)
+        seal = f"-DBIRD_SEAL_READS={reuse}"
         for source, name in (("early-blkid.c", "blkid"), ("early-fatseal.c", "fsck.vfat")):
-            run("aarch64-linux-gnu-gcc", *flags, ROOT/"tools/system"/source, "-o", root/"usr/sbin"/name)
+            run("aarch64-linux-gnu-gcc", *flags, seal, ROOT/"tools/system"/source, "-o", root/"usr/sbin"/name)
         dos = self.work/"dosfstools"
         dos.mkdir()
         run("tar", "-xf", self.args.dosfstools, "-C", dos, "--strip-components=1")
@@ -255,7 +261,7 @@ class Bench:
         inputs.write_text(composed.source_input_header())
         (self.second/"usr/sbin").mkdir(parents=True)
         run("aarch64-linux-gnu-gcc", "-mcpu=cortex-a53", "-ffunction-sections", "-fdata-sections", *flags, "-Wl,--gc-sections,-s,-z,max-page-size=4096",
-            "-DBIRD_ONWARD", "-DBIRD_RELEASE_SOURCE_INPUTS", "-DONWARD_TEST", "-include", inputs,
+            seal, "-DBIRD_ONWARD", "-DBIRD_RELEASE_SOURCE_INPUTS", "-DONWARD_TEST", "-include", inputs,
             *(ROOT/f"tools/system/early-{x}.c" for x in ("onward", "blkid", "fatseal")),
             *(STOCK/f"bird-{x}.c" for x in ("release-verify", "hand-over")), "-o", self.second/"usr/sbin/bird-onward")
         # In place of bird-click, which needs a speaker. It says whether it was given the right folder and its own number.
@@ -267,7 +273,10 @@ class Bench:
         for hints in (("tables",), ("warm",), ("tables", "warm"), ("ahead",), ("ahead", "warm"), ("lists", "warm"), ("ahead", "tables", "warm"), ("ahead", "lists", "warm")):
             for hint in hints:
                 source = {"lists": "tables"}.get(hint, hint)
-                run("aarch64-linux-gnu-gcc", *flags, "-DBIRD_WARM=2", f"-DBIRD_STORAGE_TOO={int(hint == 'lists')}",
+                storage = 1 + reuse if hint == "lists" else 0
+                run("aarch64-linux-gnu-gcc", *flags, seal, "-DBIRD_WARM=2", f"-DBIRD_STORAGE_TOO={storage}",
+                    f"-DBIRD_SELECTED_RELEASE={2 * reuse}", f"-DMAP_LATER={int(self.args.map_later)}",
+                    f"-DBIRD_AHEAD_EVENTS={int(self.args.ahead_events)}", "-I", STOCK,
                     ROOT/f"tools/system/early-{source}.c", "-o", root/f"usr/sbin/bird-{source}")
             self.hints[hints] = self.work/("initrd-"+"-".join(hints))
             self.hints[hints].write_bytes(archive(root))
@@ -728,6 +737,9 @@ def main():
     parser.add_argument("--only")
     parser.add_argument("--forms", default=",".join(FORMS))
     parser.add_argument("--times", type=int, default=0)
+    parser.add_argument("--reuse-reads", action="store_true")
+    parser.add_argument("--ahead-events", action="store_true")
+    parser.add_argument("--map-later", action="store_true")
     parser.add_argument("--first", action="store_true")
     parser.add_argument("--keep", type=Path)
     parser.add_argument("--late", type=lambda x: Path(x).resolve())

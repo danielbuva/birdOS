@@ -78,9 +78,9 @@ WARN = "-O1", "-Wall", "-Wextra", "-Werror", "-DEARLY_FATSEAL_HOST"
 run("cc", *WARN, ROOT / "tools/system/early-ahead.c", "-o", tmp / "ahead")
 run("cc", *WARN, ROOT / "tools/system/early-fatseal.c", "-o", tmp / "fsck.vfat")
 checked = []
-for i in (0, 1):
+for i in (0, 1, 2):
     program = tmp / f"ahead-checked-{i}"
-    args = (*WARN, f"-DBIRD_SELECTED_RELEASE={i}", f"-DBIRD_SEAL_READS={i}")
+    args = (*WARN, f"-DBIRD_SELECTED_RELEASE={i}", f"-DBIRD_SEAL_READS={int(i > 0)}")
     source = ROOT / "tools/system/early-ahead.c"
     if run("cc", *args, "-fsanitize=address,undefined", "-fno-sanitize-recover=all", source, "-o", program,
            check=False, capture_output=True).returncode:
@@ -244,6 +244,7 @@ print("ok - reserved sectors in one read, all other reads and hints unchanged")
 # A release whose name needs three entries. Other versions share a prefix,
 # and an ignored directory can lie on either side of the one selected.
 run("cc", *WARN, "-DMAP_LATER=1", "-DBIRD_SELECTED_RELEASE=1", ROOT / "tools/system/early-ahead.c", "-o", tmp / "selected")
+run("cc", *WARN, "-DMAP_LATER=1", "-DBIRD_SELECTED_RELEASE=2", ROOT / "tools/system/early-ahead.c", "-o", tmp / "once")
 for i, name in enumerate(("v0.1.0-a-release-with-a-long-name", "v0.0.9-older-release", "another-release", "missing")):
     name = name.upper() if i == 1 else name
     folder = tmp / name
@@ -258,6 +259,23 @@ for i, name in enumerate(("v0.1.0-a-release-with-a-long-name", "v0.0.9-older-rel
     expected = [x for x in later if x[1] in (one, two) and not (x[1] == two and x[2] == heap(40))]
     assert [x for x in observed if x[1] in (one, two) and not (x[1] == two and heap(40) <= x[2] < heap(43))] == expected
     assert mark.read_bytes() == b"" and data.read_bytes() == contents and bird.read_bytes() == before[0]
+    # Same order of the *first* reads and hints, including BIRD's files.
+    # Only repeated work on exFAT goes away. Directory entries from
+    # MUOS do not supply Bird's or the root's late hints.
+    once = watch(tmp / "once", mark, folder, bird, data)
+    seen_data = set()
+    unique = []
+    for x in observed:
+        if x[1] == two:
+            if x in seen_data:
+                continue
+            seen_data.add(x)
+        unique.append(x)
+    assert once == unique, (once, unique)
+    assert len([x for x in observed if x[:2] == ("read", two)]) == 9
+    assert len([x for x in once if x[:2] == ("read", two)]) == 5
+    assert data.read_bytes() == contents and bird.read_bytes() == before[0]
+print("ok - one walk of the data folders, 9 to 5 preads and no repeated hints")
 print("ok - one folder for the selected release, including long and mixed case names")
 data.write_bytes(before[1])
 
@@ -306,7 +324,8 @@ assert body.index("small_blocks(bird)") < body.index("small_blocks(data)") < bod
     body.index("release(argv[2])") < body.index("stay()")
 recipe = (ROOT / "tools/system/early.sh").read_text()
 assert re.search(r"^early_seal_reads=[01]$", recipe, re.M)
-assert re.search(r"^early_ahead=[012]$", recipe, re.M) and recipe.count("early-ahead.c") == 1
+assert re.search(r"^early_ahead_events=[01]$", recipe, re.M)
+assert re.search(r"^early_ahead=[0123]$", recipe, re.M) and recipe.count("early-ahead.c") == 1
 switches = [re.findall(r"^map_later=([01])$", x, re.M) for x in (recipe, (ROOT / "tools/system/kernel.sh").read_text())]
 assert len(switches[0]) == 1 and switches[0] == switches[1], switches
 shutil.rmtree(tmp)

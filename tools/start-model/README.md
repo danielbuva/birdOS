@@ -106,8 +106,26 @@ another menu may be chosen, the power may be cut. A game starts beside the write
 
 ### The reader ahead
 
-On for build 24, in no build yet. `ahead.blood`: `bird-ahead` opens both partitions beside `/init`, which ends it (32 states, every order; how Linux claims
-and closes a partition was read in 7.0.11's `block/`).
+On in the current recipe. `bird-ahead` opens both partitions beside
+`/init`, which stops it. `ahead.blood` covers all orders in 32 states.
+The claim and close rules come from Linux 7.0.11's `block/`.
+
+With `early_ahead_events=1` the two opens can wait on one watch of
+`/dev`. The reader can have the first partition open while waiting
+for the second, still without claiming a device or publishing a mark.
+This time belongs to `Starts`. Both opens completing leads to `Opens`.
+An error or a timeout leads to `GivesUp` with the descriptors closed.
+The shell can stop and reap the reader before either. The simulated
+clock in [wait-tf1.c](../../kernel/rocknix/tests/wait-tf1.c) checks
+the order of arrival, a partition that appears before the subscription
+and a single deadline for both.
+
+The optional reader changes which reads it asks for after the mark.
+It can limit release hints to the chosen folder and remember the
+neighboring folders on the first pass. It neither publishes a second
+mark nor hands a file to the checker. A missing hint still means an
+ordinary read by the consumer. These options change none of the orders
+in the model.
 
 - **No mount is ever refused**, as the reader makes its mark only after both block sizes are set, and `check_disks` ends one without a mark.
 - **Card mode and the first start's filling of the card find it gone**, and a repair of BIRD is written before the mount.
