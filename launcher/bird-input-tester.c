@@ -1008,10 +1008,26 @@ static void pixel(int x, int y, u32 color) {
 }
 
 static void rectangle(int x, int y, int width, int height, u32 color) {
+#if BIRD_DEVICE_FB_WIDTH < LAYOUT_W
+    /* Clip the 720-wide drawing once. In particular a screen clear
+     * should visit just the visible part of each row. */
+    s64 left = (s64)x - LAYOUT_SIDE, right = left + width;
+    s64 top = y, bottom = top + height;
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (right > BIRD_DEVICE_FB_WIDTH) right = BIRD_DEVICE_FB_WIDTH;
+    if (bottom > BIRD_DEVICE_FB_HEIGHT) bottom = BIRD_DEVICE_FB_HEIGHT;
+    if (left >= right) return;
+    for (s64 yy = top; yy < bottom; yy++) {
+        volatile u32 *row = framebuffer + yy * (BIRD_DEVICE_FB_STRIDE / 4U);
+        for (s64 xx = left; xx < right; xx++) row[xx] = color;
+    }
+#else
     int xx;
     int yy;
     for (yy = y; yy < y + height; yy++)
         for (xx = x; xx < x + width; xx++) pixel(xx, yy, color);
+#endif
 }
 
 static void circle(int center_x, int center_y, int radius, u32 color,
