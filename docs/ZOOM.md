@@ -1,6 +1,8 @@
 # Zoom in a game
 
-Hold Menu and press R3 to zoom in (150%, 200%), L3 to zoom out. While zoomed,
+In the game menu, select **Zoom** and press Left or Right to change levels
+(Off, 150%, 200%). This works on the RG35XX SP, which has no stick buttons.
+On the RG34XX-SP, holding Menu and pressing R3 zooms in and L3 zooms out. While zoomed,
 Menu and the D-pad move the picture, four presses from the middle to an edge.
 The [menu in a game](GAME_MENU.md) has a ZOOM row too: left and right go round
 the sizes, and the still game around the menu changes with each press. Each game starts

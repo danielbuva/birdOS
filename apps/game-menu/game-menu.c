@@ -105,6 +105,12 @@ static void add(const char *id, const char *label, const char *value, const char
     snprintf(r->value, sizeof(r->value), "%s", value);
     capitals(r->value);
     snprintf(r->flags, sizeof(r->flags), "%s", flags);
+#ifdef BIRD_DEVICE_NO_STICKS
+    /* The player supplies the row. Show the controls on this handheld
+     * even when a player sends the stick-click shortcut. */
+    if (*note == MENU_KEYS_NOTE && !strcmp(id, "zoom"))
+        note = "@ZOOM LEFT OR RIGHT|PAN M + dpad";
+#endif
     snprintf(r->note, sizeof(r->note), "%s", note);
 }
 

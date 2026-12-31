@@ -39,5 +39,14 @@ int main(int argc,char **argv){
     count=0;selected=0;
     add("fast","FAST FORWARD","OFF","k","GAME SHORTCUT: MENU + R2");
     picture();
+    count=0;selected=0;
+    add("zoom","ZOOM","OFF","<",MENU_ZOOM_NOTE);
+#ifdef BIRD_DEVICE_NO_STICKS
+    if(strcmp(rows[0].note,"@ZOOM LEFT OR RIGHT|PAN M + dpad"))return 6;
+#else
+    if(strcmp(rows[0].note,MENU_ZOOM_NOTE))return 6;
+#endif
+    measure();
+    draw_note();
     return fclose(out)!=0;
 }
