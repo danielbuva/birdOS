@@ -4,6 +4,7 @@ import importlib.util
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -16,6 +17,7 @@ def check_guest(at,flags,source,env,scenarios,budget):
         return
     assert "clang version 19.1.7" in subprocess.check_output([*shlex.split(cc),"--version"],text=True)
     assert "version 10.0.13" in subprocess.check_output([qemu,"--version"],text=True)
+    qemu=str(Path(shutil.which(qemu)).resolve())
     spec=importlib.util.spec_from_file_location("action_trace",ROOT/"tools/cloud/check-launcher-actions.py")
     trace=importlib.util.module_from_spec(spec);spec.loader.exec_module(trace)
     # Existing callers remain default-only until both alternate budgets are
@@ -50,27 +52,36 @@ def check_guest(at,flags,source,env,scenarios,budget):
 
 
 def check_guest_size(at, flags, source, env, scenarios, budget, cc, qemu, trace, width, height, measure):
+    # __FILE__ in assertions shifts the alignment of strings used in the
+    # measured interval when a checkout moves. Keep the prefix constant.
     guest=at/"guest"
-    subprocess.run([*shlex.split(cc),*flags,"-static","-fno-pie","-no-pie",*source,"-o",guest],check=True)
+    subprocess.run([*shlex.split(cc),*flags,f"-ffile-prefix-map={ROOT}=.",
+                    "-static","-fno-pie","-no-pie",*source,"-o",guest],check=True)
     marks=trace.marker_addresses(os.environ.get("BIRD_Q8_NM","nm"),guest)
-    # Both ordinary and traced fixtures receive exactly the same original data.
-    env={**env,"KIT_LANGUAGE":"en"}
-    # Calibration selects a build, not a different guest environment.
-    # Keep the selector out of the guest stack/environment in both runs.
-    env.pop("BIRD_Q9_SCREEN", None)
+    # Argument and environment lengths change stack alignment and hence
+    # the paths through libc. Use the fixture's files relative to its own
+    # directory. No host settings (including TMPDIR) go into the guest.
+    env={key:os.path.relpath(env[key],at) for key in ("KIT_WORDS","KIT_LAYOUT","KIT_LAYOUT_STYLE")}
+    env.update(KIT_LANGUAGE="en",TZ="UTC0",LC_ALL="C")
+    raw=at/"frame.raw"
     measured={}
     for kind,strict_cut in scenarios:
         rows=[]
         # None measures the same actual route twice, with no invented
         # old implementation or required optimization.
         modes=("new","new") if strict_cut is None else ("old","new")
-        for run, mode in enumerate(modes):
-            raw=at/f"{kind}-{run}.raw";traced=at/f"{kind}-{run}-trace.raw"
-            plain=subprocess.run([qemu,guest,kind,mode,raw],capture_output=True,check=True,timeout=90,env=env)
-            (count,_),stdout=trace.stream_trace([qemu,"-one-insn-per-tb","-d","exec,nochain",guest,kind,mode,traced],marks,env=env)
-            assert stdout==plain.stdout and traced.read_bytes()==raw.read_bytes()
-            assert raw.stat().st_size == width * height * 4
-            rows.append((count,raw.read_bytes()))
+        for mode in modes:
+            args=["./guest",kind,mode,raw.name]
+            raw.unlink(missing_ok=True)
+            plain=subprocess.run([qemu,*args],capture_output=True,check=True,
+                                 timeout=90,env=env,cwd=at)
+            pixels=raw.read_bytes()
+            assert len(pixels)==width*height*4
+            raw.unlink()
+            (count,_),stdout=trace.stream_trace([qemu,"-one-insn-per-tb","-d","exec,nochain",*args],
+                                                marks,env=env,cwd=at)
+            assert stdout==plain.stdout and raw.read_bytes()==pixels
+            rows.append((count,pixels))
         assert rows[0][1]==rows[1][1]
         print(f"{kind}: guest dispatches {rows[0][0]} -> {rows[1][0]}, pixels_sha256={hashlib.sha256(rows[1][1]).hexdigest()}",flush=True)
         if strict_cut is None:
