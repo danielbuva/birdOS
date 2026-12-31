@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "bird-kit.h"
 static char chip_name[]="Original Test GPU", driver[]="Driver 1.2.3";
-#include "vulkan-page-fixture.h"
+#include "../../../apps/vulkan/page-text.h"
 
 static struct kit_event none(int limit, void *data)
 {
