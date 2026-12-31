@@ -27,15 +27,23 @@ def check_guest(at,flags,source,env,scenarios,budget):
     measured={}
     for kind,strict_cut in scenarios:
         rows=[]
-        for mode in ("old","new"):
-            raw=at/f"{kind}-{mode}.raw";traced=at/f"{kind}-{mode}-trace.raw"
+        # None measures the same actual route twice, with no invented
+        # old implementation or required optimization.
+        modes=("new","new") if strict_cut is None else ("old","new")
+        for run, mode in enumerate(modes):
+            raw=at/f"{kind}-{run}.raw";traced=at/f"{kind}-{run}-trace.raw"
             plain=subprocess.run([qemu,guest,kind,mode,raw],capture_output=True,check=True,timeout=90)
             (count,_),stdout=trace.stream_trace([qemu,"-one-insn-per-tb","-d","exec,nochain",guest,kind,mode,traced],marks)
             assert stdout==plain.stdout and traced.read_bytes()==raw.read_bytes()
             rows.append((count,raw.read_bytes()))
         assert rows[0][1]==rows[1][1]
         print(f"{kind}: guest dispatches {rows[0][0]} -> {rows[1][0]}, pixels_sha256={hashlib.sha256(rows[1][1]).hexdigest()}",flush=True)
-        assert rows[1][0]<rows[0][0] if strict_cut else rows[1][0]<=rows[0][0]
+        if strict_cut is None:
+            assert rows[1][0]==rows[0][0]
+        elif strict_cut:
+            assert rows[1][0]<rows[0][0]
+        else:
+            assert rows[1][0]<=rows[0][0]
         measured[kind]=rows[1][0]
     if "--measure" not in sys.argv:
         expected={key:int(n) for key,n in (line.split("\t") for line in budget.read_text().splitlines() if line and not line.startswith("#"))}
