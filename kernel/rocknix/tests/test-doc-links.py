@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host-only audit of tracked Markdown links and docs reachability (no network requests)."""
+"""Host-only audit of Markdown links, docs reachability and literal shell paths (no network)."""
 import argparse
 import html
 import posixpath
@@ -89,6 +89,34 @@ def slug(text):
     # survive; punctuation/symbols do not.
     return "".join("-" if c == " " else c for c in text
                    if c in " _-" or unicodedata.category(c)[0] in "LMN")
+
+
+# Only repository-root script paths in explicitly shell-tagged fences are
+# checked. Do not interpret shell variables, example logs or relative paths
+# whose working directory depends on an earlier cd, or run any commands.
+ROOT_SCRIPT = re.compile(
+    r"(?<![\w./$-])(?:\./)?((?:tools|kernel)/[\w./-]+\.(?:sh|py)|"
+    r"run-host-tests\.sh|generate-launcher-menu\.py)(?=$|[\s\x22\x27;])"
+)
+
+
+def shell_paths(text):
+    fence = None
+    shell = False
+    for number, line in enumerate(text.splitlines(), 1):
+        match = FENCE.match(line)
+        if fence:
+            if match and match[1][0] == fence[0] and len(match[1]) >= len(fence) and not match[2].strip():
+                fence = None
+                shell = False
+            elif shell and not line.lstrip().startswith("#"):
+                # A comment may describe old paths; it is not a command.
+                command = re.split(r"\s+#", line, maxsplit=1)[0]
+                for item in ROOT_SCRIPT.finditer(command):
+                    yield number, item[1]
+        elif match:
+            fence = match[1]
+            shell = match[2].strip().lower() in {"sh", "bash", "shell"}
 
 
 def anchors(text):
@@ -189,6 +217,10 @@ def audit(root):
     graph = {source: set() for source in files}
     for source in files:
         text = (root / source).read_text(encoding="utf-8")
+        if source == "README.md" or source.startswith("docs/"):
+            for line, script in shell_paths(text):
+                if script not in tracked:
+                    broken.append((source, line, script, "missing tracked shell-example script"))
         for line, raw in links(text):
             why = resolve(root, source, raw, tracked, dirs, cache)
             try:
@@ -273,6 +305,20 @@ A title!
         assert [item[0] for item in audit(root)[2]] == ["docs/first.md", "docs/second.md"]
         (root / "other.md").write_text("# Other\n[Research](/docs/first.md)\n")
         assert audit(root) == (4, 4, [])
+        (root / "tools").mkdir()
+        (root / "tools/current.sh").write_text("# ordinary example\n")
+        subprocess.run(["git", "-C", folder, "add", "tools/current.sh"], check=True)
+        (root / "docs/second.md").write_text(
+            "# Second\n[First](first.md)\n"
+            "```sh\n./tools/current.sh\npython3 tools/retired.py\n"
+            "# tools/historical.sh\n```\n"
+            "```text\ntools/example-log.sh\n```\n")
+        findings = audit(root)[2]
+        assert len(findings) == 1 and findings[0][2:] == (
+            "tools/retired.py", "missing tracked shell-example script")
+        (root / "docs/second.md").write_text(
+            "# Second\n[First](first.md)\n```sh\n./tools/current.sh\n```\n")
+        assert not audit(root)[2]
 
 
 if __name__ == "__main__":
