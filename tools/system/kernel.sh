@@ -301,6 +301,9 @@ fi
 middle_room=0
 # Let the second core unpack tables first used by the middle part. Off.
 middle_tables=0
+# The native continuation makes a reader group and waits for a
+# child to exec. Keep their code in reach by the first mount.
+onward_order=0
 # SYSTEM unpacks about a third faster with zstd's two busiest functions written for
 # this processor (docs/CORTEX_A53.md#system-unpacks-faster): a first N64 game 78 ms
 # sooner on A, starts as before. An AArch64 builder also runs the comparison.
@@ -1048,6 +1051,7 @@ if [ "$kernel_split" = 1 ]; then
     middle_flags=()
     if [ "$middle_part" = 1 ]; then middle_flags+=("--middle=$middle_room"); fi
     if [ "$middle_tables" = 1 ]; then middle_flags+=(--middle-tables); fi
+    if [ "$onward_order" = 1 ]; then middle_flags+=(--onward); fi
     python3 -B /tools/kernel-split/order.py "${middle_flags[@]}" . "$checks/ordered" timed
     python3 -B /tools/kernel-split/audit-settled.py "$checks/ordered/timed/vmlinux"
     second=()
