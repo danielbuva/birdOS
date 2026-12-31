@@ -153,7 +153,8 @@ static int screen(int count)
         kit_help(help);
         if (count < 3)
             return 2;
-        memmove(rows, rows + 3, (size_t)(FIELDS - 3) * sizeof(*rows));
+        /* Only the active label/value fields belong to this list. */
+        memmove(rows, rows + 3, (size_t)(count - 3) * sizeof(*rows));
         paired = true;
         list.count = (count - 3) / 2;
         kit_list_draw(&list);

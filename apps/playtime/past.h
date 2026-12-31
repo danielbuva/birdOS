@@ -21,6 +21,13 @@ static long day_number(int date)
     return timegm(&tm) / 86400;
 }
 
+/* Unix day zero was a Thursday. The positive remainder preserves the
+ * UTC calendar weekday even for a signed day number. */
+static int day_weekday(long number)
+{
+    return (int)((number % 7 + 11) % 7);
+}
+
 static struct tm day_tm(long number)
 {
     time_t t = number * 86400 + 43200;
@@ -45,7 +52,7 @@ static int period_start(int date, enum by by)
     if (by == BY_MONTH)
         return date / 100 * 100 + 1;
     long number = day_number(date);
-    return number_date(number - (day_tm(number).tm_wday + 6) % 7);
+    return number_date(number - (day_weekday(number) + 6) % 7);
 }
 
 /* The last date of the period. For a month, no date of it is larger. */

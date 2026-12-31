@@ -173,10 +173,23 @@ static void draw_text(SDL_Renderer *renderer, int left, int top, const char *tex
     for (; *text; text++, left += 12)
         for (unsigned i = 0; i < sizeof font / sizeof *font; i++)
             if (font[i].c == *text) {
-                for (int row = 0; row < 7; row++)
-                    for (int column = 0; column < 5; column++)
-                        if (font[i].row[row] & (16 >> column))
-                            fill(renderer, left + column * 2, top + row * 2, 2, 2, 255);
+                /* White is already set for the whole help page. Submit
+                 * each contiguous row of ink as one opaque rectangle. */
+                for (int row = 0; row < 7; row++) {
+                    unsigned bits = font[i].row[row];
+                    for (int column = 0; column < 5;) {
+                        if (!(bits & (16U >> column))) {
+                            column++;
+                            continue;
+                        }
+                        int first = column++;
+                        while (column < 5 && (bits & (16U >> column)))
+                            column++;
+                        SDL_Rect rect = {left + first * 2, top + row * 2,
+                                         (column - first) * 2, 2};
+                        SDL_RenderFillRect(renderer, &rect);
+                    }
+                }
                 break;
             }
 }
@@ -206,6 +219,7 @@ static void draw_overlay(SDL_Renderer *renderer) {
         int left = width / 2 - 216, top = height / 2 - count * 11;
         fill(renderer, left - 16, top - 16, 464, count * 22 + 24, 200);
         fill(renderer, left - 14, top - 14, 460, count * 22 + 20, 16);
+        SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
         for (int i = 0; i < count; i++) draw_text(renderer, left, top + i * 22, help_lines[i]);
     } else {
         /* An arrow, white with a black edge. */

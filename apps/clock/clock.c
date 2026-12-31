@@ -498,7 +498,7 @@ static void when_text(char *out, int size, int64_t when)
 }
 
 /* A tick only changes the digits. A new alarm opens the page again. */
-static void clock_status(void)
+static void clock_status(bool freshly_cleared)
 {
     char text[96] = "", at[24];
     int64_t alarm = data.snooze;
@@ -513,7 +513,10 @@ static void clock_status(void)
         when_text(at, sizeof(at), alarm);
         snprintf(text, sizeof(text), kit_word("NEXT ALARM: %s"), at);
     }
-    kit_status(text);
+    /* The first page is already blank here; later dismissals must erase
+     * any old status even when the new text is empty. */
+    if (!freshly_cleared || *text)
+        kit_status(text);
 }
 
 static void clock_page(enum page *page)
@@ -523,7 +526,7 @@ static void clock_page(enum page *page)
     bool hidden = false;        /* only the time, until any button */
     head(CLOCK);
     kit_help("A CHANGE   X HIDE   L1 R1 ALARM, TIMER   B BACK");
-    clock_status();
+    clock_status(true);
     while (!quit) {
         struct timespec now;
         clock_gettime(CLOCK_REALTIME, &now);
@@ -570,7 +573,7 @@ static void clock_page(enum page *page)
         if (e.type == KIT_PRESS && e.code == KIT_Y && data.misses) {
             data.misses = 0;
             save();
-            clock_status();
+            clock_status(false);
         }
     }
 }

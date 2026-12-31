@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix="bird-battery-redraw-") as tmp:
         flags=([f'-DBIRD_CONTRACT_HEADER="{HERE/"square-display-contract.h"}"'] if h==720 else [] if w==720 else
                [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
         exe=at/f"{w}-{h}"
-        subprocess.run([CC,*FLAGS,*flags,*SOURCE,"-o",exe],check=True)
+        subprocess.run([CC,*FLAGS,*flags,"-DBATTERY_AXIS_REFERENCE",*SOURCE,"-o",exe],check=True)
         for lang in ("en","de","es","fr","it","ja","ko","pt","ru","zh"):
             subprocess.run([exe],env={**env,"KIT_LANGUAGE":lang},check=True,timeout=20)
     check_guest(at,FLAGS,SOURCE,env,(("history",None),("games-cold",None),("games-warm",None),("move",None),("gauge",None)),HERE/"battery-redraw-budgets.tsv")
