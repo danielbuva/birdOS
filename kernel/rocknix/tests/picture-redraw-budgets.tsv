@@ -1,0 +1,4 @@
+# Q9a: Clang/LLD19.1.7, Debian ARM64 libc2.41-11cross1, QEMU-user10.0.13, -O1.
+# Ordinary Down after drawing the option page, no config mutation. Guest dispatches.
+page	934143
+game	170254
