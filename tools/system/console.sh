@@ -422,6 +422,11 @@ sed -i 's/^context\.properties = {$/&\n    support.dbus     = false/' usr/share/
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     "${panel[@]}" -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" -I/contract -I/kit/launcher \
     -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1
+# The same switch and lock for the one-shot, without the screen or the bus client.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    "${panel[@]}" -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" -I/contract -I/kit/launcher \
+    -DBIRD_BLUETOOTH_START_ONLY=1 -o usr/bin/bird-bluetooth-start /recipe/bird-bluetooth.c
 # Games from patches (docs/PATCHES.md). Here and not in bird/, which every start reads and hashes.
 install -Dm644 /kit/bird-patch.py usr/share/bird/bird-patch.py
 # Tools > Import saves (docs/DATA_V1.md). The supervisor runs it with the

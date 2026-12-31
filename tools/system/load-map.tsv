@@ -22,7 +22,7 @@ bird-standby, bird-dim	-	ours	Lid, power key, menu dimming	Software standby	usr/
 bird-playlimit	-	ours	supervisor.sh, only with the playtime app and a limit set	Screen limits	usr/bin/bird-playlimit
 bird-crashlog	-	ours	PID 1 after the coldplug, Settings > System > Report a problem	Crash log	usr/bin/bird-crashlog
 bird-ready	-	ours	PID 1, before a game can start	Checks the settings files and sets the fixed controls. Runs the scripts only for a repair	usr/bin/bird-ready
-bird-bluetooth	-	ours	PID 1 once after the coldplug, Settings > Network > Bluetooth	Switch and pairing. Stays in the base when Bluetooth becomes a part	usr/bin/bird-bluetooth usr/lib/tmpfiles.d/bird-bluetooth.conf usr/lib/modprobe.d/bird-bluetooth.conf
+bird-bluetooth	-	ours	PID 1 once after the coldplug, Settings > Network > Bluetooth	Switch and pairing. Stays in the base when Bluetooth becomes a part	usr/bin/bird-bluetooth usr/bin/bird-bluetooth-start usr/lib/tmpfiles.d/bird-bluetooth.conf usr/lib/modprobe.d/bird-bluetooth.conf
 bird-phone	-	ours	An app or the store, for its own job	Wi-Fi for a job and the form on the phone	usr/bin/bird-phone
 bird-music	-	ours	Sound that goes on after its app is left	The player that keeps radio, music and podcasts going	usr/bin/bird-music
 bird-kiosk copy	-	remove	Nobody. Every launch path runs /flash/bird/bird-kiosk	A second copy of the compositor	usr/bin/bird-kiosk

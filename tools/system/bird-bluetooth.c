@@ -40,7 +40,15 @@
 #define OBJECTS "org.freedesktop.DBus.ObjectManager"
 #define PROPERTIES "org.freedesktop.DBus.Properties"
 /* The radio's Wi-Fi function: there whenever the chip answered at start. */
+#ifndef BIRD_WIFI_CARD
 #define BIRD_WIFI_CARD "/sys/bus/sdio/devices/mmc2:0001:1"
+#endif
+#ifndef BIRD_GPIOCHIP
+#define BIRD_GPIOCHIP "/dev/gpiochip%d"
+#endif
+#ifndef BIRD_BLUETOOTH_START_ONLY
+#define BIRD_BLUETOOTH_START_ONLY 0
+#endif
 #ifndef BIRD_BONDS
 #define BIRD_BONDS "/storage/.cache/bluetooth"
 #endif
@@ -605,7 +613,7 @@ static void hold_radio_off(void)
     for (int n = 0; n < 4; n++) {
         char path[32];
         struct gpiochip_info info = { 0 };
-        snprintf(path, sizeof(path), "/dev/gpiochip%d", n);
+        snprintf(path, sizeof(path), BIRD_GPIOCHIP, n);
         int chip = open(path, O_RDONLY | O_CLOEXEC);
         if (chip < 0)
             continue;
@@ -1194,15 +1202,9 @@ int main(int argc, char **argv)
     struct sigaction sa = { .sa_handler = on_signal };
     bool address = arg && bird_address(arg);
     if (argc > 3)
-        return usage();
+        return BIRD_BLUETOOTH_START_ONLY ? 2 : usage();
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
-    if (!strcmp(command, "on") && !arg)
-        return on();
-    if (!strcmp(command, "off") && !arg)
-        return off();
-    if ((!strcmp(command, "screen") || !strcmp(command, "page")) && !arg)
-        return screen(command[0] == 'p');
     if (!strcmp(command, "start") && !arg) {
         hold_switch();          /* until this program ends */
         if (bird_enabled(BIRD_SETTINGS))
@@ -1210,6 +1212,16 @@ int main(int argc, char **argv)
         hold_radio_off();
         return 0;
     }
+    /* The one-shot restores the switch without loading the UI or libdbus.
+     * Deliberately link it without libdbus so a new dependency fails the build. */
+    if (BIRD_BLUETOOTH_START_ONLY)
+        return 2;
+    if (!strcmp(command, "on") && !arg)
+        return on();
+    if (!strcmp(command, "off") && !arg)
+        return off();
+    if ((!strcmp(command, "screen") || !strcmp(command, "page")) && !arg)
+        return screen(command[0] == 'p');
 
     int seconds = 30;
     bool pairing = !strcmp(command, "pair") && (!arg || address || !strcmp(arg, "audio"));

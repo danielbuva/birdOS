@@ -2,6 +2,7 @@
 """The birdOS Bluetooth switch: names, addresses, the saved setting and bonds
 on the host, and the build recipe it depends on. Pairing and a controller run
 in a guest: tools/cloud/bluetooth_guest.py."""
+import fcntl
 import os
 from pathlib import Path
 import platform
@@ -71,29 +72,77 @@ def screen_test(tmp, dbus_flags):
 def switch_test(tmp, dbus_flags):
     """The start-up's "start" and a person's "off" at once: off stays off."""
     program, settings, log, bins = tmp / "switch", tmp / "system.cfg", tmp / "log", tmp / "bins"
-    subprocess.run([os.environ.get("CC", "clang"), "-std=gnu11", "-O1", *dbus_flags, "-I", REPO / "launcher",
-                    f'-DBIRD_SETTINGS="{settings}"', f'-DBIRD_SWITCH_LOCK="{tmp}/lock"', f'-DBIRD_BONDS="{tmp}/bonds"',
-                    "-o", program, SYSTEM / "bird-bluetooth.c", "-ldbus-1"], check=True)
+    startup = tmp / "startup"
+    cc = [os.environ.get("CC", "clang"), "-std=gnu11", "-Os", "-Wall", "-Wextra", "-Werror",
+          *dbus_flags, "-I", REPO / "launcher", f'-DBIRD_SETTINGS="{settings}"',
+          f'-DBIRD_SWITCH_LOCK="{tmp}/lock"', f'-DBIRD_BONDS="{tmp}/bonds"',
+          f'-DBIRD_WIFI_CARD="{tmp}/wifi"', '-DBIRD_GPIOCHIP="./fake-chip%d"', SYSTEM / "bird-bluetooth.c"]
+    subprocess.run([*cc, "-o", program, "-ldbus-1"], check=True)
+    # Exercise the production link without the bus library.
+    subprocess.run([*cc, "-DBIRD_BLUETOOTH_START_ONLY=1", "-o", startup], check=True)
     bins.mkdir()
-    stubs = {"bash": f'[ "$1" != -c ] || echo "controllers.bluetooth.enabled=$4" >"{settings}"',
-             "modprobe": f'echo "$@" >>"{log}"; [ "$1" = -r ] || sleep .3', "systemctl": f'echo "$@" >>"{log}"'}
+    stubs = {"bash": f'if [ "$1" = -c ]; then echo "controllers.bluetooth.enabled=$4" >"{settings}"; '
+                     f'else echo "$@" >>"{log}"; fi',
+             "modprobe": f'echo "$@" >>"{log}"; [ "$1" != uhid ] || [ -z "$STALL" ] || sleep .3',
+             "systemctl": f'echo "$@" >>"{log}"; [ "$*" != "$FAIL_UNIT" ]'}
     for name, text in stubs.items():
         (bins / name).write_text(f"#!/bin/sh\n{text}\n")
         (bins / name).chmod(0o755)
     env = dict(os.environ, PATH=f"{bins}:{os.environ['PATH']}")
+    for args in ([], ["on"], ["off"], ["start", "extra"], ["page"], ["start", "a", "b"]):
+        assert subprocess.run([startup, *args], env=env, cwd=tmp).returncode == 2
+    assert not log.exists() and not settings.exists() and not (tmp / "lock").exists()
+
+    def restore(expected, error=False):
+        for exe in (program, startup):
+            result = subprocess.run([exe, "start"], cwd=tmp,
+                                    env=dict(env, FAIL_UNIT="start bluetooth" if error else ""))
+            assert result.returncode == int(error)
+            assert (log.read_text().splitlines() if log.exists() else []) == expected
+            log.unlink(missing_ok=True)
+
+    restore([])  # No settings on the first start.
     settings.write_text("controllers.bluetooth.enabled=1\n")
-    start = subprocess.Popen([program, "start"], env=env)
+    steps = ["uhid", "hci_uart", "start bluetooth"]
+    restore(["/flash/bird/bird-network.sh chip", *steps])
+    (tmp / "wifi").touch()
+    restore(steps)
+    bond = tmp / "bonds/adapter/device/info"
+    bond.parent.mkdir(parents=True)
+    bond.write_text("Services=0000110b-0000-1000-8000-00805f9b34fb;\n")
+    restore(steps + ["start wireplumber-bluetooth"])
+    restore(steps, error=True)
+    start = subprocess.Popen([startup, "start"], env=dict(env, STALL="1"), cwd=tmp)
     end = time.monotonic() + 5
     while not log.exists() and time.monotonic() < end:
         time.sleep(.01)
-    subprocess.run([program, "off"], env=env, check=True)
+    subprocess.run([program, "off"], env=env, check=True, cwd=tmp)
     assert start.wait(timeout=10) == 0
     did = log.read_text().splitlines()
     assert did.index("start bluetooth") < did.index("stop bluetooth"), did
-    # And the other way round: what waits looks at the switch only then.
     log.unlink()
-    subprocess.run([program, "start"], env=env, check=True)
-    assert not log.exists(), log.read_text()
+    assert settings.read_text() == "controllers.bluetooth.enabled=0\n"
+    restore([])
+
+    # The other direction. Hold the switch while the saved choice still
+    # says on. A queued startup must see the new choice when it gets in.
+    if Path("/proc/self/fd").is_dir():
+        lock = (tmp / "lock").resolve(strict=True)
+        with lock.open("r+") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            settings.write_text("controllers.bluetooth.enabled=1\n")
+            queued = subprocess.Popen([startup, "start"], env=env, cwd=tmp)
+            try:
+                fds = Path(f"/proc/{queued.pid}/fd")
+                end = time.monotonic() + 5
+                while not any(fd.resolve() == lock for fd in fds.iterdir()):
+                    assert queued.poll() is None and time.monotonic() < end, "did not wait for the switch"
+                    time.sleep(.01)
+                settings.write_text("controllers.bluetooth.enabled=0\n")
+            finally:
+                fcntl.flock(held, fcntl.LOCK_UN)
+                assert queued.wait(timeout=5) == 0
+        assert not log.exists(), log.read_text()
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -116,6 +165,10 @@ with tempfile.TemporaryDirectory() as tmp:
 
 console = (SYSTEM / "console.sh").read_text()
 assert "-I/contract -I/kit/launcher \\\n    -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1" in console
+assert "-DBIRD_BLUETOOTH_START_ONLY=1 -o usr/bin/bird-bluetooth-start /recipe/bird-bluetooth.c\n" in console
+init = (SYSTEM / "bird-init.h").read_text()
+assert '.argv = ARGV("/usr/bin/bird-bluetooth-start", "start")' in init
+assert '.argv = ARGV("/usr/bin/bird-bluetooth", "page")' in init
 # Settings > Network > Bluetooth: the launcher's handoff reaches the screen, which is the
 # same program, so nothing new is resident or started at boot.
 menu = (REPO / "launcher/menu.generated.h").read_text()
