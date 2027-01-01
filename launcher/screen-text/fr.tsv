@@ -21,16 +21,16 @@ PASSWORD	MOT DE PASSE
 Your password isn't saved	ENVOYÉ UNE FOIS, JAMAIS CONSERVÉ
 Signing in	CONNEXION
 Couldn't reach RetroAchievements. Try again in a moment.	RETROACHIEVEMENTS NE RÉPOND PAS. RÉESSAYEZ DANS UN INSTANT.
-Couldn't sign in. Try again.	ÇA N'A PAS MARCHÉ.
+Couldn't sign in. Try again.	CONNEXION IMPOSSIBLE. RÉESSAYEZ.
 EARNED	GAGNÉ
 This list is damaged. Update your games to download it again.	CETTE LISTE EST ABÎMÉE. METTEZ VOS JEUX À JOUR POUR LA REPRENDRE.
-A DETAILS   B BACK	A QUE FAIRE   B RETOUR
+A DETAILS   B BACK	A DÉTAILS   B RETOUR
 MY GAMES	MES JEUX
 No achievement lists yet. Play a game and then update, or download the lists for all your games now.	AUCUN JEU N'A ENCORE SA LISTE. JOUEZ-EN UN PUIS ACTUALISEZ, OU PRENEZ TOUTES LES LISTES D'UN COUP.
 ACHIEVEMENTS / MY GAMES	SUCCÈS / MES JEUX
 A OPEN   B BACK	A OUVRIR   B RETOUR
 ACHIEVEMENTS / HOW IT WORKS	SUCCÈS / CE QUI COMPTE
-Achievements you earn offline are saved on the card and sent the next time you're online.	VOS GAINS RESTENT SUR LA CARTE, MÊME SI LE COURANT COUPE, ET PARTENT DÈS QUE VOUS ÊTES EN LIGNE.
+Achievements you earn offline are saved on the card and sent the next time you're online.	LES SUCCÈS GAGNÉS HORS LIGNE RESTENT SUR LA CARTE ET SONT ENVOYÉS À VOTRE RETOUR EN LIGNE.
 Send them within 14 days. After that they still count, but they're dated the day you send them.	ENVOYEZ SOUS 14 JOURS. PLUS TARD, ILS COMPTENT ENCORE, MAIS AU JOUR DE L'ENVOI.
 All achievements count as casual (softcore). Hardcore mode, leaderboards and play time don't work offline, because RetroAchievements can't check them without a connection.	TOUT COMPTE EN MODE NORMAL (SOFTCORE). PAS LE HARDCORE, LES CLASSEMENTS NI LE TEMPS JOUÉ, CAR RETROACHIEVEMENTS NE PEUT PAS LES VÉRIFIER HORS LIGNE.
 Each game needs its achievement list first. Lists for recently played games download when you're online.	UN JEU A D'ABORD BESOIN DE SA LISTE. LES DERNIERS JOUÉS LA REÇOIVENT DÈS QUE VOUS ÊTES EN LIGNE.
@@ -49,7 +49,7 @@ This reads each game once, which takes longer for large disc games. You can stop
 DOWNLOAD	PRENDRE
 NOT NOW	PAS MAINTENANT
 Sign out?	SE DÉCONNECTER ?
-Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	LES JEUX N'ENREGISTRENT PLUS RIEN. CE QUI ATTEND RESTE SUR LA CARTE ET PARTIRA À LA PROCHAINE CONNEXION.
+Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	DÉCONNECTÉ, VOUS NE GAGNEZ PAS DE SUCCÈS. CEUX EN ATTENTE RESTENT SUR LA CARTE ET SERONT ENVOYÉS À LA RECONNEXION.
 SIGN OUT	DÉCONNECTER
 STAY	RESTER
 Signing out	DÉCONNEXION
@@ -275,7 +275,7 @@ A START   ARROWS CHANGE   B BACK	A LANCER   FLÈCHES CHANGENT   B RETOUR
 A PAUSE   X 1 MORE MINUTE   Y END   B BACK	A PAUSE   X 1 MINUTE DE PLUS   Y FIN   B RETOUR
 A RESUME   X 1 MORE MINUTE   Y END   B BACK	A REPRENDRE   X 1 MIN DE PLUS   Y FIN   B RETOUR
 RINGS %s	SONNE %s
-ALSO RINGS DURING GAMES	ALLEZ JOUER. ÇA SONNE AUSSI EN JEU
+ALSO RINGS DURING GAMES	SONNE AUSSI EN JEU
 PAUSED	EN PAUSE
 LAP %d	TOUR %d
 A STOP   X LAP   B BACK (KEEPS RUNNING)	A ARRÊTER   X TOUR   B RETOUR, ÇA CONTINUE
@@ -423,7 +423,7 @@ Asking the PC...	DEMANDE AU PC...
 WEAK WI-FI. MOVE CLOSER TO THE ROUTER	WI-FI FAIBLE. RAPPROCHEZ-VOUS DE LA BOX
 2.4 GHZ WI-FI IS CROWDED. TRY 5 GHZ	LE WI-FI 2,4 GHZ EST CHARGÉ. ESSAYEZ 5 GHZ
 SLOW NETWORK. IS THE PC ON A CABLE?	RÉSEAU LENT. LE PC EST-IL SUR CÂBLE ?
-THE PC IS SLOW. CLOSE OTHER APPS ON IT	LE PC ENVOIE SON IMAGE LENTEMENT
+THE PC IS SLOW. CLOSE OTHER APPS ON IT	PC LENT. FERMEZ SES AUTRES APPLIS.
 TOO DEMANDING. TRY A LOWER PICTURE QUALITY	TROP LOURD POUR LA CONSOLE. IMAGE PLUS LÉGÈRE
 NOTES	NOTES
 Couldn't save the note. Is the card full?	NOTE NON ENREGISTRÉE. CARTE PLEINE ?
@@ -996,7 +996,7 @@ Disconnecting...	FERMETURE DE LA LIAISON...
 Not found. Check the code, and that both are on the same Wi-Fi.	INTROUVABLE. VÉRIFIEZ LE CODE ET LE MÊME WI-FI.
 Looking for the other handheld over Bluetooth...	RECHERCHE DE L'AUTRE CONSOLE EN BLUETOOTH...
 Not found. Check the code, and that the other handheld still shows it.	INTROUVABLE. VÉRIFIEZ LE CODE ET QUE L'AUTRE ÉCRAN L'AFFICHE ENCORE.
-Connected. Waiting for the other handheld...	CONNECTÉ. ATTENTE DE L'AUTRE JEU...
+Connected. Waiting for the other handheld...	CONNECTÉ. ATTENTE DE L'AUTRE CONSOLE...
 The game didn't start on the other handheld.	L'AUTRE JEU N'A PAS DÉMARRÉ.
 Starting...	DÉMARRAGE...
 2 PLAYERS	2 JOUEURS
@@ -1181,7 +1181,7 @@ The card couldn't be read. The state wasn't saved.	Carte illisible. L'état n'a 
 The battery save couldn't be read. This session won't be saved.	Sauvegarde du jeu illisible. Cette session ne sera pas sauvegardée.
 CONNECT	CONNECTE
 DISCONNECT	DÉCONNECTE
-DETAILS	QUE FAIRE
+DETAILS	DÉTAILS
 SCAN AGAIN	CHERCHER
 TRY AGAIN	RÉESSAYER
 TYPE PASSWORD	MOT DE PASSE

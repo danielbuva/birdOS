@@ -154,7 +154,7 @@ NONE	НЕТ
 INSERT A CARD WITH GAMES	ВСТАВЬТЕ КАРТУ С ИГРАМИ
 COPY GAMES INTO THE ROMS FOLDER	КОПИРУЙТЕ ИГРЫ В ROMS НА ПК
 NO GAMES FOR THIS	НЕТ ТАКИХ ИГР
-ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES	ДОБАВЬТЕ ИГРЫ GAME BOY, NES, SNES, MEGA DRIVE ИЛИ PSP
+ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES	ДОБАВЬТЕ ИГРЫ: GB, NES, SNES, MD, АРКАДЫ, PSP
 READING	ЧТЕНИЕ
 ITS GAMES WILL APPEAR SOON	ИГРЫ ПОЯВЯТСЯ САМИ
 FILES	ФАЙЛОВ
@@ -173,7 +173,7 @@ TOO MANY GAMES FOR ONE LIST	СЛИШКОМ МНОГО ИГР
 HELPS DEMANDING GAMES RUN WELL	ТЯЖЕЛЫЕ ИГРЫ ПЛАВНЕЕ
 TIME LEFT	ОСТАЛОСЬ
 ESTIMATED FROM HOW YOU PLAY	ОЦЕНКА ПО ВАШЕЙ ИГРЕ
-NOT ENOUGH DATA YET	ЕЩЕ ИЗУЧАЕТ ВАШУ ИГРУ
+NOT ENOUGH DATA YET	ПОКА МАЛО ДАННЫХ
 CHARGING	ЗАРЯЖАЕТСЯ
 SETTING NOT SAVED	НЕ СОХРАНЕНО
 CAN'T READ THE BATTERY	НЕТ ДАННЫХ О БАТАРЕЕ
@@ -207,8 +207,8 @@ ONLY ONE	ОДИН
 SAME AS SETTINGS	КАК В НАСТРОЙКАХ
 SAME AS SYSTEM	КАК У СИСТЕМЫ
 EACH EMULATOR KEEPS SEPARATE SAVES	У КАЖДОГО СВОИ СОХРАНЕНИЯ
-SOME GAMES ONLY WORK ON ONE	НЕ ВСЕ ИГРЫ ПОЙДУТ
-THE MOST WIDELY USED	ИГРАЛИ БОЛЬШЕ: НАДЕЖНЕЕ
+SOME GAMES ONLY WORK ON ONE	НЕКОТОРЫЕ ИГРЫ РАБОТАЮТ ЛИШЬ НА ОДНОМ
+THE MOST WIDELY USED	САМЫЙ РАСПРОСТРАНЕННЫЙ
 SOUND AT 65 KHZ	ЗВУК 65 КГЦ
 USES ABOUT HALF AS MUCH CPU	НАГРУЗКА ЦП ВДВОЕ МЕНЬШЕ
 SOUND AT 32 KHZ	ЗВУК 32 КГЦ

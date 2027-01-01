@@ -21,16 +21,16 @@ PASSWORD	パスワード
 Your password isn't saved	一度だけ送信し、保存しません
 Signing in	ログイン中
 Couldn't reach RetroAchievements. Try again in a moment.	RETROACHIEVEMENTSの応答がありません。少し後で再試行してください。
-Couldn't sign in. Try again.	うまくいきませんでした。
+Couldn't sign in. Try again.	ログインできませんでした。もう一度お試しください。
 EARNED	獲得済み
 This list is damaged. Update your games to download it again.	このリストは壊れています。ゲームを更新して取り直してください。
-A DETAILS   B BACK	A 操作を選ぶ   B 戻る
+A DETAILS   B BACK	A 詳細   B 戻る
 MY GAMES	自分のゲーム
 No achievement lists yet. Play a game and then update, or download the lists for all your games now.	リストのあるゲームがありません。遊んで更新するか、まとめて取得してください。
 ACHIEVEMENTS / MY GAMES	実績 / 自分のゲーム
 A OPEN   B BACK	A 開く   B 戻る
 ACHIEVEMENTS / HOW IT WORKS	実績 / 対象
-Achievements you earn offline are saved on the card and sent the next time you're online.	獲得した実績はカードに保存され、電源が切れても残り、次にオンラインで送ります。
+Achievements you earn offline are saved on the card and sent the next time you're online.	オフラインで獲得した実績はカードに保存され、次にオンラインになったときに送信されます。
 Send them within 14 days. After that they still count, but they're dated the day you send them.	14日以内に送ってください。遅れても有効ですが、送った日付になります。
 All achievements count as casual (softcore). Hardcore mode, leaderboards and play time don't work offline, because RetroAchievements can't check them without a connection.	すべてカジュアル(SOFTCORE)扱いです。ハードコア、ランキング、プレイ時間は対象外です。接続なしでは確認できないためです。
 Each game needs its achievement list first. Lists for recently played games download when you're online.	ゲームには先にリストが必要です。最近遊んだ分はオンライン時に取得します。
@@ -49,7 +49,7 @@ This reads each game once, which takes longer for large disc games. You can stop
 DOWNLOAD	取得
 NOT NOW	今はしない
 Sign out?	ログアウト？
-Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	実績の記録が止まります。未送信分はカードに残り、再ログインで送ります。
+Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	ログアウト中は実績を獲得できません。未送信の実績はカードに保存され、再ログイン時に送信されます。
 SIGN OUT	ログアウト
 STAY	このまま
 Signing out	ログアウト中
@@ -275,7 +275,7 @@ A START   ARROWS CHANGE   B BACK	A 開始   十字で変更   B 戻る
 A PAUSE   X 1 MORE MINUTE   Y END   B BACK	A 一時停止   X 1分追加   Y 終了   B 戻る
 A RESUME   X 1 MORE MINUTE   Y END   B BACK	A 再開   X 1分追加   Y 終了   B 戻る
 RINGS %s	%sに鳴ります
-ALSO RINGS DURING GAMES	遊んでください。ゲーム中も鳴ります
+ALSO RINGS DURING GAMES	ゲーム中も鳴ります
 PAUSED	一時停止中
 LAP %d	ラップ%d
 A STOP   X LAP   B BACK (KEEPS RUNNING)	A 停止   X ラップ   B 戻る、計測継続
@@ -423,7 +423,7 @@ Asking the PC...	PCに問合せ中...
 WEAK WI-FI. MOVE CLOSER TO THE ROUTER	WI-FIが弱いです。ルーターに近づいてください
 2.4 GHZ WI-FI IS CROWDED. TRY 5 GHZ	2.4GHZは混雑しています。5GHZを試してください
 SLOW NETWORK. IS THE PC ON A CABLE?	回線が遅いです。PCは有線ですか？
-THE PC IS SLOW. CLOSE OTHER APPS ON IT	PCの映像送信が遅いです
+THE PC IS SLOW. CLOSE OTHER APPS ON IT	PCが遅いです。他のアプリを閉じてください
 TOO DEMANDING. TRY A LOWER PICTURE QUALITY	本体には重すぎます。軽い画質にしてください
 NOTES	メモ
 Couldn't save the note. Is the card full?	メモを保存できません。カードがいっぱい？
@@ -996,7 +996,7 @@ Disconnecting...	回線を閉じています...
 Not found. Check the code, and that both are on the same Wi-Fi.	見つかりません。コードと同じWI-FIかを確認。
 Looking for the other handheld over Bluetooth...	BLUETOOTHで相手を検索中...
 Not found. Check the code, and that the other handheld still shows it.	見つかりません。コードと相手の画面表示を確認。
-Connected. Waiting for the other handheld...	接続しました。相手のゲームを待っています...
+Connected. Waiting for the other handheld...	接続済み。相手の本体を待っています...
 The game didn't start on the other handheld.	相手のゲームが始まりません。
 Starting...	開始中...
 2 PLAYERS	2人用
@@ -1181,7 +1181,7 @@ The card couldn't be read. The state wasn't saved.	カードを読めません�
 The battery save couldn't be read. This session won't be saved.	セーブデータを読めません。今回のプレイは保存されません。
 CONNECT	接続
 DISCONNECT	切断
-DETAILS	操作を選ぶ
+DETAILS	詳細
 SCAN AGAIN	再検索
 TRY AGAIN	再試行
 TYPE PASSWORD	パスワード

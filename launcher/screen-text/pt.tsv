@@ -8,7 +8,7 @@ SIGN IN	ENTRAR
 USER NAME	USUÁRIO
 PASSWORD	SENHA
 EARNED	GANHO
-A DETAILS   B BACK	A O QUE FAZER   B VOLTAR
+A DETAILS   B BACK	A DETALHES   B VOLTAR
 MY GAMES	MEUS JOGOS
 ACHIEVEMENTS / MY GAMES	CONQUISTAS / MEUS JOGOS
 A OPEN   B BACK	A ABRIR   B VOLTAR
@@ -167,7 +167,7 @@ A START   ARROWS CHANGE   B BACK	A INICIAR   SETAS MUDAM   B VOLTAR
 A PAUSE   X 1 MORE MINUTE   Y END   B BACK	A PAUSAR   X MAIS 1 MINUTO   Y FIM   B VOLTAR
 A RESUME   X 1 MORE MINUTE   Y END   B BACK	A SEGUIR   X MAIS 1 MINUTO   Y FIM   B VOLTAR
 RINGS %s	TOCA %s
-ALSO RINGS DURING GAMES	VÁ JOGAR. TOCA TAMBÉM NUM JOGO
+ALSO RINGS DURING GAMES	TOCA TAMBÉM DURANTE OS JOGOS
 PAUSED	PAUSADO
 LAP %d	VOLTA %d
 A STOP   X LAP   B BACK (KEEPS RUNNING)	A PARAR   X VOLTA   B VOLTAR, CONTINUA
@@ -245,7 +245,7 @@ THE PC'S ADDRESS	ENDEREÇO DO PC
 WEAK WI-FI. MOVE CLOSER TO THE ROUTER	WI-FI FRACO. CHEGUE MAIS PERTO DO ROTEADOR
 2.4 GHZ WI-FI IS CROWDED. TRY 5 GHZ	O WI-FI 2.4 GHZ ESTÁ CHEIO. TENTE 5 GHZ
 SLOW NETWORK. IS THE PC ON A CABLE?	REDE LENTA. O PC ESTÁ NO CABO?
-THE PC IS SLOW. CLOSE OTHER APPS ON IT	O PC DEMORA A ENVIAR A IMAGEM
+THE PC IS SLOW. CLOSE OTHER APPS ON IT	PC LENTO. FECHE OS OUTROS APPS.
 TOO DEMANDING. TRY A LOWER PICTURE QUALITY	PESADO DEMAIS. TENTE UMA IMAGEM MAIS LEVE
 NOTES	NOTAS
 NOTE FROM PHONE	NOTA DO TELEFONE
@@ -674,10 +674,10 @@ Your name on retroachievements.org	SEU NOME NO RETROACHIEVEMENTS.ORG
 Your password isn't saved	É ENVIADA UMA VEZ E NUNCA GUARDADA
 Signing in	ENTRANDO
 Couldn't reach RetroAchievements. Try again in a moment.	O RETROACHIEVEMENTS NÃO RESPONDEU. TENTE DAQUI A POUCO.
-Couldn't sign in. Try again.	NÃO FUNCIONOU.
+Couldn't sign in. Try again.	NÃO FOI POSSÍVEL ENTRAR. TENTE NOVAMENTE.
 This list is damaged. Update your games to download it again.	ESTA LISTA ESTÁ DANIFICADA. ATUALIZE SEUS JOGOS PARA BAIXÁ-LA DE NOVO.
 No achievement lists yet. Play a game and then update, or download the lists for all your games now.	NENHUM JOGO TEM A LISTA AINDA. JOGUE UM E ATUALIZE, OU BAIXE AS LISTAS DE TODOS DE UMA VEZ.
-Achievements you earn offline are saved on the card and sent the next time you're online.	O QUE VOCÊ GANHA FICA NO CARTÃO, MESMO SEM ENERGIA, E É ENVIADO QUANDO ESTIVER ONLINE.
+Achievements you earn offline are saved on the card and sent the next time you're online.	AS CONQUISTAS OBTIDAS OFFLINE FICAM NO CARTÃO E SÃO ENVIADAS QUANDO VOCÊ VOLTA A FICAR ONLINE.
 Send them within 14 days. After that they still count, but they're dated the day you send them.	ENVIE EM ATÉ 14 DIAS. DEPOIS AINDA CONTAM, MAS COM A DATA DO ENVIO.
 All achievements count as casual (softcore). Hardcore mode, leaderboards and play time don't work offline, because RetroAchievements can't check them without a connection.	TUDO CONTA COMO CASUAL (SOFTCORE). HARDCORE, PLACARES E TEMPO JOGADO NÃO, PORQUE SEM CONEXÃO NÃO DÁ PARA CONFERIR.
 Each game needs its achievement list first. Lists for recently played games download when you're online.	CADA JOGO PRECISA DA LISTA. OS JOGADOS POR ÚLTIMO A RECEBEM QUANDO HÁ CONEXÃO.
@@ -693,7 +693,7 @@ Earn RetroAchievements online or offline.	GANHE RETROACHIEVEMENTS JOGANDO, MESMO
 Download lists for all games?	BAIXAR AS LISTAS DE TODOS?
 This reads each game once, which takes longer for large disc games. You can stop and finish later.	LÊ CADA JOGO UMA VEZ, O QUE DEMORA EM DISCOS GRANDES. PODE PARAR E CONTINUAR DEPOIS.
 Sign out?	SAIR DA CONTA?
-Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	OS JOGOS PARAM DE SOMAR. O PENDENTE FICA NO CARTÃO E VAI QUANDO VOCÊ ENTRAR DE NOVO.
+Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	SEM ENTRAR NA CONTA, VOCÊ NÃO GANHA CONQUISTAS. AS PENDENTES FICAM NO CARTÃO E SÃO ENVIADAS AO ENTRAR DE NOVO.
 Signing out	SAINDO DA CONTA
 This card has no Wi-Fi part. Add it in Settings > Applications.	ESTE CARTÃO NÃO TEM A PARTE WI-FI. ADICIONE EM AJUSTES, APLICATIVOS.
 No Wi-Fi network is saved yet. Connect in Settings > Network > Wi-Fi.	NENHUMA REDE WI-FI SALVA. CONECTE EM AJUSTES, REDE, WI-FI.
@@ -975,7 +975,7 @@ Saved. Find it in Play	SALVO. ESTÁ EM JOGAR
 PC asleep? Press A to wake it	DORMINDO? A ACORDA
 Loading...	CARREGANDO...
 Connected. Getting ready...	CONECTADOS. PREPARANDO...
-Connected. Waiting for the other handheld...	CONECTADOS. ESPERANDO O OUTRO JOGO...
+Connected. Waiting for the other handheld...	CONECTADO. AGUARDANDO O OUTRO PORTÁTIL...
 Starting...	INICIANDO...
 SETTING NOT SAVED	O AJUSTE NÃO FOI SALVO
 NIGHT LIGHT	LUZ NOTURNA
@@ -1242,7 +1242,7 @@ The card couldn't be read. The state wasn't saved.	Não foi possível ler o cart
 The battery save couldn't be read. This session won't be saved.	Não foi possível ler o save do jogo. Esta sessão não será salva.
 CONNECT	CONECTA
 DISCONNECT	DESCONECTA
-DETAILS	O QUE FAZER
+DETAILS	DETALHES
 SCAN AGAIN	PROCURAR
 TRY AGAIN	TENTAR DE NOVO
 TYPE PASSWORD	SENHA

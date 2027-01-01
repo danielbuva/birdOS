@@ -21,16 +21,16 @@ PASSWORD	密码
 Your password isn't saved	只发送一次，绝不保存
 Signing in	正在登录
 Couldn't reach RetroAchievements. Try again in a moment.	RETROACHIEVEMENTS 没有回应。请稍后再试。
-Couldn't sign in. Try again.	没有成功。
+Couldn't sign in. Try again.	无法登录。请重试。
 EARNED	已获得
 This list is damaged. Update your games to download it again.	这个列表已损坏。更新游戏即可重新获取。
-A DETAILS   B BACK	A 要做什么   B 返回
+A DETAILS   B BACK	A 详情   B 返回
 MY GAMES	我的游戏
 No achievement lists yet. Play a game and then update, or download the lists for all your games now.	还没有游戏有列表。玩一个再更新，或一次获取全部列表。
 ACHIEVEMENTS / MY GAMES	成就 / 我的游戏
 A OPEN   B BACK	A 打开   B 返回
 ACHIEVEMENTS / HOW IT WORKS	成就 / 什么算数
-Achievements you earn offline are saved on the card and sent the next time you're online.	获得的成就保存在卡上，断电也不丢，下次联网时上传。
+Achievements you earn offline are saved on the card and sent the next time you're online.	离线获得的成就会保存在卡上，下次联网时发送。
 Send them within 14 days. After that they still count, but they're dated the day you send them.	请在14天内上传。之后仍算数，但按上传日计。
 All achievements count as casual (softcore). Hardcore mode, leaderboards and play time don't work offline, because RetroAchievements can't check them without a connection.	一律按休闲模式（SOFTCORE）计。硬核、排行榜和游戏时长不算，因为离线时无法核实。
 Each game needs its achievement list first. Lists for recently played games download when you're online.	游戏要先有列表。最近玩过的会在联网时自动获取。
@@ -49,7 +49,7 @@ This reads each game once, which takes longer for large disc games. You can stop
 DOWNLOAD	获取
 NOT NOW	暂不
 Sign out?	退出登录？
-Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	游戏不再记录成就。待上传的留在卡上，重新登录后上传。
+Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	未登录时无法获得成就。未发送的成就保存在卡上，重新登录后发送。
 SIGN OUT	退出
 STAY	保留
 Signing out	正在退出
@@ -275,7 +275,7 @@ A START   ARROWS CHANGE   B BACK	A 开始   方向键更改   B 返回
 A PAUSE   X 1 MORE MINUTE   Y END   B BACK	A 暂停   X 加1分钟   Y 结束   B 返回
 A RESUME   X 1 MORE MINUTE   Y END   B BACK	A 继续   X 加1分钟   Y 结束   B 返回
 RINGS %s	%s 响铃
-ALSO RINGS DURING GAMES	去玩吧。游戏中也会响
+ALSO RINGS DURING GAMES	游戏中也会响
 PAUSED	已暂停
 LAP %d	第%d圈
 A STOP   X LAP   B BACK (KEEPS RUNNING)	A 停止   X 计圈   B 返回，继续计时
@@ -423,7 +423,7 @@ Asking the PC...	正在询问电脑...
 WEAK WI-FI. MOVE CLOSER TO THE ROUTER	WI-FI信号弱。请靠近路由器
 2.4 GHZ WI-FI IS CROWDED. TRY 5 GHZ	2.4GHZ很拥挤。试试5GHZ
 SLOW NETWORK. IS THE PC ON A CABLE?	网络慢。电脑插网线了吗？
-THE PC IS SLOW. CLOSE OTHER APPS ON IT	电脑传画面太慢
+THE PC IS SLOW. CLOSE OTHER APPS ON IT	电脑太慢。请关闭其他应用
 TOO DEMANDING. TRY A LOWER PICTURE QUALITY	本机吃不消。试试更轻的画质
 NOTES	笔记
 Couldn't save the note. Is the card full?	笔记保存失败。卡满了吗？
@@ -996,7 +996,7 @@ Disconnecting...	正在关闭连接...
 Not found. Check the code, and that both are on the same Wi-Fi.	未找到。请检查代码，并确认在同一WI-FI。
 Looking for the other handheld over Bluetooth...	正在用蓝牙寻找另一台掌机...
 Not found. Check the code, and that the other handheld still shows it.	未找到。请检查代码，并确认对方仍在显示。
-Connected. Waiting for the other handheld...	已连接。等待对方游戏...
+Connected. Waiting for the other handheld...	已连接。等待对方掌机...
 The game didn't start on the other handheld.	对方游戏未启动。
 Starting...	正在启动...
 2 PLAYERS	2人
@@ -1181,7 +1181,7 @@ The card couldn't be read. The state wasn't saved.	无法读取存储卡，状�
 The battery save couldn't be read. This session won't be saved.	无法读取游戏存档，本次游戏不会保存。
 CONNECT	连接
 DISCONNECT	断开
-DETAILS	要做什么
+DETAILS	详情
 SCAN AGAIN	重新搜索
 TRY AGAIN	重试
 TYPE PASSWORD	输入密码
