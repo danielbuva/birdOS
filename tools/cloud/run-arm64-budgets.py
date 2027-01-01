@@ -25,7 +25,7 @@ SUITES=tuple(f"test-{s}-first-picture-budgets.py" for s in V3)+(
 V4=("ask","battery","browser-overlay","clock","files","game-menu","games",
     "guide","guide-text","licenses","moonlight","notes","patches","photos",
     "picture","playtime","profiles","radio","scraper-status","screen",
-    "shortcuts","tv","welcome")
+    "shortcuts","tv","vulkan-text","welcome")
 GUEST_SUITES=tuple(f"test-{s}-first-picture-budgets.py" for s in V4)+(
     "test-first-picture-guest-memory.py","test-wifi-page-first-picture-guest-memory.py",
     "test-bluetooth-page-first-picture-guest-memory.py",

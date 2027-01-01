@@ -125,10 +125,9 @@ TCG guest, no NIC, no disk/card image. Each fixture compares a complete
 original frame to three observed runs and checks the existing RSS ceiling
 and fixture bytes. This is neither the birdOS boot path nor device memory
 or timing. A missing tool, skip or exceeded ceiling fails the lane. No
-budget is rebased. Vulkan text V4 stays separate after the unchanged
-720x480 fixture exceeded its existing RSS ceiling by 128 KiB despite exact
-pixels; its V3 gate remains enabled. SDK-dependent V4 fixtures also stay
-separate. The GitHub
+budget is rebased. Vulkan text runs in both V3 and V4. Its read-only
+checks inspect rows without allocating untouched background rows.
+The GPU cube and SDK-dependent V4 fixtures stay separate. The GitHub
 runner has not been executed by the cloud experiment.
 
 
