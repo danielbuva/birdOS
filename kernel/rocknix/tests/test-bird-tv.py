@@ -70,6 +70,9 @@ def parts(tmp: Path) -> None:
     # player's deadline can do anything then. Read the timer without sleeping.
     clock = tmp / "banner.c"
     clock.write_text(r"""
+#define _GNU_SOURCE
+#include "player-start.h"
+#define player_pidfd(pid) (-1)
 #define main tv_main
 #include "app.c"
 #undef main
@@ -97,11 +100,74 @@ int main(void)
     assert(!timerfd_gettime(timer, &remaining));
     assert(remaining.it_value.tv_sec >= 2 && remaining.it_value.tv_sec <= 4);
     close(timer);
+
+    strcpy(home, ".");
+    strcpy(folder, "channels");
+    read_sources();
+    assert(source_count == SOURCES && !sources[0].typed);
+    assert(!one_channel(sources[0].key) && !single.text);
+    assert(one_channel("one.m3u") && single.channels == 1);
+    tv_list_close(&single);
+    read_last();
+    assert(!*last_name && !last.text);  /* two channels cannot be the last one */
+    have_list = tv_list_open(&list, sources[0].key);
+    assert(have_list && list.channels == 4);
+    struct kit_list all = {0}, group = {0}, search = {0};
+    assert(select_rows(&all, -1, NULL) && !all.data && all.count == 4);
+    assert(select_rows(&group, 2, NULL) && group.count == 1);
+    assert(select_rows(&search, -1, "Two") && search.count == 1);
+    assert(!strcmp(channel_label(all.data, 2), "Three"));
+    assert(!strcmp(channel_label(group.data, 0), "Three"));
+    assert(!strcmp(channel_label(search.data, 0), "Two"));
+    playing = &list;
+    order = search.data;
+    position = 0;
+    assert(channel() == &list.channel[1]);
+    free(group.data);
+    free(search.data);
+    list_close();
+    assert(!have_list && !guide && !list.text);
+    strcpy(favorites_dir, "saved");
+    assert(!mkdir(favorites_dir, 0700));
+    assert(!rename("one.m3u", "saved/One.m3u"));
+    assert(!mkfifo("saved/Bad.m3u", 0600));
+    char link[TV_URL];
+    assert(!tv_link_read("saved/Bad.m3u", link, sizeof(link)));
+    assert(!tv_guide_open("saved/Bad.m3u"));
+    assert(!read_favorites() && favorites.channels == 1);
+    assert(!unlink("saved/Bad.m3u"));
+    assert(read_favorites() && favorites.channels == 1);
+    tv_list_close(&favorites);
+
+    listing.pid = fork();
+    assert(listing.pid >= 0);
+    if (!listing.pid) {
+        for (;;)
+            pause();
+    }
+    job_watch(&listing, W_LIST);
+    assert(listing.failed && !listing.pid && watched[W_LIST].fd < 0);
+    assert(waitpid(-1, NULL, WNOHANG) < 0 && errno == ECHILD);
+    strcpy(sources[0].key, "missing.m3u");
+    use_source(0);
+    assert(listing.failed && !strcmp(empty_text(), "Couldn't load your list"));
+    strcpy(listing.path, "channels");  /* a directory cannot be replaced by the file */
+    assert(!rename("last.m3u", "channels.new"));
+    listing.failed = false;
+    list_fetched();
+    assert(listing.failed && !list_newer && access("channels.new", F_OK));
 }
 """)
     compile_(tmp / "banner", [clock, APP / "list.c", APP / "guide.c", RADIO / "radio-player.c",
                               RADIO / "radio-data.c", KIT / "bird-kit.c", KIT / "qrcodegen.c"])
-    subprocess.run([tmp / "banner"], check=True, timeout=5)
+    sources = tmp / "channels"
+    sources.mkdir()
+    for i in range(40):
+        (sources / f"{i}.m3u").write_text(LIST)
+    (tmp / "links").write_text("https://a.example/more\n")
+    (tmp / "one.m3u").write_text("https://a.example/one\n")
+    (tmp / "last.m3u").write_text(LIST)
+    subprocess.run([tmp / "banner"], cwd=tmp, check=True, timeout=5)
 
     cli = tmp / "tv-cli"
     compile_(cli, [APP / "tv-cli.c", APP / "list.c", APP / "guide.c", RADIO / "radio-data.c"])
@@ -122,6 +188,11 @@ int main(void)
     hls = tmp / "hls.m3u"
     hls.write_text("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nhttp://a.example/s.ts\n")
     assert run("list", hls) == "stream\n"          # one stream's playlist, not a list of channels
+    assert run("is-list", mine) == "1\n" and run("is-list", hls) == "0\n"
+    boundary = tmp / "sizes.m3u"
+    for size in (65535, 65536, 65537):
+        boundary.write_bytes(b"http://a.example/one\n#".ljust(size))
+        assert run("is-list", boundary) == ("0\n" if size < 65536 else "1\n")
     print("ok - lists")
 
     master = tmp / "master.m3u8"
@@ -200,7 +271,7 @@ def serve(folder: Path, asked: list):
     return server.server_address[1]
 
 
-def screen(tmp: Path, mpv: str) -> None:
+def screen(tmp: Path) -> None:
     """The whole app on the kit: a list from a link with its guide, a channel
     with several sizes, zapping, a favorite, and a favorite opened from the menu."""
     sys.path.insert(0, str(KIT))
@@ -212,6 +283,42 @@ def screen(tmp: Path, mpv: str) -> None:
     app = tmp / "tv"
     compile_(app, [APP / "app.c", APP / "list.c", APP / "guide.c", RADIO / "radio-player.c", RADIO / "radio-data.c",
                    KIT / "bird-kit.c", KIT / "qrcodegen.c"], [f'-DBIRD_PHONE="{phone}"'])
+
+    # An empty page has no use for a player. A single favorite does, even
+    # though it is not one of the lists shown on the page.
+    empty = tmp / "empty"
+    tv = empty / "WATCH" / "TV"
+    tv.mkdir(parents=True)
+    marker = empty / "mpv"
+    marker.write_text('#!/bin/sh\ntouch "$BIRD_HOME/started"\nexit 1\n')
+    marker.chmod(0o755)
+    def status_visible(pixels):
+        # Count complete pixels. The title and background can use just
+        # four distinct byte values even when their colors differ.
+        line = memoryview(pixels)[404 * 2880:420 * 2880].cast("I")
+        return len(set(line)) > 1
+
+    for favorite in (False, True):
+        if favorite:
+            (tv / "One.m3u").write_text("https://a.example/one\n")
+        ui = App([str(app)], env={"BIRD_HOME": str(empty), "BIRD_MEDIA": str(empty), "BIRD_TV_RUN": str(empty),
+                                  "BIRD_TV_MPV": str(marker), "BIRD_TV_CURL": "/bin/false"})
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            pixels = ui.pixels()
+            if any(pixels[-4:]) and (not favorite or status_visible(pixels)):
+                break
+            time.sleep(0.01)
+        ui.press("b")
+        assert ui.end() == 0
+        assert (empty / "started").exists() == favorite
+        assert status_visible(pixels) == favorite, (favorite, set(memoryview(pixels)[404 * 2880:420 * 2880].cast("I")))
+    print("ok - the player waits on an empty page and starts for a favorite")
+
+    mpv = shutil.which("mpv")
+    if not (mpv and shutil.which("ffmpeg") and shutil.which("curl")):
+        print("skip - playback: needs mpv, ffmpeg and curl")
+        return
 
     # Long enough that the stream does not end under a busy test run.
     www = tmp / "www"
@@ -269,15 +376,26 @@ def screen(tmp: Path, mpv: str) -> None:
     def playing(name):
         wait(name, lambda: str(player(["get_property", "path"])).endswith(name) and player(["get_property", "core-idle"]) is False)
 
-    ui = App([str(app)], env=env)
+    retry = tmp / "retry"
+    retry.write_text('''#!/bin/sh
+if [ ! -e "$BIRD_HOME/tried" ]; then
+    touch "$BIRD_HOME/tried"
+    exit 1
+fi
+exec "$BIRD_TEST_MPV" "$@"
+''')
+    retry.chmod(0o755)
+    ui = App([str(app)], env={**env, "BIRD_TV_MPV": str(retry), "BIRD_TEST_MPV": mpv})
     try:
         wait("the list", lambda: list(files.glob("list-*")) and not list(files.glob("*.new")))
         wait("the guide", lambda: list(files.glob("guide-*")))
+        assert (home / "tried").exists() and not (run / "tv.ipc").exists()
         time.sleep(0.5)
         ui.press("down", settle=0.2)              # ALL CHANNELS
         ui.press("a", settle=0.3)
         ui.press("a", settle=0)                   # watch the first: it has several sizes
         playing("/576.m3u8")                      # the one that fills the panel, chosen before mpv looked at all
+        assert player(["get_property", "force-window"]) in (True, "yes")
         assert not any("gone.m3u8" in a[0] for a in asked) or asked, asked
         wait("the banner", lambda: (run / "tv-banner").stat().st_size == 720 * 108 * 4)
         ui.press("up", settle=0.2)                # next channel
@@ -419,10 +537,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as name:
         tmp = Path(name)
         parts(tmp)
-        if shutil.which("mpv") and shutil.which("ffmpeg") and shutil.which("curl"):
-            screen(tmp, shutil.which("mpv"))
-        else:
-            print("skip - screen: needs mpv, ffmpeg and curl")
+        screen(tmp)
 
 
 if __name__ == "__main__":
