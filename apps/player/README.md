@@ -42,6 +42,13 @@ builds and the test use zlib.
   The player needs an exclusive lock on `/run/bird-player.sound`. A sound service that restarts
   waits for that lock. Standby holds a shared lock until the freeze request finishes. The player
   checks the freeze record too, in case its sound thread still gets a turn before it stops.
+- **The first sound.** The codec thread builds the filter before it makes the open descriptor visible.
+  While it waits, the converter's existing input space holds up to two thirds of the hardware buffer.
+  Those samples replace the usual leading silence. One full period must be queued before playback can
+  start. A late service cannot leave an accumulating delay. Pausing, stopping and changing sample rate
+  clear the old input. The log's first sound time marks the codec opening. To test actual output,
+  [the sample test](../../tools/system/check-player-sound.c) checks both channels after conversion,
+  including a short write, a dry buffer and a slow handoff.
 - **A battery save** goes to the card while the game runs. Every ten seconds the player checks for changes. Once it sees one, it checks again
   after 60 pictures and writes when the game has left the save alone. RetroArch checks a second later and waits for at least 45 frames of play.
   A pause can delay the write until play resumes or the game closes. The clock and the game save are checked separately.

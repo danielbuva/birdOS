@@ -681,11 +681,13 @@ int main(int argc, char **argv)
     play_settings.uints.savestate_max_keep = (unsigned)fit.most_kept;
     if (!saves_open(argv[4], argv[5], argv[6]))
         return bird_save_finish() ? 1 : 74;
+    /* The game is ours. Let the service release the codec while we
+     * read the cartridge save and set up the command sockets. */
+    sound_start();
     rates();
     battery_load();
     commands_open();
     news_open();
-    sound_start();
     warm_up();
     /* The cartridge as the state left it, or as the card has it. */
     bird_autosave_resume();

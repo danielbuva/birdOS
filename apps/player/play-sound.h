@@ -130,11 +130,23 @@ static void sound_number(struct snd_pcm_hw_params *p, int which, unsigned value)
 }
 
 /* A new start. The silence in front is what the game's first late sample may use up. */
-static bool sound_ready(int fd)
+static bool sound_ready(int fd, unsigned padding)
 {
     static const int16_t silence[SOUND_ROOM];
-    struct snd_xferi t = { .buf = (void *)silence, .frames = SOUND_ROOM / 2 };
-    return !ioctl(fd, SNDRV_PCM_IOCTL_PREPARE) && !ioctl(fd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &t);
+    struct snd_xferi t = { .buf = (void *)silence, .frames = padding };
+    if (ioctl(fd, SNDRV_PCM_IOCTL_PREPARE))
+        return false;
+    while (t.frames) {
+        if (ioctl(fd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &t)) {
+            if (errno == EINTR)
+                continue;
+            return false;
+        }
+        if (t.result <= 0)
+            return false;
+        t.frames -= t.result;
+    }
+    return true;
 }
 
 static int sound_codec(void)
@@ -164,7 +176,9 @@ static int sound_codec(void)
 static int sound_open(void)
 {
     struct snd_pcm_hw_params hw = { .rmask = ~0u, .info = ~0u };
-    struct snd_pcm_sw_params sw = { .period_step = 1, .avail_min = SOUND_PERIOD, .start_threshold = 1,
+    /* A partial period of leading silence can be only one frame. Starting
+     * the codec on that alone runs it dry before the first conversion. */
+    struct snd_pcm_sw_params sw = { .period_step = 1, .avail_min = SOUND_PERIOD, .start_threshold = SOUND_PERIOD,
                                     .stop_threshold = SOUND_ROOM, .boundary = SOUND_ROOM };
     int fd = sound_codec();
     if (fd < 0)
@@ -233,6 +247,10 @@ static void *sound_wait(void *unused)
     (void)unused;
     sigfillset(&all);
     pthread_sigmask(SIG_BLOCK, &all, NULL);
+    /* Publish the filter with the descriptor. The game can collect its
+     * first samples meanwhile, but never converts with an empty table. */
+    if (!sound.first_ns)
+        sound_table();
     /* 30 seconds, then the game stays silent. The pauses are short while power on is recent. */
     for (int i = 0; i < 400 && !atomic_load(&sound.stop); i++) {
         if (sound_released() && sound_hold()) {
@@ -279,6 +297,8 @@ static void sound_end(void)
         close(fd);
     }
     sound_let_go();
+    sound.held = sound.single = 0;
+    sound.position = 0;
 }
 
 /* The menu is open: nothing of the game is heard, and it goes on with a fresh buffer. */
@@ -289,6 +309,10 @@ static void sound_pause(bool pause)
         ioctl(fd, SNDRV_PCM_IOCTL_DROP);
     else if (fd >= 0 && sound.paused)
         sound.fresh = true;
+    if (pause) {
+        sound.held = sound.single = 0;
+        sound.position = 0;
+    }
     sound.paused = pause;
 }
 
@@ -332,35 +356,69 @@ static void sound_broke(void)
 /* rate: the core's own, times how much faster than it wants the display runs. */
 static void sound_rate(double rate)
 {
-    sound.rate = rate > 0 ? rate : SOUND_RATE;
+    if (sound.rate != rate) {
+        sound.held = sound.single = 0;
+        sound.position = 0;
+    }
+    sound.rate = rate > 0 && isfinite(rate) ? rate : SOUND_RATE;
+}
+
+static void sound_add(const int16_t *data, unsigned n)
+{
+    for (unsigned i = 0; i < n; i++) {
+        samples.left[sound.held + i] = data[i * 2] * (1 / 32768.0f);
+        samples.right[sound.held + i] = data[i * 2 + 1] * (1 / 32768.0f);
+    }
+    sound.held += n;
+}
+
+/* The game can run twice before the first flip. Retain up to two
+ * pictures of sound in the converter's own input space. Use that sound
+ * in place of the leading silence. Keep room for the next picture. */
+static void sound_collect(const int16_t *data, size_t frames)
+{
+    unsigned room = (unsigned)fmin(SOUND_MOST, sound.rate * (SOUND_ROOM * 2 / 3) / SOUND_RATE);
+    unsigned n = frames > room ? room : (unsigned)frames;
+    if (sound.held > room - n) {
+        unsigned skip = sound.held - (room - n);
+        sound.held -= skip;
+        memmove(samples.left, samples.left + skip, sound.held * sizeof(float));
+        memmove(samples.right, samples.right + skip, sound.held * sizeof(float));
+    }
+    sound_add(data + (frames - n) * 2, n);
 }
 
 static size_t sound_batch(const int16_t *data, size_t frames)
 {
     const int fd = atomic_load(&sound.fd);
-    if (fd < 0 || sound.paused || !frames)
+    if (sound.paused || !frames)
         return frames;
+    if (fd < 0) {
+        if (!sound.away && !core.fast)
+            sound_collect(data, frames);
+        return frames;
+    }
     for (size_t left = frames; left;) {
         unsigned n = SOUND_MOST / 2 - 64;       /* 48 kHz of these fit into out */
         snd_pcm_sframes_t delay = 0;
         n = left < n ? (unsigned)left : n;
         n = n > SOUND_MOST * (sound.rate / SOUND_RATE) - 64 ? (unsigned)(SOUND_MOST * (sound.rate / SOUND_RATE) - 64) : n;
-        for (unsigned i = 0; i < n; i++) {
-            samples.left[sound.held + i] = data[i * 2] * (1 / 32768.0f);
-            samples.right[sound.held + i] = data[i * 2 + 1] * (1 / 32768.0f);
-        }
-        sound.held += n;
+        /* The collected samples get one conversion of their own. */
+        if (sound.fresh && sound.held)
+            n = 0;
+        sound_add(data, n);
         data += n * 2;
         left -= n;
         if (sound.fresh) {
             sound.fresh = false;
-            if (!sound_ready(fd))
+            unsigned lead = !n ? (unsigned)(sound.held * SOUND_RATE / sound.rate) : 0;
+            if (!sound_ready(fd, lead < SOUND_ROOM / 2 ? SOUND_ROOM / 2 - lead : 0))
                 return frames;
             delay = SOUND_ROOM / 2;
         } else if (ioctl(fd, SNDRV_PCM_IOCTL_DELAY, &delay) < 0) {
             /* It ran dry, or the handheld slept. */
             sound_broke();
-            if (!sound_ready(fd))
+            if (!sound_ready(fd, SOUND_ROOM / 2))
                 return frames;
             delay = SOUND_ROOM / 2;
         }
@@ -380,7 +438,7 @@ static size_t sound_batch(const int16_t *data, size_t frames)
             if (errno == EINTR)
                 continue;
             sound_broke();
-            if ((errno != EPIPE && errno != ESTRPIPE) || !sound_ready(fd))
+            if ((errno != EPIPE && errno != ESTRPIPE) || !sound_ready(fd, SOUND_ROOM / 2))
                 break;
         }
     }
