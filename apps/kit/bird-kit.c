@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/inotify.h>
+#include <sys/stat.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <time.h>
@@ -47,6 +48,9 @@
 #endif
 #ifndef KIT_DIM_AFTER
 #define KIT_DIM_AFTER (getenv("KIT_DIM_AFTER") ? atoi(getenv("KIT_DIM_AFTER")) : (int)MENU_DIM_AFTER_MS)
+#endif
+#ifndef KIT_LANGUAGE_FILE
+#define KIT_LANGUAGE_FILE "/storage/bird-data/Bird/state/language"
 #endif
 #ifndef KIT_LOOK
 #define KIT_LOOK (getenv("KIT_LOOK") ? getenv("KIT_LOOK") : BIRD_LOOK_FILE)
@@ -346,7 +350,9 @@ typedef uint32_t u32;
 #ifdef KIT_TEXT_AUDIT
 #define BIRD_WORDS_AUDIT_FALLBACK kit_audit_fallback
 #endif
+#define BIRD_WORDS_MEMCHR
 #include "../../launcher/bird-words.h"
+#undef BIRD_WORDS_MEMCHR
 #ifdef KIT_TEXT_AUDIT
 #undef BIRD_WORDS_AUDIT_FALLBACK
 #endif
@@ -356,68 +362,70 @@ typedef uint32_t u32;
 
 /* ---- The person's language (docs/LANGUAGES.md) ---- */
 
-/* A whole file with a 0 after it, or NULL. */
-static char *whole(const char *path, long *size)
-{
-    FILE *file = fopen(path, "re");
-    char *text = NULL;
-    if (!file)
-        return NULL;
-    if (!fseek(file, 0, SEEK_END) && (*size = ftell(file)) >= 0 && *size < 1 << 20 &&
-        !fseek(file, 0, SEEK_SET) && (text = malloc((size_t)*size + 1))) {
-        *size = (long)fread(text, 1, (size_t)*size, file);
-        text[*size] = 0;
-    }
-    fclose(file);
-    return text;
-}
-
-/* What the menu's setting says, and that language's words. English has none, and
- * then nothing is read but the setting. */
+/* The setting and an explicit language switch use the same loader.
+ * A successful file owns the strings already handed to an app. */
 static bool words_done;
 
-static void words_start(void)
+static bool words_read(int fd, char *out, size_t size, off_t at)
 {
-    const char *folder = getenv("KIT_WORDS"), *chosen = getenv("KIT_LANGUAGE");
-    char code[8] = "", path[256];
-    long size = 0;
-    if (words_done)
-        return;
-    words_done = true;
-    if (!folder)
-        folder = "/storage/bird-data/Bird/languages";
-    if (chosen)
-        snprintf(code, sizeof(code), "%s", chosen);
-    else {
-        FILE *file = fopen("/storage/bird-data/Bird/state/language", "re");
-        if (file) {
-            if (!fgets(code, sizeof(code), file))
-                *code = 0;
-            fclose(file);
-        }
+    while (size) {
+        ssize_t n = pread(fd, out, size, at);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return false;
+        size -= (size_t)n;
+        out += n;
+        at += n;
     }
-    code[strcspn(code, "\r\n ")] = 0;
-    if (!*code || strchr(code, '/') || strchr(code, '.'))
-        return;
-    snprintf(path, sizeof(path), "%s/%s.birdlang", folder, code);
-    char *file = whole(path, &size);
-    if (file && !words_file(file, size))
-        free(file);
+    return true;
 }
 
 void kit_language(const char *code)
 {
-    char path[256];
-    const char *folder = getenv("KIT_WORDS");
-    long size = 0;
     words_done = true;
-    words_text = words_end = words_glyphs = NULL;   /* English; the old words stay allocated */
+    words_text = words_end = words_glyphs = NULL;
     if (!*code || strchr(code, '/') || strchr(code, '.'))
         return;
-    snprintf(path, sizeof(path), "%s/%s.birdlang", folder ? folder : "/storage/bird-data/Bird/languages", code);
-    char *file = whole(path, &size);
-    if (file && !words_file(file, size))
-        free(file);
+    const char *folder = getenv("KIT_WORDS");
+    if (!folder)
+        folder = "/storage/bird-data/Bird/languages";
+    char path[256];
+    int n = snprintf(path, sizeof(path), "%s/%s.birdlang", folder, code);
+    if (n < 0 || (size_t)n >= sizeof(path))
+        return;
+
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0)
+        return;
+    /* An app uses only the words and glyphs. Leave the menu on the card. */
+    struct stat st;
+    char header[20];
+    u32 part[3];
+    if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size >= 20 && st.st_size < 1 << 20 &&
+        words_read(fd, header, sizeof(header), 0) && words_header(header, (long)st.st_size, part)) {
+        size_t size = part[1] + part[2];
+        char *data = malloc(size);
+        if (data && (!words_read(fd, data, size, 20 + part[0]) || !words_sections(data, part)))
+            free(data);
+    }
+    close(fd);
+}
+
+static long read_text(const char *path, char *text, size_t size);
+
+static void words_start(void)
+{
+    if (words_done)
+        return;
+    char code[8] = "";
+    const char *chosen = getenv("KIT_LANGUAGE");
+    if (chosen)
+        memcpy(code, chosen, strnlen(chosen, sizeof(code) - 1));
+    else
+        read_text(KIT_LANGUAGE_FILE, code, sizeof(code));
+    code[strcspn(code, "\r\n ")] = 0;
+    kit_language(code);
 }
 
 const char *kit_word(const char *english)
@@ -768,7 +776,7 @@ static const char *dim_record(void)
 
 static long read_text(const char *path, char *text, size_t size)
 {
-    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     long n = fd < 0 ? -1 : read(fd, text, size - 1);
     if (fd >= 0)
         close(fd);

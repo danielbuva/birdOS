@@ -141,8 +141,9 @@ compiler = os.environ.get("CC") or shutil.which("cc") or shutil.which("clang")
 with tempfile.TemporaryDirectory() as folder:
     folder = Path(folder)
     (folder/"host.c").write_text(HOST)
-    subprocess.run([compiler, "-O1", "-Wall", "-Werror", "-Wno-unused-function", "-I", ROOT/"launcher",
-                    folder/"host.c", "-o", folder/"host"], check=True)
+    for name, flags in (("host", []), ("kit", ["-DBIRD_WORDS_MEMCHR"])):
+        subprocess.run([compiler, "-O1", "-Wall", "-Werror", "-Wno-unused-function", "-I", ROOT/"launcher",
+                        *flags, folder/"host.c", "-o", folder/name], check=True)
     for path in sorted(menu.SCREENS.glob("*.tsv")):
         words = menu.screen_words(path.stem)
         owed = required - words.keys()
@@ -156,7 +157,8 @@ with tempfile.TemporaryDirectory() as folder:
         (folder/"file").write_bytes(menu.language_file(key, languages[path.stem], words))
         codes = [f"{ord(c):x}:{len(table[c])}" for c in sorted(used) if c in table]
         (folder/"expected").write_text("".join(f"{english}\t{said}\n" for english, said in words.items()), encoding="utf-8")
-        out = subprocess.run([folder/"host", folder/"file", *codes, folder/"expected"], capture_output=True, text=True)
-        assert out.returncode == 0, (path.stem, out.returncode, out.stdout)
-        assert out.stdout.strip() == words["GOODBYE"], (path.stem, out.stdout)
+        for name in ("host", "kit"):
+            out = subprocess.run([folder/name, folder/"file", *codes, folder/"expected"], capture_output=True, text=True)
+            assert out.returncode == 0, (path.stem, name, out.returncode, out.stdout)
+            assert out.stdout.strip() == words["GOODBYE"], (path.stem, name, out.stdout)
 print("ok - every language's screen words have their letters and are found")

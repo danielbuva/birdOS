@@ -53,6 +53,67 @@ class Kit(unittest.TestCase):
             time.sleep(0.02)
         self.fail(f"{x},{y} is {self.pixel(app, x, y):06x}, not {color:06x}")
 
+    def test_language_catalogue(self):
+        setting = self.folder / "language"
+        source = self.folder / "language.c"
+        source.write_text(r"""
+#include <assert.h>
+#include <string.h>
+#include "bird-kit.h"
+int main(int argc, char **argv)
+{
+    assert(argc == 2 && !strcmp(kit_word("FILES"), argv[1]));
+    kit_language("ok");
+    const char *old = kit_word("FILES");
+    assert(!strcmp(old, "ARCHIVOS"));
+    assert(!strcmp(kit_word("END"), "FIN"));
+    assert(!strcmp(kit_word("BAD"), "BAD"));
+    kit_language("");
+    assert(!strcmp(kit_word("FILES"), "FILES"));
+    assert(!strcmp(old, "ARCHIVOS"));
+    return 0;
+}
+""")
+        program = build(self.folder, "language-test", f'-DKIT_LANGUAGE_FILE="{setting}"', str(source))
+        env = {**os.environ, "KIT_WORDS": str(self.folder)}
+        env.pop("KIT_LANGUAGE", None)
+
+        def check(expected="FILES", **extra):
+            subprocess.run([program, expected], env={**env, **extra}, check=True, timeout=5)
+
+        rows = b"FILES\tARCHIVOS\nBAD\tbroken\0row\nEND\tFIN\0"
+        data = b"BIRDLANG" + struct.pack("<III", 2, len(rows), 1) + b"m\0" + rows + b"\0"
+        (self.folder / "ok.birdlang").write_bytes(data)
+        # Only the two trailing sections belong to an app. Neither a bad
+        # offset nor missing terminators may expose a partial catalogue.
+        (self.folder / "gap.birdlang").write_bytes(
+            b"BIRDLANG" + struct.pack("<III", 65536, len(rows), 1) + b"x" * 65536 + rows + b"\0")
+        check("ARCHIVOS", KIT_LANGUAGE="gap")
+        for broken in (b"BIRD", b"NOTMAGIC" + data[8:], data[:-1], data[:-1] + b"x",
+                       data[:-2] + b"x\0", b"BIRDLANG" + b"\xff" * 12,
+                       b"BIRDLANG" + struct.pack("<III", 2, 0, 1) + b"a\0\0",
+                       b"BIRDLANG" + struct.pack("<III", 2, 1, 0) + b"a\0\0"):
+            (self.folder / "bad.birdlang").write_bytes(broken)
+            check(KIT_LANGUAGE="bad")
+        (self.folder / "cut.birdlang").write_bytes(data[:-1])
+        (self.folder / "dir.birdlang").mkdir()
+        os.mkfifo(self.folder / "pipe.birdlang")
+        with (self.folder / "large.birdlang").open("wb") as f:
+            f.write(data)
+            f.truncate(1 << 20)
+        check()
+        for code in ("        ", "cut", "dir", "pipe", "large", "./ok"):
+            setting.write_text(code)
+            check()
+        for suffix in ("      ", "\r\n", "\n", ""):
+            setting.write_text("ok" + suffix)
+            check("ARCHIVOS")
+        check(KIT_LANGUAGE="")
+        setting.unlink()
+        os.mkfifo(setting)
+        check()
+        check("ARCHIVOS", KIT_LANGUAGE="ok")
+
     def test_list_moves_and_leaves(self):
         app = try_app.App([self.demo])
         self.wait_pixel(app, 52, 82, ACTIVE)
