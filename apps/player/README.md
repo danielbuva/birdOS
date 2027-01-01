@@ -58,6 +58,8 @@ These start RetroArch instead, by themselves:
 - achievements, clips, netplay, kept songs, the performance display, the last-time film
 - a TV, Bluetooth, USB sound, a second pad, own shortcuts or button settings
 - settings or buttons of its own for this game, folder or core, `.7z` files, a `.zip` with several games
+- a core that faults while opening its library, reporting its version or loading the game. The player hands over
+  before it opens the saves. A fault during play never starts a second session
 
 These are missing or different in play:
 

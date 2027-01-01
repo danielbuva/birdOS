@@ -65,19 +65,36 @@ void retro_set_input_state(retro_input_state_t f) { button = f; }
 #else
 void retro_set_input_state(retro_input_state_t f) { (void)f; }
 #endif
+#ifdef FAIL_OPEN
+__attribute__((constructor)) static void fail_open(void) { __builtin_trap(); }
+#endif
 void retro_init(void) {} void retro_deinit(void) {}
 void retro_get_system_info(struct retro_system_info *i)
-{ memset(i, 0, sizeof *i); i->library_name = "Fake"; i->library_version = "1"; i->valid_extensions = "gb"; }
+{
+#ifdef FAIL_INFO
+    __builtin_trap();
+#endif
+    memset(i, 0, sizeof *i); i->library_name = "Fake"; i->library_version = "1"; i->valid_extensions = "gb";
+}
 void retro_get_system_av_info(struct retro_system_av_info *a)
 { memset(a, 0, sizeof *a); a->geometry.base_width = a->geometry.max_width = 160; a->geometry.base_height = a->geometry.max_height = 144;
   a->timing.fps = 60; a->timing.sample_rate = 48000; }
 void retro_set_controller_port_device(unsigned p, unsigned d) { (void)p; (void)d; }
 void retro_reset(void) { m.count = 0; }
+#ifdef FAILS
+#include <signal.h>
+bool retro_load_game(const struct retro_game_info *g)
+{ sigset_t held; (void)g; sigemptyset(&held); sigaddset(&held, SIGTERM); sigprocmask(SIG_BLOCK, &held, NULL); FAILS; return true; }
+#else
 bool retro_load_game(const struct retro_game_info *g) { return g && g->size == 4; }
+#endif
 void retro_unload_game(void) {}
 unsigned retro_get_region(void) { return 0; }
 void retro_run(void)
 {
+#ifdef CHECK_HANDLER
+    raise(SIGILL);
+#endif
     look();
     m.count++;
     memcpy(m.battery, "BIRD", 4);
@@ -236,6 +253,29 @@ class Player(unittest.TestCase):
         for text, why in (("1\n", "a TV"), ("0\n", "bird-play plays this")):
             tv.write_text(text)
             self.assertEqual(self.fit(), why)
+
+    def test_a_core_that_fails_at_the_start_leaves_the_game_to_retroarch(self):
+        for flag in ("-DFAIL_OPEN", "-DFAIL_INFO", "-DFAILS=*(volatile int *)16 = 1", "-DFAILS=__builtin_trap()",
+                     "-DFAILS=extern void abort(void); abort()"):
+            p = self.play("", **self.core(flag))
+            self.assertEqual((p.returncode, p.stdout),
+                             (0, f"RetroArch --bird-session gb gambatte {' '.join(self.args)}\nsettings \n"), p.stderr)
+            self.assertIn("the emulator failed at the game's start", p.stderr)
+            self.assertFalse([f for d in self.args[1:] for f in pathlib.Path(d).iterdir()])
+            self.assertFalse(list((self.tmp / "run").glob("unsaved-*")))
+
+    def test_core_keeps_its_handler(self):
+        # A core may handle a signal for its own use after the first frame.
+        p = self.play("run 3", **self.core("-DFAILS=signal(SIGILL, SIG_IGN)", "-DCHECK_HANDLER"))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("pictures 3 of 3", p.stdout)
+
+    def test_a_start_failure_with_no_log(self):
+        def full_log():
+            os.dup2(os.open("/dev/full", os.O_WRONLY), 2)
+        p = self.play("", before=full_log, **self.core("-DFAILS=raise(SIGSEGV)"))
+        self.assertIn("RetroArch --bird-session", p.stdout)
+        self.assertFalse(list((self.tmp / "run").glob("unsaved-*")))
 
     def test_a_choice_counts_for_its_game(self):
         """What somebody chose for one game must not send every game to RetroArch."""
