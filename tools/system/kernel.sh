@@ -248,8 +248,8 @@ map_later=1
 [ "$map_later" = 0 ] || { [ "$write_errors" = 1 ]; recipe_patch "$recipe/exfat-map-later.patch" -p1 --fuzz=0; }
 # A forced read-only remount can leave the clusters of an open,
 # unlinked file behind. Use Linux's rule for retaining the warning.
-# Off. No change to the initial mount or to the ordinary shutdown.
-exfat_remount=0
+# No extra check at mount or on the ordinary shutdown path.
+exfat_remount=1
 [ "$exfat_remount" = 0 ] || recipe_patch "$recipe/exfat-review-remount-dirty.patch" -p1 --fuzz=0
 # /storage opens without reading ext4's list of deleted open files, when it was closed
 # cleanly and the list is empty: docs/STORAGE.md#storage-without-orphan_file.
@@ -451,8 +451,9 @@ if [ "$first_blocks_ready" = 1 ]; then
     recipe_patch "$recipe/first-blocks-ready.patch" -p1 --fuzz=0
 fi
 # Recheck an absent boot card and bound the retries while Linux still
-# needs it for code. The whole kernel is the last resort.
-split_card_guard=0
+# needs it for code. Let PID 1 close DATA on a background failure.
+# The whole kernel remains the fallback even if the close cannot finish.
+split_card_guard=1
 if [ "$split_card_guard" = 1 ]; then
     [ "$kernel_split$card_kept$card_1v8$both_kernels" = 1111 ]
     recipe_patch "$recipe/split-card-guard.patch" -p1 --fuzz=0

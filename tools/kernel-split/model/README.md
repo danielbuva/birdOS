@@ -40,7 +40,7 @@ with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step
   in a restart for nothing, which is found.
 - **A restart can't be canceled.** Linux's own driver for the watchdog may begin in the last half second and set 16 s. The core that gave up looks again
   and sets the half second anew. Without that the unit goes on with a core lost, which is found. The model lets the driver do this once, as it begins.
-- **A failed start must stay counted.** The running recipe checks the count every millisecond for the watchdog's half second. A clear can come *after* the last check. The old model prohibited just that reset. Allowing it finds `built-count` in 17 steps even with the checks. The experiment below prevents that clear.
+- **A failed start must stay counted.** The earlier recipe checked the count every millisecond for the watchdog's half second. A clear can come *after* the last check. The old model prohibited just that reset. Allowing it finds `built-count` in 17 steps even with the checks. The guarded implementation below prevents that clear.
 - **The drivers start when the blocks before them are checked, before they are in place.** The archive's own wait has to be over (it can sleep between two looks), and the
   thread takes the card with the flag, so that nobody is in the middle of a look at the controller. Each is found when left out. Then `coming` is 0 and nobody
   reads the loader's list or stops the card any more. That it also asks whether a restart has begun is one look more than needed: whoever restarts keeps the flag, or is the thread itself.
@@ -84,7 +84,7 @@ a write over the code or a reset. The background reader gives up the host
 between blocks and between retries. A driver that must read the remaining
 code first has its own limit.
 
-The counts below are for the proposed `split_card_guard`. The tests also
+The counts below are for `split_card_guard`. The tests also
 put back the old scan, the old retry limit and the lost return value, one
 at a time. The old scan can lose the disk even if every read succeeds.
 
@@ -161,7 +161,7 @@ start into the whole kernel. That still needs a readable card.
 
 ## Which core has the last word
 
-With `split_card_guard=1` (off), [the RTC change](../../system/split-card-count.patch)
+With `split_card_guard=1` in the development build, [the RTC change](../../system/split-card-count.patch)
 keeps a late clear from undoing a restart. [The small model](count_tests.blood)
 expands the restart and clear in [built.blood](built.blood). A writer marks
 itself present before asking if a restart has begun. The first core to
