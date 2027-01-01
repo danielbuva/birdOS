@@ -489,6 +489,7 @@ impl verify.Model<Slot, Do> for Card {
                             t.plan = 0u8
                             t.drain = 0u8
                         } else { t = again(m, t, true) }
+                    // The restart includes the shutdown handshake in close_tests.blood.
                     } else if t.errors == 16u8 { t = again(m, t, true) }
                 } },
             Do.Finished => {

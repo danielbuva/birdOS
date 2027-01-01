@@ -303,6 +303,7 @@ def check(options, text, said, start):
 # through a loop depends on when this particular guest gets an answer.
 GUARD = set("""
 bird_late_restart retry_block bird_late_serve bird_late_background bird_late_now
+bird_late_close bird_late_ends
 mmc_rescan mmc_recheck_boot_card sunxi_mmc_before_reset sunxi_mmc_request
 sunxi_mmc_set_ios sunxi_mmc_handle_manual_stop sun6i_rtc_nvmem_write bird_late_write_count
 """.split())

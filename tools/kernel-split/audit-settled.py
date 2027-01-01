@@ -76,7 +76,7 @@ def branches(code, address):
 
 
 def available_to_driver(start, code, driver, high):
-    """The negative rescan and the drain before a reset must work with a silent card."""
+    """The rescan, drain and request for shutdown must work with a silent card."""
     return not overlap(start, len(code), driver, high) and not any(
         driver <= target < high for target in branches(code, start))
 
@@ -306,7 +306,8 @@ def audit(path):
         for symbol in symtab.iter_symbols():
             if symbol["st_info"]["type"] == "STT_FUNC" and symbol["st_shndx"] != "SHN_UNDEF":
                 if "bird_late_write_count" in syms and symbol.name.split(".")[0] in (
-                        "mmc_recheck_boot_card", "sunxi_mmc_before_reset", "bird_late_now", "bird_late_write_count"):
+                        "mmc_recheck_boot_card", "sunxi_mmc_before_reset", "bird_late_now",
+                        "bird_late_write_count", "bird_late_close", "bird_late_ends"):
                     start = symbol["st_value"]
                     code = read(start, start + symbol["st_size"])
                     if symbol.name == "bird_late_write_count":

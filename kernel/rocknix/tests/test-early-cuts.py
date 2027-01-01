@@ -48,11 +48,15 @@ for name, before in BESIDE.items():
     assert RECIPE.index(f"\n{switch}=0\n") < RECIPE.index(line), name
     assert not before or RECIPE.index(f'"$recipe/{before}.patch"') < RECIPE.index(line), name
 
-# Both recovery changes have to be present or absent together.
+# The card, RTC and orderly shutdown changes stay behind a single switch.
 card = RECIPE.split('if [ "$split_card_guard" = 1 ]; then', 1)[1].split('\nfi\n', 1)[0]
 assert '"$kernel_split$card_kept$card_1v8$both_kernels" = 1111' in card
-assert re.findall(r'recipe_patch "\$recipe/(.*?).patch" -p1 --fuzz=0', card) == ["split-card-guard", "split-card-count"]
-assert RECIPE.count("split-card-count.patch") == 1
+assert re.findall(r'recipe_patch "\$recipe/(.*?).patch" -p1 --fuzz=0', card) == [
+    "split-card-guard", "split-card-count", "split-card-close"]
+for change in ("split-card-count", "split-card-close"):
+    assert RECIPE.count(f"{change}.patch") == 1
+shutdown = (ROOT / "tools/system/split-card-close.patch").read_text()
+assert re.findall(r"^\+\+\+ b/(.*)$", shutdown, re.M) == ["arch/arm64/mm/bird-late.c"]
 
 # Even one unrecognized initcall, including a future driver, closes the overlap.
 devices = runpy.run_path(str(ROOT / "tools/system/devices-beside.py"))

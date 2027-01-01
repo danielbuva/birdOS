@@ -660,6 +660,20 @@ again on another core as soon as the failed start has been counted.
 It must get `EBUSY` with the count intact, even if the timer has time
 to restore a lost count before the next start.
 
+A separate case, `ONLY='TF1 close DATA before recovery$'`, needs
+`mkfs.exfat` and the same test link. Use the matching test archive
+when building the whole Image. This case gives the synthetic disk
+a second partition, 64 MiB of fresh exFAT. It never opens a host
+device. With a one-byte file open and unlinked, the small PID 1
+calls `syncfs` and waits on a blocked SIGINT through signalfd.
+The card withholds 16 replies at the last late piece. Require the
+shutdown request, the last close, an ordinary unmount and the count
+for the whole kernel in that order. The recovery kernel has to
+read the selector. After the emulator exits, inspect both boot
+regions and all allocations in place. A warning-free log alone
+cannot pass this test. Keep the separate exhausted-background
+case with no listener. It must still reach the whole kernel.
+
 This guest uses a small /init. It tests the disk and the kernel. The
 menu and the application contract need a separate start.
 

@@ -180,6 +180,32 @@ readback in resident code with local interrupts disabled must finish in
 under 1 ms. Linux bounds the wait even on broken hardware. The proof
 covers the RTC driver, not writes from outside Linux.
 
+## At the limit after the card is mounted
+
+[The shutdown model](close_tests.blood) expands one exit of
+[the card model](card.blood). The thread has released the controller
+after the 16th failure. PID 1 is listening, owns a deleted file and
+may have started a reboot independently. The file still owns space
+after a sync. The last close releases that space. Assume that a
+shutdown which can finish does so before the deadline and that its
+storage operations work. There is a separate step for a stuck
+shutdown. A halt in the kernel itself is outside the model.
+
+[The background reader](../../system/split-card-close.patch) can
+request an orderly reboot. The notifier forces the whole kernel
+after shutdown, even if PID 1 cleared the count. A stalled listener
+still has a deadline. All 21 states and 33 transitions pass. Without
+the request the old immediate reset can interrupt writable storage
+in one step. Skipping the last close can strand space even at a clean
+unmount. Omitting the notifier can lose the whole start. Removing the
+deadline leaves the stuck case without a way out.
+
+The proof concerns the order of events. A core that cannot proceed
+in an exception, a stopped PID 1 and disappearing media make clean
+shutdown uncertain. A boot test with a fresh exFAT volume and an
+independent walk after recovery checks the actual file and disk
+operations. See [how to run it](../../cloud/README.md#the-boot-card-during-the-split-start).
+
 ## The early archive in two
 
 [second.blood](second.blood), 2026-12-28: the second early archive lies among the late blocks, `/init` waits for it, makes its files, and storage comes after that.
