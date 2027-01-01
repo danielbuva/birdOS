@@ -66,6 +66,27 @@ and the card disagree during the [split start](KERNEL_SPLIT.md#the-boot-card-whi
 
 [Running the test](../tools/cloud/README.md#the-boot-card-during-the-split-start).
 
+### The clock in the command trace
+
+Keep elapsed times from the same clock together. In the H700 board
+on QEMU 8.2.2 the SD controller records `QEMU_CLOCK_VIRTUAL` in ns.
+The Arm counter reports 24 MHz to Linux. In this version
+`gt_cntfrq_period_ns` takes the integer quotient of a billion and
+24 million. Each tick takes 41 virtual ns. A second by the guest
+counter takes **984 ms** on the card trace.
+
+To place a command next to a Linux event in the same start, first
+turn the virtual ns into ticks with `ns // 41`. For elapsed time
+subtract the corresponding starting tick, then divide by 24,000
+for guest ms. Record `cntvct_el0` beside a boot-time reading and
+again beside a message to the kernel log. The two clocks have
+different origins. Pair them anew on a restart. Check the timer
+implementation again when changing QEMU. This conversion applies
+only to the emulated board.
+
+[An example with the menu and applications](APPS_READY_PATH.md#counting-the-card-commands)
+compares the last late read with the time Linux finished that block.
+
 ## Where the numbers come from
 
 - **Power to ready:** the time at which the boot ROM has the card, from the board's own clock, in starts from off: 27.4 to 32.0 ms (onn, n=4), 72.6 to

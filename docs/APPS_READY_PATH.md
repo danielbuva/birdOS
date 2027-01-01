@@ -248,45 +248,56 @@ and the computer running the emulator affect the times. Use the
 physical measurements above to judge what a person would notice.
 
 Start at the first menu frame with input. Pair the virtual counter
-with a boot time and a kernel message. Assign each command by the
-time at which the controller received it. A request can finish in
-another row. Each pair is **commands / sectors**. Classify Linux
-reads by both address and length in the linked block table. Include
-the block that began at each shared sector. Other reads include the
+with a boot time and a kernel message. Convert [the card's virtual
+time](EMULATED_CARD.md#the-clock-in-the-command-trace) to the same
+ticks before assigning each command to the row in which it started.
+A request can finish in another row. Each pair is **commands / sectors**.
+Classify Linux reads by both address and length in the linked block
+table. Include the block that began at each shared sector. Other reads include the
 filesystems, the menu and any service running alongside that row.
 A zero can mean the program found a page in memory.
 
 | Stage | From menu, ms | Duration, ms | Other reads | Late kernel reads | Writes |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Until the script checks the disks | 0.00 | 21.46 | 0 / 0 | 4 / 205 | 0 / 0 |
+| Until the script checks the disks | 0.00 | 21.46 | 0 / 0 | 4 / 211 | 0 / 0 |
 | Wait for the partitions | 21.46 | 0.00 | 0 / 0 | 0 / 0 | 0 / 0 |
-| Check the label and wait for the reader | 21.46 | 33.44 | 15 / 296 | 2 / 104 | 0 / 0 |
-| Check BIRD | 54.90 | 40.69 | 0 / 0 | 14 / 781 | 0 / 0 |
-| Mount BIRD | 95.59 | 18.68 | 8 / 822 | 0 / 0 | 0 / 0 |
-| Card mode and grow decision | 114.27 | 0.99 | 2 / 16 | 0 / 0 | 0 / 0 |
-| Select and verify the hook, then enter it | 115.26 | 25.09 | 0 / 0 | 1 / 2 | 0 / 0 |
+| Check the label and wait for the reader | 21.46 | 33.44 | 6 / 208 | 6 / 309 | 0 / 0 |
+| Check BIRD | 54.90 | 40.69 | 9 / 88 | 8 / 469 | 0 / 0 |
+| Mount BIRD | 95.59 | 18.68 | 2 / 25 | 6 / 312 | 0 / 0 |
+| Card mode and grow decision | 114.27 | 0.99 | 1 / 31 | 0 / 0 | 0 / 0 |
+| Select and verify the hook, then enter it | 115.26 | 25.09 | 7 / 782 | 1 / 2 | 0 / 0 |
 | Start the data mount | 140.35 | 4.35 | 0 / 0 | 0 / 0 | 0 / 0 |
-| Verify the runtime, beside data | 144.70 | 23.73 | 11 / 504 | 0 / 0 | 0 / 0 |
-| Wait for the image paths | 168.43 | 4.48 | 4 / 32 | 0 / 0 | 0 / 0 |
-| Binds and return from the hook | 172.90 | 27.48 | 25 / 208 | 0 / 0 | 0 / 0 |
-| Mount SYSTEM and enter the storage step | 200.38 | 15.30 | 0 / 0 | 0 / 0 | 0 / 0 |
-| Open storage | 215.68 | 40.39 | 1 / 1 | 0 / 0 | 0 / 0 |
-| Join folders | 256.07 | 52.39 | 13 / 2432 | 0 / 0 | 0 / 0 |
-| Splash and update check | 308.46 | 3.93 | 1 / 56 | 0 / 0 | 0 / 0 |
-| Root, storage notification and menu reply | 312.40 | 53.37 | 8 / 1880 | 0 / 0 | 0 / 0 |
-| Last steps before the switch | 365.77 | 7.95 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Verify the runtime, beside data | 144.70 | 23.73 | 2 / 240 | 0 / 0 | 0 / 0 |
+| Wait for the image paths | 168.43 | 4.48 | 3 / 112 | 0 / 0 | 0 / 0 |
+| Binds and return from the hook | 172.90 | 27.48 | 21 / 272 | 0 / 0 | 0 / 0 |
+| Mount SYSTEM and enter the storage step | 200.38 | 15.30 | 14 / 120 | 0 / 0 | 0 / 0 |
+| Open storage | 215.68 | 40.39 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Join folders | 256.07 | 52.39 | 9 / 1385 | 0 / 0 | 0 / 0 |
+| Splash and update check | 308.46 | 3.93 | 1 / 256 | 0 / 0 | 0 / 0 |
+| Root, storage notification and menu reply | 312.40 | 53.37 | 12 / 2472 | 0 / 0 | 0 / 0 |
+| Last steps before the switch | 365.77 | 7.95 | 1 / 256 | 0 / 0 | 0 / 0 |
 | Through exec to PID 1’s first mark | 373.71 | 4.92 | 0 / 0 | 0 / 0 | 0 / 0 |
 | PID 1 through machine ID | 378.64 | 19.62 | 0 / 0 | 0 / 0 | 0 / 0 |
 | Wait for deferred files and drivers | 398.26 | 0.16 | 0 / 0 | 0 / 0 | 0 / 0 |
 | To first service dispatch | 398.42 | 3.22 | 0 / 0 | 0 / 0 | 0 / 0 |
-| Dispatch, device records and storage check | 401.64 | 26.00 | 7 / 56 | 0 / 0 | 0 / 0 |
-| Publish the application contract | 427.64 | 29.17 | 3 / 104 | 0 / 0 | 1 / 1 |
-| **Menu to observed file** | 0.00 | 456.81 | 98 / 6407 | 21 / 1092 | 1 / 1 |
-| Views | 401.64 | 94.00 | 19 / 463 | 0 / 0 | 4 / 4 |
-| Devices | 403.64 | 20.00 | 5 / 40 | 0 / 0 | 0 / 0 |
-| Storage check | 408.64 | 11.00 | 2 / 16 | 0 / 0 | 0 / 0 |
-| After publication until autostart ends | 456.81 | 54.83 | 13 / 623 | 0 / 0 | 3 / 3 |
-| Until the menu sees storage | 0.00 | 329.00 | 83 / 4967 | 21 / 1092 | 0 / 0 |
+| Dispatch, device records and storage check | 401.64 | 26.00 | 2 / 16 | 0 / 0 | 0 / 0 |
+| Publish the application contract | 427.64 | 29.17 | 8 / 144 | 0 / 0 | 0 / 0 |
+| **Menu to observed file** | 0.00 | 456.81 | 98 / 6407 | 25 / 1303 | 0 / 0 |
+| Views | 401.64 | 94.00 | 17 / 303 | 0 / 0 | 3 / 3 |
+| Devices | 403.64 | 20.00 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Storage check | 408.64 | 11.00 | 0 / 0 | 0 / 0 | 0 / 0 |
+| After publication until autostart ends | 456.81 | 54.83 | 9 / 303 | 0 / 0 | 4 / 4 |
+| Until the menu sees storage | 0.00 | 329.00 | 79 / 4311 | 25 / 1303 | 0 / 0 |
+
+In this trace the last command for late code came at 927.235 ms
+on the card clock, or 942.312 ms on the counter. Linux recorded
+the last block in place at 943 ms. The first write in the interval
+beginning at the menu came 17.764 guest ms **after** the observer
+saw the file. Three commands began within 0.25 ms of an intermediate
+mark. Clock pairing, whole milliseconds in some records and the
+cost of writing a log message can move such commands to the next
+row. The table accounts for traffic during a stage. It cannot assign
+every request to the program that issued it.
 
 The rows after the subtotal can overlap one another and the rows above.
 In particular, the six views can finish after the application file
