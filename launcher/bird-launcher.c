@@ -671,6 +671,9 @@ static int favorites_loaded;
 static int favorites_unresolved;
 static u32 favorite_count;
 static u8 favorites[CATALOG_FAVORITES_BYTES];
+/* The rest is still zero from process start. A shorter catalog must
+ * not hide old favorite bits from a later clear or a frame restore. */
+static u32 favorite_span = (CATALOG_ENTRY_COUNT + 7U) / 8U;
 static u16 favorite_indices[CATALOG_ENTRY_CAPACITY];
 /* Search (bird-search.h): what was typed, the games that match, the lit key.
  * The selection is a result, or SEARCH_KEYS on the keyboard. */
@@ -3325,7 +3328,9 @@ static __attribute__((noinline, minsize)) void load_favorite_line(const char *li
 
 __attribute__((noinline, minsize)) static void clear_favorites(void) {
     u32 i;
-    for (i = 0; i < sizeof(favorites); i++) favorites[i] = 0;
+    u32 bytes = catalog_favorites_bytes();
+    if (bytes > favorite_span) favorite_span = bytes;
+    for (i = 0; i < favorite_span; i++) favorites[i] = 0;
     favorite_count = 0;
     favorite_place_count = 0;
 }
@@ -4305,7 +4310,7 @@ __attribute__((noinline, minsize)) static void restore_frame_resume_snapshot(
     favorites_unresolved = (int)state->favorites_unresolved;
     for (offset = 0; offset < state->favorites_bytes; offset++)
         favorites[offset] = state->favorites[offset];
-    for (; offset < sizeof(favorites); offset++) favorites[offset] = 0U;
+    for (; offset < favorite_span; offset++) favorites[offset] = 0U;
     favorite_count = read_favorite_bitmap(favorites, favorite_indices);
     favorite_place_count = state->favorite_place_count;
     for (offset = 0; offset < favorite_place_count; offset++)
@@ -9669,6 +9674,8 @@ __attribute__((noinline, minsize)) static void catalog_set_view(const struct cat
     u32 index;
     for (index = 0U; index < sizeof(struct catalog_view) / 8U; index++)
         target[index] = source[index];
+    u32 bytes = catalog_favorites_bytes();
+    if (bytes > favorite_span) favorite_span = bytes;
 }
 
 static __attribute__((noinline, minsize)) int catalog_header_magic_valid(const struct catalog_file_header *header) {

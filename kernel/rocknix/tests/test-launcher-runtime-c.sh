@@ -55,6 +55,11 @@ build_and_run() {
 	"$TMP/launcher-runtime-host-$NAME"
 }
 
+"$CC" -std=c11 -O0 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
+	-Wno-unused-function -Wno-unused-variable \
+	"$ROOT/kernel/rocknix/tests/launcher-favorites-host.c" -o "$TMP/launcher-favorites-host"
+"$TMP/launcher-favorites-host"
+
 # The whole event loop, as the early and the returning launcher.
 for START in early return; do
 	set --
