@@ -43,6 +43,22 @@ unchanged ceilings and expected rasters. The child is paced by the fixture; thes
 user-facing network latency measurements. The 600 ms unsaved-position
 deadline is untouched.
 
+## AD4/AD5: Battery passive pages are genuinely quiet
+
+**Host verified, no physical battery.** The
+[ordinary Battery gate](../kernel/rocknix/tests/test-battery-idle-poll.py)
+runs the actual app with original authored 25-point battery history and
+two game intervals; fake gauge and panel, no actual system nodes. Both
+game rows are present in the real report. Across all three screen sizes,
+twelve 650 ms quiet observations on Last 24 Hours and Games show no
+additional app poll or gauge/journal open, with identical rasters.
+Changing only the test gauge during the day graph doesn't wake it;
+moving down/up restores the exact games raster. Returning to NOW opens
+capacity and status once each, no journal reread, and matches a fresh
+app's changed gauge picture. The existing 60-second live gauge deadline
+and both original journal byte strings are preserved. No production
+code changed; no physical wake, energy or battery-life claim.
+
 ## Review of finite/dynamic waits
 
 | Source group | Why it can wake | Decision |
