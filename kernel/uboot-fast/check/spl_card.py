@@ -391,7 +391,7 @@ def previous(folder, reader):
     return folder, old.images["uboot"][0], bytes(old.uc.mem_read(BASE, 4096)), parse
 
 
-def check_linked(folder, linux_dtb=None, compat=None):
+def check_linked(folder, linux_dtb=None, compat=None, *, status_retry=False):
     pkg = Package(folder)
     import_module("fel-image").check(pkg.spl.ljust(32768, b"\0") + pkg.fit)
     cache = spl_cache.sites(pkg)
@@ -409,6 +409,15 @@ def check_linked(folder, linux_dtb=None, compat=None):
     assert (b"U-Boot SPL 20" in pkg.spl) != ("spl:quiet-spl" in items)
     images, _ = sd.layout(pkg.fit)
     atf = images["atf"][0]
+    # The packaged power-off handler occupies 32 words. Check the entire
+    # delivered image first, then undo only that replacement for the existing
+    # checks of its predecessors. Boot still runs against the original FIT.
+    off = "e1a85601e39e0128319be7932edacac29f40efec1e8cb7a005c14c309d3acafd"
+    assert (hashlib.sha256(atf).hexdigest() == off) == ("off-bl31" in items)
+    if "off-bl31" in items:
+        assert "program-bl31" in items
+        reference, _ = bl31.reference_elf(folder / "bl31-reference.elf")
+        atf = atf[:0x7990] + reference[0x7990:0x7a10] + atf[0x7a10:]
     assert (hashlib.sha256(atf).hexdigest() == bl31_program.PATCH["PROGRAM"]) == ("program-bl31" in items)
     if "program-bl31" in items:
         atf = bl31_program.PATCH["undo"](atf)
@@ -467,7 +476,9 @@ def check_linked(folder, linux_dtb=None, compat=None):
     if "bird_full_waits" in pkg.sym:
         spl_waits.scripts(Boot, pkg, sd)
     if "bird_session" in pkg.sym:
-        spl_session.replays(Boot, pkg, sd)
+        spl_session.replays(Boot, pkg, sd, status_retry=status_retry)
+    elif status_retry:
+        raise ValueError("--status-retry needs a card-session loader")
     if "bird_opening" in pkg.sym:
         spl_opening.replays(Boot, pkg, sd)
 
@@ -477,7 +488,9 @@ def second_copy(pkg):
     def one_bit(at):
         def change(data):
             data = bytearray(data)
-            data[at] ^= 1
+            # A shorter proper can end before the old 20,000-byte probe.
+            # Put the second fault inside its payload, away from sector fill.
+            data[min(at, len(data) // 2)] ^= 1
             return bytes(data)
         return change
     copies = ("same", None, "unreadable", one_bit(0), one_bit(20_000))

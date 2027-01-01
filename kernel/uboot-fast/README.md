@@ -1,9 +1,33 @@
 # The birdOS loader
 
-One loader, `fe50103b9e5451875f488a170a6508d8683b6801301a00d545133c8c8c7ebafe`,
-474,169 bytes, from byte 8192 of the card. It is the only one the
-[updater](../../docs/OFFLINE_UPDATE.md) and the [card image](../rocknix/provision/image.py)
-accept. [LPDDR3](../../docs/LPDDR3.md) says which units run it and what was
+## Which loader is on a card
+
+The [image and update rules](../rocknix/provision/offline.py) identify the raw
+loader by size and digest. New cards use `bceb0b64`, 939,008 bytes at byte
+8192. The updater also recognizes `87feeab5` of the same size. An ordinary
+update leaves those bytes alone. The replaceable `START` belongs to a
+particular system build. Neither a successful replay nor a new `START`
+qualifies a change to the raw loader.
+
+For exact reproduction use the corresponding loader source supplied with the
+image. The recipes below also describe older links and individual experiments.
+The linked replay needs the matching package and symbol files. With the
+`bceb0b64` link run
+
+```sh
+python3 -B kernel/uboot-fast/check/spl-read.py --linked --status-retry --linux-dtb "$DTB" "$PACKAGE"
+```
+
+The replay binds the ELF to the actual first stage, checks the full BL31
+digest including its power-off handler, and checks the earlier transformations
+against their reference images. It exercises the card interface in emulation.
+Keep power-off and cold-start measurements on hardware separate.
+
+## Earlier reference
+
+`fe50103b9e5451875f488a170a6508d8683b6801301a00d545133c8c8c7ebafe`,
+474,169 bytes, is the historical comparison for the following measurements.
+[LPDDR3](../../docs/LPDDR3.md) says which units run it and what was
 measured. The [boot contract](../../docs/BOOT_CONTRACT.md) owns addresses,
 limits and open decisions. Earlier loaders, their builders and their
 measurements are in Git up to `36a9702`.
@@ -139,37 +163,38 @@ with noise as the content. **Not covered:** an answer that is wrong and still ha
 CRC. The capacity is the only such answer that matters, and its CRC finds every error of
 up to three bits.
 
-`spl:card-session` goes after `spl:card-waits` and is in no loader. The boot ROM leaves its card
+`spl:card-session` follows `spl:card-waits` in the current link. The boot ROM leaves its card
 selected; the first stage copies the ROM's two words about it before anything else, asks the card to
 confirm them and sets it up from there, without CMD0 or the power-up wait
 ([why and what it saves](../../docs/BOOT_ROM.md#keep-the-roms-card-session)). The linked check then
-runs [74 hand-overs](check/spl_session.py): the card as the ROM leaves it, every other state, and
-each command of the new script failing in each way it can.
+[exercises hand-overs](check/spl_session.py) including the card as the ROM leaves it, every other state, and
+failures of each command. With `--status-retry`, only an isolated command CRC
+indication on an otherwise ready card earns a second status request. A second
+error, silence or a combined error requires a fresh setup. The original
+status remains available for diagnosis.
 
-`spl:stage-watchdog` goes after it and is in no loader. The 16 s watchdog then runs from the first stage's
-first lines at every start from a card, so a hang there or in BL31 restarts, where today only a kept
-card session is watched. The stage counts the starts in a row that ended before bird-boot in a clock chip's
+`spl:stage-watchdog` follows it. The 16 s watchdog then runs from the first stage's
+first lines at every start from a card, so a hang there or in BL31 restarts the chip. The stage counts the starts in a row that ended before bird-boot in a clock chip's
 word of its own (`0x07000104`), which bird-boot clears. After three, the next start clears the word and
 stops with the power light blinking, so a fault that lasts does not restart for ever and a person sees it. The next switch-on
 tries again. Only a clock chip that doesn't take the cleared word leads to a start without the watchdog. A start over USB is
 not watched. The linked check has a hand-over for each of these.
 
 `spl:silent` leaves the serial port driver and every text out of the first stage, 5.4 KB
-([silent.config](jump/patches/silent.config)). It is in no loader. A dead start then says nothing on the serial pads,
+([silent.config](jump/patches/silent.config)). This is in the current link. A dead start then says nothing on the serial pads,
 the notes in on-chip memory stay.
 
-`spl:fixed-places` goes after `spl:card-session` and is in no loader. The first stage reads BL31, then bird-boot with its
+`spl:fixed-places` follows `spl:card-session`. The first stage reads BL31, then bird-boot with its
 tree, from sectors that [package.py](../bird-boot/package.py) writes into the finished file, and no image format any more.
 Without package.py's numbers it starts nothing. The package keeps its image format for the tools that read it on a computer.
 
-`spl:second-copy` goes after that and is in no loader. BL31 or bird-boot's piece that can't be read, the driver's own retry included,
+`spl:second-copy` follows it. BL31 or bird-boot's piece that can't be read, the driver's own retry included,
 is read from the loader's other copy, 496 sectors on or back, and taken only if its CRC-32 is the one this first stage was packed
 with. Without such a copy it stops as before. **After a start that did not finish** the checksums of the copy read first are compared too, so
 wrong bytes that the card called right cost one failed start, not every one. An ordinary start doesn't pay for that. The linked check
 reads each piece from a good, a missing, an unreadable and a damaged copy, and with wrong bytes at a first and at a later start.
 
-`spl:opening` goes after `spl:stage-watchdog` and `spl:card-idma` and is in no loader, `program-bl31` goes after `restart-bl31` and is
-in no loader either. Both are [ways in for a build's own deep sleep](../../docs/LOADER_LOCK.md#deep-sleep-what-it-really-costs) and hold no sleep code.
+`spl:opening` follows `spl:stage-watchdog` and `spl:card-idma`. `program-bl31` follows `restart-bl31`. Both are [ways in for a build's own deep sleep](../../docs/LOADER_LOCK.md#deep-sleep-what-it-really-costs) and hold no sleep code.
 [spl_opening.py](check/spl_opening.py) and [bl31_program.py](check/bl31_program.py) check them, the second also alone:
 `python3 -B kernel/uboot-fast/check/bl31_program.py bl31-reference.elf`.
 

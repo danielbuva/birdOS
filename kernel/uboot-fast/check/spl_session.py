@@ -38,8 +38,9 @@ class Card:
 
     def __init__(self, ocr=GOOD_OCR, rca=GOOD_RCA, state=TRAN, width=4, high=False, media=0,
                  status=0, not_ready=False, csd_v1=False, at=0, kind="", gone=False,
-                 count=0, begun=0, stuck=False):
+                 count=0, begun=0, stuck=False, retry=None):
         self.words = ocr, rca
+        self.retry = retry    # expected status bits on a second CMD13, None for no retry
         self.state, self.width, self.high, self.media = state, width, high, media
         self.status, self.not_ready, self.csd_v1 = status, not_ready, csd_v1
         self.at, self.kind, self.gone = at, kind, gone
@@ -116,13 +117,26 @@ STAGE_CASES = {
 }
 
 
+# The first CMD13 can report a damaged command from before this program.
+# Only that bit alone earns one more question. Keep the original note.
+CRC_ERROR = 1 << 23
+RETRY_CASES = {
+    "previous-command": taken(status=CRC_ERROR, retry=0),
+    "crc-again": refused(status=CRC_ERROR, retry=CRC_ERROR),
+    "error-on-recheck": refused(status=CRC_ERROR, retry=1 << 22),
+    "no-recheck-reply": refused(status=CRC_ERROR, retry=0, kind="none", at=2),
+    "crc-and-illegal": refused(status=CRC_ERROR | (1 << 22)),
+}
+
+
 class Session:
     def __init__(self, boot, name):
         self.b, self.name = boot, name
-        self.expect, self.card = {**CASES, **STAGE_CASES}[name]
+        self.expect, self.card = {**CASES, **STAGE_CASES, **RETRY_CASES}[name]
         c = self.card
         self.state, self.width, self.high = c.state, c.width, c.high
         self.rca, self.status = GOOD_RCA, c.status
+        self.script = SCRIPT if c.retry is None else (13, *SCRIPT)
         self.app = False
         self.sent = []             # before the first CMD0
         self.all = []
@@ -152,6 +166,8 @@ class Session:
         c = self.card
         if self.expect != "refused":
             return TAKEN if self.expect == "taken" else UNCLAIMED
+        if c.retry is not None:
+            return STATUS
         if c.kind == "clock":
             return CLOCK if c.at <= 2 else SETUP
         if c.kind:
@@ -163,7 +179,9 @@ class Session:
         assert (magic, ocr, rca, tuple(ticks)) == (MAGIC, *self.card.words, SEEDS), (self.name, hex(magic), ticks)
         assert outcome == self.outcome(), (self.name, outcome, self.outcome())
         # The card's own status word, or zero if CMD13 was never answered.
-        if outcome > STATUS:
+        if self.name in RETRY_CASES:
+            assert status == 0x900 | self.card.status, (self.name, hex(status))
+        elif outcome > STATUS:
             assert status == 0x900, (self.name, hex(status))
         elif outcome < STATUS or self.card.kind or self.card.gone:
             assert not status, (self.name, hex(status))
@@ -202,7 +220,7 @@ class Session:
             return False
         if not self.cmd0:
             self.sent.append(index)
-            if self.expect != "claims" and len(self.sent) <= len(SCRIPT):
+            if self.expect != "claims" and len(self.sent) <= len(self.script):
                 # 25 MHz until the card has confirmed high speed.
                 assert self.b.regs[0x03001830] == FAST_DEFAULT, (self.name, index)
         if self.card.gone:
@@ -252,6 +270,8 @@ class Session:
                 self.state = STBY
         elif index == 13:
             value = self.state << 9 | (0 if self.card.not_ready else 0x100) | self.status
+            if not self.cmd0 and self.card.retry is not None:
+                self.status = self.card.retry
             return self.answer(4, [value])
         elif index == 10:
             cid = self.b.dma.cid() if self.b.dma else [0x11223344, 0x55667788, 0xabcdef01, 0x12345678]
@@ -314,13 +334,15 @@ class Session:
             assert not self.sent and self.all[0] == 0 and self.cmd0 == 1, (self.name, self.all[:4])
         elif self.expect == "taken":
             assert not self.cmd0 and not b.inits and not b.polls, (self.name, self.all)
-            assert tuple(self.sent[:len(SCRIPT)]) == SCRIPT, (self.name, self.sent)
+            assert tuple(self.sent[:len(self.script)]) == self.script, (self.name, self.sent)
             assert self.width == 4 and self.high
         else:
             assert self.cmd0 >= 1, (self.name, "kept a doubtful session")
             if c.kind:
                 assert self.injected, (self.name, self.sent)
-            assert tuple(self.sent) == SCRIPT[:len(self.sent)], (self.name, self.sent)
+            assert tuple(self.sent) == self.script[:len(self.sent)], (self.name, self.sent)
+            if self.name in RETRY_CASES:
+                assert self.sent == [13] * (1 if c.retry is None else 2), (self.name, self.sent)
             if c.gone:
                 assert not b.transfers and b.now < 5_000_000
                 return
@@ -331,10 +353,12 @@ class Session:
         b.check_images()
 
 
-def replays(Boot, pkg, sd):
+def replays(Boot, pkg, sd, *, status_retry=False):
     worst, where, times = 0, "", {}
     base = Boot(pkg, sd.BOTH, session="words-zero").session.gave_up   # today's first CMD0
     cases = {**CASES, **(STAGE_CASES if "bird_first" in pkg.sym else {})}
+    if status_retry:
+        cases.update(RETRY_CASES)
     for i, name in enumerate(cases):
         try:
             b = Boot(pkg, sd.BOTH, low=bool(i % 2), session=name)
