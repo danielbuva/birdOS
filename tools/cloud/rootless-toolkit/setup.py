@@ -14,6 +14,12 @@ import tempfile
 
 BASE = "https://deb.debian.org/debian/"
 SNAPSHOT = "https://snapshot.debian.org/archive/debian/20261122T000000Z/"
+# Native reference headers must match the independent CI image's patched libc.
+# These two packages come from a separately signed, immutable security snapshot.
+REDRAW_SNAPSHOT = "https://snapshot.debian.org/archive/debian-security/20261231T000000Z/"
+REDRAW_RELEASE_SHA = "32b172a24c11398596dfd8541f8555728f98d0b91a50242bee18d4886fcc10bf"
+REDRAW_INDEX_SHA = "4c1604d07b9ff1957b0672751c237f1ebc3aec29e0a51422b17f109c20277520"
+REDRAW_INDEX_SIZE = 330856
 # Only packages required for the existing matched ARM64 user-mode budgets.
 ARM64_USER = {
     "qemu-user", "binutils-common", "binutils-aarch64-linux-gnu",
@@ -73,18 +79,25 @@ def main():
     lane = parser.add_mutually_exclusive_group()
     lane.add_argument("--arm64-user", action="store_true", help="select only the ARM64 user-mode budget packages from the lock")
     lane.add_argument("--arm64-guest", action="store_true", help="add locked full-system and arm64 guest image inputs to the user subset")
+    lane.add_argument("--native-redraw", action="store_true", help="fetch the locked native reference libc headers (not the ARM64 sysroot)")
     args = parser.parse_args()
-    base = SNAPSHOT if args.snapshot else BASE
+    if args.native_redraw and (not args.snapshot or args.extract):
+        parser.error("--native-redraw requires --snapshot and does not extract into the cross-tool root")
+    base = REDRAW_SNAPSHOT if args.native_redraw else SNAPSHOT if args.snapshot else BASE
     work = args.workspace.resolve()
     if args.fetch:
         work.mkdir(parents=True, exist_ok=True)
     if args.extract and ((work / "root").exists() or (args.arm64_guest and (work / "arm64").exists())):
         raise SystemExit("root already exists; use a fresh workspace")
     release = work / "InRelease"
-    indexes = [("amd64", work / "Packages.xz", INDEX_SHA, INDEX_SIZE)]
+    suite = "trixie-security" if args.native_redraw else "trixie"
+    release_sha = REDRAW_RELEASE_SHA if args.native_redraw else RELEASE_SHA
+    indexes = [("amd64", work / "Packages.xz",
+                REDRAW_INDEX_SHA if args.native_redraw else INDEX_SHA,
+                REDRAW_INDEX_SIZE if args.native_redraw else INDEX_SIZE)]
     if args.arm64_guest:
         indexes.append(("arm64", work / "arm64-Packages.xz", GUEST_INDEX_SHA, GUEST_INDEX_SIZE))
-    obtain(release, "dists/trixie/InRelease", RELEASE_SHA, args.fetch, base=base)
+    obtain(release, f"dists/{suite}/InRelease", release_sha, args.fetch, base=base)
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         authenticated = Path(tmp) / "Release"
         subprocess.run(["sqv", "--keyring", str(KEYRING), "--output", str(authenticated),
@@ -98,10 +111,14 @@ def main():
     fields = ("Package", "Version", "Architecture", "Size", "SHA256", "Filename")
     rows = set()
     for arch, index, sha, size in indexes:
-        obtain(index, f"dists/trixie/main/binary-{arch}/Packages.xz", sha, args.fetch, size, base=base)
+        obtain(index, f"dists/{suite}/main/binary-{arch}/Packages.xz", sha, args.fetch, size, base=base)
         rows.update(tuple(row.get(key, "") for key in fields) for row in metadata(index))
     packages = []
-    locked = [tuple(line.split("\t")) for line in args.lock.read_text().splitlines()]
+    lock = Path(__file__).with_name("redraw-packages.tsv") if args.native_redraw else args.lock
+    locked = [tuple(line.split("\t")) for line in lock.read_text().splitlines()]
+    if args.native_redraw and (len(locked) != 2 or {row[:3] for row in locked} != {
+            ("libc6-dev", "2.41-12+deb13u6", "amd64"), ("libc-dev-bin", "2.41-12+deb13u6", "amd64")}):
+        raise SystemExit("native redraw libc development lock must match the pinned container")
     if args.arm64_user or args.arm64_guest:
         locked = [row for row in locked if row and row[0] in ARM64_USER]
         if len(locked) != len(ARM64_USER) or {row[0] for row in locked} != ARM64_USER:

@@ -142,12 +142,27 @@ python3 -B tools/cloud/run-arm64-budgets.py /path/to/fresh/root --redraw --logs 
 ```
 
 Use the same verified user-mode toolkit and a native GCC with C library
-development headers (the matrix adds `gcc libc6-dev` from the dated signed
-archive). This separate matrix job runs original in-memory or generated
+development headers. The pinned Debian 13.8 image has libc6
+`2.41-12+deb13u6`, whereas the November tool archive has the older
+`u5` headers. Fetch the two matching native development packages from
+the separately authenticated December 31 Debian security snapshot:
+
+```sh
+python3 -B tools/cloud/rootless-toolkit/setup.py /path/to/redraw-native --snapshot --native-redraw --fetch
+```
+
+Only the isolated CI container installs these verified local packages and
+the native GCC 14.2.0-19 from the November archive. The package resolver was
+simulated against the exact pinned image's package state: the previous
+request fails at the libc6 dependency, and the replacement selects the
+matching headers without changing libc6, removing packages or downgrading.
+The ARM64 toolkit remains pinned to the original November archive. This
+separate matrix job runs original in-memory or generated
 UI reference comparisons and the matching Q9 ARM64 dispatch gates. It
 rejects optional guest skips and requires all three guest screen sizes.
 The ordinary Scraper status repaint gate uses the existing direct V3
 style test, which independently requires all three screen limits. Neither
 job changes the hourly host partitions, requires a service or physical
 screen, or rebases a limit. Guide's Q9 drift and SDK-dependent redraw gates
-remain separate. The GitHub job has not yet run.
+remain separate. The first hosted run failed during native package installation;
+the repaired setup still needs a hosted run.
