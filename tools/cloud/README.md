@@ -580,7 +580,15 @@ python3 tools/cloud/check-card.py QEMU
 
 Use the two-kernel setup of [check-bird-boot.py](check-bird-boot.py) with
 [the extra QEMU patch](../../docs/EMULATED_CARD.md#the-switch-on-the-boot-slot).
-Keep the whole kernel and its second archive. Build a **test** split kernel
+Use the two **panel-only** DTBs produced by
+[`make-hdmi-off-dtb.py`](../../kernel/rocknix/trim/make-hdmi-off-dtb.py).
+The raw display tree can start HDMI probes before the intended card sample.
+Generate the fallback archive with both `SPLIT_CARD=1` and
+`WHOLE_SECOND=/path/to/second.cpio` in the test environment below.
+The generator exits with `written`. Append that archive to the output of
+`usr/gen_init_cpio usr/default_cpio_list` and link the whole Image with
+`CONFIG_INITRAMFS_SOURCE` set to the combined file. An ordinary fixture
+lacks the selector read required after a restart. Build a **test** split kernel
 from the same source. After the usual patches apply [late-card-test.patch](late-card-test.patch)
 in the Linux tree and pass both `CFLAGS_bird-late.o=-DBIRD_LATE_TEST` and
 `CFLAGS_sunxi-mmc.o=-DBIRD_LATE_TEST` to make. In a scratch copy of the

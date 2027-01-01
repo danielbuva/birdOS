@@ -8,3 +8,5 @@ kernfs_test_super kobj_ns_drop net_drop_ns dw8250_runtime_suspend
 extfrag_for_order refcount_dec_and_test raw_spin_lock_irqsave_check_contention
 net_passive_dec tty_open_proc_set_tty
 panel_mipi_status_work
+# The panel handoff can reach its loader timestamp before the injected sample.
+panel_mipi_loader_age
