@@ -49,18 +49,44 @@ costs. One app's RSS includes shared pages, PSS apportions them, USS is
 private, and kernel / system totals are a separate scope. A before/after
 difference is not necessarily memory held by an exited app.
 
-**Proposed storage comparison.** Repeat the same linked program, inputs,
-geometry, first picture and ordinary exit on three disposable storage
-configurations: RAM-backed, matched SquashFS compression, and a normal
-block-backed filesystem. Match kernel, RAM, page size, boot cache
-conditions, and test output placement; compare exact output and count
-physical backing bytes and guest file reads separately from PSS, USS,
-Shmem, reclaimable cache, and MemAvailable. Record cold (fresh guest)
-and warm runs independently. Report compression workspace and
-observer overhead, not just compressed bytes. Do not drop caches during
-normal use or infer handheld timing from QEMU. Image construction tools
-for the two disk-backed arms were unavailable in this cloud workspace;
-those arms and actual source-system 1/2 GiB measurements remain open.
+**Guest experiment: storage backing.** The image construction tools and
+matching kernel modules are now available from the authenticated Debian
+snapshot. The [opt-in storage probe](../kernel/rocknix/tests/test-guest-storage-backing.py)
+uses the same original 720×480 Calculator executable (804,768 bytes)
+on fresh 1/2 GiB guests, each with both virtual disks attached read-only.
+Only the selected backing is mounted; all other fixture files and picture
+output stay in RAM. Each arm produced three exact baseline pictures.
+The separate 512 MiB gate and its ceilings are unchanged.
+
+| Backing (both RAM sizes) | Process peak RSS KiB, cold / warm | Picture PSS KiB | File / shmem PSS KiB | Cache / shmem after exit KiB |
+| --- | ---: | ---: | ---: | ---: |
+| RAM initramfs | 1604 / 1604 | 1638–1642 | 2 / 576 | 3772–3804 / 3772–3804 |
+| ext4 read-only | 1520 / 1484 | 1626–1630 | 566 / 0 | 3712–3740 / 2984 |
+| SquashFS XZ | 1488 / 1488 | 1630–1634 | 570 / 0 | 3772–3784 / 2984–3016 |
+
+Anonymous PSS was 1060–1064 KiB in all arms; swap was zero. The measured
+ext4 image's raw capacity was 16,777,216 B, used blocks 6,225,920 B
+(includes filesystem overhead); the SquashFS image was 299,008 B.
+Neither is a production SYSTEM or a claim about physical allocation.
+Guest block counters (subtract the pre-mount probe, 1 read / 8 sectors):
+
+| Backing | Mount requests / sectors | First run requests / sectors | Two warm runs |
+| --- | ---: | ---: | ---: |
+| RAM | 0 / 0 | 0 / 0 | 0 / 0 |
+| ext4 | 37 / 290 | 8 / 1456 | 0 / 0 |
+| SquashFS | 9 / 18 | 6 / 580 | 0 / 0 |
+
+The virtual block device uses 512-byte sectors. SquashFS thus requested
+296,960 B in the first run vs ext4's 745,472 B, before accounting for
+mount metadata; these are guest block requests, not SD transactions.
+RAM backing has about 0.8 MiB more shmem after exit. Disk-backed
+executable pages instead appear as reclaimable file cache, not an
+equivalent amount of free RAM. The process snapshot excludes unmapped
+cache and does not measure transient decompression workspace or host
+cache. No elapsed-time or handheld battery inference. This is a method
+for comparing actual source-system images later, not a reason to move
+working files or change the storage format. See the
+[reproduction](../tools/cloud/rootless-toolkit/README.md#storage-backing-observation).
 
 ## Where it goes
 

@@ -205,3 +205,33 @@ the new fixture/readiness semantics. No other budget or raster changes.
 The captured matched counts satisfy each restored limit; no claim that
 hosted CI already ran the tightened review branch. This is not physical
 latency.
+
+
+### Storage backing observation
+
+**Experimental, guest.** Run separately from the V4 ceilings. Prepare
+the matched guest toolkit above and a separate, fresh storage-tool
+workspace; no host installation, mount or real disk is needed. The
+additional [lock](storage-packages.tsv) is verified against the same
+signed snapshot as the guest toolkit.
+
+```sh
+python3 -B tools/cloud/rootless-toolkit/setup.py /path/to/storage-tools --lock tools/cloud/rootless-toolkit/storage-packages.tsv --snapshot --fetch --extract
+```
+
+Extract the already verified (SHA256 in `guest-packages.tsv`)
+`linux-image-6.12.117+deb13-cloud-arm64` package into
+`/path/to/storage-tools/kernel-package` with `dpkg-deb -x`.
+Only three matching decompressed modules are used, each checked by hash.
+The tool executable hashes are checked too. Run:
+
+```sh
+python3 -B tools/cloud/run-arm64-budgets.py /path/to/fresh/root --capacity --storage-tools /path/to/storage-tools --only test-guest-storage-backing.py --logs /path/to/logs
+```
+
+This compares six fresh, NIC-free ARM64 guests with original data,
+two readonly disposable virtual disks and one tested backing at a
+time. It checks the existing baseline raster, logs first-picture PSS,
+RSS, anonymous/file/shmem and process-private memory, system cache
+and virtual block read counts. Cold and two warm runs remain separate.
+See [results and limitations](../../../docs/IDLE_MEMORY.md#aa6--ac4-distinguish-capacity-process-memory-and-storage).

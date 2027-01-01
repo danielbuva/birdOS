@@ -32,6 +32,7 @@ GUEST_SUITES=tuple(f"test-{s}-first-picture-budgets.py" for s in V4)+(
 )
 # Separate opt-in observation; never part of the V4 budget lane.
 CAPACITY_SUITES=("test-guest-memory-capacity.py",)
+STORAGE_SUITE="test-guest-storage-backing.py"
 # Native test + matched ARM64 redraw of original or in-memory UI fixtures.
 # The prior Guide ceiling drift and additional SDK fixtures remain separate.
 REDRAW=("battery","calculator","clock","files","games","notes","patches",
@@ -56,9 +57,11 @@ def main():
     lane.add_argument("--guest",action="store_true",help="run the separate V4 guest memory lane")
     lane.add_argument("--redraw",action="store_true",help="run the separate native+ARM64 Q9 redraw lane")
     lane.add_argument("--capacity",action="store_true",help="observe the same original app at 1/2 GiB; not a ceiling gate")
-    p.add_argument("--only",action="append",choices=sorted(set(SUITES+GUEST_SUITES+REDRAW_SUITES+CAPACITY_SUITES)),help="local subset; CI runs the whole selected lane")
+    p.add_argument("--storage-tools",type=Path,help="optional verified filesystem tools for the capacity observation only")
+    p.add_argument("--only",action="append",choices=sorted(set(SUITES+GUEST_SUITES+REDRAW_SUITES+CAPACITY_SUITES+(STORAGE_SUITE,))),help="local subset; CI runs the whole selected lane")
     p.add_argument("--logs",type=Path,required=True)
     args=p.parse_args()
+    if args.storage_tools and not args.capacity:p.error("--storage-tools requires --capacity")
     if not 1<=args.jobs<=4:p.error("--jobs must be 1 to 4")
     r=args.root.resolve()
     clang=r/"usr/lib/llvm-19/bin/clang";lld=r/"usr/lib/llvm-19/bin/ld.lld"
@@ -76,6 +79,9 @@ def main():
     require_version(clang,"clang version 19.1.7",env)
     require_version(qemu,"version 10.0.13",env)
     allowed=GUEST_SUITES if args.guest else REDRAW_SUITES if args.redraw else CAPACITY_SUITES if args.capacity else SUITES
+    if args.storage_tools:
+        allowed=allowed+(STORAGE_SUITE,)
+        env["BIRD_STORAGE_TOOLS"]=str(args.storage_tools.resolve())
     if args.only and not set(args.only)<=set(allowed):p.error("selected suite does not belong to this lane")
     if args.guest or args.capacity:
         a=r.parent/"arm64"
