@@ -180,3 +180,28 @@ implementation before measuring the press. It repeats the date edit with
 16 environment lengths, comparing each dispatch count and every pixel.
 The list fixture checks seven value lengths on all three screens, including
 a callback that reuses the value buffer for the label.
+
+### Consolidation replay (AG1, 2027-01-01)
+
+**Verified, host/guest.** The owner's consolidated main `11c4929f`
+completed the [hosted matched run](https://github.com/danielbuva/birdOS/actions/runs/53198982051):
+33 user, 27 full-system guest (including Vulkan text), 18 redraw; all
+78 passed with zero failures/skips. The independent merge of that main
+also passed all 78 locally, plus the direct ordinary Guide and pinned
+Terminal redraw suites. No new workflow or dispatch by this review.
+
+Vulkan's original V4 memory ceilings and frame hashes did not change.
+Independent post-merge measurements were 1,024 / 844 / 1,024 KiB
+at 720×480 / 640×480 / 720×720, below the previous 1,740 / 1,668 /
+2,508 KiB limits. Its owner-revised user dispatch/pixel limits decreased,
+not increased.
+
+The consolidation also changed thirty recorded redraw upper bounds upward
+by 6–39 dispatches (Battery, Guide, Patches, Screen and Terminal).
+They were not needed to pass: comparing all thirty new matched actual
+traces to their earlier upper bounds confirms each still fits. Restore
+those older tighter values only, retaining all owner reductions and
+the new fixture/readiness semantics. No other budget or raster changes.
+The captured matched counts satisfy each restored limit; no claim that
+hosted CI already ran the tightened review branch. This is not physical
+latency.

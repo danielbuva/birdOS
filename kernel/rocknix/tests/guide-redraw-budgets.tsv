@@ -1,5 +1,5 @@
 # ARM64 Clang/LLD 19.1.7 / QEMU 10.0.13; exposed and lazy canvas redraw.
-full	355566
+full	355560
 narrow	355566
 short	345124
 small	336476
