@@ -140,3 +140,35 @@ This needs the actual integrated SYSTEM/approved replay environment;
 no new Blood execution, fault injection or shutdown/save-owner
 experiment was run. Retain the GPU binding gap rather than invent
 unreviewed source hashes.
+
+## Architecture-first closeout (AA–AH, 2027-01-01)
+
+**Analysis / needs-owner-review.** The independent review of the current
+order is complete at main `feaacd2b`. This is a ranked set of remaining
+engineering opportunities, not a statement that any of these designs
+are installed or that cloud counts predict handheld milliseconds.
+
+| Rank | Boundary to reconsider | Different architecture and why | Next evidence / owner |
+| --- | --- | --- | --- |
+| 1, latency | Boot work and consumer scheduling | Instead of adding another warmer, have a single consumer-aware hint plan, with foreground demand able to suppress work that is no longer useful. 26/28 later hint paths overlapped early ones; the earlier instruction reduction did not establish app readiness. | AF comparison above: same verified image, card reads, menu input, storage, application and game-ready stamps, old/new boot owner. Keep verification and hardware timing intact. |
+| 2, latency | Game launch, resource and provider ownership | Pass selected, verified provider capability through the existing launch plan, rather than inferring it from a path or repeating configuration reconstruction. Let native and packed providers share the same legitimate fast eligibility; preserve live optional settings. Retain reusable resources only when ordinary return and the first subsequent request improve. | [AB launch work](APPS.md#launch-work-ab1ab7), [integrated pack policy](COMPONENTS.md#integrated-early-graphics-with-optional-providers-ab7). Actual verified SYSTEM/provider launch and return, sound/graphics/controller ownership, normal save drain and exact compatibility need integrated owner trials. |
+| 3, latency/memory | Cross-device specialization | Generate compile-time facts from existing reviewed device contract, not runtime device names. Share source algorithm, not unused asset sets or executable paths. H/28 equal-display narrow groups and SP label-only control were exact across 90 links; SP no-stick/menu-M differences are intentional. | [Device contracts](../devices/README.md). Per-device complete inventories, panel/revision, PortMaster and PPSSPP physical behavior, existing input-tester size gate. |
+| 4, latency/memory/storage | Optional dependencies and build phases | Close selected consumers before acquisition/compilation, emit only the selected verified artifacts; one shared dependency closure rather than provider copies or runtime discovery. Reader/DS fetch now omit 20 unrelated input checks each. Guide rich-page and SDL-extension split still need explicit build selection instead of ambient source cache; no fake removal of shared dependencies. | [Build inputs](BUILDING.md), [components](COMPONENTS.md). Buildroot show-info and installed selected-provider/ABI/manifests from actual independent SYSTEM, with smallest and largest approved selections. |
+| 5, memory/latency | Process resources and filesystem backing | Borrow unchanged pixels/directly consume the final representation before adding caching or a persistent process. Photos exact identity removed scratch and reduced scaled work; Moonlight eliminated repeated canvas calls. RAM backing vs reclaimable disk cache is a separate choice; the language slice was rejected for guest memory regression. | [Memory/backing](IDLE_MEMORY.md), [Photos evidence](../apps/photos/README.md). Measure actual cold/warm peak, mapped vs unmapped cache, renderer and decoder correctness; existing full-system V4 ceilings remain. |
+| 6, battery while preserving latency | Repeating foreground/background work | Subscribe to the already-owned progress/child transition or use the next real deadline, not a generic interval; keep audio warm only for its deliberate consumer. Guide's 150 ms recurring wait was removed; Battery and paused Clock probes found quiet existing behavior. | [Idle waits](IDLE_WAITS.md). Real service lifecycle and accessory/panel activity, suspend/return, actual energy and first request. No new electrical or hardware power policy. |
+| 7, storage | Writable ownership and data movement | Keep immutable defaults in their verified provider and measure mutable owner deltas, not raw image length; hardlink accounting separates shared file bodies from equal independent copies. Consider a per-owner quota architecture only after full allocation/recovery comparison. | [Storage](STORAGE.md) and [components](COMPONENTS.md); actual per-device allocated bytes, update and emergency reserve, ordinary progress/recovery. No partition or production trust change. |
+| 8, verification | Separate work counters, concurrency and latency | Reuse the new [first-screen paired harness](../tools/apps/first-screen/README.md) for real first picture and input markers rather than treating a synthetic dispatch total as elapsed time. Combine ordinary source model guards with matched actual integration; do not invent a new model framework. | Hosted matched 78/78; seven earlier regular host failures pass local replay on newer integration. Actual full newer hosted run, GPU source bindings, and whole-system ordinary concurrent memory/ownership replay remain. |
+
+**Queue disposition.** AA cross-device audits/checks, AB isolated
+ordinary selection and policy improvements, AC rendering/memory,
+AD quiet activity, AE selection/footprint, AF startup analysis and AG
+verification are recorded in their existing engineering pages. AC1
+(language compacting), two small-player alternatives and several
+Photos alternatives were explicitly rejected against the existing
+latency/memory gates; earlier broad prefetch remains rejected.
+The actionable independent cloud queue is exhausted. Complete Y1/Y3,
+actual built 1/2 GiB and per-device SYSTEM images, native packed
+provider execution, source dependency closure/SDK builds, and
+combined startup/pressure/return ownership remain dependent on
+approved integrated inputs or owner-run hardware trials. Do not
+claim these passed or change protected behavior just to clear the list.
