@@ -27,6 +27,126 @@ CSV = (
     '"x","u3","Two\nlines\x1b[31m","https://b/s?x=1&y=2","","","DE","AAC","64"\n'
 )
 
+CACHE = r'''
+#define _GNU_SOURCE
+#include <sys/syscall.h>
+#undef SYS_pidfd_open
+#define main radio_main
+#include "app.c"
+#undef main
+#include <assert.h>
+static int lines;
+void kit_post(void) {}
+void kit_status(const char *text) { (void)text; lines++; }
+int main(void)
+{
+    struct source src = { .q = RADIO_COUNTRIES, .path = "directory.csv" };
+    assert(parse(&src) == 1);
+    assert(!strcmp(choices[0].name, "France") && !strcmp(choices[0].key, "FR"));
+    FILE *maps = fopen("/proc/self/maps", "r");
+    char line[1024];
+    assert(maps);
+    while (fgets(line, sizeof(line), maps))
+        assert(!strstr(line, "/directory.csv"));
+    fclose(maps);
+    assert(!unlink(src.path) && !parse(&src));
+    assert(!strcmp(choices[0].name, "France"));
+    assert(!mkfifo(src.path, 0600));
+    assert(!parse(&src));
+    assert(!radio_station_read(src.path, &current));
+    assert(!unlink(src.path));
+    strcpy(curl, "/bin/false");
+    strcpy(fetch.path, "directory.csv");
+    fetch_try();
+    assert(fetch.failed && !fetch.pid && watched[W_FETCH].fd < 0);
+    assert(waitpid(-1, NULL, WNOHANG) < 0 && errno == ECHILD);
+
+    int pair[2];
+    assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, pair));
+    radio_player_init(&player, "/bin/false", "player.ipc", NULL);
+    player.fd = pair[0];
+    player.state = RADIO_CONNECTING;
+    watched[W_TIMER].fd = timerfd_create(CLOCK_BOOTTIME, TFD_NONBLOCK | TFD_CLOEXEC);
+    assert(watched[W_TIMER].fd >= 0);
+    assert(dprintf(pair[1], "{\"error\":\"success\"}\n") > 0);
+    ready(NULL);
+    assert(!lines);
+    assert(dprintf(pair[1], "{\"event\":\"playback-restart\"}\n") > 0);
+    ready(NULL);
+    assert(lines == 1);
+    for (int i = 0; i < 2; i++) {
+        assert(dprintf(pair[1], "{\"name\":\"media-title\",\"data\":\"Title\"}\n") > 0);
+        ready(NULL);
+        assert(lines == 2);  /* only the first title changed the screen */
+    }
+    close(watched[W_TIMER].fd);
+    close(pair[0]);
+    close(pair[1]);
+}
+'''
+
+START = r'''
+#include <sys/syscall.h>
+#undef SYS_pidfd_open   /* exercise the fallback in this file, too */
+#include "player-start.h"
+#include "radio.h"
+#include <assert.h>
+#include <fcntl.h>
+
+int main(void)
+{
+    struct radio_player p;
+    radio_player_init(&p, "/bin/false", "player.ipc", NULL);
+    p.keeper = "/bin/false";
+    radio_warm(&p);
+    assert(!p.keeper && !p.pid && p.fd < 0);
+    assert(waitpid(-1, NULL, WNOHANG) < 0 && errno == ECHILD);
+
+    pid_t child = fork();
+    assert(child >= 0);
+    if (!child) {
+        for (;;)
+            pause();
+    }
+    assert(player_finish(child, 0) == -1);
+    assert(waitpid(child, NULL, WNOHANG) < 0 && errno == ECHILD);
+
+    struct sockaddr_un addr = { .sun_family = AF_UNIX, .sun_path = "player.ipc" };
+    int server = socket(AF_UNIX, SOCK_STREAM, 0);
+    assert(server >= 0 && !bind(server, (struct sockaddr *)&addr, sizeof(addr)));
+    assert(!listen(server, 1));
+    int client = player_connect(&addr);
+    assert(client >= 0 && (fcntl(client, F_GETFL) & O_NONBLOCK));
+    close(client);
+    close(server);
+    unlink(addr.sun_path);
+
+    int pair[2], small = 1024;
+    assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, pair));
+    assert(!setsockopt(pair[0], SOL_SOCKET, SO_SNDBUF, &small, sizeof(small)));
+    char line[65536];
+    memset(line, 'a', sizeof(line) - 1);
+    line[sizeof(line) - 1] = 0;
+    child = fork();
+    assert(child >= 0);
+    if (!child) {
+        close(pair[0]);
+        char buf[2048];
+        size_t used = 0;
+        ssize_t n;
+        while ((n = read(pair[1], buf, sizeof(buf))) > 0) {
+            assert(!memcmp(buf, line, (size_t)n));
+            used += (size_t)n;
+        }
+        _exit(used != strlen(line));
+    }
+    close(pair[1]);
+    assert(player_send(pair[0], line));
+    close(pair[0]);
+    assert(!player_finish(child, 1000));
+}
+'''
+
 HARNESS = r'''
 #include "radio.h"
 #include <assert.h>
@@ -153,6 +273,13 @@ echo "$1" >>{tmp}/asked
 case $1 in */csv/countries*) cp {tmp}/countries "$out";; */stations/search*) cp {tmp}/stations "$out";; *) : >"$out";; esac
 """)
     (tools / "bird-phone").write_text(f'#!/bin/sh\necho "ready 10.0.0.2 locked"; cat >/dev/null; echo off >{tmp}/off\n')
+    (tools / "retry").write_text('''#!/bin/sh
+if [ ! -e "$BIRD_HOME/tried" ]; then
+    touch "$BIRD_HOME/tried"
+    exit 1
+fi
+exec "$BIRD_TEST_MPV" "$@"
+''')
     for tool in tools.iterdir():
         tool.chmod(0o755)
     home, media, run = tmp / "home", tmp / "media", tmp / "run"
@@ -160,8 +287,9 @@ case $1 in */csv/countries*) cp {tmp}/countries "$out";; */stations/search*) cp 
     run.mkdir()
     media.mkdir()
     env = {"PATH": f"{tools}:{os.environ['PATH']}", "BIRD_HOME": str(home), "BIRD_MEDIA": str(media),
+           "BIRD_RADIO_KEEPER": str(tools / "none"), "BIRD_RADIO_LID_SETTING": str(home / "lid"),
            "BIRD_RADIO_RUN": str(run), "BIRD_RADIO_CURL": str(tools / "curl"), "BIRD_RADIO_MPV": str(mpv)}
-    ui = App([str(app)], env=env)
+    ui = App([str(app)], env={**env, "BIRD_RADIO_MPV": str(tools / "retry"), "BIRD_TEST_MPV": str(mpv)})
 
     def press(*buttons: str, wait: float = 0.8) -> None:
         for button in buttons:
@@ -170,9 +298,15 @@ case $1 in */csv/countries*) cp {tmp}/countries "$out";; */stations/search*) cp 
 
     try:
         time.sleep(0.8)
+        assert not (home / "cache").exists()
+        assert (home / "tried").exists() and not (run / "radio.ipc").exists()
+        band = ui.pixels()[404 * 2880:420 * 2880]
+        assert len(set(memoryview(band).cast("I"))) > 1  # the failed player left an error on the status line
         press("down", "a")                  # COUNTRY
+        assert (home / "cache/countries-.csv").exists()
         press("a")                          # France
         press("a", "y")                     # play One and keep it
+        assert (run / "radio.ipc").exists()  # a working retry after startup failed
         assert (media / "LISTEN" / "Radio" / "One.m3u").read_text().endswith("/1\n")
         press("r1")                         # zap to Two
         assert (home / "last.m3u").read_text().endswith("/2\n")
@@ -211,6 +345,10 @@ def main() -> None:
         flags = [cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", f"-I{APP}"]
         cli = tmp / "bird-radio"
         subprocess.run(flags + [APP / "radio-data.c", APP / "radio-player.c", APP / "radio-cli.c", "-o", cli], check=True)
+        (tmp / "start.c").write_text(START)
+        subprocess.run(flags + [APP / "radio-data.c", APP / "radio-player.c", tmp / "start.c",
+                                "-o", tmp / "start"], check=True)
+        subprocess.run([tmp / "start"], cwd=tmp, timeout=5, check=True)
 
         def run(*args: object) -> str:
             return subprocess.run([cli, *map(str, args)], check=True, capture_output=True, text=True).stdout
@@ -222,6 +360,18 @@ def main() -> None:
         ]
         (tmp / "c.csv").write_text('name,iso_3166_1,stationcount\nFrance,FR,900\nNowhere,,3\nEmpty,EM,0\n')
         assert run("parse", "countries", tmp / "c.csv") == "France|FR|900\n"
+        (tmp / "cache.c").write_text(CACHE)
+        cache = tmp / "cache-test"
+        subprocess.run(flags + ["-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
+                                f"-I{ROOT / 'apps/kit'}", tmp / "cache.c", APP / "radio-data.c",
+                                APP / "radio-player.c", "-o", cache],
+                       check=True)
+        # A final field at a page boundary, and a row beyond the download limit.
+        for size in (4096, 4000000):
+            data = b"name,iso_3166_1,stationcount\nFrance,FR,9\n"
+            tail = b"\nAnother,XX,2\n" if size == 4000000 else b""
+            (tmp / "directory.csv").write_bytes(data.ljust(size, b"x") + tail)
+            subprocess.run([cache], cwd=tmp, check=True, timeout=5)
         assert run("query", "name", "rock & roll/é").startswith(
             "/csv/stations/search?name=rock%20%26%20roll%2F%C3%A9&hidebroken=true")
 

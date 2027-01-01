@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #define _GNU_SOURCE
 #include "radio.h"
+#include "../kit/bird-read.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -276,7 +277,7 @@ bool radio_station_write(const char *path, const struct station *s)
 bool radio_station_read(const char *path, struct station *s)
 {
     char line[1024];
-    FILE *f = fopen(path, "re");
+    FILE *f = bird_read(path);
     if (!f)
         return false;
     memset(s, 0, sizeof(*s));
