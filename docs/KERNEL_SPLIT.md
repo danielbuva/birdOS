@@ -581,6 +581,101 @@ change ranged from −104.46 to +168.61 ms. The second set of 12
 alone gave −0.49 ms in the median. Keep this interval in any repeat
 test, especially with a choice that needs late code immediately.
 
+#### A restart with writable storage
+
+**Revision to the experiment, still off.** A disk read on the second
+start can succeed even if the restart lost data on the first. The
+first guard above went straight to the watchdog after the sixteenth
+background failure. With DATA in use this left a new exFAT warning
+on the emulated H700. A separate [test with a deleted file](../tools/cloud/README.md#the-boot-card-during-the-split-start)
+found the dirty mark and one unclaimed 128 KiB cluster after a
+successful `syncfs`. Closing the last descriptor frees the space.
+
+[The revised reader](../tools/system/split-card-close.patch)
+has returned the controller by then. If PID 1 blocks SIGINT for
+its signalfd, ask for the ordinary restart. PID 1 stops the writers
+and puts writable storage away. The reboot notifier then starts
+the watchdog with the count for the whole kernel, even if shutdown
+has just cleared the count. A reboot already under way gives the
+reader up to five seconds to finish. If code is still missing, the
+notifier requires the whole kernel too.
+
+Give a listener up to 180 seconds for the existing shutdown waits.
+With no listener restart at once. A core in an exception still
+needs its short independent way out. Flushing the filesystem there
+could wait for the very code or lock that the core interrupted.
+Neither the deadline nor a watchdog protects an interrupted write.
+A stuck process, loss of power or an unreadable card can still leave
+a volume needing offline attention. Making DATA wait for all the
+background reads on every startup would delay ordinary use.
+
+The link check covers the new request and the reboot notifier,
+including the targets of direct branches. It rejected a version that
+itself needed code left on the card. [The shutdown model](../tools/kernel-split/model/README.md#at-the-limit-after-the-card-is-mounted)
+checks the order with a concurrent user restart, the final close, the
+count and a stalled listener.
+
+**Emulated.** On the revised ordinary link, withhold one reply
+at each of the 79 pieces in separate boots. All 79 read the file
+on the first start. Eight other checks gave five direct starts
+and three whole-kernel recoveries. With the test probes the
+21 boundary cases gave 11 direct starts and ten recoveries.
+The 720 ordered trials above describe the first guard. The
+revised link has separate evidence.
+
+The deleted-file test now sees the close,
+an ordinary unmount and a successful read by the whole kernel.
+An independent offline allocation walk on the virtual card found
+no dirty mark or unclaimed space. With the ordinary PID 1, the menu
+and Input tester worked on both sides of two restarts. Each followed
+16 missed replies at the last piece, even when 48 were armed.
+Stopping a separate run at the first watchdog, before the next
+mount, found both flags clear and all 22,920 clusters accounted for.
+
+Two additional guest runs requested a user restart one and seven
+seconds after opening the file. The first preempted the retries at
+13 misses, the second overlapped the sixteenth. Both closed DATA,
+reached the whole kernel and passed the offline walk. With a listener
+deliberately stalled after taking SIGINT, the watchdog request came
+180.279 seconds later by Linux's clock. The whole kernel ran but
+the storage check correctly failed on the dirty mark and a lost
+cluster. Compare intervals on [the same clock](EMULATED_CARD.md#the-clock-in-the-command-trace).
+
+**Cost of the revision.** Repeat the counts with GCC 14.4 and the
+same early programs. The ordinary front is 460,023 bytes. The revised
+front is 460,248 bytes. Both need 899 sectors, a prefix of 3,793 and
+4,333 in the same 79 late requests. Total 9,025 each. The two trial
+volumes each added eight sectors to that prefix. The emulator saw
+90 reads and 9,351 sectors from each, including the filesystem.
+
+Include the notifier and request in the set of counted functions.
+This gives 2,091 and 2,343 linked instructions. Neither function
+ran in the fault-free count. The subtotal outside the readers was
+again 6,070 and 6,110. The background thread accounted for 7,924
+and 7,305, and `bird_late_serve` for 1,700 and 24,528 instructions
+including spins. These last counts vary with scheduling.
+
+**Measured on one handheld.** Twelve alternating pairs with
+the ordinary early programs, same memory entry and clock as above.
+The bounds are the third and tenth paired changes in order.
+The two kernels differed only in the revised guard. The earlier
+application experiments used the first guard.
+
+| End point or interval in ms | Ordinary | Revised | Median paired change | Interval | Earlier | Range of changes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Menu with input | 103.89 | 104.12 | +0.89 | -0.68 to +1.68 | 4/12 | -4.48 to +5.78 |
+| Storage in menu | 176.48 | 174.24 | -2.00 | -3.75 to +0.68 | 9/12 | -8.48 to +2.74 |
+| Application stamp | 215.04 | 212.16 | -1.37 | -7.82 to +1.75 | 8/12 | -13.96 to +11.90 |
+| Adopts menu | 314.00 | 313.62 | -0.71 | -10.75 to +7.84 | 8/12 | -19.21 to +17.78 |
+| Last block | 929.27 | 939.78 | +4.17 | -65.34 to +49.61 | 4/12 | -210.44 to +108.21 |
+| Longest wait for code | 0.56 | 0.00 | 0.00 | -1.20 to +0.40 | 5/12 | -1.61 to +1.55 |
+
+Each of the 24 starts read all 79 pieces without error.
+Each interval of paired changes includes zero. These results
+concern memory starts, with storage and the menu
+available before the last block. They cannot establish an equal
+time to a first launch that needs outstanding code.
+
 ### Against the two-half kernel
 
 From bird-boot's first instruction, ms, for the build after 20: Linux's own start 13 ms shorter ([four cuts](LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a), M), three fewer card reads,
