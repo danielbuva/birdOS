@@ -17,13 +17,17 @@ dfad070cd8c9b3cff3064354241b6901b9aa144c429439a63a1a5f63a398e8fd  usr/bin/setset
 e259844cb4f70f615fd96530380a602bf52dca64c9ce3447879439b4069f0fce  etc/profile.d/001-functions
 EOF
 }
+# The same generated model literal that native bird-run uses. Resolve the
+# selected contract at build time, without a runtime device-name lookup.
+console_quirk_device() {
+    local contract=$1 model
+    model=$(sed -n 's/^#define BIRD_DEVICE_MODEL "\([A-Za-z0-9 -]*\)"$/\1/p' "$contract")
+    [[ $model == Anbernic\ * && $model != *$'\n'* ]] || return 1
+    printf "export QUIRK_DEVICE='%s'\n" "$model" >etc/profile.d/002-autostart
+}
 console_prepare_scripts() {
-    local recipe=$1 runner=$2
-    if [[ -f /contract/panel.h ]]; then
-        printf "%s\n" "export QUIRK_DEVICE='Anbernic RG35XX SP'" >etc/profile.d/002-autostart
-    else
-        printf "%s\n" "export QUIRK_DEVICE='Anbernic RG34XX-SP'" >etc/profile.d/002-autostart
-    fi
+    local recipe=$1 runner=$2 contract=$3
+    console_quirk_device "$contract"
     sed -i -e '/^function wait_lock()/,/^}/d' -e '/^function del_setting()/,/^}/d' \
         -e '/^function sort_settings()/,/^}/d' -e '/^function set_setting()/,/^}/d' etc/profile.d/001-functions
     # In the upstream title-aware lookup substitute only the bare key. Title,
@@ -267,7 +271,9 @@ install -m755 "$scripts"/{runemu.sh,suspendmode,setsettings.sh,volume,chksysconf
 EOF
     console_script_hashes
 } | sha256sum -c -
-console_prepare_scripts /recipe /bird/run-content.sh
+console_contract=/contract/bird-device-contract.h
+if [[ -f /contract/panel.h ]]; then console_contract=/contract/panel.h; fi
+console_prepare_scripts /recipe /bird/run-content.sh "$console_contract"
 install -m644 "$ra"/sources/H700/* usr/config/retroarch/
 # Seed the same first-use choice as set_gambatte during the existing
 # missing-defaults copy. An older card can still create it on first launch.

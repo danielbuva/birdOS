@@ -71,6 +71,13 @@ panel revision and capability selection.
 and to the `start` step and the signing of the card files. Build the menu hosts
 and the system image for the same panel. They share the menu and video buffers.
 A card signed with a key made for that device alone refuses every RG34XX-SP update.
+The shell compatibility environment's QUIRK_DEVICE is now emitted from
+that same generated contract's BIRD_DEVICE_MODEL at composition time, as
+native bird-run does at compile time. No runtime device lookup is needed;
+the original and RG35XX SP exports are byte-for-byte unchanged. The
+[positive host check](../kernel/rocknix/tests/test-console-device-model.py)
+exercises all five source contracts; it does not establish provider or
+physical-device compatibility.
 
 The locked part of the loader is the same on both. The card's `START`, built with `BIRD_DEVICE`, takes
 the memory size from the header the first loader stage fills, runs only with exactly 1 GB and tells
