@@ -1961,7 +1961,9 @@ static int run_phase5_startup_tests(void) {
         u32 inherited_backdrop = framebuffer_pixel(10U, 10U);
         setup_main_view();
         selected_status = "DIRECT FRAMEBUFFER READY";
-        draw_startup_menu_overlay();
+        draw_startup_menu_overlay(1);
+        ok &= check(footer_background_captured,
+                    "inherited footer was lost before the overlay");
         open_test_page(MENU_NODE_PLAY, 0U);
         selected_status = "PLAY SYSTEMS READY";
         draw_interactive_screen();
@@ -1983,7 +1985,9 @@ static int run_phase5_startup_tests(void) {
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
     draw_startup_base();
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
-    draw_startup_menu_overlay();
+    draw_startup_menu_overlay(0);
+    ok &= check(!footer_background_captured,
+                "a freshly drawn base was read back from the display");
     ok &= check(framebuffer_visible_rgb_equal(fake_framebuffer,
                                                fake_framebuffer_reference),
                 "startup-base overlay diverged from the full interactive frame");
@@ -1999,7 +2003,7 @@ static int run_phase5_startup_tests(void) {
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
     draw_startup_base();
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
-    draw_startup_menu_overlay();
+    draw_startup_menu_overlay(0);
     ok &= check(framebuffer_visible_rgb_equal(fake_framebuffer,
                                                fake_framebuffer_reference),
                 "non-main startup overlay left stale U-Boot header pixels");
@@ -6492,7 +6496,11 @@ static int run_footer_wide_restore_tests(void) {
         menu_glyphs = 0;
         menu_wide_glyphs = 0U;
         draw_static_base(&palette);
-        capture_footer_background();
+        ok &= check(footer_strip(MENU_NOTE2_TOP + MENU_STATUS_INK_H - 1) &&
+                        footer_strip(MENU_HELP_TOP) &&
+                        footer_strip(MENU_HELP_TOP + MENU_STATUS_INK_H - 1) &&
+                        !footer_strip(MENU_HELP_TOP + MENU_STATUS_INK_H),
+                    "game picture missed the edges of wide footer text");
 #ifdef BIRD_TEST_STATIC_BASE_XRGB
         if (mode) {
             release_static_base();
@@ -6519,6 +6527,41 @@ static int run_footer_wide_restore_tests(void) {
                           RG34XX_FB_BYTES) == 0,
                     "wide footer ink remained after restoring note and help");
     }
+#ifdef BIRD_TEST_STATIC_BASE_XRGB
+    /* The palette can be read successfully even if the picture cannot.
+     * Every later redraw, including a round trip through a game's picture,
+     * must use the color of the actual fallback. */
+    setup_test_framebuffer(1U, fake_framebuffer);
+    picture_colors.magic = PICTURE_COLORS;
+    picture_colors.palette = palette;
+    picture_colors.palette.background = color(40, 56, 72);
+    static_base = fake_static_base;
+    static_base_read = 0U;
+    fake_populate_result = -EIO_LINUX;
+    draw_startup_base();
+    draw_startup_menu_overlay(0);
+    fake_populate_result = 0;
+    ok &= check(!static_base && !footer_background_captured &&
+                    framebuffer_pixel(1U, MENU_FOOTER_Y) == picture_colors.palette.background,
+                "an unreadable background lost its selected colors");
+    memcpy(fake_framebuffer_reference, fake_framebuffer, RG34XX_FB_BYTES);
+    draw_interactive_screen();
+    ok &= check(!memcmp(fake_framebuffer, fake_framebuffer_reference, RG34XX_FB_BYTES),
+                "redrawing a plain footer lost the picture's color");
+    picture_width = picture_height = 8U;
+    memset(picture_blocks, 0, art_bytes(8U, 8U));
+    wallpaper_kept = 0;
+    start_behind();
+    ok &= check(behind && wallpaper_kept &&
+                    framebuffer_pixel(1U, MENU_FOOTER_Y) != picture_colors.palette.background,
+                "the game picture was not drawn");
+    restore_wallpaper();
+    ok &= check(!memcmp(fake_framebuffer, fake_framebuffer_reference, RG34XX_FB_BYTES),
+                "restoring a plain footer lost the picture's color");
+    picture_width = picture_height = 0U;
+    wallpaper_kept = 0;
+    picture_colors.magic = 0;
+#endif
     menu_glyphs = old_glyphs;
     menu_wide_glyphs = old_wide;
     footer_background_captured = 0;
@@ -6834,7 +6877,7 @@ static int run_profile_tests(void) {
     fake_now_ms++;
     bird_profile_input_opened();
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
-    draw_startup_menu_overlay();
+    draw_startup_menu_overlay(0);
     bird_profile_first_frame_marked();
     before_syscalls = bird_profile.syscalls;
     before_diagnostics = bird_profile.diagnostic_writes;
@@ -6889,7 +6932,7 @@ static int run_profile_tests(void) {
     draw_startup_base();
     bird_profile_input_opened();
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
-    draw_startup_menu_overlay();
+    draw_startup_menu_overlay(0);
     render = &bird_profile.render[PROFILE_RENDER_STARTUP_FULL];
     ok &= check(render->commits == 2U && render->pages_written == 2U &&
                     render->physical_bytes <=
@@ -6906,7 +6949,7 @@ static int run_profile_tests(void) {
      * writes only the newly interactive menu pixels after input is open. */
     bird_profile_reset();
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
-    draw_startup_menu_overlay();
+    draw_startup_menu_overlay(1);
     render = &bird_profile.render[PROFILE_RENDER_STARTUP_FULL];
     ok &= check(render->commits == 1U && render->pages_written == 1U &&
                     render->physical_bytes <=

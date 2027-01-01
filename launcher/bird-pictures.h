@@ -614,8 +614,8 @@ static __attribute__((noinline)) void scale_behind(u32 *out, u32 y) {
 
 /* The two strips of the footer that are redrawn under changing text. */
 static u64 *footer_strip(int y) {
-    if ((y >= MENU_FOOTER_Y && y < MENU_NOTE2_TOP + MENU_STATUS_H) ||
-        (y >= MENU_HELP_Y && y < MENU_HELP_Y + MENU_STATUS_H))
+    if ((y >= MENU_FOOTER_Y && y < MENU_NOTE2_TOP + MENU_STATUS_INK_H) ||
+        (y >= MENU_HELP_TOP && y < MENU_HELP_TOP + MENU_STATUS_INK_H))
         return footer_background + (u32)(y - MENU_FOOTER_Y) * (MENU_TOP_BAR_WIDTH / 2U);
     return 0;
 }
@@ -675,8 +675,11 @@ static __attribute__((noinline, minsize)) void start_behind(void) {
     if (static_base_is_available()) return; /* its footer strips are not kept yet */
     if (!wallpaper_kept) {
         /* Without artwork the strips are filled with one color. */
-        for (u32 i = 0U; !footer_background_captured && i < sizeof(footer_background) / 8U; i++)
-            footer_background[i] = (u64)BIRD_BACKGROUND_FILL << 32 | BIRD_BACKGROUND_FILL;
+        if (!footer_background_captured) {
+            u32 fill = plain_footer_color();
+            for (u32 i = 0U; i < sizeof(footer_background) / 8U; i++)
+                footer_background[i] = (u64)fill << 32 | fill;
+        }
         move_wallpaper(WALLPAPER_KEEP);
         wallpaper_kept = 1;
     }

@@ -441,7 +441,8 @@ static int frame_x = FRAME_HOME_X;
 #define MENU_TEXT_WINDOW_H (7 * MENU_ITEM_SCALE_Y)
 #define MENU_FOOTER_X FRAME_HOME_X
 #define MENU_FOOTER_Y ((int)RG34XX_FB_HEIGHT - 76)
-#define MENU_FOOTER_H 76
+/* The last row we ever restore is the bottom of a wide help glyph. */
+#define MENU_FOOTER_H (MENU_HELP_TOP + MENU_STATUS_INK_H - MENU_FOOTER_Y)
 /* The note under the list. Two lines fill the gap; one line is centred in it. */
 #define MENU_STATUS_Y ((int)RG34XX_FB_HEIGHT - 73)
 #define MENU_NOTE2_Y ((int)RG34XX_FB_HEIGHT - 51)
@@ -5371,6 +5372,14 @@ static int copy_static_base(void) {
 #endif
 }
 
+/* The palette can survive an unreadable picture. Match draw_static_base. */
+static u32 plain_footer_color(void) {
+#ifdef BIRD_STATIC_BASE_PATH
+    if (picture_colors.magic) return picture_colors.palette.background;
+#endif
+    return BIRD_BACKGROUND_FILL;
+}
+
 static void capture_footer_background(void) {
     u32 row;
 #ifdef BIRD_SOLID_BACKGROUND
@@ -5398,9 +5407,12 @@ static void restore_footer_background(int y, int height) {
     u32 row;
     int source_y = y - MENU_FOOTER_Y;
     if (source_y < 0 || source_y + height > MENU_FOOTER_H) return;
-    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) {
+    int mapped = framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888 &&
+                 static_base_is_available();
+    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
+        (!mapped && !footer_background_captured)) {
         rectangle(MENU_FOOTER_X, y, MENU_TOP_BAR_WIDTH, height,
-                  BIRD_BACKGROUND_FILL);
+                  plain_footer_color());
         return;
     }
     BIRD_PROFILE_RECTANGLE(MENU_FOOTER_X, y, MENU_TOP_BAR_WIDTH, height);
@@ -5410,7 +5422,7 @@ static void restore_footer_background(int y, int height) {
             (u64)(y + (int)row) * RG34XX_FB_STRIDE +
             MENU_FOOTER_X * 4U);
         u32 pairs = MENU_TOP_BAR_WIDTH / 2U;
-        if (static_base_is_available()) {
+        if (mapped) {
 #ifdef BIRD_STATIC_BASE_PATH
             source = (const u64 *)(static_base + THEME_RESTORE_FOOTER_OFFSET +
                 (u64)(y + (int)row - THEME_RESTORE_FOOTER_Y0) *
@@ -5419,13 +5431,8 @@ static void restore_footer_background(int y, int height) {
 #else
             source = 0;
 #endif
-        } else if (footer_background_captured)
-            source = footer_background +
-                (u32)(source_y + (int)row) * pairs;
-        else {
-            rectangle(MENU_FOOTER_X, y + (int)row,
-                      MENU_TOP_BAR_WIDTH, 1, BIRD_BACKGROUND_FILL);
-            continue;
+        } else {
+            source = footer_background + (u32)(source_y + (int)row) * pairs;
         }
         UNROLLED(4)
         while (pairs >= 4U) {
@@ -5547,6 +5554,9 @@ static void draw_static_base(const struct launcher_palette *palette) {
         else draw_static_chrome(palette);
         return;
     }
+    /* A generated footer needs only its fill color. Keep the saved artwork
+     * untouched when drawing from a mapped file above. */
+    footer_background_captured = 0;
     /* The fallback writes every visible pixel exactly once. It reproduces the
      * final static chrome without first clearing the full frame and then
      * overpainting large panels, keeping Phase 5A inside one-page traffic. */
@@ -6569,7 +6579,6 @@ static void draw_screen(void) {
     LOOK(if ((look_drew = (u8)look_frame())) return;)
     load_launcher_palette(&palette);
     draw_static_base(&palette);
-    capture_footer_background();
     draw_header(&palette);
     draw_content(&palette);
     draw_battery_status(palette.charging, palette.ink, palette.panel);
@@ -6596,7 +6605,6 @@ static void draw_interactive_screen(void) {
      * UI so verified inherited-frame builds can omit the duplicate early
      * wallpaper without losing it on the first view change. */
     draw_static_chrome(&palette);
-    capture_footer_background();
     if (pending_launch.kind != PENDING_LAUNCH_NONE ||
         (pending_render_invalid & RENDER_INVALID_PENDING_STATUS))
         clear_note();
@@ -6632,11 +6640,12 @@ static void draw_startup_base(void) {
     displayed_battery_percent = -1;
 }
 
-static void draw_startup_menu_overlay(void) {
+static void draw_startup_menu_overlay(int inherited) {
     struct launcher_palette palette;
     LOOK(if ((look_drew = (u8)look_frame())) return;)
     load_launcher_palette(&palette);
-    capture_footer_background();
+    /* Only an inherited picture can have artwork with no file to read. */
+    if (inherited) capture_footer_background();
     draw_header(&palette);
     draw_content(&palette);
     draw_battery_status(palette.charging, palette.ink, palette.panel);
@@ -11336,7 +11345,7 @@ __attribute__((minsize)) static int application(void) {
         draw_recovery_update();
     } else if (startup_base_ready) {
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
-        draw_startup_menu_overlay();
+        draw_startup_menu_overlay(startup_work.boot_frame_reused);
     } else {
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
         draw_screen();
