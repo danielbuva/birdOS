@@ -47,16 +47,24 @@ jobs:
           apt-get -o Dir::Etc::sourcelist=/tmp/bird-budget-snapshot.list -o Dir::Etc::sourceparts=- install -y -q --no-install-recommends \
             libgnutls30t64 libpixman-1-0 libpng16-16t64 libjpeg62-turbo libsasl2-2 libudev1 \
             libseccomp2 libnuma1 libglib2.0-0t64 librdmacm1t64 libibverbs1 libbpf1 \
-            libnettle8t64 libgmp10 libhogweed6t64 libfuse3-4 libatomic1
+            libnettle8t64 libgmp10 libhogweed6t64 libfuse3-4 libatomic1 libkmod2
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Install native compiler for redraw reference comparisons
         if: matrix.toolkit == 'redraw'
         shell: sh
         run: |
           set -eu
-          apt-get -o Dir::Etc::sourcelist=/tmp/bird-budget-snapshot.list -o Dir::Etc::sourceparts=- install -y -q --no-install-recommends gcc libc6-dev
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+          # Do not downgrade the container's patched libc to the older tool archive.
+          test "$(dpkg-query -W -f='${Version}' libc6)" = 2.41-12+deb13u6
+          native="$RUNNER_TEMP/bird-redraw-native"
+          python3 -B tools/cloud/rootless-toolkit/setup.py "$native" --snapshot --native-redraw --fetch
+          apt-get -o Dir::Etc::sourcelist=/tmp/bird-budget-snapshot.list -o Dir::Etc::sourceparts=- install -y -q --no-install-recommends \
+            gcc=4:14.2.0-1 gcc-14=14.2.0-19 \
+            "$native/debs/libc-dev-bin_2.41-12+deb13u6_amd64.deb" "$native/debs/libc6-dev_2.41-12+deb13u6_amd64.deb"
+          test "$(dpkg-query -W -f='${Version}' libc6-dev)" = 2.41-12+deb13u6
+          cc --version
       - name: Verify and extract the exact matched ARM64 toolkit
         shell: sh
         run: |

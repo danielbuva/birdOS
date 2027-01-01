@@ -71,6 +71,9 @@ def main():
                    BIRD_V4_KERNEL=str(a/"boot/vmlinuz-6.12.117+deb13-cloud-arm64"),
                    BIRD_V4_BUSYBOX=str(a/"usr/bin/busybox"),
                    BIRD_V4_CPIO=str(r/"usr/bin/cpio"),BIRD_V4_QEMU_DATA=str(r/"usr/share/qemu"))
+        # Fail once with the loader diagnostic before queuing all guest fixtures.
+        actual=subprocess.check_output([env["BIRD_V4_QEMU"],"--version"],env=env,text=True)
+        if "version 10.0.13" not in actual:raise SystemExit("unmatched full-system QEMU")
     args.logs.mkdir(parents=True,exist_ok=True)
     suites=args.only or allowed
     def run(name):
