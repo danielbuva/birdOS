@@ -1,13 +1,12 @@
 # birdOS agent guide
 
-birdOS is a latency-first OS for exactly one device, the Anbernic RG34XX-SP.
-There is one build, the independent system on `main`, with
-[bird-init](docs/SUPERVISOR.md) as PID 1. There is no systemd variant.
-Units A, B and C are all ours for development. All three run birdOS (B again
-since 2026-12-24). When the latest build proves stable it
-replaces the previous one everywhere and is its own recovery build: no
-parallel variants, opt-in switches or old builds kept alongside. The private note
-`SOURCE_SYSTEM_HANDOFF.md` names the exact build. ROCKNIX remains only a pinned upstream source. `AGENTS.md` is a symlink to this file.
+birdOS uses one source implementation on `main`, specialized at build time
+for each device. The [target matrix](devices/README.md) separates RG34XX-SP
+and RG35XX SP development builds from incomplete ports. Each card carries
+only the code, assets, dependencies and setup its users need. Both builds
+use [bird-init](docs/SUPERVISOR.md) as PID 1. ROCKNIX is a pinned upstream
+source. `AGENTS.md` links here. The private handoff records exact builds,
+live assignments and recovery dependencies.
 
 We are building one system, not improving a set of parts: read
 [the vision](DEV_PLAN.md#the-vision) first. Any part may be completely reimagined, because
@@ -270,8 +269,8 @@ compare one design outside the current function, process or boot phase. See
 [challenging the design](DEV_PLAN.md#challenge-the-current-design). Do not
 move setup, IPC or polling onto the boot or menu path.
 
-**Minimal by default.** Ship and run only what the RG34XX-SP and its users
-need. Prefer build-time choices for fixed facts. Smaller is not proof of
+**Minimal by default.** Ship and run only what the chosen handheld and
+its users need. Prefer build-time choices for fixed facts. Smaller is not proof of
 faster. Before removing anything, check accessory, accessibility, offline
 and recovery use. Absence in one trace is not evidence. Offer substantial
 optional capabilities in the configurator under the
@@ -299,8 +298,8 @@ security fixes for every component.
 - Hardware discovery happens once, in initial setup. Its answer is then fixed
   on the card, so no start or launch pays for a check (2026-12-22,
   [rule and open cases](docs/PROVISIONING.md#per-unit-initialization)). What is
-  the same on every RG34XX-SP (input names, paths, screen size) is hardcoded
-  with no check and is not a portability problem. One exception for now: the
+  fixed for a target (input names, paths, panel dimensions) belongs in
+  the build contract. A new device must add no runtime work to another. One exception for now: the
   loader still detects RAM geometry live on every boot. Never cache electrical
   RAM timing.
 - Verify every change on the device with before and after timings
@@ -311,9 +310,9 @@ security fixes for every component.
   the 70% development cap and the battery trend. Stop on lost margin.
   Keep operation-specific safety margins for writes and recovery.
   See [screen-off charging](DEV_WORKFLOW.md#screen-off-charging).
-- C is an ordinary test unit again (2026-12-24): its one unexplained restart did not come
-  back in a stress run, though the cause is not proven gone. Electrical
-  experiments stay out on every unit, and [deep sleep](docs/DEEP_SLEEP.md) still needs the owner's own OK.
+- Use the current private device assignments and guarded wrappers, including
+  for a new port. No electrical experiments. [Deep sleep](docs/DEEP_SLEEP.md)
+  needs explicit owner approval.
 - A new loader, partition layout, boot record, trust model, release or
   production promotion needs the owner's decision. The raw loader area is not
   part of ordinary updates.
@@ -352,12 +351,13 @@ configurator live in `site/` and `configurator/`. `python3 -B site/publish.py OU
 
 [DEV_WORKFLOW.md](DEV_WORKFLOW.md) and the private note `SOURCE_SYSTEM_HANDOFF.md` are the authority.
 
-- No fallback kernel, selector or retry journal exists on the card. A failed
-  verification stops for host repair. Keep the active release and its SYSTEM
-  intact.
-- Each card keeps its own provisioning, identity and data. A and C share the
-  SYSTEM of one validated build. Verify recovery before retiring the previous
-  build.
+- The split kernel and the whole fallback belong to the same build.
+  An unaccepted update can also have a previous signed build on the card.
+  See [failure and rollback](docs/ONE_BUILD_UPDATE.md). Preserve both
+  until recovery has been verified. Never overwrite a selector to bypass
+  a failed check or include the raw loader in an ordinary update.
+- Each card keeps its provisioning, device contract, trust keys and data.
+  Check the exact installed identity separately from the local source.
 - Add workflow hardening only for an observed failure or a direct risk of
   losing data or production state.
 

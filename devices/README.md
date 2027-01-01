@@ -1,9 +1,14 @@
-# Other handhelds
+# Handheld build contracts
 
-The RG34XX-SP is birdOS's device: its facts are in
-[`bird-device-contract.tsv`](../bird-device-contract.tsv) and its build passes nothing
-extra. A folder here is another handheld, chosen when the program is built. Nothing is
-decided while it runs.
+One source revision produces dedicated builds for two development targets.
+The base RG34XX-SP uses [the full contract](../bird-device-contract.tsv)
+directly. It has a 720 × 480 panel and two sticks. The RG35XX SP build
+uses its 640 × 480 panel, a 1 GiB handoff and the pad without sticks.
+A shared component receives its target at compile time. The default
+binary never needs to enumerate models or load another panel's artwork.
+
+A folder describes differences from the base. Check its state before using it.
+The existence of a contract or a compiling menu alone does not qualify a port.
 
 - `device.tsv`: only the lines of the contract that differ.
 - `bird-device-contract.h`, `theme.generated.h`: made by `tools/device/screen.py`, which also
@@ -16,7 +21,7 @@ build it with `BIRD_DEVICE=NAME CC=$PWD/tools/device/cc.sh`. The kit's title, li
 keyboard follow the width. An app that positions its own controls must leave room for them
 on each panel.
 
-A 640x480 screen is as high as ours, so the default menu is the middle of the 720 one.
+The 640 × 480 layout keeps the height and uses a narrower center region.
 
 | Folder | State |
 | --- | --- |
@@ -46,7 +51,7 @@ and to the `start` step and the signing of the card files. Use it for the
 and the system image for the same panel. They share the menu and video buffers.
 A card signed with a key made for that device alone refuses every RG34XX-SP update.
 
-The locked part of the loader is the same on both. The card's `START`, built with `BIRD_DEVICE`, takes
+The two development targets use the same validated raw loader. The card's `START`, built with `BIRD_DEVICE`, takes
 the memory size from the header the first loader stage fills, runs only with exactly 1 GB and tells
 Linux that much. Without it, or with a `START` for 2 GB, U-Boot starts the card, which is slower
 ([when U-Boot starts instead](../kernel/bird-boot/README.md#when-u-boot-starts-instead)).
