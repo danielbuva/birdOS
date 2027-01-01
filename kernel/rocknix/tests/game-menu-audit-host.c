@@ -61,7 +61,7 @@ int main(int argc,char **argv){
     };
     for (unsigned i=0;i<sizeof prompts/sizeof *prompts;i++) {
         add("control","CONTROL","","k",prompts[i]);
-        assert(!strcmp(rows[0].note,KIT_W==640 ? sp_prompts[i]:prompts[i]));
+        assert(!strcmp(rows[0].note,EXPECT_MENU_M ? sp_prompts[i]:prompts[i]));
         count=0;
     }
     snprintf(name,sizeof(name),"%s","ORIGINAL FICTIONAL ADVENTURE WITH A VERY LONG DISPLAY TITLE");
