@@ -59,6 +59,18 @@ app's changed gauge picture. The existing 60-second live gauge deadline
 and both original journal byte strings are preserved. No production
 code changed; no physical wake, energy or battery-life claim.
 
+## AD4/AD5: paused Timer and stopped Stopwatch
+
+**Host verified.** The [ordinary Clock gate](../kernel/rocknix/tests/test-clock-passive-idle.py)
+runs the actual Clock with a fictional paused timer and stopped stopwatch
+with two laps. No alarm is scheduled. Three screen sizes each observe
+three 650 ms quiet windows, no new app polls, no timerfd creation, and
+exact return to the paused Timer raster after navigating to Stopwatch.
+The original settings, stopwatch and fake wakealarm bytes are unchanged;
+the fake sound output is never created. Running timers, scheduled alarms
+and physical sleep are intentionally outside this test. No production
+code or power policy changes.
+
 ## Review of finite/dynamic waits
 
 | Source group | Why it can wake | Decision |
