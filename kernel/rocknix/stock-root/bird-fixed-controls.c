@@ -1432,18 +1432,19 @@ static void change_dpad(void) {
     struct player player;
     char text[40];
     char *end = text;
-    u64 stick;
 
+#ifdef BIRD_DEVICE_NO_STICKS
+    if (!find_player(&player))
+        return;
+    int arrows = player.family == AF_UNIX && !sys_faccessat(BIRD_DPAD_ARROWS);
+    int next = pad_update(PAD_TOGGLE, arrows ? 0 : DPAD_STICK);
+    end = append(end, player.family == AF_INET ? "SHOW_MSG " : "SAY ");
+    end = append(end, next == PAD_BAD ? "SETTING NOT SAVED" :
+                      next == PAD_STICK ? "D-PAD: LEFT STICK" : "D-PAD: BUTTONS");
+#else
+    u64 stick;
     if (!find_player(&player) || !read_number(DPAD_STICK, &stick))
         return;
-#ifdef BIRD_DEVICE_NO_STICKS
-    int arrows = player.family == AF_UNIX && !sys_faccessat(BIRD_DPAD_ARROWS);
-    if (arrows)
-        stick = pad_choice() == PAD_STICK;
-    int ok = pad_choose(!stick, arrows ? 0 : DPAD_STICK);
-    end = append(end, player.family == AF_INET ? "SHOW_MSG " : "SAY ");
-    end = append(end, !ok ? "SETTING NOT SAVED" : stick ? "D-PAD: BUTTONS" : "D-PAD: LEFT STICK");
-#else
     if (!write_number(DPAD_STICK, !stick))
         return;
     end = append(end, player.family == AF_INET ? "SHOW_MSG " : "SAY ");

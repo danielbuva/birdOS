@@ -216,8 +216,7 @@ static int dpad_stick(void)
 static bool dpad_changed;
 static void dpad_chord(void)
 {
-    int on = dpad_stick();
-    if (on >= 0 && !locked && pad_choose(!on, DPAD_STICK))
+    if (!locked && pad_update(PAD_TOGGLE, DPAD_STICK) != PAD_BAD)
         dpad_changed = true;
 }
 #endif

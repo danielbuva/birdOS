@@ -452,8 +452,9 @@ static bool pressed(int code)
     }
     menu_tap = false;
     if (code == BTN_WEST && is_down(BTN_MODE)) {
-        if (pad_choice() != PAD_BAD && pad_choose(!free_move, BIRD_DPAD_DEVICE)) {
-            free_move = !free_move;
+        int next = pad_update(PAD_TOGGLE, BIRD_DPAD_DEVICE);
+        if (next != PAD_BAD) {
+            free_move = next == PAD_STICK;
             directions = tapped = 0;
             help_draw();
             changed();

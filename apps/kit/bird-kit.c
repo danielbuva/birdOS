@@ -1325,9 +1325,7 @@ static void pad_event(const struct input_event *e)
                 /* Stop here even when the entire chord came in a single read. */
                 push(KIT_POSTED, 0);
             } else if (!grabbed && !grab_wanted && access(BIRD_DPAD_OSD, F_OK) && errno == ENOENT) {
-                int choice = pad_choice();
-                if (choice != PAD_BAD)
-                    (void)pad_choose(choice != PAD_STICK, NULL);
+                (void)pad_update(PAD_TOGGLE, NULL);
             }
             return;
         }

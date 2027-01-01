@@ -92,35 +92,51 @@ static inline int pad_apply(const char *device, int mode)
     return !pad_close(fd) && n == 2;
 }
 
+enum { PAD_TOGGLE = PAD_PER_GAME + 1, PAD_CYCLE };
+
 /* Only the current input owner may change the choice. Use a fresh file
  * next to it. A failed update must not turn into a change to one game.
- * Menus pass no device, so their arrows always stay arrows. */
-static inline int pad_choose(int mode, const char *device)
+ * Menus pass no device, so their arrows always stay arrows.
+ * Return the mode that was saved, or PAD_BAD. A menu needs the stored
+ * value both to validate the record and to choose its successor. */
+static inline int pad_update(int mode, const char *device)
 {
     const char *tmp = BIRD_DPAD_MODE ".new";
     int before = device ? pad_live(device) : PAD_BUTTONS;
-    if (before < 0 || mode < 0 || mode > PAD_PER_GAME || (device && mode == PAD_PER_GAME) ||
-        !pad_unlocked() || pad_choice() == PAD_BAD)
-        return 0;
+    if (before < 0 || mode < 0 || mode > PAD_CYCLE ||
+        (device && mode > PAD_STICK && mode != PAD_TOGGLE) || !pad_unlocked())
+        return PAD_BAD;
+    int prev = pad_choice();
+    if (prev == PAD_BAD)
+        return PAD_BAD;
+    if (mode == PAD_TOGGLE)
+        mode = (device ? before : prev) != PAD_STICK;
+    else if (mode == PAD_CYCLE)
+        mode = prev == PAD_BUTTONS ? PAD_PER_GAME : prev == PAD_STICK ? PAD_BUTTONS : PAD_STICK;
     char text[2] = {(char)('0' + mode), '\n'};
     int fd = (int)pad_create(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | PAD_NOFOLLOW | O_NONBLOCK, 0600);
-    if (fd < 0) return 0;
+    if (fd < 0) return PAD_BAD;
     int ready = pad_write(fd, text, 2) == 2 && !pad_sync(fd);
     if (pad_close(fd) || !ready || (device && !pad_apply(device, mode))) {
         pad_unlink(tmp);
-        return 0;
+        return PAD_BAD;
     }
     if (pad_rename(tmp, BIRD_DPAD_MODE)) {
         if (device) (void)pad_apply(device, before);
         pad_unlink(tmp);
-        return 0;
+        return PAD_BAD;
     }
     fd = (int)pad_open(BIRD_DPAD_DIR, O_RDONLY | O_CLOEXEC);
     if (fd >= 0) {
         (void)pad_sync(fd);
         pad_close(fd);
     }
-    return 1;
+    return mode;
+}
+
+static inline int pad_choose(int mode, const char *device)
+{
+    return mode <= PAD_PER_GAME && pad_update(mode, device) != PAD_BAD;
 }
 
 #undef pad_read

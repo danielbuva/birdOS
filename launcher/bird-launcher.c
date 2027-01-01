@@ -8616,9 +8616,7 @@ static __attribute__((noinline, minsize)) int select_current(void) {
     } else if (view == VIEW_MENU && selected_kind() == MENU_KIND_INFO) {
 #ifdef BIRD_DEVICE_NO_STICKS
         if (storage_ready && !menu_lock && selected_node() == MENU_NODE_MANAGE_CONTROLS_KEYS_DPAD) {
-            int mode = pad_choice();
-            if (mode == PAD_BAD || !pad_choose(mode == PAD_BUTTONS ? PAD_PER_GAME :
-                    mode == PAD_STICK ? PAD_BUTTONS : PAD_STICK, 0))
+            if (pad_update(PAD_CYCLE, 0) == PAD_BAD)
                 draw_status_with(menu_word[WORD_NOT_SAVED]);
             else
                 refresh_page_info();
@@ -9419,9 +9417,8 @@ static int handle_batched_input_event(struct navigation_batch *batch,
         if (menu_armed && event->value == 1 && event->code == layout_code(button_layout, BTN_WEST)) {
             menu_cancel();
             if (storage_ready && !menu_lock && !code_state) {
-                int mode = pad_choice();
-                int next = mode == PAD_STICK ? PAD_BUTTONS : PAD_STICK;
-                if (mode == PAD_BAD || !pad_choose(next, 0))
+                int next = pad_update(PAD_TOGGLE, 0);
+                if (next == PAD_BAD)
                     toast_say(TOAST_WARNING, TOAST_STAY_MS, menu_word[WORD_NOT_SAVED]);
                 else {
                     char line[TOAST_LINE];

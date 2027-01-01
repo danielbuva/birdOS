@@ -2,6 +2,7 @@
  * choice files in the test directory pass through to the host filesystem. */
 #include <assert.h>
 
+static unsigned choice_reads;
 static long mode_io(long, long, long, long, long);
 #define BIRD_DPAD_FIXTURE
 #define main fixture_main
@@ -13,6 +14,7 @@ static long mode_io(long nr, long fd, long a, long b, long c)
     static FILE *file;
     if (nr == 56) {
         const char *path = (const char *)a;
+        if (!strcmp(path, BIRD_DPAD_MODE)) choice_reads++;
         if (!strcmp(path, BIRD_DPAD_DIR "/lock")) return -2;
         if (!strcmp(path, BIRD_DPAD_DIR)) return 701;
         if (!strcmp(path, BIRD_DPAD_MODE) || !strcmp(path, BIRD_DPAD_MODE ".new")) {
@@ -62,10 +64,12 @@ int main(void)
     menu_lock = 0;
     for (unsigned layout = 0; layout < 4; layout++) {
         button_layout = layout;
+        choice_reads = 0;
         chord(&batch);
-        assert(pad_choice() == PAD_STICK);
+        assert(choice_reads == 1 && pad_choice() == PAD_STICK);
+        choice_reads = 0;
         chord(&batch);
-        assert(pad_choice() == PAD_BUTTONS);
+        assert(choice_reads == 1 && pad_choice() == PAD_BUTTONS);
     }
     button_layout = 0;
     storage_ready = 0;

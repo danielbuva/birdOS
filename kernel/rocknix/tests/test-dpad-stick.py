@@ -175,6 +175,18 @@ int main(void)
     fail_rename = 1;
     assert(!pad_choose(PAD_BUTTONS, DPAD_STICK));
     assert(!fail_rename && pad_choice() == PAD_STICK && pad_live(DPAD_STICK) == 1);
+    assert(!pad_choose(PAD_TOGGLE, NULL) && !pad_choose(PAD_CYCLE, NULL));
+    assert(pad_update(PAD_CYCLE, DPAD_STICK) == PAD_BAD);
+    assert(pad_update(PAD_BAD, NULL) == PAD_BAD);
+    /* A game can start with a live stick while the file says per game. */
+    assert(pad_choose(PAD_PER_GAME, NULL));
+    fail_rename = 1;
+    assert(pad_update(PAD_TOGGLE, DPAD_STICK) == PAD_BAD);
+    assert(!fail_rename && pad_choice() == PAD_PER_GAME && pad_live(DPAD_STICK) == 1);
+    assert(pad_update(PAD_TOGGLE, DPAD_STICK) == PAD_BUTTONS);
+    assert(pad_choice() == PAD_BUTTONS && pad_live(DPAD_STICK) == 0);
+    assert(pad_update(PAD_TOGGLE, DPAD_STICK) == PAD_STICK);
+    assert(pad_choice() == PAD_STICK && pad_live(DPAD_STICK) == 1);
     assert(missing(BIRD_DPAD_MODE ".new"));
     dpad_set(0);
     assert(!symlink(DPAD_GAMES, BIRD_DPAD_MODE ".new"));
@@ -186,6 +198,8 @@ int main(void)
     assert(pad_live(DPAD_STICK) == 0 && !rmdir(BIRD_DPAD_MODE));
     put(BIRD_DPAD_MODE, "1\njunk");
     assert(pad_choice() == PAD_BAD);
+    assert(pad_update(PAD_TOGGLE, NULL) == PAD_BAD);
+    assert(pad_update(PAD_CYCLE, NULL) == PAD_BAD);
     play(n64, 0, 1);
     holds(DPAD_GAMES, saved);
     holds(BIRD_DPAD_MODE, "1\njunk");
