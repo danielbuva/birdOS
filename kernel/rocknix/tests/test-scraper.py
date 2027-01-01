@@ -174,6 +174,36 @@ class Scraper(unittest.TestCase):
         flags.append(f'-DBIRD_NOTICE_FILE="{cls.tools / "notice"}"')
         cls.command = os.environ.get("BIRD_SCRAPER", str(cls.program)).split()
         sources = [APP / "bird-scraper.c", KIT / "bird-kit.c", KIT / "qrcodegen.c"]
+        # Fail a store or job allocation only in the test that asks.
+        faults = cls.tools / "faults.c"
+        faults.write_text('''#include <stdlib.h>
+#include "bird-art.h"
+#include <pthread.h>
+#include <errno.h>
+int __real_pthread_create(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
+int __wrap_pthread_create(pthread_t *t, const pthread_attr_t *attr, void *(*work)(void *), void *data)
+{
+    static int started;
+    const char *limit = getenv("BIRD_TEST_THREADS");
+    if (limit && started++ == atoi(limit))
+        return EAGAIN;
+    return __real_pthread_create(t, attr, work, data);
+}
+void *__real_realloc(void *, size_t);
+void *__wrap_realloc(void *p, size_t size)
+{
+    if (p && size == (256 + 1024) * sizeof(struct art_entry) && getenv("BIRD_TEST_NO_TABLE"))
+        return NULL;
+    if (!p && size == 32 * sizeof(void *) && getenv("BIRD_TEST_NO_QUEUE"))
+        return NULL;
+    if (!p && size == 256 * sizeof(struct { art_u64 stem; char *file; int rank; }) && getenv("BIRD_TEST_NO_LOCAL"))
+        return NULL;
+    if (p && getenv("BIRD_TEST_NO_RESIZE"))
+        return NULL;
+    return __real_realloc(p, size);
+}
+''')
+        sources.extend(["-I", APP, faults, "-Wl,--wrap=realloc,--wrap=pthread_create"])
         libraries = ["-lcurl", "-lpng", "-ljpeg", "-lz", "-lm", "-lpthread"]
         built = subprocess.run([CC, *flags, "-o", cls.program, *sources, *libraries], capture_output=True, text=True)
         if built.returncode and "sanitize" not in built.stderr and "asan" not in built.stderr:
@@ -322,6 +352,146 @@ class Scraper(unittest.TestCase):
         app = self.start()
         self.finished(app)
         return self.leave(app)
+
+    def test_empty_library(self):
+        self.games({})
+        app = self.start()
+        self.until(lambda: struct.pack("<I", 0xf1f1f1) in app.pixels()[try_app.W * 4 * 343:try_app.W * 4 * 391])
+        time.sleep(0.15)
+        first = app.pixels()
+        if "BIRD_SCRAPER" not in os.environ:
+            # The native program should have only its screen thread.
+            self.assertEqual(len(list(pathlib.Path(f"/proc/{app.process.pid}/task").iterdir())), 1)
+        self.presses(app, "start")
+        self.assertNotEqual(first, app.pixels())
+        self.presses(app, "b")
+        self.until(lambda: app.pixels() == first)
+        self.assertEqual(self.leave(app)["games"], "0")
+        self.assertEqual(self.phone_runs(), 0)
+
+    def test_store_already_in_use(self):
+        import fcntl
+        self.games({})
+        with (self.files / "lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            app = self.start()
+            self.until(lambda: struct.pack("<I", 0x272727) * 10 in app.pixels(), seconds=6)
+            self.assertEqual(self.leave(app), {})
+        self.assertEqual(self.phone_runs(), 0)
+
+    def test_back_with_unreadable_inputs(self):
+        # The planner checks an unknown title's file. The video worker checks
+        # the pictures setting. Neither can wait for a writer when B is pressed.
+        self.games({"GBA": {"Orchard.gba": b"x"}})
+        game = self.roms / "GBA/Orchard.gba"
+        game.unlink()
+        os.mkfifo(game)
+        os.mkfifo(self.state / "pictures")
+        app = self.start()
+        try:
+            self.finished(app)
+            app.press("b")
+            out, err = app.process.communicate(timeout=5)
+        finally:
+            if app.process.poll() is None:
+                app.process.kill()
+                app.process.communicate()
+            status = app.end()
+        self.assertEqual(status, 0, err)
+        self.assertIn("failed 1", out)
+        self.assertFalse((self.home() / "seen").exists())
+        self.assertEqual(self.phone_runs(), 0)
+
+    def test_local_pictures_and_system_choice(self):
+        self.games({"GBA": {"Garden.gba": b"a"}, "SNES": {"Garden.sfc": b"b"}})
+        for system in ("GBA", "SNES"):
+            folder = self.roms / system / "images"
+            folder.mkdir()
+            (folder / "Garden.png").write_bytes(png(32, 32))
+        # A missing system falls back to the full list. Stay on the finished
+        # screen until the keeper has written both tables.
+        self.settings(system="MISSING")
+        app = self.start()
+        self.finished(app)
+        self.until(lambda: all(self.table(s)[0] for s in ("GBA", "SNES")))
+        self.assertEqual(self.leave(app)["with"], "2")
+        # As before, both separators work and the first value wins.
+        (self.home() / "settings").write_text("system=GBA\nsystem SNES\nreplace on\n")
+        self.assertEqual(self.run_once()["games"], "1")
+        self.assertIn("system GBA\n", (self.home() / "settings").read_text())
+        self.assertEqual(self.phone_runs(), 0)
+
+    def allocation_failure(self, flag):
+        app = self.start({flag: "1"})
+        try:
+            self.until(lambda: struct.pack("<I", 0xf47784) in app.pixels()[try_app.W * 4 * 375:try_app.W * 4 * 425])
+        finally:
+            self.leave(app)
+        self.assertFalse((self.home() / "seen").exists())
+
+    @unittest.skipIf("BIRD_SCRAPER" in os.environ, "needs the host allocation test")
+    def test_table_growth_failure(self):
+        self.games({"GBA": {f"Orchard{i}.gba": b"x" for i in range(257)}})
+        self.settings(boxart="off")
+        self.allocation_failure("BIRD_TEST_NO_TABLE")
+        self.assertEqual(self.run_once()["without"], "257")
+        self.assertTrue((self.home() / "seen").exists())
+        self.assertEqual(self.phone_runs(), 0)
+
+    @unittest.skipIf("BIRD_SCRAPER" in os.environ, "needs the host allocation test")
+    def test_job_queue_failure(self):
+        self.games({"GBA": {"Game Number 1 (USA).gba": b"x"}})
+        app = self.start({"BIRD_TEST_NO_QUEUE": "1"})
+        self.finished(app)
+        self.assertEqual(self.leave(app)["failed"], "1")
+        self.assertFalse((self.home() / "seen").exists())
+        self.assertEqual(self.phone_runs(), 0)
+
+    @unittest.skipIf("BIRD_SCRAPER" in os.environ, "needs the host allocation test")
+    def test_local_allocation_failure(self):
+        self.games({"GBA": {"Garden.gba": b"x"}})
+        folder = self.roms / "GBA" / "images"
+        folder.mkdir()
+        (folder / "Garden.png").write_bytes(png(32, 32))
+        # A local picture goes straight to a linked queue. A failed
+        # directory read must not trigger a replacement download.
+        app = self.start({"BIRD_TEST_NO_LOCAL": "1"})
+        self.finished(app)
+        self.assertEqual(self.leave(app)["failed"], "1")
+        self.assertFalse((self.home() / "seen").exists())
+        self.assertEqual(self.run_once()["with"], "1")
+        self.assertTrue((self.home() / "seen").exists())
+        self.assertEqual(self.phone_runs(), 0)
+
+    @unittest.skipIf("BIRD_SCRAPER" in os.environ, "needs the host allocation test")
+    def test_partial_worker_start(self):
+        self.games({"GBA": {"Game Number 1 (USA).gba": b"x"}})
+        for started in (0, 2, 6):
+            app = self.start({"BIRD_TEST_THREADS": str(started)})
+            try:
+                self.until(lambda: struct.pack("<I", 0x272727) * 10 in app.pixels(), seconds=6)
+            finally:
+                app.press("b")
+                _, err = app.process.communicate(timeout=5)
+                self.assertEqual(app.end(), 1, err)
+                self.assertNotIn("Sanitizer", err)
+            self.assertFalse((self.home() / "seen").exists())
+        self.assertEqual(self.phone_runs(), 0)
+
+    @unittest.skipIf("BIRD_SCRAPER" in os.environ, "needs the host allocation test")
+    def test_screenshot_table_failure(self):
+        self.games({"GBA": {"Garden.gba": b"x"}})
+        (self.home() / "shots").write_text("on\n")
+        app = self.start({"BIRD_TEST_NO_RESIZE": "1"})
+        try:
+            self.until(lambda: struct.pack("<I", 0x272727) * 10 in app.pixels(), seconds=6)
+        finally:
+            app.press("b")
+            _, err = app.process.communicate(timeout=5)
+            status = app.end()
+        self.assertEqual(status, 1, err)
+        self.assertFalse((self.home() / "seen").exists())
+        self.assertEqual(self.phone_runs(), 0)
 
     def table(self, system):
         """{path hash: (picture, at, width, height, kind)} of the newest whole table, and its slot."""
@@ -1141,8 +1311,13 @@ class Scraper(unittest.TestCase):
     def test_nothing_to_work_with(self):
         app = self.start()          # no catalogue yet
         time.sleep(0.5)
-        app.press("b")
-        self.assertEqual(app.end(), 0)
+        self.assertEqual(self.leave(app), {})
+        path = self.state / "library.catalog"
+        os.mkfifo(path)
+        app = self.start()
+        self.until(lambda: struct.pack("<I", 0x272727) * 10 in app.pixels(), seconds=6)
+        self.assertEqual(self.leave(app), {})
+        path.unlink()
         self.games({})
         app = self.start()
         time.sleep(0.5)

@@ -95,6 +95,13 @@ reach people with a new version of the app.
 
 ## Fetching
 
+An empty library needs only the screen. The foreground and background
+share one store lock. B cancels a wait for the background worker, and
+a busy store reports an error after two seconds. Startup joins only the
+workers that actually started. A partial start leaves the pending job
+intact. The writer wakes every two seconds during work and once more at
+exit if needed. A finished screen can stay open without writer wakeups.
+
 - `thumbnails.libretro.com` first, because it exists for this. The same files at GitHub second, pinned to the
   index's commit. "Not found" tries the other one, and after two such pictures the other one is asked first.
   That matters today: on December 23, 2026 libretro's server answers but holds no files, and

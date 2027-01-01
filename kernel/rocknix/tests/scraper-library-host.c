@@ -182,7 +182,7 @@ static void allocations(void)
     assert(given_up == 1 && !open_jobs && !job_count);
     /* The job fits, but adding it to the download queue does not. */
     watch_allocation = sizeof(request);
-    fail_allocation = 1024 * sizeof(*jobs);
+    fail_allocation = 32 * sizeof(*jobs);
     want(&request, 1, seen);
     assert(given_up == 2 && !watched_job && !job_count && !open_jobs);
     assert(!seen[request.picture % wanted_buckets()]);

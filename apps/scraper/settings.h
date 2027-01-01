@@ -29,7 +29,8 @@ static struct {
 } chosen;
 
 /* A file that is there could not be read: nothing may be written over it. */
-static bool line_unread, settings_unread;
+static _Thread_local bool line_unread;
+static bool settings_unread;
 
 /* The value of "name value" or "name=value" lines. */
 static bool line_of(const char *file, const char *name, char *to, size_t size)
@@ -67,17 +68,38 @@ static bool replaceable(const char *file)
 
 static void settings_load(void)
 {
-    char text[256], *rest = text, *word;
+    /* Read all six choices from the same file. As in line_of, keep the first
+     * occurrence of each key and accept either a space or an equals sign. */
+    enum { BOXART, ABOUT, REPLACE, REGION, SYSTEM, ORDER, KEYS };
+    static const char *const key[KEYS] = { "boxart", "about", "replace", "region", "system", "sources" };
+    size_t size;
+    char *text = store_read(home_file("settings"), &size), *rest = text, *word;
+    settings_unread = !text && errno && errno != ENOENT;
+    for (size_t i = 0; i < size; i++)
+        if (!text[i])
+            text[i] = '\n';
+    const char *value[KEYS] = { 0 };
+    while (rest && (word = strsep(&rest, "\n"))) {
+        char *start = strpbrk(word, " =");
+        if (!start)
+            continue;
+        *start++ = 0;
+        for (int i = 0; i < KEYS; i++)
+            if (!value[i] && !strcmp(word, key[i]))
+                value[i] = start;
+    }
+    chosen.boxart = !value[BOXART] || strcmp(value[BOXART], "off");
+    chosen.about = value[ABOUT] && !strcmp(value[ABOUT], "on");
+    chosen.replace = value[REPLACE] && !strcmp(value[REPLACE], "on");
+    const char *region = value[REGION] ? value[REGION] : "";
+    chosen.region = !strcmp(region, "europe") ? 1 : !strcmp(region, "japan") ? 2 : 0;
+    snprintf(chosen.system, sizeof(chosen.system), "%s", value[SYSTEM] ? value[SYSTEM] : "");
+    char order[256];
+    snprintf(order, sizeof(order), "%s", value[ORDER] ? value[ORDER] : "");
+    free(text);
+    rest = order;
     int n = 0;
     bool listed[SOURCES] = { 0 };
-    line_unread = false;
-    chosen.boxart = !line_of("settings", "boxart", text, sizeof(text)) || strcmp(text, "off");
-    chosen.about = line_of("settings", "about", text, sizeof(text)) && !strcmp(text, "on");
-    chosen.replace = line_of("settings", "replace", text, sizeof(text)) && !strcmp(text, "on");
-    line_of("settings", "region", text, sizeof(text));
-    chosen.region = !strcmp(text, "europe") ? 1 : !strcmp(text, "japan") ? 2 : 0;
-    line_of("settings", "system", chosen.system, sizeof(chosen.system));
-    line_of("settings", "sources", text, sizeof(text));
     while ((word = strsep(&rest, " ")))
         for (int s = 0; s < SOURCES; s++)
             if (!listed[s] && !strcmp(word + (*word == '-'), sources[s].word))
@@ -85,7 +107,6 @@ static void settings_load(void)
     for (int s = 0; s < SOURCES; s++)
         if (!listed[s])
             chosen.order[n++] = s, chosen.on[s] = true;
-    settings_unread = line_unread;
 }
 
 static void settings_save(void)

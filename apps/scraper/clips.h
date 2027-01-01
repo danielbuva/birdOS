@@ -203,8 +203,10 @@ static bool clips_chosen(void)
 {
     char name[600], word[5] = { 0 };
     snprintf(name, sizeof(name), "%s/pictures", state);
-    int fd = open(name, O_RDONLY | O_CLOEXEC);
-    bool on = fd >= 0 && read(fd, word, sizeof(word)) == sizeof(word) && !memcmp(word, "video", 5);
+    int fd = open(name, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    struct stat st;
+    bool on = fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) &&
+              read(fd, word, sizeof(word)) == sizeof(word) && !memcmp(word, "video", 5);
     if (fd >= 0)
         close(fd);
     return on;
