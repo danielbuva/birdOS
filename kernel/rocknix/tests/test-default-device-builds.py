@@ -6,9 +6,11 @@ flags, sources and build directory are used for each pair; no device/card
 tree, media, real settings, or programs are run. This is a comparison build,
 not a release or a claim to cover programs with unavailable dependencies.
 """
+import argparse
 import hashlib
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -39,6 +41,41 @@ APPS = {
     # Native music UI executable only; no skin generation or media playback.
     "warbler-deck": (("apps/warbler-deck/deck.c",), ()),
 }
+def sections(path):
+    """Record the actual linked ELF regions, not a disassembly/latency estimate."""
+    readelf = shutil.which("readelf")
+    assert readelf, "readelf is required for the cross-device comparison"
+    raw = path.read_bytes()
+    result = {}
+    for line in subprocess.check_output([readelf, "-SW", path], text=True).splitlines():
+        match = re.match(r"\s*\[\s*\d+\]\s+(\.\S+)\s+(\S+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)", line)
+        if match:
+            name, kind, address, offset, size = match.groups()
+            address, offset, size = (int(v, 16) for v in (address, offset, size))
+            digest = None if kind == "NOBITS" else hashlib.sha256(raw[offset:offset+size]).hexdigest()
+            result[name] = (address, size, digest)
+    assert {".text", ".rodata", ".bss"} <= result.keys(), path
+    return result
+
+
+def changes(before, after):
+    """Distinguish address and size changes from byte changes within regions."""
+    result = []
+    for name in sorted(before.keys() | after.keys()):
+        if name not in before or name not in after:
+            result.append(f"{name}:presence")
+            continue
+        a,b=before[name],after[name]
+        fields = [label for label,x,y in zip(("address","size","bytes"),a,b) if x!=y]
+        if fields:
+            result.append(f"{name}:{'+'.join(fields)}")
+    return " ".join(result) or "none"
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--cross-device", action="store_true", help="compare same-display H700 app binaries across real source contracts")
+args = parser.parse_args()
+
 cc = os.environ.get("BIRD_Q8_CC")
 if not cc:
     print("SKIP: V1 needs BIRD_Q8_CC with the ARM64 source-build compiler")
@@ -61,6 +98,36 @@ with tempfile.TemporaryDirectory(prefix="bird-device-default-") as tmp:
     with (work/"games-catalog.h").open("w") as f:
         subprocess.run([sys.executable,"-B",ROOT/"apps/games/pack.py",ROOT/"apps/games/catalog.tsv"],stdout=f,check=True)
     flags.append("-I"+str(work))
+    if args.cross_device:
+        # Three source targets currently have the same build facts except model
+        # and DT/panel names. Their applications must not depend on those names.
+        # The 720x480 and 720x720 controls demonstrate actual specialization.
+        contracts = {"rg34xxsp": CONTRACT, **{name: ROOT/"devices"/name/"bird-device-contract.h"
+                     for name in ("rg35xxsp","rg35xxh","rg28xx","rgcubexx")}}
+        for name,(src,extra) in APPS.items():
+            outputs = {}
+            regions = {}
+            for device, contract in contracts.items():
+                out=work/f"{name}-{device}"
+                subprocess.run([*cc,*flags,*extra,f'-DBIRD_CONTRACT_HEADER="{contract}"',
+                                *(str(ROOT/s) for s in (*src,*KIT)),*math,"-o",out],
+                               check=True,env=env,timeout=90)
+                outputs[device]=out.read_bytes()
+                regions[device]=sections(out)
+            baseline = "rg35xxsp"
+            for other in ("rg35xxh","rg28xx"):
+                assert outputs[baseline]==outputs[other], (name,other,changes(regions[baseline],regions[other]))
+            print(f"{name}: 3 narrow targets byte-identical ({len(outputs[baseline])} bytes, "
+                  f"{hashlib.sha256(outputs[baseline]).hexdigest()})",flush=True)
+            for target in ("rg35xxsp","rgcubexx"):
+                # Differences in linked code can be address relocation/layout;
+                # report observations rather than attributing every byte to work.
+                delta = changes(regions["rg34xxsp"],regions[target])
+                print(f"  {target} vs rg34xxsp: {len(outputs[target])-len(outputs['rg34xxsp']):+d} ELF bytes; {delta}",flush=True)
+        print(f"PASS {len(APPS)} narrow-target groups (three real source contracts each), "
+              "with original and square geometry controls; compile/link only")
+        print("NOT ESTABLISHED: real panel, sticks, other hardware differences, provider SDK, full image, or identical runtime behavior")
+        sys.exit(0)
     for name,(src,extra) in APPS.items():
         outputs=[]
         for mode in ("default","explicit"):

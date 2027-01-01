@@ -29,6 +29,40 @@ The RG35XX SP comes with two different panels. The tree and panel file for the s
 (`rg35xx-sp-v2-panel`) have the timings of the stock system on the unit that was read:
 24 MHz, 720 x 560 total. The first one's are 800 x 500.
 
+## Compile-time sharing (host evidence)
+
+The current RG35XX SP, RG35XX H and RG28XX generated contracts differ
+only in model and DT/panel names; their declared 640×480 framebuffer
+geometry and generated menu theme header bytes match. This does not make
+unmeasured physical hardware facts interchangeable (especially the RG28XX
+panel rotation and sticks). The original and CubeXX have different geometry.
+
+The existing matched ARM64 V1 app build recipe has a separate
+[AA2 cross-device gate](../kernel/rocknix/tests/test-cross-device-builds.py).
+With the verified `BIRD_Q8_CC` toolchain it compiles all fifteen project
+native app recipes for the three narrow contracts and compares every ELF
+byte. Original 720×480 and CubeXX 720×720 comparison builds report changes
+by linked section (address, size, and data bytes, including NOBITS memory).
+Changed code bytes alone do not establish work or elapsed-time changes:
+relocations, alignment and referenced data can move too. This compares
+static comparison links, not full production providers or images, and no
+program is executed. At the integration cutoff plus AA2, all 15 groups
+passed (75 comparison links); one copy of the 15 narrow ELFs totals
+11,120,248 bytes, versus 33,360,744 bytes for three duplicates. That is a
+potential shared build/cache inventory, not a saving on an individual card.
+Twelve of the 15 square builds have the same total file length as the
+original while their linked sections differ, including BSS. Run:
+
+```sh
+python3 -B kernel/rocknix/tests/test-cross-device-builds.py
+```
+
+This evidence supports reusing identical app artifacts between verified
+matching build contracts, not a runtime device detector or a single binary
+with all panel layouts. A production artifact pool still needs matched
+actual toolchain and dependency identity, and must retain per-device kernel,
+panel revision and capability selection.
+
 ## A card build
 
 `BIRD_DEVICE=rg35xxsp` goes to the `kernel`, `apps`, `dsperate`, `providers` (or
