@@ -36,11 +36,7 @@ static void pip_join(char *out,size_t size,char groups[][96],int count)
 static void pip_hint_picture(int free_move)
 {
     (void)free_move;
-#ifdef BIRD_DEVICE_NO_STICKS
     kit_fill(0, 0, KIT_W, BIRD_PIP_BAR_H, 0x101018);
-#else
-    kit_fill(0, 0, KIT_W, KIT_H, 0x101018);
-#endif
 #if KIT_NARROW || KIT_TALL
     const char *first=kit_word(pip_hints[0]), *second=kit_word(pip_hints[1]);
 #ifdef BIRD_DEVICE_NO_STICKS

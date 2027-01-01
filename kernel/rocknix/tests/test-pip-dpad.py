@@ -84,9 +84,24 @@ def exercise(top, program, video):
                     chord()
                     time.sleep(.08)
                     assert not mode.exists() and stick.read_text()=="0\n" and not state()["focus"]
+                    # A direction sent to the game as a stick must be
+                    # released before the window accepts any commands.
+                    key(0, -32768, 3)  # EV_ABS, ABS_X
                     grab()
+                    chord()
+                    time.sleep(.08)
+                    assert state()["x"] == 329 and not mode.exists()
+                    key(0, 0, 3)
+                    time.sleep(.16)
+                    # With the menu locked, M + X must neither close the
+                    # window nor toggle its movement or remembered mode.
+                    lock = top / "lock"
+                    lock.touch()
+                    chord()
                     tap(left)
                     wait(lambda: state()["x"] == 11)
+                    assert state()["focus"] and not mode.exists() and stick.read_text()=="0\n"
+                    lock.unlink()
                     corner = hint()
                     t = time.monotonic()
                     chord()

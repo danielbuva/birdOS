@@ -25,9 +25,7 @@
 
 #include "bird-kit.h"
 #include "bird-pip.h"
-#if KIT_NARROW
 #include "bird-pip-hints.h"
-#endif
 #include "bird-write.h"
 #ifdef BIRD_DEVICE_NO_STICKS
 #include "../../launcher/bird-dpad-mode.h"
@@ -249,50 +247,23 @@ static void pause_as_wanted(void)
 
 /* ---- The help lines ---- */
 
-/* Drawn with the app kit, then copied into the shared file in the plane's format. */
+/* Only the two help lines go to the plane. The kit draws them in memory
+ * without opening the panel or another copy of the gamepad. */
 static void help_draw(void)
 {
 #ifdef BIRD_DEVICE_NO_STICKS
-    /* This help changes while PiP holds the pad. Draw into the kit's
-     * own canvas without opening another input or framebuffer. */
     pip_hint_picture(free_move);
-    const uint32_t *canvas = kit_canvas();
-    int x, y;
 #else
-    size_t bytes = (size_t)KIT_W * KIT_H * 4;
-    int fd = memfd_create("pip-help", MFD_CLOEXEC);
-    uint32_t *canvas;
-    int x, y;
-    if (fd < 0 || ftruncate(fd, (off_t)bytes) || !kit_open_on(fd, 0)) {
-        if (fd >= 0)
-            close(fd);
-        return;
-    }
-#if KIT_NARROW
     pip_hint_picture(0);
-#else
-    kit_fill(0, 0, KIT_W, KIT_H, 0x101018);
-    kit_hint_center(0, KIT_W, 7, 0xffffff, 0x101018, "STICK MOVE  DPAD CORNER  L1 R1 SIZE  A PAUSE");
-    kit_hint_center(0, KIT_W, 31, 0xffffff, 0x101018, "L2 R2 SEEK  Y SWITCH AUDIO  X CLOSE  B BACK");
 #endif
-    kit_show();
-    canvas = mmap(NULL, bytes, PROT_READ, MAP_SHARED, fd, 0);
-#endif
-    if (canvas != MAP_FAILED) {
-        for (y = 0; y < BIRD_PIP_BAR_H; y++)
-            for (x = 0; x < BIRD_PIP_BAR_W; x++) {
-                uint32_t p = canvas[y * KIT_W + x];
-                shared->bar[y * BIRD_PIP_BAR_W + x] = (uint16_t)((p >> 20 & 15) << 12 |
-                    (p >> 12 & 15) << 8 | (p >> 4 & 15) << 4 | 15);
-            }
-#ifndef BIRD_DEVICE_NO_STICKS
-        munmap(canvas, bytes);
-#endif
+    for (int y = 0; y < BIRD_PIP_BAR_H; y++) {
+        const uint32_t *row = kit_read_row(y);
+        for (int x = 0; x < BIRD_PIP_BAR_W; x++) {
+            uint32_t p = row[x];
+            shared->bar[y * BIRD_PIP_BAR_W + x] = (uint16_t)((p >> 20 & 15) << 12 |
+                (p >> 12 & 15) << 8 | (p >> 4 & 15) << 4 | 15);
+        }
     }
-#ifndef BIRD_DEVICE_NO_STICKS
-    kit_close();
-    close(fd);
-#endif
 }
 
 /* ---- The buttons ---- */
@@ -715,8 +686,8 @@ int main(int argc, char **argv)
     memset(shared, 0, sizeof(*shared));
     shared->pid = getpid();
     __atomic_store_n(&shared->magic, BIRD_PIP_MAGIC, __ATOMIC_RELEASE);
-#ifdef BIRD_DEVICE_NO_STICKS
     kit_open_inside(NULL, NULL);
+#ifdef BIRD_DEVICE_NO_STICKS
     free_move = pad_live(BIRD_DPAD_DEVICE) == PAD_STICK;
 #endif
     help_draw();
