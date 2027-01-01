@@ -44,3 +44,24 @@ not necessarily in the current build or installed on a handheld. See the
 - [Native text layout audit](SCREEN_TEXT_AUDIT.md)
 - [Translation key inventory](SCREEN_TRANSLATION_INVENTORY.md)
 - [Square 720×720 game-picture geometry](SQUARE_GAME_FIT.md)
+
+## Model coverage during consolidation (AG2)
+
+**Host/source audit, needs-owner-review.** At the January 1 cutoff,
+twenty tracked Blood-model mark manifests cover 691 saved keys. The
+current registration has 689, with the sole missing registrations
+`tools/pip/bird-pip.c:forget_sticks` (78572f4c985a2278) and
+`stick_move` (a25543fb8f923d5b). Both remain in the source and their
+hashes match the recorded keys. The [game-model notes](../tools/game-model/README.md)
+still explicitly describe their stick/standby behavior. The GPU model is
+the sole Blood directory without a marks manifest. The existing freshness
+command checks only current keys, so it misses these removed bindings.
+
+On the independent review branch, AA3b changed only the scan bound
+spelling in `volume_pressed`; the generated contracts and matched
+ARM64 builds retain the same behavior. Refresh that one source mark.
+`python3 -B tools/model-marks.py`, `python3 -B tools/start-model/gen.py --check`
+and the ordinary device-contract gate pass. This is not a Blood replay.
+Re-register the two PiP keys and require exact saved/current key parity
+after the startup owner's concurrent marks-tool integration. Do not
+re-mark unrelated models without matching their actual source contracts.

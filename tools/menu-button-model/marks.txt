@@ -23,7 +23,7 @@ eda545f42ed26f97  launcher/bird-quick.h:quick_press
 2f3a84f868684f8a  launcher/bird-quick.h:menu_cancel
 2a25b8fbb6284cd3  apps/kit/bird-kit.c:menu_button
 258a7debba05c2c2  apps/kit/bird-kit.c:set_button
-d97ab2c7b61ca289  apps/kit/bird-kit.c:volume_pressed
+c1868d29dde4e852  apps/kit/bird-kit.c:volume_pressed
 122b834ecbc30926  apps/kit/bird-kit.c:pad_event
 53b46a106fc536f9  apps/game-menu/switcher.h:told_twice
 d64d79f8ebd09a0b  apps/game-menu/switcher.h:read_games
