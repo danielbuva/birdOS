@@ -1,0 +1,236 @@
+{
+  "notes": {
+    "720x480": {
+      "calls": {
+        "close": 3,
+        "faccessat": 1,
+        "fstat": 1,
+        "openat": 4,
+        "read": 4
+      },
+      "failed": {
+        "faccessat": 1,
+        "openat": 1
+      }
+    },
+    "640x480": {
+      "calls": {
+        "close": 3,
+        "faccessat": 1,
+        "fstat": 1,
+        "openat": 4,
+        "read": 4
+      },
+      "failed": {
+        "faccessat": 1,
+        "openat": 1
+      }
+    },
+    "720x720": {
+      "calls": {
+        "close": 3,
+        "faccessat": 1,
+        "fstat": 1,
+        "openat": 4,
+        "read": 4
+      },
+      "failed": {
+        "faccessat": 1,
+        "openat": 1
+      }
+    }
+  },
+  "shortcuts": {
+    "720x480": {
+      "calls": {
+        "close": 3,
+        "fcntl": 1,
+        "fstat": 2,
+        "openat": 4,
+        "read": 4
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "640x480": {
+      "calls": {
+        "close": 3,
+        "fcntl": 1,
+        "fstat": 2,
+        "openat": 4,
+        "read": 4
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "720x720": {
+      "calls": {
+        "close": 3,
+        "fcntl": 1,
+        "fstat": 2,
+        "openat": 4,
+        "read": 4
+      },
+      "failed": {
+        "openat": 1
+      }
+    }
+  },
+  "games": {
+    "720x480": {
+      "calls": {
+        "close": 2,
+        "openat": 3,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "640x480": {
+      "calls": {
+        "close": 2,
+        "openat": 3,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "720x720": {
+      "calls": {
+        "close": 2,
+        "openat": 3,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      }
+    }
+  },
+  "game-menu": {
+    "720x480": {
+      "calls": {
+        "close": 4,
+        "openat": 5,
+        "read": 4
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "640x480": {
+      "calls": {
+        "close": 4,
+        "openat": 5,
+        "read": 4
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "720x720": {
+      "calls": {
+        "close": 4,
+        "openat": 5,
+        "read": 4
+      },
+      "failed": {
+        "openat": 1
+      }
+    }
+  },
+  "licenses": {
+    "720x480": {
+      "calls": {
+        "clock_gettime": 1,
+        "close": 3,
+        "fstat": 1,
+        "getdents64": 2,
+        "openat": 4,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "640x480": {
+      "calls": {
+        "clock_gettime": 1,
+        "close": 3,
+        "fstat": 1,
+        "getdents64": 2,
+        "openat": 4,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      }
+    },
+    "720x720": {
+      "calls": {
+        "clock_gettime": 1,
+        "close": 3,
+        "fstat": 1,
+        "getdents64": 2,
+        "openat": 4,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      }
+    }
+  },
+  "files-scan": {
+    "720x480": {
+      "calls": {
+        "close": 4,
+        "fcntl": 3,
+        "fstat": 1,
+        "fstatfs": 1,
+        "getdents64": 2,
+        "newfstatat": 6,
+        "openat": 5,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      },
+      "sha256": "2068daf447e32c4757988b83776657fa8cc2e9305aa74407a112bb860c6d4396"
+    },
+    "640x480": {
+      "calls": {
+        "close": 4,
+        "fcntl": 3,
+        "fstat": 1,
+        "fstatfs": 1,
+        "getdents64": 2,
+        "newfstatat": 6,
+        "openat": 5,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      },
+      "sha256": "dc375f47da621aaa1a2ae250e03f1beaa47b7e7c367bc76c74ae98e5a4dde2a0"
+    },
+    "720x720": {
+      "calls": {
+        "close": 4,
+        "fcntl": 3,
+        "fstat": 1,
+        "fstatfs": 1,
+        "getdents64": 2,
+        "newfstatat": 6,
+        "openat": 5,
+        "read": 2
+      },
+      "failed": {
+        "openat": 1
+      },
+      "sha256": "6a03cd50c90c6821ad29a87755b7d21efb5f126a4375da93731a1bd0b9655e23"
+    }
+  }
+}

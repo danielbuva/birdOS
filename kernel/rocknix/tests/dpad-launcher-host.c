@@ -68,13 +68,24 @@ int main(void)
         assert(pad_choice() == PAD_BUTTONS);
     }
     button_layout = 0;
+    storage_ready = 0;
     (void)go_to_menu_page(MENU_NODE_MANAGE_CONTROLS_KEYS, MENU_NODE_MANAGE_CONTROLS_KEYS_DPAD);
     assert(selected_node() == MENU_NODE_MANAGE_CONTROLS_KEYS_DPAD);
+    draw_screen();
+    assert(!selected_action());
+    assert(selected_note() == menu_word[WORD_SHORTCUT_NOTE]);
+    storage_ready = 1;
+    refresh_page_info();
+    assert(selected_note() == menu_keys[MENU_INFO_KEYS_DPAD - MENU_INFO_KEYS]);
     assert(selected_action() == menu_word[WORD_CHANGE]);
+    assert(dirty_framebuffer_matches_full(1U, "D-pad hints after storage became ready"));
+    setup_test_framebuffer(1U, fake_framebuffer);
     const int expect[] = {PAD_PER_GAME, PAD_STICK, PAD_BUTTONS, PAD_PER_GAME};
     for (unsigned i = 0; i < sizeof(expect) / sizeof(*expect); i++) {
         assert(select_current() == ACTION_NONE);
         assert(pad_choice() == expect[i]);
+        assert(dirty_framebuffer_matches_full(1U, "D-pad setting changed"));
+        setup_test_framebuffer(1U, fake_framebuffer);
     }
     assert(!remove(BIRD_DPAD_MODE));
     puts("PASS SP launcher chord, lock, storage, layouts and per-game setting");

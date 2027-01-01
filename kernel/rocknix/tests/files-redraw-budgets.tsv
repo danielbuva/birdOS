@@ -1,6 +1,6 @@
 # Q9b: Clang/LLD19.1.7, Debian ARM64 libc2.41-11cross1, QEMU-user10.0.13, -O1.
 # Ordinary Files movement after drawing synthetic rows, guest dispatches.
-plain	140342
-marked	110032
-held	107035
+plain	82251
+marked	62767
+held	61161
 clamp	121

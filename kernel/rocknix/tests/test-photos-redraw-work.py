@@ -27,7 +27,9 @@ with tempfile.TemporaryDirectory(prefix="bird-photos-redraw-") as tmp:
         flags=([f'-DBIRD_CONTRACT_HEADER="{HERE/"square-display-contract.h"}"'] if h==720 else [] if w==720 else
                [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
         exe=at/f"{w}-{h}"
-        subprocess.run([CC,*FLAGS,*flags,*SOURCE,"-o",exe],check=True)
+        native=[HERE/"photos-redraw-work-host.c",HERE/"guide-redraw-kit.c",KIT/"qrcodegen.c"]
+        subprocess.run([CC,*FLAGS,*flags,"-DPHOTOS_FRESH_GRID_REFERENCE",
+                        "-DKIT_FIRST_PICTURE_PIXELS",*native,"-o",exe],check=True)
         for lang in ("en","de","es","fr","it","ja","ko","pt","ru","zh"):
             subprocess.run([exe],env={**env,"KIT_LANGUAGE":lang},check=True,timeout=20)
     check_guest(at,FLAGS,SOURCE,env,(("short",True),("long",True)),HERE/"photos-redraw-budgets.tsv")

@@ -5715,12 +5715,12 @@ __attribute__((noinline, minsize)) static int rows_have_pictures(void) {
     return pictures_mode == PICTURES_ROWS && view_takes_pictures();
 }
 
-static int row_text_x(void) {
-    return MENU_TEXT_X + (rows_have_pictures() ? ROW_PICTURE_WIDTH + 4 : 0);
+static int row_text_x(int pictures) {
+    return MENU_TEXT_X + (pictures ? ROW_PICTURE_WIDTH + 4 : 0);
 }
 
-static u32 row_text_limit(void) {
-    return MENU_LIST_TEXT_LIMIT - (rows_have_pictures() ? ROW_PICTURE_LETTERS : 0U);
+static u32 row_text_limit(int pictures) {
+    return MENU_LIST_TEXT_LIMIT - (pictures ? ROW_PICTURE_LETTERS : 0U);
 }
 
 /* A row that says "LABEL  VALUE": every value ends at the same place, at the
@@ -5816,8 +5816,9 @@ static const char *current_selected_text(void) {
     u32 item = item_on_row(selection);
     const char *name = item_name(item);
     struct row_value value;
-    scroll_x = row_text_x();
-    scroll_letters = row_text_limit();
+    int pictures = rows_have_pictures();
+    scroll_x = row_text_x(pictures);
+    scroll_letters = row_text_limit(pictures);
     scroll_scale_x = MENU_ITEM_SCALE_X;
     scroll_is_value = 0;
     if (item_is_served(item)) {
@@ -6027,8 +6028,10 @@ static void draw_list_row(u32 item_index, u32 screen_row,
         draw_row_value(item, name, y, is_selected, tone, palette))
         return;
     if (is_selected) bind_selected_text_scroll(current_selected_text());
-    draw_row_text(row_text_x(), y, name, tone, row_text_limit(), is_selected);
-    if (rows_have_pictures()) draw_row_picture(item, screen_row);
+    /* The row geometry and the thumbnail use the same picture decision. */
+    int pictures = rows_have_pictures();
+    draw_row_text(row_text_x(pictures), y, name, tone, row_text_limit(pictures), is_selected);
+    if (pictures) draw_row_picture(item, screen_row);
     if (view == VIEW_ADD ? add_row_is_member(item_index)
                          : view != VIEW_FAVORITES && is_item_favorite(item))
         draw_text(MENU_CONTENT_RIGHT - 18,
@@ -6259,19 +6262,22 @@ static __attribute__((noinline, minsize)) const char *selected_action(void) {
 
 /* Whether Y does something: it adds the row to Favorites or a collection, and
  * on a collection's name it edits that. */
-static __attribute__((noinline, minsize)) int on_collection_row(void) {
-    u32 item = item_on_row(selection);
+static int collection_item(u32 item) {
     return item >= ITEM_COLLECTION && item < ITEM_NEW_COLLECTION && item_exists(item);
 }
 
+static __attribute__((noinline, minsize)) int on_collection_row(void) {
+    return collection_item(item_on_row(selection));
+}
+
 static __attribute__((noinline, minsize)) int selected_can_be_favorite(void) {
-    if (menu_lock) return 0;
-    if (view == VIEW_ADD) return 0;
-    if (on_collection_row()) return 1;
-    if (view == VIEW_COLLECTIONS) return 0;
-    return view == VIEW_GAMES || view == VIEW_FAVORITES ||
-           view == VIEW_COLLECTION ||
-           item_can_be_favorite(item_on_row(selection));
+    if (menu_lock || view == VIEW_ADD || view == VIEW_CHOICES) return 0;
+    if (view == VIEW_COLLECTIONS) return selection < collection_count;
+    if (view == VIEW_GAMES || view == VIEW_FAVORITES || view == VIEW_COLLECTION)
+        return 1;
+    /* A Home tile may need a catalogue lookup. Resolve it once per row. */
+    u32 item = item_on_row(selection);
+    return collection_item(item) || item_can_be_favorite(item);
 }
 
 static __attribute__((noinline, minsize)) int selected_can_go_home(void) {
@@ -6290,9 +6296,6 @@ static __attribute__((noinline, minsize)) int selected_can_go_home(void) {
 static int choices_of_game(void);
 
 static __attribute__((noinline, minsize)) u32 random_scope(void) {
-    u32 item = item_on_row(selection);
-    /* On a page the row's own node: a Home tile's item may not be a node. */
-    u32 node = view == VIEW_MENU ? selected_node() : 0U;
     /* On a game's Start page X opens the game's page, so the footer every
      * look draws for X says so. Put back at the next footer elsewhere. */
     static const char *x_word;
@@ -6311,6 +6314,8 @@ static __attribute__((noinline, minsize)) u32 random_scope(void) {
                        view != VIEW_MEDIA_CATEGORIES && current_count() > 1U
                    ? RANDOM_HERE : RANDOM_NONE;
     if (view == VIEW_MENU) {
+        /* The row's own node, even when a Home tile stands for a game. */
+        u32 node = selected_node();
         if (served_row(node)) {
             const char *word = served[node - SERVED_FIRST].x;
             if (!word || !*word) return RANDOM_NONE;
@@ -6327,10 +6332,11 @@ static __attribute__((noinline, minsize)) u32 random_scope(void) {
                        list_count(menu_node[node].target)
                    ? RANDOM_INSIDE : RANDOM_NONE;
     }
-    if (view == VIEW_SYSTEMS || view == VIEW_COLLECTIONS ||
-        (view == VIEW_MEDIA_CATEGORIES && item >= ITEM_NODE))
-        return item_exists(item) && (item >= ITEM_SYSTEM) ? RANDOM_INSIDE
-                                                          : RANDOM_NONE;
+    if (view == VIEW_SYSTEMS || view == VIEW_COLLECTIONS || view == VIEW_MEDIA_CATEGORIES) {
+        u32 item = item_on_row(selection);
+        if (view != VIEW_MEDIA_CATEGORIES || item >= ITEM_NODE)
+            return item >= ITEM_SYSTEM && item_exists(item) ? RANDOM_INSIDE : RANDOM_NONE;
+    }
     return current_count() - first_file_row() > 1U ? RANDOM_HERE : RANDOM_NONE;
 }
 
@@ -7572,7 +7578,7 @@ static __attribute__((noinline, minsize)) const char *selected_note(void) {
     if (node->kind == MENU_KIND_INFO && node->target == MENU_INFO_VERSION)
         return MENU_VERSION_NOTE;
 #ifdef BIRD_DEVICE_NO_STICKS
-    if (node->kind == MENU_KIND_INFO && node->target == MENU_INFO_KEYS_DPAD)
+    if (storage_ready && node->kind == MENU_KIND_INFO && node->target == MENU_INFO_KEYS_DPAD)
         return menu_keys[MENU_INFO_KEYS_DPAD - MENU_INFO_KEYS];
 #endif
     if (node->kind == MENU_KIND_INFO && node->target >= MENU_INFO_KEYS)
@@ -7753,6 +7759,9 @@ static __attribute__((noinline, minsize)) void refresh_page_info(void) {
             read_time_left(text, length);
 #ifdef BIRD_DEVICE_NO_STICKS
         } else if (node->target == MENU_INFO_KEYS_DPAD) {
+            /* Storage made A available while this row was selected. */
+            if (row == selection && !info_text[node->target][0])
+                pending_render_invalid |= RENDER_INVALID_HELP;
             (void)append_room(text, length, pad_label(pad_choice()), sizeof(info_text[0]) - 1U);
 #endif
         } else if (node->target >= MENU_INFO_KEYS) {

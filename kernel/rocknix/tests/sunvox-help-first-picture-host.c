@@ -12,6 +12,9 @@
 
 static Uint8 fake_r=11,fake_g=22,fake_b=33,fake_a=44;
 static uint64_t written;
+#ifdef KIT_FIRST_PICTURE_PIXELS
+static unsigned color_sets, fills;
+#endif
 
 int SDL_GetRenderDrawColor(SDL_Renderer *renderer,Uint8 *r,Uint8 *g,Uint8 *b,Uint8 *a)
 {
@@ -22,6 +25,9 @@ int SDL_GetRenderDrawColor(SDL_Renderer *renderer,Uint8 *r,Uint8 *g,Uint8 *b,Uin
 int SDL_SetRenderDrawColor(SDL_Renderer *renderer,Uint8 r,Uint8 g,Uint8 b,Uint8 a)
 {
     assert(!renderer);
+#ifdef KIT_FIRST_PICTURE_PIXELS
+    color_sets++;
+#endif
     fake_r=r;fake_g=g;fake_b=b;fake_a=a;
     return 0;
 }
@@ -37,6 +43,7 @@ int SDL_RenderFillRect(SDL_Renderer *renderer,const SDL_Rect *rect)
     assert(rect->x>=0 && rect->x+rect->w<=KIT_W && rect->y>=0 && rect->y+rect->h<=KIT_H);
     uint32_t color=((uint32_t)fake_r<<16)|((uint32_t)fake_g<<8)|fake_b;
 #ifdef KIT_FIRST_PICTURE_PIXELS
+    fills++;
     written+=(uint64_t)rect->w*(unsigned)rect->h;
 #endif
     uint32_t *canvas=kit_canvas();
@@ -66,10 +73,38 @@ int main(int argc,char **argv)
     assert(canvas[0]==0x254366 && canvas[KIT_W*KIT_H-1]==0x254366);
     first_picture_capture();
 #ifdef KIT_FIRST_PICTURE_PIXELS
-    assert(written>0);
+    /* The D-pad page has one fewer line and more text in each shortcut. */
+#ifdef BIRD_PAD_SWITCH
+    assert(written==357124 && fills==1950 && color_sets==4);
+#else
+    assert(written==377272 && fills==1876 && color_sets==4);
+#endif
     printf("direct_pixels=%llu\n",(unsigned long long)written);
 #else
     (void)written;
+#endif
+#ifdef KIT_FIRST_PICTURE_PIXELS
+    /* Check the ordinary pointer in the separately run profile fixture,
+     * outside the measured help interval and saved raster. This keeps the
+     * bounded instruction trace limited to the help page. */
+    kit_fill(0,0,KIT_W,KIT_H,0x254366);
+    x=20; y=20; help=0;
+    color_sets=fills=0;
+    draw_overlay(NULL);
+    assert(fake_r==11 && fake_g==22 && fake_b==33 && fake_a==44);
+    assert(fills==30 && color_sets==31);
+    for(int yy=0;yy<KIT_H;yy++)
+        for(int xx=0;xx<KIT_W;xx++) {
+            uint32_t expected=0x254366;
+            int row=yy-20, column=xx-20;
+            if(row>=0 && row<16) {
+                int wide=row<12?row+1:(16-row)*2;
+                if(column>=0 && column<=wide) expected=0;
+                if(row>0 && row<15 && column>0 && column<wide)
+                    expected=0xffffff;
+            }
+            assert(canvas[yy*KIT_W+xx]==expected);
+        }
 #endif
     return 0;
 }

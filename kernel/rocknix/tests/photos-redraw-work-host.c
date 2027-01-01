@@ -35,6 +35,59 @@ static void changed(bool optimized)
     top=1;chosen=ACROSS;
     if(optimized)draw_grid();else reference();
 }
+#ifdef PHOTOS_FRESH_GRID_REFERENCE
+/* The in-memory lazy-row fixture uses the actual kit implementation. */
+void fixture_kit_lazy(void);
+extern uint64_t kit_first_picture_pixels;
+
+static void old_grid(void)
+{
+    kit_page("");grid_title_text();
+    for(int i=0;i<ACROSS*DOWN;i++)draw_cell(top*ACROSS+i);
+    kit_help("A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK");
+}
+
+static void grid_damage(void)
+{
+    int x,y,w,h;
+    assert(kit_damage(&x,&y,&w,&h) && !x && !y && w==KIT_W && h==KIT_H);
+}
+
+static void fresh_grid_reference(void)
+{
+    static uint32_t saved[KIT_W*KIT_H];
+    struct picture *p=calloc(1,ROOM(31,21));assert(p);
+    p->w=p->full_w=31;p->h=p->full_h=21;p->state=DONE;
+    for(int y=0;y<p->h;y++)for(int x=0;x<p->w;x++)
+        p->pixel[y*p->w+x]=0x420000U|((unsigned)y<<8)|(unsigned)x;
+    unsigned checks=0;
+    for(int lazy=0;lazy<2;lazy++)for(int populated=0;populated<2;populated++)
+        for(int page=0;page<2;page++) {
+            prepare(false,page?ACROSS+1:0);top=page;
+            if(populated) {
+                entries[ACROSS].thumb=0;thumb[0]=(struct place){.picture=p,.entry=ACROSS};
+            }
+            if(lazy)fixture_kit_lazy();
+            grid_damage();kit_first_picture_pixels=0;
+            old_grid();
+            uint64_t before=kit_first_picture_pixels;
+            grid_damage();memcpy(saved,kit_canvas(),sizeof(saved));
+            kit_open_inside(wait_one,NULL);
+            if(lazy)fixture_kit_lazy();
+            grid_damage();kit_first_picture_pixels=0;
+            draw_grid();
+            uint64_t after=kit_first_picture_pixels;
+            grid_damage();assert(!memcmp(saved,kit_canvas(),sizeof(saved)));
+            assert(after<=before && top==page && chosen==(page?ACROSS+1:0));
+            printf("fresh grid lazy=%d preview=%d page=%d shared writes %llu -> %llu\n",
+                lazy,populated,page,(unsigned long long)before,(unsigned long long)after);
+            checks++;
+        }
+    free(p);thumb[0]=(struct place){.entry=NOTHING};
+    printf("PASS %u fresh-grid reference comparisons\n",checks);
+}
+#endif
+
 int main(int argc,char **argv)
 {
 #ifdef BIRD_FIRST_PICTURE
@@ -55,6 +108,9 @@ int main(int argc,char **argv)
         assert(!fclose(out));return 0;
     }
     assert(argc==1);
+#ifdef PHOTOS_FRESH_GRID_REFERENCE
+    fresh_grid_reference();
+#endif
     static uint32_t saved[KIT_W*KIT_H];
     for(int title=0;title<2;title++) {
         prepare(title!=0,0);changed(false);memcpy(saved,kit_canvas(),sizeof(saved));

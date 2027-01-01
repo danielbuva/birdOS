@@ -1,0 +1,87 @@
+name: Matched ARM64 budgets
+
+# Independent from the hourly Host tests and their existing partitions.
+# Runs on main after review/merge, and can be requested separately.
+on:
+  schedule:
+    - cron: "47 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arm64-user-budgets-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ordinary:
+    name: ${{ matrix.toolkit }} budgets
+    strategy:
+      fail-fast: false
+      matrix:
+        toolkit: [user, guest, redraw]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      # Official Debian 13.8 slim, linux/amd64 manifest (not a moving tag).
+      image: debian@sha256:110eb7328fd5fe79e6ffe98b9049db1d444f645f6978f5b3575aefdf998d4dea
+    steps:
+      - name: Install only host orchestration and LLVM runtime dependencies
+        shell: sh
+        run: |
+          set -eu
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends ca-certificates
+          # Use the same dated, signed archive as the compiler package lock.
+          printf '%s\n' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://snapshot.debian.org/archive/debian/20261122T000000Z/ trixie main' > /tmp/bird-budget-snapshot.list
+          apt-get -o Dir::Etc::sourcelist=/tmp/bird-budget-snapshot.list -o Dir::Etc::sourceparts=- update -q
+          apt-get -o Dir::Etc::sourcelist=/tmp/bird-budget-snapshot.list -o Dir::Etc::sourceparts=- install -y -q --no-install-recommends \
+            python3 curl sqv debian-archive-keyring git binutils \
+            libedit2 libffi8 libxml2 libz3-4 libzstd1 zlib1g libstdc++6 libgcc-s1 libc6
+      - name: Install host libraries for the independent TCG guest
+        if: matrix.toolkit == 'guest'
+        shell: sh
+        run: |
+          set -eu
+          apt-get -o Dir::Etc::sourcelist=/tmp/bird-budget-snapshot.list -o Dir::Etc::sourceparts=- install -y -q --no-install-recommends \
+            libgnutls30t64 libpixman-1-0 libpng16-16t64 libjpeg62-turbo libsasl2-2 libudev1 \
+            libseccomp2 libnuma1 libglib2.0-0t64 librdmacm1t64 libibverbs1 libbpf1 \
+            libnettle8t64 libgmp10 libhogweed6t64 libfuse3-4 libatomic1
+      - name: Install native compiler for redraw reference comparisons
+        if: matrix.toolkit == 'redraw'
+        shell: sh
+        run: |
+          set -eu
+          apt-get -o Dir::Etc::sourcelist=/tmp/bird-budget-snapshot.list -o Dir::Etc::sourceparts=- install -y -q --no-install-recommends gcc libc6-dev
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and extract the exact matched ARM64 toolkit
+        shell: sh
+        run: |
+          python3 -B tools/cloud/rootless-toolkit/setup.py "$RUNNER_TEMP/bird-arm64-user" --snapshot --arm64-${{ matrix.toolkit == 'guest' && 'guest' || 'user' }} --fetch --extract
+      - name: Run the ordinary user budgets directly; no skipped tests
+        if: matrix.toolkit == 'user'
+        shell: sh
+        run: |
+          python3 -B tools/cloud/run-arm64-budgets.py "$RUNNER_TEMP/bird-arm64-user/root" --jobs 2 --logs "$RUNNER_TEMP/bird-arm64-logs"
+      - name: Run original isolated V4 memory fixtures; no skipped tests
+        if: matrix.toolkit == 'guest'
+        shell: sh
+        run: |
+          python3 -B tools/cloud/run-arm64-budgets.py "$RUNNER_TEMP/bird-arm64-user/root" --guest --jobs 2 --logs "$RUNNER_TEMP/bird-arm64-logs"
+      - name: Run Q9 native and three matched guest screens; no skips
+        if: matrix.toolkit == 'redraw'
+        shell: sh
+        run: |
+          python3 -B tools/cloud/run-arm64-budgets.py "$RUNNER_TEMP/bird-arm64-user/root" --redraw --jobs 2 --logs "$RUNNER_TEMP/bird-arm64-logs"
+      - name: Show test logs on failure
+        if: failure()
+        shell: sh
+        run: |
+          for f in "$RUNNER_TEMP"/bird-arm64-logs/*.log; do
+            [ -f "$f" ] || continue
+            echo "=== $(basename "$f") ==="
+            tail -n 20 "$f"
+          done

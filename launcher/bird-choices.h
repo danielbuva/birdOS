@@ -368,41 +368,32 @@ static __attribute__((noinline, minsize)) void choices_draw(
     }
 }
 
-/* On the tall plain page, a selection move does not change which choices
- * exist. The last possible row starts eight row-spacings down; ten rows
- * also cover translated tall glyphs and two-line notes. The part below
- * is already blank from the complete page paint. Full value changes and
- * look-specific frames still use their existing path. */
-static __attribute__((noinline, minsize)) void choices_redraw(
-#if RG34XX_FB_HEIGHT >= 720U
-    int selection_only
-#else
-    void
-#endif
-) {
+/* A plain selection move leaves the divider and the page's layout alone.
+ * Every choice is painted to the right of the divider. On a tall page the
+ * last possible row starts eight row-spacings down; ten rows also cover
+ * translated tall glyphs and two-line notes. Full value changes, invalid
+ * content and look-specific frames still use the full paint. */
+static __attribute__((noinline, minsize)) void choices_redraw(int selection_only) {
     struct launcher_palette palette;
     LOOK(if (look_frame()) return;)
     load_launcher_palette(&palette);
     pending_render_invalid |= RENDER_INVALID_PENDING_STATUS | RENDER_INVALID_HELP;
+    if (selection_only && !(pending_render_invalid & RENDER_INVALID_CONTENT)) {
 #if RG34XX_FB_HEIGHT >= 720U
-    if (selection_only) {
         const int height = MENU_ROW_SPACING * 10;
-        rectangle(MENU_LEFT, MENU_CONTENT_Y, MENU_DIVIDER_WIDTH, height, palette.well);
+#else
+        const int height = MENU_CONTENT_H;
+#endif
         rectangle(MENU_ROW_LEFT, MENU_CONTENT_Y, MENU_ROW_WIDTH, height, palette.menu_panel);
         choices_draw(&palette);
     } else
-#endif
         redraw_content_region(&palette);
     redraw_invalid_footer(&palette);
     pending_render_invalid = 0U;
     framebuffer_barrier();
 }
 
-#if RG34XX_FB_HEIGHT >= 720U
 #define CHOICES_REDRAW(move) choices_redraw(move)
-#else
-#define CHOICES_REDRAW(move) choices_redraw()
-#endif
 
 /* Back to the list, without drawing: the caller does. */
 static void choices_leave(void) {

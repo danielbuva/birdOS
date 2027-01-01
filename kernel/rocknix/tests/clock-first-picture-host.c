@@ -42,5 +42,26 @@ int main(int argc,char **argv)
     enum page page=CLOCK;
     clock_page(&page);
     assert(quit && page==CLOCK && !data.alarms && !sound);
+#ifdef KIT_FIRST_PICTURE_PIXELS
+    /* Synthetic status text only, outside the saved and measured picture.
+     * No alarm is scheduled; the status formatter merely reads these values. */
+    static uint32_t saved[KIT_W*26];
+    uint32_t *band=kit_canvas()+(KIT_H-80)*KIT_W;
+    kit_fill(0,KIT_H-80,KIT_W,26,KIT_BACK);
+    clock_status(false);
+    memcpy(saved,band,sizeof(saved));
+    clock_status(true);
+    assert(!memcmp(saved,band,sizeof(saved)));
+    data.snooze=1800003600;
+    clock_status(false);
+    assert(memcmp(saved,band,sizeof(saved)));
+    memcpy(saved,band,sizeof(saved));
+    kit_fill(0,KIT_H-80,KIT_W,26,KIT_BACK);
+    clock_status(true);
+    assert(!memcmp(saved,band,sizeof(saved)));
+    data.snooze=0;
+    clock_status(false);
+    for(int i=0;i<KIT_W*26;i++)assert(band[i]==KIT_BACK);
+#endif
     return 0;
 }

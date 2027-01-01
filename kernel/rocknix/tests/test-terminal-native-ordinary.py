@@ -55,7 +55,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="bird-terminal-native-") as tmp:
         work=Path(tmp)
         sources=prepare(work,d)
-        common=["-std=gnu11","-O1","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",
+        common=["-std=gnu11","-O1","-DBIRD_TERMINAL_INITIAL_REFERENCE","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",
                 "-I",work,"-I",work/"libvterm/include","-I",work/"libvterm/src","-I",KIT]
         for device in (None,"rg35xxsp","rgcubexx"):
             flags=common+([f'-DBIRD_CONTRACT_HEADER="{ROOT/"devices"/device/"bird-device-contract.h"}"'] if device else [])

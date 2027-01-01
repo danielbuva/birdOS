@@ -154,8 +154,18 @@ static const char *value(void *data, int row)
         return "NONE";
     if (!row)
         return button[pad_of(chosen[0])].label;
-    snprintf(text, sizeof(text), "%s + %s", button[pad_of(chosen[0])].label,
-             button[pad_of(chosen[row])].label);
+    const char *hold = button[pad_of(chosen[0])].label;
+    const char *pad = button[pad_of(chosen[row])].label;
+    size_t left = strlen(hold), right = strlen(pad);
+    /* Fixed button labels fit comfortably. Keep the prior truncation
+     * if a future label does not, without formatting every usual row. */
+    if (left + right + 4U > sizeof(text))
+        snprintf(text, sizeof(text), "%s + %s", hold, pad);
+    else {
+        memcpy(text, hold, left);
+        memcpy(text + left, " + ", 3U);
+        memcpy(text + left + 3U, pad, right + 1U);
+    }
     return text;
 }
 

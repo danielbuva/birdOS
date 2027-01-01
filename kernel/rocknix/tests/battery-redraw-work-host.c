@@ -57,6 +57,25 @@ static void verify(int mode)
     }
     assert(percent==63 && history.count==4);
 }
+#ifdef BATTERY_AXIS_REFERENCE
+static void axis_reference(void)
+{
+    enum { LEFT=72, TOP=80+(KIT_H-480)/2, HIGH=300 };
+    static uint32_t actual[KIT_W*KIT_H];
+    setup(HISTORY);press_redraw(HISTORY);verify(HISTORY);
+    memcpy(actual,kit_canvas(),sizeof(actual));
+    kit_page("LAST 24 HOURS");
+    /* The original numeric ticks are separate from the bars and grid. */
+    for(int p=0;p<=100;p+=50) {
+        char label[8];snprintf(label,sizeof(label),"%d",p);
+        kit_text_right(LEFT-10,TOP+HIGH-p*HIGH/100-6,2,KIT_QUIET,label);
+    }
+    for(int y=TOP-8;y<TOP+HIGH+20;y++)
+        assert(!memcmp(actual+y*KIT_W,kit_canvas()+y*KIT_W,LEFT*sizeof(uint32_t)));
+    puts("PASS exact ordinary history axis labels and positions");
+}
+#endif
+
 int main(int argc,char **argv)
 {
 #ifdef BIRD_FIRST_PICTURE
@@ -77,6 +96,9 @@ int main(int argc,char **argv)
         return 2;
     }
     assert(argc==1);
+#ifdef BATTERY_AXIS_REFERENCE
+    axis_reference();
+#endif
     static uint32_t saved[KIT_W*KIT_H];
     for(int mode=0;mode<MODES;mode++) {
         setup(mode);press_redraw(mode);verify(mode);
