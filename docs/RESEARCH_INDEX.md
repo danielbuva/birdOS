@@ -27,6 +27,7 @@ not necessarily in the current build or installed on a handheld. See the
 
 ## Games, graphics and emulators
 
+- [First-game prefetch: rejected broad-warmup trial](FIRST_GAME_PREFETCH.md)
 - [First Game Boy launch: library byte budget](FIRST_GAME_LIBRARIES.md)
 - [Game settings owners](GAME_SETTINGS_OWNERS.md)
 - [Flycast AICA logical flags](FLYCAST_ARM7_REVIEW.md)

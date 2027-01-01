@@ -17,7 +17,7 @@ in use have independent identities.
   A split kernel has a whole fallback in the same build.
   [Update recovery](docs/ONE_BUILD_UPDATE.md) can also return to the
   previous build. Those are separate ways back.
-- [Menus](docs/FRONTENDS.md) share the catalogue, settings, game list
+- [Menus](docs/FRONTENDS.md) share the catalog, settings, game list
   and launch contract. [Apps](docs/APPS.md), [language packs](docs/LANGUAGES.md)
   and [configurator choices](docs/CHOICES.md) let owners select substantial
   capabilities while keeping accessories, offline use and accessibility viable.
