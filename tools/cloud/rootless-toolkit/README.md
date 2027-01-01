@@ -177,5 +177,24 @@ The ordinary Scraper status repaint gate uses the existing direct V3
 style test, which independently requires all three screen limits. Neither
 job changes the hourly host partitions, requires a service or physical
 screen, or rebases a limit. Guide's Q9 drift and SDK-dependent redraw gates
-remain separate. The first hosted run failed during native package installation;
-the repaired setup still needs a hosted run.
+remain separate. Run 53165482616 reached the actual redraw suites after
+the native setup repair (11/18 passed). Hosted-prefix reproductions found
+small dispatch changes confined to libc string operations despite exact
+rasters. Clock's host-only argument decoding was moved outside the press
+interval and checked across 16 ordinary environment lengths.
+
+A fixed diagnostic path (the same 45-byte virtual prefix as V4) alone
+passed 16/18 redraw suites after that Clock correction. The remaining
+Picture and Screen routes still exceeded their original ceilings by 14
+and 7 dispatches; the matched traces isolated path-dependent string
+alignment. The actual shared list row now copies the existing bounded
+63-byte value directly instead of formatting it through snprintf. This
+preserves the reused callback buffer, truncation and rendered text. The
+positive copy fixture covers seven lengths at all three resolutions and
+fails on the old generic-format call. With the fixed prefix and direct
+copy, both routes save 699 dispatches each under the matched guest
+recipe. All 182 comparable pre/post redraw rows retain exact rasters;
+64 count fewer dispatches and none increase. All 18 redraw, 26 guest
+memory and 33 user-budget suites pass locally, plus the selected five
+native host suites. No test was skipped or ceiling rebased. Hosted
+verification on the repaired main and real hardware are separate.

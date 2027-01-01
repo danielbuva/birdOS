@@ -1494,7 +1494,9 @@ void kit_list_row(struct kit_list *l, int row)
     const char *value = l->value ? l->value(l->data, row) : NULL;
     if (value && *value) {
         char copy[64];          /* label() may reuse value()'s buffer */
-        snprintf(copy, sizeof(copy), "%s", value);
+        size_t bytes = strnlen(value, sizeof(copy) - 1);
+        memcpy(copy, value, bytes);
+        copy[bytes] = 0;
 #if (KIT_NARROW || KIT_TALL) && defined(KIT_PICTURE_LIST)
         if (l->stack_long_value && height == 44 &&
             kit_text_width(l->label(l->data, row), l->scale) +
