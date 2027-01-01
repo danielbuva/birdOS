@@ -7,12 +7,12 @@ diff --git a/Makefile b/Makefile
 --- a/Makefile
 +++ b/Makefile
 @@ -242,7 +242,7 @@
- 
+
  $(TARGET): $(RARCH_OBJ) media.list start.ld
  	@$(if $(Q), $(shell echo echo LD $@),)
 -	$(Q)$(LINK) -o $@ $(RARCH_OBJ) -Wl,-T,start.ld,-z,pack-relative-relocs -Wl,--as-needed,--dynamic-list=media.list $(LIBS) $(LDFLAGS) $(LIBRARY_DIRS)
 +	$(Q)$(LINK) -o $@ $(RARCH_OBJ) -Wl,-T,start.ld,-z,pack-relative-relocs,--hash-style=gnu -Wl,--as-needed,--dynamic-list=media.list $(LIBS) $(LDFLAGS) $(LIBRARY_DIRS)
- 
+
  libretroarch-media.so: $(MEDIA_OBJ)
  	@$(if $(Q), $(shell echo echo LD $@),)
 diff --git a/audio/common/pipewire.c b/audio/common/pipewire.c
@@ -21,16 +21,16 @@ diff --git a/audio/common/pipewire.c b/audio/common/pipewire.c
 @@ -85,7 +85,7 @@
     return active ? st == PW_STREAM_STATE_STREAMING : st == PW_STREAM_STATE_PAUSED;
  }
- 
+
 -bool pipewire_core_init(pipewire_core_t **pw, const char *loop_name, const struct pw_registry_events *events)
 +bool bird_pwire_prepare(pipewire_core_t **pw, const char *loop_name)
  {
     retro_assert(!*pw);
- 
+
 @@ -116,7 +116,12 @@
     if (!(*pw)->ctx)
        return false;
- 
+
 -   if (pw_thread_loop_start((*pw)->thread_loop) < 0)
 +   return pw_thread_loop_start((*pw)->thread_loop) >= 0;
 +}
@@ -39,7 +39,7 @@ diff --git a/audio/common/pipewire.c b/audio/common/pipewire.c
 +{
 +   if (!*pw && !bird_pwire_prepare(pw, loop_name))
        return false;
- 
+
     pw_thread_loop_lock((*pw)->thread_loop);
 @@ -133,8 +138,11 @@
     if (events)
@@ -52,7 +52,7 @@ diff --git a/audio/common/pipewire.c b/audio/common/pipewire.c
 +      if (pw_registry_add_listener((*pw)->registry, &(*pw)->registry_listener, events, *pw) < 0)
 +         goto unlock;
     }
- 
+
     return true;
 diff --git a/audio/common/pipewire.h b/audio/common/pipewire.h
 --- a/audio/common/pipewire.h
@@ -60,11 +60,11 @@ diff --git a/audio/common/pipewire.h b/audio/common/pipewire.h
 @@ -52,6 +52,8 @@
     bool nonblock;
  } pipewire_core_t;
- 
+
 +bool bird_pwire_prepare(pipewire_core_t **pw, const char *loop_name);
 +
  bool pipewire_core_init(pipewire_core_t **pw, const char *loop_name, const struct pw_registry_events *events);
- 
+
  void pipewire_core_deinit(pipewire_core_t *pw);
 diff --git a/audio/drivers/pipewire.c b/audio/drivers/pipewire.c
 --- a/audio/drivers/pipewire.c
@@ -74,13 +74,13 @@ diff --git a/audio/drivers/pipewire.c b/audio/drivers/pipewire.c
  #include <spa/param/props.h>
  #include <pipewire/pipewire.h>
 +#include <pthread.h>
- 
+
  #include <boolean.h>
  #include <retro_miscellaneous.h>
 @@ -952,6 +953,47 @@
     unsetenv("BIRD_SOUND_GATE");
  }
- 
+
 +/* Make the private client while video starts. It cannot hear a process
 + * change or touch a route yet. Connecting, enumerating sinks, choosing
 + * latency and making a stream still happen after the server's ready gate. */
@@ -139,7 +139,7 @@ diff --git a/gfx/common/drm_common.c b/gfx/common/drm_common.c
 @@ -63,12 +63,16 @@
     return true;
  }
- 
+
 +/* Reuse the count made during normal connector selection. */
 +bool bird_dsi_alone;
 +
@@ -148,15 +148,15 @@ diff --git a/gfx/common/drm_common.c b/gfx/common/drm_common.c
     unsigned i;
     unsigned monitor_index_count = 0;
     unsigned monitor       = MAX(monitor_index, 1);
- 
+
 +   bird_dsi_alone = true;
     /* Enumerate all connectors. */
- 
+
     RARCH_LOG("[DRM] Found %d connectors.\n", g_drm_resources->count_connectors);
 @@ -78,6 +82,10 @@
        drmModeConnectorPtr conn = drmModeGetConnector(
              fd, g_drm_resources->connectors[i]);
- 
+
 +      if (!conn || (conn->connection != DRM_MODE_DISCONNECTED &&
 +            (conn->connection != DRM_MODE_CONNECTED ||
 +             conn->connector_type != DRM_MODE_CONNECTOR_DSI)))
@@ -167,10 +167,10 @@ diff --git a/gfx/common/drm_common.c b/gfx/common/drm_common.c
 @@ -92,6 +100,7 @@
        }
     }
- 
+
 +   bird_dsi_alone = bird_dsi_alone && monitor_index_count == 1;
     monitor_index_count = 0;
- 
+
     for (i = 0; (int)i < g_drm_resources->count_connectors; i++)
 diff --git a/gfx/drivers/gl3.c b/gfx/drivers/gl3.c
 --- a/gfx/drivers/gl3.c
@@ -187,7 +187,7 @@ diff --git a/gfx/drivers/gl3.c b/gfx/drivers/gl3.c
 @@ -3959,6 +3961,38 @@
     gl->chain.coords.tex_coord = gl->chain.tex_info.coord;
  }
- 
+
 +/* A software game can spend dozens of frames starting on black.
 + * The stock pass would copy only black RGB into the XRGB buffer we
 + * just cleared. Still upload the texture for frame repeats, warm the
@@ -238,62 +238,53 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 --- a/gfx/drivers_context/drm_ctx.c
 +++ b/gfx/drivers_context/drm_ctx.c
 @@ -33,6 +33,7 @@
- 
+
  #include <libdrm/drm.h>
  #include <gbm.h>
 +#include <pthread.h>
- 
+
  #include <errno.h>
  #include <stdio.h>
-@@ -126,6 +127,7 @@
+@@ -127,6 +128,7 @@
     unsigned fb_height;
     bool core_hw_context_enable;
     bool waiting_for_flip;
 +   bool bird_keep_mode;
  } gfx_ctx_drm_data_t;
- 
+
  struct drm_fb
-@@ -468,7 +470,8 @@
+@@ -490,7 +492,8 @@
     }
  #endif
- 
+
 -   egl_swap_buffers(drm);
 +   if (!drm->bird_keep_mode)
 +      egl_swap_buffers(drm);
- 
+
     return true;
- 
-@@ -621,6 +624,8 @@
-    unsigned width, height, stride, handle;
-    struct drm_fb *fb = (struct drm_fb*)calloc(1, sizeof(*fb));
- 
-+   if (!fb)
-+      return NULL;
-    fb->bo = bo;
- 
-    width  = gbm_bo_get_width(bo);
-@@ -674,74 +679,97 @@
+
+@@ -697,68 +700,87 @@
  static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
  {
     int timeout = 0;
- 
+
     if (!drm->waiting_for_flip)
        return false;
- 
+
     if (block)
        timeout = -1;
- 
+
     while (drm->waiting_for_flip)
     {
        if (!drm_wait_flip(timeout))
           break;
     }
- 
+
     if (drm->waiting_for_flip)
        return true;
- 
+
     /* Page flip has taken place. */
- 
+
 -   /* This buffer is not on-screen anymore. Release it to GBM. */
 -   gbm_surface_release_buffer(drm->gbm_surface, drm->bo);
 +   /* The first flip can replace the menu's buffer. It belongs to fbdev. */
@@ -304,26 +295,27 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
     /* This buffer is being shown now. */
     drm->bo = drm->next_bo;
 +   drm->next_bo = NULL;
- 
+
     return false;
  }
- 
- static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm)
+
+ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm, struct gbm_bo *drawn)
  {
     struct drm_fb *fb = NULL;
- 
-    drm->next_bo      = gbm_surface_lock_front_buffer(drm->gbm_surface);
+
+    drm->next_bo      = drawn;
     /* birdOS: without one the game goes on, and saves. */
     if (!drm->next_bo)
        return false;
     fb                = (struct drm_fb*)gbm_bo_get_user_data(drm->next_bo);
- 
+
     if (!fb)
+    {
        fb             = (struct drm_fb*)drm_fb_get_from_bo(drm->next_bo);
- 
-+   if (!fb)
-+      goto refused;
-+
+       if (!fb)
+          goto error;
+    }
+
     if (switch_mode)
     {
 +      drm->bird_keep_mode = false;
@@ -331,11 +323,11 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
        drmModeSetCrtc(g_drm_fd, g_crtc_id, fb->fb_id, 0, 0, &g_connector_id, 1, g_drm_mode);
        switch_mode = false;
     }
- 
+
     if (drmModePageFlip(g_drm_fd, g_crtc_id, fb->fb_id,
           DRM_MODE_PAGE_FLIP_EVENT, &drm->waiting_for_flip) == 0)
        return true;
- 
++
 +   /* An active mode alone does not guarantee that a page flip can
 +    * replace the old buffer (its format can differ, for example).
 +    * Use the normal blocking commit, with the game's picture. There
@@ -349,30 +341,19 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 +      drm->next_bo = NULL;
 +      return false;
 +   }
-+
-+refused:
+
+ error:
     /* birdOS: the menu may have taken the display while this game still saves
      * (docs/RETURN_PATH.md). No flip gives this picture back then, and after
      * four of them there'd be none left to draw on. */
     gbm_surface_release_buffer(drm->gbm_surface, drm->next_bo);
     drm->next_bo = NULL;
- 
+
     /* Failed to queue page flip. */
     return false;
  }
- 
- /* Ask when the GPU will have finished the picture just queued. */
- static int bird_pace_queued(struct gbm_bo *bo)
- {
-    int fence;
-    struct drm_fb *fb = (struct drm_fb*)gbm_bo_get_user_data(bo);
-    if (!bird_pace.read || bird_pace.blind || !fb)
-       return -1;
-    if (!fb->bird_buf)
-    {
-       int buf = -1;
-       if (!drmPrimeHandleToFD(g_drm_fd, gbm_bo_get_handle(bo).u32, DRM_CLOEXEC, &buf) && buf >= 0)
-@@ -798,11 +826,13 @@
+
+@@ -836,11 +858,13 @@
        RARCH_DBG("[KMS] modeswitch detected, doing GBM and EGL stuff.\n");
        if (drm->gbm_surface)
        {
@@ -387,9 +368,9 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 -         egl_ctx_data_t *egl = &drm->egl;
 +         drm->bo = NULL;
           eglDestroySurface(egl->dpy, egl->surf);
- 
+
           gbm_surface_destroy(drm->gbm_surface);
-@@ -901,10 +931,9 @@
+@@ -964,10 +988,9 @@
     if (drm->fd >= 0)
     {
        if (g_drm_fd >= 0)
@@ -400,12 +381,12 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 +      close(drm->fd);
 +      drm->fd = -1;
     }
- 
+
     drm->gbm_surface   = NULL;
-@@ -973,6 +1002,82 @@
+@@ -1036,6 +1059,82 @@
     drm->next_bo        = NULL;
- }
- 
++}
++
 +/* This work starts with the game. No core handle, setting or display
 + * object survives a session. Only create a GBM device. The normal video
 + * driver still chooses the connector, mode, format, context and surfaces. */
@@ -480,22 +461,22 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 +   bird_gbm.fd = -1;
 +   RARCH_LOG("[KMS] bird-start prepared GBM.\n");
 +   return true;
-+}
-+
+ }
+
  static void *gfx_ctx_drm_init(void *video_driver)
  {
     int fd, i;
-@@ -1001,7 +1106,8 @@
+@@ -1064,7 +1163,8 @@
     }
     gpu = gpu_descriptors->elems[gpu_index++].data;
- 
+
 -   drm->fd    = open(gpu, O_RDWR);
 +   if (!bird_take_gbm(drm, gpu))
 +      drm->fd = open(gpu, O_RDWR);
     if (drm->fd < 0)
     {
        RARCH_WARN("[KMS] Couldn't open DRM device.\n");
-@@ -1036,7 +1142,7 @@
+@@ -1099,7 +1199,7 @@
        drm->fb_width  = gfx_ctx_crt_switch_mode.hdisplay;
        drm->fb_height = gfx_ctx_crt_switch_mode.vdisplay;
     }
@@ -504,22 +485,22 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
     {
        drm->fb_width  = g_orig_crtc->mode.hdisplay;
        drm->fb_height = g_orig_crtc->mode.vdisplay;
-@@ -1049,7 +1155,8 @@
- 
+@@ -1112,7 +1212,8 @@
+
     drmSetMaster(g_drm_fd);
- 
+
 -   drm->gbm_dev      = gbm_create_device(fd);
 +   if (!drm->gbm_dev)
 +      drm->gbm_dev = gbm_create_device(fd);
- 
+
     if (!drm->gbm_dev)
     {
-@@ -1165,6 +1272,54 @@
+@@ -1228,6 +1329,54 @@
     }
     drmModeFreeResources(res);
     return best;
-+}
-+
+ }
+
 +/* The menu has already set up the display. Keep its picture until
 + * the first flip if the game chose those exact timings. In particular
 + * two modes with the same dimensions and name may refresh differently. */
@@ -566,12 +547,12 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 +   }
 +   drmModeFreeFB2(fb);
 +   return ok;
- }
- 
++}
++
  static bool gfx_ctx_drm_set_video_mode(void *data,
-@@ -1291,18 +1446,26 @@
+@@ -1354,24 +1503,26 @@
     }
- 
+
  #ifdef HAVE_EGL
 +   extern bool bird_launch_session;
 +   drm->bird_keep_mode = bird_launch_session && !drm->bo && !switch_mode &&
@@ -580,28 +561,31 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
     if (!gfx_ctx_drm_egl_set_video_mode(drm))
        goto error;
  #endif
- 
+
 -   drm->bo   = gbm_surface_lock_front_buffer(drm->gbm_surface);
--
--   if (!(fb = (struct drm_fb*)gbm_bo_get_user_data(drm->bo)))
--      fb     = drm_fb_get_from_bo(drm->bo);
--
--   if ((ret  = drmModeSetCrtc(g_drm_fd,
--         g_crtc_id, fb->fb_id, 0, 0, &g_connector_id, 1, g_drm_mode)) < 0)
+-   if (!drm->bo)
 -      goto error;
 +   if (!drm->bird_keep_mode)
 +   {
 +      drm->bo = gbm_surface_lock_front_buffer(drm->gbm_surface);
 +      if (!drm->bo)
 +         goto error;
-+
+
+-   if (!(fb = (struct drm_fb*)gbm_bo_get_user_data(drm->bo)))
+-   {
+-      fb     = drm_fb_get_from_bo(drm->bo);
+-      if (!fb)
 +      if (!(fb = (struct drm_fb*)gbm_bo_get_user_data(drm->bo)))
 +         fb = drm_fb_get_from_bo(drm->bo);
 +      if (!fb || (ret = drmModeSetCrtc(g_drm_fd,
 +            g_crtc_id, fb->fb_id, 0, 0, &g_connector_id, 1, g_drm_mode)) < 0)
-+         goto error;
-+   }
- 
+          goto error;
+    }
+
+-   if ((ret  = drmModeSetCrtc(g_drm_fd,
+-         g_crtc_id, fb->fb_id, 0, 0, &g_connector_id, 1, g_drm_mode)) < 0)
+-      goto error;
+-
     /* Audio sync and frame pacing follow the mode actually lit. Set it
      * quietly: no on-screen notice, and config_save_on_exit stays off. A game
 diff --git a/gfx/drivers_shader/shader_gl3.cpp b/gfx/drivers_shader/shader_gl3.cpp
@@ -613,7 +597,7 @@ diff --git a/gfx/drivers_shader/shader_gl3.cpp b/gfx/drivers_shader/shader_gl3.c
           const gl3_viewport &vp,
 -         const float *mvp);
 +         const float *mvp, bool cleared = false);
- 
+
     void set_frame_count(uint64_t count)
     {
 @@ -1694,7 +1694,7 @@
@@ -636,17 +620,17 @@ diff --git a/gfx/drivers_shader/shader_gl3.cpp b/gfx/drivers_shader/shader_gl3.c
     glDisableVertexAttribArray(0);
     glDisableVertexAttribArray(1);
 @@ -1892,7 +1893,7 @@
- 
+
     void set_input_texture(const gl3_filter_chain_texture &texture);
     void build_offscreen_passes(const gl3_viewport &vp);
 -   void build_viewport_pass(const gl3_viewport &vp, const float *mvp);
 +   void build_viewport_pass(const gl3_viewport &vp, const float *mvp, bool cleared);
     void end_frame();
- 
+
     void set_frame_count(uint64_t count);
 @@ -2057,7 +2058,7 @@
  }
- 
+
  void gl3_filter_chain::build_viewport_pass(
 -      const gl3_viewport &vp, const float *mvp)
 +      const gl3_viewport &vp, const float *mvp, bool cleared)
@@ -656,14 +640,14 @@ diff --git a/gfx/drivers_shader/shader_gl3.cpp b/gfx/drivers_shader/shader_gl3.c
 @@ -2097,7 +2098,7 @@
        source.address                 = passes.back()->get_address_mode();
     }
- 
+
 -   passes.back()->build_commands(original, source, vp, mvp);
 +   passes.back()->build_commands(original, source, vp, mvp, cleared);
- 
+
     /* For feedback FBOs, swap current and previous. */
     for (i = 0; i < passes.size(); i++)
 @@ -3325,9 +3326,9 @@
- 
+
  void gl3_filter_chain_build_viewport_pass(
        gl3_filter_chain_t *chain,
 -      const gl3_viewport *vp, const float *mvp)
@@ -673,7 +657,7 @@ diff --git a/gfx/drivers_shader/shader_gl3.cpp b/gfx/drivers_shader/shader_gl3.c
 +{
 +   chain->build_viewport_pass(*vp, mvp, cleared);
  }
- 
+
  void gl3_filter_chain_end_frame(gl3_filter_chain_t *chain)
 diff --git a/gfx/drivers_shader/shader_gl3.h b/gfx/drivers_shader/shader_gl3.h
 --- a/gfx/drivers_shader/shader_gl3.h
@@ -684,7 +668,7 @@ diff --git a/gfx/drivers_shader/shader_gl3.h b/gfx/drivers_shader/shader_gl3.h
        const struct gl3_viewport *vp,
 -      const float *mvp);
 +      const float *mvp, bool cleared);
- 
+
  gl3_filter_chain_t *gl3_filter_chain_create_default(
        enum glslang_filter_chain_filter filter);
 diff --git a/retroarch.c b/retroarch.c
@@ -693,7 +677,7 @@ diff --git a/retroarch.c b/retroarch.c
 @@ -6132,6 +6132,30 @@
  }
  #endif
- 
+
 +/* Only a new birdOS game session can use the launch path. The display
 + * may run in a separate thread. Set this once before starting drivers. */
 +bool bird_launch_session;
@@ -742,7 +726,7 @@ diff --git a/retroarch.c b/retroarch.c
 @@ -8126,6 +8160,21 @@
     verbosity_enabled = retroarch_parse_input_and_config(p_rarch,
           global_get_ptr(), argc, argv);
- 
+
 +   if (bird_game_start)
 +   {
 +      bird_main_session = true;
@@ -783,7 +767,7 @@ diff --git a/retroarch.c b/retroarch.c
     input_driver_init_command(input_st, settings);
 @@ -8497,6 +8558,10 @@
     return true;
- 
+
  error:
 +   bird_wait_for_gl = false;
 +   bird_end_sound();

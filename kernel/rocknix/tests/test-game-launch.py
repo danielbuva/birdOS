@@ -13,7 +13,7 @@ checks = repo / "tools/a53/first-picture"
 
 def postimage(patch):
     """Keep additions and context. The patches carry each tested function whole."""
-    return "\n".join(line[1:] if line.startswith((" ", "+")) and not line.startswith("+++ ")
+    return "\n".join(line[1:] if not line or (line.startswith((" ", "+")) and not line.startswith("+++ "))
                      else "@@" for line in patch.read_text().splitlines()
                      if not line.startswith("-")) + "\n"
 

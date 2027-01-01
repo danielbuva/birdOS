@@ -150,24 +150,28 @@ static void formats(void)
     assert(!bird_menu_buffer());
     assert(refs[3] == 2 && refs[7] == 2 && free_count == 2);
 }
+static bool queue(gfx_ctx_drm_data_t *drm)
+{
+    return gfx_ctx_drm_queue_flip(drm, gbm_surface_lock_front_buffer(drm->gbm_surface));
+}
 static void flip(int refuse, int owned_elsewhere)
 {
     gfx_ctx_drm_data_t d = { .bird_keep_mode = true };
     struct gbm_bo a = { .id = 11 }, b = { .id = 12 };
     reject = refuse; busy = owned_elsewhere; pages = commits = release_count = 0;
     next = NULL;
-    assert(!gfx_ctx_drm_queue_flip(&d));
+    assert(!queue(&d));
     next = &a;
     no_fb = true;
-    assert(!gfx_ctx_drm_queue_flip(&d));
+    assert(!queue(&d));
     assert(!a.held && d.bo == NULL && d.next_bo == NULL && pages == 0 && commits == 0);
     no_fb = false;
-    d.waiting_for_flip = gfx_ctx_drm_queue_flip(&d);
+    d.waiting_for_flip = queue(&d);
     assert(pages == 1 && commits == refuse);
     if (busy) {
         assert(!a.held && !d.waiting_for_flip && !d.bo && !d.next_bo && release_count == 2);
         busy = reject = 0;
-        d.waiting_for_flip = gfx_ctx_drm_queue_flip(&d);
+        d.waiting_for_flip = queue(&d);
     }
     if (d.waiting_for_flip) {
         assert(gfx_ctx_drm_wait_flip(&d, false));
@@ -178,10 +182,10 @@ static void flip(int refuse, int owned_elsewhere)
     next = &b;
     reject = 1;
     int n = commits;
-    assert(!gfx_ctx_drm_queue_flip(&d));
+    assert(!queue(&d));
     assert(commits == n && !b.held && a.held == 1);
     reject = 0;
-    d.waiting_for_flip = gfx_ctx_drm_queue_flip(&d);
+    d.waiting_for_flip = queue(&d);
     assert(d.waiting_for_flip && b.held == 1 && a.held == 1);
     assert(!gfx_ctx_drm_wait_flip(&d, true));
     assert(!a.held && b.held && d.bo == &b && !d.next_bo);
