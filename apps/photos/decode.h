@@ -36,6 +36,7 @@ struct scaler {
     const struct job *job;
     int in_w, in_h, out_w, out_h, orientation;
     int row, line;
+    int64_t bound;               /* input-area start of the current output row */
     uint32_t *sum;              /* 3 for each column */
     uint16_t *across;
 };

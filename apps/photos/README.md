@@ -44,14 +44,56 @@ There is no delete button. The file browser does that.
 
 ## Why it is quick
 
-- **Never larger than needed.** JPEG is made smaller while it is unpacked, in eighths, and everything is averaged down
-  row by row to the selected display's fitted size (720 x 480 on the RG34XX-SP). Going closer unpacks again for that size only.
+- **Never larger than needed.** JPEG is made smaller while it is unpacked, in eighths, and rows are averaged down only when needed
+  to the selected display's fitted size (720 x 480 on the RG34XX-SP). Going closer unpacks again for that size only.
 - **The small picture inside comes first.** Cameras store one in JPEG and HEIC. It stands there until the sharp one is ready.
 - **Ahead of the person.** In the grid the chosen picture is already being opened. While looking, the next two and the one before are.
 - **Up to four short-lived workers,** one for each core. They write into shared memory, and moving on ends work nobody needs.
   The viewer itself only draws. Without a press nothing runs.
 - **Only an open album holds pictures.** Its 96 thumbnails share one memory mapping. Each larger picture has its own.
   Going back to the album list frees them all.
+
+## Scaler work (AC2/AC3/AC5)
+
+**Host and guest, original patterns, January 1.** When the incoming row
+dimensions already equal the fitted dimensions, there is nothing to average:
+write the RGB bytes directly into the final oriented output. This removes
+two scratch allocations totaling 18 bytes per output column (12,960 B
+at 720, 11,520 B at 640). The scaled path still uses the same area
+arithmetic, but resolves the orientation once, retains the exact previous
+output-row boundary, and simplifies the reciprocal calculation without
+changing its integer quotient.
+
+A direct-only candidate and three intermediate variants were rejected:
+although identical pixels saved work on the no-resampling path, ordinary
+scaled controls gained as many as 16 counts (including tiny dimensions).
+The cumulative candidate avoids those increases on the observed workload.
+[Actual scaler gate](../../kernel/rocknix/tests/test-photos-scaler-ordinary.py):
+47 original small cases (including 1-pixel output, each scaling direction,
+scaled decoder input and rotations), 56 exact identity orientation/turn
+and screen-size rasters, and 47 matched ARM64 dispatch ceilings from the
+original scaler. Every dispatch comparison decreases, by 2–5,499.
+Example 17×13 no-resampling: 8,922 → 3,423 dispatches and 306 → 0
+scratch bytes. All four original full-system guest observations (three
+runs each, before frame serialization) stay at or below their prior peaks:
+
+| Original fixture, input → output | Peak KiB before | After |
+| --- | ---: | ---: |
+| 720×480 → 720×480 | 2896 | 2768 |
+| 720×480 → 360×240 | 1872 | 1872 |
+| 1×720 → 1×480 | 788 | 788 |
+| 360×240 decoded from 720×480 → 640×427 | 1744 | 1744 |
+
+The actual pinned decoder recipes also rebuilt and passed all 48 existing
+BMP/GIF/PNG/WebP/JPEG original-image checks and 12 HEIC thumbnail/full
+orientation checks (maximum channel error zero where the existing fixture
+requires exact color). No protected or user media was used.
+
+Run the ordinary scaler test with the established matched ARM64
+environment; with the pinned V4 guest variables it also supports
+`--guest-memory`. These are scratch allocation and guest work/peak
+measurements, not actual RG34XX-SP viewing latency or a full-system
+memory budget.
 
 ## Safe with files from anywhere
 
