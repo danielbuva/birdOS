@@ -49,10 +49,11 @@ static struct kit_event back_once(int timeout,void *data){
     assert(opens==1 && stats==1 && reads==2 && accesses==1 && closes==1);
     assert(notes.count==2 && notes.whole && !notes.locked);
     assert(!strcmp(notes.text[0],"First original note.") && !strcmp(notes.text[1],"Second original note."));
-    const uint32_t *canvas=kit_canvas();
     unsigned ink=0;
-    for(int y=80;y<280;y++)for(int x=50;x<KIT_W-50;x++)
-        ink+=canvas[y*KIT_W+x]==KIT_TEXT;
+    for(int y=80;y<280;y++) {
+        const uint32_t *row=kit_read_row(y);
+        for(int x=50;x<KIT_W-50;x++) ink+=row[x]==KIT_TEXT;
+    }
     assert(ink);
 #ifdef BIRD_FIRST_PICTURE
     first_picture_capture();

@@ -11,9 +11,11 @@ static char chip_name[]="Original Test GPU", driver[]="Driver 1.2.3";
 static unsigned ink(int l,int t,int r,int b)
 {
     unsigned n=0;
-    uint32_t *p=kit_canvas();
-    for(int y=t;y<b;y++)
-        for(int x=l;x<r;x++) n+=p[y*KIT_W+x]!=KIT_BACK;
+    /* Inspect the same rows the texture upload reads. */
+    for(int y=t;y<b;y++) {
+        const uint32_t *row=kit_read_row(y);
+        for(int x=l;x<r;x++) n+=row[x]!=KIT_BACK;
+    }
     return n;
 }
 #ifdef BIRD_FIRST_PICTURE

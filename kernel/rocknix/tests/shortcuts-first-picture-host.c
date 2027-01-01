@@ -55,10 +55,11 @@ static struct kit_event wait_kit(int timeout){
     assert(opens==1 && lines==3 && closes==1 && kit_opens==1);
     assert(chosen[0]==KIT_SELECT && chosen[1]==KIT_R1 && !odd);
     assert(list.count==ACTIONS);
-    const uint32_t *canvas=kit_canvas();
     unsigned ink=0;
-    for(int y=80;y<400;y++)for(int x=50;x<KIT_W-50;x++)
-        ink+=canvas[y*KIT_W+x]==KIT_TEXT;
+    for(int y=80;y<400;y++) {
+        const uint32_t *row=kit_read_row(y);
+        for(int x=50;x<KIT_W-50;x++) ink+=row[x]==KIT_TEXT;
+    }
     assert(ink);
 #ifdef BIRD_FIRST_PICTURE
     first_picture_capture();

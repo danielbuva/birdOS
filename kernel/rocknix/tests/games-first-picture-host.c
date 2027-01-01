@@ -21,10 +21,11 @@ static struct kit_event wait_fixture(int timeout){
     measure_end();
 #endif
     assert(timeout==-1 && opens==1 && !after);waits++;
-    const uint32_t *canvas=kit_canvas();
     unsigned ink=0;
-    for(int y=80;y<230;y++)for(int x=50;x<KIT_W-50;x++)
-        ink+=canvas[y*KIT_W+x]==KIT_TEXT;
+    for(int y=80;y<230;y++) {
+        const uint32_t *row=kit_read_row(y);
+        for(int x=50;x<KIT_W-50;x++) ink+=row[x]==KIT_TEXT;
+    }
     assert(ink);
 #ifdef BIRD_FIRST_PICTURE
     first_picture_capture();
