@@ -89,6 +89,15 @@ for d in rg35xxsp rg35xxh rg28xx rgcubexx; do python3 -B tools/device/screen.py 
 ```
 
 No production image was assembled.
+App-kit fallback framebuffer path, internal pad name, preferred event and
+scan bounds now consume existing compiled device facts, preserving name
+verification and ordinary fallback. The [actual kit host fixture](../kernel/rocknix/tests/test-kit-device-contract.py)
+checks original and fictional generated facts against in-memory device-name
+records, never actual system nodes. Both the old V1 and AA2 comparison
+outputs (including all 15 narrow group digests) stayed byte-identical before
+and after this change on the current five contracts. No device work or
+latency change claimed.
+
 No base dependency can be removed from these source comparisons alone;
 actual per-device file/ELF manifests and ordinary accessory/recovery tests
 are the next evidence for such a decision.

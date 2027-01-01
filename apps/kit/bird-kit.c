@@ -28,7 +28,7 @@
 
 /* A test build takes a file and a pipe instead of the panel and the pad. */
 #ifndef KIT_FB
-#define KIT_FB (getenv("KIT_FB") ? getenv("KIT_FB") : "/dev/fb0")
+#define KIT_FB (getenv("KIT_FB") ? getenv("KIT_FB") : BIRD_DEVICE_FRAMEBUFFER_NODE)
 #endif
 #ifndef KIT_RUN
 #define KIT_RUN (getenv("KIT_RUN") ? getenv("KIT_RUN") : "/run/bird")
@@ -46,8 +46,9 @@
 #define KIT_LOOK (getenv("KIT_LOOK") ? getenv("KIT_LOOK") : BIRD_LOOK_FILE)
 #endif
 #define QR_DIM_AFTER 5          /* times that: a phone reads it from a lit panel */
-#define PAD_NAME "H700 Gamepad"
-#define PAD_EVENT 4             /* where it is unless the kernel changes */
+#define PAD_NAME BIRD_DEVICE_INPUT_NAME
+#define PAD_EVENT ((int)BIRD_DEVICE_INPUT_PREFERRED_EVENT)
+#define PAD_SCAN_COUNT ((int)BIRD_DEVICE_INPUT_SCAN_COUNT)
 #define REPEAT_DELAY 350
 #define REPEAT_EVERY 70
 #define KEYBOARDS 4
@@ -820,7 +821,7 @@ static int open_pad(void)
     char name[128];
     if (test)
         return open(test, O_RDWR | O_NONBLOCK | O_CLOEXEC);
-    for (int i = -1; i < 32; i++) {
+    for (int i = -1; i < PAD_SCAN_COUNT; i++) {
         int event = i < 0 ? PAD_EVENT : i;
         if (device_name(event, name, sizeof(name)) && !strcmp(name, PAD_NAME))
             return open_event(event);
@@ -837,7 +838,7 @@ static bool volume_pressed(void)
         const char *test = getenv("KIT_VOLUME");
         char name[128];
         volume = test ? open(test, O_RDWR | O_NONBLOCK | O_CLOEXEC) : -1;
-        for (int event = 0; !test && volume < 0 && event < 32; event++)
+        for (int event = 0; !test && volume < 0 && event < PAD_SCAN_COUNT; event++)
             if (device_name(event, name, sizeof(name)) && !strcmp(name, "gpio-keys-volume"))
                 volume = open_event(event);
     }
@@ -872,7 +873,7 @@ static void open_keyboards(void)
             close(keyboards[i]);
         keyboards[i] = -1;
     }
-    for (int event = 0; event < 32 && n < KEYBOARDS; event++)
+    for (int event = 0; event < PAD_SCAN_COUNT && n < KEYBOARDS; event++)
         if (is_keyboard(event) && (keyboards[n] = open_event(event)) >= 0)
             n++;
     shift = ctrl = false;
