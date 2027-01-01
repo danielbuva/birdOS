@@ -1,0 +1,811 @@
+birdOS: start the game over the menu's active display mode.
+
+RetroArch 1.22.2, after the other system patches. See docs/GAME_LAUNCH.md.
+The changes have the license of each file they touch.
+
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -242,7 +242,7 @@
+ 
+ $(TARGET): $(RARCH_OBJ) media.list start.ld
+ 	@$(if $(Q), $(shell echo echo LD $@),)
+-	$(Q)$(LINK) -o $@ $(RARCH_OBJ) -Wl,-T,start.ld,-z,pack-relative-relocs -Wl,--as-needed,--dynamic-list=media.list $(LIBS) $(LDFLAGS) $(LIBRARY_DIRS)
++	$(Q)$(LINK) -o $@ $(RARCH_OBJ) -Wl,-T,start.ld,-z,pack-relative-relocs,--hash-style=gnu -Wl,--as-needed,--dynamic-list=media.list $(LIBS) $(LDFLAGS) $(LIBRARY_DIRS)
+ 
+ libretroarch-media.so: $(MEDIA_OBJ)
+ 	@$(if $(Q), $(shell echo echo LD $@),)
+diff --git a/audio/common/pipewire.c b/audio/common/pipewire.c
+--- a/audio/common/pipewire.c
++++ b/audio/common/pipewire.c
+@@ -85,7 +85,7 @@
+    return active ? st == PW_STREAM_STATE_STREAMING : st == PW_STREAM_STATE_PAUSED;
+ }
+ 
+-bool pipewire_core_init(pipewire_core_t **pw, const char *loop_name, const struct pw_registry_events *events)
++bool bird_pwire_prepare(pipewire_core_t **pw, const char *loop_name)
+ {
+    retro_assert(!*pw);
+ 
+@@ -116,7 +116,12 @@
+    if (!(*pw)->ctx)
+       return false;
+ 
+-   if (pw_thread_loop_start((*pw)->thread_loop) < 0)
++   return pw_thread_loop_start((*pw)->thread_loop) >= 0;
++}
++
++bool pipewire_core_init(pipewire_core_t **pw, const char *loop_name, const struct pw_registry_events *events)
++{
++   if (!*pw && !bird_pwire_prepare(pw, loop_name))
+       return false;
+ 
+    pw_thread_loop_lock((*pw)->thread_loop);
+@@ -133,8 +138,11 @@
+    if (events)
+    {
+       (*pw)->registry = pw_core_get_registry((*pw)->core, PW_VERSION_REGISTRY, 0);
++      if (!(*pw)->registry)
++         goto unlock;
+       spa_zero((*pw)->registry_listener);
+-      pw_registry_add_listener((*pw)->registry, &(*pw)->registry_listener, events, *pw);
++      if (pw_registry_add_listener((*pw)->registry, &(*pw)->registry_listener, events, *pw) < 0)
++         goto unlock;
+    }
+ 
+    return true;
+diff --git a/audio/common/pipewire.h b/audio/common/pipewire.h
+--- a/audio/common/pipewire.h
++++ b/audio/common/pipewire.h
+@@ -52,6 +52,8 @@
+    bool nonblock;
+ } pipewire_core_t;
+ 
++bool bird_pwire_prepare(pipewire_core_t **pw, const char *loop_name);
++
+ bool pipewire_core_init(pipewire_core_t **pw, const char *loop_name, const struct pw_registry_events *events);
+ 
+ void pipewire_core_deinit(pipewire_core_t *pw);
+diff --git a/audio/drivers/pipewire.c b/audio/drivers/pipewire.c
+--- a/audio/drivers/pipewire.c
++++ b/audio/drivers/pipewire.c
+@@ -18,6 +18,7 @@
+ #include <spa/utils/result.h>
+ #include <spa/param/props.h>
+ #include <pipewire/pipewire.h>
++#include <pthread.h>
+ 
+ #include <boolean.h>
+ #include <retro_miscellaneous.h>
+@@ -952,6 +953,47 @@
+    unsetenv("BIRD_SOUND_GATE");
+ }
+ 
++/* Make the private client while video starts. It cannot hear a process
++ * change or touch a route yet. Connecting, enumerating sinks, choosing
++ * latency and making a stream still happen after the server's ready gate. */
++static pthread_t bird_sound_thread;
++static bool bird_sound_pending;
++
++static void *bird_prepare_sound(void *unused)
++{
++   pipewire_core_t *pw = NULL;
++   (void)unused;
++   if (bird_pwire_prepare(&pw, "audio_driver"))
++      return pw;
++   if (pw)
++      pipewire_core_deinit(pw);
++   return NULL;
++}
++
++void bird_begin_sound(void)
++{
++   bird_sound_pending = !pthread_create(&bird_sound_thread, NULL, bird_prepare_sound, NULL);
++}
++
++static pipewire_core_t *bird_take_sound(void)
++{
++   void *result = NULL;
++   if (bird_sound_pending)
++   {
++      pthread_join(bird_sound_thread, &result);
++      bird_sound_pending = false;
++      RARCH_LOG("[PipeWire] bird-start local client: %d.\n", result != NULL);
++   }
++   return result;
++}
++
++void bird_end_sound(void)
++{
++   pipewire_core_t *unused = bird_take_sound();
++   if (unused)
++      pipewire_core_deinit(unused);
++}
++
+ static void *pwire_init(const char *device, unsigned rate,
+       unsigned latency,
+       unsigned block_frames,
+@@ -964,6 +1006,7 @@
+    audio->device  = device ? strdup(device) : NULL;
+    audio->rate    = rate;
+    audio->latency = latency;
++   audio->pw = bird_take_sound();
+    pwire_wait_server();
+    if (pwire_open(audio))
+    {
+diff --git a/gfx/common/drm_common.c b/gfx/common/drm_common.c
+--- a/gfx/common/drm_common.c
++++ b/gfx/common/drm_common.c
+@@ -63,12 +63,16 @@
+    return true;
+ }
+ 
++/* Reuse the count made during normal connector selection. */
++bool bird_dsi_alone;
++
+ bool drm_get_connector(int fd, unsigned monitor_index)
+ {
+    unsigned i;
+    unsigned monitor_index_count = 0;
+    unsigned monitor       = MAX(monitor_index, 1);
+ 
++   bird_dsi_alone = true;
+    /* Enumerate all connectors. */
+ 
+    RARCH_LOG("[DRM] Found %d connectors.\n", g_drm_resources->count_connectors);
+@@ -78,6 +82,10 @@
+       drmModeConnectorPtr conn = drmModeGetConnector(
+             fd, g_drm_resources->connectors[i]);
+ 
++      if (!conn || (conn->connection != DRM_MODE_DISCONNECTED &&
++            (conn->connection != DRM_MODE_CONNECTED ||
++             conn->connector_type != DRM_MODE_CONNECTOR_DSI)))
++         bird_dsi_alone = false;
+       if (conn)
+       {
+          bool connected = conn->connection == DRM_MODE_CONNECTED;
+@@ -92,6 +100,7 @@
+       }
+    }
+ 
++   bird_dsi_alone = bird_dsi_alone && monitor_index_count == 1;
+    monitor_index_count = 0;
+ 
+    for (i = 0; (int)i < g_drm_resources->count_connectors; i++)
+diff --git a/gfx/drivers/gl3.c b/gfx/drivers/gl3.c
+--- a/gfx/drivers/gl3.c
++++ b/gfx/drivers/gl3.c
+@@ -99,6 +99,8 @@
+    void *ctx_data;
+    gl3_filter_chain_t *filter_chain;
+    gl3_filter_chain_t *filter_chain_default;
++   bool bird_past_black;
++   bool bird_warmed;
+    GLuint *overlay_tex;
+    float *overlay_vertex_coord;
+    float *overlay_tex_coord;
+@@ -3959,6 +3961,38 @@
+    gl->chain.coords.tex_coord = gl->chain.tex_info.coord;
+ }
+ 
++/* A software game can spend dozens of frames starting on black.
++ * The stock pass would copy only black RGB into the XRGB buffer we
++ * just cleared. Still upload the texture for frame repeats, warm the
++ * shader on the first picture and keep the overlays and flip. */
++static bool bird_use_clear(gl3_t *gl, const void *frame, unsigned width,
++      unsigned height, unsigned pitch, uint64_t count, gl3_filter_chain_t *chain)
++{
++   static const unsigned char zeros[1024];
++   const unsigned char *row = (const unsigned char *)frame;
++   extern bool bird_launch_session;
++   unsigned y;
++
++   if (!bird_launch_session || !frame || frame == RETRO_HW_FRAME_BUFFER_VALID ||
++         count > 120 || !width || width > 512 || !height || height > 512 ||
++         gl->video_info.rgb32 || (gl->flags & GL3_FLAG_HW_RENDER_ENABLE) ||
++         (pitch & 1) || pitch < width * 2 || chain != gl->filter_chain_default ||
++         !string_is_equal(gl->ctx_driver->ident, "kms"))
++      goto normal;
++   for (y = 0; y < height; y++)
++      if (memcmp(row + (size_t)y * pitch, zeros, width * 2))
++         goto normal;
++
++   if (gl->bird_warmed)
++      return true;
++   gl->bird_warmed = true;
++   return false;
++
++normal:
++   gl->bird_past_black = true;
++   return false;
++}
++
+ static bool gl3_frame(void *data, const void *frame,
+       unsigned frame_width, unsigned frame_height,
+       uint64_t frame_count,
+@@ -4330,7 +4364,9 @@
+             &gl->filter_chain_vp,
+             (gl->flags & GL3_FLAG_HW_RENDER_BOTTOM_LEFT)
+             ? gl->mvp.data
+-            : gl->mvp_yflip.data);
++            : gl->mvp_yflip.data,
++            !gl->bird_past_black && bird_use_clear(gl, frame, frame_width,
++               frame_height, pitch, frame_count, filter_chain));
+       gl3_filter_chain_end_frame(filter_chain);
+    }
+ #endif /* HAVE_SLANG */
+diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
+--- a/gfx/drivers_context/drm_ctx.c
++++ b/gfx/drivers_context/drm_ctx.c
+@@ -33,6 +33,7 @@
+ 
+ #include <libdrm/drm.h>
+ #include <gbm.h>
++#include <pthread.h>
+ 
+ #include <errno.h>
+ #include <stdio.h>
+@@ -126,6 +127,7 @@
+    unsigned fb_height;
+    bool core_hw_context_enable;
+    bool waiting_for_flip;
++   bool bird_keep_mode;
+ } gfx_ctx_drm_data_t;
+ 
+ struct drm_fb
+@@ -468,7 +470,8 @@
+    }
+ #endif
+ 
+-   egl_swap_buffers(drm);
++   if (!drm->bird_keep_mode)
++      egl_swap_buffers(drm);
+ 
+    return true;
+ 
+@@ -621,6 +624,8 @@
+    unsigned width, height, stride, handle;
+    struct drm_fb *fb = (struct drm_fb*)calloc(1, sizeof(*fb));
+ 
++   if (!fb)
++      return NULL;
+    fb->bo = bo;
+ 
+    width  = gbm_bo_get_width(bo);
+@@ -674,74 +679,97 @@
+ static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
+ {
+    int timeout = 0;
+ 
+    if (!drm->waiting_for_flip)
+       return false;
+ 
+    if (block)
+       timeout = -1;
+ 
+    while (drm->waiting_for_flip)
+    {
+       if (!drm_wait_flip(timeout))
+          break;
+    }
+ 
+    if (drm->waiting_for_flip)
+       return true;
+ 
+    /* Page flip has taken place. */
+ 
+-   /* This buffer is not on-screen anymore. Release it to GBM. */
+-   gbm_surface_release_buffer(drm->gbm_surface, drm->bo);
++   /* The first flip can replace the menu's buffer. It belongs to fbdev. */
++   if (drm->bo)
++      gbm_surface_release_buffer(drm->gbm_surface, drm->bo);
++   else
++      drm->bird_keep_mode = false;
+    /* This buffer is being shown now. */
+    drm->bo = drm->next_bo;
++   drm->next_bo = NULL;
+ 
+    return false;
+ }
+ 
+ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm)
+ {
+    struct drm_fb *fb = NULL;
+ 
+    drm->next_bo      = gbm_surface_lock_front_buffer(drm->gbm_surface);
+    /* birdOS: without one the game goes on, and saves. */
+    if (!drm->next_bo)
+       return false;
+    fb                = (struct drm_fb*)gbm_bo_get_user_data(drm->next_bo);
+ 
+    if (!fb)
+       fb             = (struct drm_fb*)drm_fb_get_from_bo(drm->next_bo);
+ 
++   if (!fb)
++      goto refused;
++
+    if (switch_mode)
+    {
++      drm->bird_keep_mode = false;
+       RARCH_DBG("[KMS] modeswitch detected, creating the new CRTC.\n");
+       drmModeSetCrtc(g_drm_fd, g_crtc_id, fb->fb_id, 0, 0, &g_connector_id, 1, g_drm_mode);
+       switch_mode = false;
+    }
+ 
+    if (drmModePageFlip(g_drm_fd, g_crtc_id, fb->fb_id,
+          DRM_MODE_PAGE_FLIP_EVENT, &drm->waiting_for_flip) == 0)
+       return true;
+ 
++   /* An active mode alone does not guarantee that a page flip can
++    * replace the old buffer (its format can differ, for example).
++    * Use the normal blocking commit, with the game's picture. There
++    * is no pending event. Keep this buffer until the next flip. */
++   if (drm->bird_keep_mode && !drm->bo &&
++         !drmModeSetCrtc(g_drm_fd, g_crtc_id, fb->fb_id,
++            0, 0, &g_connector_id, 1, g_drm_mode))
++   {
++      drm->bird_keep_mode = false;
++      drm->bo = drm->next_bo;
++      drm->next_bo = NULL;
++      return false;
++   }
++
++refused:
+    /* birdOS: the menu may have taken the display while this game still saves
+     * (docs/RETURN_PATH.md). No flip gives this picture back then, and after
+     * four of them there'd be none left to draw on. */
+    gbm_surface_release_buffer(drm->gbm_surface, drm->next_bo);
+    drm->next_bo = NULL;
+ 
+    /* Failed to queue page flip. */
+    return false;
+ }
+ 
+ /* Ask when the GPU will have finished the picture just queued. */
+ static int bird_pace_queued(struct gbm_bo *bo)
+ {
+    int fence;
+    struct drm_fb *fb = (struct drm_fb*)gbm_bo_get_user_data(bo);
+    if (!bird_pace.read || bird_pace.blind || !fb)
+       return -1;
+    if (!fb->bird_buf)
+    {
+       int buf = -1;
+       if (!drmPrimeHandleToFD(g_drm_fd, gbm_bo_get_handle(bo).u32, DRM_CLOEXEC, &buf) && buf >= 0)
+@@ -798,11 +826,13 @@
+       RARCH_DBG("[KMS] modeswitch detected, doing GBM and EGL stuff.\n");
+       if (drm->gbm_surface)
+       {
++         egl_ctx_data_t *egl = &drm->egl;
++         /* Complete a pending flip before destroying its surface. */
++         if (gfx_ctx_drm_wait_flip(drm, true))
++            return;
+          if (drm->bo)
+             gbm_surface_release_buffer(drm->gbm_surface, drm->bo);
+-         if (drm->next_bo)
+-            gbm_surface_release_buffer(drm->gbm_surface, drm->bo);
+-         egl_ctx_data_t *egl = &drm->egl;
++         drm->bo = NULL;
+          eglDestroySurface(egl->dpy, egl->surf);
+ 
+          gbm_surface_destroy(drm->gbm_surface);
+@@ -901,10 +931,9 @@
+    if (drm->fd >= 0)
+    {
+       if (g_drm_fd >= 0)
+-      {
+          drmDropMaster(g_drm_fd);
+-         close(drm->fd);
+-      }
++      close(drm->fd);
++      drm->fd = -1;
+    }
+ 
+    drm->gbm_surface   = NULL;
+@@ -973,6 +1002,82 @@
+    drm->next_bo        = NULL;
+ }
+ 
++/* This work starts with the game. No core handle, setting or display
++ * object survives a session. Only create a GBM device. The normal video
++ * driver still chooses the connector, mode, format, context and surfaces. */
++#define BIRD_PANEL_CARD "/dev/dri/card1"
++
++static struct
++{
++   pthread_t thread;
++   bool pending;
++   struct gbm_device *device;
++   int fd;
++} bird_gbm = { .fd = -1 };
++
++static void *bird_prepare_gbm(void *unused)
++{
++   int fd = open(BIRD_PANEL_CARD, O_RDWR | O_CLOEXEC);
++   (void)unused;
++   if (fd < 0)
++      return NULL;
++   /* An open can grant master on an idle card. Leave it free until the
++    * normal KMS driver actually selects that card. */
++   drmDropMaster(fd);
++   bird_gbm.device = gbm_create_device(fd);
++   if (bird_gbm.device)
++      bird_gbm.fd = fd;
++   else
++      close(fd);
++   return NULL;
++}
++
++void bird_begin_graphics(void)
++{
++   bird_gbm.pending = !pthread_create(&bird_gbm.thread, NULL, bird_prepare_gbm, NULL);
++}
++
++static void bird_join_gbm(void)
++{
++   if (bird_gbm.pending)
++   {
++      pthread_join(bird_gbm.thread, NULL);
++      bird_gbm.pending = false;
++   }
++}
++
++void bird_end_graphics(void)
++{
++   bird_join_gbm();
++   if (bird_gbm.device)
++   {
++      gbm_device_destroy(bird_gbm.device);
++      close(bird_gbm.fd);
++      bird_gbm.device = NULL;
++      bird_gbm.fd = -1;
++   }
++}
++
++static bool bird_take_gbm(gfx_ctx_drm_data_t *drm, const char *gpu)
++{
++   if (strcmp(gpu, BIRD_PANEL_CARD))
++      return false;
++
++   bird_join_gbm();
++   if (!bird_gbm.device || drmSetMaster(bird_gbm.fd))
++   {
++      bird_end_graphics();
++      return false;
++   }
++
++   drm->fd = bird_gbm.fd;
++   drm->gbm_dev = bird_gbm.device;
++   bird_gbm.device = NULL;
++   bird_gbm.fd = -1;
++   RARCH_LOG("[KMS] bird-start prepared GBM.\n");
++   return true;
++}
++
+ static void *gfx_ctx_drm_init(void *video_driver)
+ {
+    int fd, i;
+@@ -1001,7 +1106,8 @@
+    }
+    gpu = gpu_descriptors->elems[gpu_index++].data;
+ 
+-   drm->fd    = open(gpu, O_RDWR);
++   if (!bird_take_gbm(drm, gpu))
++      drm->fd = open(gpu, O_RDWR);
+    if (drm->fd < 0)
+    {
+       RARCH_WARN("[KMS] Couldn't open DRM device.\n");
+@@ -1036,7 +1142,7 @@
+       drm->fb_width  = gfx_ctx_crt_switch_mode.hdisplay;
+       drm->fb_height = gfx_ctx_crt_switch_mode.vdisplay;
+    }
+-   else if (g_orig_crtc->mode_valid)
++   else if (g_orig_crtc && g_orig_crtc->mode_valid)
+    {
+       drm->fb_width  = g_orig_crtc->mode.hdisplay;
+       drm->fb_height = g_orig_crtc->mode.vdisplay;
+@@ -1049,7 +1155,8 @@
+ 
+    drmSetMaster(g_drm_fd);
+ 
+-   drm->gbm_dev      = gbm_create_device(fd);
++   if (!drm->gbm_dev)
++      drm->gbm_dev = gbm_create_device(fd);
+ 
+    if (!drm->gbm_dev)
+    {
+@@ -1165,6 +1272,54 @@
+    }
+    drmModeFreeResources(res);
+    return best;
++}
++
++/* The menu has already set up the display. Keep its picture until
++ * the first flip if the game chose those exact timings. In particular
++ * two modes with the same dimensions and name may refresh differently. */
++static bool bird_same_mode(const drmModeCrtc *c, const drmModeModeInfo *m)
++{
++   const drmModeModeInfo *a;
++   if (!c || !m || !c->mode_valid || !c->buffer_id || c->x || c->y ||
++         c->width != m->hdisplay || c->height != m->vdisplay ||
++         c->crtc_id != g_crtc_id)
++      return false;
++   a = &c->mode;
++   return a->clock == m->clock && a->flags == m->flags &&
++      a->hdisplay == m->hdisplay && a->hsync_start == m->hsync_start &&
++      a->hsync_end == m->hsync_end && a->htotal == m->htotal &&
++      a->hskew == m->hskew && a->vdisplay == m->vdisplay &&
++      a->vsync_start == m->vsync_start && a->vsync_end == m->vsync_end &&
++      a->vtotal == m->vtotal && a->vscan == m->vscan;
++}
++
++static bool bird_menu_buffer(void)
++{
++   extern bool bird_dsi_alone;
++   drmModeFB2 *fb;
++   bool ok;
++   unsigned i, j;
++   if (!bird_dsi_alone || !g_drm_connector ||
++         g_drm_connector->connector_type != DRM_MODE_CONNECTOR_DSI ||
++         !g_drm_connector->encoder_id ||
++         g_connector_id != g_drm_connector->connector_id)
++      return false;
++   fb = drmModeGetFB2(g_drm_fd, g_orig_crtc->buffer_id);
++   if (!fb)
++      return false;
++   ok = fb->pixel_format == GBM_FORMAT_XRGB8888 &&
++      fb->width == g_orig_crtc->width && fb->height == g_orig_crtc->height;
++   /* GETFB2 gives us new GEM handles. A handle can serve several planes. */
++   for (i = 0; i < 4; i++)
++   {
++      if (!fb->handles[i])
++         continue;
++      for (j = 0; j < i && fb->handles[j] != fb->handles[i]; j++) {}
++      if (j == i)
++         drmCloseBufferHandle(g_drm_fd, fb->handles[i]);
++   }
++   drmModeFreeFB2(fb);
++   return ok;
+ }
+ 
+ static bool gfx_ctx_drm_set_video_mode(void *data,
+@@ -1291,18 +1446,26 @@
+    }
+ 
+ #ifdef HAVE_EGL
++   extern bool bird_launch_session;
++   drm->bird_keep_mode = bird_launch_session && !drm->bo && !switch_mode &&
++      bird_same_mode(g_orig_crtc, g_drm_mode) && bird_menu_buffer();
++   RARCH_LOG("[KMS] Start with menu buffer: %d.\n", drm->bird_keep_mode);
+    if (!gfx_ctx_drm_egl_set_video_mode(drm))
+       goto error;
+ #endif
+ 
+-   drm->bo   = gbm_surface_lock_front_buffer(drm->gbm_surface);
+-
+-   if (!(fb = (struct drm_fb*)gbm_bo_get_user_data(drm->bo)))
+-      fb     = drm_fb_get_from_bo(drm->bo);
+-
+-   if ((ret  = drmModeSetCrtc(g_drm_fd,
+-         g_crtc_id, fb->fb_id, 0, 0, &g_connector_id, 1, g_drm_mode)) < 0)
+-      goto error;
++   if (!drm->bird_keep_mode)
++   {
++      drm->bo = gbm_surface_lock_front_buffer(drm->gbm_surface);
++      if (!drm->bo)
++         goto error;
++
++      if (!(fb = (struct drm_fb*)gbm_bo_get_user_data(drm->bo)))
++         fb = drm_fb_get_from_bo(drm->bo);
++      if (!fb || (ret = drmModeSetCrtc(g_drm_fd,
++            g_crtc_id, fb->fb_id, 0, 0, &g_connector_id, 1, g_drm_mode)) < 0)
++         goto error;
++   }
+ 
+    /* Audio sync and frame pacing follow the mode actually lit. Set it
+     * quietly: no on-screen notice, and config_save_on_exit stays off. A game
+diff --git a/gfx/drivers_shader/shader_gl3.cpp b/gfx/drivers_shader/shader_gl3.cpp
+--- a/gfx/drivers_shader/shader_gl3.cpp
++++ b/gfx/drivers_shader/shader_gl3.cpp
+@@ -732,7 +732,7 @@
+          const Texture &original,
+          const Texture &source,
+          const gl3_viewport &vp,
+-         const float *mvp);
++         const float *mvp, bool cleared = false);
+ 
+    void set_frame_count(uint64_t count)
+    {
+@@ -1694,7 +1694,7 @@
+       const Texture &original,
+       const Texture &source,
+       const gl3_viewport &vp,
+-      const float *mvp)
++      const float *mvp, bool cleared)
+ {
+    curr_vp          = vp;
+    Size2D size      = get_output_size(
+@@ -1834,7 +1834,8 @@
+                          reinterpret_cast<void *>(uintptr_t(0)));
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float),
+                          reinterpret_cast<void *>(uintptr_t(2 * sizeof(float))));
+-   glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
++   if (!cleared)
++      glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glDisableVertexAttribArray(0);
+    glDisableVertexAttribArray(1);
+@@ -1892,7 +1893,7 @@
+ 
+    void set_input_texture(const gl3_filter_chain_texture &texture);
+    void build_offscreen_passes(const gl3_viewport &vp);
+-   void build_viewport_pass(const gl3_viewport &vp, const float *mvp);
++   void build_viewport_pass(const gl3_viewport &vp, const float *mvp, bool cleared);
+    void end_frame();
+ 
+    void set_frame_count(uint64_t count);
+@@ -2057,7 +2058,7 @@
+ }
+ 
+ void gl3_filter_chain::build_viewport_pass(
+-      const gl3_viewport &vp, const float *mvp)
++      const gl3_viewport &vp, const float *mvp, bool cleared)
+ {
+    unsigned i;
+    /* First frame, make sure our history and
+@@ -2097,7 +2098,7 @@
+       source.address                 = passes.back()->get_address_mode();
+    }
+ 
+-   passes.back()->build_commands(original, source, vp, mvp);
++   passes.back()->build_commands(original, source, vp, mvp, cleared);
+ 
+    /* For feedback FBOs, swap current and previous. */
+    for (i = 0; i < passes.size(); i++)
+@@ -3325,9 +3326,9 @@
+ 
+ void gl3_filter_chain_build_viewport_pass(
+       gl3_filter_chain_t *chain,
+-      const gl3_viewport *vp, const float *mvp)
+-{
+-   chain->build_viewport_pass(*vp, mvp);
++      const gl3_viewport *vp, const float *mvp, bool cleared)
++{
++   chain->build_viewport_pass(*vp, mvp, cleared);
+ }
+ 
+ void gl3_filter_chain_end_frame(gl3_filter_chain_t *chain)
+diff --git a/gfx/drivers_shader/shader_gl3.h b/gfx/drivers_shader/shader_gl3.h
+--- a/gfx/drivers_shader/shader_gl3.h
++++ b/gfx/drivers_shader/shader_gl3.h
+@@ -161,7 +161,7 @@
+ void gl3_filter_chain_build_viewport_pass(
+       gl3_filter_chain_t *chain,
+       const struct gl3_viewport *vp,
+-      const float *mvp);
++      const float *mvp, bool cleared);
+ 
+ gl3_filter_chain_t *gl3_filter_chain_create_default(
+       enum glslang_filter_chain_filter filter);
+diff --git a/retroarch.c b/retroarch.c
+--- a/retroarch.c
++++ b/retroarch.c
+@@ -6132,6 +6132,30 @@
+ }
+ #endif
+ 
++/* Only a new birdOS game session can use the launch path. The display
++ * may run in a separate thread. Set this once before starting drivers. */
++bool bird_launch_session;
++static bool bird_game_start;
++static bool bird_main_session;
++static bool bird_software_game;
++static bool bird_n64_game;
++static bool bird_wait_for_gl;
++void bird_begin_graphics(void);
++void bird_end_graphics(void);
++void bird_begin_sound(void);
++void bird_end_sound(void);
++
++/* N64 sets its renderer's Mesa cache just before SET_HW_RENDER.
++ * It is safe to open the GPU then, while the core opens its cartridge. */
++void bird_gles_requested(void)
++{
++   if (bird_wait_for_gl)
++   {
++      bird_wait_for_gl = false;
++      bird_begin_graphics();
++   }
++}
++
+ /**
+  * main_entry:
+  *
+@@ -6475,7 +6499,17 @@
+    if (argc == 7 && !strcmp(argv[1], "--bird-session"))
+    {
+       extern int bird_prepare_session(char **args);
++      /* A hardware core can set the renderer and its Mesa shader
++       * file while loading. Never open the GPU ahead of that decision.
++       * Use the system copy, never a replacement from another folder. */
++      const char *dir = getenv("BIRD_PROVIDER_DIR");
++      bool system_core = dir && !strcmp(dir, "/usr/lib/libretro");
++      bird_n64_game = system_core && !strcmp(argv[3], "mupen64plus_next");
++      bird_software_game = system_core &&
++            (!strcmp(argv[3], "gambatte") || !strcmp(argv[3], "snes9x") ||
++             !strcmp(argv[3], "pcsx_rearmed"));
+       argc = bird_prepare_session(argv);
++      bird_launch_session = bird_game_start = argc > 0;
+       if (argc < 0)
+          return 1;
+    }
+@@ -8126,6 +8160,21 @@
+    verbosity_enabled = retroarch_parse_input_and_config(p_rarch,
+          global_get_ptr(), argc, argv);
+ 
++   if (bird_game_start)
++   {
++      bird_main_session = true;
++      bird_game_start = false;
++      if (string_is_equal(settings->arrays.video_driver, "glcore") &&
++            (!settings->arrays.video_context_driver[0] ||
++             string_is_equal(settings->arrays.video_context_driver, "kms")))
++      {
++         if (bird_software_game)
++            bird_begin_graphics();
++         else
++            bird_wait_for_gl = bird_n64_game;
++      }
++   }
++
+ #ifdef __APPLE__
+    /* This doesn't have to be apple specific but it's currently the only
+     * platform that doesn't call dir_check_defaults(). This does exactly the
+@@ -8428,7 +8477,19 @@
+ #endif
+          );
+ #endif
++   bird_wait_for_gl = false;
++   {
++      audio_driver_state_t *sound = audio_state_get_ptr();
++      if (bird_main_session && settings->bools.audio_enable && !sound->callback.callback &&
++          !sound->context_audio_data && sound->current_audio &&
++          string_is_equal(sound->current_audio->ident, "pipewire") &&
++          string_is_equal(settings->arrays.audio_driver, "pipewire"))
++         bird_begin_sound();
++   }
+    drivers_init(settings, DRIVERS_CMD_ALL, (enum driver_lifetime_flags)0, verbosity_enabled);
++   bird_end_sound();
++   bird_end_graphics();
++   bird_main_session = false;
+ #ifdef HAVE_COMMAND
+    input_driver_deinit_command(input_st);
+    input_driver_init_command(input_st, settings);
+@@ -8497,6 +8558,10 @@
+    return true;
+ 
+ error:
++   bird_wait_for_gl = false;
++   bird_end_sound();
++   bird_end_graphics();
++   bird_main_session = false;
+    command_event(CMD_EVENT_CORE_DEINIT, NULL);
+    runloop_state_get_ptr()->flags            &= ~RUNLOOP_FLAG_IS_INITED;
+    global->flags &= ~GLOB_FLG_INIT_IN_PROGRESS;
+diff --git a/runloop.c b/runloop.c
+--- a/runloop.c
++++ b/runloop.c
+@@ -2347,6 +2347,13 @@
+          }
+          else
+             memcpy(hwr, cb, sizeof(*cb));
++         if (cb->context_type == RETRO_HW_CONTEXT_OPENGLES2 ||
++               cb->context_type == RETRO_HW_CONTEXT_OPENGLES3 ||
++               cb->context_type == RETRO_HW_CONTEXT_OPENGLES_VERSION)
++         {
++            extern void bird_gles_requested(void);
++            bird_gles_requested();
++         }
+ #ifdef DEBUG
+          RARCH_DBG("[Environ] Reached end of SET_HW_RENDER.\n");
+ #endif

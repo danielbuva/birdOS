@@ -3,6 +3,116 @@
 What happens between pressing A on a game and seeing its first picture, how long each part takes, and what could be
 faster.
 
+## Starting over the menu's picture
+
+Four experiments are off. All keep a fresh process for each launch.
+They leave power-on and browsing unchanged. A process kept
+ready at the menu would either repeat most of its work or have to give
+the next game its threads, devices and settings. Instead, Linux can keep
+showing the page the menu left on the display.
+
+### RetroArch
+
+`game_launch` in [apps.sh](../tools/system/apps.sh) applies
+[the frontend patch](../tools/system/bird-game-launch.patch).
+The ordinary session still selects the emulator, files, controller
+layout and settings. The changes are in the work after that choice.
+
+- On the built-in panel alone, compare the active mode with the mode
+  the game chose, including the clock and blanking intervals. Check the
+  position, dimensions and format of the current buffer. If they agree,
+  the first page flip can put the game on the screen. The display driver
+  skips its separate black picture and initial mode change. It never
+  gives the menu's buffer to GBM. A refused flip uses the ordinary
+  blocking commit with the game's own buffer. A TV, another mode or a
+  missing answer from the driver keeps the usual startup.
+- For the system copies of Gambatte, Snes9x and PCSX ReARMed with
+  glcore and KMS, make a GBM device while the core loads. ParaLLEl N64
+  can start this when it requests OpenGL ES, after choosing its renderer.
+  Only the normal video driver can take the device and set up the screen.
+- Prepare the local PipeWire client while video starts. The server
+  must still have had its chance to restore volume before the client
+  connects. Choosing a route and making the stream stay in the sound
+  driver. If either worker fails, the regular driver does its own setup.
+  Join both workers and close anything unused, including on failed starts.
+- A game can draw only black for many refreshes. After the first draw,
+  the stock shader can leave the cleared buffer alone for another all-zero
+  RGB565 picture. The upload, overlays, flip, sound and emulation still
+  run. The check ends at the first nonzero pixel or ineligible frame.
+  A hardware renderer and custom shaders keep their own drawing.
+
+The save claim and both warmup frames before applying a saved position
+stay in place. A game can show its title before it restores. A first
+visible picture alone cannot establish the time to resume.
+
+The executable keeps the GNU lookup table for dynamic symbols. The
+system loader already uses it. Leaving out the duplicate System V
+table makes room for the extra code without changing the list of
+symbols exported to the media module. Check the read-ahead after
+linking. A small shift of a section across a block boundary can add
+a whole block to the work after the menu appears.
+
+For each staged root, compare the RetroArch line from
+`echo /usr/bin/retroarch | python3 -B tools/system/start-blocks.py "$ROOT"`.
+It should ask for the same blocks. Also check the line in
+`usr/lib/bird/first-game` in the finished system.
+
+### Built-in OpenGL programs
+
+`game_programs` in [apps.sh](../tools/system/apps.sh) can be tried
+independently of the display change. On each launch the same shaders
+for text, blending and the game picture usually pass through a C++
+translator before the graphics driver sees them. The [generator](../tools/system/game-programs.py)
+runs the translator from this copy of RetroArch on the build computer.
+It saves the GLSL source, vertex attributes and texture bindings for
+OpenGL ES 3.1 and 3.2 in the executable.
+
+The [GL driver patch](../tools/system/bird-gl-programs.patch) compares
+the target version, uniform layout, both lengths and every byte of
+both SPIR-V programs. Any other combination goes through the original
+translator, as does a pair the driver refuses to compile or link.
+The graphics driver still builds the actual program on the handheld.
+Reflection, user shaders and graphics settings stay available.
+
+With this option on, the [builder check](../tools/system/check-game-programs.cpp)
+compares the calls to GL for all eight combinations. It changes each
+input word in turn and simulates failed shader compilation, program
+creation and linking. The startup list leaves the GLSL translator code
+for later. The stripped executable must fit the original read-ahead
+budget of 45 blocks. Check cold launches with a custom shader as well
+as the default one. A custom shader may now have to read those pages.
+
+### ParaLLEl N64
+
+`n64_first` in [cores.sh](../tools/system/cores.sh) applies
+[the core patch](../tools/system/parallel-first.patch). The first
+power-on of the core's static machine can use the zero values already
+in its two address translation tables and its block pointers. It still
+marks every code page invalid. Another machine, a reset and subsequent
+initializations clear the tables as usual. No translator or saved state
+format changes.
+
+A separate switch, `n64_map`, applies [the page preparation](../tools/system/parallel-map.patch).
+On a first start with the Ari64 recompiler, Linux must supply writable
+pages for an 8 MiB address map. Ask for the whole pages inside it while
+the emulated machine powers on and clears its own RAM. Join the worker
+before executing the boot code. No map entry is read or written by the
+worker. The original loops still initialize every entry, even if the
+request failed halfway. A reset, either interpreter and the other
+recompiler take the old path. Compare first pictures, time in play and
+peak memory. The same pages are written a little earlier and a thread
+needs a stack until power-on finishes.
+
+### Checks
+
+Run `./run-host-tests.sh game-launch game-programs first-picture` for the mode checks,
+buffer ownership, failed preparations, black pixels, dirty resets and
+measurement tests. [Counting a game start](../tools/a53/first-picture/)
+covers the four consoles, the two cache conditions, a completed flip
+on a real display and an injected failure. The guest draws in software,
+so avoiding a black draw can save many more instructions there than on
+a handheld with a GPU.
+
 ## Checked against the recordings (2026-12-24)
 
 - **Game Boy holds.** In the first `f-pre` start and all five of `f-gb-warmcold` the save claim comes 133 to 137 ms

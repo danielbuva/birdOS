@@ -45,6 +45,7 @@ CASES = {
     # By name, and the emulators' change runs the checks of saves in the apps step.
     S+"kernel.sh": {"boot"}, S+"exfat-rename.patch": {"boot"}, "kernel/uboot-fast/base.config": {"boot"},
     S+"cores.sh": {"cores", "apps"}, S+"parallel-renderer.patch": {"cores", "apps"}, S+"cores.lock": {"cores", "apps"},
+    S+"bird-gl-programs.patch": {"apps"}, S+"game-programs.py": {"apps"}, S+"check-game-programs.cpp": {"apps"},
     S+"apps.sh": {"apps"}, S+"bird-pipewire.patch": {"apps"}, S+"armhf.sources": {"apps"},
     S+"check-handover.py": {"apps"}, "kernel/rocknix/stock-root/bird-kiosk.c": {"apps"},
     S+"reader.patch": {"providers"}, S+"reader.sources": {"providers"}, S+"ppsspp.patch": {"providers"},
@@ -132,6 +133,8 @@ with tempfile.TemporaryDirectory(prefix="bird-steps.") as tmp:
             assert found == 1, name
         return lambda: recipe.write_text(text)
     assert rebuilt(flip("n64_corner", "n64_translate")) == {"mupen64plus_next"}
+    assert rebuilt(flip("n64_first")) == {"mupen64plus_next"}
+    assert rebuilt(flip("n64_map")) == {"mupen64plus_next"}
     assert rebuilt(flip("mgba_rest")) == {"mgba"}
     assert rebuilt(flip("saturn_fast")) == {"yabasanshiro"}
     assert rebuilt(flip("n64_corner", "mgba_rest")) == {"mupen64plus_next", "mgba"}
