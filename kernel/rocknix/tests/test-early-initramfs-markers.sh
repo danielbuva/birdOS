@@ -3,7 +3,8 @@
 set -eu
 if [ "${1-}" != --one ]; then
     BIRD_REST_SHELL=0 sh "$0" --one
-    BIRD_REST_SHELL=1 sh "$0" --one
+    unset BIRD_REST_SHELL
+    sh "$0" --one
     exit 0
 fi
 shift
@@ -148,7 +149,9 @@ N
 }" "$OFFICIAL_INIT"
 sed -n '/^# Inject three fixed calls/,/^cp -fp /{ /^cp -fp /!p; }' \
     "$ROOT/kernel/rocknix/build-stock-root-early-initramfs.sh" >"$PAYLOAD/rewrite"
+expected=${BIRD_REST_SHELL-1}
 . "$PAYLOAD/rewrite"
+[ "$BIRD_REST_SHELL" = "$expected" ] || fail 'reduced shell helper loader must be the default'
 sh -n "$PAYLOAD/init"
 (
     cd "$PAYLOAD"

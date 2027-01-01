@@ -404,7 +404,7 @@ are counts from the specified programs and fixtures.
 | [`files_sooner=1`](LINUX_BEFORE_MENU.md#files-after-the-menu) | 0 | Try the existing deferred work after 20 ms instead of 100. PID 1 still waits for completion and services still see the same files. This is independent of moving folders with `tree_later`. |
 | [`early_onward=1`](../tools/system/early-onward.c) and [`ONWARD = 1`](../kernel/rocknix/provision/payload.py) | Both 0 | Let the native program handle an ordinary start. Keep its fallback to the script. |
 | [`onward_order=1`](#two-waits-in-the-native-continuation) | 0 | Move six kernel functions into reach by the first mount. |
-| [`BIRD_REST_SHELL=1`](#when-a-parsed-script-is-first-needed) | 0 | Let the reduced shell load the repair and update functions. |
+| [`BIRD_REST_SHELL=1`](#when-a-parsed-script-is-first-needed) | 1 | Let the reduced shell load the repair and update functions. |
 
 The `early_` settings are in [early.sh](../tools/system/early.sh).
 Set `BIRD_NAME_INDEX` when compiling the verifier, including its
@@ -907,7 +907,7 @@ gave a loading row. That combination cannot check the Profiles page.
 ### When a parsed script is first needed
 
 `BIRD_REST_SHELL=1` at [early archive assembly](../kernel/rocknix/build-stock-root-early-initramfs.sh)
-selects a change to the script. It is off. The reduced BusyBox in the
+is the default. The reduced BusyBox in the
 early archive can supply `type` while omitting `command`. The original
 wrapper used `command` both to load `/init-rest` and to look up the
 function. A start that only needs the ordinary functions can pass

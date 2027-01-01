@@ -643,8 +643,10 @@ mkdir "$PAYLOAD/etc"
 # The early BusyBox can have type but no command (CONFIG_ASH_CMDCMD).
 # This build switch selects the loader for that shell. Neither needs a
 # separate program or opens /init-rest on an ordinary start.
-case ${BIRD_REST_SHELL:-0} in 0|1) ;; *) fail 'bad BIRD_REST_SHELL' ;; esac
-awk -v rest_shell="${BIRD_REST_SHELL:-0}" -v table="$PAYLOAD/etc/fstab" '
+# Keep zero as a comparison on a full shell, never as the reduced shell default.
+: "${BIRD_REST_SHELL:=1}"
+case $BIRD_REST_SHELL in 0|1) ;; *) fail 'bad BIRD_REST_SHELL' ;; esac
+awk -v rest_shell="$BIRD_REST_SHELL" -v table="$PAYLOAD/etc/fstab" '
 	/^\/usr\/bin\/busybox mount -t / {
 		if (!mounts++) {
 			print "if /opt/bird/bird-early-fifo; then"
@@ -719,7 +721,7 @@ INIT_REST='get_iscsistart_options mount_iscsi mount_nbd mount_nfs mount_ubifs mo
 	do_reboot force_fsck cleanup_flash update_bootmenu check_out_of_space do_cleanup check_update'
 INIT_REST=$(echo $INIT_REST) # The Mac's awk takes no line ends in -v.
 : >"$PAYLOAD/init-rest"
-awk -v rest_shell="${BIRD_REST_SHELL:-0}" -v rest="$PAYLOAD/init-rest" -v names="$INIT_REST" '
+awk -v rest_shell="$BIRD_REST_SHELL" -v rest="$PAYLOAD/init-rest" -v names="$INIT_REST" '
 	BEGIN { n = split(names, list, /[ \t\n]+/); for (i = 1; i <= n; i++) move[list[i]] = 1 }
 	FNR == 1 { pass++; head = 1 }
 	pass == 2 && !loader && /^[a-z_]+\(\) *\{$/ {

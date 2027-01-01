@@ -132,8 +132,8 @@ install -m755 /recipe/early-fsck.sh usr/sbin/fsck
 "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
     -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start \
     /recipe/early-blkid.c -o usr/sbin/blkid
-# 1 reads the reserved sectors in one go, reads each word directly and
-# leaves the digest to the checker alone. Off.
+# Both paths batch the reserved sectors. 1 also loads each word directly
+# and leaves the digest to the checker alone. Off.
 early_seal_reads=0
 # fsck.vfat is the check /init runs on every start. It runs fsck.fat only
 # when BIRD's tables or folders differ from the last clean check's.
