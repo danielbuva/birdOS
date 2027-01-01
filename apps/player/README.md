@@ -29,6 +29,12 @@ buttons as late as the core allows (`bird-pace.h`), `log` writes every message, 
 | `play-pad.h` | The built-in buttons, sticks and motor |
 | `play-libretro.h` | The part of libretro.h it uses (MIT). `check-libretro.c` compares it with the whole one |
 
+For a game inside a ZIP, the handheld build uses the same static libdeflate library as RetroArch's
+state reader. The player checks the game's size and CRC, including for an uncompressed entry.
+On a host, set `BIRD_LIBDEFLATE` to the directory holding `libdeflate.h` and `libdeflate.a` to
+build with it and run `./run-host-tests.sh player-archive` with both readers. Without it, host
+builds and the test use zlib.
+
 - **The exit chord, sleep, volume, profiles and play time** work outside the player, as before. Volume is the sound chip's own.
 - **The sound chip has one user at a time.** The player starts without waiting for PipeWire. Once that has set the volume,
   `bird-gain release` makes it let go, and the player opens the chip. The next program that plays gets it back. An alarm and

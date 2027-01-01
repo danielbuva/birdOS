@@ -118,7 +118,7 @@ or permission determination was part of this review.
 
 ## Verified host: RetroArch frontend and selected asset inputs
 
-Add `--review tools/system/frontend-source-review.json`. The five archive
+Add `--review tools/system/frontend-source-review.json`. The original five archive
 digests match the lock. The pinned RetroArch source accepted the exact
 12 ROCKNIX patches (with the recipe's DRM substitution) and 12 birdOS
 patches in order in a disposable source tree. Include the added and generated
@@ -126,6 +126,10 @@ headers and the recipe when offering corresponding source for the frontend,
 media adapter and filters. This does not review all of the multi-purpose
 ROCKNIX archive or the separately built cores. The MIT `.info` database's
 license is not a license for the core binaries it describes.
+
+The same review file records the additional libdeflate archive. The apps recipe builds the static
+decoder and copies its MIT notice to `licenses/libdeflate`. Include the pinned source and its
+notice with the materials for programs linked with it.
 
 Keep the SDL mapping Zlib notice and upstream joypad MIT notice in the
 release materials; the merged ROCKNIX mappings need separate provenance.

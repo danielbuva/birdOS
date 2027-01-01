@@ -212,6 +212,17 @@ kiosk() (
 frontend() (
     # GCC 14.4 needs more than the Docker default stack in cunrolli.
     ulimit -s 65536
+    # Each chunk of a state is a complete zlib stream. Link only the reader.
+    # The ordinary reader handles short reads and retries. All writes still use zlib.
+    unpack libdeflate libdeflate
+    cmake -G Ninja -S libdeflate -B libdeflate/build -DCMAKE_TOOLCHAIN_FILE="$host/share/buildroot/toolchainfile.cmake" \
+        -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+        -DCMAKE_C_FLAGS_RELEASE="-O3 -mcpu=cortex-a53 -DNDEBUG -fvisibility=hidden" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+        -DLIBDEFLATE_BUILD_SHARED_LIB=OFF -DLIBDEFLATE_COMPRESSION_SUPPORT=OFF -DLIBDEFLATE_INSTALL=OFF
+    python3 -B /recipe/opt-check.py libdeflate/build 3 --last
+    ninja -C libdeflate/build -j4
+    cp libdeflate/libdeflate.h libdeflate/build/
+    cp libdeflate/COPYING licenses/libdeflate
     export CC=$cc CXX=$cxx CFLAGS="--sysroot=$sdk -mcpu=cortex-a53 -O2 -DUDEV_TOUCH_SUPPORT" LDFLAGS="--sysroot=$sdk"
     if (( ${#panel[@]} )); then CFLAGS+=" ${panel[*]}"; fi
     export CXXFLAGS="$CFLAGS" PKG_CONFIG=$host/bin/pkg-config PKG_CONF_PATH=$host/bin/pkg-config
@@ -246,6 +257,10 @@ frontend() (
         --disable-sdl --disable-neon --enable-opengles --enable-opengles3 --enable-opengles3_1 \
         --disable-opengl --disable-opengl1 --disable-vulkan
     grep -qx "HAVE_BUILTINZLIB = 0" config.mk
+    # Only the final frontend takes the archive. start.ld passes LDFLAGS
+    # to a C source probe and the media module never opens a save.
+    printf 'CFLAGS += -DBIRD_LIBDEFLATE -I%s/libdeflate/build\nretroarch: LIBS += %s/libdeflate/build/libdeflate.a\n' \
+        "$work" "$work" >Makefile.local
     for flag in KMS UDEV PIPEWIRE DYNAMIC OVERLAY OPENGLES3_1 FFMPEG SSA WAYLAND XKBCOMMON; do
         grep -qx "HAVE_$flag = 1" config.mk || { echo "Missing $flag"; exit 1; }
     done
@@ -253,6 +268,7 @@ frontend() (
     # folder, so it takes the saves it saw before for deleted and deletes them on the server.
     make -j4 HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 HAVE_CLOUDSYNC=0 \
         HAVE_ZARCH=1 HAVE_QT=0 HAVE_LANGEXTRA=1 retroarch libretroarch-media.so
+    "${prefix}nm" retroarch | grep ' libdeflate_zlib_decompress_ex$'
     if grep -qa manifest.server retroarch libretroarch-media.so; then  # the sync task's own file
         echo "RetroArch has Cloud Sync in it"; exit 1
     fi

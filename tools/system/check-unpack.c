@@ -8,24 +8,35 @@
 #include <sys/resource.h>
 #include <time.h>
 #include <zlib.h>
+#include <rthreads/rthreads.h>
 #include <streams/file_stream.h>
 #include <streams/rzip_stream.h>
 
 /* How often several threads began, and how often one had to do it again */
 static int wide, again;
-void *__real_slock_new(void);
-void *__wrap_slock_new(void)
+slock_t *counted_slock_new(void)
 {
    wide++;
-   return __real_slock_new();
+   return slock_new();
 }
 
-int64_t __real_filestream_seek(RFILE *file, int64_t at, int from);
-int64_t __wrap_filestream_seek(RFILE *file, int64_t at, int from)
+int64_t counted_filestream_seek(RFILE *file, int64_t at, int from)
 {
    again += at != 0;
-   return __real_filestream_seek(file, at, from);
+   return filestream_seek(file, at, from);
 }
+
+#ifdef BIRD_LIBDEFLATE
+#include <libdeflate.h>
+#include <stdatomic.h>
+static atomic_bool decoded;
+enum libdeflate_result counted_decode(struct libdeflate_decompressor *d,
+      const void *in, size_t size, void *out, size_t room, size_t *used, size_t *put)
+{
+   atomic_store(&decoded, true);
+   return libdeflate_zlib_decompress_ex(d, in, size, out, room, used, put);
+}
+#endif
 
 static double now(void)
 {
@@ -78,6 +89,9 @@ int main(int argc, char **argv)
    {
       double start       = now();
       wide = again       = 0;
+#ifdef BIRD_LIBDEFLATE
+      atomic_store(&decoded, false);
+#endif
       rzipstream_t *file = rzipstream_open(argv[i], RETRO_VFS_FILE_ACCESS_READ);
       int64_t size       = file ? rzipstream_get_size(file) : -1, done = 0, got = -2;
       uint8_t *data      = size > 0 && size < 1 << 28 ? calloc(1, size + 1) : NULL;
@@ -92,6 +106,10 @@ int main(int argc, char **argv)
          }
          if (data[size])
             return 2; /* past the end */
+#ifdef BIRD_LIBDEFLATE
+         if (wide && !again && done == size && !atomic_load(&decoded))
+            return fprintf(stderr, "Parallel read missed libdeflate\n"), 3;
+#endif
       }
       if (rounds)
       {

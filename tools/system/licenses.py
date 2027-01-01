@@ -295,7 +295,7 @@ STAGE_SOURCES = {
     "birdOS apps stage": {
         "LuaJIT": "luajit.tgz", "libplacebo": "placebo.tgz",
         "glad": "glad.tgz", "Vulkan-Headers": "vulkan-headers.tgz",
-        "RetroArch": "source.tgz", "ldacBT": "ldacbt.tgz",
+        "RetroArch": "source.tgz", "libdeflate": "libdeflate.tgz", "ldacBT": "ldacbt.tgz",
         "libldac": "libldac.tgz", "libldac.NOTICE": "libldac.tgz",
         "libfreeaptx": "freeaptx.tgz", "fdk-aac": "fdk-aac.tgz",
     },

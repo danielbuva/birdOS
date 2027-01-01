@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Is a position packed and unpacked by several threads the same as by one? (bird-unpack.patch)
 
-usage: check-unpack.py TREE [--sanitize thread|address] [--time FILE]
+usage: check-unpack.py TREE [--libdeflate DIR] [--sanitize thread|address] [--time FILE]
 
 TREE is RetroArch with our patches. Its reader is built twice, with threads and without, and both
 read whole, damaged, cut and unusual files in steps of several sizes. Every answer has to be the
@@ -78,16 +78,31 @@ def files(rng):
         heads.append(at)
         at += 4 + struct.unpack_from("<I", good, at)[0]
     for head in (0, 1, 7, 8, len(heads) - 2, len(heads) - 1):
+        end = heads[head] + 4 + struct.unpack_from("<I", good, heads[head])[0]
+        for what, offset in (("zlib header", heads[head] + 4), ("Adler checksum", end - 1)):
+            bad = bytearray(good)
+            bad[offset] ^= 1
+            yield f"chunk {head} with a bad {what}", bytes(bad)
         for value in (0, 1, CHUNK * 2, CHUNK * 2 + 1, 0xFFFFFFFF):
             bad = bytearray(good)
             struct.pack_into("<I", bad, heads[head], value)
             yield f"chunk {head} says {value}", bytes(bad)
 
 
-def build(tree, out, *flags):
+def build(tree, out, *flags, libdeflate=None):
     common = tree / "libretro-common"
-    subprocess.run(["cc", "-O2", "-g", "-std=gnu11", "-w", "-DHAVE_ZLIB", *flags, f"-I{common}/include", HERE / "check-unpack.c",
-                    *(common / name for name in SOURCES), "-Wl,--wrap=filestream_seek", "-Wl,--wrap=slock_new", "-lz", "-lpthread", "-o", out], check=True)
+    cc = ["cc", "-O2", "-g", "-std=gnu11", "-w", "-DHAVE_ZLIB", *flags, f"-I{common}/include"]
+    # Count calls from the stream itself. This works on hosts without GNU ld too.
+    count = ["-Dslock_new=counted_slock_new", "-Dfilestream_seek=counted_filestream_seek"]
+    libs = []
+    if libdeflate:
+        cc.extend(["-DBIRD_LIBDEFLATE", f"-I{libdeflate}"])
+        count.append("-Dlibdeflate_zlib_decompress_ex=counted_decode")
+        libs.append(libdeflate / "libdeflate.a")
+    stream = out.with_suffix(".o")
+    subprocess.run([*cc, *count, "-c", common / SOURCES[0], "-o", stream], check=True)
+    subprocess.run([*cc, HERE / "check-unpack.c", stream, *(common / name for name in SOURCES[1:]),
+                    *libs, "-lz", "-lpthread", "-o", out], check=True)
     return out
 
 
@@ -148,6 +163,7 @@ def check_writing(one, many, work, rng):
 def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument("tree", type=Path)
+    ask.add_argument("--libdeflate", type=Path, help="directory with the host's libdeflate.h and libdeflate.a for parallel reads")
     ask.add_argument("--sanitize", choices=("thread", "address"))
     ask.add_argument("--time", type=Path, help="a packed position, to time both ways on this computer")
     ask.add_argument("--seed", type=int, default=1)
@@ -155,7 +171,8 @@ def main():
     extra = [f"-fsanitize={say.sanitize}"] if say.sanitize else []
     with tempfile.TemporaryDirectory(prefix="bird-unpack-") as work:
         work = Path(work)
-        one, many = build(say.tree, work / "one", *extra), build(say.tree, work / "many", "-DHAVE_THREADS", *extra)
+        one = build(say.tree, work / "one", *extra)
+        many = build(say.tree, work / "many", "-DHAVE_THREADS", *extra, libdeflate=say.libdeflate)
         if say.time:
             (work / "body").write_bytes(unpacked(say.time.read_bytes()))
             for name, program in ("one thread", one), ("several", many):

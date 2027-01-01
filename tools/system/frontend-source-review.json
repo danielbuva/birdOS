@@ -30,6 +30,16 @@
     "restriction": "none-recorded",
     "sha256": "5288b1526325b7dcfa0aba9b52d8e0f3a0b36dec08137513fee3d3927e317020"
   },
+  "libdeflate.tgz": {
+    "evidence": [
+      "tools/system/apps.sh: frontend",
+      "libdeflate.tgz:COPYING, sha256:4ad69099cb4374836fd27583d9991e2838cd86b6e4666ab26b2d32582c91e73a"
+    ],
+    "license": "MIT",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "fd87458fadf2cbac51d66762c81f41ed7c7a2bb42047f3c4e6cb74675bae9c72"
+  },
   "overlays.tgz": {
     "evidence": [
       "tools/system/assets.sh: stage borders and effects, excluding ctr",

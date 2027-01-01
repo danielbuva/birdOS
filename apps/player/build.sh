@@ -35,6 +35,9 @@ cp "$here/../game-menu/game-menu.h" "$tmp/bird-game-menu.h"
 
 compiler=$1
 shift
+set -- "$@" -I"$tmp" -I"$here" -I"$system" -I"$here/../../launcher" "$here/bird-play.c"
+if [ -n "${BIRD_LIBDEFLATE:-}" ]; then
+	set -- "$@" -DBIRD_LIBDEFLATE -I"$BIRD_LIBDEFLATE" "$BIRD_LIBDEFLATE/libdeflate.a"
+fi
 "$compiler" -std=gnu11 -D_GNU_SOURCE -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter \
-	-Wno-missing-field-initializers -Wno-unused-variable "$@" -I"$tmp" -I"$here" -I"$system" -I"$here/../../launcher" \
-	"$here/bird-play.c" -o "$out" -lz -lm -ldl -lpthread
+	-Wno-missing-field-initializers -Wno-unused-variable "$@" -o "$out" -lz -lm -ldl -lpthread
