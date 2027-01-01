@@ -108,6 +108,50 @@ playlists, MPV resume files and standalone saves during endurance testing.
 Journals and RetroArch logs have volatile targets. Compatibility logs and
 the library index live on DATA. A tuple cache replaces the same entry.
 
+### AE6: reserved capacity is not used data
+
+**Source and historical fixture analysis (2027-01-01).** The current
+[seed usage inspection](../kernel/rocknix/storage_seed.py) reads the
+filesystem superblock and subtracts reserved blocks from free blocks.
+The fresh seed uses zero percent reserved blocks (`mke2fs -m 0`);
+do not assume the same for a migrated installation. The build budget
+requires at least 208 MiB available (128 MiB half-capacity plus
+80 MiB software reserve) and 10,240 free inodes before first use.
+Calculating from the historical source seed above:
+
+| Quantity | Bytes |
+| --- | ---: |
+| Raw writable image capacity | 268,435,456 |
+| Allocated file and metadata blocks, historical fresh source seed | 21,889,024 |
+| Free blocks at the same historical zero-reserve geometry | 246,546,432 |
+| Required fresh available (policy, not a separate allocated file) | 218,103,808 |
+| Margin above the fresh gate | 28,442,624 |
+| Historical normal-use capacity fixture, available after defaults and additional allocations | 164,831,232 |
+
+The 80 MiB is a first-use capacity allowance, not the DATA emergency
+save reserve or update staging space. Do not add it again as occupied
+on-card bytes. The later capacity fixture is not expected to pass the
+fresh seed gate after normal allocations. For a privately built,
+disposable seed only, the existing inspection reports used and
+available bytes/inodes without building or mounting anything:
+
+```sh
+python3 -B kernel/rocknix/storage_seed.py /path/to/disposable-seed.ext4 --inspect
+```
+
+Alternatives to an embedded writable image include a shared filesystem
+with explicit per-owner quotas, or immutable defaults plus ordinary
+per-application writable deltas. Both require coordinated recovery,
+allocation guarantees, migration and first-use latency measurement.
+The latter already partly exists in the current default/source split;
+measure a full real source build and its first-use copies before
+considering moving more. An ordinary disk-backed image may show more
+reclaimable cache than RAM backing (see [guest backing experiment](IDLE_MEMORY.md)),
+so capacity accounting alone cannot justify a different format.
+No fresh source seed, current card contents or reserve change is
+claimed here. Do not implement a smaller image or a new layout from
+these historical figures.
+
 ## Maintenance
 
 Run `./bird-usb.sh ssh "$(cat kernel/rocknix/storage-audit.sh)"` at idle.
