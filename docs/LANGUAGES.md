@@ -45,6 +45,38 @@ fills a fixed-size file in the image, so trailing spaces don't count.
 follows. `Bird/state/game-language` holds `off` when it is switched off and is absent when on. Which systems
 follow is the emulator side's job.
 
+## AC1: avoiding the menu portion in native apps
+
+**Guest and host experiment, rejected for now (2027-01-01).** Native apps
+only consume the screen and screen-glyph portions. A candidate read the
+existing header and these two portions using positioned reads, then called
+the same parser on the compact in-memory file. On all nine generated
+languages, every word and glyph matched; a generated older unordered
+file and retained previous-language pointers also matched. The candidate
+omitted 9,114–18,101 explicit read/allocation bytes (depending on language).
+A matched static ARM64 first-word fixture recorded 2,203 fewer guest
+dispatches per non-English language and 736 fewer on the English path
+with no language file. Output matched and fixture ELF size fell from
+662,504 to 660,384 bytes. This is not a physical card-read or timing claim.
+
+The existing independent V4 memory lane did not clear its ceilings:
+14 suites passed and 12 failed despite matching frame hashes at the
+reported failures. Three restored baseline suites repeated on the same
+tools and fixtures, all passed:
+
+| First picture | Original peak KiB | Candidate peak KiB |
+| --- | ---: | ---: |
+| Clock 720x480 | 2004 | 2008 |
+| Files 720x480 | 1976 | 2024 |
+| Games 640x480 | 1740 | 1744 |
+
+The nine native positive suites passed. The broader user/redraw runs were
+stopped once the memory gate had already rejected the candidate; no claim
+of full passes. The candidate was removed without changing any threshold,
+shared language format, parser or installed files. Avoid assuming fewer
+explicit bytes means lower process peak RSS; a subsequent approach needs
+matched non-increasing memory and dispatches across all three shapes.
+
 ## The Language screen
 
 Decided 2026-12-24: a language is not an app, so it is downloaded from the setting itself. Nothing of the screen
