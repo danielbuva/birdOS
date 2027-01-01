@@ -98,6 +98,26 @@ run their own 60 Hz, so it wanders between 0 and 16.7. Two proposals, neither st
   [the retiming](DISPLAY_REFRESH_PROPOSAL.md) made for games. Up to about 7 ms less.
 - **120 Hz panel, 60 fps stream.** Halves both the wait and the scanout, about 8 ms less, if the panel holds 120 Hz (check B5b).
 
+## Notice composition (host and ARM64 guest evidence)
+
+The notice renderer borrows the existing canvas once per image rather than
+once per mask pixel; its geometry, pixel conversion, memfd and control
+message stay the same. In an original local pipe/memfd fixture (no PC or
+stream), 150 notices across ten languages and three screen sizes produced
+exactly the same advertised mask bytes and geometry before/after. Actual
+canvas borrow calls fell from 2,244,136 to 150, with 30 unchanged removal
+commands and the existing 90 UI frames verified. The matched ARM64 user
+and isolated guest first-picture gates pass at their original limits.
+A direct run inheriting the larger host environment exceeds the original
+720×480 dispatch ceiling by 60 in both baseline and candidate, while the
+actual matched runner yields exactly the same three first-picture counts
+and rasters before/after. Retain the matched runner and the original limits.
+This counts host calls, not elapsed time, network work or battery savings.
+
+```sh
+python3 -B kernel/rocknix/tests/test-moonlight-screen-size.py
+```
+
 ## On a handheld
 
 Needs a PC with Sunshine on a cable, and Wi-Fi. SHOW THE DELAY puts the numbers on the picture, and each stream leaves

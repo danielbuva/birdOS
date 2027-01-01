@@ -543,9 +543,10 @@ static void notice(const char *text)
             kit_text_wrap(16, 8, w - 32, 2, 0xffffff, text);
         else
             kit_text_cut(16, 8, w - 16, 2, 0xffffff, text);
+        const uint32_t *pixels = kit_canvas();
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
-                mask[y * w + x] = (uint8_t)kit_canvas()[y * KIT_W + x];
+                mask[y * w + x] = (uint8_t)pixels[y * KIT_W + x];
         if (file < 0)
             file = memfd_create("notice", MFD_CLOEXEC);
         if (pwrite(file, mask, (size_t)w * h, 0) == w * h)
