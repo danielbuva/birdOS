@@ -97,4 +97,14 @@ with tempfile.TemporaryDirectory(prefix="bird-kit-sizes-") as tmp:
         for i in range(5,9):
             assert sum(p != 0x111111 for p in a[(i*480+426)*720:(i+1)*720*480]) == sum(
                 p != 0x111111 for p in b[(i*480+426)*640:(i+1)*640*480]), (lang,i)
+    # A list value may be long or share the label callback's mutable buffer.
+    # The actual row must preserve the old bounded bytes without formatting.
+    copy_test=Path(__file__).with_name("kit-list-value-copy-host.c")
+    for width, height, device in ((720,480,None),(640,480,"rg35xxsp"),(720,720,"rgcubexx")):
+        extra=[] if device is None else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/{device}/bird-device-contract.h"']
+        exe=at/f"value-copy-{width}x{height}"
+        subprocess.run([cc,"-std=gnu11","-O1","-Wall","-Wextra","-Werror","-I",KIT,"-DKIT_PICTURE_LIST",
+                        "-Wl,--wrap=snprintf",*extra,copy_test,KIT/"bird-kit.c",KIT/"qrcodegen.c","-o",exe],check=True)
+        subprocess.run([exe],env={**os.environ,"KIT_WORDS":str(languages),"KIT_LANGUAGE":"en",
+                                 "KIT_LAYOUT":str(at/"layout"),"KIT_LAYOUT_STYLE":str(at/"style")},check=True,timeout=20)
 print("PASS 90 exact default frames, 90 narrow frames; 40 long-hint ink, 40 complete dialog/keyboard/QR and 30 list-ink comparisons")

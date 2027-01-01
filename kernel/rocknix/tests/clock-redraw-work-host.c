@@ -37,8 +37,10 @@ int main(int argc,char **argv)
     if(argc==4) {
         int kind=strncmp(argv[1],"time",4)==0;
         struct kit_event e={KIT_PRESS,strstr(argv[1],"move")?KIT_RIGHT:KIT_UP};
+        /* Decode the host fixture selector before measuring the actual press. */
+        int optimized=!strcmp(argv[2],"new");
         prepare(kind,0,0);
-        measure_begin();move(e,!strcmp(argv[2],"new"));measure_end();
+        measure_begin();move(e,optimized);measure_end();
         FILE *out=fopen(argv[3],"wb");assert(out);
         assert(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)==(size_t)KIT_W*KIT_H);
         assert(!fclose(out));return 0;

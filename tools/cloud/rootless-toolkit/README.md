@@ -134,6 +134,12 @@ The extracted libndctl and libdaxctl libraries need libkmod.so.2 before
 QEMU can start. The runner checks the full-system QEMU version before
 queuing guest fixtures, so a missing library fails once at startup.
 
+Compiler diagnostics embedded in the guest can change the number of pages
+touched. Moving an otherwise identical Picture fixture changed its peak
+from 2580 to 2628 KiB on the square screen. V4 maps the checkout path
+in those diagnostics to a fixed 45-byte prefix, the original calibration
+length. The mapping affects only the test compiler.
+
 
 ## Independent native and ARM64 redraw lane
 
@@ -166,3 +172,11 @@ job changes the hourly host partitions, requires a service or physical
 screen, or rebases a limit. Guide's Q9 drift and SDK-dependent redraw gates
 remain separate. The first hosted run failed during native package installation;
 the repaired setup still needs a hosted run.
+
+
+Redraw keeps paths relative to the fixture directory and the compiler
+maps the source root to a dot. The Clock fixture decodes the requested
+implementation before measuring the press. It repeats the date edit with
+16 environment lengths, comparing each dispatch count and every pixel.
+The list fixture checks seven value lengths on all three screens, including
+a callback that reuses the value buffer for the label.
