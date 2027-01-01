@@ -401,7 +401,10 @@ BUILD is the signed folder, STORAGE the Docker volume it was built in. The build
 memory. [The observer](press-begin.c) starts beside the real `/init`, binds its stand-ins when SYSTEM
 appears and follows `/run` into the new root. It works with either continuation. The first menu request
 comes from the early launcher's log. A supervisor log printed earlier can describe the second game.
-Every case prints a line `PASS` or `FAIL`, and the last line is the result. The board has no GPU, so a small
+The `tester` case sends the first key as soon as the menu publishes its frame. It opens
+Input Tester from the standard Settings layout, waits for its connection and opening guard,
+holds B and checks the return to an interactive menu. This uses the real application.
+Run it on its own with `ONLY=tester`. Every case prints a line `PASS` or `FAIL`, and the last line is the result. The board has no GPU, so a small
 stand-in takes RetroArch's place and counts how often its game was played. Its clock counts instructions of all
 four cores, so times show the order and not the handheld's speed. About ten minutes on a cloud machine with four
 cores, half of them for filling the card once. The five cases passed there on 2026-12-24 with build 18's Linux

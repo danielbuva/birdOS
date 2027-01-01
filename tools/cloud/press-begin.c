@@ -80,6 +80,10 @@ int main(int count, char **words)
         if (*word)
             press[n++] = word;
     if (n > 2 && !fork()) {
+        if (!strcmp(press[2], "frame")) {
+            wait_for("/run/bird/bird-first-frame-ready");
+            memmove(press + 2, press + 3, (n - 2) * sizeof(*press));
+        }
         execv(press[0], press);
         _exit(1);
     }

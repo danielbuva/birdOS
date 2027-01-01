@@ -22,6 +22,8 @@ The stand-in counts how often its game was played, so a lost save shows.
            is there. Then the same, by way of Recent
   cut      with that note, and power is lost in the early game. The next start has
            the menu, the game and the save from before
+  tester   from the first frame, open Input Tester and hold B to leave it.
+           This case uses the actual application and the standard menu layout
   early    Recent and A before storage is there: one game or none, and the menu works
 
 One line PASS or FAIL for each. Exit status 1 if one failed. The clock counts
@@ -84,7 +86,7 @@ playing() { $B pidof retroarch game >/dev/null; }
 over() { ! playing; }
 logs() {
 	for f in $LOG /run/bird/initramfs-launcher.log /run/bird/log/* /run/bird/first-game \
-		/storage/bird-data/Bird/log/stock-root-content-latest.log; do
+		/storage/bird-data/Bird/log/stock-root-content-latest.log /storage/bird-data/Bird/log/input-tester-latest.log; do
 		[ ! -f "$f" ] || $B sed "s|^|LOG ${f##*/}: |" "$f" >/dev/ttyS0
 	done
 	$B dmesg | $B grep -E "early-press|bird-handoff|bird-init (onward=|step=storage_done|step=release_loader_done)|exFAT|EXT4-fs e" | $B sed 's/^/LOG kernel: /' >/dev/ttyS0
@@ -94,6 +96,16 @@ end() { say "$@"; logs; $B sync; say END; /usr/bin/systemctl poweroff; $B sleep 
 wait_for 90 has 'bird adopted persistent initramfs launcher\|bird accepted completed initramfs action' $LOG || end FAIL no shell took over
 wait_for 60 [ -e /run/bird/application-contract-ready ] || end FAIL applications never ready
 case $CASE in
+tester)
+    T=/storage/bird-data/Bird/log/input-tester-latest.log
+    wait_for 15 has connected $T || end FAIL no tester connection
+    # The tester ignores buttons held during its 400 ms opening guard.
+    $B usleep 550000
+    $D/early-press /dev/input/event4 1:1320 304 || end FAIL hold
+    wait_for 15 has exit-b-hold $T || end FAIL no tester exit
+    wait_for 15 has 'bird input tester result=0' $LOG || end FAIL no return
+    wait_for 15 menu || end FAIL no menu after tester
+    end OK ;;
 menu) # The list of this card's games is made behind the menu. Recent shows nothing without it.
 	wait_for 120 [ -s /storage/bird-data/Bird/state/library.catalog ] || end FAIL no list of games
 	menu || end FAIL no menu; end OK ;;
@@ -335,7 +347,7 @@ class Bench:
         guest = subprocess.Popen([str(x) for x in (
             self.o.qemu, "-M", "h700", "-m", "2G", "-display", "none", "-monitor", "none", "-serial", f"file:{console}",
             "-icount", "shift=0,sleep=off", "-no-reboot", "-kernel", self.work/"Image", "-initrd", initrd, "-dtb", self.dtb,
-            "-append", self.line, "-drive", f"if=sd,index=0,format=raw,file={card}")],
+            "-append", self.line + (" printk.devkmsg=on" if case == "tester" else ""), "-drive", f"if=sd,index=0,format=raw,file={card}")],
             env={**os.environ, "H700_PANEL": "/dev/null"}, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         until, text, ended = time.monotonic()+limit, "", 0
         try:
@@ -407,12 +419,15 @@ def early_game(text, there):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--keep", type=Path, metavar="DIR", help="work there, and leave the cards and consoles")
-    parser.add_argument("--only", default="without,soon,with,cut,early")
+    parser.add_argument("--only", default="without,soon,with,cut,early,tester")
     parser.add_argument("--fill-qemu", default="qemu-system-aarch64", help="a QEMU with the virt machine, if QEMU has none")
     for name in ("qemu", "kernel", "busybox", "build", "storage"):
         parser.add_argument(name, type=lambda x: Path(x).resolve())
     options = parser.parse_args()
     wanted, failed = options.only.split(","), []
+    unknown = set(wanted) - {"menu", "without", "soon", "with", "cut", "early", "tester"}
+    if unknown:
+        parser.error(f"unknown first-press cases: {sorted(unknown)}")
 
     def case(name, check):
         try:
@@ -469,9 +484,32 @@ def main():
             need(played(text) == [SAVED, SAVED+1], f"the game started with the saves {played(text)}, not {[SAVED, SAVED+1]}")
             return re.search(r"^CHECK \S+ (an early press .*)$", text, re.M)[1]+", and the menu and the game work"
 
+        def tester():
+            # Settings, Controls, Input Tester. Queue the choice before the
+            # application service starts, then exercise the real hold-to-exit.
+            keys = [UP, UP, A] + ["545"] * 5 + [A] + ["545"] * 3 + [A]
+            events = ["frame"] + [v for key in keys for v in ("1:3", key)]
+            text = bench.start("tester", bench.copy("without", "tester"), "tester", events)
+            fine(text)
+            pressed = re.findall(r"early-press code=(\d+) at_us=(\d+)", text)
+            need([key for key, _ in pressed] == keys + [B], "missing or duplicate press")
+            need(text.count("bird accepted completed initramfs action=15 ") == 1, "lost or repeated menu request")
+            need(text.count("bird input tester start uptime=") == 1, "Input Tester must start once")
+            need(text.count("phase\texit-b-hold") == 1, "Input Tester must exit once")
+            requested = number(r"exit reason=menu-manage-controls-tester boot_ms=(\d+)", text, "request for Input Tester")
+            start = number(r"bird input tester start uptime=([\d.]+)", text, "opening Input Tester") * 1000
+            # The launcher reports whole milliseconds. The shell reads
+            # /proc/uptime, which truncates to ten milliseconds.
+            need(int(pressed[-2][1]) / 1000 < requested + 1 and requested < start + 10,
+                 "Input Tester started out of order")
+            back = number(r"^LOG stock-root-supervisor\.log: first_frame boot_ms=(\d+) input_ready=1 ",
+                          text, "interactive menu after the tester")
+            need(back > int(pressed[-1][1]) / 1000, "menu before the exit press")
+            return f"last A at {int(pressed[-2][1])/1000:.1f}, request at {requested:.0f}, started at {start:.0f} ms, back on hold"
+
         if case("menu", menu):
             # First what needs the cards untouched.
-            for name, check in (("cut", cut), ("early", early), ("soon", lambda: whole("soon", None)), ("without", lambda: whole("without", False)),
+            for name, check in (("tester", tester), ("cut", cut), ("early", early), ("soon", lambda: whole("soon", None)), ("without", lambda: whole("without", False)),
                                 ("with", lambda: whole("with", True))):
                 if name in wanted:
                     case(name, check)

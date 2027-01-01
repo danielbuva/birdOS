@@ -880,11 +880,11 @@ archive, the running menu, the service that takes over the menu and
 the real program on BIRD. It did not require a game. The test ran
 only on the disposable card described above.
 
-Add a temporary input program to the first archive. Start it only
-in PID 1. The same program at `/init` can run a second time to wait
-for storage. Time the keys from the first frame marker. Use
-[early-press.c](../tools/bench/early-press.c) and the method in
-[check-first-press.py](../tools/cloud/check-first-press.py).
+Reproduce on a finished build with
+`ONLY=tester tools/cloud/first-press-docker.sh BUILD STORAGE`.
+[The observer](../tools/cloud/press-begin.c) waits for the first frame
+before running [early-press.c](../tools/bench/early-press.c) with
+[the sequence in the guest check](../tools/cloud/check-first-press.py).
 From Play press Up twice and A for Settings. Go down five rows and
 press A for Controls, then down three rows and press A. Require
 the exit action for Input Tester, its own process and a working

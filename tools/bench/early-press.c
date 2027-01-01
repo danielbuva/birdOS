@@ -3,12 +3,13 @@
  *
  *   early-press DEVICE [AT CODE]...
  *   early-press /dev/input/event4 330 544 370 305     Up at 330 ms, A at 370 ms
+ *   early-press /dev/input/event4 20:1320 304        hold B for 1.32 seconds
  *   early-press /dev/input/event4 9000 314+315        Select and Start, which leave a game
  *
  * AT is the time since Linux started, CODE a button of the input driver (305 A, 304 B,
  * 544 up, 316 Menu, 314 Select, 315 Start), or several held together. An event written to the device reaches every reader as if the driver had
  * sent it, only the button itself and its driver are left out. Each press is held for
- * 20 ms. A time that has passed already is pressed at once, so the order always holds.
+ * 20 ms unless AT:HOLD gives a duration of 1 to 10000 ms. A time that has passed already is pressed at once, so the order always holds.
  * It may start before /dev is there: it looks for the device until the first press is due.
  * What was pressed, and when, goes to the kernel log.
  *
@@ -117,13 +118,26 @@ static void note(long log, const char *codes, long ns)
     put(log, p, line + sizeof(line) - p);
 }
 
+static long duration(const char *at)
+{
+    const char *rest;
+    if (number(at, &rest) < 0)
+        return 0;
+    if (!*rest)
+        return 20;
+    if (*rest != ':')
+        return 0;
+    long ms = number(rest + 1, &rest);
+    return !*rest && ms >= 1 && ms <= 10000 ? ms : 0;
+}
+
 static int run(long argc, const char *const *argv)
 {
     const char *rest;
     if (argc < 4 || argc % 2)
         return 1;
     for (long i = 2; i < argc; i += 2)
-        if (number(argv[i], &rest) < 0 || *rest || !change(-1, argv[i + 1], 0))
+        if (!duration(argv[i]) || !change(-1, argv[i + 1], 0))
             return 1;
     long device, first = number(argv[2], &rest) * 1000000;
     while ((device = open_write(argv[1])) < 0) {
@@ -139,7 +153,7 @@ static int run(long argc, const char *const *argv)
         long at = now_ns();
         if (!change(device, argv[i + 1], 1))
             return 2;
-        rest_ns(20000000);
+        rest_ns(duration(argv[i]) * 1000000);
         if (!change(device, argv[i + 1], 0))
             return 2;
         note(log, argv[i + 1], at);
