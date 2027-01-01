@@ -47,4 +47,4 @@ say which is which.
 
 ## Run it
 
-With Blood 0.0.29, in a copy of this folder: `blood test --show-output`.
+With Blood 0.0.30, in a copy of this folder: `blood test --show-output`.

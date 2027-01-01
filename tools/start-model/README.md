@@ -21,7 +21,7 @@ A side check like [kernel-split/model](../kernel-split/model): no birdOS build o
 
 ```sh
 python3 ../model-marks.py                    # which models describe code that has changed
-BLOOD_JOBS=1 blood test --show-output --timeout=1500      # Blood 0.0.29, about 7 minutes; one test at a time, because two of them take 11 GB each
+BLOOD_JOBS=1 blood test --show-output --timeout=1500      # Blood 0.0.30, about 7 minutes; one test at a time, because two of them take 11 GB each
 python3 replay.py --runs 300                 # or a handheld's log: --at COMMIT LOG
 ```
 
