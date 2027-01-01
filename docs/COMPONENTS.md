@@ -161,6 +161,29 @@ requires all six BIOS files, including `KANJI.ROM`, even though the option's
 catalog list is empty. Upstream model-specific requirements are separate.
 The projection neither reads owner settings nor merges saved progress.
 
+## Composition cost (AE1)
+
+**Host verified, synthetic only.** The existing browser composer keeps each
+published gzip member for a chosen part and synthesizes gzip zeros for omitted
+ones. The [in-memory selection gate](../kernel/rocknix/tests/test-composer-selection-cost.py)
+uses the actual composer and original deterministic bytes, with one shared
+provider selected once. Exact decompression and progress accounting match.
+
+| Fictional selection | Transfer bytes | Composed gzip bytes | Raw image bytes | Selected logical bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Base + common + A | 195 | 277 | 147456 | 98304 |
+| Base + common + A + B | 279 | 279 | 147456 | 147456 |
+
+Omitting B avoids 84 transfer bytes in this fixture. It replaces them with
+82 bytes of locally compressed zeros, not a shorter raw image. These numbers
+depend on fixture compressibility and compressor, not release size.
+The full-image reservation, allocated filesystem blocks, actual installed
+SYSTEM and packs, and writable owner data are separate quantities. See
+[update space budget](UPDATE_SPACE_BUDGET.md) for update headroom and
+[storage](STORAGE.md) for the historical writable-filesystem measurements.
+No current built SYSTEM or card inventory was available; catalog estimates
+are not a new installed-size measurement.
+
 ## Runtime boundary
 
 An empty selection still needs the verified kernel, panel and input
