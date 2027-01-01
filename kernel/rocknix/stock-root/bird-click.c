@@ -17,6 +17,7 @@
  * asks ('r'), 3 seconds after asking at the latest; and after 8 seconds in any
  * case. It holds nothing on the card. No libc. */
 #include <stdint.h>
+#include "../../../tools/system/bird-click-device.h"
 #include "../../../tools/system/bird-look-sounds.h"
 
 #ifdef BIRD_HOST
@@ -55,7 +56,7 @@ enum { HERE = -100, READ = 0, RDWR = 2, CLOSE_ON_EXEC = 02000000,
 #define ASKED_MS 3000U
 #define MOST_MS 8000U
 
-/* The PCM structures, the kernel's. test-bird-click.py checks them. */
+/* The PCM structures, the kernel's. test-bird-click.sh checks them. */
 struct mask { uint32_t bits[8]; };
 struct interval { uint32_t min, max, flags; };
 struct hw_params {
@@ -111,13 +112,21 @@ static int clicks_chosen(long folder)
     return (n >= 6 && text[0] == 'c' && text[1] == 'l') || (n >= 4 && text[0] == 'b' && text[1] == 'o');
 }
 
+/* Only the native start can pass /dev. The script still uses absolute names. */
+static long sound_open(long device_dir, const char *path, long flags)
+{
+    if (device_dir != HERE)
+        path += sizeof("/dev/") - 1;
+    return call(SYS_openat, device_dir, path, flags | CLOSE_ON_EXEC, 0);
+}
+
 /* The built-in codec among the cards: HDMI is one too. */
-static long codec(void)
+static long codec(long device_dir)
 {
     char control[] = "/dev/snd/controlC0";
     for (char card = '0'; card < '3'; card++) {
         control[sizeof(control) - 2] = card;
-        long fd = call(SYS_openat, HERE, control, RDWR | CLOSE_ON_EXEC, 0);
+        long fd = sound_open(device_dir, control, RDWR);
         struct card_info info;
         if (fd < 0)
             continue;
@@ -145,11 +154,11 @@ static void exactly(struct hw_params *p, unsigned parameter, uint32_t value)
 
 /* The playback side, or -1 when somebody else has it: never waited for. The
  * sound service may have opened the card already, and then it is left alone. */
-static long claim_codec(unsigned card)
+static long claim_codec(long device_dir, unsigned card)
 {
     char path[] = "/dev/snd/pcmC0D0p";
     path[sizeof("/dev/snd/pcmC") - 1] = (char)('0' + card);
-    long fd = call(SYS_openat, HERE, path, RDWR | NO_WAIT | CLOSE_ON_EXEC, 0);
+    long fd = sound_open(device_dir, path, RDWR | NO_WAIT);
     if (fd >= 0 && call(SYS_fcntl, fd, SET_FLAGS, RDWR, 0) < 0) { /* writes do wait */
         call(SYS_close, fd, 0, 0, 0);
         return -1;
@@ -256,11 +265,12 @@ static void run_clicks(const char *state, long run)
     if (length > 1 && look_sounds_good(&look, read_file(folder, "menu-sounds", &look, sizeof(look)), marker, length))
         chosen = &look;
     call(SYS_close, folder, 0, 0, 0); /* nothing on the card stays open */
-    card = codec();
+    long device_dir = BIRD_CLICK_DEVICE && state[0] != '/' ? 0 : HERE;
+    card = codec(device_dir);
     if (card < 0)
         return;
     /* The speaker before its mixer: a card somebody else plays on is not touched. */
-    pcm = claim_codec((unsigned)(card & 255));
+    pcm = claim_codec(device_dir, (unsigned)(card & 255));
     if (pcm >= 0) {
         mixer_restore((int)(card >> 8), &level);
         if (!set_up(pcm)) {

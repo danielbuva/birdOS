@@ -182,7 +182,7 @@ if [ "$early_warm" != 0 ]; then
 fi
 # The ordinary way from the menu to PID 1 in one program, where the script starts about 25: applications 30 to 50 ms
 # sooner (estimate). /init execs it when it is there, and it goes on with the script at anything that isn't ordinary.
-# Works only with ONWARD in provision/payload.py. Has run on no handheld.
+# Needs ONWARD in provision/payload.py. See the memory trials in docs/APPS_READY_PATH.md.
 early_onward=0
 if [ "$early_onward" = 1 ]; then
     # The same list of a build's inputs as in the release's own check (card.py --input-header).

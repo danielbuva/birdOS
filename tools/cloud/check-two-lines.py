@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The early start with the data partition opened beside the release check (two_lines.py) and with bird/ in one file (packed.py).
 
-usage: check-two-lines.py [--reuse-reads] [--ahead-events] [--warm-order 2|3|4] [--script-folder] [--rest-shell] [--early-root DIR] [--map-later] [--only NAME,...] [--forms NAME,...] [--times N] [--keep DIR] [--late DIRECTORY] QEMU IMAGE DTB BUSYBOX DOSFSTOOLS INIT_SCRIPTS
+usage: check-two-lines.py [--reuse-reads] [--ahead-events] [--warm-order 2|3|4] [--script-folder] [--click-device] [--rest-shell] [--early-root DIR] [--map-later] [--only NAME,...] [--forms NAME,...] [--times N] [--keep DIR] [--late DIRECTORY] QEMU IMAGE DTB BUSYBOX DOSFSTOOLS INIT_SCRIPTS
 
 Starts Linux on the h700-qemu.patch board with the real /init, launcher, early
 programs, release loader and hooks, on the same card in these forms: one (today's), both
@@ -21,6 +21,8 @@ the one made on the build computer. Use --map-later for a kernel with map_later.
 names on SYSTEM and reads PID 1 early. 4 brings just the lookups forward.
 --script-folder opens the folder for the final scripts before /init moves /flash.
 --rest-shell loads repair and update functions without the command builtin.
+--click-device gives the native click process an open device directory. Require it to reach
+the serial device again after PID 1 has moved the mounts. No audio hardware is needed.
 --early-root DIR uses the BusyBox, musl and fsck.fat from the root made by early.sh.
 The static BUSYBOX still builds the data fixture and runs the test PID 1. Try whole,
 old-update and forced-repair with and without --rest-shell. A host shell or a full
@@ -149,7 +151,8 @@ int main(int argc, char **argv)
     int run, number = 0;
     char path[200];
     /* A refused release never reaches the test PID 1, so say it here too. */
-    int tty = open("/dev/ttyS0", O_WRONLY);
+    int held = BIRD_CLICK_DEVICE && argc == 2 && argv[1][0] != '/';
+    int tty = held ? openat(0, "ttyS0", O_WRONLY) : open("/dev/ttyS0", O_WRONLY);
     if (tty >= 0) {
         dprintf(tty, "TEST click started\n");
         close(tty);
@@ -157,6 +160,18 @@ int main(int argc, char **argv)
     if (argc != 2)
         return 1;
     run = open(argv[1][0] == '/' ? "/run" : ".", O_DIRECTORY);
+    if (held) {
+        int found = 0;
+        for (int i = 0; i < 1000 && !found; i++) {
+            found = faccessat(run, "test-after-move", F_OK, 0) == 0;
+            if (!found)
+                usleep(1000);
+        }
+        if (!found || (tty = openat(0, "ttyS0", O_WRONLY)) < 0)
+            return 1;
+        dprintf(tty, "TEST click after move\n");
+        close(tty);
+    }
     snprintf(path, sizeof path, "%s/click-level", argv[1]);
     if (access(path, R_OK))
         return 1;
@@ -289,12 +304,13 @@ class Bench:
         inputs.write_text(composed.source_input_header())
         (self.second/"usr/sbin").mkdir(parents=True)
         run("aarch64-linux-gnu-gcc", "-mcpu=cortex-a53", "-ffunction-sections", "-fdata-sections", *flags, "-Wl,--gc-sections,-s,-z,max-page-size=4096",
-            seal, "-DBIRD_ONWARD", "-DBIRD_RELEASE_SOURCE_INPUTS", "-DONWARD_TEST", "-include", inputs,
+            f"-DBIRD_CLICK_DEVICE={int(self.args.click_device)}", seal, "-DBIRD_ONWARD", "-DBIRD_RELEASE_SOURCE_INPUTS", "-DONWARD_TEST", "-include", inputs,
             *(ROOT/f"tools/system/early-{x}.c" for x in ("onward", "blkid", "fatseal")),
             *(STOCK/f"bird-{x}.c" for x in ("release-verify", "hand-over")), "-o", self.second/"usr/sbin/bird-onward")
         # In place of bird-click, which needs a speaker. It says whether it was given the right folder and its own number.
         (self.work/"clicked.c").write_text(CLICKED)
-        run("aarch64-linux-gnu-gcc", "-O1", "-static", self.work/"clicked.c", "-o", self.work/"clicked")
+        run("aarch64-linux-gnu-gcc", "-O1", "-static", f"-DBIRD_CLICK_DEVICE={int(self.args.click_device)}",
+            self.work/"clicked.c", "-o", self.work/"clicked")
         run("cc", "-O1", "-DEARLY_FATSEAL_HOST", ROOT/"tools/system/early-fatseal.c", "-o", self.work/"fatseal")
         # The programs that only ask for reads, alone and together.
         self.hints = {}
@@ -378,7 +394,10 @@ class Bench:
                 (root/"usr/bin"/name).symlink_to("busybox")
         (root/"usr/lib/kernel-overlays/base/lib/modules/7.0.11").mkdir(parents=True)
         put(root, "usr/sbin/kernel-overlays-setup", "#!/bin/sh\necho script >/run/overlays-script\n", 0o755)
-        put(root, "usr/lib/systemd/systemd", PID1, 0o755)
+        pid1 = PID1
+        if self.args.click_device:
+            pid1 = pid1.replace('# The real start', ': >/run/test-after-move\n# The real start')
+        put(root, "usr/lib/systemd/systemd", pid1, 0o755)
         # About 250 KB of lists, as in the real one. Names don't pack.
         for i in range(LISTED):
             put(root, f"usr/share/lists/{i % 60}/{hashlib.sha256(b'%d' % i).hexdigest()}")
@@ -776,6 +795,7 @@ def main():
     parser.add_argument("--reuse-reads", action="store_true")
     parser.add_argument("--ahead-events", action="store_true")
     parser.add_argument("--script-folder", action="store_true")
+    parser.add_argument("--click-device", action="store_true")
     parser.add_argument("--rest-shell", action="store_true")
     parser.add_argument("--early-root", type=lambda x: Path(x).resolve())
     parser.add_argument("--warm-order", type=int, choices=(2, 3, 4), default=2)
@@ -849,6 +869,8 @@ def main():
                 if reason is not None and "onward" in form:
                     good &= took_way(name, text)
                 good &= text.count("TEST click started") == int(name == "clicks")
+                after = args.click_device and "onward" in form and name == "clicks"
+                good &= text.count("TEST click after move") == int(after)
                 if name == "open-card" and open_bird(image) or \
                         name == "old-update" and not re.search(r"Unsupported operating.*\nCleaning up.*done\n(.*\n)*Normal startup in 30s", text):
                     good = False
