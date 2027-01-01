@@ -94,10 +94,14 @@ native `/init` that mounts the card itself would be a fraction of that. Each
 100 KB less is 4.2 ms: **15 to 25 ms** if the tools move to BIRD or SYSTEM and
 are fetched only when a check has to run (estimate, no build).
 
-**Written, off:** `small_tools=1` in [early.sh](../tools/system/early.sh) leaves out the
-[programs](../tools/system/early-tools-off.txt) of BusyBox and the parts of `fsck.fat` that no script of the start calls: 100 KB less, 4.2 ms (E).
-A complete start in the emulator passes. A card that needs its repair and the rescue have not run with it. It is worth nothing
-once the loader reads the archive after the jump (`bird.archive=late`).
+**Current early archive.** [The build](../tools/system/early.sh) cuts
+[unused BusyBox applets](../tools/system/early-tools-off.txt) and compiles
+the FAT repair tool for size. The scripts, repair tool, rescue and full
+SYSTEM BusyBox stay available. The compressed archive in the matched test
+lost 99,747 bytes. The split path reads it behind the menu, so this is
+less work before storage readiness. A guest exercised forced FAT repair,
+an interrupted continuation and the script fallback. The standalone
+archive timing above belongs to the earlier loader.
 
 One variant drops the separate file and builds the archive into the kernel
 image. It saves a file lookup, a few ms. Each theme's menu lives in the archive,

@@ -9,13 +9,8 @@ early=/work/boot/early
 mkdir -p /work/boot
 mkdir "$early"
 cd "$early"
-# BusyBox without the programs no script of the start names (early-tools-off.txt),
-# and fsck.fat built for size: about 105 KB less to read before the menu with a loader
-# that waits for this archive. SYSTEM has its own, complete BusyBox. Off until the
-# complete guest and a card repair have run with it (docs/BOOT_STAGES.md#the-initramfs).
-small_tools=0
-fsck_size=-O3
-[ "$small_tools" = 0 ] || fsck_size=-Os
+# The early scripts and rescue use this fixed set of applets. SYSTEM
+# keeps its full BusyBox. Keep fsck.fat local even for a damaged card.
 mkdir -p root/{dev,proc,sys,tmp,flash,sysroot,storage,run,update,etc,usr/{bin,sbin,lib}} src
 
 # Use the existing compiler and kernel UAPI with a private musl sysroot.
@@ -55,7 +50,7 @@ cp -a dosfstools-4.2 dosfstools-check
 rm -r dosfstools-check
 (
     cd dosfstools-4.2
-    CC="$cc" CFLAGS="$fsck_size -flto=4 -I$early/fortify-headers-3.0.2/include -D_FORTIFY_SOURCE=2 \
+    CC="$cc" CFLAGS="-Os -flto=4 -I$early/fortify-headers-3.0.2/include -D_FORTIFY_SOURCE=2 \
         -D_FILE_OFFSET_BITS=64 -D_LARGEFILE_SOURCE -fPIE -ffunction-sections -fdata-sections" \
         LDFLAGS='-pie -Wl,--gc-sections,-z,noexecstack,-z,now,-z,relro' \
         ./configure --host=aarch64-linux-musl --without-iconv
@@ -70,24 +65,19 @@ tar xf /inputs/patches.tgz --strip-components=6 --wildcards \
     '*/projects/ROCKNIX/packages/sysutils/busybox/scripts/functions'
 grep -qx "# CONFIG_FEATURE_MOUNT_NFS is not set" config/busybox-init.conf
 sed 's/^CONFIG_EXTRA_LDLIBS=.*/CONFIG_EXTRA_LDLIBS=""/' config/busybox-init.conf >src/.config
-applets=078c1d98089372b90477f716efa849c4a5d60a8c83e08631eaf1e9725b868950
-if [ "$small_tools" = 1 ]; then
-    off=$(sed 's/#.*//' /recipe/early-tools-off.txt)
-    for option in $off; do
-        grep -qx "CONFIG_$option=y" src/.config
-        sed -i "s/^CONFIG_$option=y$/# CONFIG_$option is not set/" src/.config
-    done
-    applets=4f35161885d5f3870590953ca1d3453689320ab7d32f33a368d03c0305376da5
-fi
+off=$(sed 's/#.*//' /recipe/early-tools-off.txt)
+for option in $off; do
+    grep -qx "CONFIG_$option=y" src/.config
+    sed -i "s/^CONFIG_$option=y$/# CONFIG_$option is not set/" src/.config
+done
+applets=4f35161885d5f3870590953ca1d3453689320ab7d32f33a368d03c0305376da5
 make -C src oldconfig < <(yes '')
 for app in FEATURE_SH_STANDALONE SHA256SUM STAT MKNOD MOUNT SWITCH_ROOT BLOCKDEV; do
     grep -qx "CONFIG_$app=y" src/.config
 done
-if [ "$small_tools" = 1 ]; then
-    for option in $off; do
-        if grep -qx "CONFIG_$option=y" src/.config; then echo "$option came back" >&2; exit 1; fi
-    done
-fi
+for option in $off; do
+    if grep -qx "CONFIG_$option=y" src/.config; then echo "$option came back" >&2; exit 1; fi
+done
 make -C src -j4 CC="$cc" busybox
 install -m755 src/busybox root/usr/bin/
 cp src/busybox busybox
@@ -117,7 +107,6 @@ ln -s usr/lib lib
 ln -s lib lib64
 ln -s lib usr/lib64
 for name in sh bash; do ln -s busybox "usr/bin/$name"; done
-[ "$small_tools" = 1 ] || ln -s busybox usr/bin/bc
 ln -s ../bin/busybox usr/sbin/blockdev
 ln -s /proc/self/mounts etc/mtab
 touch device.init
