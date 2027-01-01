@@ -8,7 +8,7 @@ if not sys.platform.startswith("linux") or os.getuid():
     print("SKIP: needs Linux and root for a chroot")
     sys.exit(77)
 ROOT = Path(__file__).resolve().parents[3]
-PARTS = "sound download battery alone lid_audio tv off".split()
+PARTS = "sound download battery alone player_sound lid_audio tv off".split()
 if len(sys.argv) == 1:
     # Each part has a chroot of its own, so they can wait side by side.
     TMP = tempfile.mkdtemp(prefix="bird-awake-")
@@ -159,6 +159,73 @@ def battery():
     os.close(lock)
     os.remove(root + "/sys/class/power_supply/battery/capacity")
     print("low battery: the sound ends, the handheld sleeps")
+
+
+def player_sound():
+    Path(TMP, "player-scope.c").write_text(r"""
+    #include <errno.h>
+    #include <fcntl.h>
+    #include <string.h>
+    #include <sys/file.h>
+    #include <unistd.h>
+    int main(int argc, char **argv)
+    {
+        int f = open("/run/scope", O_WRONLY | O_CREAT | O_APPEND, 0600);
+        if (argc > 1) {
+            if (!strcmp(argv[1], "pause")) {
+                int chip = open("/run/bird-player.sound", O_RDONLY);
+                if (access("/run/no-lock-file", F_OK) &&
+                    (chip < 0 || !flock(chip, LOCK_EX | LOCK_NB) || errno != EWOULDBLOCK))
+                    argv[1] = "player can still take the chip";
+            }
+            (void)!write(f, argv[1], strlen(argv[1]));
+            (void)!write(f, "\n", 1);
+        }
+        return 0;
+    }
+    """)
+    subprocess.run(["gcc", "-static", TMP + "/player-scope.c", "-o", root + "/usr/bin/bird-scope"], check=True)
+    put("/run/bird/content-session.pid", "1")
+    put("/sys/class/power_supply/battery/capacity", "80")
+    put("/run/bird/standby.scope", "1")  # the real bird-scope leaves this
+    put("/run/jack", "1")
+    # The small player has the sound chip to itself while it holds this lock (apps/player/play-sound.h):
+    # it gives it back before the sound process rests. Nobody else is told, a file left behind says nothing.
+    player = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    player.bind(("127.0.0.1", 55355)); player.setblocking(False)
+    def told():
+        try:
+            return player.recv(64)
+        except BlockingIOError:
+            return None
+    chip = None
+    for way in ("no file", "left behind", "held", "missed request"):
+        if way != "no file" and chip is None:
+            chip = os.open(root + "/run/bird-player.sound", os.O_WRONLY | os.O_CREAT, 0o600)
+        if way in ("held", "missed request"):
+            fcntl.flock(chip, fcntl.LOCK_EX)
+        put("/run/calls", ""); put("/run/scope", "")
+        s = standby("lid", "close")
+        if way in ("held", "missed request"):
+            player.settimeout(4)
+            for _ in range(2 if way == "missed request" else 1):
+                assert player.recv(64) == b"BIRD_SOUND_AWAY"
+                time.sleep(0.1)
+                assert not read("/run/scope"), "froze the game with the chip open"
+            player.setblocking(False)
+            fcntl.flock(chip, fcntl.LOCK_UN)
+        time.sleep(0.7)
+        assert read("/run/scope") == "pause" and "mute" in read("/run/calls") and told() is None, way
+        assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+    os.close(chip); player.close(); os.remove(root + "/run/bird-player.sound")
+    os.mkdir(root + "/run/bird-player.sound")  # open with O_CREAT now fails
+    put("/run/no-lock-file", "")
+    put("/run/scope", "")
+    s = standby("lid", "close"); time.sleep(0.7)
+    assert read("/run/scope") == "pause"
+    assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+    os.rmdir(root + "/run/bird-player.sound"); os.remove(root + "/run/no-lock-file")
+    print("the small player is asked for the sound chip only while it has it")
 
 
 def alone():

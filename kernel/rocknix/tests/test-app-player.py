@@ -153,6 +153,7 @@ class Player(unittest.TestCase):
         (self.tmp / "run").mkdir()
         self.config = self.root / "storage/.config"
         self.state = self.root / "storage/bird-data/Bird/state"
+        (self.root / "run").mkdir(parents=True)
         self.args = [str(self.tmp / "card" / p) for p in ("roms/GB/Game.gb", "Saves", "States")]
         for folder in (self.config / "system/configs", self.config / "retroarch/config/Fake", self.state,
                        self.root / "storage/remappings/Fake", self.tmp / "card/roms/GB", *self.args[1:]):
@@ -404,6 +405,22 @@ int main(void)
 """)
         subprocess.run([CC, "-O1", "-D_GNU_SOURCE", f"-I{PLAYER}", source, "-o", self.tmp / "order"], check=True)
         self.assertEqual(subprocess.check_output([self.tmp / "order"], text=True), "ok\n")
+
+    def test_sound_during_standby_and_the_menu(self):
+        def alarm(message):
+            p = self.play("alarm\n")
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn(message, p.stdout)
+        alarm("alarm in menu")
+        lease = self.root / "run/bird/standby.scope"
+        lease.parent.mkdir(exist_ok=True)
+        lease.touch()
+        alarm("chip unavailable")
+        lease.unlink()
+        lock = self.root / "run/bird-player.sound"
+        lock.unlink()
+        lock.mkdir()
+        alarm("chip unavailable")
 
     def test_sound_service(self):
         """A fallback sees the same ready socket as PID 1, including a late start."""

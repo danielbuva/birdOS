@@ -26,7 +26,7 @@
 enum { SOUND_RATE = 48000, SOUND_PERIOD = 256, SOUND_PERIODS = 10, SOUND_ROOM = SOUND_PERIOD * SOUND_PERIODS,
        TAPS = 16, PHASES = 256, SOUND_MOST = 4096 };
 
-#define SOUND_HELD "/run/bird-player.sound"
+#define SOUND_HELD PLAY_ROOT "/run/bird-player.sound"
 typedef float four __attribute__((vector_size(16)));
 static struct {
     pthread_t thread;
@@ -215,11 +215,13 @@ static void sound_let_go(void)
     sound.lock = -1;
 }
 
-/* Without a lock file the game is still heard. */
+/* Standby takes the other side of this lock before it asks the kernel to
+ * freeze us. A thread might still run briefly after that request. */
 static bool sound_hold(void)
 {
     sound.lock = open(SOUND_HELD, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-    if (sound.lock < 0 || !flock(sound.lock, LOCK_EX | LOCK_NB))
+    if (sound.lock >= 0 && !flock(sound.lock, LOCK_EX | LOCK_NB) &&
+        access(PLAY_ROOT "/run/bird/standby.scope", F_OK) && errno == ENOENT)
         return true;
     sound_let_go();
     return false;

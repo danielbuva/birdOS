@@ -32,8 +32,10 @@ buttons as late as the core allows (`bird-pace.h`), `log` writes every message, 
 - **The exit chord, sleep, volume, profiles and play time** work outside the player, as before. Volume is the sound chip's own.
 - **The sound chip has one user at a time.** The player starts without waiting for PipeWire. Once that has set the volume,
   `bird-gain release` makes it let go, and the player opens the chip. The next program that plays gets it back. An alarm and
-  a sleep tell the player to let go first (`BIRD_SOUND_AWAY`), or the alarm would be silent.
-  A sound service that starts again during a game waits until the player lets go (a lock on `/run/bird-player.sound`).
+  a sleep tell the player to let go first (`BIRD_SOUND_AWAY`), even in the menu or guide.
+  The player needs an exclusive lock on `/run/bird-player.sound`. A sound service that restarts
+  waits for that lock. Standby holds a shared lock until the freeze request finishes. The player
+  checks the freeze record too, in case its sound thread still gets a turn before it stops.
 - **A battery save** goes to the card while the game runs: every ten seconds the player looks whether it changed, and writes it once the game has left it alone
   for 60 pictures, so a save that takes the game a second or more arrives whole. A game that never stops writing is saved after eight such looks, every ten
   seconds as well. RetroArch's autosave does the same by time. If the card refuses it, the player says so once, tries again, and says when it is stored.

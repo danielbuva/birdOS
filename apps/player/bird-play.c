@@ -347,6 +347,18 @@ static void menu_pick(const char *id)
         leave();
 }
 
+/* Commands still arrive while a game is paused. In particular an alarm
+ * or standby can need the sound chip while the guide is open. */
+static bool menu_input(int fd)
+{
+    struct pollfd p[] = { { fd, POLLIN, 0 }, { play.socket, POLLIN, 0 } };
+    if (poll(p, 2, 500) <= 0)
+        return false;
+    if (p[1].revents & POLLIN)
+        commands();
+    return p[0].revents != 0;
+}
+
 static bool menu_run(bool guide)
 {
     struct menu_host m;
@@ -370,10 +382,9 @@ static bool menu_run(bool guide)
         menu_send(&m, "guide");
     menu_rows(&m);
     while (!ended) {
-        struct pollfd p = { m.socket, POLLIN, 0 };
         int part[4];
         /* The limit is for a signal that comes just before the wait. */
-        if (poll(&p, 1, 500) <= 0)
+        if (!menu_input(m.socket))
             continue;
         if (!menu_hear(&m, text, sizeof(text), &id))
             break;
