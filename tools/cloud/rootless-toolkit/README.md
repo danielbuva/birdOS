@@ -235,3 +235,23 @@ time. It checks the existing baseline raster, logs first-picture PSS,
 RSS, anonymous/file/shmem and process-private memory, system cache
 and virtual block read counts. Cold and two warm runs remain separate.
 See [results and limitations](../../../docs/IDLE_MEMORY.md#aa6--ac4-distinguish-capacity-process-memory-and-storage).
+
+### Ordinary host CI after consolidation
+
+**Verified, hosted/host.** The separate main `11c4929f`
+[ordinary host run](https://github.com/danielbuva/birdOS/actions/runs/53198985433)
+reported 724 passes, 7 failures and 111 explicit facility skips across
+its four partitions. Check, root, both compiler jobs and partition 4
+passed. This is separate from the fully green 78-suite matched ARM64
+run above.
+
+After the owner's subsequent main `feaacd2b` was merged, all seven
+previously failing entrypoints passed locally on the independent
+review branch: default menu fit (actual native Clang, both widths;
+1,910 dynamic frames per width, no new cuts), doc links, early-cuts
+source gate, stickless hint capability inventory, launcher menu
+generation, American English, and panel dimension literal inventory.
+The owner had already updated the generated menu, kernel recipe and
+device fixtures; no protected kernel fix, weakened gate or new CI
+dispatch was needed from this review. The initial run remains red;
+a full hosted replay on the newer revision is not claimed.
