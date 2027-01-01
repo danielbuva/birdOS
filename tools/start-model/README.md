@@ -8,7 +8,7 @@ A side check like [kernel-split/model](../kernel-split/model): no birdOS build o
 | --- | --- |
 | `gen.py` | Writes `table.blood` from `bird-init.h` and `test-bird-init.py`. `gen.py --check` fails when the table or a hand-copied piece of code changed |
 | `pid1.blood` | PID 1's schedule, the services, a chosen game or app, power off, faults |
-| `early.blood` | Before PID 1: the two-lines start (off today) and the menu's storage hand-over |
+| `early.blood` | Before PID 1: the two-lines experiment and its refusal paths and the menu's storage hand-over |
 | `restart.blood` | The supervisor ending and starting again: a crash, emergency recovery's restart, a power off, the early menu |
 | `first.blood`, `first.py` | The first game beside the supervisor, and the same with the real `supervisor.sh` and `bird-first.h`, killed at random |
 | `theme.blood` | A theme the person converted: which start, and which crash, takes it out |
@@ -20,7 +20,7 @@ A side check like [kernel-split/model](../kernel-split/model): no birdOS build o
 | `*_tests.blood`, `run.blood` | The checks, and the planted mistakes that must be found |
 
 ```sh
-python3 ../model-marks.py                    # which of the five models describe code that has changed
+python3 ../model-marks.py                    # which models describe code that has changed
 BLOOD_JOBS=1 blood test --show-output --timeout=1500      # Blood 0.0.29, about 7 minutes; one test at a time, because two of them take 11 GB each
 python3 replay.py --runs 300                 # or a handheld's log: --at COMMIT LOG
 ```

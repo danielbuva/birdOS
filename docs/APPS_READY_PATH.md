@@ -13,7 +13,12 @@ rest of the system starts.
   on the same handheld, two changes together advanced the stamp
   by 14.82 ms in the median against the card guard alone. They did
   not consistently advance the point when the supervisor took over the menu.
-  The experiments are off.
+  The combined scheduling experiments remain off. The split-card guard
+  runs independently with the reviewed shutdown path.
+- [Native startup](NATIVE_EARLY_INIT.md) is an active objective. Use the
+  shell as the interim continuation. A faster user process can reach
+  Linux services before their code has arrived from the card. Test the
+  whole dependency order through the first operation a person can use.
 - The menu and the card start together. Which finishes first can change
   between links. The early scripts can begin checking the disk once
   they and the partition are both there.
