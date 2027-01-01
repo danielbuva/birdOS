@@ -114,6 +114,50 @@ int main(int argc, char **argv)
         check()
         check("ARCHIVOS", KIT_LANGUAGE="ok")
 
+    def test_inside_window_reads_shared_rows_and_preserves_the_exposed_canvas(self):
+        source = self.folder / "window.c"
+        source.write_text(r'''
+#include "bird-kit.h"
+#include <assert.h>
+#include <string.h>
+
+static uint32_t copy[KIT_H][KIT_W];
+
+int main(void)
+{
+    int x, y, w, h;
+    kit_open_inside(NULL, NULL);
+    assert(kit_damage(&x, &y, &w, &h) && x == 0 && y == 0 && w == KIT_W && h == KIT_H);
+    assert(!kit_read_row(-1) && !kit_read_row(KIT_H));
+    assert(kit_read_row(0) == kit_read_row(KIT_H - 1));
+    kit_fill(-2, 4, 9, 2, KIT_ACTIVE);
+    assert(kit_damage(&x, &y, &w, &h) && x == 0 && y == 4 && w == 7 && h == 2);
+    for (int j = 0; j < KIT_H; j++) {
+        const uint32_t *row = kit_read_row(j);
+        for (int i = 0; i < KIT_W; i++)
+            assert(row[i] == ((j == 4 || j == 5) && i < 7 ? KIT_ACTIVE : KIT_BACK));
+    }
+    assert(!kit_damage(&x, &y, &w, &h));
+    kit_open_inside_page(NULL, NULL, "BROWSER");
+    kit_status("STARTING...");
+    assert(kit_read_row(120) == kit_read_row(200));
+    for (int j = 0; j < KIT_H; j++)
+        memcpy(copy[j], kit_read_row(j), sizeof(copy[j]));
+    uint32_t *pixels = kit_canvas();
+    assert(!memcmp(copy, pixels, sizeof(copy)));
+    kit_open_inside(NULL, NULL);
+    for (int i = 0; i < KIT_W * KIT_H; i++)
+        assert(pixels[i] == KIT_BACK);
+    pixels[3 * KIT_W + 7] = KIT_PANEL;
+    assert(kit_read_row(3)[7] == KIT_PANEL);
+    kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+    assert(pixels[3 * KIT_W + 7] == KIT_BACK);
+    return 0;
+}
+''')
+        program = build(self.folder, "window", str(source))
+        subprocess.run([program], env={**os.environ, "KIT_LANGUAGE": ""}, check=True, timeout=5)
+
     def test_list_moves_and_leaves(self):
         app = try_app.App([self.demo])
         self.wait_pixel(app, 52, 82, ACTIVE)

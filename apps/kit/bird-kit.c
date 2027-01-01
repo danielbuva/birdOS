@@ -131,6 +131,13 @@ static uint32_t *write_row(int y)
     return row;
 }
 
+const uint32_t *kit_read_row(int y)
+{
+    if (y < 0 || y >= KIT_H)
+        return NULL;
+    return plain[y] ? background : canvas + y * KIT_W;
+}
+
 uint32_t *kit_rows(int y, int height)
 {
     if (y < 0 || y >= KIT_H || height < 1 || height > KIT_H - y)
@@ -857,8 +864,11 @@ static void open_window(struct kit_event (*wait)(int, void *), void *data)
     read_layout();
     outer_wait = wait;
     outer_data = data;
-    exposed = true;             /* the window reads the whole canvas */
-    memset(plain, 0, sizeof(plain));
+    /* A window can copy rows straight to its surface. Keep a previously
+     * exposed canvas valid across a reopen, just as across a clear. */
+    if (!exposed)
+        for (int x = 0; x < KIT_W; x++)
+            background[x] = KIT_BACK;
 }
 
 void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
@@ -1640,7 +1650,9 @@ void kit_list_row(struct kit_list *l, int row)
     const char *value = l->value ? l->value(l->data, row) : NULL;
     if (value && *value) {
         char copy[64];          /* label() may reuse value()'s buffer */
-        snprintf(copy, sizeof(copy), "%s", value);
+        size_t n = strnlen(value, sizeof(copy) - 1);
+        memcpy(copy, value, n);
+        copy[n] = 0;
 #if (KIT_NARROW || KIT_TALL) && defined(KIT_PICTURE_LIST)
         if (l->stack_long_value && height == 44 &&
             kit_text_width(l->label(l->data, row), l->scale) +

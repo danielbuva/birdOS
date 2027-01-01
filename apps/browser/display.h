@@ -9,7 +9,7 @@ static void draw_words(struct layer *l, int y, const char *text)
     kit_text_cut(12, 7, w - 24, 2, KIT_BAR_TEXT, text);
     struct pixels *p = pixels(w, h, false);
     for (int row = 0; row < h; row++)
-        memcpy(p->at + row * w, kit_canvas() + row * W, (size_t)w * 4);
+        memcpy(p->at + row * w, kit_read_row(row), (size_t)w * 4);
     int a, b, c, d;
     kit_damage(&a, &b, &c, &d);
     layer_put(l, (W - w) / 2, y, w, h, p);

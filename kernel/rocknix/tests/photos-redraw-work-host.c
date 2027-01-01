@@ -67,13 +67,16 @@ static void fresh_grid_reference(void)
             if(populated) {
                 entries[ACROSS].thumb=0;thumb[0]=(struct place){.picture=p,.entry=ACROSS};
             }
-            if(lazy)fixture_kit_lazy();
+            /* Reopening preserves the pointer acquired by the comparison
+             * below. Select the same backing for both draws, even on the
+             * first iteration when no canvas pointer has escaped yet. */
+            if(lazy)fixture_kit_lazy();else (void)kit_canvas();
             grid_damage();kit_first_picture_pixels=0;
             old_grid();
             uint64_t before=kit_first_picture_pixels;
             grid_damage();memcpy(saved,kit_canvas(),sizeof(saved));
             kit_open_inside(wait_one,NULL);
-            if(lazy)fixture_kit_lazy();
+            if(lazy)fixture_kit_lazy();else (void)kit_canvas();
             grid_damage();kit_first_picture_pixels=0;
             draw_grid();
             uint64_t after=kit_first_picture_pixels;

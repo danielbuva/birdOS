@@ -924,7 +924,8 @@ static void put_panel(void)
     if (!kit_damage(&x, &y, &w, &h) && panel.w)
         return;
     struct pixels *p = pixels(W, H, false);
-    memcpy(p->at, kit_canvas(), p->size);
+    for (int row = 0; row < H; row++)
+        memcpy(p->at + row * W, kit_read_row(row), (size_t)W * 4);
     wl_surface_attach(panel.surface, p->buffer, 0, 0);
     wl_surface_damage(panel.surface, x, y, w, h);
     wl_surface_commit(panel.surface);

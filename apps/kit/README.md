@@ -74,10 +74,15 @@ or Menu with another button or a volume key, is not told. `kit_held(KIT_MENU)` w
 A program with its own window calls `kit_open_inside(wait, data)` for a blank canvas.
 If the first screen has a title, `kit_open_inside_page(wait, data, title)` opens that page
 in one pass. Use `kit_page(title)` for later pages.
-The kit opens neither the panel nor the buttons. It draws into `kit_canvas()`, `KIT_W` × `KIT_H` pixels
-of 0xRRGGBB without alpha, and calls your function whenever something waits. There you put
-`kit_damage()` on your layer, run your own loop, and return the button as a `kit_event`
-(`kit_button_of()` translates). Lists, questions and the keyboard all work that way.
+The kit opens neither the panel nor the buttons. At each wait your function reads
+`kit_damage()`, puts the changed picture on your layer, runs your own loop and returns
+a button as a `kit_event` (`kit_button_of()` translates). Lists, questions and the keyboard
+all work that way.
+
+To copy pixels to a window, read `kit_read_row(y)`. It gives you one row of `KIT_W` pixels
+in 0xRRGGBB without alpha, valid until the next drawing call. Plain rows share one line
+of background. If you need to keep a writable pointer, `kit_canvas()` expands all
+`KIT_W` × `KIT_H` pixels and keeps them current across a clear.
 
 ## Try it on a computer
 

@@ -108,7 +108,7 @@ void kit_page_leave(void);
 /* Nothing more to show: the menu goes back to where the page was opened. */
 void kit_page_done(void);
 /* For a program that already has a window and its own buttons, such as one under
- * bird-kiosk: the kit opens nothing and only draws into kit_canvas(). Every wait,
+ * bird-kiosk: the kit opens nothing. Read the picture with kit_read_row(). Every wait,
  * also inside the finished screens, calls yours. It shows kit_damage(), waits, and
  * returns a kit_event. */
 void kit_open_inside(struct kit_event (*wait)(int limit_ms, void *data), void *data);
@@ -197,6 +197,9 @@ int kit_text_width(const char *text, int scale);
 void kit_image(int x, int y, int w, int h, const uint32_t *pixels, int stride, int scale);
 /* True if it fitted. Black on white with its quiet border, size pixels wide. */
 bool kit_qr(int x, int y, int size, const char *text);
+/* Read a row without allocating pixels for the rest of the screen.
+ * Borrowed until the next drawing call. NULL outside the screen. */
+const uint32_t *kit_read_row(int y);
 uint32_t *kit_canvas(void);     /* KIT_W * KIT_H, for your own drawing... */
 /* For drawing just these rows. As wide as the canvas, beginning at row y.
  * Finish writing and call kit_changed before drawing with the kit again.
