@@ -242,6 +242,12 @@ static bool fit_settings(char **args)
     for (i = 0; i < sizeof(cores) / sizeof(*cores) && strcmp(g->core, cores[i]); i++) {}
     if (i == sizeof(cores) / sizeof(*cores) || !one_of(g->platform, platforms))
         return nothing("this system");
+    /* These share the sound service with the game. A direct PCM owner
+     * would leave them silent, even if music is paused at launch. */
+    if (!access(PLAY_ROOT "/run/bird/music.now", F_OK))
+        return nothing("music that plays on");
+    if (!access(PLAY_ROOT "/run/bird/pip", F_OK))
+        return nothing("a video window");
     if (getenv("BIRD_SONG"))
         return nothing("a kept song");
     for (i = 0; i < sizeof(files) / sizeof(*files); i++) {

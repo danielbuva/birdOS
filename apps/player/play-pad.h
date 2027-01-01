@@ -128,8 +128,10 @@ static int16_t pad_input(unsigned port, unsigned device, unsigned index, unsigne
 {
     if (port || pad.menu)
         return 0;
-    if ((device & 0xff) == RETRO_DEVICE_ANALOG && index < 2 && id < 2)
+    if ((device & 0xff) == RETRO_DEVICE_ANALOG && index < 2 && id < 2) {
+        pad.stick = false;      /* the game has a use for it: no second D-pad then, as in RetroArch */
         return (int16_t)pad_axis((int)(index * 2 + id));
+    }
     if ((device & 0xff) != RETRO_DEVICE_JOYPAD)
         return 0;
     if (id == RETRO_DEVICE_ID_JOYPAD_MASK)

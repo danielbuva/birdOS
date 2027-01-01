@@ -40,7 +40,22 @@ static retro_input_state_t button;
 static retro_video_refresh_t video; static retro_audio_sample_batch_t batch; static retro_input_poll_t look;
 static unsigned short picture[160 * 144]; static short sound[1600];
 unsigned retro_api_version(void) { return RETRO_API_VERSION; }
+#ifdef ASK
+#include <assert.h>
+void retro_set_environment(retro_environment_t f)
+{
+    /* Caps can be queried without data. An output pointer is different. */
+    assert(f(RETRO_ENVIRONMENT_GET_INPUT_BITMASKS, NULL));
+    assert(f(RETRO_ENVIRONMENT_SET_VARIABLE, NULL));
+    assert(!f(RETRO_ENVIRONMENT_GET_LANGUAGE, NULL));
+    for (unsigned i = 0; i < 100; i++) {
+        if (i != RETRO_ENVIRONMENT_SHUTDOWN) f(i, NULL);
+        f(i | 0x10000, NULL);
+    }
+}
+#else
 void retro_set_environment(retro_environment_t f) { (void)f; }
+#endif
 void retro_set_video_refresh(retro_video_refresh_t f) { video = f; }
 void retro_set_audio_sample(retro_audio_sample_t f) { (void)f; }
 void retro_set_audio_sample_batch(retro_audio_sample_batch_t f) { batch = f; }
@@ -207,6 +222,14 @@ class Player(unittest.TestCase):
             (self.state / name).write_text(text)
             self.assertEqual(self.fit(), name)
             (self.state / name).unlink()
+        beside = self.root / "run/bird"     # these sound through the service, beside the game
+        beside.mkdir(parents=True)
+        for name, why in (("music.now", "music that plays on"), ("pip", "a video window")):
+            (beside / name).write_text("paused\n")
+            self.assertEqual(self.fit(), why)
+            (beside / name).unlink()
+        for header, name in (("bird-music.h", '"/music.now"'), ("bird-pip.h", '"/run/bird/pip"')):
+            self.assertIn(name, (ROOT / "tools/system" / header).read_text())
         tv = self.root / "sys/module/bird_tv/parameters/sound"
         tv.parent.mkdir(parents=True)
         for text, why in (("1\n", "a TV"), ("0\n", "bird-play plays this")):
@@ -323,6 +346,18 @@ class Player(unittest.TestCase):
         return subprocess.run([self.tmp / tool, "--bird-session", "gb", "gambatte", *self.args], env=env,
                               cwd=self.tmp, capture_output=True, text=True, timeout=60, preexec_fn=before)
 
+    def core(self, *flags):
+        cores = self.root / "cores"
+        cores.mkdir(exist_ok=True)
+        subprocess.run([CC, "-shared", "-fPIC", *flags, "-I", PLAYER, self.tmp / "core.c",
+                        "-o", cores / "gambatte_libretro.so"], check=True)
+        return {"BIRD_PROVIDER_DIR": str(cores)}
+
+    def test_empty_environment_requests(self):
+        p = self.play("run 3\n", **self.core("-DASK"))
+        self.assertEqual((p.returncode, self.battery()), (0, 3), p.stderr)
+        self.assertNotIn("RetroArch", p.stdout + p.stderr)
+
     def test_menu_comes_first(self):
         """A button that was held when Menu went down is the game's (docs/GAME_MENU.md#buttons-in-a-game)."""
         source = self.tmp / "order.c"
@@ -358,6 +393,12 @@ int main(void)
         pad.pressed = 0;
         assert(!press(codes[i], 0) && !press(316, 0));
     }
+    /* The left stick is a second D-pad until a game reads it as a stick (docs/TILT.md). */
+    pad.stick = true;
+    pad.low[0] = -100, pad.high[0] = 100, pad.axis[0] = 90;
+    assert(pad_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT));
+    assert(pad_input(0, RETRO_DEVICE_ANALOG, 0, 0) > 20000);
+    assert(!pad_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT));
     puts("ok");
 }
 """)
