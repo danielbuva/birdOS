@@ -9,7 +9,7 @@
       exactly the policy: every matched node gone, masks point at /dev/null,
       no symlink left dangling, every kept core present, nothing else changed.
   system-prune.py measure INVENTORY.tsv POLICY
-      Print bytes and files the policy removes from an inventory.
+      Print logical path bytes and unique file bodies the policy removes from an inventory.
 """
 
 from __future__ import annotations
@@ -228,18 +228,31 @@ def measure(inventory: pathlib.Path, policy: pathlib.Path) -> None:
     records = read_inventory(inventory)
     total = files = 0
     gone = gone_files = 0
+    # Each inventory hardlink authority names a single body. A policy that
+    # omits just one name does not remove the body from the resulting image.
+    bodies: dict[str, int] = {}
+    kept_bodies: set[str] = set()
     for path, fields in records.items():
         if fields[1] != "file":
             continue
         size = int(fields[6])
         total += size
         files += 1
+        authority = path if fields[8] == "-" else fields[8]
+        bodies[authority] = size
         if pruned(path, prunes, cores):
             gone += size
             gone_files += 1
+        else:
+            kept_bodies.add(authority)
     print(f"system-file-bytes\t{total}\t{files}")
     print(f"pruned-file-bytes\t{gone}\t{gone_files}")
     print(f"kept-file-bytes\t{total - gone}\t{files - gone_files}")
+    body_total = sum(bodies.values())
+    body_kept = sum(bodies[p] for p in kept_bodies)
+    print(f"system-unique-file-body-bytes\t{body_total}\t{len(bodies)}")
+    print(f"pruned-unique-file-body-bytes\t{body_total-body_kept}\t{len(bodies)-len(kept_bodies)}")
+    print(f"kept-unique-file-body-bytes\t{body_kept}\t{len(kept_bodies)}")
 
 
 def main() -> None:

@@ -328,6 +328,17 @@ a shared body to its first sorted path. The
 covers five selections, one closure and the full inventory. These are logical
 unpacked bytes, not compression, actual allocated blocks or resident memory.
 
+**AE5/AA5, host verified.** The existing read-only `system-prune.py measure`
+now also reports unique file-body bytes and counts for the whole, selected
+and reclaimed set, separately from its original logical per-path rows.
+A body is not reclaimed while any name stays. The
+[positive inventory fixture](../kernel/rocknix/tests/test-prune-body-accounting.py)
+uses actual `inventory-rootfs.py` metadata, six valid selection projections
+and checks the authored tree is unchanged. No pruning, verification,
+policy or actual SYSTEM operation is run; the historical verification
+summary remains its own canonical-path accounting, not a reclamation
+measurement.
+
 ### First cuts
 
 In the order of the priorities. Host results are from ARM builds of the pinned
