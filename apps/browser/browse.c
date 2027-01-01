@@ -1780,7 +1780,6 @@ int main(int argc, char **argv)
     loads = g_ptr_array_new();
     open_screen();
     open_pad();
-    kit_open_inside(kit_waits, NULL);
     int fd = atoi(g_getenv("BROWSER_NET") ? g_getenv("BROWSER_NET") : "-1");
     awake = atoi(g_getenv("BROWSER_AWAKE") ? g_getenv("BROWSER_AWAKE") : "-1");
     if (fd >= 0)
@@ -1790,7 +1789,7 @@ int main(int argc, char **argv)
 
     /* The first picture before the engine: the start screen is readable while WebKit loads. */
     in_panel = true;
-    kit_page("BROWSER");
+    kit_open_inside_page(kit_waits, NULL, "BROWSER");
     kit_status("STARTING...");
     put_panel();
     web_first((gpointer)first);

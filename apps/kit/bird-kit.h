@@ -112,6 +112,8 @@ void kit_page_done(void);
  * also inside the finished screens, calls yours. It shows kit_damage(), waits, and
  * returns a kit_event. */
 void kit_open_inside(struct kit_event (*wait)(int limit_ms, void *data), void *data);
+/* Open straight to the first titled page, clearing the canvas once. */
+void kit_open_inside_page(struct kit_event (*wait)(int limit_ms, void *data), void *data, const char *title);
 /* What was drawn since the last call. False: nothing. */
 bool kit_damage(int *x, int *y, int *w, int *h);
 

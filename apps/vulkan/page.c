@@ -399,7 +399,6 @@ int main(void)
     if (!window)
         fail("window", 0);
     SDL_ShowCursor(SDL_DISABLE);
-    kit_open_inside(NULL, NULL);
     open_vulkan();
     draw_page();
 

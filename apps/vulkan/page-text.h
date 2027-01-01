@@ -2,7 +2,7 @@
 /* Native text canvas, used by the Vulkan window and ordinary display tests. */
 static void draw_page(void)
 {
-    kit_page("VULKAN");
+    kit_open_inside_page(NULL, NULL, "VULKAN");
     kit_text_cut(24, 80, 400, 2, KIT_TEXT, chip_name);
     kit_text(24, 106, 2, KIT_QUIET, driver);
     kit_text_wrap(24, 180, 390, 2, KIT_TEXT, "For ports that need Vulkan. They find it from build 22 on.");

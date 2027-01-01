@@ -841,7 +841,7 @@ static int pendings;
 static struct kit_event (*outer_wait)(int, void *);
 static void *outer_data;
 
-void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
+static void open_window(struct kit_event (*wait)(int, void *), void *data)
 {
     words_start();
     themed = false;
@@ -851,7 +851,18 @@ void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
     outer_data = data;
     exposed = true;             /* the window reads the whole canvas */
     memset(plain, 0, sizeof(plain));
+}
+
+void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
+{
+    open_window(wait, data);
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+}
+
+void kit_open_inside_page(struct kit_event (*wait)(int, void *), void *data, const char *title)
+{
+    open_window(wait, data);
+    kit_page(title);
 }
 
 int64_t kit_menu_at(void)

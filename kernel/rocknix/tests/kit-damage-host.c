@@ -138,5 +138,28 @@ int main(void)
     expect(1, 43, 36, KIT_H - 43);
     kit_changed(KIT_W - 1, 0, 3, 1);
     expect(KIT_W - 1, 0, 1, 1);
+
+    /* A titled window must repaint every old pixel, even if the caller
+     * kept the canvas address. Only one full clear is needed. */
+    kit_first_picture_pixels = 0;
+    kit_open_inside(NULL, NULL);
+    kit_page("BROWSER");
+    kit_status("STARTING...");
+    expect(0, 0, KIT_W, KIT_H);
+    uint64_t twice = kit_first_picture_pixels;
+    memcpy(screen, pixels, sizeof(screen));
+    memset(pixels, 0x32, sizeof(screen));
+    kit_first_picture_pixels = 0;
+    kit_open_inside_page(NULL, NULL, "BROWSER");
+    kit_status("STARTING...");
+    expect(0, 0, KIT_W, KIT_H);
+    assert(!memcmp(screen, pixels, sizeof(screen)));
+    assert(kit_first_picture_pixels + KIT_W * KIT_H == twice);
+    kit_fill(8, 42, 7, 3, KIT_ACTIVE);
+    expect(8, 42, 7, 3);
+    kit_page("BROWSER");
+    kit_status("STARTING...");
+    assert(!memcmp(screen, pixels, sizeof(screen)));
+    expect(0, 0, KIT_W, KIT_H);
     return 0;
 }

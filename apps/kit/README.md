@@ -71,8 +71,10 @@ or Menu with another button or a volume key, is not told. `kit_held(KIT_MENU)` w
 
 ## Inside a program that has its own window
 
-A browser or a player under `bird-kiosk` calls `kit_open_inside(wait, data)` instead of `kit_open`.
-The kit then opens neither the panel nor the buttons. It draws into `kit_canvas()`, 720 x 480 pixels
+A program with its own window calls `kit_open_inside(wait, data)` for a blank canvas.
+If the first screen has a title, `kit_open_inside_page(wait, data, title)` opens that page
+in one pass. Use `kit_page(title)` for later pages.
+The kit opens neither the panel nor the buttons. It draws into `kit_canvas()`, `KIT_W` × `KIT_H` pixels
 of 0xRRGGBB without alpha, and calls your function whenever something waits. There you put
 `kit_damage()` on your layer, run your own loop, and return the button as a `kit_event`
 (`kit_button_of()` translates). Lists, questions and the keyboard all work that way.
