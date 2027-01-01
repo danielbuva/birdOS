@@ -145,10 +145,10 @@ static void period_text(char *out, size_t size, int start, enum by by)
     else if (by == BY_WEEK)
         snprintf(out, size, kit_word("WEEK OF %d %s %d"), start % 100, month, start / 10000);
     else if (month_first())
-        snprintf(out, size, "%s, %s %d, %d", days[day_tm(day_number(start)).tm_wday], month, start % 100,
+        snprintf(out, size, "%s, %s %d, %d", days[day_weekday(day_number(start))], month, start % 100,
                  start / 10000);
     else
-        snprintf(out, size, "%s %d %s %d", kit_word(days[day_tm(day_number(start)).tm_wday]), start % 100,
+        snprintf(out, size, "%s %d %s %d", kit_word(days[day_weekday(day_number(start))]), start % 100,
                  month, start / 10000);
 }
 
@@ -204,12 +204,13 @@ static void build_totals(bool systems, enum period period)
 
 static void build_history(enum by by)
 {
-    char text[48];
     rows.n = 0;
     build_past(by);
     for (size_t i = 0; i < past.n; i++) {
-        period_text(text, sizeof(text), past.at[i].start, by);
-        add_row(&rows, text, past.at[i].play);
+        struct row r = { .seconds = past.at[i].play };
+        /* Preserve the original history label's 48-byte formatting limit. */
+        period_text(r.label, 48, past.at[i].start, by);
+        PUSH(rows, r);
     }
 }
 

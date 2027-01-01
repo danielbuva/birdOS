@@ -27,7 +27,8 @@ with tempfile.TemporaryDirectory(prefix="bird-picture-redraw-") as tmp:
         flags=([f'-DBIRD_CONTRACT_HEADER="{HERE/"square-display-contract.h"}"'] if h==720 else [] if w==720 else
                [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
         exe=at/f"{w}-{h}"
-        subprocess.run([CC,*FLAGS,*flags,*SOURCE,"-o",exe],check=True)
+        subprocess.run([CC,*FLAGS,*flags,"-DPICTURE_HINT_ROUTES",*SOURCE,"-o",exe],check=True)
         for lang in ("en","de","es","fr","it","ja","ko","pt","ru","zh"):
             subprocess.run([exe],env={**env,"KIT_LANGUAGE":lang},check=True,timeout=20)
     check_guest(at,FLAGS,SOURCE,env,(("page",True),("game",True)),HERE/"picture-redraw-budgets.tsv")
+    check_guest(at,FLAGS+["-DPICTURE_HINT_ROUTES"],SOURCE,env,(("hint-enter",None),("hint-leave",None),("hint-clamp",None),("hint-wrap",None),("hint-status",None)),HERE/"picture-hint-redraw-budgets.tsv")

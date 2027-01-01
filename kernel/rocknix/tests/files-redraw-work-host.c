@@ -52,6 +52,24 @@ static void move(struct kit_event e,int optimized)
     else {assert(kit_list_event(&list,e));status_count(marked());}
 }
 
+#ifdef FILES_REDRAW_COUNT
+static void label_reference(void)
+{
+    const int lengths[]={1,80,255,297,298,299,300,320};
+    char name[321],expected[300];
+    struct entry one={.name=name};
+    entries=&one;
+    for(unsigned n=0;n<sizeof(lengths)/sizeof(*lengths);n++) {
+        memset(name,'A',lengths[n]);name[lengths[n]]=0;
+        for(int mark=0;mark<2;mark++)for(int folder=0;folder<2;folder++) {
+            one.marked=mark;one.folder=folder;
+            snprintf(expected,sizeof(expected),"%s%s%s",mark?"* ":"",name,folder?"/":"");
+            assert(!strcmp(row_label(NULL,0),expected));
+        }
+    }
+}
+#endif
+
 int main(int argc,char **argv)
 {
 #ifdef BIRD_FIRST_PICTURE
@@ -77,6 +95,9 @@ int main(int argc,char **argv)
         assert(!fclose(out));return 0;
     }
     assert(argc==1);
+#ifdef FILES_REDRAW_COUNT
+    label_reference();
+#endif
     static uint32_t saved[KIT_W*KIT_H];
     for(int mode=0;mode<MODES;mode++) {
         unsigned old=0,next=0;

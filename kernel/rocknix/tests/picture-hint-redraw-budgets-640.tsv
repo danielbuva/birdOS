@@ -1,0 +1,6 @@
+# X1f: ordinary matched ARM64 guest Picture hint movement, original ceilings.
+hint-enter	652199
+hint-leave	922355
+hint-clamp	566287
+hint-wrap	889660
+hint-status	941630

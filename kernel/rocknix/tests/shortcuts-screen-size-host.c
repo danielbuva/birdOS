@@ -2,6 +2,7 @@
 #define main shortcuts_program_main
 #include "../../../apps/shortcuts/shortcuts.c"
 #undef main
+#include <assert.h>
 static struct kit_event wait_one(int limit,void *data) {
     (void)limit;(void)data;return (struct kit_event){KIT_QUIT,0};
 }
@@ -27,8 +28,23 @@ static void check(void) {
     expected+=ink(80,h-4,KIT_ACTIVE_TEXT);
     if(actual!=expected){fprintf(stderr,"row %d: %u != %u\\n",r,actual,expected);exit(5);}
 }
+static void label_reference(void) {
+    const int holds[]={KIT_SELECT,KIT_L3,KIT_R3};
+    char expected[24];
+    for(unsigned i=0;i<sizeof(holds)/sizeof(*holds);i++) {
+        chosen[0]=holds[i];
+        assert(!strcmp(value(NULL,0),button[pad_of(holds[i])].label));
+        chosen[1]=0;assert(!strcmp(value(NULL,1),"NONE"));
+        for(int j=0;j<PADS;j++) if(button[j].code!=holds[i]) {
+            chosen[1]=button[j].code;
+            snprintf(expected,sizeof(expected),"%s + %s",button[pad_of(holds[i])].label,button[j].label);
+            assert(!strcmp(value(NULL,1),expected));
+        }
+    }
+}
 int main(int argc,char **argv) {
     if(argc!=2)return 2;
+    label_reference();
     FILE *out=fopen(argv[1],"wb");if(!out)return 2;
     kit_open_inside(wait_one,NULL);
     usual();

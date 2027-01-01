@@ -21,16 +21,16 @@ PASSWORD	ПАРОЛЬ
 Your password isn't saved	ОТПРАВЛЯЕТСЯ ОДИН РАЗ И НЕ ХРАНИТСЯ
 Signing in	ВХОД
 Couldn't reach RetroAchievements. Try again in a moment.	RETROACHIEVEMENTS НЕ ОТВЕТИЛ. ПОПРОБУЙТЕ ЧУТЬ ПОЗЖЕ.
-Couldn't sign in. Try again.	НЕ ПОЛУЧИЛОСЬ.
+Couldn't sign in. Try again.	НЕ УДАЛОСЬ ВОЙТИ. ПОВТОРИТЕ ПОПЫТКУ.
 EARNED	ПОЛУЧЕНО
 This list is damaged. Update your games to download it again.	СПИСОК ПОВРЕЖДЕН. ОБНОВИТЕ ИГРЫ, ЧТОБЫ ПОЛУЧИТЬ ЕГО СНОВА.
-A DETAILS   B BACK	A ЧТО ДЕЛАТЬ   B НАЗАД
+A DETAILS   B BACK	A ПОДРОБНО   B НАЗАД
 MY GAMES	МОИ ИГРЫ
 No achievement lists yet. Play a game and then update, or download the lists for all your games now.	НИ У ОДНОЙ ИГРЫ НЕТ СПИСКА. СЫГРАЙТЕ И ОБНОВИТЕ ИЛИ ВОЗЬМИТЕ ВСЕ СПИСКИ СРАЗУ.
 ACHIEVEMENTS / MY GAMES	ДОСТИЖЕНИЯ / МОИ ИГРЫ
 A OPEN   B BACK	A ОТКРЫТЬ   B НАЗАД
 ACHIEVEMENTS / HOW IT WORKS	ДОСТИЖЕНИЯ / ЧТО ИДЕТ В ЗАЧЕТ
-Achievements you earn offline are saved on the card and sent the next time you're online.	ПОЛУЧЕННОЕ ХРАНИТСЯ НА КАРТЕ, ДАЖЕ БЕЗ ПИТАНИЯ, И СДАЕТСЯ, КОГДА ВЫ В СЕТИ.
+Achievements you earn offline are saved on the card and sent the next time you're online.	ДОСТИЖЕНИЯ, ПОЛУЧЕННЫЕ БЕЗ СЕТИ, СОХРАНЯЮТСЯ НА КАРТЕ И ОТПРАВЛЯЮТСЯ ПРИ СЛЕДУЮЩЕМ ПОДКЛЮЧЕНИИ.
 Send them within 14 days. After that they still count, but they're dated the day you send them.	СДАЙТЕ ЗА 14 ДНЕЙ. ПОЗЖЕ ТОЖЕ ЗАСЧИТАЮТ, НО ДНЕМ СДАЧИ.
 All achievements count as casual (softcore). Hardcore mode, leaderboards and play time don't work offline, because RetroAchievements can't check them without a connection.	ВСЕ ИДЕТ КАК ОБЫЧНЫЙ РЕЖИМ (SOFTCORE). ХАРДКОР, РЕКОРДЫ И ВРЕМЯ ИГРЫ - НЕТ: БЕЗ СЕТИ ИХ НЕ ПРОВЕРИТЬ.
 Each game needs its achievement list first. Lists for recently played games download when you're online.	СНАЧАЛА ИГРЕ НУЖЕН СПИСОК. НЕДАВНИЕ ИГРЫ ПОЛУЧАЮТ ЕГО, КОГДА ВЫ В СЕТИ.
@@ -49,7 +49,7 @@ This reads each game once, which takes longer for large disc games. You can stop
 DOWNLOAD	ВЗЯТЬ
 NOT NOW	НЕ СЕЙЧАС
 Sign out?	ВЫЙТИ?
-Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	ИГРЫ ПЕРЕСТАНУТ СЧИТАТЬ. ОЖИДАЮЩЕЕ ОСТАНЕТСЯ НА КАРТЕ И УЙДЕТ ПОСЛЕ ВХОДА.
+Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	БЕЗ ВХОДА В АККАУНТ ДОСТИЖЕНИЯ НЕ НАЧИСЛЯЮТСЯ. НЕОТПРАВЛЕННЫЕ ХРАНЯТСЯ НА КАРТЕ И ОТПРАВЛЯЮТСЯ ПОСЛЕ ВХОДА.
 SIGN OUT	ВЫЙТИ
 STAY	ОСТАТЬСЯ
 Signing out	ВЫХОД
@@ -275,7 +275,7 @@ A START   ARROWS CHANGE   B BACK	A СТАРТ   СТРЕЛКИ МЕНЯЮТ   B 
 A PAUSE   X 1 MORE MINUTE   Y END   B BACK	A ПАУЗА   X ЕЩЕ 1 МИНУТА   Y КОНЕЦ   B НАЗАД
 A RESUME   X 1 MORE MINUTE   Y END   B BACK	A ДАЛЬШЕ   X ЕЩЕ 1 МИНУТА   Y КОНЕЦ   B НАЗАД
 RINGS %s	ЗВОНОК %s
-ALSO RINGS DURING GAMES	ИГРАЙТЕ. ЗАЗВОНИТ И В ИГРЕ
+ALSO RINGS DURING GAMES	ЗВОНИТ И В ИГРЕ
 PAUSED	ПАУЗА
 LAP %d	КРУГ %d
 A STOP   X LAP   B BACK (KEEPS RUNNING)	A СТОП   X КРУГ   B НАЗАД, ИДЕТ ДАЛЬШЕ
@@ -423,7 +423,7 @@ Asking the PC...	СПРАШИВАЕМ ПК...
 WEAK WI-FI. MOVE CLOSER TO THE ROUTER	СЛАБЫЙ WI-FI. БЛИЖЕ К РОУТЕРУ
 2.4 GHZ WI-FI IS CROWDED. TRY 5 GHZ	WI-FI 2,4 ГГЦ ЗАНЯТ. ПОПРОБУЙТЕ 5 ГГЦ
 SLOW NETWORK. IS THE PC ON A CABLE?	СЕТЬ МЕДЛЕННАЯ. ПК НА КАБЕЛЕ?
-THE PC IS SLOW. CLOSE OTHER APPS ON IT	ПК МЕДЛЕННО ШЛЕТ КАРТИНКУ
+THE PC IS SLOW. CLOSE OTHER APPS ON IT	ПК МЕДЛЕННЫЙ. ЗАКРОЙТЕ ДРУГИЕ ПРИЛОЖЕНИЯ
 TOO DEMANDING. TRY A LOWER PICTURE QUALITY	КОНСОЛИ ТЯЖЕЛО. ВОЗЬМИТЕ КАРТИНКУ ПОЛЕГЧЕ
 NOTES	ЗАМЕТКИ
 Couldn't save the note. Is the card full?	ЗАМЕТКА НЕ СОХРАНЕНА. КАРТА ПОЛНА?
@@ -996,7 +996,7 @@ Disconnecting...	ЗАКРЫВАЕМ СВЯЗЬ...
 Not found. Check the code, and that both are on the same Wi-Fi.	НЕ НАЙДЕНО. ПРОВЕРЬТЕ КОД И ЧТО WI-FI ОДИН.
 Looking for the other handheld over Bluetooth...	ИЩЕМ ВТОРУЮ КОНСОЛЬ ПО BLUETOOTH...
 Not found. Check the code, and that the other handheld still shows it.	НЕ НАЙДЕНО. ПРОВЕРЬТЕ КОД И ЧТО ОН ЕЩЕ НА ДРУГОМ ЭКРАНЕ.
-Connected. Waiting for the other handheld...	ПОДКЛЮЧЕНО. ЖДЕМ ВТОРУЮ ИГРУ...
+Connected. Waiting for the other handheld...	ПОДКЛЮЧЕНО. ЖДЕМ ВТОРУЮ КОНСОЛЬ...
 The game didn't start on the other handheld.	ВТОРАЯ ИГРА НЕ ЗАПУСТИЛАСЬ.
 Starting...	ЗАПУСК...
 2 PLAYERS	2 ИГРОКА
@@ -1181,7 +1181,7 @@ The card couldn't be read. The state wasn't saved.	КАРТА НЕ ЧИТАЕТ�
 The battery save couldn't be read. This session won't be saved.	СОХРАНЕНИЕ ИГРЫ НЕ ЧИТАЕТСЯ. ЭТОТ СЕАНС НЕ БУДЕТ СОХРАНЁН.
 CONNECT	ПОДКЛЮЧИТ
 DISCONNECT	ОТКЛЮЧИТ
-DETAILS	ЧТО ДЕЛАТЬ
+DETAILS	ПОДРОБНОСТИ
 SCAN AGAIN	ПОИСК
 TRY AGAIN	ЕЩЕ РАЗ
 TYPE PASSWORD	ПАРОЛЬ

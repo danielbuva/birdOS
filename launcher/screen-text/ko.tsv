@@ -21,16 +21,16 @@ PASSWORD	비밀번호
 Your password isn't saved	한 번만 보내고 저장하지 않음
 Signing in	로그인 중
 Couldn't reach RetroAchievements. Try again in a moment.	RETROACHIEVEMENTS가 응답하지 않습니다. 잠시 후 다시 해 보세요.
-Couldn't sign in. Try again.	되지 않았습니다.
+Couldn't sign in. Try again.	로그인하지 못했습니다. 다시 시도하세요.
 EARNED	획득
 This list is damaged. Update your games to download it again.	목록이 손상되었습니다. 게임을 업데이트해 다시 받으세요.
-A DETAILS   B BACK	A 할 일   B 뒤로
+A DETAILS   B BACK	A 자세히   B 뒤로
 MY GAMES	내 게임
 No achievement lists yet. Play a game and then update, or download the lists for all your games now.	목록이 있는 게임이 없습니다. 게임을 하고 업데이트하거나, 전부 한 번에 받으세요.
 ACHIEVEMENTS / MY GAMES	업적 / 내 게임
 A OPEN   B BACK	A 열기   B 뒤로
 ACHIEVEMENTS / HOW IT WORKS	업적 / 인정 범위
-Achievements you earn offline are saved on the card and sent the next time you're online.	얻은 업적은 카드에 남고, 전원이 꺼져도 유지되며, 다음에 접속하면 보냅니다.
+Achievements you earn offline are saved on the card and sent the next time you're online.	오프라인에서 달성한 업적은 카드에 저장되며 다음에 온라인에 연결하면 전송됩니다.
 Send them within 14 days. After that they still count, but they're dated the day you send them.	14일 안에 보내세요. 늦어도 인정되지만 보낸 날짜가 됩니다.
 All achievements count as casual (softcore). Hardcore mode, leaderboards and play time don't work offline, because RetroAchievements can't check them without a connection.	모두 캐주얼(SOFTCORE)로 인정됩니다. 하드코어, 순위표, 플레이 시간은 연결 없이 확인할 수 없어 제외됩니다.
 Each game needs its achievement list first. Lists for recently played games download when you're online.	게임은 먼저 목록이 필요합니다. 최근에 한 게임은 접속할 때 받습니다.
@@ -49,7 +49,7 @@ This reads each game once, which takes longer for large disc games. You can stop
 DOWNLOAD	받기
 NOT NOW	나중에
 Sign out?	로그아웃할까요?
-Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	업적 수집이 멈춥니다. 대기 중인 것은 카드에 남고 다시 로그인하면 보냅니다.
+Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	로그아웃 상태에서는 업적을 얻을 수 없습니다. 아직 전송되지 않은 업적은 카드에 저장되며 다시 로그인하면 전송됩니다.
 SIGN OUT	로그아웃
 STAY	그대로
 Signing out	로그아웃 중
@@ -275,7 +275,7 @@ A START   ARROWS CHANGE   B BACK	A 시작   방향키 변경   B 뒤로
 A PAUSE   X 1 MORE MINUTE   Y END   B BACK	A 일시정지   X 1분 추가   Y 끝   B 뒤로
 A RESUME   X 1 MORE MINUTE   Y END   B BACK	A 계속   X 1분 추가   Y 끝   B 뒤로
 RINGS %s	%s에 울림
-ALSO RINGS DURING GAMES	게임하세요. 게임 중에도 울립니다
+ALSO RINGS DURING GAMES	게임 중에도 울립니다
 PAUSED	일시정지됨
 LAP %d	랩 %d
 A STOP   X LAP   B BACK (KEEPS RUNNING)	A 중지   X 랩   B 뒤로, 계속 측정
@@ -423,7 +423,7 @@ Asking the PC...	PC에 묻는 중...
 WEAK WI-FI. MOVE CLOSER TO THE ROUTER	WI-FI가 약함. 공유기에 가까이 가세요
 2.4 GHZ WI-FI IS CROWDED. TRY 5 GHZ	2.4GHZ는 혼잡합니다. 5GHZ를 써 보세요
 SLOW NETWORK. IS THE PC ON A CABLE?	네트워크가 느림. PC가 유선인가요?
-THE PC IS SLOW. CLOSE OTHER APPS ON IT	PC의 화면 전송이 느림
+THE PC IS SLOW. CLOSE OTHER APPS ON IT	PC가 느립니다. 다른 앱을 닫으세요
 TOO DEMANDING. TRY A LOWER PICTURE QUALITY	기기에 버겁습니다. 가벼운 화질로 하세요
 NOTES	메모
 Couldn't save the note. Is the card full?	메모 저장 실패. 카드가 가득 찼나요?
@@ -996,7 +996,7 @@ Disconnecting...	연결 닫는 중...
 Not found. Check the code, and that both are on the same Wi-Fi.	찾지 못함. 코드와 같은 WI-FI인지 확인하세요.
 Looking for the other handheld over Bluetooth...	BLUETOOTH로 상대 찾는 중...
 Not found. Check the code, and that the other handheld still shows it.	찾지 못함. 코드와 상대 화면을 확인하세요.
-Connected. Waiting for the other handheld...	연결됨. 상대 게임 기다리는 중...
+Connected. Waiting for the other handheld...	연결됨. 상대 기기를 기다리는 중...
 The game didn't start on the other handheld.	상대 게임이 시작되지 않았습니다.
 Starting...	시작 중...
 2 PLAYERS	2인용
@@ -1181,7 +1181,7 @@ The card couldn't be read. The state wasn't saved.	카드를 읽을 수 없어 �
 The battery save couldn't be read. This session won't be saved.	게임 저장을 읽을 수 없어 이번 플레이는 저장되지 않습니다.
 CONNECT	연결
 DISCONNECT	연결 해제
-DETAILS	할 일
+DETAILS	자세히
 SCAN AGAIN	다시 검색
 TRY AGAIN	다시
 TYPE PASSWORD	비밀번호

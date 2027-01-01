@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host-only audit of links inside tracked Markdown (no network requests)."""
+"""Host-only audit of Markdown links, docs reachability and literal shell paths (no network)."""
 import argparse
 import html
 import posixpath
@@ -91,6 +91,34 @@ def slug(text):
                    if c in " _-" or unicodedata.category(c)[0] in "LMN")
 
 
+# Only repository-root script paths in explicitly shell-tagged fences are
+# checked. Do not interpret shell variables, example logs or relative paths
+# whose working directory depends on an earlier cd, or run any commands.
+ROOT_SCRIPT = re.compile(
+    r"(?<![\w./$-])(?:\./)?((?:tools|kernel)/[\w./-]+\.(?:sh|py)|"
+    r"run-host-tests\.sh|generate-launcher-menu\.py)(?=$|[\s\x22\x27;])"
+)
+
+
+def shell_paths(text):
+    fence = None
+    shell = False
+    for number, line in enumerate(text.splitlines(), 1):
+        match = FENCE.match(line)
+        if fence:
+            if match and match[1][0] == fence[0] and len(match[1]) >= len(fence) and not match[2].strip():
+                fence = None
+                shell = False
+            elif shell and not line.lstrip().startswith("#"):
+                # A comment may describe old paths; it is not a command.
+                command = re.split(r"\s+#", line, maxsplit=1)[0]
+                for item in ROOT_SCRIPT.finditer(command):
+                    yield number, item[1]
+        elif match:
+            fence = match[1]
+            shell = match[2].strip().lower() in {"sh", "bash", "shell"}
+
+
 def anchors(text):
     text = prose(text)
     used = set()
@@ -118,14 +146,12 @@ def anchors(text):
     return used | explicit
 
 
-def resolve(root, source, raw, tracked, dirs, anchor_cache):
+def local_target(source, raw):
+    """Return the local path and fragment, or None for an external link."""
     raw = html.unescape(raw)
     if not raw or raw.startswith("//"):
         return None
-    try:
-        parsed = urlsplit(raw)
-    except ValueError:
-        return "malformed URL"
+    parsed = urlsplit(raw)
     if parsed.scheme or parsed.netloc:
         return None
     path = unquote(parsed.path)
@@ -135,9 +161,19 @@ def resolve(root, source, raw, tracked, dirs, anchor_cache):
         target = posixpath.normpath(posixpath.join(posixpath.dirname(source), path))
     else:
         target = source
+    return target, unquote(parsed.fragment)
+
+
+def resolve(root, source, raw, tracked, dirs, anchor_cache):
+    try:
+        local = local_target(source, raw)
+    except ValueError:
+        return "malformed URL"
+    if local is None:
+        return None
+    target, anchor = local
     if target not in tracked and target not in dirs:
         return f"missing tracked path: {target}"
-    anchor = unquote(parsed.fragment)
     if not anchor:
         return None
     if target in dirs:
@@ -178,8 +214,13 @@ def audit(root):
     broken = []
     files = sorted(p for p in tracked if p.lower().endswith(".md"))
     count = 0
+    graph = {source: set() for source in files}
     for source in files:
         text = (root / source).read_text(encoding="utf-8")
+        if source == "README.md" or source.startswith("docs/"):
+            for line, script in shell_paths(text):
+                if script not in tracked:
+                    broken.append((source, line, script, "missing tracked shell-example script"))
         for line, raw in links(text):
             why = resolve(root, source, raw, tracked, dirs, cache)
             try:
@@ -190,6 +231,29 @@ def audit(root):
                 count += 1
             if why:
                 broken.append((source, line, raw, why))
+            else:
+                local = local_target(source, raw)
+                if local:
+                    target, _ = local
+                    if target in dirs:
+                        target = posixpath.join(target, "README.md") if target != "." else "README.md"
+                    if target in graph:
+                        graph[source].add(target)
+    # A cycle of documents can have incoming links yet remain undiscoverable.
+    # Follow only valid local links from the primary README, including pages
+    # outside docs/ that serve as documentation indexes.
+    seen = set()
+    pending = ["README.md"] if "README.md" in graph else []
+    while pending:
+        page = pending.pop()
+        if page in seen:
+            continue
+        seen.add(page)
+        pending.extend(graph[page] - seen)
+    if "README.md" in graph:
+        for page in sorted(set(files) - seen):
+            if page.startswith("docs/"):
+                broken.append((page, 1, page, "unreachable from README.md"))
     return len(files), count, broken
 
 
@@ -231,6 +295,30 @@ A title!
         (root / "README.md").write_text("# Test\n[wrong](other.md#wrong)\n")
         files, count, bad = audit(root)
         assert (files, count) == (2, 1) and len(bad) == 1 and bad[0][3].startswith("unknown heading")
+        # Two ordinary pages that link to each other are not reachable until
+        # a valid link connects their cycle to the documentation index.
+        (root / "docs").mkdir()
+        (root / "docs/first.md").write_text("# First\n[Next](second.md)\n")
+        (root / "docs/second.md").write_text("# Second\n[First](first.md)\n")
+        (root / "README.md").write_text("# Test\n[Other](other.md)\n")
+        subprocess.run(["git", "-C", folder, "add", "docs"], check=True)
+        assert [item[0] for item in audit(root)[2]] == ["docs/first.md", "docs/second.md"]
+        (root / "other.md").write_text("# Other\n[Research](/docs/first.md)\n")
+        assert audit(root) == (4, 4, [])
+        (root / "tools").mkdir()
+        (root / "tools/current.sh").write_text("# ordinary example\n")
+        subprocess.run(["git", "-C", folder, "add", "tools/current.sh"], check=True)
+        (root / "docs/second.md").write_text(
+            "# Second\n[First](first.md)\n"
+            "```sh\n./tools/current.sh\npython3 tools/retired.py\n"
+            "# tools/historical.sh\n```\n"
+            "```text\ntools/example-log.sh\n```\n")
+        findings = audit(root)[2]
+        assert len(findings) == 1 and findings[0][2:] == (
+            "tools/retired.py", "missing tracked shell-example script")
+        (root / "docs/second.md").write_text(
+            "# Second\n[First](first.md)\n```sh\n./tools/current.sh\n```\n")
+        assert not audit(root)[2]
 
 
 if __name__ == "__main__":
@@ -241,5 +329,5 @@ if __name__ == "__main__":
     files, count, broken = audit(args.root)
     for src, line, raw, why in broken:
         print(f"{src}:{line}: {raw}: {why}")
-    print(f"Markdown: {files} files, {count} relative destinations, {len(broken)} broken")
+    print(f"Markdown: {files} files, {count} relative destinations, {len(broken)} link/reachability findings")
     raise SystemExit(bool(broken))

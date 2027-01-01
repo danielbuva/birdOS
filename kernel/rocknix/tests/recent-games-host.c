@@ -1381,7 +1381,7 @@ static int thumbs(void) {
                           MENU_CONTENT_Y + (int)row * MENU_ROW_SPACING + 16) == 0xff0000U;
     return count;
 }
-static void no_small_ones(void) { expect(!thumbs() && row_text_x() > MENU_TEXT_X, "small pictures before the rest"); }
+static void no_small_ones(void) { expect(!thumbs() && row_text_x(rows_have_pictures()) > MENU_TEXT_X, "small pictures before the rest"); }
 static void two_small_ones(void) {
     expect(thumbs() == 2 && !beside && !behind, "not the two small pictures");
     like_a_full_picture();

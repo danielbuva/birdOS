@@ -73,3 +73,78 @@ need a matched kernel and runtime, and were not attempted. No Saturn,
 PCSX, PPSSPP, DSperate or other emulator core, game, or firmware was
 acquired or built in this step. Availability of the compiler and QEMU
 user runner is not an emulator compatibility or performance claim.
+
+## Matched ARM64 user budget lane
+
+The fixed official Debian snapshot at
+`https://snapshot.debian.org/archive/debian/20261122T000000Z/` was checked
+against the same InRelease and compressed Packages index digests. It is an
+explicit archive choice, not a mirror fallback. The `--arm64-user` option
+selects 17 existing lock entries (133,404,008 compressed bytes), without
+changing their versions, hashes or signature requirements.
+
+```sh
+python3 -B tools/cloud/rootless-toolkit/setup.py /path/to/fresh --snapshot --arm64-user --fetch --extract
+python3 -B tools/cloud/run-arm64-budgets.py /path/to/fresh/root --logs /path/to/logs
+```
+
+The direct launcher is independent of `run-host-tests.sh` (which strips
+`BIRD_*` from its test children). It runs only its explicit ordinary
+ARM64-user allowlist, sets a fixed process-local environment, verifies the
+compiler/QEMU versions, and treats a skip or failure as a failure. There
+is no measure/rebase switch in the lane. The ordinary Host tests workflow
+and its existing partitions are unchanged. The separate CI workflow uses
+a pinned Debian 13.8 slim amd64 manifest and the dated signed tool archive;
+the workflow has not been executed in a GitHub runner by this experiment.
+
+The Files prepared V3 gate uses the original fixed UTC-08:00 display
+fixture. Notes prepared V3 uses UTC and a fixed guest environment.
+Both retain their original ceilings and independent X4 syscall gates.
+Fixtures requiring additional pinned SDK/source material (Terminal,
+Achievements, Remote Access, SunVox) retain their existing separate
+prerequisites.
+
+## Independent ARM64 guest memory lane
+
+The `--arm64-guest` selection additionally verifies the same signed Release's
+ARM64 index (9,614,816 bytes, SHA-256
+`5b9a010e6730e4019e90fcb81c92ad59f061955890d691b7d111637d3f8d3dab`).
+The 15 additional locked packages are 43,648,836 compressed bytes; the two
+ARM64 guest packages are extracted separately from host tools. The complete
+32-package selection is 177,052,844 compressed bytes.
+
+```sh
+python3 -B tools/cloud/rootless-toolkit/setup.py /path/to/fresh --snapshot --arm64-guest --fetch --extract
+python3 -B tools/cloud/run-arm64-budgets.py /path/to/fresh/root --guest --logs /path/to/logs
+```
+
+The guest lane is a separate matrix job, sharing the same signed archive
+and container identity. It runs the existing isolated V4 gate with a pinned
+Debian ARM64 kernel and static BusyBox in a disposable 512 MiB single-CPU
+TCG guest, no NIC, no disk/card image. Each fixture compares a complete
+original frame to three observed runs and checks the existing RSS ceiling
+and fixture bytes. This is neither the birdOS boot path nor device memory
+or timing. A missing tool, skip or exceeded ceiling fails the lane. No
+budget is rebased. Vulkan text V4 stays separate after the unchanged
+720x480 fixture exceeded its existing RSS ceiling by 128 KiB despite exact
+pixels; its V3 gate remains enabled. SDK-dependent V4 fixtures also stay
+separate. The GitHub
+runner has not been executed by the cloud experiment.
+
+
+## Independent native and ARM64 redraw lane
+
+```sh
+python3 -B tools/cloud/run-arm64-budgets.py /path/to/fresh/root --redraw --logs /path/to/logs
+```
+
+Use the same verified user-mode toolkit and a native GCC with C library
+development headers (the matrix adds `gcc libc6-dev` from the dated signed
+archive). This separate matrix job runs original in-memory or generated
+UI reference comparisons and the matching Q9 ARM64 dispatch gates. It
+rejects optional guest skips and requires all three guest screen sizes.
+The ordinary Scraper status repaint gate uses the existing direct V3
+style test, which independently requires all three screen limits. Neither
+job changes the hourly host partitions, requires a service or physical
+screen, or rebases a limit. Guide's Q9 drift and SDK-dependent redraw gates
+remain separate. The GitHub job has not yet run.

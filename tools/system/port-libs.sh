@@ -37,6 +37,9 @@ for t in /base/root/build/*; do
     fi
 done
 make -C root "${opts[@]}" "${deps[@]}"
+# The individual package targets append rows and do not write the manifest
+# header. Prepare the fresh legal-info directory before those targets run.
+make -C root "${opts[@]}" legal-info-prepare
 make -C root "${opts[@]}" "${deps[@]/%/-legal-info}"
 # The legacy SoX resampler uses OpenMP. Build just its runtime with
 # the pinned compiler sources, without changing compiler defaults.
@@ -75,6 +78,8 @@ mkdir -p out/lib out/base/{bin,lib} out/licenses/{gcc,openal-soft}
 cp openal/{COPYING,BSD-3Clause,LICENSE-pffft} out/licenses/openal-soft/
 cp "$gcc"/COPYING{3,.RUNTIME} out/licenses/gcc
 cp -a root/legal-info/licenses/. out/licenses/
+cp root/legal-info/manifest.csv out/manifest.csv
+cp /base/root/legal-info/host-manifest.csv out/host-manifest.csv
 lib=root/target/usr/lib
 old=/base/providers/root/usr/lib/compat
 # Fail closed on an ABI change, including older symbol versions or data size.

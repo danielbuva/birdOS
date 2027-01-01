@@ -593,7 +593,25 @@ static const char *row_label(void *data, int row)
 {
     static char text[300];
     (void)data;
-    snprintf(text, sizeof(text), "%s%s%s", entries[row].marked ? "* " : "", entries[row].name, entries[row].folder ? "/" : "");
+    const struct entry *item = &entries[row];
+    size_t prefix = item->marked ? 2U : 0U;
+    size_t limit = sizeof(text) - 1U - prefix;
+    size_t length = strnlen(item->name, limit + 1U);
+    /* The ordinary name already lives for the whole draw. Decorations
+     * keep exactly the old combined-label truncation and terminator. */
+    if (!prefix && !item->folder && length <= limit)
+        return item->name;
+    if (length > limit)
+        length = limit;
+    if (prefix) {
+        text[0] = '*';
+        text[1] = ' ';
+    }
+    memcpy(text + prefix, item->name, length);
+    size_t end = prefix + length;
+    if (item->folder && end < sizeof(text) - 1U)
+        text[end++] = '/';
+    text[end] = 0;
     return text;
 }
 
