@@ -152,25 +152,18 @@ static void period_text(char *out, size_t size, int start, enum by by)
                  month, start / 10000);
 }
 
-static void add_row(struct rows *to, const char *label, long seconds)
-{
-    struct row r = { .seconds = seconds };
-    snprintf(r.label, sizeof(r.label), "%s", label);
-    PUSH(*to, r);
-}
-
 static void system_rows(struct rows *to)
 {
-    char text[96];
     to->n = 0;
     for (size_t i = 0; i < played.n; i++) {
         const struct played *p = &played.at[i];
-        system_of(text, sizeof(text), p->path);
+        struct row r = { .seconds = p->seconds };
+        system_of(r.label, sizeof(r.label), p->path);
         size_t j = 0;
-        while (j < to->n && strcmp(to->at[j].label, text))
+        while (j < to->n && strcmp(to->at[j].label, r.label))
             j++;
         if (j == to->n)
-            add_row(to, text, p->seconds);
+            PUSH(*to, r);
         else
             to->at[j].seconds += p->seconds;
     }
@@ -505,14 +498,53 @@ static bool save_card(int which, bool so_far)
 
 /* ---- The four views ---- */
 
-static void draw_view(struct kit_list *list, enum view view, enum period period, enum by by,
-                      int which, bool more_years)
+/* X changes the period but leaves the title and button legend in place.
+ * Clear the whole list band, including the gaps where tall glyphs can end.
+ * Switching to or from the empty message uses the ordinary full page. */
+static void draw_totals(struct kit_list *list, enum view view, enum period period, enum by by, bool same_view)
 {
     static const char *const titles[] = { "PLAYTIME / GAMES", "PLAYTIME / SYSTEMS",
                                           "PLAYTIME / HISTORY" };
     static const char *const periods[] = { "ALL TIME", "LAST 7 DAYS", "TODAY" };
     static const char *const spans[] = { "BY DAY", "BY WEEK", "BY MONTH" };
     char status[128], play[16], screen[16];
+    const char *line = status;
+    int previous = list->count;
+    list_rows(list, view == GAMES ? NULL : &rows);
+    same_view = same_view && previous && list->count;
+    if (same_view)
+        kit_fill(0, list->y, KIT_W, list->rows * 32, KIT_BACK);
+    else
+        kit_page(titles[view]);
+    if (view == HISTORY) {
+        line = spans[by];
+    } else {
+        int today = now_epoch >= PLAUSIBLE ? date_of(now_epoch, NULL) : 0;
+        struct day *d = day_of(today);
+        duration(play, sizeof(play), today ? d->play : 0);
+        duration(screen, sizeof(screen), today ? d->screen : 0);
+        snprintf(status, sizeof(status), kit_word("%s. TODAY %s, SCREEN %s"), kit_word(periods[period]), play, screen);
+    }
+#if KIT_NARROW
+    kit_status_margin(line, 12);
+#else
+    kit_status(line);
+#endif
+    if (!same_view)
+        kit_help(view == GAMES ? "A DETAILS   X PERIOD   L1 R1 VIEW   B BACK" :
+                 view == SYSTEMS ? "X PERIOD   L1 R1 VIEW   B BACK" :
+                                   "A OPEN   X DAY WEEK MONTH   L1 R1 VIEW   B BACK");
+    if (list->selected >= list->count)
+        list->selected = list->top = 0;
+    if (list->count)
+        kit_list_draw(list);
+    else
+        kit_text_center(200, 3, KIT_QUIET, "NOTHING PLAYED YET");
+}
+
+static void draw_view(struct kit_list *list, enum view view, enum period period, enum by by,
+                      int which, bool more_years)
+{
     if (view == YEAR) {
         if (which) {
             draw_card(which, now_epoch >= PLAUSIBLE && date_of(now_epoch, NULL) / 10000 == which &&
@@ -526,31 +558,7 @@ static void draw_view(struct kit_list *list, enum view view, enum period period,
         }
         return;
     }
-    kit_page(titles[view]);
-    if (view == HISTORY) {
-        snprintf(status, sizeof(status), "%s", spans[by]);
-    } else {
-        int today = now_epoch >= PLAUSIBLE ? date_of(now_epoch, NULL) : 0;
-        struct day *d = day_of(today);
-        duration(play, sizeof(play), today ? d->play : 0);
-        duration(screen, sizeof(screen), today ? d->screen : 0);
-        snprintf(status, sizeof(status), kit_word("%s. TODAY %s, SCREEN %s"), kit_word(periods[period]), play, screen);
-    }
-#if KIT_NARROW
-    kit_status_margin(status, 12);
-#else
-    kit_status(status);
-#endif
-    kit_help(view == GAMES ? "A DETAILS   X PERIOD   L1 R1 VIEW   B BACK" :
-             view == SYSTEMS ? "X PERIOD   L1 R1 VIEW   B BACK" :
-                               "A OPEN   X DAY WEEK MONTH   L1 R1 VIEW   B BACK");
-    list_rows(list, view == GAMES ? NULL : &rows);
-    if (list->selected >= list->count)
-        list->selected = list->top = 0;
-    if (list->count)
-        kit_list_draw(list);
-    else
-        kit_text_center(200, 3, KIT_QUIET, "NOTHING PLAYED YET");
+    draw_totals(list, view, period, by, false);
 }
 
 static void build(enum view view, enum period period, enum by by)
@@ -616,6 +624,10 @@ static void show_time(void)
                     read_name();
             }
             build(view, period, by);
+            if (e.code == KIT_X) {
+                draw_totals(&list, view, period, by, true);
+                continue;
+            }
         }
         draw_view(&list, view, period, by, count > 0 ? found[at] : 0, count > 1);
     }
