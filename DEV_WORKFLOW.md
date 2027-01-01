@@ -291,6 +291,15 @@ subtract `uboot_init_f` from `counter_to_usable` to measure from entry
 to the locked part of bird-boot. Keep these rounds separate from cold
 starts. Compare complete rounds and check which ran the FAT check.
 
+[Checking the reset origin](bird-reset-origin.py) is a separate
+experiment for a RAM or read-only test system with no writers. It
+skips the normal shutdown. It refuses a writable disk, including
+a writable filesystem seen through a read-only bind. An emergency
+remount can leave clusters allocated after the last name is gone.
+A successful sync and a fixed delay cannot make this safe. Never
+force a remount to get a timing. Use `bird-bench.py boot -n 1 --clock`
+with an ordinary restart on a development card.
+
 Run `./bird-bench.py report --navigate-ms 2000 BEFORE/boot.jsonl AFTER/boot.jsonl`
 to estimate the remaining wait when someone picks a game two seconds after
 the menu accepts input. Use 0 for an immediate selection. Each boot contributes

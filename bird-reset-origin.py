@@ -2,9 +2,9 @@
 """Check the ARM counter's reset origin over USB, without a stopwatch.
 
 Each round:
-  1. The device streams CLOCK_BOOTTIME heartbeats over SSH every millisecond,
-     syncs, remounts every filesystem read-only (sysrq s, u), prints a final
-     RESET line and warm-resets with sysrq b. The Mac stamps every line on
+  1. On a read-only test system the device streams CLOCK_BOOTTIME heartbeats
+     over SSH every millisecond, prints a final RESET line and warm-resets
+     with sysrq b. The Mac stamps every line on
      arrival, so the RESET line's arrival is the reset instant on the Mac's
      clock, to within the USB link's one-way delay.
   2. After the new boot answers, the device prints CLOCK_BOOTTIME a few times
@@ -18,8 +18,10 @@ counter_origin_error_ms = counter claim - Mac-measured truth. Near zero means
 the counter starts at SoC reset and every U-Boot timestamp is trustworthy.
 This covers warm resets; the PMIC power-key path of a cold boot is outside it.
 
-The sysrq reset skips the orderly systemd shutdown. Filesystems are synced and
-remounted read-only first, so it is no worse than a forced reboot.
+Only for a controlled RAM or read-only setup with no other writers. This
+skips PID 1's shutdown. A forced remount can strand clusters of deleted
+files that are still open, even after sync. Refuse writable disks. For
+ordinary restarts use bird-bench.py boot -n 1 --clock.
 """
 
 import argparse
@@ -36,8 +38,42 @@ spec = importlib.util.spec_from_file_location("bird_bench", ROOT / "bird-bench.p
 bench = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bench)
 
-HEARTBEAT = r'''
+CHECK_MOUNTS = r'''
+def refuse(why):
+    print("REFUSED", why, flush=True)
+    raise SystemExit(1)
+
+def require_readonly():
+    # A read-only bind can still have a writable superblock. Use the options
+    # after the separator in PID 1's mount namespace. Memory filesystems on
+    # this board have anonymous device numbers (major zero).
+    try:
+        with open("/proc/1/mountinfo", "rb") as table:
+            mounts = table.readlines()
+        if not mounts:
+            refuse("empty mount table")
+        memory = (b"tmpfs", b"devtmpfs", b"ramfs", b"rootfs", b"proc", b"sysfs",
+                  b"devpts", b"debugfs", b"tracefs", b"configfs", b"cgroup2")
+        for row in mounts:
+            left, _, right = row.partition(b" - ")
+            fields = left.split()
+            if len(fields) < 6 or not fields[0].isdigit() or not fields[1].isdigit():
+                refuse("invalid mount record")
+            device = fields[2]
+            major, minor = device.split(b":")
+            fs, source, options = right.split()
+            mode = options.split(b",")[0]
+            if not (major.isdigit() and minor.isdigit() and mode in (b"ro", b"rw")):
+                refuse("invalid mount record")
+            if mode == b"rw" and (int(major) or source.startswith(b"/dev/") or fs not in memory):
+                refuse("writable disk or unknown mount, use bird-bench.py boot -n 1 --clock for an ordinary restart")
+    except (OSError, ValueError):
+        refuse("cannot check the mount table")
+'''
+
+HEARTBEAT = CHECK_MOUNTS + r'''
 import os, time
+require_readonly()
 clock = time.CLOCK_BOOTTIME
 def beat(tag, seconds):
     end = time.monotonic() + seconds
@@ -46,12 +82,7 @@ def beat(tag, seconds):
         time.sleep(0.001)
 beat("beat", 0.3)
 os.sync()
-with open("/proc/sysrq-trigger", "w") as trigger:
-    trigger.write("s")
-beat("beat", 0.3)
-with open("/proc/sysrq-trigger", "w") as trigger:
-    trigger.write("u")
-beat("beat", 0.5)
+require_readonly()
 print("RESET", time.clock_gettime_ns(clock), flush=True)
 with open("/proc/sysrq-trigger", "w") as trigger:
     trigger.write("b")
@@ -97,8 +128,11 @@ def one_round(timeout):
     previous = bench.require_success(bench.usb("ssh", f"cat {bench.BOOT_ID}")).strip()
     lines = stream(HEARTBEAT, 30)
     resets = [(t, int(fields[1])) for t, fields in lines if fields[:1] == ["RESET"]]
+    for _, fields in lines:
+        if fields[:1] == ["REFUSED"]:
+            raise RuntimeError("reset refused: " + " ".join(fields[1:]))
     if not resets:
-        raise RuntimeError("device never printed RESET; nothing was reset")
+        raise RuntimeError("no RESET timestamp, check the device before repeating")
     reset_mac_ns, _ = resets[-1]
     new_boot = bench.wait_for_boot(previous, timeout)
     probe = [(t, int(fields[1])) for t, fields in stream(PROBE, 30) if fields[:1] == ["now"]]
