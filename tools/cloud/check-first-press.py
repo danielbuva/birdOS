@@ -64,50 +64,6 @@ mount -t vfat -o ro /dev/mmcblk1 /from && mount -t exfat /dev/mmcblk0p2 /to && c
 sync; poweroff -f
 """
 
-# In place of /init: the presses wait beside it for the pad and their time. A program, because the
-# early archive may bring BusyBox only with its second part, which /init unpacks.
-BEGIN = r"""
-#include <fcntl.h>
-#include <string.h>
-#include <unistd.h>
-
-int main(int count, char **words)
-{
-    static char text[4096], *press[256] = { "/check/early-press", "/dev/input/event4" };
-    int file = open("/check/presses", O_RDONLY), n = 2;
-    long got = read(file, text, sizeof(text) - 1);
-    char *at = text, *word;
-
-    close(file);
-    while (got > 0 && n < 255 && (word = strsep(&at, " \n")))
-        if (*word)
-            press[n++] = word;
-    if (n > 2 && !fork()) {
-        execv(press[0], press);
-        _exit(1);
-    }
-    words[0] = "/init";
-    execv(words[0], words);
-    return count > 0;
-}
-"""
-
-# In place of the last step before SYSTEM's PID 1, whose first call moves /run there.
-LAST = """#!/usr/bin/busybox sh
-B=/usr/bin/busybox
-[ $# = 1 ] || exec /check/hand-over "$@"
-$B mkdir -p /run/bird/check
-$B cp /check/game /check/report /check/early-press /check/case /run/bird/check/
-$B mount --bind /run/bird/check/game /sysroot/usr/bin/retroarch || echo "CHECK FAIL no stand-in" >/dev/ttyS0
-/check/hand-over "$@"
-status=$?
-$B mknod /dev/null c 1 3    # The real /dev is in SYSTEM from here on.
-$B chroot /sysroot /usr/bin/busybox sh /run/bird/check/report &
-n=0    # The next step deletes these files. Go on when the watcher runs from SYSTEM's.
-until [ -e /sysroot/run/bird/check/on ] || [ $n = 3000 ]; do n=$((n + 1)); $B usleep 1000; done
-exit $status
-"""
-
 # Watches from SYSTEM, and presses what comes after the first two.
 REPORT = r"""
 B=/usr/bin/busybox D=/run/bird/check LOG=/run/bird/stock-root-supervisor.log
@@ -131,7 +87,7 @@ logs() {
 		/storage/bird-data/Bird/log/stock-root-content-latest.log; do
 		[ ! -f "$f" ] || $B sed "s|^|LOG ${f##*/}: |" "$f" >/dev/ttyS0
 	done
-	$B dmesg | $B grep -E "early-press|bird-handoff|exFAT|EXT4-fs e" | $B sed 's/^/LOG kernel: /' >/dev/ttyS0
+	$B dmesg | $B grep -E "early-press|bird-handoff|bird-init (onward=|step=storage_done|step=release_loader_done)|exFAT|EXT4-fs e" | $B sed 's/^/LOG kernel: /' >/dev/ttyS0
 }
 end() { say "$@"; logs; $B sync; say END; /usr/bin/systemctl poweroff; $B sleep 60; $B poweroff -f; exit; }
 
@@ -264,16 +220,12 @@ class Bench:
         line, = re.findall(r"^\s*APPEND (.*)$", (boot/"extlinux/extlinux.conf").read_text(), re.M)
         self.line = line+" rdinit=/check/begin console=ttyS0,115200"
         self.early = (boot/"bird-initramfs.cpio.gz").read_bytes()
-        files = unpack(apart(self.early)[0])
-        hand_over = files["opt/bird/bird-hand-over"]
         root = work/"added"
-        put(root/"check/hand-over", hand_over, 0o755)
+        self.check_files = {"game": "/usr/bin/retroarch", "report": "", "early-press": "", "case": ""}
         put(root/"check/report", REPORT)
-        put(root/"opt/bird/bird-hand-over", LAST, 0o755)
         run("aarch64-linux-gnu-gcc", *SMALL.split(), ROOT/"tools/bench/early-press.c", "-o", root/"check/early-press")
         run("aarch64-linux-gnu-gcc", "-O2", "-static", ROOT/"tools/cloud/game-switch-guest.c", "-o", root/"check/game")
-        put(work/"begin.c", BEGIN)
-        run("aarch64-linux-gnu-gcc", "-O2", "-static", "-Wall", "-Werror", work/"begin.c", "-o", root/"check/begin")
+        run("aarch64-linux-gnu-gcc", "-O2", "-static", "-Wall", "-Werror", ROOT/"tools/cloud/press-begin.c", "-o", root/"check/begin")
         # The filled card is never started itself, so a second run with the same --keep takes it.
         if not (work/"card-new").exists():
             self.card()
@@ -373,6 +325,8 @@ class Bench:
 
     def start(self, name, card, case, presses=(), limit=1500):
         """One start. Returns what it said, or stops where the case asks for a cut."""
+        put(self.work/"added/check/files", "".join(
+            f"/check/{file} {'/sysroot'+target if target else '-'}\n" for file, target in self.check_files.items()))
         put(self.work/"added/check/case", case+"\n")
         put(self.work/"added/check/presses", " ".join(str(x) for x in presses)+"\n" if presses else "")
         initrd, console = self.work/"initrd", self.work/f"{name}.console"
@@ -430,14 +384,22 @@ def fine(text, end="END"):
 
 def early_game(text, there):
     """Who started the first game, and when. THERE says whether bird-scope has to, None that either may."""
-    asked = number(r"launch_request .*boot_ms=(\d+)", text, "game asked for by the menu") if there else \
-        number(rf"early-press code={re.escape(A)} at_us=(\d+)", text, "press of A")/1e3
+    # The supervisor log (second launch) can precede the early menu log.
+    # With a press we want the first A even if bird-scope wins the race.
+    if there:
+        asked = number(r"^LOG initramfs-launcher\.log: launch_request boot_ms=(\d+) ", text, "first menu request")
+    else:
+        asked = number(rf"early-press code={re.escape(A)} at_us=(\d+)", text, "press of A")/1e3
     ran = number(rf"^GUEST +(\d+) game {GAME} ", text, "start of a game")
+    need(asked <= ran, f"first action at {asked} ms after the game at {ran} ms")
     owner = re.search(r"bird first game owner=(\d+) began=([\d.]+) joined uptime=([\d.]+)", text)
     if there or there is None and owner:
         need(owner, "the shell started the game, so the note did not work or the early game left it alone")
         took, joined = float(owner[2])*1e3, float(owner[3])*1e3
-        return f"asked for at {asked:.0f}, bird-scope took the game at {took:.0f}, the shell joined at {joined:.0f}, the game ran at {ran:.0f} ms"
+        # /proc/uptime truncates the owner's time to 10 ms.
+        need(asked < took + 10, f"first action at {asked} ms after the owner at {took} ms")
+        action = "asked for" if there else "A"
+        return f"{action} at {asked:.0f}, bird-scope took the game at {took:.0f}, the shell joined at {joined:.0f}, the game ran at {ran:.0f} ms"
     need(not owner, "an early game, though the menu asked for none before the shell was there")
     return f"A at {asked:.0f}, the shell started the game, which ran at {ran:.0f} ms"
 

@@ -35,3 +35,20 @@ assert added in initrd[:-len(late)]
 # The word in a file is no late part unless what it says reaches the end.
 assert press["apart"](early+b"BIRDLATE"+bytes(80))[1] == b""
 print("first press with a late part: PASS")
+
+# The logs are grouped by writer rather than by launch. Both requests
+# succeed, but the supervisor's happened on the return to the menu.
+start = """GUEST    646 game Press played=3 from=card
+LOG stock-root-supervisor.log: bird first game owner=179 began=0.29 joined uptime=0.54
+LOG stock-root-supervisor.log: launch_request boot_ms=17429 kind=1 result=ready
+LOG initramfs-launcher.log: launch_request boot_ms=125 kind=1 result=ready
+"""
+assert press["early_game"](start, True).startswith("asked for at 125,")
+assert press["early_game"](start + "early-press code=305 at_us=217623\n", None).startswith("A at 218,")
+for wrong in (start.replace("initramfs-launcher", "lost"), start.replace("125", "315"), start.replace("125", "800")):
+    try:
+        press["early_game"](wrong, True)
+        raise RuntimeError("accepted a missing or too late first action")
+    except AssertionError:
+        pass
+print("first press from the original menu: PASS")

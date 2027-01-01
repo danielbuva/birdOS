@@ -124,9 +124,7 @@ def main():
         fp.put(work/"added/check/report", REPORT)
         if options.probe:
             fp.put(work/"added/check/probe", options.probe.read_bytes(), 0o755)
-            last = fp.LAST.replace("/check/case ", "/check/case /check/probe ")
-            need(last != fp.LAST, "no place for the probe")
-            fp.put(work/"added/opt/bird/bird-hand-over", last, 0o755)
+            bench.check_files["probe"] = ""
 
         def parts(text, when, wanted):
             found = re.search(rf"^CHECK \S+ MOUNTED {when}\b(.*)$", text, re.M)
