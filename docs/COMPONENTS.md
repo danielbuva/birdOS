@@ -280,6 +280,12 @@ A run on a real SYSTEM replaces them all (check).
 
 The rules are in [load-map.tsv](../tools/system/load-map.tsv), and the first path that
 matches wins. Edit the rules, never the table.
+The [native output ownership gate](../kernel/rocknix/tests/test-load-map-native-outputs.py)
+checks literal program destinations in the actual console recipe, including
+the Guide helper and downloader. At this cut it covers 28 paths, 141 rules
+and 119 selected packages. The eleven newly inventoried paths carry no
+fabricated size; the guide's document renderer is conditional. This source
+gate does not replace a per-device built SYSTEM inventory.
 
 ```sh
 python3 tools/system/load-map.py                  # check the rules, write the table
@@ -414,7 +420,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
-| ours | 19 | ≈0.0 MB | 19 |
+| ours | 29 | ≈0.0 MB | 29 |
 | own | 8 | ≈3.8 MB | 2 |
 | keep | 40 | ≈151 MB | 5 |
 | part | 37 | ≈578 MB | 9 |
@@ -431,6 +437,16 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | bird-clip, bird-clip-save, bird-clip-ve.ko | ? | bird-scope beside a game, only while clips are on; the saver by Menu + B | ours | [Clips](CLIPS.md). Off until C has found the encoder's color number |
 | bird-game-menu | ? | RetroArch or the kiosk, when Menu is tapped in a game. Gone when it closes | ours | The menu inside a game ([GAME_MENU](GAME_MENU.md)) |
 | bird-chime | ? | Supervisor, only with menu sounds chosen | ours | Clicks and music in the menu. Its music player is mpv, only when the card has files in `Bird/music` |
+| bird-play | ? | bird-scope when the small player is enabled and selected | ours | Native small-console player (apps/player) |
+| bird-welcome | ? | New card's welcome, once | ours | First-start introduction, not a resident service |
+| bird-ask | ? | bird-scope and managed launch, only for a prompt | ours | Displays missing game/BIOS and other owner messages |
+| bird-together | ? | PID 1 on demand, Play > Multiplayer | ours | Multiplayer page, delegates link setup to bird-link |
+| bird-link | ? | bird-together and multiplayer session | ours | Session setup and cleanup script |
+| bird-linkd | ? | bird-link, for a Bluetooth link session | ours | Session relay, not an always-on daemon |
+| bird-players | ? | PID 1 on demand, Settings > Profiles; profile activation | ours | Profile page and selection |
+| bird-carry | ? | bird-scope when a game changes emulator | ours | Save compatibility decision, retains existing owner boundary |
+| bird-licenses | ? | Settings > System > Information > Licenses | ours | Displays included component notices |
+| Guide support | ? | bird-game-menu Guide: get.py on download, bird-page for PDF/EPUB/pictures | ours | Reduced MuPDF drawer conditional; text guides remain available without it |
 | bird-store | ? | Supervisor, only when the App store row is opened | ours | Adds, updates and removes apps. Nothing of it runs while it is closed |
 | bird-emulators | ? | Supervisor, only when the Emulators row is opened | ours | Deletes and adds the big emulators. Nothing of it runs while it is closed |
 | bird-standby, bird-dim | ? | Lid, power key, menu dimming | ours | Software standby |
@@ -494,7 +510,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | Other ALSA tools | ≈2.7 MB | Nobody | remove | Mixer screens, sequencer and test tools |
 | Sound file and codec libraries | ≈1.0 MB | Pulse's client library; FFmpeg, ports and Bluetooth | keep | Small |
 | SBC codec | ≈0.1 MB | Bluetooth sound | part | Goes with Bluetooth |
-| FFmpeg | ≈31.8 MB | MPV, RetroArch's media module, PPSSPP films | keep | Build only what we play: no encoders, devices, network servers or filters nobody calls |
+| FFmpeg | ≈31.8 MB | MPV, RetroArch's media module, PPSSPP films, bird-clip-save | keep | Keep actual playback and save consumers, including the AAC encoder and MP4 muxer in bird-clip-save; no blanket encoder cut |
 
 ### Picture
 
@@ -561,7 +577,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | Other util-linux tools | ≈6.0 MB | Nobody | remove | Partitioning, logins, fsck front ends and Python's libmount |
 | Disk repair tools | ≈2.7 MB | Nobody in SYSTEM. The early archive carries its own fsck.fat | remove | Repair happens before SYSTEM is mounted or on a computer |
 | com_err library | ≈0.1 MB | One old port library links to it | part | Goes with the old port libraries |
-| Python | ≈32.4 MB | Library index 8 s after the menu, Settings > System > Software update, the developer link, save import, PortMaster | keep | The index should become a small native program; then Python follows PortMaster and updates out of the base |
+| Python | ≈32.4 MB | Library index, background jobs, update and component tools, second-card and save-queue helpers, Guide download, PortMaster | keep | Replacing the index alone is insufficient; establish all ordinary and recovery consumers before changing ownership |
 | SQLite | ≈1.9 MB | Python's sqlite3 module and one port's start script (stringrolled) | remove | Goes with the ports, not before |
 | libffi | ≈0.1 MB | Python's ctypes (updates, PortMaster), GLib, Wayland | keep | Small |
 | GLib | ≈5.3 MB | The pipewire process at every start, through its unused GSettings module; bluetoothd, NetworkManager, WirePlumber | part | Build PipeWire without GSettings. Then only Wi-Fi and Bluetooth need it |
