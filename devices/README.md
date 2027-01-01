@@ -63,6 +63,36 @@ with all panel layouts. A production artifact pool still needs matched
 actual toolchain and dependency identity, and must retain per-device kernel,
 panel revision and capability selection.
 
+## Device specialization audit (AA1, AA5, AA7; analysis)
+
+The source contracts currently override five or six of 78 rows. Treat the
+inherited rows as build inputs, not evidence that each accessory or physical
+revision was measured. The original app recipes keep the same compiled
+layout and do not include the alternate theme headers. For the equal-width
+contracts the generated theme headers are exactly 1,491 bytes and identical;
+that is build-time duplication, not duplicated installed card content.
+
+| Consumer | Source-verified finding | Decision / remaining evidence |
+| --- | --- | --- |
+| App kit and native launcher | Geometry is selected through the compiled header, rather than a runtime device switch. The original executable still uses its own facts. | Use the AA2 exact linked identity gate. Share identical artifacts only with matched dependencies and flags; do not introduce runtime layout branching. |
+| [PPSSPP build](../tools/system/providers.sh) | Alternate panel branch currently accepts 640 width only and substitutes the desktop width. | Needs separate matched provider build for CubeXX and both dimensions. No claim of square readiness, no provider change yet. |
+| [PortMaster build](../tools/system/install-providers.sh) | All selected alternate panels are currently described as RG35XX SP, with 640×480 and no analog sticks. | The contract supplies named model and geometry but not verified stick capabilities. Keep this separate from accurate shell model labeling; review actual per-device capability before advertising/filtering software. |
+| [Kernel firmware selection](../tools/system/kernel.sh) | Source recipe retains the two original panel firmware files as well as selected alternate panel assets. | Needs kernel owner review; keep genuine revision alternatives. No actual SYSTEM manifest or physical panel proof, so no deletion or size-savings claim. |
+| [About screen](../tools/system/bird-about.h) | The 640-width branch assumes a 3.5-inch diagonal, and square simply falls through the original model path. | Physical diagonal and rotation are not implied by pixels. Correct the consuming UI from verified contract facts only; retain original known revision aliases. |
+
+The original/default generated header and all four alternate header checks
+pass on Linux. Reproduce with:
+
+```sh
+python3 -B generate-device-contract.py bird-device-contract.tsv launcher/bird-device-contract.h --check
+for d in rg35xxsp rg35xxh rg28xx rgcubexx; do python3 -B tools/device/screen.py --check "$d"; done
+```
+
+No production image was assembled.
+No base dependency can be removed from these source comparisons alone;
+actual per-device file/ELF manifests and ordinary accessory/recovery tests
+are the next evidence for such a decision.
+
 ## A card build
 
 `BIRD_DEVICE=rg35xxsp` goes to the `kernel`, `apps`, `dsperate`, `providers` (or
