@@ -535,7 +535,7 @@ If the folder was absent, the helper still tries its name at the
 old point. It never creates the folder.
 
 Here are counts on the **emulated H700** with the ordinary readers
-and `split_card_guard=1`. The same three orders ran with the folder
+and the split-kernel card guard. The same three orders ran with the folder
 opened in advance. Count only the user instructions and system calls
 in the early archive's `bird-warm`. Each row comes from one start.
 

@@ -18,7 +18,7 @@
 #define PICTURE_MAX_WIDTH ART_WIDTH
 #define PICTURE_MAX_HEIGHT ART_HEIGHT
 #define PICTURE_PANEL_WIDTH ((u32)BESIDE_WIDTH - 16U)
-_Static_assert(PICTURE_PANEL_WIDTH == (SCREEN_W < 720 ? ART_NARROW_WIDTH : ART_WIDTH),
+_Static_assert(PICTURE_PANEL_WIDTH == (MENU_NARROW ? ART_NARROW_WIDTH : ART_WIDTH),
                "the pictures made by the scraper must fit beside the list");
 #define PICTURE_TOP (BESIDE_Y + 8)
 #define PICTURE_TEXT (PICTURE_PANEL_WIDTH / 12U)
@@ -437,7 +437,7 @@ static void end_canvas(volatile u8 *display) {
     return_rows = RETURN_ROWS;
 }
 
-#if BIRD_DEVICE_FB_WIDTH < 720U
+#if MENU_NARROW
 /* Only for wider files already on the card. Keep their original dimensions
  * for the next frame's file offset, the game page and the other looks.
  * Decode four rows at a time, taking the centre of each destination pixel. */
@@ -469,7 +469,7 @@ static __attribute__((noinline, minsize)) void compose_panel(const struct launch
     int y = PICTURE_TOP;
     draw_beside_background(palette);
     if (picture_item >= ITEM_MEDIA || picture_item >= catalog.entry_count) return;
-#if BIRD_DEVICE_FB_WIDTH < 720U
+#if MENU_NARROW
     if (picture_width > PICTURE_PANEL_WIDTH) y += (int)fit_panel_picture();
     else
 #endif
@@ -845,7 +845,7 @@ static __attribute__((noinline, minsize)) void open_clip(void) {
 }
 
 static __attribute__((noinline, minsize)) void next_clip_frame(void) {
-#if BIRD_DEVICE_FB_WIDTH < 720U
+#if MENU_NARROW
     u32 width = picture_width > PICTURE_PANEL_WIDTH ? PICTURE_PANEL_WIDTH : picture_width;
     u32 x = (u32)BESIDE_X + (BESIDE_WIDTH - width) / 2U, height = picture_height;
 #else
@@ -858,7 +858,7 @@ static __attribute__((noinline, minsize)) void next_clip_frame(void) {
         clip_due_ms = 0U;
         return;
     }
-#if BIRD_DEVICE_FB_WIDTH < 720U
+#if MENU_NARROW
     if (width < picture_width)
         height = fit_panel_picture();
     else
@@ -866,7 +866,7 @@ static __attribute__((noinline, minsize)) void next_clip_frame(void) {
         art_draw((u32 *)canvas + (u32)(PICTURE_TOP - MENU_TOP_BAR_Y) * RG34XX_FB_WIDTH + x,
                  RG34XX_FB_WIDTH, picture_blocks, picture_width, picture_height);
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
-#if BIRD_DEVICE_FB_WIDTH < 720U
+#if MENU_NARROW
     show_canvas((int)x, PICTURE_TOP, (int)x, (int)width, (int)height);
 #else
     show_canvas((int)x, PICTURE_TOP, (int)x, (int)picture_width, (int)picture_height);

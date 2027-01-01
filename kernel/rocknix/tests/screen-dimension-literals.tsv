@@ -52,6 +52,7 @@ apps/scraper/store.h	2	char name [ 480 ] ;
 apps/screen/colour.h	1	{ 1000 , 1000 , 1000 } , { 1000 , 930 , 820 } , { 1000 , 850 , 640 } , { 1000 , 760 , 460 } } ;
 apps/screen/colour.h	1	{ 1000 , 720 , 180 } , { 620 , 1000 , 420 } } ;
 apps/shortcuts/shortcuts.c	1	# define SHORTCUT_SCALE ( KIT_W < 720 ? 2 : 0 )
+apps/sunvox/pad.c	2	static int width = 640 , height = 480 ;
 apps/sunvox/pad.c	2	static int width = 720 , height = 480 ;
 apps/tv/app.c	3	char tmp [ 720 ] ;
 apps/tv/app.c	1	kit_text_center ( 220 + ( KIT_H - 480 ) / 2 , 3 , KIT_TEXT , title ) ;
@@ -82,21 +83,18 @@ launcher/bellbird/bellbird.h	1	# define BB_H 480
 launcher/bellbird/bellbird.h	1	# define BB_W 720
 launcher/bellbird/bellbird.h	1	int h = 116 + v - > count * 46 , x0 = 160 , x1 = 560 , top = ( 480 - h ) / 2 , bottom = top + h ;
 launcher/bellbird/look.h	1	# define LOOK_TOAST_TEXT ( x , mid , text , colour ) bb_write ( & bb_small , x , ( mid ) + 6 , text , colour , 640 )
-launcher/bird-card-keys.c	1	# define HEIGHT 480
-launcher/bird-card-keys.c	1	# define WIDTH 720
-launcher/bird-choices.h	3	# if RG34XX_FB_HEIGHT > = 720U
+launcher/bird-card-keys.c	1	int top = 90 + ( HEIGHT - 480 ) / 2 ;
+launcher/bird-choices.h	1	# if RG34XX_FB_HEIGHT > = 720U
 launcher/bird-collection-screen.h	1	# if BIRD_DEVICE_FB_WIDTH < 720
-launcher/bird-details.h	1	# define DETAILS_FACT_CHARS ( ( int ) RG34XX_FB_WIDTH > = 720 ? 26U : 24U )
-launcher/bird-details.h	1	# define DETAILS_FACT_X ( ( int ) RG34XX_FB_WIDTH > = 720 ? 384 : 328 )
 launcher/bird-device-contract.h	1	# define BIRD_DEVICE_FB_HEIGHT 480U
 launcher/bird-device-contract.h	1	# define BIRD_DEVICE_FB_WIDTH 720U
 launcher/bird-input-tester.c	1	# define LAYOUT_W 720U
 launcher/bird-launcher.c	1	# define MENU_CONTENT_H ( 288 + ( ( ( int ) RG34XX_FB_HEIGHT - 480 ) / 32 ) * 32 )
+launcher/bird-launcher.c	1	# define MENU_NARROW ( BIRD_DEVICE_FB_WIDTH < 720U )
 launcher/bird-quick-edit.h	1	# define QUICK_EDIT_X ( ( SCREEN_W - 720 ) / 2 )
 launcher/bird-quick-edit.h	1	int height = 16 + 40 + ( int ) quick_count * 34 + 68 , top = ( 480 - height ) / 2 ;
 launcher/bird-quick-edit.h	1	rectangle ( 0 , 0 , SCREEN_W , 480 , 0x0a0e14U ) ;
-launcher/bird-rescue.c	1	# define HEIGHT 480
-launcher/bird-rescue.c	1	# define WIDTH 720
+launcher/bird-rescue.c	1	top + = ( HEIGHT - 480 ) / 2 ;
 launcher/bird-wifi-screen.h	1	# if BIRD_DEVICE_FB_WIDTH < 720
 launcher/bird-wifi-screen.h	1	int x = 640 - words_length ( value ) * 18 , row ;
 launcher/birdcube/birdcube.h	1	# define CH 480

@@ -84,7 +84,7 @@ a write over the code or a reset. The background reader gives up the host
 between blocks and between retries. A driver that must read the remaining
 code first has its own limit.
 
-The counts below are for `split_card_guard`. The tests also
+The counts below include the split-kernel card guard. The tests also
 put back the old scan, the old retry limit and the lost return value, one
 at a time. The old scan can lose the disk even if every read succeeds.
 
@@ -161,7 +161,7 @@ start into the whole kernel. That still needs a readable card.
 
 ## Which core has the last word
 
-With `split_card_guard=1` in the development build, [the RTC change](../../system/split-card-count.patch)
+[The RTC change](../../system/split-card-count.patch)
 keeps a late clear from undoing a restart. [The small model](count_tests.blood)
 expands the restart and clear in [built.blood](built.blood). A writer marks
 itself present before asking if a restart has begun. The first core to

@@ -605,9 +605,8 @@ Keep the usual `SESSION`, `TWO_PARTS`, `HALVES`, `ZSTD_HALVES`, `MIDDLE`,
 IN_TWO=1 CARD18=150 SPLIT_CARD=1 python3 tools/cloud/check-bird-boot.py QEMU DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_PANEL_DTB
 ```
 
-For a quick regression try
-`ONLY='TF1 absent once$'` first with `split_card_guard=0`, then with
-`split_card_guard=1`. The former loses the disk. Leave out `ONLY` to try
+For a quick regression try `ONLY='TF1 absent once$'`. The kernel
+before `246a9ee79` could lose the disk. Leave out `ONLY` to try
 each piece Linux must read, or select a few with e.g. `ONLY='TF1 .* block 24 piece '`.
 The block numbers belong to the link. A test that misses its target fails.
 When two pieces begin on the same sector, a waiting core can ask for

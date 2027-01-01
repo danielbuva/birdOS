@@ -66,7 +66,7 @@ static const char *const menu_keys[] = {
 };
 
 #define MENU_VERSION "0.1.0"
-#define MENU_VERSION_NOTE "DEV 3"
+#define MENU_VERSION_NOTE "DEV 4"
 
 #define SETTING_RECENT_GAMES 0U
 #define SETTING_MENU_DIM 1U
