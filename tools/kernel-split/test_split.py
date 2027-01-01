@@ -267,6 +267,18 @@ class Order(unittest.TestCase):
         self.assertEqual(order['longer'](['a'], ['b', 'c', 'd'], sizes, 90), (['a'], ['b', 'c', 'd']))
         self.assertEqual(order['longer'](['a'], ['b', 'c', 'd'], sizes, 1000), (['a', 'b', 'c', 'd'], []))
 
+    def test_cut_clear_of_tables_and_cold_code(self):
+        longer = self.order()['longer']
+        late = ['one', 'two', 'table', 'literal', 'cold', 'three']
+        trailing = {'table', 'literal', 'cold'}
+        sizes = dict.fromkeys(late + ['must'], 8)
+        for limit in range(16, 48):
+            self.assertEqual(longer(['must'], late, sizes, limit, trailing),
+                             (['must', 'one'], late[1:]))
+        self.assertEqual(longer(['must'], late, sizes, 48, trailing),
+                         (['must'] + late[:5], ['three']))
+        self.assertEqual(longer(['must'], late, sizes, 8, trailing), (['must'], late))
+
     def test_the_lines_that_divide_the_list(self):
         order = self.order()
         lines = (HERE / 'before-mount.txt').read_text().splitlines()
