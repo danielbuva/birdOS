@@ -184,6 +184,34 @@ SYSTEM and packs, and writable owner data are separate quantities. See
 No current built SYSTEM or card inventory was available; catalog estimates
 are not a new installed-size measurement.
 
+## Integrated early graphics with optional providers (AB7)
+
+**Host/source evidence, needs-owner-review.** HARD-2 now overlaps the
+graphics setup of specified built-in providers with ordinary launch work.
+The integrated eligibility condition currently distinguishes the system
+provider directory from a separately mounted component directory.
+The source-managed split route deliberately passes its own verified
+mounted provider, not a generic overlay. Thus an equivalent managed
+component does not receive early graphics preparation through this
+condition; early audio policy is separate.
+
+The [ordinary eligibility gate](../kernel/rocknix/tests/test-game-launch-policy.py)
+extracts the actual integrated runloop policy, with only fictional
+ordinary settings and counted setup callbacks. Fifteen cases cover the
+selected built-in paths, one deferred N64 request, duplicate request
+suppression, ordinary component paths, other display drivers, and audio
+enable/ownership. The built-in Gambatte example starts one graphics
+preparation; the component-shaped example starts none. This is not an
+actual provider launch or hardware latency result.
+
+A later owner-reviewed design may carry a conservative per-launch
+capability from the existing build-selected and verified provider
+contract. Keep exact component identity, scope ownership, existing
+verification and all save/recovery behavior; do not broaden eligibility
+based on directory naming. Require matched real graphics-provider
+initialization, first picture/audio and ordinary return on each approved
+configuration before any change. No existing eligibility was expanded.
+
 ## Runtime boundary
 
 An empty selection still needs the verified kernel, panel and input
