@@ -208,7 +208,10 @@ static void fields_redraw(const struct field *f, int count, int at, int was)
         int width = (f[i].width + (int)strlen(f[i].after)) * step;
         if (i == was || i == at) {
             int digits = f[i].width * step;
-            kit_fill(x, y, digits, 7 * scale, KIT_BACK);
+            /* A move only recolors the same digits. Clear their cells
+             * when an edit can leave old strokes behind. */
+            if (was == at)
+                kit_fill(x, y, digits, 7 * scale, KIT_BACK);
             field_number(&f[i], i == at, x, y, scale);
             if (was != at) {
                 int center = x + (digits - scale) / 2;
