@@ -72,7 +72,7 @@ Each rule left out is found. Rules 1 to 5 and 9 are in the design or its review,
 
 ## Run it
 
-Blood 0.0.29 (tag `v0.0.29`, early pre-alpha), in a container or throwaway directory:
+Blood 0.0.30 (tag `v0.0.30`, early pre-alpha), in a container or throwaway directory:
 
 ```sh
 blood pkg lock

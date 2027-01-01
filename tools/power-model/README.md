@@ -84,7 +84,7 @@ Left out: the mark on the card, the resume note, and the empty battery during th
 
 ## Run it
 
-Blood 0.0.29 (tag `v0.0.29`, early pre-alpha). In a container or throwaway directory, not on a handheld:
+Blood 0.0.30 (tag `v0.0.30`, early pre-alpha). In a container or throwaway directory, not on a handheld:
 
 ```sh
 blood pkg lock
