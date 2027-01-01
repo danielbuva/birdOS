@@ -245,6 +245,59 @@ end	4
 
 The menu's half: [Rows of installed apps](MENU.md#rows-of-installed-apps).
 
+### Launch work (AB1–AB7)
+
+**Host/guest and source analysis, 2027-01-01.** A normal installed app has
+two program boundaries (supervisor → bird-scope → app). The scope reads
+the installed list, package metadata, chosen row, start path and
+requirements before acquiring the existing mount. Native kit screens use
+the framebuffer directly; windowed apps need kiosk graphics. After
+first interaction the app's process leaves on Back and the menu returns;
+the normal package mount persists, not the process. Hooks have a
+different lifetime. This is the source path, not a complete measured
+filesystem/process trace on a handheld. The ordinary
+`test-app-timing.py Timing.test_button` marked/unmarked Calculator
+first and moved pictures still match and Back exits normally.
+
+An existence query for the selected row now stops at the first match in
+[the launch owner](../tools/system/bird-app-run.h); an unused address
+format also disappeared. The shared manifest parser and all subsequent
+start/requirements/mount checks are unchanged. The
+[ordinary row gate](../kernel/rocknix/tests/test-app-launch-row.py)
+calls that actual static helper in the decoded source owner, without
+running a scope, mounting a package or invoking the store. Across 33
+declared positive row selections in 31 non-theme manifest shapes (the
+two packed suffix lines are ordinary placeholders), native and matched
+ARM64 output agree:
+
+| Work summed across selections | Before | After |
+| --- | ---: | ---: |
+| Lines visited by the row query | 485 | 332 |
+| Copied bytes including terminators | 12236 | 7164 |
+| Matching rows examined | 37 | 35 |
+| Unused address formats per selection | 1 | 0 |
+
+An original eight-row fixture also verifies first, middle and last
+selection. All are work counts, not physical launch milliseconds.
+
+**Proposed, needs-owner-review.** Across the same manifest shapes, a
+separate source model of id/number/name/row/start/needs/get/folder/menu
+queries plus ordinary completed alternative-group checks visits 2,899
+lines and matches 201. Filtering before copying/splitting projects
+68,466 to 5,143 logical copied+terminated bytes, but that shared parser
+also serves the store. Do not change its verification or accepted
+formats for a launch optimization. Consider a small typed view owned
+by the launch path, from the already-read metadata; measure complete
+process, file and config work before and after, including first picture
+and first input. The normal mount is already retained; keeping an
+entire process warm would add idle memory and possible background work
+without demonstrated benefit. HARD-2's concurrent resource preparation
+and precomputed shaders apply to graphics-dependent providers, not
+every direct-framebuffer app. The active launch/press owners must
+integrate and measure return-path changes after consolidation. No
+changes to saved progress, trust, graphics/audio/control lifecycle, or
+startup ownership follow from this row predicate.
+
 ### What an installed app costs
 
 For File sharing and Scraper, which a person can add on the page. Measured on a computer on 2026-12-25, not on a

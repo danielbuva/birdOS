@@ -28,11 +28,22 @@ struct package {
 
 enum { PACKAGE_READY, PACKAGE_ABSENT, PACKAGE_DAMAGED, PACKAGE_PART, PACKAGE_UNFINISHED };
 
+/* The row must exist; the caller still checks start, requirements and mount.
+ * An existence query need not copy or split the rest of the package's rows. */
+static bool package_row(const char *at, const char *word, char *line, size_t size, char *f[APP_FIELDS])
+{
+    int n;
+    while ((n = app_line(&at, "row", line, size, f)))
+        if (!strcmp(n == 4 ? f[3] : "", word))
+            return true;
+    return false;
+}
+
 /* Mount one installed app. word is NULL for a hook or a file, without a row. */
 static int package_open(struct package *p, const char *id, const char *word)
 {
     static char list[APP_LIST_TEXT + 1];
-    char path[256], line[1200], address[APP_ID + APP_ADDRESS + 2], *f[APP_FIELDS];
+    char path[256], line[1200], *f[APP_FIELDS];
     unsigned long number = 0;
     uint64_t bytes = 0;
     const char *at;
@@ -56,15 +67,9 @@ static int package_open(struct package *p, const char *id, const char *word)
     if (app_value(p->file.text, "name", p->name, sizeof(p->name)))
         for (char *c = p->name; *c; c++)
             *c = (char)toupper((unsigned char)*c);
-    if (word) {
-        bool row = false;
-        snprintf(address, sizeof(address), "%s%s%s", id, *word ? "/" : "", word);
-        for (at = p->file.text; (n = app_line(&at, "row", line, sizeof(line), f)); )
-            row |= !strcmp(n == 4 ? f[3] : "", word);
-        if (!row) {
-            result = PACKAGE_ABSENT;
-            goto out;
-        }
+    if (word && !package_row(p->file.text, word, line, sizeof(line), f)) {
+        result = PACKAGE_ABSENT;
+        goto out;
     }
     at = p->file.text;
     if (app_line(&at, "start", line, sizeof(line), f) != 3 || !app_path_ok(f[2]))
