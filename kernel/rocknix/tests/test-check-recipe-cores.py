@@ -319,15 +319,18 @@ with tempfile.TemporaryDirectory() as tmp:
     assert all((work / f"{name}.txt").read_text() == "quicker\n" for name in ("translate", "corner"))
     # Off: the repairs written after build 20, Boss's lists read by GLideN64, the picture in a position, and the
     # translator's shorter ways.
-    later = ("second", "area", "sky", "mask", "nearer", "left", "boss", "first", "map")
+    assert (work / "first.txt").read_text() == "applied\n"
+    later = ("second", "area", "sky", "mask", "nearer", "left", "boss", "map")
     assert not any((work / f"{name}.txt").exists() for name in (*later, "page", "interrupts", "joined"))
-    on = off
+    assert off.count("\nn64_first=1\n") == 1
+    on = off.replace("n64_first=1", "n64_first=0")
     for switch in (*(f"n64_{name}" for name in later), "n64_page", "n64_shorter"):
         assert off.count(f"\n{switch}=0\n") == 1
         on = on.replace(f"\n{switch}=0\n", f"\n{switch}=1\n")
     cores.write_text(on)
     work = fresh("parallel-switches")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
+    assert not (work / "first.txt").exists()
     assert all((work / f"{name}.txt").read_text() == "applied\n" for name in later)
     assert (work / "page.txt").read_text() == "kept\n"
     assert all((work / f"{name}.txt").read_text() == "shorter\n" for name in ("interrupts", "joined"))

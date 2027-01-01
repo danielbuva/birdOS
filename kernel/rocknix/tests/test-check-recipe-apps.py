@@ -139,7 +139,9 @@ with tempfile.TemporaryDirectory() as tmp:
     previous = following
     following = previous.replace("stage=bird-kept", "stage=bird-unpack")
     (recipe / "bird-unpack.patch").write_text(diff("notes.txt", previous, following))
-    previous = following
+    unpacked = following
+    previous = unpacked.replace("stage=bird-unpack", "stage=bird-unpack, bird-game-launch")
+    (recipe / "bird-game-launch.patch").write_text(diff("notes.txt", unpacked, previous))
     (checkout / "bird-level-draw.h").write_text("level drawing fixture\n")
     os.environ["LEVEL_DRAW"] = str(checkout / "bird-level-draw.h")
     (checkout / "game-menu").mkdir()
@@ -191,29 +193,27 @@ print('generated fixture')
     script = (recipe / "apps.sh").read_text()
     assert script.count("\nsoft_edge=0\n") == 1
     (recipe / "apps.sh").write_text(script.replace("\nsoft_edge=0\n", "\nsoft_edge=1\n"))
-    following = previous.replace("stage=bird-unpack", "stage=bird-unpack, sound-soft-edge")
+    following = previous.replace("bird-game-launch", "bird-game-launch, sound-soft-edge")
     (recipe / "sound-soft-edge.patch").write_text(diff("notes.txt", previous, following))
     work = fresh("frontend-soft-edge")
     stage_app(inputs, work, "frontend", recipe, contract, bird)
     assert (work / "retroarch/notes.txt").read_text() == following
     (recipe / "apps.sh").write_text(script)
 
-    # The game path uses the session and resume code. It applies before soft_edge.
-    assert script.count("\ngame_launch=0\n") == 1
-    (recipe / "apps.sh").write_text(script.replace("\ngame_launch=0\n", "\ngame_launch=1\n"))
-    following = previous.replace("stage=bird-unpack", "stage=bird-unpack, bird-game-launch")
-    (recipe / "bird-game-launch.patch").write_text(diff("notes.txt", previous, following))
-    work = fresh("frontend-game-launch")
+    # The launch patch follows unpacking. The control must still build without it.
+    assert script.count("\ngame_launch=1\n") == 1
+    (recipe / "apps.sh").write_text(script.replace("game_launch=1", "game_launch=0"))
+    work = fresh("frontend-without-game-launch")
     stage_app(inputs, work, "frontend", recipe, contract, bird)
-    assert (work / "retroarch/notes.txt").read_text() == following
+    assert (work / "retroarch/notes.txt").read_text() == unpacked
     (recipe / "apps.sh").write_text(script)
 
     # Stock programs can be prepared with or without the display change.
     # The source audit only applies the patch. No host compiler runs here.
     assert script.count("\ngame_programs=0\n") == 1
-    for launch, before in ((0, previous), (1, following)):
+    for launch, before in ((0, unpacked), (1, previous)):
         on = script.replace("\ngame_programs=0\n", "\ngame_programs=1\n")
-        (recipe / "apps.sh").write_text(on.replace("game_launch=0", f"game_launch={launch}"))
+        (recipe / "apps.sh").write_text(on.replace("game_launch=1", f"game_launch={launch}"))
         programs = before.replace("stage=bird-unpack", "stage=bird-unpack, gl-programs")
         (recipe / "bird-gl-programs.patch").write_text(diff("notes.txt", before, programs))
         work = fresh(f"frontend-gl-programs-{launch}")

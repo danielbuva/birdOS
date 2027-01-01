@@ -49,7 +49,7 @@ apps_prepare_frontend_inputs() {
 # game's edges"). Off until a build with it has been heard on C and leaving a game was timed.
 soft_edge=0
 # Hand the active display to a game and overlap setup (docs/GAME_LAUNCH.md).
-game_launch=0
+game_launch=1
 # Translate the fixed GL programs on the builder (docs/GAME_LAUNCH.md).
 game_programs=0
 # kernel.sh's video_decoder (docs/VIDEO_DECODE.md).
@@ -329,7 +329,8 @@ bluetooth_audio
 frontend
 find "$dest/usr/bin" "$dest/usr/lib" "$dest/usr/share/retroarch/filters" -type f \
     \( -name '*.so*' -o -path "$dest/usr/bin/*" \) -exec "${prefix}strip" {} +
-if (( game_programs )); then python3 -B /recipe/game-programs.py check "$dest/usr/bin/retroarch"; fi
+# Check the stripped executable. A section crossing one boundary costs a whole read.
+python3 -B /recipe/game-programs.py check "$dest/usr/bin/retroarch"
 check_frontend
 (cd "$dest" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >manifest.sha256
 pw=/work/root/build/pipewire-1.6.12

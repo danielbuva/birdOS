@@ -5,7 +5,9 @@ faster.
 
 ## Starting over the menu's picture
 
-Four experiments are off. All keep a fresh process for each launch.
+The build uses `game_launch=1` and `n64_first=1`. Preparing stock GL
+programs on the builder and preparing N64 map pages in a worker remain
+off. All four choices keep a fresh process for each launch.
 They leave power-on and browsing unchanged. A process kept
 ready at the menu would either repeat most of its work or have to give
 the next game its threads, devices and settings. Instead, Linux can keep

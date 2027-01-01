@@ -45,7 +45,7 @@ n64_shorter=0
 # them to the driver, and image.sh makes them. Off until B has shown a first picture with and without them.
 n64_ready=0
 # Leave the initially empty N64 tables alone on first use (docs/GAME_LAUNCH.md).
-n64_first=0
+n64_first=1
 # Ask Linux for the Ari64 address map pages during N64 power-on (docs/GAME_LAUNCH.md).
 n64_map=0
 # The N64 translator asks about all 29 registers at once instead of one after the other. It writes the same code.
