@@ -193,6 +193,7 @@ def render(contract: dict[str, tuple[str, str]]) -> str:
     # Keep the evdev bitmaps intact for identifying the built-in gamepad.
     if contract["dtb.compatible"][1] == "anbernic,rg35xx-sp":
         lines.append("#define BIRD_DEVICE_NO_STICKS 1")
+        lines.append("#define BIRD_DEVICE_MENU_M 1")
     lines.extend(
         [
             "",

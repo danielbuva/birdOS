@@ -706,7 +706,11 @@ static int update_button(struct tester_state *state, int index, int pressed,
         state->reset_deadline_ns = 0U;
     }
     if (state->held_buttons != old_held || state->seen_buttons != old_seen) {
-        live_event_parts(state, "KEY ", button_log_names[index],
+        const char *name = button_log_names[index];
+#ifdef BIRD_DEVICE_MENU_M
+        if (index == BUTTON_MENU) name = "M";
+#endif
+        live_event_parts(state, "KEY ", name,
                          pressed ? " DOWN" : " UP");
         state->dirty |= bit;
         if (state->seen_buttons != old_seen) state->dirty |= DIRTY_STATUS;
@@ -1240,6 +1244,12 @@ static void render_axis_pair(const struct tester_state *state, int right) {
 
 /* Text stays at its native size. Leave space even for DISCONNECTED,
  * two digits in the count and RUMBLE DISABLED together. */
+#ifdef BIRD_DEVICE_MENU_M
+#define RUMBLE_HINT "M RUMBLE"
+#else
+#define RUMBLE_HINT "MENU RUMBLE"
+#endif
+
 #define STATUS_X(wide, narrow) (LAYOUT_SIDE ? LAYOUT_SIDE + (narrow) : (wide))
 
 static void render_status(const struct tester_state *state) {
@@ -1260,7 +1270,7 @@ static void render_status(const struct tester_state *state) {
     draw_text(STATUS_X(530, 452), 12,
               state->rumble_failed ? "RUMBLE FAILED" :
               (state->rumble_sent ? "RUMBLE OK" :
-               (state->rumble_enabled ? "MENU RUMBLE" : "RUMBLE DISABLED")),
+               (state->rumble_enabled ? RUMBLE_HINT : "RUMBLE DISABLED")),
               2, state->rumble_failed ? COLOR_DANGER :
                  (state->rumble_sent ? COLOR_TESTED :
                  (state->rumble_enabled ? COLOR_TEXT : COLOR_DANGER)));

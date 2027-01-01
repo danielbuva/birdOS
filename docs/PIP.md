@@ -20,7 +20,7 @@ Recent list. Everyone shares the place in the video. **Menu + A** gives the butt
 | X | Close the window |
 | B or Menu | Back to the game |
 
-On the **RG35XX SP**, press **Menu + X** while the window has the buttons to switch between
+On the **RG35XX SP**, press **M + A** to give the video the buttons. Press **M + X** while the window has the buttons to switch between
 moving freely and snapping to an edge. This changes the [global D-pad choice](DPAD_STICK.md).
 Press **B** to play with that choice. Press **X** alone to close the window.
 

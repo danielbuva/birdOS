@@ -58,7 +58,11 @@
 
 #define MENU_INFO_KEYS 4U
 static const char *const menu_keys[] = {
+#ifdef BIRD_DEVICE_MENU_M
+    "M", "M + X", "M + R1", "M + L1", "M + R2", "M + START", "M + VOLUME"
+#else
     "MENU", "MENU + X", "MENU + R1", "MENU + L1", "MENU + R2", "MENU + START", "MENU + VOLUME"
+#endif
 };
 
 #define MENU_VERSION "0.1.0"

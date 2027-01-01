@@ -1,13 +1,13 @@
 # The D-pad as a stick
 
-Press **Menu + X** to use the D-pad as the left stick. Press it again for the usual directions.
+Press **M + X** on the RG35XX SP or **Menu + X** on the RG34XX SP to use the D-pad as the left stick. Press it again for the usual directions.
 This lets you move a cursor or play an N64 game on a handheld without a stick.
 
 **State: in every build from 23 on.** Up to 26 Menu + X opens RetroArch's own menu as well.
 
 ## RG35XX SP
 
-**Menu + X** sets one choice for games, apps and [picture in picture](PIP.md).
+**M + X** sets one choice for games, apps and [picture in picture](PIP.md).
 It works from the launcher too. The choice stays across restarts. Menus, text
 entry and the video player's seek buttons keep their usual directions.
 
@@ -17,7 +17,7 @@ In **Settings > Controls > Game shortcuts > D-pad as stick**, press **A** to cyc
 - **Per game** uses the setting saved for each game. This is how a new card starts.
   Change one game with **D-pad as stick** in the in-game menu.
 - **On** and **Off** apply everywhere. You can still change the choice in the
-  in-game menu. Pressing **Menu + X** in any mode sets **On** or **Off**.
+  in-game menu. Pressing **M + X** in any mode sets **On** or **Off**.
 - Go back to **Per game** to use your earlier choices again.
 
 ## Per-game controls on the RG34XX SP

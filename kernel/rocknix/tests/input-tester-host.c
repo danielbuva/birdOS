@@ -248,6 +248,16 @@ int main(void) {
         event.value = 1;
         ok &= check(handle_event(&state, &event, 100U) == HANDLE_CHANGED,
                     "button press changes visible state");
+        if (index == BUTTON_MENU) {
+#ifdef TEST_SP
+            ok &= check(strings_equal(state.last_event, "KEY M DOWN") &&
+                        strings_equal(RUMBLE_HINT, "M RUMBLE"), "SP physical M label");
+#else
+            ok &= check(strings_equal(state.last_event, "KEY MENU DOWN") &&
+                        strings_equal(RUMBLE_HINT, "MENU RUMBLE"), "Menu button label");
+#endif
+            ok &= check(strings_equal(button_log_names[index], "MENU"), "stable button log name");
+        }
         if (index == BUTTON_X)
             ok &= check(strings_equal(state.last_event, "KEY X DOWN"),
                         "live event line names physical button press");

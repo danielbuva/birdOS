@@ -717,6 +717,7 @@ TESTED	ПРОВЕРЕНО
 RUMBLE FAILED	ВИБРАЦИЯ НЕ РАБОТАЕТ
 RUMBLE OK	ВИБРАЦИЯ ОК
 MENU RUMBLE	ВИБРАЦИЯ МЕНЮ
+M RUMBLE	M ВИБРАЦИЯ
 RUMBLE DISABLED	ВИБРАЦИЯ ВЫКЛ
 EVENT	СОБЫТИЕ
 INPUT PAUSED	ВВОД НА ПАУЗЕ
@@ -1016,6 +1017,7 @@ SAVES A VIDEO TO WATCH	КАК ФИЛЬМ В СМОТРЕТЬ
 GUIDE	ГАЙД
 DOWNLOAD GUIDE	СКАЧАТЬ ГАЙД
 PRESS MENU + Y TO OPEN IT IN GAME	MENU + Y ОТКРОЕТ ЕГО В ИГРЕ
+PRESS M + Y TO OPEN IT IN GAME	M + Y ОТКРОЕТ ЕГО В ИГРЕ
 SEARCHES ONLINE	ПОИСК ПО WI-FI
 YOUR NOTES FOR THIS GAME	ЧТО ВЫ НАПИСАЛИ ОБ ЭТОЙ ИГРЕ
 PATCHES	ПАТЧИ
@@ -1122,8 +1124,10 @@ Wi-Fi is off	WI-FI ВЫКЛЮЧЕН
 WI-FI: OFF	WI-FI: ВЫКЛ.
 THIS CAN TAKE OVER A MINUTE	ЭТО МОЖЕТ ЗАНЯТЬ БОЛЬШЕ МИНУТЫ
 GAME SHORTCUT: MENU + X	MENU + X В ИГРЕ ДЕЛАЕТ ТО ЖЕ
+GAME SHORTCUT: M + X	M + X В ИГРЕ ДЕЛАЕТ ТО ЖЕ
 FAST FORWARD	УСКОРЕНИЕ
 GAME SHORTCUT: MENU + R2	MENU + R2 В ИГРЕ ДЕЛАЕТ ТО ЖЕ
+GAME SHORTCUT: M + R2	M + R2 В ИГРЕ ДЕЛАЕТ ТО ЖЕ
 MUSIC	МУЗЫКА
 NOW PLAYING	ИГРАЕТ
 THIS GAME	ЭТА ИГРА
@@ -1205,6 +1209,7 @@ SAVE STATES CAN'T BE TRANSFERRED	СОСТОЯНИЯ НЕ ПЕРЕНОСЯТСЯ
 Save states from %s don't work in %s. They're kept, and you can use them again if you switch back.	СОСТОЯНИЯ ИЗ %s НЕ РАБОТАЮТ В %s. ОНИ СОХРАНЯТСЯ. ЧТОБЫ СНОВА ИХ ИСПОЛЬЗОВАТЬ, ВЕРНИТЕСЬ К ПРЕЖНЕМУ ЭМУЛЯТОРУ.
 VIDEO WINDOW	ОКНО ВИДЕО
 MENU + A MOVES IT. A HERE CLOSES IT	MENU + A ДВИГАТЬ. ЗДЕСЬ A ЗАКРЫТЬ
+M + A MOVES IT. A HERE CLOSES IT	M + A ДВИГАТЬ. ЗДЕСЬ A ЗАКРЫТЬ
 PLAYS YOUR LAST VIDEO OVER THE GAME	ПОСЛЕДНЕЕ ВИДЕО ПОВЕРХ ИГРЫ
 TOOLS	СРЕДСТВА
 A SELECT   B BACK	A ВЫБРАТЬ   B НАЗАД

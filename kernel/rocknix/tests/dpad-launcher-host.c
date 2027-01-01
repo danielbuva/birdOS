@@ -76,6 +76,10 @@ int main(void)
     assert(selected_note() == menu_word[WORD_SHORTCUT_NOTE]);
     storage_ready = 1;
     refresh_page_info();
+    const char *const labels[] = {"M", "M + X", "M + R1", "M + L1", "M + R2", "M + START", "M + VOLUME"};
+    assert(sizeof menu_keys == sizeof labels);
+    for (unsigned i = 0; i < sizeof(labels) / sizeof(*labels); i++)
+        assert(!strcmp(menu_keys[i], labels[i]));
     assert(selected_note() == menu_keys[MENU_INFO_KEYS_DPAD - MENU_INFO_KEYS]);
     assert(selected_action() == menu_word[WORD_CHANGE]);
     assert(dirty_framebuffer_matches_full(1U, "D-pad hints after storage became ready"));

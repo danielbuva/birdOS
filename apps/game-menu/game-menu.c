@@ -114,6 +114,19 @@ static void add(const char *id, const char *label, const char *value, const char
     if (*note == MENU_KEYS_NOTE && !strcmp(id, "zoom"))
         note = "@ZOOM LEFT OR RIGHT|PAN M + dpad";
 #endif
+#ifdef BIRD_DEVICE_MENU_M
+    /* The player and the app share note keys. Adapt only button prompts,
+     * before translation, when the list is received. */
+    if (*note == 'G') {
+        if (!strcmp(note, "GAME SHORTCUT: MENU + R2"))
+            note = "GAME SHORTCUT: M + R2";
+        else if (!strcmp(note, "GAME SHORTCUT: MENU + X"))
+            note = "GAME SHORTCUT: M + X";
+    } else if (*note == 'P' && !strcmp(note, "PRESS MENU + Y TO OPEN IT IN GAME"))
+        note = "PRESS M + Y TO OPEN IT IN GAME";
+    else if (*note == 'M' && !strcmp(note, "MENU + A MOVES IT. A HERE CLOSES IT"))
+        note = "M + A MOVES IT. A HERE CLOSES IT";
+#endif
     snprintf(r->note, sizeof(r->note), "%s", note);
 }
 

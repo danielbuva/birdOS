@@ -83,6 +83,7 @@
 #define BIRD_DEVICE_APPLICATION_MEDIA "/storage/media"
 #define BIRD_DEVICE_CATALOG_ROOT "/storage"
 #define BIRD_DEVICE_NO_STICKS 1
+#define BIRD_DEVICE_MENU_M 1
 
 #if BIRD_DEVICE_FB_STRIDE != (BIRD_DEVICE_FB_WIDTH * BIRD_DEVICE_FB_BYTES_PER_PIXEL)
 #error "fixed framebuffer stride is inconsistent"
