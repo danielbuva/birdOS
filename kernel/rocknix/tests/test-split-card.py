@@ -108,6 +108,18 @@ for part in proof.splitlines():
     assert card.check(options, proof.replace(part, ''), [absent, present], {})
 print('ok - partial reads at the switch and clearing the count before the restart')
 
+# The recovery kernel cannot close the old kernel's file. Require the
+# verified order across the two starts, even if the last one reads BIRD.
+closed = ("count=42534601\ncleared=00000000\ncard test: DATA busy\ncard test: DATA closed\n"
+          "the card can't be read in the background\ncount=42534602\ncard test: read the selector\n")
+options = dict(tf1=1, again=True, close_data=True)
+assert not card.check(options, closed, [absent, present], {})
+for line in closed.splitlines():
+    assert card.check(options, closed.replace(line, ''), [absent, present], {})
+late = closed.replace('card test: DATA closed\n', '') + 'card test: DATA closed\n'
+assert card.check(options, late, [absent, present], {})
+print('ok - require the last close on the start that lost the card read')
+
 # Each command has to be reachable by itself and on both sides of
 # detection, even when the link has a different number of code blocks.
 def rows(sizes):
@@ -153,7 +165,10 @@ assert card.payload_sectors(image, bytes(1280 + 80000 + 90000), plan) == (2, 3, 
 for sizes in ((10000,), (40000,), (40000, 60123, 65000)):
     trials = rows(sizes)
     plan = trials[0][2]['plan']
-    assert len(trials) == len({name for name, _, _ in trials}) == 9 * len(plan) + (20 if len(plan) > 1 else 14)
+    assert len(trials) == len({name for name, _, _ in trials}) == 9 * len(plan) + (21 if len(plan) > 1 else 15)
+    data = [(path, t) for _, path, t in trials if t.get('close_data')]
+    assert len(data) == 1 and data[0][0] == 'U-Boot'
+    assert data[0][1]['spoiled'][2:] == (plan[-1][0] * 512, 16)
     assert [t['prefix'] for _, _, t in trials if 'prefix' in t] == list(range(len(plan)))
     for sector, _ in plan:
         missed = sorted((t['spoiled'][3], t['tf1'], t['order']) for _, path, t in trials

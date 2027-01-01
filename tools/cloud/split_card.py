@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The boot card while Linux still needs it for its own code. See docs/KERNEL_SPLIT.md."""
 from collections import Counter
+from pathlib import Path
 import re
 import struct
+import subprocess
+import sys
 
 
 ARCHIVE = 'bird-initramfs.cpio.gz'
@@ -56,6 +59,34 @@ RECLEAR = r'''    if (rtc != MAP_FAILED && !access(T "chosen/bird,late-archive",
 '''
 
 
+# One case only, in a new synthetic disk. Like bird-init, PID 1 blocks
+# SIGINT and handles it in process context. Stopping at sync would leave
+# a deleted file with a live owner. Its last close must come first.
+CLOSE_DATA = r'''    if (strstr(log, "check.close=1") && !access(T "chosen/bird,late-archive", F_OK)) {
+        sigset_t mask;
+        sigemptyset(&mask);
+        sigaddset(&mask, SIGINT);
+        mkdir("/data", 0755);
+        for (int i = 0; i < 500 && access("/dev/mmcblk0p2", F_OK); i++) usleep(10000);
+        if (!sigprocmask(SIG_BLOCK, &mask, NULL) && !mount("/dev/mmcblk0p2", "/data", "exfat", 0, NULL)) {
+            int sig = signalfd(-1, &mask, SFD_CLOEXEC);
+            struct signalfd_siginfo info;
+            int fd = open("/data/open", O_RDWR | O_CREAT | O_EXCL, 0600);
+            if (fd >= 0 && write(fd, "x", 1) == 1 && !fsync(fd) && !unlink("/data/open") && !syncfs(fd)) {
+                puts("card test: DATA busy");
+                fflush(stdout);
+                if (read(sig, &info, sizeof info) == sizeof info && info.ssi_signo == SIGINT
+                        && !close(fd) && !umount("/data")) {
+                    puts("card test: DATA closed");
+                    fflush(stdout);
+                    reboot(RB_AUTOBOOT);
+                }
+            }
+        }
+    }
+'''
+
+
 # Reaching /init alone proves little. Check a real file on the disk, even on
 # the whole kernel after a restart. No file or directory is written on the card.
 READ_CARD = r'''    mkdir("/check", 0755);
@@ -69,6 +100,45 @@ READ_CARD = r'''    mkdir("/check", 0755);
         umount("/check");
     }
 '''
+
+
+# Only the writable case uses the rest of the disposable image. The
+# boot partition has 100 MiB, leaving a gap before this small volume.
+DATA_START = 144 << 20
+DATA_SIZE = 64 << 20
+
+
+def make_data(image):
+    part = image.with_name('exfat')
+    with part.open('wb') as output:
+        output.truncate(DATA_SIZE)
+    subprocess.run(['mkfs.exfat', '-q', '-c', '128K', part], check=True)
+    with image.open('r+b') as out, part.open('rb') as source:
+        out.seek(DATA_START)
+        while chunk := source.read(1 << 20):
+            out.write(chunk)
+    part.unlink()
+
+
+def check_data(image):
+    """QEMU has exited. Check both boot regions and every allocated cluster in place."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'kernel/rocknix/provision'))
+    try:
+        import card_whole
+    finally:
+        sys.path.pop(0)
+
+    class Data(card_whole.Volume):
+        def read(self, at, size):
+            if at < 0 or at + size > DATA_SIZE:
+                raise ValueError('read outside the test volume')
+            return super().read(DATA_START + at, size)
+
+    v = Data(image)
+    if v.flags or v.doubts or v.faults() or v.lost or v.unaccounted() or v.files:
+        return [f'DATA after reboot: flags {v.flags}, unclaimed {v.unaccounted()}, '
+                f'doubts {v.doubts}, faults {v.faults()}, files {len(v.files)}']
+    return []
 
 
 def payload_sectors(fast, archive, plan):
@@ -140,6 +210,8 @@ def cases(row, words, front, table, fast, archive, layout):
     yield one('fifteen in the background', 1, 15, index, 'after', args='bird.late_after=1 ')
     yield one('exhausted in the background', 1, 16, index, 'after', reason="the card can't be read in the background",
               args='bird.late_after=1 ')
+    yield one('close DATA before recovery', 1, 16, index, 'after', reason="the card can't be read in the background",
+              args='bird.late_after=1 check.close=1 ', close_data=True)
     yield one('exhausted after clearing the count', 1, 7, index, 'after', block, "the card can't be read",
               f'bird.late_cleared={block} ', cleared=True)
 
@@ -179,6 +251,11 @@ def check(options, text, said, start):
                 problems.append('order of card detect and timeout')
     elif faults:
         problems.append('unexpected timeout')
+    if options.get('close_data'):
+        if not re.search(r"^count=42534601\n.*?^cleared=00000000\n.*?^card test: DATA busy\n"
+                         r".*?^card test: DATA closed\n.*?the card can't be read in the background.*?^count=42534602$",
+                         text, re.M | re.S):
+            problems.append('PID 1 must put DATA away before recovery')
     if options.get('cleared'):
         between = re.search(r"^count=42534601\n.*?^cleared=00000000\n(.*?)^count=42534602$", text, re.M | re.S)
         if not between or "the card can't be read" not in between[1]:

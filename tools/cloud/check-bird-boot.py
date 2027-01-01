@@ -110,7 +110,7 @@ def place(name):
     return {'selector': '::extlinux/extlinux.conf', 'second': '::extlinux/trial.conf', 'spare': '::extlinux/spare.conf'}.get(name, f'::{RELEASE}/{name}')
 
 
-def card(work, files, scattered):
+def card(work, files, scattered, close_data=False):
     """files: name in the release, bytes. Returns the image, where each file starts and KERNEL's pieces."""
     fat, image, small = work / 'fat', work / 'card', work / 'small'
     for path, size in ((fat, 100 << 20), (image, 4 << 30)):    # above 2 GiB: block addresses
@@ -135,7 +135,13 @@ def card(work, files, scattered):
     for name, data in sorted(files.items(), key=lambda file: KERNEL_FIRST and 'initramfs' in file[0]):
         small.write_bytes(data)
         run('mcopy', '-i', fat, small, place(name))
-    run('sfdisk', '-q', image, input=f'{FIRST},,c,*\n'.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    partitions = f'{FIRST},,c,*\n'
+    if close_data:
+        partitions = (f'{FIRST},{fat.stat().st_size // 512},c,*\n'
+                      f'{split_card.DATA_START // 512},{split_card.DATA_SIZE // 512},7\n')
+    run('sfdisk', '-q', image, input=partitions.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if close_data:
+        split_card.make_data(image)
     ranges = {name: re.findall(r'<(\d+)(?:-\d+)?>', subprocess.run(
         ['mshowfat', '-i', fat, place(name)],
         stdout=subprocess.PIPE, text=True, check=True).stdout) for name in files}
@@ -1040,7 +1046,8 @@ def main():
         if SPLIT_CARD:
             wait = '    /* Linux reads the rest of its code when it likes. */'
             assert source.count(wait) == 1
-            source = source.replace(wait, split_card.RECLEAR + wait)
+            source = '#define _GNU_SOURCE\n#include <signal.h>\n#include <sys/signalfd.h>\n' + source
+            source = source.replace(wait, split_card.RECLEAR + split_card.CLOSE_DATA + wait)
             source = source.replace('    int n = klog', split_card.READ_CARD + '    int n = klog')
         (work / 'init.c').write_text(source)
         run(cc, '-O2', '-static', '-o', work / 'init', work / 'init.c')
@@ -1276,7 +1283,7 @@ def main():
                     file.seek(FIRST * 512)
                     file.write((work / 'fat').read_bytes())
             else:
-                image_file, start, pieces = card(work, files, options.get('scattered'))
+                image_file, start, pieces = card(work, files, options.get('scattered'), options.get('close_data'))
             fault = start[options['fault']] + options.get('at', len(files[options['fault']]) // 2) // 512 if options.get('fault') else 0
             lost = start[options['lost']] if options.get('lost') else 0
             # The loader's read ends before that place.
@@ -1397,6 +1404,8 @@ def main():
                 bad.append('safe mode')
             if 'tf1' in options:
                 bad += split_card.check(options, text, said, start)
+                if options.get('close_data'):
+                    bad += split_card.check_data(image_file)
             if options.get('why') and not re.search(options['why'], text):
                 bad.append('the reason')
             # The kernel's test sends one of its four calls to core 1
