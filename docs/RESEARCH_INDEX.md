@@ -69,6 +69,7 @@ source changed; the active owner must integrate and validate any trial.
 
 ## Games, graphics and emulators
 
+- [First-game prefetch: rejected broad-warmup trial](FIRST_GAME_PREFETCH.md)
 - [First Game Boy launch: library byte budget](FIRST_GAME_LIBRARIES.md)
 - [Game settings owners](GAME_SETTINGS_OWNERS.md)
 - [Flycast AICA logical flags](FLYCAST_ARM7_REVIEW.md)
@@ -107,3 +108,10 @@ and the ordinary device-contract gate pass. This is not a Blood replay.
 Re-register the two PiP keys and require exact saved/current key parity
 after the startup owner's concurrent marks-tool integration. Do not
 re-mark unrelated models without matching their actual source contracts.
+
+**Post-consolidation check (main 11c4929f, merge 66a3317d).**
+The owner has restored both PiP registrations. The exact recorded/current
+key and value comparison now matches all 712 keys (648 non-start and 64
+start), and both freshness commands pass. The GPU model directory still
+has no marks manifest; this is a source-coverage follow-up, not proof of
+model correctness. No replay was run.
