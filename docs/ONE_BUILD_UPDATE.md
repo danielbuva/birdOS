@@ -949,6 +949,41 @@ while writing a healthy volume. Read the warning at mount and check
 the volume offline. A clean shutdown note alone cannot settle it.
 The first partition's FAT check says nothing about DATA.
 
+**Which remount can clear the mark.** An ordinary shutdown stops
+the processes first. Linux can then refuse a read-only remount if a
+deleted file still has a user. When its last user leaves, the driver
+can release its clusters. A forced remount skips that protection.
+Even after sync and a completed emergency remount a directory entry can
+be gone with its space still in use. A remount that stays writable is
+also too early to mark the volume clean.
+
+The `exfat_remount` switch in [kernel.sh](../tools/system/kernel.sh)
+is **off**. It selects only the [reviewed Linux change](../tools/system/exfat-review-remount-dirty.patch)
+that lets an ordinary transition from writable to read-only clear
+this session's mark. It adds no check at the initial mount. It cannot
+recover a lost allocation. The separate [reset timing tool](../bird-reset-origin.py)
+refuses writable storage and no longer forces a remount.
+
+[Check the two kernels](../tools/cloud/check-exfat-remount.py) on
+the emulated H700 with a whole Image, the board tree and a static
+BusyBox. The test makes a fresh file for each disk. It checks both
+boot regions and all allocations after the operation, then starts
+again on that disk to check the warning and the result of the next
+ordinary shutdown. With 128 KiB clusters the emulated results were
+
+| Operation | Original dirty bit | With switch | Unclaimed clusters in both |
+| --- | --- | --- | ---: |
+| Ordinary read-only remount | Clear | Clear | 0 |
+| Ordinary, busy until the last close, then retry | Clear | Clear | 0 |
+| Forced after the last close | Clear | Set | 0 |
+| Forced before the last close | Clear | Set | 1 |
+| Stay writable, then stop the guest | Clear | Set | 0 |
+
+Both forced cases waited for Linux to report completion. In each
+case the next mount warned exactly when the bit was set. With or
+without the change the next shutdown left the same bit and counts.
+A clean mark alone cannot certify an older card.
+
 **What a check can miss.** On a small damaged volume `card_map.py`
 accepted 14 of 26 faults that `fsck.exfat` 1.2.2 reported. The
 [read-only inspector](../kernel/rocknix/provision/card_whole.py)

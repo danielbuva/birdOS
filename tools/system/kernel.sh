@@ -233,6 +233,11 @@ write_errors=1
 # write_errors: a write refused for want of the map is told from a worn card by that count. On for build 25.
 map_later=1
 [ "$map_later" = 0 ] || { [ "$write_errors" = 1 ]; recipe_patch "$recipe/exfat-map-later.patch" -p1 --fuzz=0; }
+# A forced read-only remount can leave the clusters of an open,
+# unlinked file behind. Use Linux's rule for retaining the warning.
+# Off. No change to the initial mount or to the ordinary shutdown.
+exfat_remount=0
+[ "$exfat_remount" = 0 ] || recipe_patch "$recipe/exfat-review-remount-dirty.patch" -p1 --fuzz=0
 # /storage opens without reading ext4's list of deleted open files, when it was closed
 # cleanly and the list is empty: docs/STORAGE.md#storage-without-orphan_file.
 closed_list=1
