@@ -33,6 +33,11 @@ static struct { unsigned char battery[8192]; unsigned count; } m;
 #ifdef CARD     /* A saves as a PlayStation does: 64 pieces of 128 bytes of a card that no state holds, one a picture */
 static unsigned char card[128 * 1024], save;
 static unsigned piece = 64;
+#ifdef SLOW_CARD
+#define WRITE_PIECE (m.count % 15 == 1)
+#else
+#define WRITE_PIECE 1
+#endif
 static retro_input_state_t button;
 #else
 #define card m.battery
@@ -101,7 +106,7 @@ void retro_run(void)
     memcpy(m.battery + 8, &m.count, 4);
 #ifdef CARD
     if (piece == 64 && button(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A)) piece = 0, save = card[8192] + 1;
-    if (piece < 64) memset(card + 8192 + 128 * piece++, save, 128);
+    if (piece < 64 && WRITE_PIECE) memset(card + 8192 + 128 * piece++, save, 128);
 #endif
     for (int i = 1; i < 160 * 144 && !picture[160 * 144 - 1]; i++) picture[i] = (unsigned short)(i * 40503u >> 3 & 0x7fff) | 1;
     picture[0] = (unsigned short)m.count;
@@ -111,8 +116,18 @@ void retro_run(void)
 size_t retro_serialize_size(void) { return sizeof m; }
 bool retro_serialize(void *p, size_t n) { if (n < sizeof m) return false; memcpy(p, &m, sizeof m); return true; }
 bool retro_unserialize(const void *p, size_t n) { if (n < sizeof m) return false; memcpy(&m, p, sizeof m); return true; }
-void *retro_get_memory_data(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? card : NULL; }
-size_t retro_get_memory_size(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? sizeof card : 0; }
+void *retro_get_memory_data(unsigned id) {
+#ifdef SLOW_CARD
+    if (id == RETRO_MEMORY_RTC) return &m.count;
+#endif
+    return id == RETRO_MEMORY_SAVE_RAM ? card : NULL;
+}
+size_t retro_get_memory_size(unsigned id) {
+#ifdef SLOW_CARD
+    if (id == RETRO_MEMORY_RTC) return sizeof m.count;
+#endif
+    return id == RETRO_MEMORY_SAVE_RAM ? sizeof card : 0;
+}
 void retro_cheat_reset(void) {} void retro_cheat_set(unsigned i, bool e, const char *c) { (void)i; (void)e; (void)c; }
 """
 
@@ -579,6 +594,25 @@ int main(void)
         # Left in the middle of it: this moment, as always.
         self.assertEqual(self.play("run 1 0x100\nrun 23\ntick\nrun 6\n", BIRD_PROVIDER_DIR=str(card)).returncode, 0)
         self.assertEqual(set(file.read_bytes()[8192:16384]), {2, 3})
+
+    def test_a_slow_save_with_a_running_clock(self):
+        """The clock changes on every picture. Its writes cannot rush a different file."""
+        card = self.root / "slow-card"
+        card.mkdir()
+        subprocess.run([CC, "-shared", "-fPIC", "-DCARD", "-DSLOW_CARD", "-I", PLAYER, self.tmp / "core.c",
+                        "-o", card / "gambatte_libretro.so"], check=True)
+        save = pathlib.Path(self.args[1], "Game.srm")
+        clock = save.with_suffix(".rtc")
+        for pictures, expected in ((480, 1), (800, 1), (1080, 2)):
+            with self.subTest(pictures=pictures):
+                save.write_bytes(b"\1" * (128 * 1024))
+                clock.unlink(missing_ok=True)
+                # This core can run hundreds of pictures before the writer gets its first turn.
+                result = self.play(f"run 1 0x100\ntick\nrun 480\nwritten\nrun {pictures - 480}\ncut\n",
+                                   BIRD_PROVIDER_DIR=str(card))
+                self.assertEqual(result.returncode, 9, result.stderr)
+                self.assertEqual(set(save.read_bytes()[8192:16384]), {expected})
+                self.assertEqual(int.from_bytes(clock.read_bytes(), "little"), 481 if pictures < 1020 else 1021)
 
     def test_a_game_that_never_stops_writing_is_saved(self):
         """This core counts in its battery file. Nothing is written by leaving here: the power goes."""

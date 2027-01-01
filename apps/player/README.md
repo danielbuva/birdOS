@@ -36,9 +36,13 @@ buttons as late as the core allows (`bird-pace.h`), `log` writes every message, 
   The player needs an exclusive lock on `/run/bird-player.sound`. A sound service that restarts
   waits for that lock. Standby holds a shared lock until the freeze request finishes. The player
   checks the freeze record too, in case its sound thread still gets a turn before it stops.
-- **A battery save** goes to the card while the game runs: every ten seconds the player looks whether it changed, and writes it once the game has left it alone
-  for 60 pictures, so a save that takes the game a second or more arrives whole. A game that never stops writing is saved after eight such looks, every ten
-  seconds as well. RetroArch's autosave does the same by time. If the card refuses it, the player says so once, tries again, and says when it is stored.
+- **A battery save** goes to the card while the game runs. Every ten seconds the player checks for changes. Once it sees one, it checks again
+  after 60 pictures and writes when the game has left the save alone. RetroArch checks a second later and waits for at least 45 frames of play.
+  A pause can delay the write until play resumes or the game closes. The clock and the game save are checked separately.
+  A game can keep changing a counter forever. From the sixth extra check, the writer tracks which areas changed in a 128-byte table.
+  From the eighth, it can write when all changes are in areas already seen. A slow save moving through new sectors gets more time.
+  A core gives no general signal that a save is finished, so this cannot catch every partial write.
+  If the card refuses a save, the player says so once, tries again, and says when it is stored.
   A slot load stops the writer. If the card refuses the current save, the load stops too. The writer tries again without waiting for the game to change it.
 - **ALL SETTINGS** in the in-game menu saves this moment, starts RetroArch and goes on there, with its menu open
   (`BIRD_ALL_SETTINGS`, [`bird-menu.h`](../../tools/system/bird-menu.h)).

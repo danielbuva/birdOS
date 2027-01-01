@@ -19,6 +19,9 @@ PATCH = Path(__file__).resolve().parents[3] / "tools/system/bird-pair.patch"
 new = "".join(line[1:] + "\n" for line in PATCH.read_text().splitlines() if line[:1] in ("+", " ", ""))
 start = new.index("/* A game can go on for hours while its card takes nothing.")
 function = new[start:new.index("\n}\n", new.index("static void autosave_thread(void *data)", start)) + 3]
+header = PATCH.with_name("bird-save.h").read_text()
+first = header.index("struct bird_ram_watch {")
+function = header[first:header.index("\n}", header.index("static inline bool bird_ram_repeats(")) + 2] + "\n" + function
 
 PROGRAM = r"""
 #include <assert.h>
@@ -32,8 +35,9 @@ typedef struct autosave
 {
    void *buffer; const void *retro_buffer; char *path;
    slock_t *lock, *cond_lock; scond_t *cond;
-   size_t bufsize; unsigned interval; bool dirty, quit, discard, compress, retry;
+   size_t bufsize; unsigned interval; uint8_t dirty; bool quit, discard, compress, retry;
 } autosave_t;
+static inline void bird_autosave_tick(autosave_t *save);
 #define RARCH_LOG(...) ((void)0)
 #define RARCH_ERR(...) ((void)0)
 #define MESSAGE_QUEUE_ICON_DEFAULT 0
@@ -47,7 +51,7 @@ static void slock_unlock(slock_t *l) { assert(*l); *l = 0; }
 /* The game: 60 pictures a second. From picture `from` on it writes its card, a sector a picture, as often as
  * `saves` says. `still`: pictures in which it stands, as behind the menu. `end`: when it is left. What is 0 never comes. */
 enum { SECTORS = 64, SIZE = SECTORS * 128 + 3 };
-static struct { unsigned from, saves, still_from, still_to, end, refused_to; bool discard, retry; } game;
+static struct { unsigned from, saves, still_from, still_to, end, refused_to, slow, counters; bool discard, retry; } game;
 static unsigned picture, made, writes, tries, at[64];
 static unsigned char card[SIZE], file[SIZE];
 static autosave_t save;
@@ -66,6 +70,11 @@ static bool bird_ram_write(const char *path, const void *data, size_t size, bool
    if (picture < game.refused_to)
       return false;
    memcpy(file, data, size);
+   if (game.slow && !game.counters)
+      assert(whole(file));
+   if (game.counters)
+      for (unsigned i = 2; i + 1 < SIZE; i++)
+         assert(file[i] == file[1]);
    at[writes++ % 64] = picture;
    return true;
 }
@@ -82,13 +91,17 @@ static bool scond_wait_timeout(scond_t *cond, slock_t *lock, int64_t us)
       }
       if (game.still_from && picture >= game.still_from && picture < game.still_to)
          continue;
-      if (picture >= game.from && made < game.saves * SECTORS)
+      unsigned frame = picture - (picture >= game.still_to ? game.still_to - game.still_from : 0);
+      if (frame >= game.from && made < game.saves * SECTORS &&
+            (!game.slow || (frame - game.from) % game.slow == 0))
       {
          unsigned sector = made % SECTORS;
          memset(card + sector * 128, made / SECTORS + 1, sector == SECTORS - 1 ? 131 : 128);
          made++;
       }
-      save.dirty = true;
+      if (game.counters & 1) card[0] = (unsigned char)(picture / 2);
+      if (game.counters & 2) card[SIZE - 1] = (unsigned char)(picture / 2);
+      bird_autosave_tick(&save);
    }
    return true;
 }
@@ -134,9 +147,42 @@ int main(void)
    }
    /* It stands behind the menu in the middle of a save. A short look there is waited out. */
    GAME(.from = 580, .saves = 1, .still_from = 610, .still_to = 910, .end = 2000, .discard = true);
-   assert(writes == 1 && whole(file) && *file == 1);
-   GAME(.from = 500, .saves = 1, .still_from = 601, .still_to = 9999, .end = 3000, .discard = true);
    assert(writes == 1 && whole(file) && *file == 1 && at[0] <= 1080);
+   /* A stopped game cannot show that it has finished a write. Check every
+    * pause point around a save. The file must be whole even if power goes. */
+   for (unsigned from = 538; from <= 600; from++)
+   {
+      GAME(.from = from, .saves = 1, .still_from = 611, .still_to = 2011, .end = 2000, .discard = true);
+      assert(whole(file));
+      GAME(.from = from, .saves = 1, .still_from = 611, .still_to = 2011, .end = 3200, .discard = true);
+      assert(writes == 1 && whole(file) && *file == 1);
+   }
+   /* No frame after a change, even a complete one. Leaving still flushes. */
+   GAME(.from = 500, .saves = 1, .still_from = 601, .still_to = 9999, .end = 3000);
+   assert(writes == 1 && whole(file) && *file == 1 && at[0] == 3000);
+   /* Each sector takes up to half a second. The eighth look still finds
+    * the game writing new sectors. No partial save, even for one interval. */
+   for (unsigned step = 10; step <= 30; step++)
+   {
+      GAME(.from = 580, .saves = 1, .slow = step, .end = 1082, .discard = true);
+      assert(!writes);
+      GAME(.from = 580, .saves = 1, .slow = step, .end = 3333, .discard = true);
+      assert(writes == 1 && whole(file) && *file == 1);
+      /* A pause just after a look can leave only one frame before the
+       * next look. No write may get out while a sector is still due. */
+      for (unsigned halt = 601; halt <= 1170; halt += 3)
+      {
+         GAME(.from = 580, .saves = 1, .slow = step, .still_from = halt,
+               .still_to = halt + 1411, .end = 6000, .discard = true);
+         assert(writes == 1 && *file == 1);
+      }
+      /* A counter at either or both ends of the very same file. */
+      for (unsigned mask = 1; mask <= 3; mask++)
+      {
+         GAME(.from = 580, .saves = 1, .slow = step, .counters = mask, .end = 3333, .discard = true);
+         assert(writes && file[1] == 1);
+      }
+   }
    /* Refused: tried every ten seconds and told once, then told that it is there. */
    GAME(.from = 100, .saves = 1, .end = 6000, .refused_to = 3000, .discard = true);
    assert(tries == 5 && writes == 1 && whole(file));

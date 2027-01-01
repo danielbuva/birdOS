@@ -345,3 +345,5 @@ it plays or in the middle of its save. Five small games of our own,
 the files on the card say by themselves whether anything is old, torn or begun again. Copies of large
 games show that the position is new and whole. The first wrong save ends the run and is kept. It
 cuts no power, so what a sudden power loss does stays the exFAT test's question.
+
+The model takes a periodic write as a complete snapshot. The core decides when to change RAM and does not signal a complete game save. The player waits 60 emulated pictures between observations of an active write. RetroArch requires at least 45 game ticks and a timed check. Neither treats an open menu as progress. Continuous counters can keep changing an observed area, so each writer tracks new areas separately from repeated ones. `test-autosave.py` and `test-app-player.py` exercise that choice, slow sector changes and pauses. The replay checks which snapshot survives, without predicting when a particular game's write finishes.

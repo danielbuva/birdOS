@@ -20,6 +20,48 @@
 #define CLOCK_BOOTTIME CLOCK_MONOTONIC
 #endif
 
+/* A continuous update can revisit the same part of a save indefinitely.
+ * A slow one can still be filling new sectors after eight looks. Once a
+ * change has lasted six looks, remember which areas change. On a 128 KiB
+ * card each bit stands for one 128-byte sector. Allow a busy save through
+ * from the eighth look on, once it covers only areas we have seen before.
+ * This is a guide. Cores provide no general end-of-save signal. */
+struct bird_ram_watch { uint64_t area[16]; };
+
+static inline bool bird_ram_repeats(const void *previous, const void *current,
+      size_t size, unsigned looks, struct bird_ram_watch *watch)
+{
+   const uint8_t *a = (const uint8_t*)previous;
+   const uint8_t *b = (const uint8_t*)current;
+   size_t at, group, step;
+   bool repeated = looks >= 8;
+   if (looks < 6)
+      return false;
+   if (looks == 6)
+      memset(watch, 0, sizeof(*watch));
+   step = size / 1024 + (size % 1024 != 0);
+   for (at = group = 0; at < size; group++)
+   {
+      size_t span = size - at < 64 * step ? size - at : 64 * step;
+      uint64_t changed = 0;
+      size_t pos, index;
+      if (watch->area[group] != UINT64_MAX && memcmp(a + at, b + at, span))
+      {
+         for (pos = index = 0; pos < span; pos += step, index++)
+         {
+            size_t n = span - pos < step ? span - pos : step;
+            if (memcmp(a + at + pos, b + at + pos, n))
+               changed |= UINT64_C(1) << index;
+         }
+         if (changed & ~watch->area[group])
+            repeated = false;
+         watch->area[group] |= changed;
+      }
+      at += span;
+   }
+   return repeated;
+}
+
 /* Is there surely no file of this name? Only the card's own "no such file" says
  * so, or a path that no file can have. After any other error it may be there, and
  * nothing may be put in its place. */

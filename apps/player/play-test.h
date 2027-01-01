@@ -62,6 +62,8 @@ static void test_play(void)
             leave();
         else if (!strcmp(word, "over"))         /* as after a pad has come */
             go_on_there("no");
+        else if (!strcmp(word, "written"))
+            battery_join();
         else if (!strcmp(word, "tick")) {       /* the ten seconds are over, and the writer is through */
             battery_join();
             battery.next = 0;
@@ -69,7 +71,8 @@ static void test_play(void)
         } else if (!strcmp(word, "battery")) {  /* and a second later nothing has changed */
             for (int i = 0; i < 2; i++) {
                 battery.next = 0;
-                battery.pictures = 1;
+                if (battery.pictures)
+                    battery.pictures = 1;
                 battery_step();
                 battery_join();
             }
