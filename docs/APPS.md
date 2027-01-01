@@ -298,6 +298,28 @@ integrate and measure return-path changes after consolidation. No
 changes to saved progress, trust, graphics/audio/control lifecycle, or
 startup ownership follow from this row predicate.
 
+**AB1/AB5, ordinary host/ARM64 work.** The light-player route predicate
+runs at up to four places in the game owner. It previously inspected
+all six names even for a standalone app, song or non-native route.
+Reject those routes first and classify the exact supported core names
+by initial, then full comparison. Keep the two live marker checks
+and their order; do not cache a user setting or change provider/save
+identity. The [isolated actual helper check](../kernel/rocknix/tests/test-small-player-policy.py)
+uses every locked core name plus the native Flycast/N64 names, both
+extras selections, and ordinary app/song/native alternatives.
+All 148 comparisons match native and matched ARM64 reference
+eligibility and marker-query count/order. The matched isolated
+predicate dispatch reduction is 55–250 (19,595 total across fixture
+cases), not a full-program elapsed-time result. Two simpler
+short-circuit alternatives were rejected when one or more eligible
+routes grew by 8 or 15 dispatches. The existing 15 integrated policy
+fixtures still pass. A larger architectural alternative would pass
+build-known provider eligibility with the selected typed route, but
+that requires agreement with the owner of verified provider identities;
+do not introduce a second route authority. No live launch or save was
+exercised.
+
+
 ### What an installed app costs
 
 For File sharing and Scraper, which a person can add on the page. Measured on a computer on 2026-12-25, not on a
