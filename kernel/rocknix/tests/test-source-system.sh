@@ -1371,8 +1371,9 @@ awk '
 ' "$dir/reader.sources"
 awk '
     NF != 3 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ || seen[$2]++ { exit 1 }
-    $3 !~ /^https:\/\/codeload.github.com\// || substr($3,length($3)-39) !~ /^[a-f0-9]+$/ { exit 1 }
-    END { if (NR != 1 || !seen["box86.tgz"]) exit 1 }
+    $3 !~ /^https:\/\// { exit 1 }
+    $2 == "box86.tgz" && ($3 !~ /^https:\/\/codeload.github.com\// || substr($3,length($3)-39) !~ /^[a-f0-9]+$/) { exit 1 }
+    END { if (NR != 3 || !seen["box86.tgz"] || !seen["providers/openal-soft.tgz"] || !seen["bzip2.tgz"]) exit 1 }
 ' "$dir/armhf.sources"
 # Check both sides of the private manifest without a compiled system.
 python3 -B - "$dir" "$BIRD_SOURCE_DIR" <<'PY'

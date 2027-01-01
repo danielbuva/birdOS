@@ -40,6 +40,23 @@ cp -a "$sdk"/{alsa-lib,pipewire-0.3,spa-0.2,ossl-modules} "$lib/"
 cp -a "$sdk"/pulseaudio/libpulsecommon-*.so "$lib/pulseaudio/"
 cp -a "$sdk"/dri/{panfrost,sun4i-drm}_dri.so "$lib/dri/"
 test "$lib/dri/panfrost_dri.so" -ef "$lib/dri/sun4i-drm_dri.so"
+# The port can be 32-bit only. Its loader needs libbz2 before OpenAL can start.
+# Keep all intermediates in the disposable compat tree.
+(
+    cd /work/compat
+    mkdir bzip2
+    tar -xzf "/inputs/bzip2.tgz" --strip-components=1 -C bzip2
+    (cd bzip2 && arm-linux-gcc -mcpu=cortex-a53 -O3 -DNDEBUG -D_FILE_OFFSET_BITS=64 -fPIC -shared -Wl,-soname,libbz2.so.1.0 \
+        -Wl,-z,noexecstack -o libbz2.so.1.0 blocksort.c huffman.c crctable.c randtable.c compress.c decompress.c bzlib.c)
+    bash /recipe/port-openal.sh 3
+    cp -L bzip2/libbz2.so.1.0 openal/build/libopenal.so.1 "$lib/"
+    for name in libbz2.so.1.0 libopenal.so.1; do
+        arm-linux-strip --strip-unneeded "$lib/$name"
+        arm-linux-readelf -Wd "$lib/$name" >dynamic
+        grep -qF "Library soname: [$name]" dynamic
+        if grep -E 'RPATH|RUNPATH|TEXTREL' dynamic; then exit 1; fi
+    done
+)
 ln -s ../lib32/ld-linux-armhf.so.3 "$usr/lib/"
 for path in pipewire-0.3 spa-0.2 dri alsa-lib; do
     case $path in
