@@ -4,17 +4,21 @@
 #define fstatvfs fixture_statvfs
 #ifdef FILES_REDRAW_COUNT
 #define kit_status counted_status
+#define kit_status_change counted_change
 #endif
 #include "../../../apps/files/files.c"
 #undef main
 #undef fstatvfs
 #undef kit_status
+#undef kit_status_change
 #include <assert.h>
 
 static unsigned status_calls;
 #ifdef FILES_REDRAW_COUNT
 void kit_status(const char *text);
 void counted_status(const char *text) {++status_calls;kit_status(text);}
+void kit_status_change(const char *before,const char *text);
+void counted_change(const char *before,const char *text) {++status_calls;kit_status_change(before,text);}
 #endif
 int fixture_statvfs(int fd,struct statvfs *info) {
     (void)fd;memset(info,0,sizeof(*info));info->f_bavail=1024;info->f_frsize=4096;return 0;
@@ -53,6 +57,73 @@ static void move(struct kit_event e,int optimized)
 }
 
 #ifdef FILES_REDRAW_COUNT
+static void amount_reference(void)
+{
+    const unsigned long long values[]={0,1,999,1000,1001,9999,99999,999000,
+        999001,999999,1000000,1000001,99123456,999999999,1000000000,~0ULL};
+    for(unsigned i=0;i<sizeof(values)/sizeof(*values);i++) {
+        char reference[24];
+        unsigned long long n=values[i];
+        if(n>=1000000000)
+            snprintf(reference,sizeof(reference),kit_word("%llu.%llu GB"),n/1000000000,n/100000000%10);
+        else
+            snprintf(reference,sizeof(reference),"%llu %s",n>=1000000?n/1000000:(n+999)/1000,n>=1000000?"MB":"KB");
+        assert(!strcmp(reference,amount(n)));
+    }
+}
+
+/* Compare the whole canvas after a succession of moves and changes of
+ * status. A title or a translation can be much wider than its input. */
+static void footer_reference(void)
+{
+    static uint32_t saved[KIT_W*KIT_H];
+    const char *lines[]={
+        "23 Aug 2026 08:51  File 19.txt","23 Aug 2026 09:51  File 18.txt",
+        "23 Aug 2026 09:51  File 18.txt","","","ASCII","SHORT","WITHIN ",
+        "Lórème","Lérôme","保存先","写真","FILES","GAMES","BACK","OPEN",
+        "An ordinary filename beyond the end of the available space here 1",
+        "An ordinary filename beyond the end of the available space here 2",
+        "XY","  ","ZZ"
+    };
+    for(size_t i=1;i<sizeof(lines)/sizeof(*lines);i++) {
+        int x,y,w,h;
+        kit_status(lines[i-1]);
+        assert(kit_damage(&x,&y,&w,&h));
+        kit_status_change(lines[i-1],lines[i]);
+        bool painted=kit_damage(&x,&y,&w,&h);
+        if(i==1)assert(painted&&x>50&&w<KIT_W/2&&y>=KIT_H-80);
+        if(i==2)assert(!painted);
+        memcpy(saved,kit_canvas(),sizeof(saved));
+        kit_status(lines[i]);
+        assert(!memcmp(saved,kit_canvas(),sizeof(saved)));
+    }
+    prepare(PLAIN,0);
+    for(int i=0;i<36;i++) {
+        if(i==2||i==7) {
+            original[1].marked=!original[1].marked;
+            kit_list_row(&list,1);
+            status();
+        } else if(i==12||i==19) {
+            held_count=i==12?2:0;
+            status();
+        }
+        move((struct kit_event){KIT_PRESS,i<24?KIT_DOWN:KIT_UP},1);
+        memcpy(saved,kit_canvas(),sizeof(saved));
+        if(held_count||marked())status_count(marked());
+        else {
+            const struct entry *item=&entries[list.selected];
+            char stamp[32]="",expected[400];
+            time_t t=item->time;
+            struct tm local;
+            if(!item->folder&&localtime_r(&t,&local))
+                strftime(stamp,sizeof(stamp),"%e %b %Y %H:%M  ",&local);
+            snprintf(expected,sizeof(expected),"%s%s",stamp,kit_text_width(item->name,3)>KIT_W-300?item->name:"");
+            kit_status(expected);
+        }
+        assert(!memcmp(saved,kit_canvas(),sizeof(saved)));
+    }
+}
+
 static void label_reference(void)
 {
     const int lengths[]={1,80,255,297,298,299,300,320};
@@ -97,6 +168,8 @@ int main(int argc,char **argv)
     assert(argc==1);
 #ifdef FILES_REDRAW_COUNT
     label_reference();
+    footer_reference();
+    amount_reference();
 #endif
     static uint32_t saved[KIT_W*KIT_H];
     for(int mode=0;mode<MODES;mode++) {

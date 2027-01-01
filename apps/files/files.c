@@ -487,8 +487,21 @@ static const char *amount(unsigned long long n)
     static char out[24];
     if (n >= 1000000000)
         snprintf(out, sizeof(out), kit_word("%llu.%llu GB"), n / 1000000000, n / 100000000 % 10);
-    else
-        snprintf(out, sizeof(out), "%llu %s", n >= 1000000 ? n / 1000000 : (n + 999) / 1000, n >= 1000000 ? "MB" : "KB");
+    else {
+        /* Up to four digits. KB rounds up, MB rounds down. */
+        bool mb = n >= 1000000;
+        unsigned value = mb ? (unsigned)(n / 1000000) : (unsigned)((n + 999) / 1000);
+        char *p = out + sizeof(out);
+        *--p = 0;
+        *--p = 'B';
+        *--p = mb ? 'M' : 'K';
+        *--p = ' ';
+        do {
+            *--p = '0' + value % 10;
+            value /= 10;
+        } while (value);
+        return p;
+    }
     return out;
 }
 
@@ -629,39 +642,58 @@ static int marked(void)
     return count;
 }
 
-static void status_selection(void)
+/* The count and the kind of status only change when something is marked,
+ * picked up or dropped, or a folder opens. No directory scan on a step. */
+static bool follows_selection;
+static char footer[400];
+
+static size_t selection_text(char text[static sizeof(footer)])
 {
-    char text[400], when[32] = "";
     const struct entry *entry = &entries[list.selected];
     time_t t = entry->time;
     struct tm local;
+    size_t used = 0;
     if (!entry->folder && localtime_r(&t, &local))
-        strftime(when, sizeof(when), "%e %b %Y %H:%M  ", &local);
-    if (kit_text_width(entry->name, 3) <= KIT_W - 300) {
-        kit_status(when);
-        return;
+        used = strftime(text, sizeof(footer), "%e %b %Y %H:%M  ", &local);
+    if (kit_text_width(entry->name, 3) > KIT_W - 300) {
+        size_t n = strnlen(entry->name, sizeof(footer) - used - 1);
+        memcpy(text + used, entry->name, n);
+        used += n;
     }
-    snprintf(text, sizeof(text), "%s%s", when, entry->name);
-    kit_status(text);
+    text[used] = 0;
+    return used;
 }
 
 static void status_count(int count)
 {
-    char text[400];
+    follows_selection = false;
     if (held_count)
-        snprintf(text, sizeof(text), held_count == 1 ? kit_word("START: paste %d item here   SELECT: cancel")
-                                                      : kit_word("START: paste %d items here   SELECT: cancel"), held_count);
+        snprintf(footer, sizeof(footer), held_count == 1 ? kit_word("START: paste %d item here   SELECT: cancel")
+                                                         : kit_word("START: paste %d items here   SELECT: cancel"), held_count);
     else if (count)
-        snprintf(text, sizeof(text), kit_word("%d selected"), count);
+        snprintf(footer, sizeof(footer), kit_word("%d selected"), count);
     else if (!entry_count)
-        snprintf(text, sizeof(text), "This folder is empty");
-    else { status_selection(); return; }
-    kit_status(text);
+        snprintf(footer, sizeof(footer), "This folder is empty");
+    else {
+        follows_selection = true;
+        selection_text(footer);
+    }
+    kit_status(footer);
 }
 
 static void status(void)
 {
     status_count(held_count ? 0 : marked());
+}
+
+/* Keep the formatting buffer off the path for a repeat at the end of
+ * the list and for every move with a selection or paste in progress. */
+static __attribute__((noinline)) void change_status(void)
+{
+    char next[sizeof(footer)];
+    size_t used = selection_text(next);
+    kit_status_change(footer, next);
+    memcpy(footer, next, used + 1);
 }
 
 /* With marked or held entries the status is independent of the selection;
@@ -671,8 +703,8 @@ static bool list_motion(struct kit_event e)
     int was = list.selected;
     if (!kit_list_event(&list, e))
         return false;
-    if (list.selected != was && !held_count && !marked())
-        status_selection();
+    if (list.selected != was && follows_selection)
+        change_status();
     return true;
 }
 

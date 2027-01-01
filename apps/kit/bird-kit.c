@@ -1533,6 +1533,36 @@ void kit_status(const char *text)
     one_line(KIT_H - 76, KIT_QUIET, text);
 }
 
+/* For two complete lines of single-cell text, only paint the runs of
+ * changed characters. Use the ordinary painter for clipping, translation
+ * and glyphs that can cross a cell boundary. */
+void kit_status_change(const char *before, const char *text)
+{
+    if (paged || words_of(before) != before || words_of(text) != text) {
+        kit_status(text);
+        return;
+    }
+    int n = 0;
+    while (before[n] >= ' ' && before[n] <= '~' && text[n] >= ' ' && text[n] <= '~')
+        n++;
+    if (before[n] || text[n] || n > (WIDE + 2) / 12) {
+        kit_status(text);
+        return;
+    }
+    for (int i = 0; i < n;) {
+        if (before[i] == text[i]) {
+            i++;
+            continue;
+        }
+        int start = i;
+        while (i < n && before[i] != text[i])
+            i++;
+        int x = 50 + start * 12;
+        kit_fill(x, KIT_H - 80, (i - start) * 12, 26, KIT_BACK);
+        draw_letters(x, KIT_H - 76, 2, KIT_QUIET, text + start, i - start);
+    }
+}
+
 void kit_help(const char *text)
 {
 #ifdef KIT_PAGE

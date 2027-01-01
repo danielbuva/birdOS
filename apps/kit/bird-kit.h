@@ -210,6 +210,8 @@ void kit_changed(int x, int y, int w, int h); /* ...then say where */
 
 void kit_page(const char *title);           /* clears, and draws the title bar */
 void kit_status(const char *text);          /* the line above the help */
+/* Use only while the status line still shows the previous text. */
+void kit_status_change(const char *before, const char *text);
 void kit_help(const char *text);            /* "A OPEN   B BACK" */
 void kit_progress(int y, int done, int all);/* a bar across the screen */
 
