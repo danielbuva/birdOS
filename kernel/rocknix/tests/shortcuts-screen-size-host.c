@@ -54,6 +54,13 @@ int main(int argc,char **argv) {
         for(int r=0;r<ACTIONS;r++){
             list.selected=r;draw("");
             if(fwrite(kit_canvas(),4,(size_t)KIT_W*KIT_H,out)!=(size_t)KIT_W*KIT_H)return 3;
+            int height=list.scale==3?44:32;
+            int y=list.y+(list.selected-list.top)*height;
+            if(KIT_TALL) {
+                /* Every original action is visible; no new scale or scrollbar. */
+                if(list.top || list.rows<ACTIONS || list.scale!=3 || list.y+ACTIONS*height>KIT_H-84)return 6;
+            }
+            printf("%d %d\n",y,height);
             if(KIT_W<720)check();
         }
     }

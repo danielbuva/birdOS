@@ -10,6 +10,14 @@ The double-tap switcher and Menu + Select need `/run/bird/game-switch`, absent b
 
 [Rules and source functions](rules.md) · [Blood model](model.blood) · [Examples](model_tests.blood)
 
+On the RG35XX SP, Menu is labeled **M**. With `no_sticks`, the model follows
+the saved [D-pad choice](../../docs/DPAD_STICK.md) separately from the current
+input mode. `App` covers a kit screen using arrows and `Window` covers a
+picture-in-picture window that owns the buttons. The examples supply the
+live mode on entry and the outcome of saving. They cover M + X and the
+single M tap in the window. They leave other window commands to the
+[game model](../game-model/README.md).
+
 ## Left out
 
 The examples follow the usual H700 bindings and a working game host. They stop at

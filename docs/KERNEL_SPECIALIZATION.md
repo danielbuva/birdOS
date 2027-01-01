@@ -378,6 +378,14 @@ between picture on and backlight.
   binds. The first mode switch waits only for what is left of the 120 ms. No
   wait is shorter. `panel_mipi.early_wake=0` on the command line puts the wake
   back into the mode switch, so one kernel measures both.
+- **Time across the jump.** On the RG34XX SP, [the clock patch](../tools/system/h700-panel-clock.patch)
+  counts time the panel was already awake before Linux started its clock.
+  `bird-boot 1` writes the wake tick after sending the command and refreshes both
+  timing records on every jump. The physical counter must run continuously at
+  24 MHz. Linux samples it before its monotonic clock and rounds the credit down.
+  A missing, inconsistent or implausible record leaves the original `bird,awake-ms`
+  in effect. With a loader wake, prepare checks the deadline again after sleeping.
+  The first picture still needs the full wake delay.
 - **Settable waits, for trials.** `panel_mipi.wake_ms=` and
   `panel_mipi.light_ms=` replace the two waits. Without them the first is 120 ms and
   the second 20 (original panel) or 120 (revised). `reset_ms` and `init_ms` do the same for the reset and the wait after

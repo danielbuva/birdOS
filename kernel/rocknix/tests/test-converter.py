@@ -395,7 +395,8 @@ def fetched(work, app, bird, base):
     """The app fetches birdOS in pieces from the page, as a browser does."""
     page = work/"page"
     page.mkdir()
-    card_parts.split(bird, page/"card", "v1", "Bird/runtime/v1/packs", "Bird/choices.txt", "Bird/state/home-tiles")
+    card_parts.split(bird, page/"card", "v1", "Bird/runtime/v1/packs", "Bird/choices.txt", "Bird/state/home-tiles",
+                     unsigned_fixture=True)
     catalog = json.loads((ROOT/"site/catalog.json").read_text())
     catalog["offer"]["download"] = {"release": "v1", "sha256": sum_of(page/"card/card.json")}
     (page/"catalog.json").write_text(json.dumps(catalog))
@@ -433,7 +434,8 @@ def as_the_page(work, app, bird):
     catalog = json.loads((page/"catalog.json").read_text())
     catalog["presets"] = [{"id": "standard", "options": []}]
     (page/"catalog.json").write_text(json.dumps(catalog))
-    card_parts.split(bird, page/"card2", "v1", "Bird/runtime/v1/packs", "Bird/choices.txt", "Bird/state/home-tiles")
+    card_parts.split(bird, page/"card2", "v1", "Bird/runtime/v1/packs", "Bird/choices.txt", "Bird/state/home-tiles",
+                     unsigned_fixture=True)
     shutil.rmtree(page/"card")
     (page/"card2").rename(page/"card")
     with serving(page) as env:

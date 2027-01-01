@@ -8,17 +8,14 @@ static char chip_name[]="Original Test GPU", driver[]="Driver 1.2.3";
 #include "../../../apps/vulkan/page-text.h"
 #include "first-picture-fixture.h"
 
-static struct kit_event none(int limit, void *data)
-{
-    (void)limit; (void)data;
-    return (struct kit_event){KIT_QUIT,0};
-}
 static unsigned ink(int l,int t,int r,int b)
 {
     unsigned n=0;
-    uint32_t *p=kit_canvas();
-    for(int y=t;y<b;y++)
-        for(int x=l;x<r;x++) n+=p[y*KIT_W+x]!=KIT_BACK;
+    /* Inspect the same rows the texture upload reads. */
+    for(int y=t;y<b;y++) {
+        const uint32_t *row=kit_read_row(y);
+        for(int x=l;x<r;x++) n+=row[x]!=KIT_BACK;
+    }
     return n;
 }
 #ifdef BIRD_FIRST_PICTURE
@@ -31,7 +28,6 @@ int main(void)
     assert(argc==2);
     first_picture_begin(argv[1]);
 #endif
-    kit_open_inside(none,NULL);
     draw_page();
 #ifdef BIRD_FIRST_PICTURE
     measure_end();

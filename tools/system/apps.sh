@@ -48,6 +48,12 @@ apps_prepare_frontend_inputs() {
 # A game's sound falls to silence and rises again instead of breaking off (docs/AUDIO_SESSION.md, "Clicks at a
 # game's edges"). Off until a build with it has been heard on C and leaving a game was timed.
 soft_edge=0
+# Hand the active display to a game and overlap setup (docs/GAME_LAUNCH.md).
+game_launch=1
+# Translate the fixed GL programs on the builder (docs/GAME_LAUNCH.md).
+game_programs=0
+# Isolated timing trials only (tools/a53/press). No observers in a normal game.
+press_trial=0
 # kernel.sh's video_decoder (docs/VIDEO_DECODE.md).
 video_decoder=0
 # The caller has changed into the extracted RetroArch directory.
@@ -105,6 +111,8 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-kept.patch"
     # A big position is packed and unpacked by three threads (docs/GAME_LAUNCH.md, A saved position).
     recipe_git_apply "$recipe/bird-unpack.patch"
+    if (( game_launch )); then recipe_git_apply "$recipe/bird-game-launch.patch"; fi
+    if (( game_programs )); then recipe_git_apply "$recipe/bird-gl-programs.patch"; fi
     if (( soft_edge )); then recipe_git_apply "$recipe/sound-soft-edge.patch"; fi
     cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" "$recipe/bird-player.h" .
     cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
@@ -219,6 +227,13 @@ frontend() (
     mv "$dest/usr/share/rgui" "$dest/usr/share/retroarch-assets/"
     cd retroarch
     apps_patch_frontend /recipe /contract
+    if (( press_trial )); then
+        # Include the observers only in matched lab controls and trials.
+        # Drop unused function sections so they still fit the read-ahead budget.
+        CFLAGS+=" -DBIRD_PACE_TRIAL"
+        LDFLAGS+=" -Wl,--gc-sections"
+    fi
+    if (( game_programs )); then python3 -B /recipe/game-programs.py prepare; fi
     # Exercise the generated table against scoped settings on the builder.
     /usr/bin/cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror "${panel[@]}" -I. /recipe/check-session.c -o ../check-session
     ../check-session
@@ -257,6 +272,12 @@ check_frontend() (
     lib=/work/root/target/usr/lib
     path=$dest/usr/lib:$lib:$lib/pulseaudio
     name=retroarch loader=$lib/ld-linux-aarch64.so.1
+    if (( press_trial )); then
+        grep -aq BIRD_PACE_BUDGET_US "$dest/usr/bin/$name"
+    elif grep -aEq 'BIRD_PACE_BUDGET_US|bird_pace_(measure|pull)|Bird late reading' "$dest/usr/bin/$name"; then
+        echo "Frame timing hooks in the ordinary frontend" >&2
+        exit 1
+    fi
     mkdir "$work/media-check"
     cd "$work/media-check"
     run() { HOME=$PWD timeout 60 "$loader" --library-path "$path" "$dest/usr/bin/$name" "$@"; }
@@ -322,6 +343,8 @@ bluetooth_audio
 frontend
 find "$dest/usr/bin" "$dest/usr/lib" "$dest/usr/share/retroarch/filters" -type f \
     \( -name '*.so*' -o -path "$dest/usr/bin/*" \) -exec "${prefix}strip" {} +
+# Check the stripped executable. A section crossing one boundary costs a whole read.
+python3 -B /recipe/game-programs.py check "$dest/usr/bin/retroarch"
 check_frontend
 (cd "$dest" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >manifest.sha256
 pw=/work/root/build/pipewire-1.6.12

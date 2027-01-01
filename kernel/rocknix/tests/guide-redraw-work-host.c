@@ -106,7 +106,9 @@ int main(int argc,char **argv)
         memcpy(saved,kit_canvas(),sizeof(saved));
         setup(kind,lazy);pages_draw(&p,title,note);verify();
 #ifdef GUIDE_REDRAW_COUNT
-        assert(paper_area==(uint64_t)KIT_W*VIEW);
+        int height=p.height<VIEW?p.height:VIEW;
+        int margins=p.width>=KIT_W ? VIEW-height : VIEW;
+        assert(paper_area==(uint64_t)KIT_W*margins);
         assert(kit_damage(&x,&y,&w,&h)&&!x&&!y&&w==KIT_W&&h==KIT_H);
 #endif
         assert(!memcmp(saved,kit_canvas(),sizeof(saved)));

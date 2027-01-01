@@ -1,0 +1,153 @@
+Observe the generated button disc on a disposable instrumented build.
+Apply after psp-present.patch, with psp-observer.h beside SDLMain.cpp.
+No part of this patch belongs in providers.sh.
+
+diff --git a/SDL/SDLGLGraphicsContext.cpp b/SDL/SDLGLGraphicsContext.cpp
+--- a/SDL/SDLGLGraphicsContext.cpp
++++ b/SDL/SDLGLGraphicsContext.cpp
+@@ -22,4 +22,5 @@
+
+ class GLRenderManager;
++extern "C" void BirdPressFeedback(void *, void *) __attribute__((weak));
+
+ #if defined(USING_EGL)
+@@ -501,4 +502,9 @@
+ 	_assert_(success);
+ 	renderManager_->SetSwapFunction([&]() {
++		if (BirdPressFeedback) {
++			SDL_PropertiesID properties = SDL_GetWindowProperties(window_);
++			BirdPressFeedback(SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr),
++				SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr));
++		}
+ #ifdef USING_EGL
+ 		if (useEGLSwap)
+diff --git a/SDL/SDLMain.cpp b/SDL/SDLMain.cpp
+--- a/SDL/SDLMain.cpp
++++ b/SDL/SDLMain.cpp
+@@ -11,4 +11,5 @@
+ #include <SDL3/SDL_mouse.h>
+ #include "SDL/SDLJoystick.h"
++#include "psp-observer.h"
+ SDLJoystick *joystick = NULL;
+
+@@ -2638,4 +2639,5 @@
+ 	} else {
+ 		// OpenGL mode uses this path.
++		BirdPressKeys keys(argc, argv);
+ 		std::thread emuThread = EmuThread_Start(graphicsContext, new NativeApplication(), [&](GraphicsContext *graphicsContext){
+ 			NativeFrame(graphicsContext);
+@@ -2708,4 +2710,5 @@
+
+ 	StopSDLAudioDevice();
++	BirdPressFinish();
+ 	SDL_Quit();
+ #if PPSSPP_PLATFORM(RPI)
+diff --git a/Core/HLE/sceCtrl.cpp b/Core/HLE/sceCtrl.cpp
+--- a/Core/HLE/sceCtrl.cpp
++++ b/Core/HLE/sceCtrl.cpp
+@@ -16,4 +16,5 @@
+ // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
+
++extern void BirdPress(char, unsigned);
+ #include <algorithm>
+ #include <cmath>
+@@ -156,4 +157,5 @@
+
+ 	ctrlBufs[ctrlBuf].buttons = buttons;
++	BirdPress('K', buttons & 0xf000);
+
+ 	u32 changed = buttons ^ ctrlOldButtons;
+@@ -289,4 +291,6 @@
+ 	ctrlUnsampledPresses |= bitsToSet & ~ctrlCurrent.buttons;
+ 	ctrlCurrent.buttons =(ctrlCurrent.buttons & ~bitsToClear) | bitsToSet;
++	if ((bitsToSet | bitsToClear) & 0xf000)
++		BirdPress('C', ctrlCurrent.buttons & 0xf000);
+ }
+
+@@ -333,4 +337,5 @@
+ 	{
+ 		*data = ctrlBufs[ctrlBufRead];
++		BirdPress('G', (u32)data->buttons & 0xf000);
+ 		ctrlBufRead = (ctrlBufRead + 1) % NUM_CTRL_BUFFERS;
+
+diff --git a/Core/HLE/sceDisplay.cpp b/Core/HLE/sceDisplay.cpp
+--- a/Core/HLE/sceDisplay.cpp
++++ b/Core/HLE/sceDisplay.cpp
+@@ -16,4 +16,5 @@
+ // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
+
++extern void BirdPress(char, unsigned);
+ #include <algorithm>
+ #include <atomic>
+@@ -779,4 +780,5 @@
+
+ void hleEnterVblank(u64 userdata, int cyclesLate) {
++	BirdPress('B', (unsigned)(timePerVblank * 1000000000.0 + 0.5));
+ 	// Counted per frame: Tools/profile_report.py compares a frame's length with the vblanks in it.
+ 	PROFILE_THIS_SCOPE("vblank");
+@@ -973,4 +975,5 @@
+ 		if (nextFrame) {
+ 			gpu->SetCurFramebufferDirty(fbReallyDirty);
++			BirdPress('L', framebuf.topaddr);
+ 			if (fbReallyDirty) {
+ 				DisplayFireActualFlip();
+@@ -1174,4 +1177,5 @@
+
+ void __DisplaySetFramebuf(u32 topaddr, int linesize, int pixelFormat, int sync) {
++	BirdPress('F', topaddr);
+ 	FrameBufferState fbstate = {0};
+ 	fbstate.topaddr = topaddr;
+diff --git a/UI/NativeApp.cpp b/UI/NativeApp.cpp
+--- a/UI/NativeApp.cpp
++++ b/UI/NativeApp.cpp
+@@ -24,4 +24,5 @@
+ // Windows has its own code that bypasses the framework entirely.
+
++extern void BirdPress(char, unsigned);
+ #include "ppsspp_config.h"
+
+@@ -1599,4 +1600,5 @@
+ 	}
+ 	g_draw->EndFrame();
++	BirdPress('E', g_frameTiming.HasDeferredWait());
+
+ 	// On threaded GL, Present queues a swap behind the drawing commands.
+@@ -1611,4 +1613,5 @@
+ 		g_Config.iGPUBackend == (int)GPUBackend::OPENGL && !PSP_CoreParameter().fastForward &&
+ 		PSP_CoreParameter().fpsLimit == FPSLimit::NORMAL;
++	BirdPress('W', overlap);
+ 	if (!overlap)
+ 		g_frameTiming.PostSubmit();
+@@ -1622,4 +1625,5 @@
+ 	if (overlap)
+ 		g_frameTiming.PostSubmit();
++	BirdPress('H', overlap);
+
+ 	// Not done if we resized at the start of the frame, the swapchain is new.
+diff --git a/Common/GPU/OpenGL/GLRenderManager.cpp b/Common/GPU/OpenGL/GLRenderManager.cpp
+--- a/Common/GPU/OpenGL/GLRenderManager.cpp
++++ b/Common/GPU/OpenGL/GLRenderManager.cpp
+@@ -1,2 +1,3 @@
++extern void BirdPress(char, unsigned);
+ #include "ppsspp_config.h"
+ #include "GLRenderManager.h"
+@@ -440,4 +441,5 @@
+ 	GLRRenderThreadTask *presentTask = new GLRRenderThreadTask(GLRRunType::PRESENT);
+ 	presentTask->frame = curFrame_;
++	BirdPress('P', curFrame_);
+ 	{
+ 		std::unique_lock<std::mutex> lock(pushMutex_);
+@@ -462,4 +464,5 @@
+
+ 	if (task.runType == GLRRunType::PRESENT) {
++		BirdPress('T', task.frame);
+ 		bool swapRequest = false;
+ 		if (!frameData.skipSwap) {
+@@ -474,5 +477,7 @@
+ 			if (swapFunction_) {
+ 				VLOG("  PULL: SwapFunction()");
++				BirdPress('S', task.frame);
+ 				swapFunction_();
++				BirdPress('V', task.frame);
+ 			}
+ 			swapRequest = true;

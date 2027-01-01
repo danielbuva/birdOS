@@ -26,9 +26,17 @@ loads it.
 | R2 | Edit mode on / off |
 | Select | This list |
 
-The stick mappings above are for handhelds with sticks; the D-pad produces
-arrow keys, not pointer movement. A stickless pointer/scroll route still
-needs separate validation.
+On the RG35XX SP, **M + X** switches the D-pad between arrow keys and
+the pointer. This changes the [global choice](../../docs/DPAD_STICK.md).
+In arrow mode hold **L1** and press **Up** or **Down** to scroll. In pointer
+mode hold **L1** for fine movement. The first start uses a 640×480 window.
+An existing configuration stays as the person left it.
+
+The button list follows the system language. The app package includes a
+small picture for each translation, drawn with the birdOS letters on the
+build computer. On the first request for help, the adapter reads the chosen
+sheet once. If it is missing or incomplete, the built-in English list still
+works. SunVox itself keeps its own language.
 
 ## Files
 
@@ -39,6 +47,10 @@ the start script keeps a copy of the last one that was whole and puts it back af
 Songs you save yourself are written the same way by SunVox and have no copy.
 
 ## Tests on a computer
+
+[Button sheets](../../kernel/rocknix/tests/test-sunvox-help-sheets.py)
+checks both button layouts in every packaged language, including fallback
+when a sheet is damaged.
 
 [Pad mapping](../../kernel/rocknix/tests/test-sunvox-pad-ordinary.py) uses the
 real adapter with the pinned SDL2 headers and a local fake event sink.

@@ -24,7 +24,12 @@
 #include "bird-device-contract.h"
 
 #define DRV_NAME BIRD_DEVICE_INPUT_MODULE
-#define BUTTONS 17
+#define PAD_KEYS 17
+#ifdef BIRD_DEVICE_NO_STICKS
+#define BUTTONS (PAD_KEYS - 2)
+#else
+#define BUTTONS PAD_KEYS
+#endif
 #define AXES 4
 #define LIMIT 1800
 #define DEAD_ZONE 128
@@ -543,18 +548,30 @@ static int setup_buttons(struct device *dev, struct gamepad *pad)
 {
 	unsigned int i = 0;
 
+#ifdef BIRD_DEVICE_NO_STICKS
+	/* Keep the input identity. The upstream tree names two unwired
+	 * switches whose edges can interrupt a Menu press. */
+	input_set_capability(pad->input, EV_KEY, BTN_THUMBL);
+	input_set_capability(pad->input, EV_KEY, BTN_THUMBR);
+#endif
 	device_for_each_child_node_scoped(dev, child) {
 		struct button *key;
 		const char *label;
 		u32 code;
 		int err;
 
-		if (i >= BUTTONS ||
+		if (i >= PAD_KEYS ||
 		    fwnode_property_read_string(child, "label", &label) ||
 		    fwnode_property_read_u32(child, "linux,code", &code) ||
 		    code > KEY_MAX)
 			return -EINVAL;
 
+#ifdef BIRD_DEVICE_NO_STICKS
+		if (code == BTN_THUMBL || code == BTN_THUMBR)
+			continue;
+		if (i >= BUTTONS || test_bit(code, pad->input->keybit))
+			return -EINVAL;
+#endif
 		key = &pad->buttons[i++];
 		key->line = devm_fwnode_gpiod_get(dev, child, NULL, GPIOD_IN, label);
 		if (IS_ERR(key->line))

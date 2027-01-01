@@ -99,8 +99,14 @@ finished kernel with 34 instructions put in place of others, for a fault that ma
 **The middle part.** With `--middle`, `order.py` leaves out what a start runs between Linux's own maps and its other cores too, and `split.py` writes it to `middle`
 for the front of the archive's file ([docs/KERNEL_SPLIT.md](../../docs/KERNEL_SPLIT.md#while-linux-starts)). `middle.py FILE` says what such a file holds.
 
-Two experiments are off in the kernel recipe.
+Three experiments are off in the kernel recipe.
 
+- `onward_order` passes `--onward` to `order.py` for the native
+  [continuation](../system/early-onward.c). Include the calls that put
+  the readers in one process group and those that wait for the menu
+  click program to start. Put them with the code for the first mount
+  unless used earlier. Check starts with clicks both on and off.
+  When off, the native program skips the second group of calls.
 - `middle_tables` passes `--middle-tables` to the linker tool. It can move a
   read-only table with its first reader after the first 64 KiB of middle
   code. Every other reader must already be in the middle or later. Early,

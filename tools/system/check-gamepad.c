@@ -2,6 +2,7 @@
  * The test script extracts the callbacks verbatim. No input events or
  * hardware changes can leave this process. */
 #include <assert.h>
+#include <errno.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -22,8 +23,8 @@ struct pwm_state { int duty; bool enabled; };
 struct mutex { int held; };
 struct gpio_desc { int value, fail, reads; };
 struct iio_channel { int raw[4], count; };
-struct input_dev { void *data; int abs[6], keys[560], frames; void *grab; };
-struct device { void *data; };
+struct input_dev { void *data; int abs[6], keys[560], frames; void *grab; bool keybit[768]; };
+struct device { void *data; const uint32_t *codes; unsigned count; };
 struct device_attribute { int unused; };
 struct attribute { int unused; };
 struct ff_effect {
@@ -108,6 +109,27 @@ static inline int pwm_apply_might_sleep(struct pwm_device *d, struct pwm_state *
 #define DEVICE_ATTR_RO(name) DEVICE_ATTR_RW(name)
 #define ATTRIBUTE_GROUPS(n) _Static_assert(sizeof(n##_attrs) > 0, #n)
 #define DEFINE_SIMPLE_DEV_PM_OPS(n,s,r) int n __attribute__((unused))
+
+/* One child node per switch in the board tree, one possible IRQ each. */
+typedef uint32_t u32;
+static struct gpio_desc pins[17];
+static struct button *handler[18];
+#define KEY_MAX 767
+#define BTN_THUMBL 317
+#define BTN_THUMBR 318
+#define device_for_each_child_node_scoped(dev, child) \
+	for (unsigned child = 0; child < (dev)->count; child++)
+#define fwnode_property_read_string(child, name, dst) (*(dst) = "button", 0)
+#define fwnode_property_read_u32(child, name, dst) (*(dst) = dev->codes[child], 0)
+#define devm_fwnode_gpiod_get(dev, child, id, flags, label) ((void)(label), &pins[child])
+#define IS_ERR(line) false
+#define PTR_ERR(line) (-EINVAL)
+#define gpiod_cansleep(line) false
+#define gpiod_to_irq(line) ((int)((line) - pins) + 1)
+#define hrtimer_setup(timer, callback, clock, mode) ((void)0)
+#define devm_request_irq(dev, n, fn, flags, label, key) (handler[n] = (key), 0)
+#define input_set_capability(in, type, code) ((in)->keybit[code] = true)
+#define test_bit(code, bits) ((bits)[code])
 
 #include "pad-under-test.c"
 
@@ -409,6 +431,67 @@ static void check_dpad(struct gamepad *pad, struct input_dev *input, struct devi
 	assert(dpad_stick_store(dev, NULL, "0", 1) == 1);
 }
 
+static void check_wiring(const u32 *codes, unsigned count, int expected)
+{
+	struct pwm_device motor = {0};
+	struct gamepad pad = { .motor = &motor };
+	struct input_dev input = { .data = &pad };
+	struct device dev = { .data = &pad, .codes = codes, .count = count };
+	const uint64_t bits[] = BIRD_DEVICE_INPUT_KEY_BITMAP_WORDS;
+
+	memset(handler, 0, sizeof(handler));
+	memset(pins, 0, sizeof(pins));
+	pad.input = &input;
+	assert(setup_buttons(&dev, &pad) == expected);
+	if (expected)
+		return;
+	for (int i = 0; i <= KEY_MAX; i++)
+		assert(input.keybit[i] == ((bits[i / 64] >> (i % 64)) & 1));
+
+	/* An unwired switch can read high at open or change during Menu. */
+	for (unsigned i = 0; i < count; i++)
+		pins[i].value = codes[i] == BTN_THUMBL || codes[i] == BTN_THUMBR;
+	assert(!gamepad_open(&input));
+	edge(pad.menu, 1);
+	assert(input.keys[BTN_MODE]);
+	for (unsigned i = 0; i < count; i++) {
+		bool wired = true;
+#ifdef BIRD_DEVICE_NO_STICKS
+		wired = codes[i] != BTN_THUMBL && codes[i] != BTN_THUMBR;
+#endif
+		assert(!!handler[i+1] == wired && !!irq[i+1] == wired);
+		assert(!!pins[i].reads == wired);
+		if (pins[i].value && codes[i] != BTN_MODE)
+			assert(input.keys[codes[i]] == wired);
+		if (wired)
+			assert(handler[i+1]->code == codes[i]);
+	}
+	gamepad_close(&input);
+	for (unsigned i = 1; i <= count; i++)
+		assert(!irq[i]);
+}
+
+static void check_board(void)
+{
+	u32 codes[] = { 544, 545, 546, 547, 305, 304, 307, 308, 314,
+			315, 316, 317, 318, 311, 313, 310, 312 };
+
+	check_wiring(codes, 17, 0);
+	check_wiring(codes, 16, -EINVAL);
+	/* Ignore stick nodes by code, even after all 15 wired buttons. */
+	codes[11] = 310; codes[12] = 312;
+	codes[15] = 317; codes[16] = 318;
+	check_wiring(codes, 17, 0);
+#ifdef BIRD_DEVICE_NO_STICKS
+	check_wiring(codes, 15, 0);
+	codes[15] = 309;
+	check_wiring(codes, 17, -EINVAL);
+	codes[15] = 317;
+	codes[1] = codes[0];
+	check_wiring(codes, 17, -EINVAL);
+#endif
+}
+
 int main(void)
 {
 	struct gamepad pad = { .a = &a, .b = &b, .rumble = true };
@@ -420,6 +503,7 @@ int main(void)
 	struct ff_effect ff = { .type = FF_RUMBLE, .u.rumble = { 65000, 9 } };
 	char text[32];
 
+	check_board();
 	for (int x = -8190; x <= 8190; x += 2)
 		for (int y = 0; y <= 8190; y += 30) {
 			int mag = int_sqrt(x*x + y*y);

@@ -136,9 +136,23 @@ if [ -z "$CLANG" ] || [ -z "$LLD" ] || [ ! -f "$SYSROOT" ] || \
 	printf '%s\n' 'skip - build and run: toolchain, sysroot or SYSTEM tree absent' 'bird-kiosk tests: source PASS'
 	exit 0
 fi
-CLANG=$CLANG LLD=$LLD READELF=$READELF SYSTEM_TREE=$SYSTEM_TREE \
-BIRD_KIOSK_SYSROOT_TARBALL=$SYSROOT \
-	sh "$ROOT/kernel/rocknix/build-bird-kiosk.sh" "$TMP/bird-kiosk"
+build_kiosk() {
+	CLANG=$CLANG LLD=$LLD READELF=$READELF SYSTEM_TREE=$SYSTEM_TREE \
+	BIRD_KIOSK_SYSROOT_TARBALL=$SYSROOT BIRD_DEVICE=$1 \
+		sh "$ROOT/kernel/rocknix/build-bird-kiosk.sh" "$2"
+}
+# Choosing the narrow panel must reach the standalone builder too.
+build_kiosk "" "$TMP/kiosk-720"
+build_kiosk rg35xxsp "$TMP/kiosk-640"
+if cmp -s "$TMP/kiosk-720" "$TMP/kiosk-640"; then
+	echo 'the standalone kiosk ignored the selected panel' >&2
+	exit 1
+fi
+case "${BIRD_DEVICE:-}" in
+	"") mv "$TMP/kiosk-720" "$TMP/bird-kiosk" ;;
+	rg35xxsp) mv "$TMP/kiosk-640" "$TMP/bird-kiosk" ;;
+	*) build_kiosk "$BIRD_DEVICE" "$TMP/bird-kiosk" ;;
+esac
 
 LIB=$SYSTEM_TREE/usr/lib
 if [ "$(uname -s)-$(uname -m)" = Linux-aarch64 ]; then

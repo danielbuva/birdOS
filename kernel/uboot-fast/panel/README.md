@@ -27,19 +27,24 @@ of `bird-panel-wake=1` in the binary, and `/chosen/bird,boot-panel` reports
 state, start, wake and mark ticks, ticks spent and calls.
 
 **RG35XX SP v2.** Only its START accepts this tree and command file. Reset
-stays low for 1 ms after power comes on. The panel then needs 120 ms after
-reset release before the first command. START polls once more at the jump.
-If reset is released and the commands are still pending, it leaves the supply
-on and records whole milliseconds since release in `bird,reset-ms`. The
-[SP driver](../../../tools/system/h700-panel-rg35xxsp.patch) keeps reset
-released. Its probe worker counts Linux time toward the remaining delay,
-then sends the file and sleep-out. A failed attempt or a later power cycle
-runs a full reset. An older kernel ignores the new property and resets too.
+stays low for 1 ms after power comes on. START allows 120 ms from reset
+release to the first command and polls once more at the jump.
 
-If the commands came due during loading, START sends them all and leaves
-only `bird,awake-ms` on the panel. Power mode reads as zero, so this build
-counts from the end of the sleep-out write. Either age can be zero. Linux
-keeps 120 ms from sleep-out to display-on and another 120 ms before light.
+When reset is released and commands are still pending, START leaves the
+supply on and records whole milliseconds since release in `bird,reset-ms`.
+The [SP driver](../../../tools/system/h700-panel-rg35xxsp.patch) counts that
+age and Linux time toward a 50 ms wait. Its worker sends the commands and
+sleep-out. On this first path only, display-on follows at least 40 ms after
+sleep-out and the backlight waits another 20 ms. The SP's early menu sets
+brightness and leaves unblanking to DRM. The kernel's “light ready” mark
+records when the driver has finished waiting. It cannot measure light.
+
+If commands came due in START, it sends them all and leaves only
+`bird,awake-ms` on the panel. Power mode reads as zero, so START counts
+from the end of the sleep-out write. This path retains the firmware waits
+of 120 ms before display-on and another 120 ms before light. Either age
+can be zero. A failed handoff or a later power cycle takes the full reset
+and firmware timings. Older kernels ignore the reset age and reset too.
 
 Host model: 1.5 ms of work for the original panel and 3.5 for the revised one. The
 card's controller goes on by itself meanwhile, and the kernel's second half is another core's.

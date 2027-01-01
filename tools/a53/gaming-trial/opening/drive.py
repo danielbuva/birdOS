@@ -104,7 +104,7 @@ def button(n, rel):
     begin(rel); time.sleep(4); p = Panel(None); p.fd = display(); panel = Lit(p.fd); took = {1: [], 0: []}
     def look():   # the next refresh and the color in the middle of its picture. One that the graphics chip has not finished still shows its old color, and so does the panel
         while not panel.step(): pass
-        m = p.maps.get(panel.lit) or p.map(panel.lit); at = m[2]//2*m[1]+360*4; return panel.at, bytes(m[0][at:at+3])
+        return panel.at, p.center(panel.lit)
     try:
         for i in range(n):
             for value in (1, 0):

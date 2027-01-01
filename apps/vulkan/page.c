@@ -313,7 +313,7 @@ static void picture(float angle)
     if (kit_damage(&x, &y, &w, &h)) {
         size_t first = (size_t)y * KIT_W + x;
         for (int row = 0; row < h; row++)
-            memcpy(pixels + first + row * KIT_W, kit_canvas() + first + row * KIT_W, w * 4);
+            memcpy(pixels + first + row * KIT_W, kit_read_row(y + row) + x, w * 4);
         page_barrier(page_new ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                      VK_PIPELINE_STAGE_TRANSFER_BIT, 0, VK_ACCESS_TRANSFER_WRITE_BIT);
@@ -399,7 +399,6 @@ int main(void)
     if (!window)
         fail("window", 0);
     SDL_ShowCursor(SDL_DISABLE);
-    kit_open_inside(NULL, NULL);
     open_vulkan();
     draw_page();
 

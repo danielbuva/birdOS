@@ -327,6 +327,8 @@ def init_boundaries(log, steps):
                                          [done, *marks[:-1]], marks):
                 interval(name, start, end)
             intervals["switch_root_mark"] = marks[-1] / 1000
+            if "check_disks" in steps:
+                interval("disk_checks_to_switch_root", timestamp("bird-init step=check_disks"), marks[-1])
         setup = timestamp("kernel-overlays-setup: setup base modules")
         ready = timestamp("kernel-overlays-setup: done")
         if None not in (done, setup, ready, banner) and done <= setup <= ready <= banner:
@@ -374,19 +376,38 @@ def release_steps(log):
     # These boundaries nest inside init_release_loader. Reject partial,
     # duplicate or interleaved traces without losing the outer time.
     matches = re.findall(r"^\[\s*(\d+)\.(\d{6})\]\s+bird-init "
-                         r"(step=release_loader(?:_done)?|release=[\w-]+)$", log, re.M)
-    phases = ("mount", "inventory", "sizes", "hashes", "bind")
-    if len(matches) > 1 and matches[1][2] == "release=mount_setup":
-        phases = ("mount_setup", "inventory", "sizes", "hashes", "wait_images", "bind")
-    expected = ["step=release_loader", *("release=" + name for name in phases),
-                "step=release_loader_done"]
-    if [key for _, _, key in matches] != expected:
+                         r"((?:step|release)=[\w-]+)$", log, re.M)
+    loader = [i for i, (_, _, key) in enumerate(matches)
+              if key.startswith("release=") or key in ("step=release_loader", "step=release_loader_done")]
+    if not loader:
         return {}
+    matches = matches[loader[0]:loader[-1] + 1]
+    phases = tuple(key for _, _, key in matches)
     times = [int(sec) * 1000000 + int(us) for sec, us, _ in matches]
     if times != sorted(times):
         return {}
+    # bird-onward opens storage before returning from the loader. Like
+    # init_steps, end the bind at the first storage mark. Require all
+    # three storage intervals and the return, even though we omit them.
+    finish = ("step=release_loader_done",)
+    storage = ("step=storage_image", "step=storage_namespace", "step=storage_done")
+    # The native verifier checks the inventory, sizes and hashes in one
+    # interval. Only the shell fallback marks the two inner boundaries.
+    for inside in (("mount_setup", "inventory", "wait_images", "bind"),
+                   ("mount_setup", "inventory", "sizes", "hashes", "wait_images", "bind"),
+                   ("mount", "inventory", "sizes", "hashes", "bind")):
+        prefix = ("step=release_loader", *("release=" + name for name in inside))
+        if phases == prefix + finish:
+            break
+        if "sizes" not in inside and phases == prefix + storage + finish:
+            times = times[:-len(storage)]
+            break
+    else:
+        return {}
+    if "sizes" not in inside:
+        inside = ("mount_setup", "runtime", "wait_images", "bind")
     return {name: (end - start) / 1000 for name, start, end in
-            zip(("hook", *phases), times, times[1:])}
+            zip(("hook", *inside), times, times[1:])}
 
 
 def autostart_steps(lines):
@@ -412,6 +433,37 @@ def autostart_steps(lines):
         windows[match[1]] = [start, end]
         previous = end
     return windows if tuple(windows) in (fixed, fixed + ("usb-link",)) else {}
+
+
+def display_and_late(log):
+    # The panel logs the first display-on command half a second later. Only
+    # newer drivers also tell us when DRM may unblank. Neither measures light.
+    result = {}
+    entries = re.findall(r"^\[[ \t]*\d+\.\d{6}\][ \t]+panel-mipi spi0\.0: woke (.*)$", log, re.M)
+    if len(entries) == 1:
+        panel = re.fullmatch(
+            r"(-?\d{1,10}) ms(?: in the loader| at probe| at prepare)?, picture on (\d{1,10}) ms, "
+            r"waits \d+ and \d+ ms, power mode [0-9a-f]{2} \(-?\d+\), self-test [0-9a-f]{2} \(-?\d+\)"
+            r"(?:, light ready (\d{1,10}) ms)?", entries[0])
+        if panel:
+            woke, on = int(panel[1]), int(panel[2])
+            if woke <= on and (panel[3] is None or on <= int(panel[3])):
+                result["panel_picture_on"] = on
+                if panel[3] is not None:
+                    result["panel_light_ready"] = int(panel[3])
+
+    # The split kernel uses the ARM counter directly, unlike the prefix
+    # printed by dmesg. Never add the boot-clock offset to this mark.
+    entries = re.findall(r"^\[[ \t]*\d+\.\d{6}\][ \t]+bird-late: all (.*)$", log, re.M)
+    if len(entries) == 1:
+        late = re.fullmatch(
+            r"(\d{1,10}) blocks in place at (\d{1,10}) ms, (\d{1,10}) there at (\d{1,10}), "
+            r"the last at (\d{1,10}), (\d{1,10}) misses, longest (\d{1,12}) us", entries[0])
+        if late:
+            blocks, done, first, start, last, misses, longest = map(int, late.groups())
+            if blocks and first <= blocks and start <= last <= done:
+                result.update(counter_to_late_all=done, late_misses=misses, late_longest=longest / 1000)
+    return result
 
 
 def sd_milestones(log):
@@ -559,6 +611,7 @@ def collect(proc):
         except FileNotFoundError:
             sample["failed_autostart_steps"] = None
         kernel_log = read_dmesg()
+        sample["display_and_late"] = display_and_late(kernel_log)
         sample["sd_milestones_us"] = sd_milestones(kernel_log)
         stamp = sd_disk_stamp(kernel_log, sample["sd_milestones_us"])
         if stamp is not None:
@@ -872,6 +925,7 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None, *, execute=ru
         sample["metrics"].update(parse_uboot_ticks(sample.get("uboot_ticks"), sample.get("sysboot_sizes")))
         if "boot_volume_applied_ms" in sample:
             sample["metrics"]["boot_volume_applied"] = sample["boot_volume_applied_ms"]
+        sample["metrics"].update(sample.get("display_and_late", {}))
         sd = sample.get("sd_milestones_us")
         if sd:
             times = [*sd, sd[-1] - sd[0]]
@@ -1237,10 +1291,17 @@ def pid1_menu_intervals(values):
 
 def boot_readiness_intervals(values):
     # Every interval is calculated inside one row, before aggregating boots.
-    # The switch-root printk and native-main CLOCK_BOOTTIME boundary are
-    # comparable only during unsuspended startup (see the measurement plan).
+    # Preserve the old cross-clock difference for earlier reports. Even
+    # without a suspend, printk and CLOCK_BOOTTIME can have different
+    # origins. Use only the latter for menu, PID 1 and publication. Never
+    # substitute a centisecond stamp for a missing precise one.
     pairs = (("readiness_menu_to_storage", "usable", "storage_ready"),
              ("readiness_storage_to_application", "storage_ready", "application_ready"),
+             ("readiness_menu_to_native_init", "usable", "native_init_main_entry_boottime"),
+             ("readiness_menu_to_application_publish", "usable", "application_publish"),
+             ("readiness_storage_to_application_publish", "storage_ready", "application_publish"),
+             ("readiness_native_init_to_application_publish", "native_init_main_entry_boottime", "application_publish"),
+             ("readiness_profile_to_application_publish", "profile_publish", "application_publish"),
              ("native_init_switch_root_to_main_entry", "init_switch_root_mark",
               "native_init_main_entry_boottime"))
     return {name: round(values[end] - values[start], 3)
@@ -1248,6 +1309,12 @@ def boot_readiness_intervals(values):
             if start in values and end in values
             and math.isfinite(values[start]) and math.isfinite(values[end])
             and 0 <= values[start] <= values[end]}
+
+
+def metric_unit(kind, name):
+    if kind == "boot" and name == "late_misses":
+        return "count"
+    return "KiB" if kind == "mem" else "ms"
 
 
 def print_report(datasets, *, navigate_ms=None):
@@ -1260,7 +1327,8 @@ def print_report(datasets, *, navigate_ms=None):
            for name in row.get("metrics", {})):
         print("Native boot-mark payloads are CLOCK_BOOTTIME. Service *_pid1_relative "
               "offsets start at final PID1's monotonic origin, not kernel entry. "
-              "Switch-root-to-main-entry spans printk and BOOTTIME; use unsuspended startup only.")
+              "Switch-root-to-main-entry is a raw difference between printk and BOOTTIME. "
+              "Their origins can differ even without suspend. Use readiness_* for elapsed times.")
     if "shutdown" in kinds:
         print("shutdown measures SSH acknowledgement to last USB ping reply on the host. "
               "Physical power loss requires a separate observation.")
@@ -1333,7 +1401,8 @@ def print_report(datasets, *, navigate_ms=None):
                 # Pair each readiness event with its own offset before
                 # summarizing. This also works for earlier --clock captures.
                 offset = values["counter_minus_boottime"]
-                for gate in ("storage_ready", "profile_ready", "application_ready", "profile_publish", "application_publish"):
+                for gate in ("launcher_start", "input_ready", "panel_picture_on", "panel_light_ready",
+                             "storage_ready", "profile_ready", "application_ready", "profile_publish", "application_publish"):
                     if gate in values:
                         values["counter_to_" + gate] = offset + values[gate]
             for name, value in values.items():
@@ -1371,12 +1440,12 @@ def print_report(datasets, *, navigate_ms=None):
         for key in metrics:
             optional = key[2] in ("boot_volume_applied", "profile_ready", "profile_publish", "application_publish") or key[2].startswith(
                 ("init_", "release_", "autostart_", "systemd_", "native_init_", "readiness_",
-                 "counter_", "uboot_", "spl_", "falcon_"))
+                 "counter_", "uboot_", "spl_", "falcon_", "panel_", "late_"))
             if optional and len(metrics[key]) != len(valid):
                 summary.pop(key)
         summaries.append(summary)
         for (kind, _, name), stats in summary.items():
-            unit = "KiB" if kind == "mem" else "ms"
+            unit = metric_unit(kind, name)
             fields = " ".join(f"{key}={value:.12g}" for key, value in stats.items())
             print(f"  {name} [{unit}] {fields}")
     if len(summaries) == 2:
@@ -1387,7 +1456,7 @@ def print_report(datasets, *, navigate_ms=None):
         for kind, label, name in common:
             a = first[kind, label, name]["median"]
             b = second[kind, label, name]["median"]
-            unit = "KiB" if kind == "mem" else "ms"
+            unit = metric_unit(kind, name)
             print(f"  {name} [{unit}] first={a:.12g} second={b:.12g} difference={b - a:+.12g}")
     return has_errors
 

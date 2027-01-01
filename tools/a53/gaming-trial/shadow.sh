@@ -14,6 +14,9 @@ S, D, R = '/run/bird-shadow', '/storage/bird-data', '/storage/roms'
 MB = 1 << 20; ALL = 1 << 60
 # Folder, and up to which size a file in it is copied.
 COVER = [(D+'/States', ALL), (D+'/Saves', ALL)] + [(f'{D}/Bird/{n}', 16*MB) for n in ('state', 'dev', 'log', 'library', 'sync')] + [
+    # RetroArch creates a folder for each core here. The overlay was mounted
+    # at startup, so covering /storage/database later cannot catch its writes.
+    ('/tmp/database', 16*MB),
     (R+'/savestates', ALL), (R+'/bios', MB), (R+'/PSP', 16*MB), (R+'/NDS', 16*MB), (R+'/nds', 16*MB),
     ('/storage/openbor', 16*MB), ('/storage/playlists', 16*MB), ('/storage/.config', 16*MB), ('/storage/.cache', 16*MB)]
 LIVE = {'/storage/.cache/iwd', '/storage/.cache/bluetooth', '/storage/.cache/rfkill'}    # radios write there at any time, and a trial doesn't
@@ -21,7 +24,7 @@ OURS = {'retroarch', 'ppsspp', 'drastic', 'dsperate', 'mesa_shader_cache', 'Para
 SAVES = ('/States/', '/Saves/', '/savestates/', '/bios/', '/PSP/', '/NDS/', '/nds/', '/ports/', '/Ports/', '/openbor/')
 SYSTEM = '/storage/.config/ppsspp/PSP/SYSTEM/'     # settings, not saves
 libc = ctypes.CDLL(None, use_errno=True)
-save = lambda p: any(k in p for k in SAVES) and not p.startswith(SYSTEM)
+save = lambda p: p.startswith('/tmp/database/') or (any(k in p for k in SAVES) and not p.startswith(SYSTEM))
 say = lambda *a: print(*a, flush=True)
 def stop(why): say('STOP:', why); sys.exit(1)
 def mounts():   # (device, folder of it, where it shows), in the order they were made
@@ -79,15 +82,27 @@ def copy(a, b, limit, points, through):   # folder a into the new folder b
                 if x not in points: mount(None, y, BIND | AGAIN | RO)
             else: shutil.copyfile(x, y); same(x, y)
     same(a, b)
+def walk(root):
+    # os.walk lists a link to a directory among the folders only while its target exists.
+    # An optional pack can appear between "on" and "off". Compare the link itself both times.
+    for d, ds, fs in os.walk(root):
+        for x in list(ds):
+            if os.path.islink(d+'/'+x):
+                ds.remove(x)
+                fs.append(x)
+        yield d, ds, fs
+def mark(p):
+    st = os.lstat(p)
+    return [st.st_size, st.st_mtime_ns] + ([os.readlink(p)] if stat.S_ISLNK(st.st_mode) else [])
 def sheet():   # every file of the card, small ones with their sum
     o = {}; m = {w for _, _, w in mounts()}
     for top in (D, '/storage'):
-        for d, ds, fs in os.walk(top):
+        for d, ds, fs in walk(top):
             if d != top: ds[:] = [x for x in ds if d+'/'+x not in m]
             elif top == '/storage': ds[:] = [x for x in ds if '/storage/'+x not in m]
             for x in ds: o[d+'/'+x+'/'] = 0
             for f in fs:
-                p = d+'/'+f; st = os.lstat(p); s = None
+                p = d+'/'+f; st = os.lstat(p); s = ['link', os.readlink(p)] if stat.S_ISLNK(st.st_mode) else None
                 if stat.S_ISREG(st.st_mode) and st.st_size <= 16*MB and (save(p) or '/state/' in p):
                     h = os.open(p, os.O_RDONLY); s = hashlib.sha256()
                     while b := os.read(h, MB): s.update(b)
@@ -114,10 +129,10 @@ def changed():   # what a trial, or a person, changed in the copies
     was = json.load(open(S+'/copies')); o = []
     for i, p in was['of'].items():
         now = {}; held = {w for _, _, w in mounts() if inside(w, f'{S}/{i}/')}
-        for d, ds, fs in os.walk(f'{S}/{i}'):
+        for d, ds, fs in walk(f'{S}/{i}'):
             ds[:] = [x for x in ds if d+'/'+x not in held]   # the card's own, compared as such
             for f in fs:
-                q = d+'/'+f; st = os.lstat(q); now[q[len(f'{S}/{i}'):]] = [st.st_size, st.st_mtime_ns]
+                q = d+'/'+f; now[q[len(f'{S}/{i}'):]] = mark(q)
         for f in sorted(set(now) | set(was['files'][i])):
             a, b = was['files'][i].get(f), now.get(f)
             if a != b: o.append(('new' if not a else 'gone' if not b else 'changed', p+f))
@@ -140,10 +155,12 @@ def on(more):
             if shutil.disk_usage('/run').free < 100*MB: raise OSError('no memory left')
             was['of'][i] = p; f = was['files'][i] = {}
             held = {w for _, _, w in mounts() if inside(w, c)}
-            for d, ds, fs in os.walk(c):
+            for d, ds, fs in walk(c):
                 for x in list(ds):
                     if d+'/'+x in held: ds.remove(x)
-                for x in fs: st = os.lstat(d+'/'+x); f[(d+'/'+x)[len(c):]] = [st.st_size, st.st_mtime_ns]; copied += st.st_size*(d+'/'+x not in held)
+                for x in fs:
+                    q = d+'/'+x; f[q[len(c):]] = m = mark(q)
+                    if q not in held: copied += m[0]
             for q in paths(p): mount(c, q, BIND | REC)
             if through: say('shows through and can be written:', *through)
         json.dump(was, open(S+'/copies', 'w'))

@@ -25,7 +25,7 @@ a699dd4c30c68377  launcher/bird-menu-tree.h:menu_node_leads_somewhere
 f0798d1ed17bfcfd  launcher/bird-menu-tree.h:menu_page_rows
 2a6dae83329b2a33  launcher/bird-menu-tree.h:read_home_tiles
 cc5c3feb981bff32  launcher/bird-launcher.c:item_can_be_favorite
-d7c008506b0311a8  launcher/bird-launcher.c:selected_can_be_favorite
+06894c13182592df  launcher/bird-launcher.c:selected_can_be_favorite
 723b0ac49df95f94  launcher/bird-launcher.c:selected_can_go_home
 1d714075cabf0691  launcher/bird-launcher.c:item_on_row
 ea7a25e61943093d  launcher/bird-launcher.c:open_add

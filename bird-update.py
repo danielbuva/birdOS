@@ -131,6 +131,8 @@ def host(action, *args):
         import device_model
         sent = device_model.updater((ROOT/"kernel/rocknix/provision/offline.py").read_text(), other)
         ssh(f"cat >{work}/tool/offline.py", input=sent.encode())
+        for name, text in device_model.display_tools(other).items():
+            ssh(f"cat >{work}/tool/{name}", input=text.encode())
     ssh(f"cat >{work}/tool/bird-update.py", stdin=Path(__file__).open("rb"))
     ssh(f"cat >{work}/tool/catalog.json", stdin=(ROOT/"site/catalog.json").open("rb"))
     ssh(f"cat >{work}/tool/key.pub", stdin=public.open("rb"))

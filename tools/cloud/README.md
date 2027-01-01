@@ -576,6 +576,156 @@ the power chip.
 python3 tools/cloud/check-card.py QEMU
 ```
 
+### The boot card during the split start
+
+Use the two-kernel setup of [check-bird-boot.py](check-bird-boot.py) with
+[the extra QEMU patch](../../docs/EMULATED_CARD.md#the-switch-on-the-boot-slot).
+Use the two **panel-only** DTBs produced by
+[`make-hdmi-off-dtb.py`](../../kernel/rocknix/trim/make-hdmi-off-dtb.py).
+The raw display tree can start HDMI probes before the intended card sample.
+Generate the fallback archive with both `SPLIT_CARD=1` and
+`WHOLE_SECOND=/path/to/second.cpio` in the test environment below.
+The generator exits with `written`. Append that archive to the output of
+`usr/gen_init_cpio usr/default_cpio_list` and link the whole Image with
+`CONFIG_INITRAMFS_SOURCE` set to the combined file. An ordinary fixture
+lacks the selector read required after a restart. Build a **test** split kernel
+from the same source. After the usual patches apply [late-card-test.patch](late-card-test.patch)
+in the Linux tree and pass both `CFLAGS_bird-late.o=-DBIRD_LATE_TEST` and
+`CFLAGS_sunxi-mmc.o=-DBIRD_LATE_TEST` to make. In a scratch copy of the
+repo append [late-card-cases.txt](late-card-cases.txt) to
+`tools/kernel-split/handheld-cases.txt` before linking `timed` with
+`order.py --middle=0`. The test's own mounts and serial output can otherwise
+reach a block before the requested fault. Leave that list out of a regular build.
+
+Keep the usual `SESSION`, `TWO_PARTS`, `HALVES`, `ZSTD_HALVES`, `MIDDLE`,
+`START_FILE`, loader and pair settings. Point `SPLIT` at this link and
+`WHOLE` at the matching whole Image. With those variables exported, run
+
+```sh
+IN_TWO=1 CARD18=150 SPLIT_CARD=1 python3 tools/cloud/check-bird-boot.py QEMU DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_PANEL_DTB
+```
+
+For a quick regression try
+`ONLY='TF1 absent once$'` first with `split_card_guard=0`, then with
+`split_card_guard=1`. The former loses the disk. Leave out `ONLY` to try
+each piece Linux must read, or select a few with e.g. `ONLY='TF1 .* block 24 piece '`.
+The block numbers belong to the link. A test that misses its target fails.
+When two pieces begin on the same sector, a waiting core can ask for
+the second one first. Match both the sector and byte count. The trace
+must show that command before each missing answer. Reject a plan
+where both pieces have the same start and length. The controller
+alone cannot tell them apart.
+`ONLY='TF1 last retries '` combines three negative samples and six
+unanswered reads at the first and last pieces in each order. The
+same kernel must finish, without using the restart.
+
+The first line for TF1 counts the payload in 512-byte sectors. The
+front file and the archive prefix each round up. Linux starts each
+block at the containing sector, so a shared sector can be read again.
+The whole loader's backup copy is excluded. This is a prediction for
+a good start. The test checks every Linux transfer against it. It does
+not count filesystem metadata, the loader, the whole kernel or the
+test's later read of the selector.
+
+To compare the ordinary links, drop both test flags and the added
+list, then run `ONLY='TF1 good$'` with each regular `SPLIT`. Include
+the files' byte sizes. Two links can cost the same sectors even when
+they compress to different sizes. The tests named `timeout block`
+also work without a kernel test hook. Those named `before PF6`,
+`between PF6`, `after PF6` and `absent at block` need the test link.
+
+For instruction counts on that same good start, build the optional
+QEMU 8.2 plugin against the tree used for the emulated board.
+
+```sh
+cc -std=c11 -O2 -fPIC -shared -I"$QEMU_SOURCE/include/qemu" tools/cloud/count-card.c -o /tmp/count-card.so
+IN_TWO=1 CARD18=150 SPLIT_CARD=1 ONLY='TF1 good$' SPLIT_COUNT=/tmp/count-card.so \
+    python3 tools/cloud/check-bird-boot.py QEMU DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_PANEL_DTB
+```
+
+Use the same compiler, guest, card profile and clock for both links.
+The plugin counts each A64 instruction that begins execution, across
+cores, in the named functions of `SPLIT/vmlinux`. Inspect the link for
+inlining. A helper can move into its caller. The `guard` rows cover
+the changed functions with GCC 14 and `other` includes their polling
+and I/O helpers. A first instruction hit can include a loop back to
+the top. Compare retries, calls and trips around each wait as well as
+the totals. A change in how long the emulated card takes to answer
+can add thousands of polls. These counts cover the test's own early
+archive and its clear of the unfinished count. The counts give
+neither elapsed time on the handheld nor the cost of a full boot.
+
+[split_card.py](split_card.py) gets the addresses from that kernel and
+the FAT image made for that start. Its reference is the actual packed
+file, including unaligned block boundaries and the duplicate middle
+part for U-Boot. Check the whole plan against the command log, the
+actual order of the errors and the samples, and Linux's count of checked
+blocks and read errors. A finished start must mount the volume read-only
+and read the selector. When retries run out, check the reason, the
+watchdog, the loader's count and the disk on the recovery start too.
+`ONLY='TF1 exhausted after clearing the count$'` also tries the clear
+again on another core as soon as the failed start has been counted.
+It must get `EBUSY` with the count intact, even if the timer has time
+to restore a lost count before the next start.
+
+A separate case, `ONLY='TF1 close DATA before recovery$'`, needs
+`mkfs.exfat` and the same test link. Use the matching test archive
+when building the whole Image. This case gives the synthetic disk
+a second partition, 64 MiB of fresh exFAT. It never opens a host
+device. With a one-byte file open and unlinked, the small PID 1
+calls `syncfs` and waits on a blocked SIGINT through signalfd.
+The card withholds 16 replies at the last late piece. Require the
+shutdown request, the last close, an ordinary unmount and the count
+for the whole kernel in that order. The recovery kernel has to
+read the selector. After the emulator exits, inspect both boot
+regions and all allocations in place. A warning-free log alone
+cannot pass this test. Keep the separate exhausted-background
+case with no listener. It must still reach the whole kernel.
+
+This guest uses a small /init. It tests the disk and the kernel. The
+menu and the application contract need a separate start.
+
+### User instructions before PID 1 takes over
+
+[The init counter](count-init.c) measures
+[the interval between the two init programs](../../docs/APPS_READY_PATH.md#from-the-first-init-to-the-final-one).
+Build it on a little-endian Linux host with the same QEMU 8.2 headers
+as the card counter. Give it the **uncompressed executable files**
+from the guest, `/init` in the first archive and `/usr/lib/systemd/systemd`
+in SYSTEM. The latter is `bird-init`. These must be fixed-address A64
+executables. Do not give it a kernel, another link or the archive itself.
+
+```sh
+gcc -shared -fPIC -O2 -Wall -Wextra -Werror -I"$Q/include/qemu" tools/cloud/count-init.c -o /tmp/count-init.so
+```
+
+Use the same H700 guest with these extra options. Keep the serial
+port on a file separate from the card trace. Set `H700_TF1_TRACE=1`
+and capture standard error. Run one virtual machine per trace.
+
+```sh
+-accel tcg,thread=single -icount shift=2,sleep=off \
+-plugin file=/tmp/count-init.so,init=/tmp/early/init,supervisor=/tmp/system/usr/lib/systemd/systemd
+```
+
+All cores share a single TCG thread. Count each execution below
+the kernel mapping, beginning with the entry to `/init` and stopping
+before the entry to `bird-init`. This covers **all** processes in
+that interval. A child entering `/init` again increments `entries`
+without restarting the count. `svc` includes attempts to invoke
+system calls, including ones that fail.
+
+Require one `INIT begin`, one `INIT end` and one `INIT checked`,
+in that order. The last line gives the totals. An incomplete trace
+has no result. The plugin matches entry addresses and instruction
+sequences, including the second basic block of the supervisor on
+the same core. This depends on the startup assembly. Recheck the
+lengths if it changes. Count TF1 commands 17 and 18 between the
+first two marks as reads, 24 and 25 as writes. The length is in
+bytes. For a trial, separate the trial sectors from the ordinary
+card. Check the menu, application file, late reads and timing rules
+of the card independently. This counter cannot establish readiness.
+
 ## Audio guest
 
 [audio_guest.py](audio_guest.py) boots PipeWire on an emulated Cortex-A53 with

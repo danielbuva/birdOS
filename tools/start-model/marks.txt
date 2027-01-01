@@ -7,7 +7,7 @@ f6b13a9410f49b8f  tools/system/bird-init.c:schedule
 eade08522050efd1  tools/system/bird-init.c:exited
 a803261850f370f6  tools/system/bird-init.c:timer
 6c5804774e953abe  tools/system/bird-init.c:begin_shutdown
-bd852f76722a31fe  tools/system/bird-init.c:finish_shutdown
+d5afb7e073a0dc4d  tools/system/bird-init.c:finish_shutdown
 8b688c1ad1288868  tools/system/bird-init.c:control
 d703e096cbec4077  tools/system/bird-run.h:contracts
 ca03008a50488a67  tools/system/bird-run.h:wait_contract
@@ -15,7 +15,7 @@ cdb14660ad4862ac  tools/system/bird-run.h:wait_views
 ab1318f521b39c17  tools/system/bird-run.h:session
 b6cebb927b9afc1d  tools/system/bird-init.c:watch_card
 e968bdce1c698333  tools/system/bird-init.c:leave_without_card
-62217e426645693a  tools/system/bird-init.c:all_ended
+7cdb8969b6b272b1  tools/system/bird-init.c:all_ended
 182863ec3d43f2df  kernel/rocknix/stock-root/supervisor.sh:not_leaving
 30c09a767c8358f7  tools/system/bird-init.c:card_stuck
 7a1a4caebacfb832  tools/system/bird-init.c:arm_timer
@@ -47,7 +47,7 @@ f71fec0a613da02e  kernel/rocknix/stock-root/supervisor.sh:switch_menu
 6bef54d3cc893115  kernel/rocknix/stock-root/supervisor.sh:dispatch_handoff_action
 b23b410d26b1cedb  tools/system/bird-first.h
 78932e6b41aa7544  launcher/bird-launcher.c:probe_storage
-07f7b6f906d5b19f  launcher/bird-launcher.c:select_current
+753d4659477b14d5  launcher/bird-launcher.c:select_current
 c7d94f5427b1fddd  launcher/bird-launcher.c:write_handoff_action
 0742f91290053a0d  kernel/rocknix/stock-root/bird-early.sh:root-ready
 b292513a91b01fad  kernel/rocknix/stock-root/bird-early.sh:watchdog
@@ -57,5 +57,8 @@ b292513a91b01fad  kernel/rocknix/stock-root/bird-early.sh:watchdog
 3d5ba17d2b0fc985  bird-second-card.py
 7c91a6192e3b2726  kernel/rocknix/provision/two_lines.py
 b8af6d365971d94b  kernel/rocknix/stock-root/post-flash.sh
-8d830d27244d89f6  tools/system/early-ahead.c:ahead
+591d3ff013bbe785  tools/system/early-ahead.c:ahead
+83bd14ddfea21806  kernel/rocknix/stock-root/bird-wait-tf1.c:wait_file
+85b5e56cb53d1af1  kernel/rocknix/stock-root/bird-wait-tf1.c:wait_change
+f9f3c644036bc994  kernel/rocknix/stock-root/bird-wait-tf1.c:open_partitions
 575293d0ffdab482  kernel/rocknix/build-stock-root-early-initramfs.sh:bird_ahead_end

@@ -75,6 +75,24 @@ def branches(code, address):
         yield address + off + 4 * (far - (far >> bits - 1 << bits))
 
 
+def available_to_driver(start, code, driver, high):
+    """The rescan, drain and request for shutdown must work with a silent card."""
+    return not overlap(start, len(code), driver, high) and not any(
+        driver <= target < high for target in branches(code, start))
+
+
+def check_count(start, code, low, blocks, driver):
+    """Entering can fault. Once the writer owns the RTC word it must not fault for more code."""
+    end = start + len(code)
+    block = 128 << 10  # as in bird-late.c
+    if (not code or (start | end) & 3 or
+            not (end <= low or blocks <= start < end <= driver and start // block == (end - 1) // block)):
+        raise ValueError("the RTC count writer must be in front or within one of the driver's blocks")
+    if (any(not start <= target < end for target in branches(code, start)) or
+            any(word & 0xfffffc1f in (0xd61f0000, 0xd63f0000) for word, in struct.iter_unpack("<I", code))):
+        raise ValueError("the RTC count writer must not call out")
+
+
 def reached(starts, functions, read):
     """All functions that these run, through direct calls. functions: sorted (address, name), read: the bytes from, to."""
     places = [at for at, _ in functions]
@@ -287,6 +305,15 @@ def audit(path):
         named, writers = {}, {}
         for symbol in symtab.iter_symbols():
             if symbol["st_info"]["type"] == "STT_FUNC" and symbol["st_shndx"] != "SHN_UNDEF":
+                if "bird_late_write_count" in syms and symbol.name.split(".")[0] in (
+                        "mmc_recheck_boot_card", "sunxi_mmc_before_reset", "bird_late_now",
+                        "bird_late_write_count", "bird_late_close", "bird_late_ends"):
+                    start = symbol["st_value"]
+                    code = read(start, start + symbol["st_size"])
+                    if symbol.name == "bird_late_write_count":
+                        check_count(start, code, low, blocks, syms["bird_driver_end"])
+                    elif not available_to_driver(start, code, syms["bird_driver_end"], high):
+                        raise ValueError(f"{symbol.name} needs code still on the card")
                 named.setdefault(symbol["st_value"], symbol.name)
                 name = symbol.name.split(".")[0]
                 if name in WRITERS.values() or name in ("bring", "bird_late_patch"):

@@ -23,6 +23,9 @@ tmp = Path(tempfile.mkdtemp(prefix="bird-fatseal."))
 gate = tmp / "fsck.vfat"
 subprocess.run(["cc", "-O2", "-Wall", "-Wextra", "-Werror", "-DEARLY_FATSEAL_HOST",
                 str(ROOT / "tools/system/early-fatseal.c"), "-o", str(gate)], check=True)
+batch = tmp / "batch"
+subprocess.run(["cc", "-Os", "-Wall", "-Wextra", "-Werror", "-DEARLY_FATSEAL_HOST", "-DBIRD_SEAL_READS=1",
+                str(ROOT / "tools/system/early-fatseal.c"), "-o", str(batch)], check=True)
 GATE = [gate]
 calls = tmp / "calls"
 checker = tmp / "checker"
@@ -123,6 +126,25 @@ def sealed(image):
     reserved = layout(image)[0]
     return piece(image, (reserved - 1) * 512, 512)
 
+
+# Feed identical bytes to both checkers. Compare the decision, the actual
+# fsck calls and the whole resulting image, including any new seal.
+for extra in ((), ("-F", "-c", "1", "-R", "16"), ("-F", "-c", "2", "-R", "64")):
+    image = volume("batch.img", *extra)
+    count = layout(image)[0]
+    for step, at in (("new", None), ("sealed", None), ("reserved", 512*3+91),
+                     ("last before seal", 512*(count-1)-1), ("seal", 512*(count-1)+19),
+                     ("root", (count + 2*layout(image)[1])*512 + 13)):
+        if at is not None:
+            flip(image, at)
+        original = parts(image)
+        GATE = [gate]
+        decision, after = check(image)[:2], parts(image)
+        restore(image, original)
+        GATE = [batch]
+        ok(f"batch {count} {step}", check(image)[:2] == decision and parts(image) == after)
+GATE = [gate]
+image.unlink()
 
 image = volume("bird.img")
 reserved, fat_sectors, cluster = layout(image)
@@ -326,27 +348,30 @@ ok("second table only: not seen (documented)", check(image)[:2] == (0, 0))
 FLAGS = ("-Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables -fno-pic -no-pie "
          "-static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start").split()
 cross, user = shutil.which("aarch64-linux-gnu-gcc"), shutil.which("qemu-aarch64")
-if cross and user:
-    subprocess.run([cross, *FLAGS, f'-DEARLY_FATSEAL_FSCK="{checker}"',
-                    str(ROOT / "tools/system/early-fatseal.c"), "-o", str(tmp / "device")], check=True)
-    GATE = [user, str(tmp / "device")]
-    image = volume("bird.img")
-    ok("device build: first start runs the full check", check(image)[:2] == (0, 1))
-    ok("device build: sealed", sealed(image).startswith(b"BIRDFATSEAL\x01"))
-    host = [gate]
-    GATE, device = host, GATE
-    ok("device build: same seal as the host build", check(image)[:2] == (0, 0))
-    GATE = device
-    status, ran, out = check(image)
-    ok("device build: unchanged volume skips the check", (status, ran) == (0, 0) and "fsck.fat skipped" in out)
-    tool("mcopy", "-i", image, tmp / "c", "::bird/new.bin")
-    ok("device build: a change runs the full check", check(image)[:2] == (0, 1))
-    ok("device build: skipped again", check(image)[:2] == (0, 0))
-    flip(image, 65)
-    ok("device build: repaired and checked again, status passed on", check(image)[:2] == (1, 2))
-    ok("device build: other arguments go to fsck.fat", check(image, "-n")[:2] == (0, 1))
+native = sys.platform == "linux" and os.uname().machine == "aarch64"
+if cross and (native or user):
+    runner = [] if native else [user]
+    for reads in (0, 1):
+        subprocess.run([cross, *FLAGS, f"-DBIRD_SEAL_READS={reads}", f'-DEARLY_FATSEAL_FSCK="{checker}"',
+                        str(ROOT / "tools/system/early-fatseal.c"), "-o", str(tmp / "device")], check=True)
+        GATE = [*runner, str(tmp / "device")]
+        image = volume("bird.img")
+        ok("device build: first start runs the full check", check(image)[:2] == (0, 1))
+        ok("device build: sealed", sealed(image).startswith(b"BIRDFATSEAL\x01"))
+        host = [gate]
+        GATE, device = host, GATE
+        ok("device build: same seal as the host build", check(image)[:2] == (0, 0))
+        GATE = device
+        status, ran, out = check(image)
+        ok("device build: unchanged volume skips the check", (status, ran) == (0, 0) and "fsck.fat skipped" in out)
+        tool("mcopy", "-i", image, tmp / "c", "::bird/new.bin")
+        ok("device build: a change runs the full check", check(image)[:2] == (0, 1))
+        ok("device build: skipped again", check(image)[:2] == (0, 0))
+        flip(image, 65)
+        ok("device build: repaired and checked again, status passed on", check(image)[:2] == (1, 2))
+        ok("device build: other arguments go to fsck.fat", check(image, "-n")[:2] == (0, 1))
 else:
-    print("skip - device build (needs aarch64-linux-gnu-gcc and qemu-aarch64)")
+    print("skip - device build (needs aarch64-linux-gnu-gcc and either Linux arm64 or qemu-aarch64)")
 
 shutil.rmtree(tmp)
 print(f"PASS: {passed} checks")

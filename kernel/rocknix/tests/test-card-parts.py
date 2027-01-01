@@ -206,7 +206,8 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     assemble_files(work, parts, work/"full.img", host_fs=True, grow=True)
 
     card_parts.CHUNK = 2 << 20  # make several parts of one pack
-    plan = card_parts.split(work/"full.img", work/"parts", RELEASE, PACKS, CHOICES, TILES, APPS, LANGUAGES, LANGUAGE)
+    plan = card_parts.split(work/"full.img", work/"parts", RELEASE, PACKS, CHOICES, TILES, APPS, LANGUAGES, LANGUAGE,
+                            unsigned_fixture=True)
     assert set(plan["languages"]) == {"es", "pt"}
     assert set(plan["packs"]) == set(bodies) and set(plan["apps"]) == {"clock", "radio", "xmbird"}
     assert plan["apps"]["xmbird"]["menu"] == "1" and "menu" not in plan["apps"]["clock"]
@@ -512,6 +513,7 @@ with tempfile.TemporaryDirectory(prefix="bird-card-signed.") as name:
         host_fs=True), work/"made")
     packs = f"Bird/runtime/{RELEASE}/packs"
     plan = card_parts.split(work/"full.img", work/"parts", RELEASE, packs, CHOICES, TILES, None, LANGUAGES, LANGUAGE)
+    assert plan["model"] == offline.CONTRACT["model"]
     assert {"es", "pt"} <= set(plan["languages"]), "the signed image carries the menu's languages"
     assert set(plan["packs"]) == set(PARTS)
 

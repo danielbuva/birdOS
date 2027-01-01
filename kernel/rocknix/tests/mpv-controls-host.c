@@ -195,6 +195,13 @@ int main(void) {
     }
 
     reset_fixture(&state, &queue);
+#ifdef BIRD_DEVICE_NO_STICKS
+    key(&state, &queue, BTN_MODE, 1);
+    key(&state, &queue, BIRD_BUTTON_X, 1);
+    key(&state, &queue, BIRD_BUTTON_X, 0);
+    key(&state, &queue, BTN_MODE, 0);
+    ok &= check(!queue.count, "changing the global D-pad must not also control the video");
+#endif
     for (index = 0U; index < sizeof(regular_codes) / sizeof(regular_codes[0]);
          index++) {
         key(&state, &queue, regular_codes[index], 1);

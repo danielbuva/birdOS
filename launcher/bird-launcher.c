@@ -441,7 +441,8 @@ static int frame_x = FRAME_HOME_X;
 #define MENU_TEXT_WINDOW_H (7 * MENU_ITEM_SCALE_Y)
 #define MENU_FOOTER_X FRAME_HOME_X
 #define MENU_FOOTER_Y ((int)RG34XX_FB_HEIGHT - 76)
-#define MENU_FOOTER_H 76
+/* The last row we ever restore is the bottom of a wide help glyph. */
+#define MENU_FOOTER_H (MENU_HELP_TOP + MENU_STATUS_INK_H - MENU_FOOTER_Y)
 /* The note under the list. Two lines fill the gap; one line is centred in it. */
 #define MENU_STATUS_Y ((int)RG34XX_FB_HEIGHT - 73)
 #define MENU_NOTE2_Y ((int)RG34XX_FB_HEIGHT - 51)
@@ -671,6 +672,9 @@ static int favorites_loaded;
 static int favorites_unresolved;
 static u32 favorite_count;
 static u8 favorites[CATALOG_FAVORITES_BYTES];
+/* The rest is still zero from process start. A shorter catalog must
+ * not hide old favorite bits from a later clear or a frame restore. */
+static u32 favorite_span = (CATALOG_ENTRY_COUNT + 7U) / 8U;
 static u16 favorite_indices[CATALOG_ENTRY_CAPACITY];
 /* Search (bird-search.h): what was typed, the games that match, the lit key.
  * The selection is a result, or SEARCH_KEYS on the keyboard. */
@@ -3325,7 +3329,9 @@ static __attribute__((noinline, minsize)) void load_favorite_line(const char *li
 
 __attribute__((noinline, minsize)) static void clear_favorites(void) {
     u32 i;
-    for (i = 0; i < sizeof(favorites); i++) favorites[i] = 0;
+    u32 bytes = catalog_favorites_bytes();
+    if (bytes > favorite_span) favorite_span = bytes;
+    for (i = 0; i < favorite_span; i++) favorites[i] = 0;
     favorite_count = 0;
     favorite_place_count = 0;
 }
@@ -4305,7 +4311,7 @@ __attribute__((noinline, minsize)) static void restore_frame_resume_snapshot(
     favorites_unresolved = (int)state->favorites_unresolved;
     for (offset = 0; offset < state->favorites_bytes; offset++)
         favorites[offset] = state->favorites[offset];
-    for (; offset < sizeof(favorites); offset++) favorites[offset] = 0U;
+    for (; offset < favorite_span; offset++) favorites[offset] = 0U;
     favorite_count = read_favorite_bitmap(favorites, favorite_indices);
     favorite_place_count = state->favorite_place_count;
     for (offset = 0; offset < favorite_place_count; offset++)
@@ -5366,6 +5372,14 @@ static int copy_static_base(void) {
 #endif
 }
 
+/* The palette can survive an unreadable picture. Match draw_static_base. */
+static u32 plain_footer_color(void) {
+#ifdef BIRD_STATIC_BASE_PATH
+    if (picture_colors.magic) return picture_colors.palette.background;
+#endif
+    return BIRD_BACKGROUND_FILL;
+}
+
 static void capture_footer_background(void) {
     u32 row;
 #ifdef BIRD_SOLID_BACKGROUND
@@ -5393,9 +5407,12 @@ static void restore_footer_background(int y, int height) {
     u32 row;
     int source_y = y - MENU_FOOTER_Y;
     if (source_y < 0 || source_y + height > MENU_FOOTER_H) return;
-    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) {
+    int mapped = framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888 &&
+                 static_base_is_available();
+    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
+        (!mapped && !footer_background_captured)) {
         rectangle(MENU_FOOTER_X, y, MENU_TOP_BAR_WIDTH, height,
-                  BIRD_BACKGROUND_FILL);
+                  plain_footer_color());
         return;
     }
     BIRD_PROFILE_RECTANGLE(MENU_FOOTER_X, y, MENU_TOP_BAR_WIDTH, height);
@@ -5405,7 +5422,7 @@ static void restore_footer_background(int y, int height) {
             (u64)(y + (int)row) * RG34XX_FB_STRIDE +
             MENU_FOOTER_X * 4U);
         u32 pairs = MENU_TOP_BAR_WIDTH / 2U;
-        if (static_base_is_available()) {
+        if (mapped) {
 #ifdef BIRD_STATIC_BASE_PATH
             source = (const u64 *)(static_base + THEME_RESTORE_FOOTER_OFFSET +
                 (u64)(y + (int)row - THEME_RESTORE_FOOTER_Y0) *
@@ -5414,13 +5431,8 @@ static void restore_footer_background(int y, int height) {
 #else
             source = 0;
 #endif
-        } else if (footer_background_captured)
-            source = footer_background +
-                (u32)(source_y + (int)row) * pairs;
-        else {
-            rectangle(MENU_FOOTER_X, y + (int)row,
-                      MENU_TOP_BAR_WIDTH, 1, BIRD_BACKGROUND_FILL);
-            continue;
+        } else {
+            source = footer_background + (u32)(source_y + (int)row) * pairs;
         }
         UNROLLED(4)
         while (pairs >= 4U) {
@@ -5473,9 +5485,10 @@ static const struct { u16 x, y, width, height; } beside_cover[] = {
      BESIDE_X + BESIDE_WIDTH - FRAME_HOME_X - MENU_TOP_BAR_WIDTH,
      BESIDE_H + MENU_SHADOW_H},
 };
-#define BESIDE_COVER_SIDE ((FRAME_HOME_X - FRAME_ASIDE_X) / 2) /* 76 on 720 */
-#define BESIDE_COVER_PAIRS (BESIDE_COVER_SIDE * 40 + BESIDE_COVER_SIDE * 291 + 2 * 3 + \
-    BESIDE_COVER_SIDE * 28 + BESIDE_COVER_SIDE * 359)
+/* The two ends and the gap together span two side strips of the
+ * picture's height, plus the four pixels across the start of the shadow. */
+#define BESIDE_COVER_PAIRS ((FRAME_HOME_X - FRAME_ASIDE_X) * (BESIDE_H + MENU_SHADOW_H) + \
+                            2 * MENU_SHADOW_H)
 static u64 beside_background[BESIDE_COVER_PAIRS];
 static int beside_background_captured;
 
@@ -5541,6 +5554,9 @@ static void draw_static_base(const struct launcher_palette *palette) {
         else draw_static_chrome(palette);
         return;
     }
+    /* A generated footer needs only its fill color. Keep the saved artwork
+     * untouched when drawing from a mapped file above. */
+    footer_background_captured = 0;
     /* The fallback writes every visible pixel exactly once. It reproduces the
      * final static chrome without first clearing the full frame and then
      * overpainting large panels, keeping Phase 5A inside one-page traffic. */
@@ -6247,26 +6263,36 @@ static __attribute__((noinline, minsize)) const char *selected_action(void) {
         const char *word = served[selected_node() - SERVED_FIRST].a;
         return word && *word ? word : 0;
     }
-    if (kind == MENU_KIND_INFO || row_is_muted(selection)) return 0;
+    if (kind == MENU_KIND_INFO) {
+#ifdef BIRD_DEVICE_NO_STICKS
+        if (storage_ready && !menu_lock && selected_node() == MENU_NODE_MANAGE_CONTROLS_KEYS_DPAD)
+            return menu_word[WORD_CHANGE];
+#endif
+        return 0;
+    }
+    if (row_is_muted(selection)) return 0;
     return menu_word[on_language_row() ? WORD_OPEN :
                      node_changes_here(selected_node()) ? WORD_CHANGE : WORD_SELECT];
 }
 
 /* Whether Y does something: it adds the row to Favorites or a collection, and
  * on a collection's name it edits that. */
-static __attribute__((noinline, minsize)) int on_collection_row(void) {
-    u32 item = item_on_row(selection);
+static int collection_item(u32 item) {
     return item >= ITEM_COLLECTION && item < ITEM_NEW_COLLECTION && item_exists(item);
 }
 
+static __attribute__((noinline, minsize)) int on_collection_row(void) {
+    return collection_item(item_on_row(selection));
+}
+
 static __attribute__((noinline, minsize)) int selected_can_be_favorite(void) {
-    if (menu_lock) return 0;
-    if (view == VIEW_ADD) return 0;
-    if (on_collection_row()) return 1;
-    if (view == VIEW_COLLECTIONS) return 0;
-    return view == VIEW_GAMES || view == VIEW_FAVORITES ||
-           view == VIEW_COLLECTION ||
-           item_can_be_favorite(item_on_row(selection));
+    if (menu_lock || view == VIEW_ADD || view == VIEW_CHOICES) return 0;
+    if (view == VIEW_COLLECTIONS) return selection < collection_count;
+    if (view == VIEW_GAMES || view == VIEW_FAVORITES || view == VIEW_COLLECTION)
+        return 1;
+    /* A Home tile may need a catalogue lookup. Resolve it once per row. */
+    u32 item = item_on_row(selection);
+    return collection_item(item) || item_can_be_favorite(item);
 }
 
 static __attribute__((noinline, minsize)) int selected_can_go_home(void) {
@@ -6285,9 +6311,6 @@ static __attribute__((noinline, minsize)) int selected_can_go_home(void) {
 static int choices_of_game(void);
 
 static __attribute__((noinline, minsize)) u32 random_scope(void) {
-    u32 item = item_on_row(selection);
-    /* On a page the row's own node: a Home tile's item may not be a node. */
-    u32 node = view == VIEW_MENU ? selected_node() : 0U;
     /* On a game's Start page X opens the game's page, so the footer every
      * look draws for X says so. Put back at the next footer elsewhere. */
     static const char *x_word;
@@ -6306,6 +6329,8 @@ static __attribute__((noinline, minsize)) u32 random_scope(void) {
                        view != VIEW_MEDIA_CATEGORIES && current_count() > 1U
                    ? RANDOM_HERE : RANDOM_NONE;
     if (view == VIEW_MENU) {
+        /* The row's own node, even when a Home tile stands for a game. */
+        u32 node = selected_node();
         if (served_row(node)) {
             const char *word = served[node - SERVED_FIRST].x;
             if (!word || !*word) return RANDOM_NONE;
@@ -6322,10 +6347,11 @@ static __attribute__((noinline, minsize)) u32 random_scope(void) {
                        list_count(menu_node[node].target)
                    ? RANDOM_INSIDE : RANDOM_NONE;
     }
-    if (view == VIEW_SYSTEMS || view == VIEW_COLLECTIONS ||
-        (view == VIEW_MEDIA_CATEGORIES && item >= ITEM_NODE))
-        return item_exists(item) && (item >= ITEM_SYSTEM) ? RANDOM_INSIDE
-                                                          : RANDOM_NONE;
+    if (view == VIEW_SYSTEMS || view == VIEW_COLLECTIONS || view == VIEW_MEDIA_CATEGORIES) {
+        u32 item = item_on_row(selection);
+        if (view != VIEW_MEDIA_CATEGORIES || item >= ITEM_NODE)
+            return item >= ITEM_SYSTEM && item_exists(item) ? RANDOM_INSIDE : RANDOM_NONE;
+    }
     return current_count() - first_file_row() > 1U ? RANDOM_HERE : RANDOM_NONE;
 }
 
@@ -6553,7 +6579,6 @@ static void draw_screen(void) {
     LOOK(if ((look_drew = (u8)look_frame())) return;)
     load_launcher_palette(&palette);
     draw_static_base(&palette);
-    capture_footer_background();
     draw_header(&palette);
     draw_content(&palette);
     draw_battery_status(palette.charging, palette.ink, palette.panel);
@@ -6580,7 +6605,6 @@ static void draw_interactive_screen(void) {
      * UI so verified inherited-frame builds can omit the duplicate early
      * wallpaper without losing it on the first view change. */
     draw_static_chrome(&palette);
-    capture_footer_background();
     if (pending_launch.kind != PENDING_LAUNCH_NONE ||
         (pending_render_invalid & RENDER_INVALID_PENDING_STATUS))
         clear_note();
@@ -6616,11 +6640,12 @@ static void draw_startup_base(void) {
     displayed_battery_percent = -1;
 }
 
-static void draw_startup_menu_overlay(void) {
+static void draw_startup_menu_overlay(int inherited) {
     struct launcher_palette palette;
     LOOK(if ((look_drew = (u8)look_frame())) return;)
     load_launcher_palette(&palette);
-    capture_footer_background();
+    /* Only an inherited picture can have artwork with no file to read. */
+    if (inherited) capture_footer_background();
     draw_header(&palette);
     draw_content(&palette);
     draw_battery_status(palette.charging, palette.ink, palette.panel);
@@ -7566,6 +7591,10 @@ static __attribute__((noinline, minsize)) const char *selected_note(void) {
         return menu_word[WORD_GAMES_NONE_NOTE];
     if (node->kind == MENU_KIND_INFO && node->target == MENU_INFO_VERSION)
         return MENU_VERSION_NOTE;
+#ifdef BIRD_DEVICE_NO_STICKS
+    if (storage_ready && node->kind == MENU_KIND_INFO && node->target == MENU_INFO_KEYS_DPAD)
+        return menu_keys[MENU_INFO_KEYS_DPAD - MENU_INFO_KEYS];
+#endif
     if (node->kind == MENU_KIND_INFO && node->target >= MENU_INFO_KEYS)
         return menu_word[WORD_SHORTCUT_NOTE];
     if (node->kind == MENU_KIND_INFO)
@@ -7696,6 +7725,17 @@ static __attribute__((noinline, minsize)) void read_player_name(void) {
     (void)append_text(players_text, 0U, line);
 }
 
+#ifdef BIRD_DEVICE_NO_STICKS
+#define BIRD_DPAD_SMALL
+#include "bird-dpad-mode.h"
+#undef BIRD_DPAD_SMALL
+
+static const char *pad_label(int mode) {
+    return mode == PAD_PER_GAME ? "PER GAME" :
+        menu_word[mode == PAD_STICK ? WORD_ON : mode == PAD_BUTTONS ? WORD_OFF : WORD_NOT_SAVED];
+}
+#endif
+
 /* What the page's rows about the handheld say, after the page is on screen.
  * The memory row is read once a launcher. */
 static __attribute__((noinline, minsize)) void refresh_page_info(void) {
@@ -7731,6 +7771,13 @@ static __attribute__((noinline, minsize)) void refresh_page_info(void) {
             (void)append_text(text, length, MENU_VERSION);
         } else if (node->target == MENU_INFO_TIME_LEFT) {
             read_time_left(text, length);
+#ifdef BIRD_DEVICE_NO_STICKS
+        } else if (node->target == MENU_INFO_KEYS_DPAD) {
+            /* Storage made A available while this row was selected. */
+            if (row == selection && !info_text[node->target][0])
+                pending_render_invalid |= RENDER_INVALID_HELP;
+            (void)append_room(text, length, pad_label(pad_choice()), sizeof(info_text[0]) - 1U);
+#endif
         } else if (node->target >= MENU_INFO_KEYS) {
             (void)append_text(text, length, menu_keys[node->target - MENU_INFO_KEYS]);
         } else {
@@ -8581,6 +8628,14 @@ static __attribute__((noinline, minsize)) int select_current(void) {
         change_setting(1);
         rendered = 1;
     } else if (view == VIEW_MENU && selected_kind() == MENU_KIND_INFO) {
+#ifdef BIRD_DEVICE_NO_STICKS
+        if (storage_ready && !menu_lock && selected_node() == MENU_NODE_MANAGE_CONTROLS_KEYS_DPAD) {
+            if (pad_update(PAD_CYCLE, 0) == PAD_BAD)
+                draw_status_with(menu_word[WORD_NOT_SAVED]);
+            else
+                refresh_page_info();
+        }
+#endif
         rendered = 1;
     } else if (view == VIEW_MENU && selected_kind() == MENU_KIND_POWER) {
         if (pending_launch.kind != PENDING_LAUNCH_NONE) {
@@ -9371,6 +9426,26 @@ static int handle_batched_input_event(struct navigation_batch *batch,
     struct input_event press;
     if (event->type != EV_KEY) return dispatch_input_event(batch, event);
     if (event->code != BTN_MODE) {
+#ifdef BIRD_DEVICE_NO_STICKS
+        /* Match the physical chord after the launcher's button mapping. */
+        if (menu_armed && event->value == 1 && event->code == layout_code(button_layout, BTN_WEST)) {
+            menu_cancel();
+            if (storage_ready && !menu_lock && !code_state) {
+                int next = pad_update(PAD_TOGGLE, 0);
+                if (next == PAD_BAD)
+                    toast_say(TOAST_WARNING, TOAST_STAY_MS, menu_word[WORD_NOT_SAVED]);
+                else {
+                    char line[TOAST_LINE];
+                    u32 end = append_text(line, 0U, menu_node[MENU_NODE_MANAGE_CONTROLS_KEYS_DPAD].label);
+                    (void)append_text(line, append_text(line, end, "  "), pad_label(next));
+                    if (view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_CONTROLS_KEYS)
+                        refresh_page_info();
+                    toast_say(TOAST_NOTICE, TOAST_STAY_MS, line);
+                }
+            }
+            return ACTION_NONE;
+        }
+#endif
         if (event->value == 1) menu_cancel();
         return dispatch_input_event(batch, event);
     }
@@ -9608,6 +9683,8 @@ __attribute__((noinline, minsize)) static void catalog_set_view(const struct cat
     u32 index;
     for (index = 0U; index < sizeof(struct catalog_view) / 8U; index++)
         target[index] = source[index];
+    u32 bytes = catalog_favorites_bytes();
+    if (bytes > favorite_span) favorite_span = bytes;
 }
 
 static __attribute__((noinline, minsize)) int catalog_header_magic_valid(const struct catalog_file_header *header) {
@@ -11268,7 +11345,7 @@ __attribute__((minsize)) static int application(void) {
         draw_recovery_update();
     } else if (startup_base_ready) {
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
-        draw_startup_menu_overlay();
+        draw_startup_menu_overlay(startup_work.boot_frame_reused);
     } else {
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
         draw_screen();

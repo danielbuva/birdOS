@@ -21,5 +21,5 @@ void quail_fixture_spans(short *from, short *to, bool *rows, bool *changed)
     memcpy(from, dirty_from, sizeof(dirty_from));
     memcpy(to, dirty_to, sizeof(dirty_to));
     memcpy(rows, plain, sizeof(plain));
-    *changed = dirty;
+    *changed = full_damage || dirty_bottom;
 }

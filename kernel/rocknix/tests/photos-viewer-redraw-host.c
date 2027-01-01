@@ -129,7 +129,7 @@ int main(int argc,char **argv)
         action(mode);
 #ifdef KIT_FIRST_PICTURE_PIXELS
         uint64_t writes=(uint64_t)KIT_W*KIT_H;
-        if(KIT_NARROW && (mode==FULL || mode==PAN))writes=0;
+        if(mode==FULL || mode==PAN)writes=0;
         if(mode==TILE)writes=(uint64_t)(CELL_W+8)*(CELL_H+8)+(uint64_t)CELL_W*CELL_H;
         assert(kit_first_picture_pixels==writes);
 #endif

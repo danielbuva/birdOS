@@ -12,6 +12,12 @@
 #include "qrcodegen.h"
 #include "../../launcher/bird-device-contract.h"
 #include "../../launcher/bird-menu-dim.h"
+#ifdef BIRD_DEVICE_NO_STICKS
+#include "../../launcher/bird-dpad-mode.h"
+#ifndef BIRD_DPAD_OSD
+#define BIRD_DPAD_OSD "/run/bird/osd-target"
+#endif
+#endif
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -21,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/inotify.h>
+#include <sys/stat.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <time.h>
@@ -41,6 +48,9 @@
 #endif
 #ifndef KIT_DIM_AFTER
 #define KIT_DIM_AFTER (getenv("KIT_DIM_AFTER") ? atoi(getenv("KIT_DIM_AFTER")) : (int)MENU_DIM_AFTER_MS)
+#endif
+#ifndef KIT_LANGUAGE_FILE
+#define KIT_LANGUAGE_FILE "/storage/bird-data/Bird/state/language"
 #endif
 #ifndef KIT_LOOK
 #define KIT_LOOK (getenv("KIT_LOOK") ? getenv("KIT_LOOK") : BIRD_LOOK_FILE)
@@ -67,9 +77,17 @@ static volatile uint32_t *panel;
 static uint32_t background[KIT_W];
 static bool plain[KIT_H], exposed;
 static short dirty_from[KIT_H], dirty_to[KIT_H];
-static bool dirty, qr_shown;
+static bool full_damage, qr_shown;
+static int dirty_top = KIT_H, dirty_bottom;
 static void (*on_show)(void);
 static bool grab_wanted, grabbed;
+#ifdef BIRD_DEVICE_NO_STICKS
+static void (*dpad_change)(void);
+void kit_on_dpad(void (*change)(void))
+{
+    dpad_change = change;
+}
+#endif
 
 #ifndef KIT_PAGE
 #define paged false             /* and the compiler leaves the rest out */
@@ -114,12 +132,27 @@ static uint32_t *write_row(int y)
     return row;
 }
 
+const uint32_t *kit_read_row(int y)
+{
+    if (y < 0 || y >= KIT_H)
+        return NULL;
+    return plain[y] ? background : canvas + y * KIT_W;
+}
+
 uint32_t *kit_rows(int y, int height)
 {
     if (y < 0 || y >= KIT_H || height < 1 || height > KIT_H - y)
         return NULL;
     for (int i = y; i < y + height; i++)
         write_row(i);
+    return canvas + y * KIT_W;
+}
+
+uint32_t *kit_replace_rows(int y, int height)
+{
+    if (y < 0 || y >= KIT_H || height < 1 || height > KIT_H - y)
+        return NULL;
+    memset(plain + y, 0, (size_t)height);
     return canvas + y * KIT_W;
 }
 
@@ -135,13 +168,29 @@ uint32_t *kit_canvas(void)
 
 void kit_changed(int x, int y, int w, int h)
 {
+    if (full_damage)
+        return;
     int right = x + w, bottom = y + h;
     if (x < 0) x = 0;
     if (y < 0) y = 0;
     if (right > KIT_W) right = KIT_W;
     if (bottom > KIT_H) bottom = KIT_H;
-    if (x >= right)
+    if (x >= right || y >= bottom)
         return;
+    /* A full clear includes all later drawing until the picture is taken.
+     * Discard earlier partial marks so none can leak into the next one. */
+    if (!x && !y && right == KIT_W && bottom == KIT_H) {
+        if (dirty_bottom) {
+            memset(dirty_from, 0, sizeof(dirty_from));
+            memset(dirty_to, 0, sizeof(dirty_to));
+            dirty_top = KIT_H;
+            dirty_bottom = 0;
+        }
+        full_damage = true;
+        return;
+    }
+    if (y < dirty_top) dirty_top = y;
+    if (bottom > dirty_bottom) dirty_bottom = bottom;
     for (; y < bottom; y++) {
         if (dirty_from[y] >= dirty_to[y]) {
             dirty_from[y] = (short)x;
@@ -150,24 +199,32 @@ void kit_changed(int x, int y, int w, int h)
             if (x < dirty_from[y]) dirty_from[y] = (short)x;
             if (right > dirty_to[y]) dirty_to[y] = (short)right;
         }
-        dirty = true;
     }
 }
 
 void kit_show(void)
 {
-    if (!dirty || !panel)
+    if (!panel || (!full_damage && !dirty_bottom))
         return;
-    for (int y = 0; y < KIT_H; y++) {
-        int from = dirty_from[y], n = dirty_to[y] - from;
-        if (n > 0) {
+    if (full_damage) {
+        for (int y = 0; y < KIT_H; y++) {
             const uint32_t *row = plain[y] ? background : canvas + y * KIT_W;
-            memcpy((uint32_t *)panel + y * KIT_W + from, row + from, (size_t)n * 4);
+            memcpy((uint32_t *)panel + y * KIT_W, row, sizeof(background));
         }
-        dirty_from[y] = dirty_to[y] = 0;
+        full_damage = false;
+    } else {
+        for (int y = dirty_top; y < dirty_bottom; y++) {
+            int from = dirty_from[y], n = dirty_to[y] - from;
+            if (n > 0) {
+                const uint32_t *row = plain[y] ? background : canvas + y * KIT_W;
+                memcpy((uint32_t *)panel + y * KIT_W + from, row + from, (size_t)n * 4);
+            }
+            dirty_from[y] = dirty_to[y] = 0;
+        }
+        dirty_top = KIT_H;
+        dirty_bottom = 0;
     }
     __sync_synchronize();
-    dirty = false;
     if (on_show)
         on_show();
 }
@@ -179,20 +236,25 @@ void kit_on_show(void (*shown)(void))
 
 bool kit_damage(int *x, int *y, int *w, int *h)
 {
-    int left = KIT_W, right = 0, top = KIT_H, bottom = 0;
-    if (!dirty)
+    if (full_damage) {
+        full_damage = false;
+        *x = *y = 0;
+        *w = KIT_W, *h = KIT_H;
+        return true;
+    }
+    if (!dirty_bottom)
         return false;
-    for (int row = 0; row < KIT_H; row++) {
+    int left = KIT_W, right = 0;
+    for (int row = dirty_top; row < dirty_bottom; row++) {
         if (dirty_from[row] < dirty_to[row]) {
             if (dirty_from[row] < left) left = dirty_from[row];
             if (dirty_to[row] > right) right = dirty_to[row];
-            if (row < top) top = row;
-            bottom = row + 1;
         }
         dirty_from[row] = dirty_to[row] = 0;
     }
-    dirty = false;
-    *x = left, *y = top, *w = right - left, *h = bottom - top;
+    *x = left, *y = dirty_top, *w = right - left, *h = dirty_bottom - dirty_top;
+    dirty_top = KIT_H;
+    dirty_bottom = 0;
     return true;
 }
 
@@ -242,7 +304,12 @@ static void paint(int x, int y, int w, int h, uint32_t color)
             continue;
         uint32_t *row = write_row(y);
         KIT_COUNT_PIXELS(right - x);
-        for (int i = x; i < right; i++)
+        /* A large clock digit fills many short rows. Store four pixels
+         * at a time without touching the start of the next stroke. */
+        int i = x;
+        for (; i + 4 <= right; i += 4)
+            row[i] = row[i + 1] = row[i + 2] = row[i + 3] = color;
+        for (; i < right; i++)
             row[i] = color;
     }
 }
@@ -255,11 +322,35 @@ void kit_fill(int x, int y, int w, int h, uint32_t color)
     kit_changed(x, y, w, h);
 }
 
+/* Most text is made of one-, two- or three-pixel squares. Write the
+ * common case directly when all the rows already have their background.
+ * Keep clipping and untouched rows on the ordinary paint path. */
+static void paint_square(int x, int y, int w, int h, uint32_t color)
+{
+    if (w != h || w < 1 || w > 3 || x < 0 || x > KIT_W - w || y < 0 || y > KIT_H - h ||
+        plain[y] || (w > 1 && plain[y + 1]) || (w > 2 && plain[y + 2])) {
+        paint(x, y, w, h, color);
+        return;
+    }
+#ifdef KIT_TEXT_AUDIT
+    kit_audit_paint(x, y, w, h);
+#endif
+    KIT_COUNT_PIXELS(w * h);
+    uint32_t *p = canvas + y * KIT_W + x;
+    p[0] = color;
+    if (w > 1)
+        p[1] = p[KIT_W] = p[KIT_W + 1] = color;
+    if (w > 2) {
+        p[2] = p[KIT_W + 2] = color;
+        p[2 * KIT_W] = p[2 * KIT_W + 1] = p[2 * KIT_W + 2] = color;
+    }
+}
+
 /* The letters, shared with the Wi-Fi screen. */
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
-#define rectangle paint
+#define rectangle paint_square
 #define string_length(s) ((int)strlen(s))
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -267,7 +358,9 @@ typedef uint32_t u32;
 #ifdef KIT_TEXT_AUDIT
 #define BIRD_WORDS_AUDIT_FALLBACK kit_audit_fallback
 #endif
+#define BIRD_WORDS_MEMCHR
 #include "../../launcher/bird-words.h"
+#undef BIRD_WORDS_MEMCHR
 #ifdef KIT_TEXT_AUDIT
 #undef BIRD_WORDS_AUDIT_FALLBACK
 #endif
@@ -277,68 +370,70 @@ typedef uint32_t u32;
 
 /* ---- The person's language (docs/LANGUAGES.md) ---- */
 
-/* A whole file with a 0 after it, or NULL. */
-static char *whole(const char *path, long *size)
-{
-    FILE *file = fopen(path, "re");
-    char *text = NULL;
-    if (!file)
-        return NULL;
-    if (!fseek(file, 0, SEEK_END) && (*size = ftell(file)) >= 0 && *size < 1 << 20 &&
-        !fseek(file, 0, SEEK_SET) && (text = malloc((size_t)*size + 1))) {
-        *size = (long)fread(text, 1, (size_t)*size, file);
-        text[*size] = 0;
-    }
-    fclose(file);
-    return text;
-}
-
-/* What the menu's setting says, and that language's words. English has none, and
- * then nothing is read but the setting. */
+/* The setting and an explicit language switch use the same loader.
+ * A successful file owns the strings already handed to an app. */
 static bool words_done;
 
-static void words_start(void)
+static bool words_read(int fd, char *out, size_t size, off_t at)
 {
-    const char *folder = getenv("KIT_WORDS"), *chosen = getenv("KIT_LANGUAGE");
-    char code[8] = "", path[256];
-    long size = 0;
-    if (words_done)
-        return;
-    words_done = true;
-    if (!folder)
-        folder = "/storage/bird-data/Bird/languages";
-    if (chosen)
-        snprintf(code, sizeof(code), "%s", chosen);
-    else {
-        FILE *file = fopen("/storage/bird-data/Bird/state/language", "re");
-        if (file) {
-            if (!fgets(code, sizeof(code), file))
-                *code = 0;
-            fclose(file);
-        }
+    while (size) {
+        ssize_t n = pread(fd, out, size, at);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return false;
+        size -= (size_t)n;
+        out += n;
+        at += n;
     }
-    code[strcspn(code, "\r\n ")] = 0;
-    if (!*code || strchr(code, '/') || strchr(code, '.'))
-        return;
-    snprintf(path, sizeof(path), "%s/%s.birdlang", folder, code);
-    char *file = whole(path, &size);
-    if (file && !words_file(file, size))
-        free(file);
+    return true;
 }
 
 void kit_language(const char *code)
 {
-    char path[256];
-    const char *folder = getenv("KIT_WORDS");
-    long size = 0;
     words_done = true;
-    words_text = words_end = words_glyphs = NULL;   /* English; the old words stay allocated */
+    words_text = words_end = words_glyphs = NULL;
     if (!*code || strchr(code, '/') || strchr(code, '.'))
         return;
-    snprintf(path, sizeof(path), "%s/%s.birdlang", folder ? folder : "/storage/bird-data/Bird/languages", code);
-    char *file = whole(path, &size);
-    if (file && !words_file(file, size))
-        free(file);
+    const char *folder = getenv("KIT_WORDS");
+    if (!folder)
+        folder = "/storage/bird-data/Bird/languages";
+    char path[256];
+    int n = snprintf(path, sizeof(path), "%s/%s.birdlang", folder, code);
+    if (n < 0 || (size_t)n >= sizeof(path))
+        return;
+
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0)
+        return;
+    /* An app uses only the words and glyphs. Leave the menu on the card. */
+    struct stat st;
+    char header[20];
+    u32 part[3];
+    if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size >= 20 && st.st_size < 1 << 20 &&
+        words_read(fd, header, sizeof(header), 0) && words_header(header, (long)st.st_size, part)) {
+        size_t size = part[1] + part[2];
+        char *data = malloc(size);
+        if (data && (!words_read(fd, data, size, 20 + part[0]) || !words_sections(data, part)))
+            free(data);
+    }
+    close(fd);
+}
+
+static long read_text(const char *path, char *text, size_t size);
+
+static void words_start(void)
+{
+    if (words_done)
+        return;
+    char code[8] = "";
+    const char *chosen = getenv("KIT_LANGUAGE");
+    if (chosen)
+        memcpy(code, chosen, strnlen(chosen, sizeof(code) - 1));
+    else
+        read_text(KIT_LANGUAGE_FILE, code, sizeof(code));
+    code[strcspn(code, "\r\n ")] = 0;
+    kit_language(code);
 }
 
 const char *kit_word(const char *english)
@@ -452,7 +547,7 @@ static int hint_measure(const char *text, int bytes)
     snprintf(part, sizeof(part), "%.*s", bytes, text);
     return letters(part) * 12;
 }
-#define HINT_PIXEL(x, y, color) paint(x, y, 1, 1, color)
+#define HINT_PIXEL(x, y, color) paint_square(x, y, 1, 1, color)
 #define HINT_LETTERS hint_letters
 #define HINT_MEASURE hint_measure
 #include "../../launcher/bird-hint.h"
@@ -689,7 +784,7 @@ static const char *dim_record(void)
 
 static long read_text(const char *path, char *text, size_t size)
 {
-    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     long n = fd < 0 ? -1 : read(fd, text, size - 1);
     if (fd >= 0)
         close(fd);
@@ -762,7 +857,7 @@ static int pendings;
 static struct kit_event (*outer_wait)(int, void *);
 static void *outer_data;
 
-void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
+static void open_window(struct kit_event (*wait)(int, void *), void *data)
 {
     words_start();
     themed = false;
@@ -770,9 +865,23 @@ void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
     read_layout();
     outer_wait = wait;
     outer_data = data;
-    exposed = true;             /* the window reads the whole canvas */
-    memset(plain, 0, sizeof(plain));
+    /* A window can copy rows straight to its surface. Keep a previously
+     * exposed canvas valid across a reopen, just as across a clear. */
+    if (!exposed)
+        for (int x = 0; x < KIT_W; x++)
+            background[x] = KIT_BACK;
+}
+
+void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
+{
+    open_window(wait, data);
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+}
+
+void kit_open_inside_page(struct kit_event (*wait)(int, void *), void *data, const char *title)
+{
+    open_window(wait, data);
+    kit_page(title);
 }
 
 int64_t kit_menu_at(void)
@@ -953,6 +1062,9 @@ void kit_close(void)
     if (panel)
         kit_light();
     grab_wanted = grabbed = false;
+#ifdef BIRD_DEVICE_NO_STICKS
+    dpad_change = NULL;
+#endif
     outer_wait = NULL;
     if (panel)
         munmap((void *)panel, sizeof(canvas));
@@ -1203,6 +1315,22 @@ static void pad_event(const struct input_event *e)
         return;
     else if (e->type == EV_KEY && e->value != 2) {
         int button = kit_button_of(e->code);
+#ifdef BIRD_DEVICE_NO_STICKS
+        /* A native screen owns the shortcut here. A game menu that has
+         * grabbed the pad, or a window under the kiosk, has its own owner.
+         * Ignore the chord's X instead of editing the current text. */
+        if (e->code == BTN_WEST && e->value && held[KIT_MENU]) {
+            menu_tap = false;
+            if (grabbed && dpad_change) {
+                dpad_change();
+                /* Stop here even when the entire chord came in a single read. */
+                push(KIT_POSTED, 0);
+            } else if (!grabbed && !grab_wanted && access(BIRD_DPAD_OSD, F_OK) && errno == ENOENT) {
+                (void)pad_update(PAD_TOGGLE, NULL);
+            }
+            return;
+        }
+#endif
         if (button == KIT_MENU) {       /* by the kernel's stamps: the app may be late */
             int64_t at = stamped && !queue_source ?
                          (int64_t)e->input_event_sec * 1000 + e->input_event_usec / 1000 : kit_now();
@@ -1414,12 +1542,6 @@ static void one_line(int y, uint32_t color, const char *text)
     kit_text_cut(50, y, WIDE, 2, color, words_of(text));
 }
 
-static void hint_line(int y, const char *text)
-{
-    kit_fill(0, y - 5, KIT_W, 27, KIT_BACK);
-    kit_hint_center(0, KIT_W, y, KIT_BAR, KIT_BACK, text);
-}
-
 #if KIT_NARROW
 void kit_status_margin(const char *text, int margin)
 {
@@ -1439,6 +1561,36 @@ void kit_status(const char *text)
     one_line(KIT_H - 76, KIT_QUIET, text);
 }
 
+/* For two complete lines of single-cell text, only paint the runs of
+ * changed characters. Use the ordinary painter for clipping, translation
+ * and glyphs that can cross a cell boundary. */
+void kit_status_change(const char *before, const char *text)
+{
+    if (paged || words_of(before) != before || words_of(text) != text) {
+        kit_status(text);
+        return;
+    }
+    int n = 0;
+    while (before[n] >= ' ' && before[n] <= '~' && text[n] >= ' ' && text[n] <= '~')
+        n++;
+    if (before[n] || text[n] || n > (WIDE + 2) / 12) {
+        kit_status(text);
+        return;
+    }
+    for (int i = 0; i < n;) {
+        if (before[i] == text[i]) {
+            i++;
+            continue;
+        }
+        int start = i;
+        while (i < n && before[i] != text[i])
+            i++;
+        int x = 50 + start * 12;
+        kit_fill(x, KIT_H - 80, (i - start) * 12, 26, KIT_BACK);
+        draw_letters(x, KIT_H - 76, 2, KIT_QUIET, text + start, i - start);
+    }
+}
+
 void kit_help(const char *text)
 {
 #ifdef KIT_PAGE
@@ -1449,8 +1601,10 @@ void kit_help(const char *text)
     kit_fill(0, KIT_H - 54, KIT_W, 54, KIT_BACK);
     if (kit_hint_two_lines(0, KIT_W, KIT_H - 49, KIT_BAR, KIT_BACK, text))
         return;
+#else
+    kit_fill(0, KIT_H - 45, KIT_W, 27, KIT_BACK);
 #endif
-    hint_line(KIT_H - 40, text);
+    kit_hint_center(0, KIT_W, KIT_H - 40, KIT_BAR, KIT_BACK, text);
 }
 
 void kit_progress(int y, int done, int all)
@@ -1495,9 +1649,9 @@ void kit_list_row(struct kit_list *l, int row)
     const char *value = l->value ? l->value(l->data, row) : NULL;
     if (value && *value) {
         char copy[64];          /* label() may reuse value()'s buffer */
-        size_t bytes = strnlen(value, sizeof(copy) - 1);
-        memcpy(copy, value, bytes);
-        copy[bytes] = 0;
+        size_t n = strnlen(value, sizeof(copy) - 1);
+        memcpy(copy, value, n);
+        copy[n] = 0;
 #if (KIT_NARROW || KIT_TALL) && defined(KIT_PICTURE_LIST)
         if (l->stack_long_value && height == 44 &&
             kit_text_width(l->label(l->data, row), l->scale) +

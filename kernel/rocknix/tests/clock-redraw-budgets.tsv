@@ -1,5 +1,5 @@
 # ARM64 static Clang/LLD 19.1.7, QEMU 10.0.13; ordinary date/time editor press.
-date-edit	36893
-date-move	60651
-time-edit	17505
-time-move	40785
+date-edit	36890
+date-move	60648
+time-edit	17502
+time-move	40782

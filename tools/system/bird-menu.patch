@@ -22,7 +22,7 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 index 7a94fb7..e05ff7f 100644
 --- a/gfx/drivers_context/drm_ctx.c
 +++ b/gfx/drivers_context/drm_ctx.c
-@@ -140,6 +140,33 @@ struct dma_buf_export_sync_file { __u32 flags; __s32 fd; };
+@@ -140,6 +140,36 @@ struct dma_buf_export_sync_file { __u32 flags; __s32 fd; };
  /* The frame clock, shared with video_frame_delay(). */
  struct bird_pace bird_pace;
  
@@ -50,13 +50,16 @@ index 7a94fb7..e05ff7f 100644
 +void bird_menu_panel_close(void)
 +{
 +   bird_menu_plane_close();
-+   bird_pace_idle(&bird_pace);
++#ifdef BIRD_PACE_TRIAL
++   void bird_pace_break(void);
++   bird_pace_break();
++#endif
 +}
 +
+ #ifdef BIRD_PACE_TRIAL
  /* The picture queued last: its GPU work, and when the core and the drawing
   * calls were done. With a spare picture its flip is over one loop later. */
- static int bird_pace_job = -1;
-@@ -900,6 +927,7 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
+@@ -900,6 +930,7 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
           && !access("/run/bird/quick-close", F_OK))
     {
        drm_restore_crtc();
@@ -64,7 +67,7 @@ index 7a94fb7..e05ff7f 100644
        drmDropMaster(g_drm_fd);
        g_drm_fd         = -1;
        drm->fd          = -1;
-@@ -914,6 +942,8 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
+@@ -914,6 +945,8 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
         * is on the panel the kernel turns the panel's picture off for that:
         * black for a refresh, and a refresh of waiting. */
        drm_restore_crtc();

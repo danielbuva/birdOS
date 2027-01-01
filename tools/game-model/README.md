@@ -99,6 +99,12 @@ the old code, except the last, which only the model shows. It is in no build yet
 | An in-game menu that could not open left the video standing still | Rare |
 | Closed and opened again while the first still saved its place: a video that nobody could see or close | A second or less |
 
+In `window.blood`, `Focus` starts once the window has the buttons. On the
+RG35XX SP this waits for a held direction, including one sent as a stick,
+to return to neutral. `Back` includes a tap of M. The
+[button model](../menu-button-model/README.md) follows M + X and the
+remembered D-pad choice while the window keeps focus.
+
 The model also checks the time between closing the lid and entering standby. A closed lid stops the stick and
 blocks button presses immediately. If the power button starts standby while the stick is held, the next movement
 step stops it even without another input report. The model assumes standby lasts at least one movement step.

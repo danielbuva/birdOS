@@ -8,7 +8,7 @@ A side check like [kernel-split/model](../kernel-split/model): no birdOS build o
 | --- | --- |
 | `gen.py` | Writes `table.blood` from `bird-init.h` and `test-bird-init.py`. `gen.py --check` fails when the table or a hand-copied piece of code changed |
 | `pid1.blood` | PID 1's schedule, the services, a chosen game or app, power off, faults |
-| `early.blood` | Before PID 1: the two-lines start (off today) and the menu's storage hand-over |
+| `early.blood` | Before PID 1: the two-lines experiment and its refusal paths and the menu's storage hand-over |
 | `restart.blood` | The supervisor ending and starting again: a crash, emergency recovery's restart, a power off, the early menu |
 | `first.blood`, `first.py` | The first game beside the supervisor, and the same with the real `supervisor.sh` and `bird-first.h`, killed at random |
 | `theme.blood` | A theme the person converted: which start, and which crash, takes it out |
@@ -20,7 +20,7 @@ A side check like [kernel-split/model](../kernel-split/model): no birdOS build o
 | `*_tests.blood`, `run.blood` | The checks, and the planted mistakes that must be found |
 
 ```sh
-python3 ../model-marks.py                    # which of the five models describe code that has changed
+python3 ../model-marks.py                    # which models describe code that has changed
 BLOOD_JOBS=1 blood test --show-output --timeout=1500      # Blood 0.0.29, about 7 minutes; one test at a time, because two of them take 11 GB each
 python3 replay.py --runs 300                 # or a handheld's log: --at COMMIT LOG
 ```
@@ -106,8 +106,26 @@ another menu may be chosen, the power may be cut. A game starts beside the write
 
 ### The reader ahead
 
-On for build 24, in no build yet. `ahead.blood`: `bird-ahead` opens both partitions beside `/init`, which ends it (32 states, every order; how Linux claims
-and closes a partition was read in 7.0.11's `block/`).
+On in the current recipe. `bird-ahead` opens both partitions beside
+`/init`, which stops it. `ahead.blood` covers all orders in 32 states.
+The claim and close rules come from Linux 7.0.11's `block/`.
+
+With `early_ahead_events=1` the two opens can wait on one watch of
+`/dev`. The reader can have the first partition open while waiting
+for the second, still without claiming a device or publishing a mark.
+This time belongs to `Starts`. Both opens completing leads to `Opens`.
+An error or a timeout leads to `GivesUp` with the descriptors closed.
+The shell can stop and reap the reader before either. The simulated
+clock in [wait-tf1.c](../../kernel/rocknix/tests/wait-tf1.c) checks
+the order of arrival, a partition that appears before the subscription
+and a single deadline for both.
+
+The optional reader changes which reads it asks for after the mark.
+It can limit release hints to the chosen folder and remember the
+neighboring folders on the first pass. It neither publishes a second
+mark nor hands a file to the checker. A missing hint still means an
+ordinary read by the consumer. These options change none of the orders
+in the model.
 
 - **No mount is ever refused**, as the reader makes its mark only after both block sizes are set, and `check_disks` ends one without a mark.
 - **Card mode and the first start's filling of the card find it gone**, and a repair of BIRD is written before the mount.

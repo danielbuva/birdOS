@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Link a kernel with its never-run functions last and weigh what is left in front.
 
-    order.py [--middle[=KB] [--middle-tables]] TREE OUT NAME...    NAME is one of the fronts below
+    order.py [--middle[=KB] [--middle-tables]] [--onward] TREE OUT NAME...    NAME is one of the fronts below
 
 TREE is a kernel built with KCFLAGS=-ffunction-sections and without names
 (nameless=1). It is only read. OUT/NAME gets the linker script, the kernel, its
@@ -33,6 +33,7 @@ to unpack the rest.
 --middle gives timed a middle part, for START's second core: what a start runs before Linux takes that core. With KB so much of what
 comes next goes with it, texts and tables too. That core has about 11 ms, and Linux waits for it.
 --middle-tables also gives it read-only data first used by that code.
+--onward includes the calls made by the native continuation in the order for timed.
 
 The functions in front that Linux never patches stand together, from bird_fixed to bird_fixed_end:
 split.py packs the late code against them, and Linux unpacks it with what it has there.
@@ -106,8 +107,15 @@ CALLS = (279, 280, 282, 283)  # TSTBR14, CONDBR19, JUMP26, CALL26
 base = runpy.run_path(str(HERE / 'needed.py'))['base']
 
 
-def with_cases(unit, text):
+def with_cases(unit, text, onward=False):
     """handheld-ran.txt's names with those of handheld-cases.txt, each behind its after line, unless a unit used it sooner."""
+    if onward:
+        # Before DATA opens, bird-onward gives its readers a process group.
+        # Its later clone with CLONE_VFORK calls both halves of the wait in
+        # kernel/fork.c. The wait updates the count at both ends, even
+        # when the group does not need to freeze.
+        text += (f'\nafter {STORAGE}\n__arm64_sys_setpgid security_task_setpgid\n'
+                 'cgroup_enter_frozen cgroup_update_frozen cgroup_update_frozen_flag cgroup_leave_frozen\n')
     unit, at = unit[:], None
     for line in text.splitlines():
         if not line or line[0] == '#':
@@ -332,12 +340,12 @@ def longer(ahead, late, sizes, room):
     return ahead + late, []
 
 
-def fronts(tree, obj, middle=None, tables_in_middle=False):
+def fronts(tree, obj, middle=None, tables_in_middle=False, onward=False):
     """The sections of ordinary functions, and for every front the ones that come late. With MIDDLE, a number of bytes, the last of
     these fronts leaves its middle part out too. That is at least all that runs before the other cores."""
     whole, missed, soon, unit = ([base(x) for x in (HERE / entry).read_text().splitlines() if x in (MAPS, ARRIVES, OWN, MOUNT, STORAGE, ITSELF) or x and x[0] != '#']
                                  for entry in ('ran.txt', 'verbose-ran.txt', 'before-mount.txt', 'handheld-ran.txt'))
-    unit = with_cases(unit, (HERE / 'handheld-cases.txt').read_text())
+    unit = with_cases(unit, (HERE / 'handheld-cases.txt').read_text(), onward)
     turn = {name: n for n, name in reversed(list(enumerate(soon)))}
     first, soon_listed = early_names(missed, soon), soon
     storage, itself = unit.index(STORAGE), unit.index(ITSELF)
@@ -703,12 +711,15 @@ def main():
         if middle is None:
             raise SystemExit('--middle-tables needs --middle')
         asked.append('--middle-tables')
+    onward = '--onward' in sys.argv[1:]
+    if onward:
+        asked.append('--onward')
     tree, out, *wanted = (x for x in sys.argv[1:] if x not in asked)
     tree, out = Path(tree).resolve(), Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         obj = separate(tree, Path(tmp))
-        lists = fronts(tree, obj, middle, tables)
+        lists = fronts(tree, obj, middle, tables, onward)
         with ThreadPoolExecutor(4) as pool:
             for line in pool.map(lambda name: link(tree, obj, out, name, *lists[name]), wanted):
                 print(line, flush=True)

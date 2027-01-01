@@ -1427,11 +1427,33 @@ class Screen(unittest.TestCase):
         self.assertEqual(screen.read_bytes(),
                          h.frame(("FINISHING THE UPDATE", "", f"{h.STEP >> 20} MB SO FAR")))
 
+    def test_update_letters(self):
+        # Reference each pixel in the 5x7 font. A column separates letters.
+        alphabet = "".join(chr(i) for i in range(32, 96))
+        prompt = [alphabet[0:32], alphabet[32:], "", "b  cancel", "a  install", "~{}"]
+        for width, height in ((640, 480), (720, 480), (720, 720)):
+            with patch.object(h, "WIDTH", width), patch.object(h, "HEIGHT", height):
+                expected = bytearray(h.BACKGROUND * (width*height))
+                for row, line in enumerate(prompt):
+                    top = (height-44*len(prompt))//2 + 44*row
+                    left = (width-18*len(line))//2
+                    for pos, c in enumerate(line.upper()):
+                        if not 32 <= ord(c) < 96:
+                            continue
+                        for x in range(5):
+                            bits = h.FONT[5*(ord(c)-32)+x]
+                            for y in range(21):
+                                if bits & (1 << (y//3)):
+                                    at = ((top+y)*width + left + pos*18 + x*3)*4
+                                    expected[at:at+12] = h.TEXT*3
+                self.assertEqual(h.frame(prompt), bytes(expected))
+
     def test_frame(self):
         blank = h.frame([])
         self.assertEqual(len(blank), 720*480*4)
         self.assertNotEqual(h.frame(["A"]), blank)
         self.assertEqual(len(h.frame(["x"*200, "~{}"])), len(blank))
+        self.assertEqual(h.frame(["ß"*40]), h.frame(["SS"*40]))
 
     def test_font_is_the_rescue_tools(self):
         self.assertEqual(len(h.FONT), 64*5)

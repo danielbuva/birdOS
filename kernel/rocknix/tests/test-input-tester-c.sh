@@ -35,9 +35,13 @@ if sed -n '/^static int connect_input(/,/^}/p' "$SOURCE" | grep -Fq 'EVIOCGRAB';
 fi
 
 CC=${CC:-clang}
-"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
-	-Wno-unused-function -Wno-unused-variable -Wno-macro-redefined \
-	-I "$ROOT/launcher" \
-	"$ROOT/kernel/rocknix/tests/input-tester-host.c" \
-	-o "$TMP/input-tester-host"
-"$TMP/input-tester-host"
+run_tester() {
+	"$CC" "$@" -std=c11 -O1 -Wall -Wextra -Werror \
+		-Wno-unused-function -Wno-unused-variable -Wno-macro-redefined \
+		-I "$ROOT/launcher" \
+		"$ROOT/kernel/rocknix/tests/input-tester-host.c" \
+		-o "$TMP/input-tester-host"
+	"$TMP/input-tester-host"
+}
+run_tester
+run_tester -DTEST_SP "-DBIRD_CONTRACT_HEADER=\"$ROOT/devices/rg35xxsp/bird-device-contract.h\""

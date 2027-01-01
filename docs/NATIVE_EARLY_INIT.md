@@ -1,15 +1,45 @@
-# Native early entry — experimental, unselected
+# Native entry and the continuation after the menu
 
-**Since 2026-12-28 this program is `/init` of [an early archive in two parts](KERNEL_SPLIT.md#the-archive-in-two)**, off as well.
-It starts the menu first, makes the files of the second part and then the shell's deadline. It has no way back into the shell any more, because
-the shell may not be there yet: every failure restarts. An own hook in `device.init` is no longer looked at. Where the second part has it, one program goes on
-in the shell's place ([row 22](APPS_READY_PATH.md#what-could-change-ranked), off). What follows is the program as it was before.
+## Current entry
 
-Board item 1 / boot roadmap step 7. Review branch only; no loader, installed
-image, trust policy, card write or production release changed. The current
-experiment owns only Linux's initial mounts, FIFO, display setup, watchdog
-and early menu dispatch. It is **not** yet a smaller archive or a complete
-native implementation of the card-to-SYSTEM path.
+The [split archive](KERNEL_SPLIT.md#the-archive-in-two) starts with
+[`bird-early-init.c`](../kernel/rocknix/stock-root/bird-early-init.c) as
+`/init`. It starts the menu and prepares the rest of the archive. Early
+failure here can precede the arrival of the shell. The ordinary second
+stage uses the shell. Rare repair and update paths retain the full script.
+
+## Active objective
+
+Replace ordinary shell startup with the
+[native continuation](../tools/system/early-onward.c) as the surrounding
+schedule permits. The continuation is implemented and disabled.
+[Build settings and measurements](APPS_READY_PATH.md) describe the
+independent options for read-ahead, SYSTEM file order, earlier runtime
+files and late Linux code. The default early archive omits `bird-onward`.
+Keep the switches together when reproducing the experiment.
+
+- Pair `early_onward` in [early.sh](../tools/system/early.sh) with `ONWARD`
+  in [payload.py](../kernel/rocknix/provision/payload.py). Use the same
+  input header in the verifier and the native continuation.
+- In a native trial enable `BIRD_CLICK_DEVICE` in
+  [the shared header](../tools/system/bird-click-device.h) for both the
+  creator and the click player. The device directory can move before the
+  child runs. Compare `--click-device --only clicks,damaged-with-clicks`
+  in the [H700 replay](../tools/cloud/check-two-lines.py). Require the
+  child's own startup marker, its state folder and silence on refusal.
+- Keep `onward_order` independent of `files_sooner` and `early_warm`.
+  Measure the original order before combining changes. Reduced instruction
+  counts can put the next consumer ahead of an outstanding block. Track
+  the first response to a button, storage, readiness publication,
+  supervisor adoption and a useful launch on the same trace.
+- Preserve verification before use, failure cleanup, script refusal paths,
+  the whole kernel and signed rollback. No change to electrical timing or
+  calibration belongs in a scheduling experiment.
+
+## Historical single-archive prototype
+
+The following sections describe the earlier entry experiment. Its
+overlay switch and measurements apply only to that revision.
 
 The source overlay builder may explicitly select
 `BIRD_NATIVE_EARLY_INIT=1`; no environment setting selects it for the normal

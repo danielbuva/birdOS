@@ -47,6 +47,23 @@ int main(int argc,char **argv){
     if(argc>2)return 2;
     if(argc==2){raster=fopen(argv[1],"wb");assert(raster); }
     kit_open_inside(none,NULL);
+    const char *const prompts[] = {
+        "GAME SHORTCUT: MENU + R2",
+        "GAME SHORTCUT: MENU + X",
+        "PRESS MENU + Y TO OPEN IT IN GAME",
+        "MENU + A MOVES IT. A HERE CLOSES IT"
+    };
+    const char *const sp_prompts[] = {
+        "GAME SHORTCUT: M + R2",
+        "GAME SHORTCUT: M + X",
+        "PRESS M + Y TO OPEN IT IN GAME",
+        "M + A MOVES IT. A HERE CLOSES IT"
+    };
+    for (unsigned i=0;i<sizeof prompts/sizeof *prompts;i++) {
+        add("control","CONTROL","","k",prompts[i]);
+        assert(!strcmp(rows[0].note,EXPECT_MENU_M ? sp_prompts[i]:prompts[i]));
+        count=0;
+    }
     snprintf(name,sizeof(name),"%s","ORIGINAL FICTIONAL ADVENTURE WITH A VERY LONG DISPLAY TITLE");
     kit_look.x=kit_look.y=1;kit_look.border=4;kit_look.rows=7;
     add("resume","RESUME GAME","","k","");

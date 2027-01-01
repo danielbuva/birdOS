@@ -184,8 +184,8 @@ case "$cmd" in
         fi ;;
 esac
 extra=()
-# Mount the selected panel only for the programs that draw on it. Kernel and
-# boot-test already choose their board files by name.
+# Mount the selected panel for programs that draw on it. The kernel also
+# needs the selected input contract for the built-in gamepad.
 if [[ -n ${BIRD_DEVICE:-} ]]; then
     [[ $BIRD_DEVICE =~ ^(rg35xxsp|rg35xxh|rgcubexx|rg28xx)$ ]] || { echo "Unknown device: $BIRD_DEVICE" >&2; exit 2; }
     # START wakes the panel before Linux, and has tables for the SP's only: U-Boot starts the others.
@@ -224,6 +224,10 @@ case "$cmd" in
     kernel|apps|apps-armhf|system|system-native|system-full|system-multilib|system-packs)
         contract="$repo/launcher/bird-device-contract.h"
         python3 -B "$repo/generate-device-contract.py" "$repo/bird-device-contract.tsv" "$contract" --check
+        if [[ $cmd = kernel && -n ${BIRD_DEVICE:-} ]]; then
+            python3 -B "$repo/tools/device/screen.py" --check "$BIRD_DEVICE"
+            contract="$repo/devices/$BIRD_DEVICE/bird-device-contract.h"
+        fi
         extra+=(-v "$contract:/contract/bird-device-contract.h:ro"
                 -v "$repo/launcher/bird-menu-dim.h:/contract/bird-menu-dim.h:ro"
                 -v "$repo/launcher/bird-playlog.h:/contract/bird-playlog.h:ro"

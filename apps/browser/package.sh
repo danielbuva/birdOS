@@ -19,6 +19,9 @@ cp "$from"/libexec/wpe-webkit-2.0/WPE{Web,Network,GPU}Process "$to/libexec/wpe-w
 
 cc=(clang --target=aarch64-linux-gnu --sysroot="$sysroot" -fuse-ld=lld -mcpu=cortex-a53 -O2 -std=gnu11 -Wall -Wextra -Werror
     -Wl,--gc-sections,-z,pack-relative-relocs)
+if [[ ${BIRD_DEVICE:-} == rg35xxsp ]]; then
+    cc+=(-DBIRD_CONTRACT_HEADER="\"$root/devices/rg35xxsp/bird-device-contract.h\"")
+fi
 python3 "$here/block.py" "$to/share/block.json"
 flags=$(PKG_CONFIG_SYSROOT_DIR=$sysroot PKG_CONFIG_LIBDIR=$libs/pkgconfig:$sysroot/usr/share/pkgconfig \
     pkg-config --cflags --libs glib-2.0 gobject-2.0 gio-unix-2.0 libsoup-3.0 wayland-client xkbcommon)

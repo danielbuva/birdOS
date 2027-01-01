@@ -132,27 +132,36 @@ install -m755 /recipe/early-fsck.sh usr/sbin/fsck
 "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
     -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start \
     /recipe/early-blkid.c -o usr/sbin/blkid
+# Both paths batch the reserved sectors. 1 also loads each word directly
+# and leaves the digest to the checker alone. Off.
+early_seal_reads=0
 # fsck.vfat is the check /init runs on every start. It runs fsck.fat only
 # when BIRD's tables or folders differ from the last clean check's.
 "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
     -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start \
-    /recipe/early-fatseal.c -o usr/sbin/fsck.vfat
+    -DBIRD_SEAL_READS="$early_seal_reads" /recipe/early-fatseal.c -o usr/sbin/fsck.vfat
 # The reads of that check and of both mounts, asked for while /init still gets ready. A hint: /init
 # starts it when it is there, and nothing depends on it. On A applications 50 ms sooner
 # and the menu no later (docs/APPS_READY_PATH.md, 12).
+# 2 leaves other releases' folders out of the queue before the release check. Off.
+# 3 also visits each exFAT folder just once, asking for its neighbors after the release. Off.
 early_ahead=1
+# 1 waits for the partition the same way as /init, without a timer. Off.
+early_ahead_events=0
 # As in kernel.sh: with 1 the data partition's map of free space is not asked for, because nobody waits for it.
 map_later=1
-if [ "$early_ahead" = 1 ]; then
+if [ "$early_ahead" != 0 ]; then
     "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
         -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \
-        -DMAP_LATER="$map_later" /recipe/early-ahead.c -o usr/sbin/bird-ahead
+        -DMAP_LATER="$map_later" -DBIRD_SELECTED_RELEASE="$((early_ahead - 1))" -DBIRD_SEAL_READS="$early_seal_reads" \
+        -DBIRD_AHEAD_EVENTS="$early_ahead_events" -I /bird /recipe/early-ahead.c -o usr/sbin/bird-ahead
 fi
 # The part of SYSTEM's folder lists that a start reads, in three reads instead of about 17. The call stands
 # after the data mount in post-flash.sh, behind the usable menu. On for build 25: on A applications are ready
 # 15 ms sooner (16 starts by turns). check-start-lists.py says whether a built SYSTEM still fits.
 # 2 reads the lists and small files of /storage the same way, beside the check of the release. On for build 38: on A storage and
 # services were 10 to 15 ms sooner together with the middle part of the split kernel (10 starts by turns).
+# 3 is 2 with one request per inode window at a level, and one read of a shared folder. Off.
 early_tables=2
 if [ "$early_tables" != 0 ]; then
     "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
@@ -160,17 +169,20 @@ if [ "$early_tables" != 0 ]; then
         -DBIRD_STORAGE_TOO="$((early_tables - 1))" /recipe/early-tables.c -o usr/sbin/bird-tables
 fi
 # Reads asked for as soon as /storage is open, by the call in mount-storage.sh:
-# 1 for bird-ready's small files, 2 for the menu's shell (bash) behind them, 0 for none. 3 is 2 with PID 1's program and
-# /init's last look at SYSTEM in front: up to 10 ms at applications (estimate), off until a handheld has tried it.
+# 1 for bird-ready's small files, 2 for the menu's shell (bash) behind them, 0 for none.
+# 3 and 4 also look up /init's last two names on SYSTEM before the settings.
+# Only 3 brings the contents of PID 1 forward as well. Both experiments are off.
 early_warm=2
+# Keep the scripts folder open across the move of /flash. The scripts still come last.
+early_script_folder=0
 if [ "$early_warm" != 0 ]; then
     "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
         -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \
-        -DBIRD_WARM="$early_warm" /recipe/early-warm.c -o usr/sbin/bird-warm
+        -DBIRD_WARM="$early_warm" -DBIRD_SCRIPT_FOLDER="$early_script_folder" /recipe/early-warm.c -o usr/sbin/bird-warm
 fi
 # The ordinary way from the menu to PID 1 in one program, where the script starts about 25: applications 30 to 50 ms
 # sooner (estimate). /init execs it when it is there, and it goes on with the script at anything that isn't ordinary.
-# Works only with ONWARD in provision/payload.py. Has run on no handheld.
+# Needs ONWARD in provision/payload.py. See the memory trials in docs/APPS_READY_PATH.md.
 early_onward=0
 if [ "$early_onward" = 1 ]; then
     # The same list of a build's inputs as in the release's own check (card.py --input-header).
@@ -178,7 +190,7 @@ if [ "$early_onward" = 1 ]; then
     "${CROSS_COMPILE}gcc" -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector \
         -fno-asynchronous-unwind-tables -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror \
         -Wl,--gc-sections,--build-id=none,-z,max-page-size=4096,-z,noexecstack,-e,_start,-s \
-        -DBIRD_ONWARD -DBIRD_RELEASE_SOURCE_INPUTS -include ../onward-inputs.h \
+        -DBIRD_SEAL_READS="$early_seal_reads" -DBIRD_ONWARD -DBIRD_RELEASE_SOURCE_INPUTS -include ../onward-inputs.h \
         /recipe/early-onward.c /recipe/early-blkid.c /recipe/early-fatseal.c \
         /bird/bird-release-verify.c /bird/bird-hand-over.c -o usr/sbin/bird-onward
     install -m755 /bird/bird-hand-rest.sh .

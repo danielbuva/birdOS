@@ -20,10 +20,17 @@ int main(int argc,char **argv)
     measure_end();
     assert(t.lines==6 && t.heads==2 && t.big==0 && t.top==0);
     assert(!memcmp(saved,original,sizeof(original)));
-    const uint32_t *canvas=kit_canvas();
+    /* Inspection must leave shared background rows intact. The final
+     * capture still checks the entire picture, including blank rows. */
     unsigned ink=0,footer=0;
-    for(int y=0;y<100;y++)for(int x=0;x<KIT_W;x++)ink+=canvas[y*KIT_W+x]!=KIT_BACK;
-    for(int y=KIT_H-24;y<KIT_H;y++)for(int x=0;x<KIT_W;x++)footer+=canvas[y*KIT_W+x]==KIT_BAR_TEXT;
+    for(int y=0;y<100;y++) {
+        const uint32_t *row=kit_read_row(y);
+        for(int x=0;x<KIT_W;x++)ink+=row[x]!=KIT_BACK;
+    }
+    for(int y=KIT_H-24;y<KIT_H;y++) {
+        const uint32_t *row=kit_read_row(y);
+        for(int x=0;x<KIT_W;x++)footer+=row[x]==KIT_BAR_TEXT;
+    }
     assert(ink && footer);
     free(t.line);free(t.head);
     first_picture_capture();

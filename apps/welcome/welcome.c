@@ -470,7 +470,7 @@ struct spot {
 enum { CENTRE, LEFT, RIGHT, CORNER };
 #define BODY_Y ((KIT_H - 480) / 2)
 static const struct spot spots[] = {
-    [CENTRE] = { KIT_W / 2, 236 + BODY_Y, KIT_W / 2, 0, (KIT_W - 120) / 24, { KIT_W / 6, 5 * KIT_W / 6 }, 160 + BODY_Y },
+    [CENTRE] = { QUAIL_HOME_X, QUAIL_HOME_Y, KIT_W / 2, 0, (KIT_W - 120) / 24, { KIT_W / 6, 5 * KIT_W / 6 }, 160 + BODY_Y },
     [LEFT]   = { 104, 240 + BODY_Y, (KIT_W + 204) / 2, 230 + BODY_Y, (KIT_W - 240) / 24, { 354 + ((int)KIT_W - 720) / 4, 576 + 3 * ((int)KIT_W - 720) / 4 }, 320 + BODY_Y },
     [RIGHT]  = { KIT_W - 104, 240 + BODY_Y, (KIT_W - 204) / 2, 230 + BODY_Y, (KIT_W - 240) / 24, { 144 + ((int)KIT_W - 720) / 4, 366 + 3 * ((int)KIT_W - 720) / 4 }, 320 + BODY_Y },
     [CORNER] = { 104, 216 + BODY_Y, (KIT_W + 204) / 2, 134 + BODY_Y, (KIT_W - 240) / 24, { 354 + ((int)KIT_W - 720) / 4, 576 + 3 * ((int)KIT_W - 720) / 4 }, 320 + BODY_Y },

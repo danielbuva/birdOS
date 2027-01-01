@@ -24,13 +24,14 @@ put = importlib.import_module("test-offline").put
 DONE, REFUSED, BROKEN, NO_FILE, CUT = 0, 1, 2, 3, 91
 
 
-def build_host(public, work):
+def build_host(public, work, device=None):
     """The tool's own logic for this host, with the key it would ship."""
     work.mkdir()
     (work/"bird-rescue-trust.h").write_text(rescue.header(public))
     tool = work/"bird-rescue"
+    display = [f'-DBIRD_CONTRACT_HEADER="{rescue.ROOT}/devices/{device}/bird-device-contract.h"'] if device else []
     subprocess.run([os.environ.get("CC", "clang"), "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
-                    "-DBIRD_RESCUE_HOST", "-I", work, rescue.ROOT/"launcher/bird-rescue.c", "-o", tool], check=True)
+                    "-DBIRD_RESCUE_HOST", *display, "-I", work, rescue.ROOT/"launcher/bird-rescue.c", "-o", tool], check=True)
     return tool
 
 
@@ -810,10 +811,19 @@ class Rescue(fixtures.BuildFixture):
     def test_screen_is_exactly_one_frame(self):
         frame = self.root/"frame"
         u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
-        self.assertEqual(self.run_tool("offered", BIRD_RESCUE_FRAME=str(frame)), 0)
-        self.assertEqual(frame.stat().st_size, 720*480*4)
-        pixels = set(memoryview(frame.read_bytes()).cast("I"))
-        self.assertEqual(pixels, {0x102040, 0xffffff})
+        # Keep the test card and its trust fixture unchanged, varying only the display.
+        for device, w, h in ((None, 720, 480), ("rg35xxsp", 640, 480), ("rgcubexx", 720, 720)):
+            tool = build_host(self.trusted, self.root/device, device) if device else self.tool
+            with self.subTest(device=device), patch.object(self, "tool", tool):
+                self.assertEqual(self.run_tool("offered", BIRD_RESCUE_FRAME=str(frame)), 0, self.log)
+                self.assertEqual(frame.stat().st_size, w*h*4)
+                pixels = memoryview(frame.read_bytes()).cast("I")
+                self.assertEqual(set(pixels), {0x102040, 0xffffff})
+                # The last R in COMPUTER is the 37th character of the third line.
+                step = w//40
+                left = (w-37*step)//2 + 36*step
+                start = (110+(h-480)//2+140)*w + left
+                self.assertEqual(pixels[start], 0xffffff)
 
     def test_every_reason_fits_the_screen(self):
         """A longer one loses its end, and a sign the font lacks is a gap."""

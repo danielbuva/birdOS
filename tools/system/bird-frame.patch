@@ -107,8 +107,8 @@ index 9c8cdcf..447ce7d 100644
 +   /* birdOS: our plane goes before the menu's picture comes back. */
 +   bird_frame_close();
     bird_pace_over();
-    /* For a trial on a unit: only a game that had late reading on says this. */
-    if (bird_pace.period && bird_pace.seen)
+ #ifdef BIRD_PACE_TRIAL
+    /* For a trial on a unit. */
 diff --git a/gfx/video_driver.c b/gfx/video_driver.c
 index 7a2501c..b6f555d 100644
 --- a/gfx/video_driver.c

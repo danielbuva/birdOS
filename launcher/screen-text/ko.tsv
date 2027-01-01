@@ -681,6 +681,7 @@ OR WAIT 5 SECONDS	또는 5초 기다리기
 A HOLD BUTTON IS REQUIRED	조합키가 하나 있어야 함
 DEFAULT BUTTONS RESTORED	기본 버튼
 SUNVOX BUTTONS	SUNVOX 버튼
+M + X         ARROWS / POINTER	M + X          화살표 / 포인터
 LEFT STICK    POINTER	왼쪽 스틱      포인터
 L1 HELD       SLOW POINTER	L1 누름        느린 포인터
 A             CLICK, HOLD TO DRAG	A              클릭, 누르면 끌기
@@ -688,6 +689,7 @@ R1            RIGHT CLICK	R1             오른쪽 클릭
 Y HELD        SHIFT	Y 누름         SHIFT
 D-PAD         ARROW KEYS	D-PAD          화살표 키
 RIGHT STICK   SCROLL	오른쪽 스틱    스크롤
+L1 + UP/DOWN  SCROLL IN ARROW MODE	L1+위/아래    화살표 모드에서 스크롤
 START         PLAY / STOP	START          재생 / 정지
 B             ESCAPE	B              ESC
 X             DELETE	X              삭제
@@ -715,6 +717,7 @@ TESTED	확인됨
 RUMBLE FAILED	진동 실패
 RUMBLE OK	진동 정상
 MENU RUMBLE	메뉴 진동
+M RUMBLE	M 진동
 RUMBLE DISABLED	진동 꺼짐
 EVENT	이벤트
 INPUT PAUSED	입력 일시정지
@@ -1014,6 +1017,7 @@ SAVES A VIDEO TO WATCH	보기의 영상으로
 GUIDE	공략
 DOWNLOAD GUIDE	공략 다운로드
 PRESS MENU + Y TO OPEN IT IN GAME	게임 중 MENU + Y로 열기
+PRESS M + Y TO OPEN IT IN GAME	게임 중 M + Y로 열기
 SEARCHES ONLINE	Wi-Fi로 찾기
 YOUR NOTES FOR THIS GAME	이 게임에 적은 메모
 PATCHES	패치
@@ -1120,8 +1124,10 @@ Wi-Fi is off	Wi-Fi가 꺼져 있습니다
 WI-FI: OFF	WI-FI: 꺼짐
 THIS CAN TAKE OVER A MINUTE	1분 이상 걸릴 수 있습니다
 GAME SHORTCUT: MENU + X	게임 중 MENU + X 도 같은 기능
+GAME SHORTCUT: M + X	게임 중 M + X 도 같은 기능
 FAST FORWARD	빨리감기
 GAME SHORTCUT: MENU + R2	게임 중 MENU + R2 도 같은 기능
+GAME SHORTCUT: M + R2	게임 중 M + R2 도 같은 기능
 MUSIC	음악
 NOW PLAYING	재생 중
 THIS GAME	이 게임
@@ -1203,6 +1209,7 @@ SAVE STATES CAN'T BE TRANSFERRED	상태 저장은 옮길 수 없습니다
 Save states from %s don't work in %s. They're kept, and you can use them again if you switch back.	%s에서 저장한 상태는 %s에서 쓸 수 없습니다. 그대로 남아 있으니 이전 에뮬레이터로 돌아가면 다시 쓸 수 있습니다.
 VIDEO WINDOW	동영상 창
 MENU + A MOVES IT. A HERE CLOSES IT	MENU + A로 이동. 여기서 A로 닫기
+M + A MOVES IT. A HERE CLOSES IT	M + A로 이동. 여기서 A로 닫기
 PLAYS YOUR LAST VIDEO OVER THE GAME	게임 위에 마지막 동영상 재생
 TOOLS	도구
 A SELECT   B BACK	A 선택   B 뒤로

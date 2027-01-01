@@ -2,16 +2,18 @@
 
 ![birdOS: an orange quail beside the name](brand/svg/banner.svg)
 
-birdOS is an operating system for one handheld, the Anbernic RG34XX-SP. It
+birdOS is a handheld operating system. The RG34XX-SP and RG35XX SP
+[development builds](devices/README.md) share source. Each is built for
+its own screen, controls and memory. birdOS
 treats firmware, Linux, the menu, games, music, video and reading as one
 product and optimizes latency first, then memory, battery and storage.
 
 ## Install
 
-There is no download yet. The first one will be **0.1.0-alpha.1**, an early
-test version. When it is out, installing it is: write one
-file to a new memory card, put the card in the console and turn it on. The
-[install guide](docs/INSTALL.md) walks through it, adding games and going back.
+Public source and an installable release have separate readiness checks.
+Use an image intended for the exact model and panel. The RG34XX-SP
+[install guide](docs/INSTALL.md) covers preparing a card and adding games.
+An RG34XX-SP update cannot be used to convert a card for an RG35XX SP.
 
 ## How it works
 

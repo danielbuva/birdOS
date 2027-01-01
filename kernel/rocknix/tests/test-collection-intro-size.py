@@ -37,4 +37,6 @@ with tempfile.TemporaryDirectory(prefix="bird-collection-intro-") as tmp:
                 data=raw.read_bytes()
                 assert len(data)==frames*width*480*4,(name,width,lang)
                 if width==720: assert hashlib.sha256(data).hexdigest()==digest,(name,lang)
+                if width==640 and name=="preview" and lang=="ja":
+                    assert hashlib.sha256(data).hexdigest()=="9feee24f05e4dcda5b74c59cc0654abb4a60b8bc3a6eb620157741f51e79a9cf"
 print("PASS 50 exact default and 50 narrow name/intro comparisons")

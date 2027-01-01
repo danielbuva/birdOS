@@ -11,6 +11,9 @@
 #define _GNU_SOURCE
 #include <SDL.h>
 #include <dlfcn.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -45,8 +48,13 @@ static Uint32 window_id(void) {
 
 /* ---- pointer -------------------------------------------------------------------- */
 
+#ifdef BIRD_PAD_SWITCH
+static float x = 320, y = 240;
+static int width = 640, height = 480;
+#else
 static float x = 360, y = 240;
 static int width = 720, height = 480;
+#endif
 static int left_down, right_down, slow, moved;
 
 static void mouse_motion(void) {
@@ -125,42 +133,27 @@ static void key(SDL_Keycode code, int down, int repeat) {
 
 static int help;
 
-static const char *const help_lines[] = {
-    "SUNVOX BUTTONS",
-    "",
-    "LEFT STICK    POINTER",
-    "L1 HELD       SLOW POINTER",
-    "A             CLICK, HOLD TO DRAG",
-    "R1            RIGHT CLICK",
-    "Y HELD        SHIFT",
-    "D-PAD         ARROW KEYS",
-    "RIGHT STICK   SCROLL",
-    "START         PLAY / STOP",
-    "B             ESCAPE",
-    "X             DELETE",
-    "L2            UNDO",
-    "R2            EDIT ON / OFF",
-    "SELECT        SHOW THIS AGAIN",
-    "",
-    "PRESS ANY BUTTON",
-};
+#include "help-lines.h"
 
 /* 5x7 letters, one byte a row, bit 4 is the left column. */
-static const struct { char c; unsigned char row[7]; } font[] = {
-    {'A', {14, 17, 17, 31, 17, 17, 17}}, {'B', {30, 17, 17, 30, 17, 17, 30}},
-    {'C', {14, 17, 16, 16, 16, 17, 14}}, {'D', {30, 17, 17, 17, 17, 17, 30}},
-    {'E', {31, 16, 16, 30, 16, 16, 31}}, {'F', {31, 16, 16, 30, 16, 16, 16}},
-    {'G', {14, 17, 16, 23, 17, 17, 14}}, {'H', {17, 17, 17, 31, 17, 17, 17}},
-    {'I', {14, 4, 4, 4, 4, 4, 14}},      {'K', {17, 18, 20, 24, 20, 18, 17}},
-    {'L', {16, 16, 16, 16, 16, 16, 31}}, {'M', {17, 27, 21, 21, 17, 17, 17}},
-    {'N', {17, 25, 21, 19, 17, 17, 17}}, {'O', {14, 17, 17, 17, 17, 17, 14}},
-    {'P', {30, 17, 17, 30, 16, 16, 16}}, {'R', {30, 17, 17, 30, 20, 18, 17}},
-    {'S', {15, 16, 16, 14, 1, 1, 30}},   {'T', {31, 4, 4, 4, 4, 4, 4}},
-    {'U', {17, 17, 17, 17, 17, 17, 14}}, {'V', {17, 17, 17, 17, 17, 10, 4}},
-    {'W', {17, 17, 17, 21, 21, 21, 10}}, {'X', {17, 17, 10, 4, 10, 17, 17}},
-    {'Y', {17, 17, 10, 4, 4, 4, 4}},     {'1', {4, 12, 4, 4, 4, 4, 14}},
-    {'2', {14, 17, 1, 2, 4, 8, 31}},     {',', {0, 0, 0, 0, 12, 4, 8}},
-    {'-', {0, 0, 0, 31, 0, 0, 0}},       {'/', {1, 1, 2, 4, 8, 16, 16}},
+static const unsigned char font[128][7] = {
+    ['A'] = {14, 17, 17, 31, 17, 17, 17}, ['B'] = {30, 17, 17, 30, 17, 17, 30},
+    ['C'] = {14, 17, 16, 16, 16, 17, 14}, ['D'] = {30, 17, 17, 17, 17, 17, 30},
+    ['E'] = {31, 16, 16, 30, 16, 16, 31}, ['F'] = {31, 16, 16, 30, 16, 16, 16},
+    ['G'] = {14, 17, 16, 23, 17, 17, 14}, ['H'] = {17, 17, 17, 31, 17, 17, 17},
+    ['I'] = {14, 4, 4, 4, 4, 4, 14},      ['K'] = {17, 18, 20, 24, 20, 18, 17},
+    ['L'] = {16, 16, 16, 16, 16, 16, 31}, ['M'] = {17, 27, 21, 21, 17, 17, 17},
+    ['N'] = {17, 25, 21, 19, 17, 17, 17}, ['O'] = {14, 17, 17, 17, 17, 17, 14},
+    ['P'] = {30, 17, 17, 30, 16, 16, 16}, ['R'] = {30, 17, 17, 30, 20, 18, 17},
+    ['S'] = {15, 16, 16, 14, 1, 1, 30},   ['T'] = {31, 4, 4, 4, 4, 4, 4},
+    ['U'] = {17, 17, 17, 17, 17, 17, 14}, ['V'] = {17, 17, 17, 17, 17, 10, 4},
+    ['W'] = {17, 17, 17, 21, 21, 21, 10}, ['X'] = {17, 17, 10, 4, 10, 17, 17},
+    ['Y'] = {17, 17, 10, 4, 4, 4, 4},     ['1'] = {4, 12, 4, 4, 4, 4, 14},
+    ['2'] = {14, 17, 1, 2, 4, 8, 31},     [','] = {0, 0, 0, 0, 12, 4, 8},
+#ifdef BIRD_PAD_SWITCH
+    ['+'] = {0, 4, 4, 31, 4, 4, 0},
+#endif
+    ['-'] = {0, 0, 0, 31, 0, 0, 0},       ['/'] = {1, 1, 2, 4, 8, 16, 16},
 };
 
 static void fill(SDL_Renderer *renderer, int left, int top, int w, int h, int grey) {
@@ -169,29 +162,113 @@ static void fill(SDL_Renderer *renderer, int left, int top, int w, int h, int gr
     SDL_RenderFillRect(renderer, &rect);
 }
 
-static void draw_text(SDL_Renderer *renderer, int left, int top, const char *text) {
-    for (; *text; text++, left += 12)
-        for (unsigned i = 0; i < sizeof font / sizeof *font; i++)
-            if (font[i].c == *text) {
-                /* White is already set for the whole help page. Submit
-                 * each contiguous row of ink as one opaque rectangle. */
-                for (int row = 0; row < 7; row++) {
-                    unsigned bits = font[i].row[row];
-                    for (int column = 0; column < 5;) {
-                        if (!(bits & (16U >> column))) {
-                            column++;
-                            continue;
-                        }
-                        int first = column++;
-                        while (column < 5 && (bits & (16U >> column)))
-                            column++;
-                        SDL_Rect rect = {left + first * 2, top + row * 2,
-                                         (column - first) * 2, 2};
-                        SDL_RenderFillRect(renderer, &rect);
-                    }
+/* Read at most once, when the button list first appears. A missing or
+ * incomplete picture leaves the built-in English labels in charge. */
+#ifndef BIRD_PAD_LANGUAGE
+#define BIRD_PAD_LANGUAGE "/storage/bird-data/Bird/state/language"
+#endif
+static unsigned char sheet[HELP_HEADER + 3 * HELP_RUNS + 1];
+static int runs = -1;
+
+static int sheet_runs(void) {
+    const char *app = getenv("BIRD_APP");
+    if (!app) return 0;
+    int fd = open(BIRD_PAD_LANGUAGE, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return 0;
+    char code[8];
+    ssize_t got = read(fd, code, sizeof(code) - 1);
+    close(fd);
+    if (got <= 0) return 0;
+    code[got] = 0;
+    code[strcspn(code, " \r\n")] = 0;
+    if (strlen(code) != 2 || strspn(code, "abcdefghijklmnopqrstuvwxyz") != 2) return 0;
+    char path[512];
+    int len = snprintf(path, sizeof(path), "%s/bin/help/%s.ink", app, code);
+    if (len <= 0 || (size_t)len >= sizeof(path)) return 0;
+    fd = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return 0;
+    got = read(fd, sheet, sizeof(sheet));
+    close(fd);
+    if (got < HELP_HEADER || memcmp(sheet, "BSV\1", 4) ||
+        !sheet[4] || !sheet[5] || sheet[4] > HELP_W || sheet[5] > HELP_H) return 0;
+    int n = sheet[6] + 256 * sheet[7];
+    if (n > HELP_RUNS || got != HELP_HEADER + n * 3) return 0;
+    for (int i = 0; i < n; i++) {
+        const unsigned char *p = sheet + HELP_HEADER + i * 3;
+        if (!p[2] || p[0] + p[2] > sheet[4] || p[1] >= sheet[5]) return 0;
+    }
+    return n;
+}
+
+struct ink_batch {
+    SDL_Renderer *renderer;
+    SDL_Rect rects[128];
+    int used;
+};
+
+static void flush_ink(struct ink_batch *batch) {
+    if (batch->used) {
+        SDL_RenderFillRects(batch->renderer, batch->rects, batch->used);
+        batch->used = 0;
+    }
+}
+
+static void ink(struct ink_batch *batch, int left, int top, int dots) {
+    batch->rects[batch->used++] = (SDL_Rect){left, top, dots * 2, 2};
+    if (batch->used == (int)(sizeof batch->rects / sizeof *batch->rects))
+        flush_ink(batch);
+}
+
+static void draw_text(struct ink_batch *batch, int left, int top, const char *text) {
+    /* The built-in labels are all ASCII. */
+    for (; *text; text++, left += 12) {
+        unsigned c = (unsigned char)*text;
+        if (c == ' ' || c >= 128) continue;
+        for (int row = 0; row < 7; row++) {
+            unsigned bits = font[c][row];
+            for (int column = 0; column < 5;) {
+                if (!(bits & (16U >> column))) {
+                    column++;
+                    continue;
                 }
-                break;
+                int first = column++;
+                while (column < 5 && (bits & (16U >> column))) column++;
+                ink(batch, left + first * 2, top + row * 2, column - first);
             }
+        }
+    }
+}
+
+static void draw_help(SDL_Renderer *renderer) {
+    if (runs < 0) runs = sheet_runs();
+    int translated = runs && width >= 2 * sheet[4] + 32 && height >= 2 * sheet[5] + 32;
+    int count = (int)(sizeof help_lines / sizeof *help_lines);
+    int w = translated ? sheet[4] : 216, h = translated ? sheet[5] : count * 11;
+    int left = width / 2 - w, top = height / 2 - h;
+    /* Only the two-pixel edge is light. Do not paint under the panel. */
+    SDL_Rect edge[] = {
+        {left - 16, top - 16, w * 2 + 32, 2},
+        {left - 16, top + h * 2 + 6, w * 2 + 32, 2},
+        {left - 16, top - 14, 2, h * 2 + 20},
+        {left + w * 2 + 14, top - 14, 2, h * 2 + 20},
+    };
+    SDL_SetRenderDrawColor(renderer, 200, 200, 200, 255);
+    SDL_RenderFillRects(renderer, edge, 4);
+    fill(renderer, left - 14, top - 14, w * 2 + 28, h * 2 + 20, 16);
+    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+    struct ink_batch batch;
+    batch.renderer = renderer;
+    batch.used = 0;
+    if (translated) {
+        for (int i = 0; i < runs; i++) {
+            const unsigned char *p = sheet + HELP_HEADER + i * 3;
+            ink(&batch, left + p[0] * 2, top + p[1] * 2, p[2]);
+        }
+    } else {
+        for (int i = 0; i < count; i++)
+            draw_text(&batch, left, top + i * 22, help_lines[i]);
+    }
+    flush_ink(&batch);
 }
 
 /* ---- drawing -------------------------------------------------------------------- */
@@ -215,12 +292,7 @@ static void draw_overlay(SDL_Renderer *renderer) {
     SDL_GetRenderDrawColor(renderer, &r, &g, &b, &a);
     SDL_GetRendererOutputSize(renderer, &width, &height);
     if (help) {
-        int count = (int)(sizeof help_lines / sizeof *help_lines);
-        int left = width / 2 - 216, top = height / 2 - count * 11;
-        fill(renderer, left - 16, top - 16, 464, count * 22 + 24, 200);
-        fill(renderer, left - 14, top - 14, 460, count * 22 + 20, 16);
-        SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
-        for (int i = 0; i < count; i++) draw_text(renderer, left, top + i * 22, help_lines[i]);
+        draw_help(renderer);
     } else {
         /* An arrow, white with a black edge. */
         for (int row = 0; row < 16; row++) {
@@ -254,8 +326,57 @@ static SDL_Keycode arrow;      /* the direction held, repeated as a keyboard rep
 static Uint32 arrow_next;
 static int trigger_held[2];
 
+#ifdef BIRD_PAD_SWITCH
+_Static_assert(SDL_CONTROLLER_BUTTON_MAX <= 32, "one bit for each button");
+static int menu_held, scroll;
+static Uint32 scroll_next;
+
+/* The system changes the pad mode. X can be any SDL face button after a
+ * layout change. Keep both edges of a chord here, even if Menu comes up
+ * first. A key already held before Menu or help still gets its release. */
+static int pad_shortcut(int which, int down) {
+    static Uint32 consumed;
+    if (which != SDL_CONTROLLER_BUTTON_GUIDE && !menu_held && !help && !slow && !consumed)
+        return 0;
+    if ((unsigned)which >= SDL_CONTROLLER_BUTTON_MAX) return 1;
+    if (which == SDL_CONTROLLER_BUTTON_GUIDE) {
+        menu_held = down;
+        return 1;
+    }
+    Uint32 bit = 1U << which;
+    int step = which == SDL_CONTROLLER_BUTTON_DPAD_UP ? 1 :
+               which == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? -1 : 0;
+    if (!down) {
+        if (which == SDL_CONTROLLER_BUTTON_LEFTSHOULDER || (step && step == scroll)) scroll = 0;
+        if (!(consumed & bit)) return 0;
+        consumed &= ~bit;
+        return 1;
+    }
+    if (consumed & bit) return 1;
+    if (menu_held && which <= SDL_CONTROLLER_BUTTON_Y) {
+        consumed |= bit;
+        return 1;
+    }
+    if (help) {
+        help = 0;
+        moved = 1;
+    } else if (slow && step) {
+        scroll = step;
+        wheel(step);
+        scroll_next = SDL_GetTicks() + 300;
+    } else {
+        return 0;
+    }
+    consumed |= bit;
+    return 1;
+}
+#endif
+
 static void button(int which, int down) {
     static const SDL_Keycode arrows[] = {SDLK_UP, SDLK_DOWN, SDLK_LEFT, SDLK_RIGHT};
+#ifdef BIRD_PAD_SWITCH
+    if (pad_shortcut(which, down)) return;
+#else
     if (help) {
         if (down) {
             help = 0;
@@ -263,6 +384,7 @@ static void button(int which, int down) {
         }
         return;
     }
+#endif
     switch (which) {
     case SDL_CONTROLLER_BUTTON_A: mouse_button(SDL_BUTTON_LEFT, down); break;
     case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: mouse_button(SDL_BUTTON_RIGHT, down); break;
@@ -273,6 +395,10 @@ static void button(int which, int down) {
     case SDL_CONTROLLER_BUTTON_START: key(SDLK_F9, down, 0); break;
     case SDL_CONTROLLER_BUTTON_BACK:
         if (down) {
+#ifdef BIRD_PAD_SWITCH
+            scroll = 0;
+            arrow = 0;
+#endif
             help = 1;
             moved = 1;
         }
@@ -363,6 +489,12 @@ static void tick(void) {
         wheel(roll < 0 ? 1 : -1);
         wheel_next = now + (Uint32)(200 - 160 * (roll < 0 ? -roll : roll));
     }
+#ifdef BIRD_PAD_SWITCH
+    if (scroll && (Sint32)(now - scroll_next) >= 0) {
+        wheel(scroll);
+        scroll_next = now + 60;
+    }
+#endif
     if (arrow && (Sint32)(now - arrow_next) >= 0) {
         key(arrow, 1, 1);
         arrow_next = now + 60;

@@ -44,6 +44,10 @@ n64_shorter=0
 # The programs of N64 games compiled with the build (docs/MESA_FIRST.md, "Compiled with the build"): the emulator names
 # them to the driver, and image.sh makes them. Off until B has shown a first picture with and without them.
 n64_ready=0
+# Leave the initially empty N64 tables alone on first use (docs/GAME_LAUNCH.md).
+n64_first=1
+# Ask Linux for the Ari64 address map pages during N64 power-on (docs/GAME_LAUNCH.md).
+n64_map=0
 # The N64 translator asks about all 29 registers at once instead of one after the other. It writes the same code.
 # Fewer long pauses (PARALLEL.md, "Pauses while a game is translated"). On since build 25.
 n64_translate=1
@@ -321,6 +325,8 @@ cores_prepare_source() {
             if (( n64_translate )); then recipe_patch "$recipe/parallel-translate.patch" -p1 --fuzz=0; fi
             if (( n64_corner )); then recipe_patch "$recipe/parallel-corner.patch" -p1 --fuzz=0; fi
             if (( n64_ready )); then recipe_patch "$recipe/parallel-ready.patch" -p1 --fuzz=0; fi
+            if (( n64_first )); then recipe_patch "$recipe/parallel-first.patch" -p1 --fuzz=0; fi
+            if (( n64_map )); then recipe_patch "$recipe/parallel-map.patch" -p1 --fuzz=0; fi
             rm -rf mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;

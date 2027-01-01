@@ -40,7 +40,7 @@ with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step
   in a restart for nothing, which is found.
 - **A restart can't be canceled.** Linux's own driver for the watchdog may begin in the last half second and set 16 s. The core that gave up looks again
   and sets the half second anew. Without that the unit goes on with a core lost, which is found. The model lets the driver do this once, as it begins.
-- **A failed start stays counted.** In that half second `/init` may tell the loader that all went well. The core that gave up counts the start as failed again, otherwise the next one is not U-Boot's, which is found.
+- **A failed start must stay counted.** The earlier recipe checked the count every millisecond for the watchdog's half second. A clear can come *after* the last check. The old model prohibited just that reset. Allowing it finds `built-count` in 17 steps even with the checks. The guarded implementation below prevents that clear.
 - **The drivers start when the blocks before them are checked, before they are in place.** The archive's own wait has to be over (it can sleep between two looks), and the
   thread takes the card with the flag, so that nobody is in the middle of a look at the controller. Each is found when left out. Then `coming` is 0 and nobody
   reads the loader's list or stops the card any more. That it also asks whether a restart has begun is one look more than needed: whoever restarts keeps the flag, or is the thread itself.
@@ -77,11 +77,20 @@ It says nothing about how soon a worker runs.
 
 ## The card while code is still on it
 
-[card.blood](card.blood): START leaves the last two blocks on the card, and Linux reads them itself. Cores that need one at any moment, the driver's questions before it takes
-the controller, its own requests, a write over that place and a reset of the card, in every order. Without a fault (16,000 states), with up to two (166,000), and with a card that brings nothing right (1,700).
+[card.blood](card.blood) leaves two blocks on the card. Two cores may
+need either of them at any step. The driver checks the switch, speaks to
+the card and takes the controller. It can make two more requests, including
+a write over the code or a reset. The background reader gives up the host
+between blocks and between retries. A driver that must read the remaining
+code first has its own limit.
 
-**It holds, and it says more than before:** as long as the card doesn't fail, no order of events ends a start, not even before storage is mounted. With faults, a restart after the mount needs a
-card that can't be read. Both faults that the earlier order had are gone. It could take the card before the last blocks were checked, and an interrupt could need code beside a half-sent stop command.
+The counts below are for `split_card_guard`. The tests also
+put back the old scan, the old retry limit and the lost return value, one
+at a time. The old scan can lose the disk even if every read succeeds.
+
+With no fault, all 18,837 states are safe. With up to two faults there are
+254,360 states. With a card that brings nothing right there are 8,435.
+Each change in this table has to produce its own named failure.
 
 | Rule | Without it |
 | --- | --- |
@@ -96,18 +105,106 @@ card that can't be read. Both faults that the earlier order had are gone. It cou
 | Who writes to the place of that code waits until it is read | The code is gone |
 | Before a reset of the card all of it is read | A core that needs it meanwhile waits for 3 s, with storage mounted |
 
-**With the card at 1.8 V** ([card-1v8-split.patch](../../system/card-1v8-split.patch), off), 2026-12-28: a request can hang there. The driver has a limit for it, and its thread sets the controller up anew.
-Without a fault 16,000 states, with one 77,000, with two 206,000, and with a card that brings nothing right 1,700. **It holds with the three rules below.** The third came into the patch afterward.
+**With the card at 1.8 V** ([card-1v8-split.patch](../../system/card-1v8-split.patch))
+a request can hang. The driver has a limit for it, and its thread sets up
+the controller again. With no fault there are 18,837 states, with one
+102,036, with two 299,376 and with a card that brings nothing right 8,435.
 
 | Rule | Without it |
 | --- | --- |
 | A reader ends a request that hangs, and doesn't leave that to the limit | The core that would run the limit is the one that waits for the code, and the restart hits mounted storage |
 | All missing code is read before the controller is set up | The driver's thread needs some meanwhile, with the same end |
-| Nobody reads until the stop command after that is through | Two use the controller. It takes a request that hangs and then five reads in a row that fail, or 2 s of them, so that code is still missing. What the read brings is checked, so no wrong code runs |
+| Nobody reads until the stop command after that is through | Two use the controller. It takes a request that hangs and a failed attempt to read the remaining code before the reset. What the read brings is checked, so no wrong code runs |
 
-In the model the thread gives up after one failed read, and a restart after that counts as one with a reason. Read, not modeled: the slower clock after a failed read, the way back to 50 MHz and the switch in use, which don't begin while code is missing.
+**The switch and the reads can fail independently.** One negative
+sample need never be followed by an interrupt. Three old paths are enough
+to break the rules in [card_tests.blood](card_tests.blood).
 
-Read, not modeled: the driver's registers, the clocks, sleep and switching off (they wait for all of the code first), the longer patience with a slow card, and the rule that all of the driver and what it calls is in front.
+| Rule taken away | Shortest failure in the model |
+| --- | --- |
+| Look again before powering off an absent boot card | The scan ends with no disk in 11 steps |
+| Allow a seventh attempt for a block needed now | Six unanswered reads end a start in 20 steps |
+| Act on a failed read before a reset or write | The driver goes ahead while code is still missing in 14 steps |
+
+With the rules back in, these are exhaustive state counts for the fast
+card. Each row includes all smaller numbers of negative samples and, for
+bounded faults, all smaller numbers of faults in any order.
+
+| Negative samples | Faults | Ordinary requests | States |
+| ---: | --- | ---: | ---: |
+| 1 | One, anywhere | 2 | 102,883 |
+| 3 | Two, anywhere | 2 | 305,214 |
+| 3 | Six, anywhere | 2 | 3,748,958 |
+| 3 | Six missed reads of missing code | 2 | 2,419,560 |
+| 4 | Seven missed reads of missing code | 2 | 3,740,396 |
+| 4 | No further read of missing code works | 2 | 3,631,101 |
+
+“Anywhere” shares one allowance among the first read, the driver
+taking over, ordinary requests and reads of missing code. An ordinary
+request can hang. The driver can have to set up the controller again.
+A bad first read must still fail verification. After that check,
+three negative samples and six faults in any order must leave the
+first start working.
+
+The tests check safety and progress. A run can stand still at any step.
+Work already due must eventually get a turn. A new request or a new need
+for code is optional. Every run reaches a disk with all the code checked
+or calls for a restart. An overlapping write can fail. A reset must
+wait for the code or ask for a restart.
+
+The proof counts attempts, not elapsed time. It assumes that a working
+controller makes progress within the time limits, and that the driver and
+everything needed to read a block are already in memory. It leaves out
+registers, changes of clock, sleep and power off. The emulated board
+checks the actual timeouts and follows the watchdog through the next
+start into the whole kernel. That still needs a readable card.
+
+## Which core has the last word
+
+With `split_card_guard=1` in the development build, [the RTC change](../../system/split-card-count.patch)
+keeps a late clear from undoing a restart. [The small model](count_tests.blood)
+expands the restart and clear in [built.blood](built.blood). A writer marks
+itself present before asking if a restart has begun. The first core to
+restart marks that fact before checking for a writer. Both exchanges are
+full barriers. An earlier writer gets its store through to the RTC, reads
+back and releases its flag. A later writer gets `EBUSY`.
+
+There are 31 states and 46 transitions. Letting a new writer in, counting
+without checking an existing writer or dropping the readback each loses the
+count in 8 or 9 steps. A reset is possible immediately after any change
+once the timer is armed. One recheck can make the count good again, but
+the proof never needs that recheck.
+
+The model assumes working clocks and a working RTC. A single store and
+readback in resident code with local interrupts disabled must finish in
+under 1 ms. Linux bounds the wait even on broken hardware. The proof
+covers the RTC driver, not writes from outside Linux.
+
+## At the limit after the card is mounted
+
+[The shutdown model](close_tests.blood) expands one exit of
+[the card model](card.blood). The thread has released the controller
+after the 16th failure. PID 1 is listening, owns a deleted file and
+may have started a reboot independently. The file still owns space
+after a sync. The last close releases that space. Assume that a
+shutdown which can finish does so before the deadline and that its
+storage operations work. There is a separate step for a stuck
+shutdown. A halt in the kernel itself is outside the model.
+
+[The background reader](../../system/split-card-close.patch) can
+request an orderly reboot. The notifier forces the whole kernel
+after shutdown, even if PID 1 cleared the count. A stalled listener
+still has a deadline. All 21 states and 33 transitions pass. Without
+the request the old immediate reset can interrupt writable storage
+in one step. Skipping the last close can strand space even at a clean
+unmount. Omitting the notifier can lose the whole start. Removing the
+deadline leaves the stuck case without a way out.
+
+The proof concerns the order of events. A core that cannot proceed
+in an exception, a stopped PID 1 and disappearing media make clean
+shutdown uncertain. A boot test with a fresh exFAT volume and an
+independent walk after recovery checks the actual file and disk
+operations. See [how to run it](../../cloud/README.md#the-boot-card-during-the-split-start).
 
 ## The early archive in two
 

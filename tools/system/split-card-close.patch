@@ -1,0 +1,66 @@
+SPDX-License-Identifier: GPL-2.0-only
+Linux 7.0.11 after split-card-count.patch. At the background retry
+limit ask PID 1 for a normal shutdown before the whole-kernel restart.
+An exception must still be able to restart on its own.
+
+--- a/arch/arm64/mm/bird-late.c
++++ b/arch/arm64/mm/bird-late.c
+@@ -1540,9 +1540,48 @@
+ 	return what != PM_SUSPEND_PREPARE || bird_late_last_call() ? NOTIFY_DONE : notifier_from_errno(-EBUSY);
+ }
+ 
++/*
++ * Only the reader in process context can let PID 1 stop the writers.
++ * It has put the host back and holds no lock. A core stuck in missing
++ * code still has its independent, short way out. Never try to sync or
++ * send a signal from that exception.
++ */
++static bool closing;
++static const char background_error[] = "the card can't be read in the background";
++
++static noinline void __noreturn bird_late_close(void)
++{
++	struct task_struct *init;
++	unsigned long flags;
++	bool waiting = false;
++
++	/* bird-init blocks SIGINT for its signalfd. Check and queue under
++	 * one lock, using the signal path available before the driver. */
++	rcu_read_lock();
++	init = find_task_by_vpid(1);
++	if (init && lock_task_sighand(init, &flags)) {
++		if (sigismember(&init->blocked, SIGINT)) {
++			WRITE_ONCE(closing, true);
++			waiting = !send_signal_locked(SIGINT, SEND_SIG_PRIV, init, PIDTYPE_PID);
++		}
++		unlock_task_sighand(init, &flags);
++	}
++	rcu_read_unlock();
++	/* The notifier below normally restarts us. Bound even a stuck
++	 * PID 1, allowing for services, last closes and both card waits. */
++	if (waiting)
++		msleep(180 * MSEC_PER_SEC);
++	bird_late_restart(background_error);
++}
++
+ static int bird_late_ends(struct notifier_block *block, unsigned long what, void *data)
+ {
+-	bird_late_last_call();
++	/* PID 1 has finished with writable storage. It can also have
++	 * cleared the count. The watchdog restores it for U-Boot. */
++	if (what == SYS_RESTART && READ_ONCE(closing))
++		bird_late_restart(background_error);
++	if (!bird_late_last_call() && what == SYS_RESTART)
++		bird_late_restart("still waiting for code at reboot");
+ 	return NOTIFY_DONE;
+ }
+ 
+@@ -1644,7 +1683,7 @@
+ 		} else if (own_errors != before) {
+ 			/* A core that needs it now has its own shorter limit. */
+ 			if (++bad >= BACKGROUND_TRIES)
+-				bird_late_restart("the card can't be read in the background");
++				bird_late_close();
+ 			msleep(min(bad, 8) * 100);
+ 		} else if (bird_late_stuck(&limit)) {
+ 			bird_late_restart("no progress reading the card");

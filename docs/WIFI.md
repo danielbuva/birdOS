@@ -30,11 +30,10 @@ or a name takes the whole screen ([On the menu's page](#on-the-menus-page)).
    pages (lower case, upper case, symbols) that together hold every printable ASCII character, plus SPACE, DELETE and
    JOIN. A types, B deletes, Y changes page, X hides the password, START joins. B on an empty password goes back to the
    list.
-   The last whole list is there again the moment the page opens or Y searches again, "Searching..." beside the heading,
-   and rows keep their order while the search runs. What the search doesn't hear is gone when it ends; a pick that
-   stops the search finishes it on the way back to the list. The list is kept in memory only (`/run/bird/wifi-heard`):
-   the names of networks around are never written to the card, so after a restart the known networks show at once and
-   the others as they are found. Choosing one that is no longer there ends in "Not found". Host-tested, on no unit.
+   Opening the page or pressing Y starts a fresh search. Saved networks keep their own section.
+   The list of nearby networks starts empty. A row appears as soon as the radio hears that network.
+   The current connection stays visible. The keyboard can draw the selected network before the helper
+   reads the saved list, including when the user chooses to enter a hidden name.
 3. The handheld stays on the list while it joins. That network's line says "Connecting..." ("Other..." for a hidden
    one), the line under the list says it can take over a minute, and B stops. When it works, the network moves to the
    top as "Connected". When it doesn't, its line says "Failed" or, for a network that was never seen in the 15 s before
@@ -103,8 +102,19 @@ NetworkManager, the resolver and the clock service resident, also while a game r
 | Menu entry | `launcher/bird-launcher.c` | Settings > Network > WI-FI ([the tree](MENU.md)), Tools > WI-FI up to build 15. Exits with action 21 |
 | Supervisor | `kernel/rocknix/stock-root/supervisor.sh` `run_wifi` | Runs `bird-input-tester --wifi`, then `bird-network.sh stop` (which keeps Wi-Fi that is switched on). Returns at once on a card without NetworkManager |
 | Screen | `launcher/bird-wifi-screen.h`, inside `bird-input-tester` | List, keyboard, messages. Runs `bird-network.sh` and reads its one answer |
-| List | `launcher/bird-wifi-radio.h`, inside the same program | Asks the kernel for scans over nl80211, without iwd, NetworkManager or `iw`. Channels 1, 6 and 11 first, then the other 2.4 GHz and non-DFS 5 GHz ones, then 12, 13 and DFS |
+| List | `launcher/bird-wifi-radio.h`, inside the same program | Asks the kernel for scans over nl80211, without iwd, NetworkManager or `iw`. A single request covers channels 1, 6 and 11 first, then the other 2.4 GHz and non-DFS 5 GHz ones, then 12, 13 and DFS |
 | Radio work | `kernel/rocknix/stock-root/bird-network.sh` `wifi-start`, `wifi-join`, `wifi-scan` | Starts the stack behind the list, writes and connects a profile. `wifi-scan` is the slower list, used only when the kernel can't be asked |
+
+A scan dump can include old entries. The page compares the kernel's last-seen time
+or reported age with the start of this search. Opening connection details or
+the standalone password keyboard leaves this search running. Back shows the
+answers that arrived in the meantime. If all 32 rows are full, the active
+connection takes the weakest network's place.
+
+A completion from an earlier search can already be queued when the radio
+accepts the next request. Only a completion after the start notification on the
+same interface ends the new search. A timeout bounds each wait if the driver goes
+quiet. The log's `stage_ms` is now one duration for the whole search.
 
 `wifi-start` begins once the list is in or a network is picked. `wifi-start picked`
 keeps NetworkManager and IWD from connecting to a saved network by themselves,

@@ -28,6 +28,7 @@ SHIM = r"""
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <stdarg.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -44,6 +45,9 @@ ssize_t pread(int fd, void *to, size_t n, off_t at)
     static ssize_t (*real)(int, void *, size_t, off_t);
     if (!real) real = dlsym(RTLD_NEXT, "pread");
     say("read", volume(fd), at, (long)n);
+    const char *split = getenv("BIRD_TEST_RESERVED");
+    if (split && at == 0 && n == 31*512) n = 701;
+    if (split && at == 701 && !strcmp(split, "end")) return 0;
     return real(fd, to, n, at);
 }
 int posix_fadvise(int fd, off_t at, off_t n, int advice)
@@ -77,11 +81,16 @@ run("cc", "-shared", "-fPIC", "-O1", tmp / "shim.c", "-o", tmp / "shim.so", "-ld
 WARN = "-O1", "-Wall", "-Wextra", "-Werror", "-DEARLY_FATSEAL_HOST"
 run("cc", *WARN, ROOT / "tools/system/early-ahead.c", "-o", tmp / "ahead")
 run("cc", *WARN, ROOT / "tools/system/early-fatseal.c", "-o", tmp / "fsck.vfat")
-checked = tmp / "ahead-checked"
-if run("cc", *WARN, "-fsanitize=address,undefined", "-fno-sanitize-recover=all", ROOT / "tools/system/early-ahead.c", "-o", checked,
-       check=False, capture_output=True).returncode:
-    checked = tmp / "ahead"
-    print("skip - no address sanitizer here, damaged volumes run without it")
+checked = []
+for i in (0, 1, 2):
+    program = tmp / f"ahead-checked-{i}"
+    args = (*WARN, f"-DBIRD_SELECTED_RELEASE={i}", f"-DBIRD_SEAL_READS={int(i > 0)}")
+    source = ROOT / "tools/system/early-ahead.c"
+    if run("cc", *args, "-fsanitize=address,undefined", "-fno-sanitize-recover=all", source, "-o", program,
+           check=False, capture_output=True).returncode:
+        run("cc", *args, source, "-o", program)
+        print("skip - no address sanitizer here, damaged volumes run without it")
+    checked.append(program)
 
 # BIRD as the image makes it, sealed by the first check.
 bird = tmp / "bird"
@@ -167,6 +176,20 @@ one, two = bird.stat().st_ino, data.stat().st_ino
 same = [x for x in seen if x[1] == one and x[0] in ("read", "ask")]
 check = [x for x in real if x[1] == one and x[0] in ("read", "ask")]
 assert len(same) > 60 and check[:len(same)] == same and len(check) - len(same) == 1, (len(same), len(check))
+# One contiguous read covers every reserved sector except the seal itself.
+assert [(at, size) for what, _, at, size in same if what == "read" and at < 32*512] == [
+    (0, 512), (0, 31*512), (31*512, 512)]
+# A short read resumes at exactly the next byte. EOF must run the checker.
+fallback = tmp / "full"
+fallback.write_text("#!/bin/sh\nexit 4\n")
+fallback.chmod(0o755)
+for split, expected in (("short", 0), ("end", 4)):
+    result = run(tmp / "fsck.vfat", "-p", "-a", bird, env={
+        "LD_PRELOAD": str(tmp / "shim.so"), "BIRD_TEST_RESERVED": split, "EARLY_FATSEAL_FSCK": str(fallback)},
+        capture_output=True, text=True, check=False, timeout=20)
+    assert f"read {one} 701 {31*512-701}\n" in result.stderr
+    assert result.returncode == expected and ("fsck.fat skipped" in result.stdout) == (split == "short")
+    assert bird.read_bytes() == before[0]
 # Every piece of a folder was asked for before it was read, one after the other in one request.
 first, asked = (32 + 2*struct.unpack_from("<I", before[0], 36)[0])*512, []
 for what, _, where, size in same:
@@ -226,6 +249,51 @@ later = watch(tmp / "ahead-later", tmp / "mark7", release, bird, tmp / "nothing"
 assert [x for x in seen if x[0] != "mark" and x[2:] != (heap(2), 125)] == [x for x in later if x[0] != "mark"]
 print(f"ok - {len(same)} reads and requests like the check's own, {len(got)} for the exFAT mount, nothing written")
 
+# Both builds batch the reserved sectors, including on the ordinary path
+# checked above. Omitting the unused digest must leave every read unchanged.
+run("cc", *WARN, "-DBIRD_SEAL_READS=1", ROOT / "tools/system/early-ahead.c", "-o", tmp / "batch")
+batch = watch(tmp / "batch", tmp / "mark8", release, bird, tmp / "nothing", data)
+assert batch == seen
+print("ok - reserved sectors in one read, digest choice leaves every read and hint unchanged")
+
+# A release whose name needs three entries. Other versions share a prefix,
+# and an ignored directory can lie on either side of the one selected.
+run("cc", *WARN, "-DMAP_LATER=1", "-DBIRD_SELECTED_RELEASE=1", ROOT / "tools/system/early-ahead.c", "-o", tmp / "selected")
+run("cc", *WARN, "-DMAP_LATER=1", "-DBIRD_SELECTED_RELEASE=2", ROOT / "tools/system/early-ahead.c", "-o", tmp / "once")
+for i, name in enumerate(("v0.1.0-a-release-with-a-long-name", "v0.0.9-older-release", "another-release", "missing")):
+    name = name.upper() if i == 1 else name
+    folder = tmp / name
+    shutil.copytree(release, folder)
+    contents = exfat(release_count=3)
+    data.write_bytes(contents)
+    mark = tmp / f"only-{i}"
+    observed = watch(tmp / "selected", mark, folder, bird, data)
+    keep = [(where, size) for what, inode, where, size in observed
+            if what == "ask" and inode == two and heap(40) <= where < heap(43)]
+    assert keep == ([(heap(40+i), CLUSTER)] if i < 3 else []), keep
+    expected = [x for x in later if x[1] in (one, two) and not (x[1] == two and x[2] == heap(40))]
+    assert [x for x in observed if x[1] in (one, two) and not (x[1] == two and heap(40) <= x[2] < heap(43))] == expected
+    assert mark.read_bytes() == b"" and data.read_bytes() == contents and bird.read_bytes() == before[0]
+    # Same order of the *first* reads and hints, including BIRD's files.
+    # Only repeated work on exFAT goes away. Directory entries from
+    # MUOS do not supply Bird's or the root's late hints.
+    once = watch(tmp / "once", mark, folder, bird, data)
+    seen_data = set()
+    unique = []
+    for x in observed:
+        if x[1] == two:
+            if x in seen_data:
+                continue
+            seen_data.add(x)
+        unique.append(x)
+    assert once == unique, (once, unique)
+    assert len([x for x in observed if x[:2] == ("read", two)]) == 9
+    assert len([x for x in once if x[:2] == ("read", two)]) == 5
+    assert data.read_bytes() == contents and bird.read_bytes() == before[0]
+print("ok - one walk of the data folders, 9 to 5 preads and no repeated hints")
+print("ok - one folder for the selected release, including long and mixed case names")
+data.write_bytes(before[1])
+
 # Without a card it gives up soon, without a mark, and /init goes on alone.
 for args in ((bird,), (tmp / "nothing", data), (bird, tmp / "nothing")):
     assert not [x for x in watch(tmp / "ahead", tmp / "mark2", release, *args, status=1) if x[0] == "mark"]
@@ -257,9 +325,10 @@ for turn in range(150):
         del pair[turn // 10 % 2][rng.randrange(1, 200000):]
     for body, name in zip(pair, ("bad1", "bad2")):
         (tmp / name).write_bytes(body)
-    done = run(checked, tmp / "mark4", release, tmp / "bad1", tmp / "bad2", check=False, capture_output=True, text=True, timeout=30)
-    assert done.returncode == 0, (turn, done.stderr[-2000:])
-    assert (tmp / "bad1").read_bytes() == pair[0] and (tmp / "bad2").read_bytes() == pair[1]
+    for program in checked:
+        done = run(program, tmp / "mark4", tmp / "v0.1.0-a-release-with-a-long-name", tmp / "bad1", tmp / "bad2", check=False, capture_output=True, text=True, timeout=30)
+        assert done.returncode == 0, (turn, done.stderr[-2000:])
+        assert (tmp / "bad1").read_bytes() == pair[0] and (tmp / "bad2").read_bytes() == pair[1]
 print("ok - 150 damaged pairs of volumes, none changed")
 
 # The size of the blocks is set before the mark and before any read, on both.
@@ -269,7 +338,9 @@ assert body.index("small_blocks(bird)") < body.index("small_blocks(data)") < bod
     body.index("measure(bird") < body.index("exfat(data, 0)") < \
     body.index("release(argv[2])") < body.index("stay()")
 recipe = (ROOT / "tools/system/early.sh").read_text()
-assert re.search(r"^early_ahead=[01]$", recipe, re.M) and recipe.count("early-ahead.c") == 1
+assert re.search(r"^early_seal_reads=[01]$", recipe, re.M)
+assert re.search(r"^early_ahead_events=[01]$", recipe, re.M)
+assert re.search(r"^early_ahead=[0123]$", recipe, re.M) and recipe.count("early-ahead.c") == 1
 switches = [re.findall(r"^map_later=([01])$", x, re.M) for x in (recipe, (ROOT / "tools/system/kernel.sh").read_text())]
 assert len(switches[0]) == 1 and switches[0] == switches[1], switches
 shutil.rmtree(tmp)

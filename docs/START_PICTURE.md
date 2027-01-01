@@ -69,7 +69,13 @@ never written. The picture itself is kept on BIRD-DATA
 new build. The rescue buttons and Tools > Update's way back give the birdOS
 picture, as they give the birdOS menu.
 
-A theme and a picture replace each other: a theme draws its own menu.
+The installer gets the screen size, the visible parts of the background and
+the position of the help line from the menu layout when it is packaged.
+Photos supplies the whole screen as RGB. A 640x480 screen uses a 400-pixel
+help line starting at x = 120. On a 720x480 screen it starts at x = 160.
+The installer darkens that area through the bottom edge of the picture.
+
+A theme and a picture replace each other because a theme draws its own menu.
 
 ## Before build 20 is signed, in the emulator
 

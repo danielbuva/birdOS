@@ -681,6 +681,7 @@ OR WAIT 5 SECONDS	または5秒待つ
 A HOLD BUTTON IS REQUIRED	同時押しのボタンが必要です
 DEFAULT BUTTONS RESTORED	標準のボタン
 SUNVOX BUTTONS	SUNVOXのボタン
+M + X         ARROWS / POINTER	M + X           矢印キー / ポインタ
 LEFT STICK    POINTER	左スティック    ポインタ
 L1 HELD       SLOW POINTER	L1長押し        低速ポインタ
 A             CLICK, HOLD TO DRAG	A               クリック、押してドラッグ
@@ -688,6 +689,7 @@ R1            RIGHT CLICK	R1              右クリック
 Y HELD        SHIFT	Y長押し         SHIFT
 D-PAD         ARROW KEYS	D-PAD           矢印キー
 RIGHT STICK   SCROLL	右スティック    スクロール
+L1 + UP/DOWN  SCROLL IN ARROW MODE	L1 + 上下       矢印モードでスクロール
 START         PLAY / STOP	START           再生 / 停止
 B             ESCAPE	B               ESC
 X             DELETE	X               削除
@@ -715,6 +717,7 @@ TESTED	確認済
 RUMBLE FAILED	振動に失敗
 RUMBLE OK	振動OK
 MENU RUMBLE	メニュー振動
+M RUMBLE	Mで振動
 RUMBLE DISABLED	振動オフ
 EVENT	イベント
 INPUT PAUSED	入力を一時停止中
@@ -1014,6 +1017,7 @@ SAVES A VIDEO TO WATCH	「観る」に動画として
 GUIDE	攻略
 DOWNLOAD GUIDE	攻略をダウンロード
 PRESS MENU + Y TO OPEN IT IN GAME	ゲーム中MENU + Yで開く
+PRESS M + Y TO OPEN IT IN GAME	ゲーム中M + Yで開く
 SEARCHES ONLINE	WI-FIで検索します
 YOUR NOTES FOR THIS GAME	このゲームのメモ
 PATCHES	パッチ
@@ -1120,8 +1124,10 @@ Wi-Fi is off	Wi-Fiはオフです
 WI-FI: OFF	WI-FI: オフ
 THIS CAN TAKE OVER A MINUTE	1分以上かかることがあります
 GAME SHORTCUT: MENU + X	ゲーム中の MENU + X でも同じ
+GAME SHORTCUT: M + X	ゲーム中の M + X でも同じ
 FAST FORWARD	早送り
 GAME SHORTCUT: MENU + R2	ゲーム中の MENU + R2 でも同じ
+GAME SHORTCUT: M + R2	ゲーム中の M + R2 でも同じ
 MUSIC	音楽
 NOW PLAYING	再生中
 THIS GAME	このゲーム
@@ -1203,6 +1209,7 @@ SAVE STATES CAN'T BE TRANSFERRED	ステートは移せません
 Save states from %s don't work in %s. They're kept, and you can use them again if you switch back.	%sのステートは%sでは使えません。削除されないので、元のエミュレーターに戻すとまた使えます。
 VIDEO WINDOW	動画ウィンドウ
 MENU + A MOVES IT. A HERE CLOSES IT	MENU + Aで移動。ここでAで閉じる
+M + A MOVES IT. A HERE CLOSES IT	M + Aで移動。ここでAで閉じる
 PLAYS YOUR LAST VIDEO OVER THE GAME	最後の動画をゲームに重ねて再生
 TOOLS	ツール
 A SELECT   B BACK	A 選ぶ   B 戻る

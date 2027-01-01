@@ -167,13 +167,24 @@ static uint64_t guide_first_picture_direct_pixels;
 #endif
 static void pages_draw(struct pages *p, const char *path, const char *note)
 {
-    /* The footer has its own opaque fill; never clear it to paper first. */
-    kit_fill(0, 0, KIT_W, VIEW, PAPER);
     int left = p->width < KIT_W ? (KIT_W - p->width) / 2 : 0;
     int top = p->height < VIEW ? (VIEW - p->height) / 2 : 0;
     int width = p->width < KIT_W ? p->width : KIT_W;
     int height = p->height - p->y < VIEW ? p->height - p->y : VIEW;
-    uint32_t *pixels = kit_rows(top, height);
+    /* A full-width image replaces its rows outright. For a narrower image
+     * a single contiguous clear is faster than two strided side strips. */
+    uint32_t *pixels;
+    if (width == KIT_W) {
+        int bottom = top + height;
+        if (top)
+            kit_fill(0, 0, KIT_W, top, PAPER);
+        if (bottom < VIEW)
+            kit_fill(0, bottom, KIT_W, VIEW - bottom, PAPER);
+        pixels = kit_replace_rows(top, height);
+    } else {
+        kit_fill(0, 0, KIT_W, VIEW, PAPER);
+        pixels = kit_rows(top, height);
+    }
     if (pixels) {
         for (int row = 0; row < height; row++)
             memcpy(pixels + row * KIT_W + left, p->pixels + (size_t)(p->y + row) * (size_t)p->width + p->x,

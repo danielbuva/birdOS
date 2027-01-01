@@ -59,7 +59,11 @@ case $# in
         tv_out=${7:-0} hdmi_modules=${7:-0}
         recipe=$(cd "$(dirname "$0")" && pwd -P)
         integration=$recipe/../../kernel/rocknix
-        contract=$recipe/../../launcher
+        case ${BIRD_DEVICE:-} in
+            '') contract=$recipe/../../launcher ;;
+            rg35xxsp|rg35xxh|rgcubexx|rg28xx) contract=$recipe/../../devices/$BIRD_DEVICE ;;
+            *) exit 2 ;;
+        esac
         checks=$work/checks
         mkdir "$checks"
         ;;
@@ -159,10 +163,19 @@ if [ "$panel_early" = 1 ]; then
     # It replaces the shorter wait: panel_mipi.wake_ms=5 is the same trial.
     [ "$panel_light" = 0 ]
     recipe_patch "$recipe/h700-panel-early.patch" -p1 --fuzz=0
-    if [ "${BIRD_DEVICE:-}" = rg35xxsp ]; then
+    if [ -z "${BIRD_DEVICE:-}" ]; then
+        recipe_patch "$recipe/h700-panel-clock.patch" -p1 --fuzz=0
+        sed -n '/^static u32 panel_mipi_awake_age(/,/^}/p
+                /^static u32 panel_mipi_loader_age(/,/^}/p
+                /^static int panel_mipi_prepare(/,/^}/p' drivers/gpu/drm/panel/panel-mipi.c >"$checks/panel-age.inc"
+        cc -std=c11 -Wall -Wextra -Werror -I"$checks" "$recipe/check-panel-clock.c" -o "$checks/check-panel-clock"
+        "$checks/check-panel-clock"
+    elif [ "$BIRD_DEVICE" = rg35xxsp ]; then
         recipe_patch "$recipe/h700-panel-rg35xxsp.patch" -p1 --fuzz=0
         sed -n '/^static bool panel_mipi_loader_woke(/,/^}/p
                 /^static int panel_mipi_loader_reset(/,/^}/p
+                /^static unsigned int trial_ms(/,/^}/p
+                /^static int panel_mipi_enable(/,/^}/p
                 /^static int panel_mipi_wake(/,/^}/p
                 /^static int panel_mipi_prepare(/,/^}/p' drivers/gpu/drm/panel/panel-mipi.c >"$checks/panel-sp.inc"
         cc -std=c11 -Wall -Wextra -Werror -I"$checks" "$recipe/check-panel-rg35xxsp.c" -o "$checks/check-panel-sp"
@@ -233,6 +246,11 @@ write_errors=1
 # write_errors: a write refused for want of the map is told from a worn card by that count. On for build 25.
 map_later=1
 [ "$map_later" = 0 ] || { [ "$write_errors" = 1 ]; recipe_patch "$recipe/exfat-map-later.patch" -p1 --fuzz=0; }
+# A forced read-only remount can leave the clusters of an open,
+# unlinked file behind. Use Linux's rule for retaining the warning.
+# No extra check at mount or on the ordinary shutdown path.
+exfat_remount=1
+[ "$exfat_remount" = 0 ] || recipe_patch "$recipe/exfat-review-remount-dirty.patch" -p1 --fuzz=0
 # /storage opens without reading ext4's list of deleted open files, when it was closed
 # cleanly and the list is empty: docs/STORAGE.md#storage-without-orphan_file.
 closed_list=1
@@ -301,6 +319,9 @@ fi
 middle_room=0
 # Let the second core unpack tables first used by the middle part. Off.
 middle_tables=0
+# The native continuation makes a reader group and waits for a
+# child to exec. Keep their code in reach by the first mount.
+onward_order=0
 # SYSTEM unpacks about a third faster with zstd's two busiest functions written for
 # this processor (docs/CORTEX_A53.md#system-unpacks-faster): a first N64 game 78 ms
 # sooner on A, starts as before. An AArch64 builder also runs the comparison.
@@ -429,6 +450,16 @@ if [ "$first_blocks_ready" = 1 ]; then
     [ "$kernel_split" = 1 ]
     recipe_patch "$recipe/first-blocks-ready.patch" -p1 --fuzz=0
 fi
+# Recheck an absent boot card and bound the retries while Linux still
+# needs it for code. Let PID 1 close DATA on a background failure.
+# The whole kernel remains the fallback even if the close cannot finish.
+split_card_guard=1
+if [ "$split_card_guard" = 1 ]; then
+    [ "$kernel_split$card_kept$card_1v8$both_kernels" = 1111 ]
+    recipe_patch "$recipe/split-card-guard.patch" -p1 --fuzz=0
+    recipe_patch "$recipe/split-card-count.patch" -p1 --fuzz=0
+    recipe_patch "$recipe/split-card-close.patch" -p1 --fuzz=0
+fi
 # A new state of the processor is told to each core in turn, and the start waits for the answer. That thread goes first now.
 # Same page, up to 3 ms (estimate). Off until a handheld has tried it.
 notices_first=0
@@ -504,6 +535,13 @@ tree_later=0
 if [ "$tree_later" = 1 ]; then
     [ "$files_later" = 1 ]
     recipe_patch "$recipe/tree-later.patch" -p1 --fuzz=0
+fi
+# The same 20 ms as tree_later, without moving any folders. Off.
+# PID 1 still reads files_later before starting any service.
+files_sooner=0
+if [ "$files_sooner$tree_later" = 10 ]; then
+    [ "$files_later" = 1 ]
+    recipe_patch "$recipe/files-sooner.patch" -p1 --fuzz=0
 fi
 # USB, the crypto unit and the temperature sensor are probed as /init begins, and bird-init waits for them as for those files.
 # 3 ms at the menu (estimate). Off until a handheld has tried it.
@@ -959,7 +997,11 @@ if [ -n "$other" ]; then
     make -j4 DTC_FLAGS=-@ "$other"
     scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$other" -o "$out/${other##*/}" $blobs
 fi
-scripts/dtc/dtc -q -I dtb -O dts "$out/${dt##*/}" |
+pad_tree=$dt
+if [ "${BIRD_DEVICE:-}" = rg35xxsp ]; then
+    pad_tree=$other
+fi
+scripts/dtc/dtc -q -I dtb -O dts "$out/${pad_tree##*/}" |
     python3 -B /recipe/h700-pad.py --check-board /contract/bird-device-contract.h
 make -j4 DTC_FLAGS=-@ Image modules
 # Equal-priority clock callbacks run in registration order. Inspect the
@@ -1033,6 +1075,7 @@ if [ "$kernel_split" = 1 ]; then
     middle_flags=()
     if [ "$middle_part" = 1 ]; then middle_flags+=("--middle=$middle_room"); fi
     if [ "$middle_tables" = 1 ]; then middle_flags+=(--middle-tables); fi
+    if [ "$onward_order" = 1 ]; then middle_flags+=(--onward); fi
     python3 -B /tools/kernel-split/order.py "${middle_flags[@]}" . "$checks/ordered" timed
     python3 -B /tools/kernel-split/audit-settled.py "$checks/ordered/timed/vmlinux"
     second=()

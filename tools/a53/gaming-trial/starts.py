@@ -44,16 +44,22 @@ class Panel(threading.Thread):   # each refresh: which buffer the panel scans ou
                 if not fb: continue
                 menu = menu or fb; m = s.maps.get(fb) or s.map(fb)
                 if fb == menu or shown > 60 or len(s.rows) > 1200: continue   # 60 pictures; plain frames don't count, a game may start with seconds of black
-                z = b''.join(m[0][y*m[1]:y*m[1]+1440] for y in range(6, m[2]-6, 24)); q = zlib.crc32(z)
+                # Compare the left half of each sampled row, excluding any pitch padding.
+                end = m[4]//2*4
+                z = b''.join(m[0][y*m[1]:y*m[1]+end] for y in range(6, m[2]-6, 24)); q = zlib.crc32(z)
                 if (fb, q) == last: continue
                 last = fb, q; c = [z[i::4] for i in range(3)]; plain = all(max(x)-min(x) < 24 for x in c); s.rows.append((t, fb, plain)); shown += not plain
                 for k, want in (('b', len(s.rows) == 1), ('p', not plain)):
-                    if s.keep is not None and want and k not in s.keep: s.keep[k] = bytes(m[0][:m[1]*m[2]]), m[1], m[2]
+                    if s.keep is not None and want and k not in s.keep: s.keep[k] = bytes(m[0][:m[1]*m[2]]), m[1], m[2], m[4]
         except Exception as x: s.err = repr(x)
         finally: [m[3].close() for m in s.maps.values() if not m[0].release()]; os.close(s.fd)
+    def center(s, fb):
+        data, pitch, h, _, width = s.maps.get(fb) or s.map(fb)
+        at = h//2*pitch + width//2*4
+        return bytes(data[at:at+3])
     def map(s, fb):
-        g = bytearray(104); struct.pack_into('I', g, 0, fb); fcntl.ioctl(s.fd, 0xc06864ce, g); h, = struct.unpack_from('I', g, 8); hd, pitch, off = (struct.unpack_from('I', g, x)[0] for x in (20, 36, 52)); p = bytearray(12); struct.pack_into('IIi', p, 0, hd, 0x80000, -1); fcntl.ioctl(s.fd, 0xc00c642d, p); d = struct.unpack_from('i', p, 8)[0]
-        mm = mmap.mmap(d, os.lseek(d, 0, 2), mmap.MAP_SHARED, mmap.PROT_READ); os.close(d); fcntl.ioctl(s.fd, 0x40086409, struct.pack('II', hd, 0)); s.maps[fb] = (memoryview(mm)[off:], pitch, h, mm); return s.maps[fb]
+        g = bytearray(104); struct.pack_into('I', g, 0, fb); fcntl.ioctl(s.fd, 0xc06864ce, g); width, h = struct.unpack_from('II', g, 4); hd, pitch, off = (struct.unpack_from('I', g, x)[0] for x in (20, 36, 52)); p = bytearray(12); struct.pack_into('IIi', p, 0, hd, 0x80000, -1); fcntl.ioctl(s.fd, 0xc00c642d, p); d = struct.unpack_from('i', p, 8)[0]
+        mm = mmap.mmap(d, os.lseek(d, 0, 2), mmap.MAP_SHARED, mmap.PROT_READ); os.close(d); fcntl.ioctl(s.fd, 0x40086409, struct.pack('II', hd, 0)); s.maps[fb] = (memoryview(mm)[off:], pitch, h, mm, width); return s.maps[fb]
 busy = lambda: os.path.exists(REC) or glob.glob(P+'content-runner-*.state')
 claims = lambda: glob.glob(P+'unsaved-*')+glob.glob(P+'done-*')+glob.glob(P+'saving-*')
 def sounds():   # a stream that isn't the menu's own (bird-chime keeps the output open from build 22 on)
@@ -80,7 +86,7 @@ def once(label, rel, progs, kind):
         time.sleep(3); w.go = False; w.join(2); o['panel'] = w.err
         if w.rows: o['buffer'] = ms(w.rows[0][0]); o['picture'] = next((ms(t) for t, _, p in w.rows if not p), None); o['first'] = [(ms(t), b, p) for t, b, p in w.rows[:12]]
         for k in 'bp':
-            if LOOK and w.keep.get(k): d, p, h = w.keep[k]; open(L+f'look-{label}-{k}', 'wb').write((json.dumps(dict(w=720, h=h, pitch=p))+'\n').encode()+d)
+            if LOOK and w.keep.get(k): d, p, h, width = w.keep[k]; open(L+f'look-{label}-{k}', 'wb').write((json.dumps(dict(w=width, h=h, pitch=p))+'\n').encode()+d)
         t = now(); key(314, 1); time.sleep(.1); t = now(); key(315, 1); time.sleep(.1); key(315, 0); key(314, 0); wait(lambda: not os.path.exists(REC), 15, 'it did not leave'); o['leave'] = round((wait(menu, 25, 'no menu')-t)*1000)
     except BaseException as x: o['error'] = repr(x)
     finally:

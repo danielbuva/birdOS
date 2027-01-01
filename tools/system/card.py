@@ -237,6 +237,8 @@ def compose(work, release, hdmi, profile="console-full"):
         updater = card / "update/offline.py"
         updater.write_text(device_model.updater(updater.read_text(), other))
         (bird / "bird-device-contract.tsv").write_text(device_model.lines(other))
+        for name, text in device_model.display_tools(other).items():
+            (card / "update" / name).write_text(text)
     install(work / "linux/names/KERNEL", card / "KERNEL", True)
     if (work / "linux/names/FAST").exists():
         install(work / "linux/names/FAST", card / "FAST", True)

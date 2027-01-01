@@ -29,11 +29,12 @@ VARIABLES = {
     '"${scope_flags[@]}"': "", '"${panel[@]}"': "", '"${profile_panel[@]}"': "",
     '"${menu_flags[@]}"': "/kit/apps/guide/guide.c",
     '${pieces:+"$pieces"}': "", '$([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME)': "",
-    '"$((early_tables - 1))"': "1",    # with /storage's lists too, the longer program
+    '"$((early_tables - 1))"': "2",    # read /storage's lists and reuse shared reads
+    '"$early_ahead_events"': "1", '"$((early_ahead - 1))"': "2", '"$early_seal_reads"': "1",
     '$([[ ${BIRD_ALPHA_PARTS:-} != 1 ]] || echo -DBIRD_PARTS)': "",
     '"$sdk/usr/include/spa-0.2"': "/sdk/spa-0.2", '"$sdk/usr/include/pipewire-0.3"': "/sdk/pipewire-0.3",
     '"$sdk/usr/include/dbus-1.0"': "/sdk/dbus-1.0", '"$sdk/usr/lib/dbus-1.0/include"': "/sdk/dbus-arch",
-    '"$early_warm"': "2", '"$map_later"': "1",
+    '"$early_warm"': "2", '"$early_script_folder"': "0", '"$map_later"': "1",
 }
 # tools/system/alone.sh: what `alone` adds (musl there, glibc's headers here).
 ALONE = "-mcpu=cortex-a53 -std=gnu11 -Wall -Wextra -Werror -Wno-missing-field-initializers " \

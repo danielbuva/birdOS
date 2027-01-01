@@ -53,6 +53,111 @@ class Kit(unittest.TestCase):
             time.sleep(0.02)
         self.fail(f"{x},{y} is {self.pixel(app, x, y):06x}, not {color:06x}")
 
+    def test_language_catalogue(self):
+        setting = self.folder / "language"
+        source = self.folder / "language.c"
+        source.write_text(r"""
+#include <assert.h>
+#include <string.h>
+#include "bird-kit.h"
+int main(int argc, char **argv)
+{
+    assert(argc == 2 && !strcmp(kit_word("FILES"), argv[1]));
+    kit_language("ok");
+    const char *old = kit_word("FILES");
+    assert(!strcmp(old, "ARCHIVOS"));
+    assert(!strcmp(kit_word("END"), "FIN"));
+    assert(!strcmp(kit_word("BAD"), "BAD"));
+    kit_language("");
+    assert(!strcmp(kit_word("FILES"), "FILES"));
+    assert(!strcmp(old, "ARCHIVOS"));
+    return 0;
+}
+""")
+        program = build(self.folder, "language-test", f'-DKIT_LANGUAGE_FILE="{setting}"', str(source))
+        env = {**os.environ, "KIT_WORDS": str(self.folder)}
+        env.pop("KIT_LANGUAGE", None)
+
+        def check(expected="FILES", **extra):
+            subprocess.run([program, expected], env={**env, **extra}, check=True, timeout=5)
+
+        rows = b"FILES\tARCHIVOS\nBAD\tbroken\0row\nEND\tFIN\0"
+        data = b"BIRDLANG" + struct.pack("<III", 2, len(rows), 1) + b"m\0" + rows + b"\0"
+        (self.folder / "ok.birdlang").write_bytes(data)
+        # Only the two trailing sections belong to an app. Neither a bad
+        # offset nor missing terminators may expose a partial catalogue.
+        (self.folder / "gap.birdlang").write_bytes(
+            b"BIRDLANG" + struct.pack("<III", 65536, len(rows), 1) + b"x" * 65536 + rows + b"\0")
+        check("ARCHIVOS", KIT_LANGUAGE="gap")
+        for broken in (b"BIRD", b"NOTMAGIC" + data[8:], data[:-1], data[:-1] + b"x",
+                       data[:-2] + b"x\0", b"BIRDLANG" + b"\xff" * 12,
+                       b"BIRDLANG" + struct.pack("<III", 2, 0, 1) + b"a\0\0",
+                       b"BIRDLANG" + struct.pack("<III", 2, 1, 0) + b"a\0\0"):
+            (self.folder / "bad.birdlang").write_bytes(broken)
+            check(KIT_LANGUAGE="bad")
+        (self.folder / "cut.birdlang").write_bytes(data[:-1])
+        (self.folder / "dir.birdlang").mkdir()
+        os.mkfifo(self.folder / "pipe.birdlang")
+        with (self.folder / "large.birdlang").open("wb") as f:
+            f.write(data)
+            f.truncate(1 << 20)
+        check()
+        for code in ("        ", "cut", "dir", "pipe", "large", "./ok"):
+            setting.write_text(code)
+            check()
+        for suffix in ("      ", "\r\n", "\n", ""):
+            setting.write_text("ok" + suffix)
+            check("ARCHIVOS")
+        check(KIT_LANGUAGE="")
+        setting.unlink()
+        os.mkfifo(setting)
+        check()
+        check("ARCHIVOS", KIT_LANGUAGE="ok")
+
+    def test_inside_window_reads_shared_rows_and_preserves_the_exposed_canvas(self):
+        source = self.folder / "window.c"
+        source.write_text(r'''
+#include "bird-kit.h"
+#include <assert.h>
+#include <string.h>
+
+static uint32_t copy[KIT_H][KIT_W];
+
+int main(void)
+{
+    int x, y, w, h;
+    kit_open_inside(NULL, NULL);
+    assert(kit_damage(&x, &y, &w, &h) && x == 0 && y == 0 && w == KIT_W && h == KIT_H);
+    assert(!kit_read_row(-1) && !kit_read_row(KIT_H));
+    assert(kit_read_row(0) == kit_read_row(KIT_H - 1));
+    kit_fill(-2, 4, 9, 2, KIT_ACTIVE);
+    assert(kit_damage(&x, &y, &w, &h) && x == 0 && y == 4 && w == 7 && h == 2);
+    for (int j = 0; j < KIT_H; j++) {
+        const uint32_t *row = kit_read_row(j);
+        for (int i = 0; i < KIT_W; i++)
+            assert(row[i] == ((j == 4 || j == 5) && i < 7 ? KIT_ACTIVE : KIT_BACK));
+    }
+    assert(!kit_damage(&x, &y, &w, &h));
+    kit_open_inside_page(NULL, NULL, "BROWSER");
+    kit_status("STARTING...");
+    assert(kit_read_row(120) == kit_read_row(200));
+    for (int j = 0; j < KIT_H; j++)
+        memcpy(copy[j], kit_read_row(j), sizeof(copy[j]));
+    uint32_t *pixels = kit_canvas();
+    assert(!memcmp(copy, pixels, sizeof(copy)));
+    kit_open_inside(NULL, NULL);
+    for (int i = 0; i < KIT_W * KIT_H; i++)
+        assert(pixels[i] == KIT_BACK);
+    pixels[3 * KIT_W + 7] = KIT_PANEL;
+    assert(kit_read_row(3)[7] == KIT_PANEL);
+    kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+    assert(pixels[3 * KIT_W + 7] == KIT_BACK);
+    return 0;
+}
+''')
+        program = build(self.folder, "window", str(source))
+        subprocess.run([program], env={**os.environ, "KIT_LANGUAGE": ""}, check=True, timeout=5)
+
     def test_list_moves_and_leaves(self):
         app = try_app.App([self.demo])
         self.wait_pixel(app, 52, 82, ACTIVE)

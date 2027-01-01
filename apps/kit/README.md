@@ -33,7 +33,9 @@ kit_close();
 - **One wait.** Draw, then call `kit_wait`. It shows what changed and sleeps. No frame loop.
 - **A row of plain background costs no canvas of its own.** The kit keeps one such row and
   copies it to the panel wherever needed. For drawing a few lines yourself, use
-  `kit_rows(y, height)`, then `kit_changed`. Asking for `kit_canvas()` makes the whole
+  `kit_rows(y, height)`, then `kit_changed`. If you supply every pixel in those rows, use
+  `kit_replace_rows(y, height)` to skip copying their old background. Fill every column
+  before calling `kit_changed` or showing the picture. Asking for `kit_canvas()` makes the whole
   picture available as before, including through later clears. Nothing reads the panel.
 - **Your own sockets and files** go to `kit_watch`. They are served inside every wait, also while
   a question or the keyboard is open. `kit_post()` in there ends the current wait.
@@ -69,11 +71,18 @@ or Menu with another button or a volume key, is not told. `kit_held(KIT_MENU)` w
 
 ## Inside a program that has its own window
 
-A browser or a player under `bird-kiosk` calls `kit_open_inside(wait, data)` instead of `kit_open`.
-The kit then opens neither the panel nor the buttons. It draws into `kit_canvas()`, 720 x 480 pixels
-of 0xRRGGBB without alpha, and calls your function whenever something waits. There you put
-`kit_damage()` on your layer, run your own loop, and return the button as a `kit_event`
-(`kit_button_of()` translates). Lists, questions and the keyboard all work that way.
+A program with its own window calls `kit_open_inside(wait, data)` for a blank canvas.
+If the first screen has a title, `kit_open_inside_page(wait, data, title)` opens that page
+in one pass. Use `kit_page(title)` for later pages.
+The kit opens neither the panel nor the buttons. At each wait your function reads
+`kit_damage()`, puts the changed picture on your layer, runs your own loop and returns
+a button as a `kit_event` (`kit_button_of()` translates). Lists, questions and the keyboard
+all work that way.
+
+To copy pixels to a window, read `kit_read_row(y)`. It gives you one row of `KIT_W` pixels
+in 0xRRGGBB without alpha, valid until the next drawing call. Plain rows share one line
+of background. If you need to keep a writable pointer, `kit_canvas()` expands all
+`KIT_W` × `KIT_H` pixels and keeps them current across a clear.
 
 ## Try it on a computer
 

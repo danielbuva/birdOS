@@ -262,6 +262,11 @@ ActiveEnterTimestampMonotonic=5760421"""
         marks = [f"[    1.{i}00000] bird-handoff mark={name}\n" for i, name in enumerate(names)]
         def read(log):
             return device["init_boundaries"](log, device["init_steps"](log))
+        disk = "[    0.433221] bird-init step=check_disks\n"
+        full = disk + start + "".join(marks)
+        self.assertEqual(read(full)["disk_checks_to_switch_root"], 966.779)
+        for early in (disk + full, full.replace("433221", "600000"), full.removesuffix(marks[-1])):
+            self.assertNotIn("disk_checks_to_switch_root", read(early))
         self.assertEqual(read(start + "".join(marks)), dict(done_to_handoff=200, handoff=100,
                          mount_moves=100, overlays_call=100, overlays_to_switch_root=100,
                          switch_root_mark=1400))
@@ -360,6 +365,20 @@ ActiveEnterTimestampMonotonic=5760421"""
             "[    1.598001]", "[    1.597000] bird-init release=wait_images\n[    1.598001]")
         self.assertEqual(parse(overlap), dict(hook=14.9, mount_setup=112, inventory=8, sizes=10,
                                               hashes=567, wait_images=1.001, bind=1.999))
+        # The native runtime check emits no separate size or hash marks.
+        native = "".join(line for line in overlap.splitlines(True)
+                         if "release=sizes" not in line and "release=hashes" not in line)
+        self.assertEqual(parse(native), dict(hook=14.9, mount_setup=112, runtime=585,
+                                             wait_images=1.001, bind=1.999))
+        self.assertAlmostEqual(sum(parse(native).values()), device["init_steps"](native)["release_loader"])
+        for bad in (native + native, native.replace("release=wait_images", ""),
+                    native.replace("release=inventory", "release=hashes"),
+                    native.replace("step=release_loader_done", "step=done"),
+                    native.replace("1.597000", "1.011000"),
+                    native.replace("wait_images", "hashes"), native.replace("mount_setup", "mount"),
+                    native.replace("1.597000", "1.599000"),
+                    overlap.replace("release=sizes", ""), overlap.replace("release=hashes", "")):
+            self.assertEqual(parse(bad), {})
         for bad in (overlap.replace("mount_setup", "mount"), log.replace("mount", "mount_setup"),
                     overlap.replace("1.597000", "1.599000"), overlap + overlap):
             self.assertEqual(parse(bad), {})
@@ -367,6 +386,45 @@ ActiveEnterTimestampMonotonic=5760421"""
                     log.replace("1.598001", "1.600001"), log.replace("release=sizes", ""),
                     log.replace("step=release_loader_done", "step=other")):
             self.assertEqual(parse(bad), {})
+
+    def test_onward_counts_storage_once(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        parse = device["release_steps"]
+        log = """\
+[    0.020000] bird-init step=card_mode
+[    0.021000] bird-init step=release_loader
+[    0.023000] bird-init release=mount_setup
+[    0.025000] bird-init release=inventory
+[    0.029000] bird-init release=wait_images
+[    0.030000] bird-init release=bind
+[    0.036000] bird-init step=storage_image
+[    0.043000] bird-init step=storage_namespace
+[    0.045000] bird-init step=storage_done
+[    0.050000] bird-init step=release_loader_done
+[    0.051000] bird-init step=mount_sysroot
+[    0.052000] bird-init step=done
+"""
+        steps = device["init_steps"](log)
+        self.assertEqual(parse(log), dict(hook=2, mount_setup=2, runtime=4, wait_images=1, bind=6))
+        self.assertEqual(sum(parse(log).values()), steps["release_loader"])
+        self.assertEqual(sum(steps.values()), 32)
+        for bad in (log.replace("storage_image", "unrelated"), log.replace("storage_namespace", "storage_done"),
+                    log.replace("0.043000", "0.046000"), log.replace("0.050000", "0.044000"),
+                    log.replace("step=release_loader_done", "step=other"),
+                    log.replace("step=card_mode", "release=bind"), log.replace("step=done", "release=inventory")):
+            self.assertEqual(parse(bad), {})
+        # With the usual order the storage steps are outside the hook.
+        shell = log.split("[    0.036000]")[0] + """\
+[    0.036000] bird-init step=release_loader_done
+[    0.037000] bird-init step=mount_sysroot
+[    0.039000] bird-init step=mount_storage
+[    0.040000] bird-init step=storage_image
+[    0.044000] bird-init step=storage_namespace
+[    0.046000] bird-init step=storage_done
+[    0.052000] bird-init step=done
+"""
+        self.assertEqual(parse(shell), parse(log))
 
     def test_autostart_requires_one_successful_ordered_trace(self):
         device = {}
@@ -416,6 +474,54 @@ ActiveEnterTimestampMonotonic=5760421"""
                 self.assertIsNone(read())
             output.side_effect = PermissionError
             self.assertIsNone(read())
+
+    def test_panel_and_late_marks_use_the_event_not_the_log_timestamp(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        read = device["display_and_late"]
+        old = ("[    0.643000] panel-mipi spi0.0: woke -6 ms in the loader, picture on 120 ms, "
+               "waits 120 and 20 ms, power mode 9c (0), self-test 00 (0)\n")
+        new = ("[    0.612345] panel-mipi spi0.0: woke 48 ms at probe, picture on 92 ms, "
+               "waits 40 and 20 ms, power mode 00 (-5), self-test 00 (0), light ready 115 ms\n")
+        split = ("[    0.744444] bird-late: all 61 blocks in place at 835 ms, 21 there at 109, "
+                 "the last at 834, 2 misses, longest 4123 us\n")
+        panel = dict(panel_picture_on=92, panel_light_ready=115)
+        late = dict(counter_to_late_all=835, late_misses=2, late_longest=4.123)
+        self.assertEqual(read(old), dict(panel_picture_on=120))
+        self.assertEqual(read(new + split), dict(panel, **late))
+        self.assertEqual(read(new.replace("at probe", "at prepare")), panel)
+        self.assertEqual(read(split.replace("2 misses, longest 4123", "0 misses, longest 0")),
+                         dict(counter_to_late_all=835, late_misses=0, late_longest=0))
+        for bad in (old + new, new.replace("115 ms", "91 ms"), new.replace("48 ms", "93 ms"),
+                    new.replace("spi0.0", "spi1.1"), new.rstrip() + " extra\n", new[:83] + "\n"):
+            self.assertEqual(read(bad + split), late, bad)
+        for bad in (split * 2, split.replace("21 there", "62 there"), split.replace("834", "836"),
+                    split.replace("109", "835"), split.replace("4123 us", "4 ms")):
+            self.assertEqual(read(new + bad), panel, bad)
+
+    def test_report_pairs_display_times_but_never_offsets_late_twice(self):
+        def sample(offset, marks):
+            reply = dict(launcher_log=SAMPLE_LOG, boot_id=str(offset), systemd_state="running",
+                         failed_units=[], display_and_late=marks)
+            row = BENCH["collect_sample"]("boot", execute=lambda *a, **kw: json.dumps(reply))
+            row["metrics"]["counter_minus_boottime"] = offset
+            return row
+
+        marks = dict(panel_picture_on=92, panel_light_ready=115, counter_to_late_all=835,
+                     late_misses=2, late_longest=4.123)
+        rows = [sample(85, marks), sample(87, marks)]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertFalse(BENCH["print_report"]([("a", rows), ("b", [rows[0], sample(89, {})])]))
+        text = out.getvalue()
+        for name, value in (("counter_to_panel_picture_on", 178), ("counter_to_panel_light_ready", 201),
+                            ("counter_to_late_all", 835)):
+            self.assertRegex(text, name + rf" \[ms\] n=2 .*median={value}\b")
+            self.assertNotIn(name + " [ms] first=", text)
+        self.assertIn("counter_to_input_ready [ms] first=", text)
+        self.assertIn("late_misses [count] n=2", text)
+        self.assertNotIn("late_misses [ms]", text)
+        self.assertNotIn("late_longest [ms] first=", text)
 
     def test_tf1_io_requires_two_distinct_complete_partitions(self):
         device = {}
@@ -984,6 +1090,26 @@ class TransportTests(unittest.TestCase):
         del rows[0]["metrics"]["init_free_to_pid1"]
         self.assertNotIn("init_pid1_to_", report())
         self.assertIn("usable [ms] n=3", report())
+
+    def test_publication_intervals_stay_on_one_clock(self):
+        pair = BENCH["boot_readiness_intervals"]
+        # printk can be ahead of CLOCK_BOOTTIME even on a fresh boot.
+        row = dict(usable=43, storage_ready=105, application_ready=140,
+                   init_switch_root_mark=121.5, native_init_main_entry_boottime=121,
+                   profile_publish=142.013, application_publish=142.55)
+        self.assertEqual(pair(row), dict(readiness_menu_to_storage=62, readiness_storage_to_application=35,
+                                        readiness_menu_to_native_init=78, readiness_menu_to_application_publish=99.55,
+                                        readiness_storage_to_application_publish=37.55,
+                                        readiness_native_init_to_application_publish=21.55,
+                                        readiness_profile_to_application_publish=.537))
+        for stamp in (None, float("nan"), float("inf"), 1):
+            other = dict(row)
+            if stamp is None:
+                del other["application_publish"]
+            else:
+                other["application_publish"] = stamp
+            self.assertFalse(any("publish" in key for key in pair(other)))
+            self.assertEqual(pair(other)["readiness_storage_to_application"], 35)
 
     def test_native_init_report_pairs_same_boot_before_comparison(self):
         rows = [dict(kind="boot", boot_id=str(i), valid=True, metrics=dict(

@@ -681,6 +681,7 @@ OR WAIT 5 SECONDS	或等待5秒
 A HOLD BUTTON IS REQUIRED	必须有一个组合键
 DEFAULT BUTTONS RESTORED	默认按键
 SUNVOX BUTTONS	SUNVOX 按键
+M + X         ARROWS / POINTER	M + X         方向键 / 指针
 LEFT STICK    POINTER	左摇杆        指针
 L1 HELD       SLOW POINTER	按住L1        慢速指针
 A             CLICK, HOLD TO DRAG	A             单击，按住拖动
@@ -688,6 +689,7 @@ R1            RIGHT CLICK	R1            右键单击
 Y HELD        SHIFT	按住Y         SHIFT
 D-PAD         ARROW KEYS	D-PAD         方向键
 RIGHT STICK   SCROLL	右摇杆        滚动
+L1 + UP/DOWN  SCROLL IN ARROW MODE	L1 + 上下     方向键模式下滚动
 START         PLAY / STOP	START         播放 / 停止
 B             ESCAPE	B             退出键
 X             DELETE	X             删除
@@ -715,6 +717,7 @@ TESTED	已测试
 RUMBLE FAILED	振动失败
 RUMBLE OK	振动正常
 MENU RUMBLE	菜单振动
+M RUMBLE	M 振动
 RUMBLE DISABLED	振动已关
 EVENT	事件
 INPUT PAUSED	输入已暂停
@@ -1014,6 +1017,7 @@ SAVES A VIDEO TO WATCH	成为“观看”里的短片
 GUIDE	攻略
 DOWNLOAD GUIDE	下载攻略
 PRESS MENU + Y TO OPEN IT IN GAME	游戏中按 MENU + Y 打开
+PRESS M + Y TO OPEN IT IN GAME	游戏中按 M + Y 打开
 SEARCHES ONLINE	通过 Wi-Fi 查找
 YOUR NOTES FOR THIS GAME	你为此游戏写的内容
 PATCHES	补丁
@@ -1120,8 +1124,10 @@ Wi-Fi is off	Wi-Fi 已关闭
 WI-FI: OFF	WI-FI: 已关闭
 THIS CAN TAKE OVER A MINUTE	可能需要一分钟以上
 GAME SHORTCUT: MENU + X	游戏中按 MENU + X 效果相同
+GAME SHORTCUT: M + X	游戏中按 M + X 效果相同
 FAST FORWARD	快进
 GAME SHORTCUT: MENU + R2	游戏中按 MENU + R2 效果相同
+GAME SHORTCUT: M + R2	游戏中按 M + R2 效果相同
 MUSIC	音乐
 NOW PLAYING	播放中
 THIS GAME	此游戏
@@ -1203,6 +1209,7 @@ SAVE STATES CAN'T BE TRANSFERRED	即时存档无法转移
 Save states from %s don't work in %s. They're kept, and you can use them again if you switch back.	%s 的即时存档无法在 %s 中使用。这些存档会保留，切换回原来的模拟器后就能继续使用。
 VIDEO WINDOW	画中画
 MENU + A MOVES IT. A HERE CLOSES IT	MENU + A 移动，在这里按 A 关闭
+M + A MOVES IT. A HERE CLOSES IT	M + A 移动，在这里按 A 关闭
 PLAYS YOUR LAST VIDEO OVER THE GAME	在游戏上方播放上次的视频
 TOOLS	工具
 A SELECT   B BACK	A 选择   B 返回

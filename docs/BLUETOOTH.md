@@ -15,7 +15,7 @@ The timing table under Results is from an emulated guest.
 | Command | Does |
 | --- | --- |
 | `bird-bluetooth on`, `off` | Loads the radio's driver and starts the daemon, or stops both, and saves `controllers.bluetooth.enabled` |
-| `start` | Starts the daemon if it was left on. For boot |
+| `start` | Restores the saved switch. At boot `bird-bluetooth-start start` runs the same code |
 | `pair` | Pairs the first controller or keyboard in pairing mode. `pair ADDRESS` and `pair audio` choose another |
 | `scan [SECONDS]` | Prints devices as they are found |
 | `list` | Prints paired devices |
@@ -199,8 +199,13 @@ with BlueZ patched for that fault first if the other end is not our own pad.
 
 ## Start-up
 
-bird-init runs `/usr/bin/bird-bluetooth start` once the radio's driver is loaded.
-With Bluetooth off it reads one file and exits.
+After `bird-coldplug`, PID 1 runs `/usr/bin/bird-bluetooth-start start`.
+This is a second build of `bird-bluetooth` with only `start` available. It
+uses the same lock and reads the saved switch before deciding what to do.
+With Bluetooth off it holds PG19 low and exits. With Bluetooth on it
+requests the drivers and starts the daemon. Neither path loads the screen
+or the D-Bus client library in the helper. The ordinary command
+`bird-bluetooth start` still works.
 
 ## Proposals
 

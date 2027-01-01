@@ -902,9 +902,20 @@ static const char *card_stuck(int which)
 /* Reap until nobody is left, for at most ms. Every process descends from PID 1
  * and an orphan becomes its child, so no child left means no process left. The
  * last one to end is always a child, whose SIGCHLD ends the wait at once. */
-static bool all_ended(int ms)
+static bool all_ended(int ms, bool after_term)
 {
-    long long end = now() + ms * MS, left;
+    long long start = now(), end = start + ms * MS, left;
+    /* Fast shutdown skips stop(). Give only the Wi-Fi daemon its usual
+     * deadline here. Its fixed one-second wait saves nothing, but a game
+     * may still need the entire TERM interval to finish its save. */
+    int i = after_term ? index_of("iwd", 3) : -1;
+    pid_t iwd = 0;
+    long long iwd_end = 0;
+    if (i >= 0 && (size_t)i < TABLE_N && SVC(i).stop_ms > 0 && run[i].pid > 1 &&
+        (run[i].state == RUNNING || run[i].state == STOPPING)) {
+        iwd = run[i].pid;
+        iwd_end = start + SVC(i).stop_ms * MS;
+    }
     bool card = pid1 && runs_from_card();
     sigset_t child;
     sigemptyset(&child);
@@ -914,11 +925,22 @@ static bool all_ended(int ms)
         if (card && !first_card_there())
             leave_without_card(shutdown_how);  /* The watcher got its TERM too. */
         while ((pid = waitpid(-1, NULL, WNOHANG | __WALL)) > 0)
-            ;
+            if (pid == iwd)
+                iwd = 0;  /* The PID can be reused only after this reap. */
         if (pid < 0 && errno == ECHILD)
             return true;
-        if ((left = end - now()) <= 0 || card_stuck(FIRST_CARD))
+        long long at = now();
+        if ((left = end - at) <= 0 || card_stuck(FIRST_CARD))
             return false;
+        if (iwd) {
+            if (at >= iwd_end) {
+                kill(iwd, SIGKILL);
+                iwd = 0;
+                continue;
+            }
+            if (left > iwd_end - at)
+                left = iwd_end - at;
+        }
         if (left > 100 * MS)
             left = 100 * MS;  /* look at the card again */
         struct timespec wait = { .tv_nsec = left };
@@ -1280,10 +1302,10 @@ static void finish_shutdown(void)
     off_mark("end everything");
     kill(-1, SIGTERM);
     kill(-1, SIGCONT);
-    if (!all_ended(SHUTDOWN_TERM_MS))
+    if (!all_ended(SHUTDOWN_TERM_MS, true))
         off_mark("not all ended, kill");
     kill(-1, SIGKILL);
-    all_ended(SHUTDOWN_KILL_MS);
+    all_ended(SHUTDOWN_KILL_MS, false);
     off_mark("all ended");
     card_watcher = 0;
     bool card = runs_from_card();

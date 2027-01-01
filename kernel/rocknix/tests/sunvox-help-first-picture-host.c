@@ -4,6 +4,9 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "bird-kit.h"
+#ifdef BIRD_DEVICE_NO_STICKS
+#define BIRD_PAD_SWITCH
+#endif
 #include "../../../apps/sunvox/pad.c"
 #include "first-picture-fixture.h"
 
@@ -48,6 +51,15 @@ int SDL_RenderFillRect(SDL_Renderer *renderer,const SDL_Rect *rect)
         for(int x0=rect->x;x0<rect->x+rect->w;x0++) canvas[y0*KIT_W+x0]=color;
     return 0;
 }
+static int batches;
+int SDL_RenderFillRects(SDL_Renderer *renderer,const SDL_Rect *rects,int count)
+{
+    assert(count>0 && count<=128 && rects);
+    batches++;
+    for(int i=0;i<count;i++) SDL_RenderFillRect(renderer,rects+i);
+    return 0;
+}
+
 int main(int argc,char **argv)
 {
     assert(argc==2);
@@ -58,6 +70,14 @@ int main(int argc,char **argv)
     draw_overlay(NULL);
     measure_end();
     assert(width==KIT_W && height==KIT_H);
+#ifdef BIRD_HELP_CHECK
+    if (runs) {
+        assert(batches==1+(runs+127)/128);
+        first_picture_capture();
+        return 0;
+    }
+#endif
+    assert(batches==16);
     assert(fake_r==11 && fake_g==22 && fake_b==33 && fake_a==44);
     uint32_t *canvas=kit_canvas();
     const int top=KIT_H/2-(int)(sizeof help_lines/sizeof *help_lines)*11;
@@ -70,7 +90,12 @@ int main(int argc,char **argv)
     assert(canvas[0]==0x254366 && canvas[KIT_W*KIT_H-1]==0x254366);
     first_picture_capture();
 #ifdef KIT_FIRST_PICTURE_PIXELS
-    assert(written==377272 && fills==1876 && color_sets==4);
+    /* The D-pad page has one fewer line and more text in each shortcut. */
+#ifdef BIRD_PAD_SWITCH
+    assert(written==185804 && fills==1918 && color_sets==4 && batches==16);
+#else
+    assert(written==196032 && fills==1879 && color_sets==4 && batches==16);
+#endif
     printf("direct_pixels=%llu\n",(unsigned long long)written);
 #else
     (void)written;

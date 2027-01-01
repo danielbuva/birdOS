@@ -612,11 +612,15 @@ static void draw(const char *failed)
  * Only the option note and its action hints depend on the selected row. */
 static bool picture_move(struct kit_list *here, struct kit_event e)
 {
+    int previous = here->selected;
     if (!kit_list_event(here, e))
         return false;
     if (at == PAGE) {
+        /* A movement clears any write error, even at the end of the list.
+         * The buttons change only when entering or leaving the game list row. */
         kit_status(note());
-        kit_help(page.selected == ONE_GAME ? "A OPEN  B BACK" : "A CHANGE  Y RESET  B BACK");
+        if ((previous == ONE_GAME) != (page.selected == ONE_GAME))
+            kit_help(page.selected == ONE_GAME ? "A OPEN  B BACK" : "A CHANGE  Y RESET  B BACK");
     } else if (at == GAME) {
         kit_status(look_note(games_list.selected, game_page.selected));
     }

@@ -235,8 +235,20 @@ sed '/^static long syscall4(/,/^}/d; /^static void start_c(/,$d' \
 	"$ROOT/launcher/bird-card-keys.c" >>"$TMP/held.c"
 cat >>"$TMP/held.c" <<'EOF'
 static int bytes = 96, bit, bit2, calls, missing = 1;
+static unsigned rows, ink;
 static long syscall4(long nr, long a, long b, long c, long d) {
     calls++;
+    if (nr == 56 && !strcmp((const char *)b, "/dev/fb0")) return 4;
+    if (nr == 64) {
+        assert(a == 4 && c == BIRD_DEVICE_FB_STRIDE);
+        for (unsigned x = 0; x < BIRD_DEVICE_FB_WIDTH; ++x) {
+            u32 color = ((const u32 *)b)[x];
+            assert(color == TEXT || color == BACKGROUND);
+            ink += color == TEXT;
+        }
+        ++rows;
+        return c;
+    }
     if (nr == 56) {
         assert(!strcmp((const char *)b, "/dev/input/event4"));
         return missing ? -2 : 3;
@@ -266,10 +278,18 @@ int main(void) {
     assert(probe() == -1);
     bytes = -1;
     assert(probe() == -1);
+    assert(!failed() && rows == BIRD_DEVICE_FB_HEIGHT && ink > 0);
+    assert(rows * BIRD_DEVICE_FB_STRIDE == EXPECTED_FRAME);
 }
 EOF
-"$CLANG" -I "$ROOT/launcher" "$TMP/held.c" -o "$TMP/held"
+"$CLANG" -I "$ROOT/launcher" "-DEXPECTED_FRAME=720*480*4" "$TMP/held.c" -o "$TMP/held"
 "$TMP/held"
+for device in rg35xxsp rgcubexx; do
+    case $device in rg35xxsp) size=$((640*480*4)) ;; rgcubexx) size=$((720*720*4)) ;; esac
+    "$CLANG" -I "$ROOT/launcher" "-DEXPECTED_FRAME=$size" "-DBIRD_CONTRACT_HEADER=\"$ROOT/devices/$device/bird-device-contract.h\"" \
+        "$TMP/held.c" -o "$TMP/held"
+    "$TMP/held"
+done
 
 # Exercise the actual freestanding worker and the independent AF_ALG implementation.
 # Seven descriptors allow stdio, two sockets and only the current and next files.

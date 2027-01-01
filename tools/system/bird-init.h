@@ -320,7 +320,7 @@ static const struct service services[] = {
       .restart_ms = 1000, .env = PW_ENV },
     /* Bluetooth that was left on comes back once the adapter can exist. */
     { .name = "bird-bluetooth", .kind = ONESHOT, .after = "bird-coldplug", .ignore_failure = true,
-      .argv = ARGV("/usr/bin/bird-bluetooth", "start") },
+      .argv = ARGV("/usr/bin/bird-bluetooth-start", "start") },
     /* Wi-Fi that was left switched on (docs/WIFI.md) comes back once the menu
      * and applications are up. The test is one look at the card's switch file. */
     { .name = "bird-wifi", .kind = ONESHOT, .after = "bird-coldplug bird-last-game", .nice = 19,

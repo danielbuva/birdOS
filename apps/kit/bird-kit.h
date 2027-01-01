@@ -70,6 +70,11 @@ void kit_on_show(void (*shown)(void));
 /* From the next moment on in which no button is held, no other program sees the
  * buttons, until kit_close or the end of this one. */
 void kit_grab(void);
+#ifdef BIRD_DEVICE_NO_STICKS
+/* The owner of an exclusive grab handles Menu + X, including inside
+ * a nested keyboard. The chord does not produce a text key. */
+void kit_on_dpad(void (*change)(void));
+#endif
 /* Every press up to now was for somebody else: for a program that opened the buttons
  * before the person asked for it. */
 void kit_forget(void);
@@ -103,10 +108,12 @@ void kit_page_leave(void);
 /* Nothing more to show: the menu goes back to where the page was opened. */
 void kit_page_done(void);
 /* For a program that already has a window and its own buttons, such as one under
- * bird-kiosk: the kit opens nothing and only draws into kit_canvas(). Every wait,
+ * bird-kiosk: the kit opens nothing. Read the picture with kit_read_row(). Every wait,
  * also inside the finished screens, calls yours. It shows kit_damage(), waits, and
  * returns a kit_event. */
 void kit_open_inside(struct kit_event (*wait)(int limit_ms, void *data), void *data);
+/* Open straight to the first titled page, clearing the canvas once. */
+void kit_open_inside_page(struct kit_event (*wait)(int limit_ms, void *data), void *data, const char *title);
 /* What was drawn since the last call. False: nothing. */
 bool kit_damage(int *x, int *y, int *w, int *h);
 
@@ -190,17 +197,26 @@ int kit_text_width(const char *text, int scale);
 void kit_image(int x, int y, int w, int h, const uint32_t *pixels, int stride, int scale);
 /* True if it fitted. Black on white with its quiet border, size pixels wide. */
 bool kit_qr(int x, int y, int size, const char *text);
+/* Read a row without allocating pixels for the rest of the screen.
+ * Borrowed until the next drawing call. NULL outside the screen. */
+const uint32_t *kit_read_row(int y);
 uint32_t *kit_canvas(void);     /* KIT_W * KIT_H, for your own drawing... */
 /* For drawing just these rows. As wide as the canvas, beginning at row y.
  * Finish writing and call kit_changed before drawing with the kit again.
  * NULL for an empty band or one outside the screen. */
 uint32_t *kit_rows(int y, int height);
+/* For an opaque picture that supplies every pixel across the whole band.
+ * The returned rows are uninitialized. Replace the entire width of every
+ * row and call kit_changed before any further drawing or display. */
+uint32_t *kit_replace_rows(int y, int height);
 void kit_changed(int x, int y, int w, int h); /* ...then say where */
 
 /* ---- The usual screen ---- */
 
 void kit_page(const char *title);           /* clears, and draws the title bar */
 void kit_status(const char *text);          /* the line above the help */
+/* Use only while the status line still shows the previous text. */
+void kit_status_change(const char *before, const char *text);
 void kit_help(const char *text);            /* "A OPEN   B BACK" */
 void kit_progress(int y, int done, int all);/* a bar across the screen */
 

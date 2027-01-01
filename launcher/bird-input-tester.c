@@ -1,5 +1,5 @@
 /*
- * Native RG34XX-SP input tester, on-demand battery settings screen, the
+ * Native handheld input tester, on-demand battery settings screen, the
  * Tools > Problem report result screen and Tools > Wi-Fi (bird-wifi-screen.h).
  *
  * This is deliberately the same kind of program as the Bird launcher: one
@@ -115,7 +115,14 @@ typedef signed long s64;
 #define LOG_PATH "/storage/bird-data/Bird/log/input-tester-latest.log"
 #define O_NOFOLLOW 0100000
 #define BATTERY_POLICY_TEMP BATTERY_POLICY_PATH ".tmp"
-#define TEST_TOTAL (BUTTON_COUNT + AUXILIARY_COUNT + 8 + 1)
+#ifdef BIRD_DEVICE_NO_STICKS
+#define TEST_AXES 0
+#define TEST_FRACTION "/19"
+#else
+#define TEST_AXES 4
+#define TEST_FRACTION "/29"
+#endif
+#define TEST_TOTAL (BUTTON_COUNT + AUXILIARY_COUNT + 2 * TEST_AXES + 1)
 
 #define COLOR_BACKGROUND 0x0010151cU
 #define COLOR_PANEL 0x001b2530U
@@ -226,8 +233,10 @@ enum button_index {
     BUTTON_SELECT,
     BUTTON_START,
     BUTTON_MENU,
+#if TEST_AXES
     BUTTON_L3,
     BUTTON_R3,
+#endif
     BUTTON_COUNT,
 };
 
@@ -282,13 +291,18 @@ static const u16 button_codes[BUTTON_COUNT] = {
     BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT,
     BIRD_BUTTON_A, BIRD_BUTTON_B, BIRD_BUTTON_X, BIRD_BUTTON_Y,
     BTN_TL, BTN_TR, BTN_TL2, BTN_TR2, BTN_SELECT, BTN_START, BTN_MODE,
+#if TEST_AXES
     BTN_THUMBL, BTN_THUMBR,
+#endif
 };
 
 static const char *const button_log_names[BUTTON_COUNT] = {
     "DPAD-UP", "DPAD-DOWN", "DPAD-LEFT", "DPAD-RIGHT",
     "A", "B", "X", "Y", "L1", "R1", "L2", "R2",
-    "SELECT", "START", "MENU", "L3", "R3",
+    "SELECT", "START", "MENU",
+#if TEST_AXES
+    "L3", "R3",
+#endif
 };
 
 static const u16 auxiliary_codes[AUXILIARY_COUNT] = {
@@ -300,6 +314,16 @@ static const char *const auxiliary_log_names[AUXILIARY_COUNT] = {
 };
 
 static const struct button_layout button_layouts[BUTTON_COUNT] = {
+#ifdef BIRD_DEVICE_NO_STICKS
+    {122, 234, 64, 54, "UP", 0},      {122, 354, 64, 54, "DOWN", 0},
+    {54, 294, 64, 54, "LEFT", 0},    {190, 294, 64, 54, "RIGHT", 0},
+    {604, 290, 60, 60, "A", 1},      {536, 358, 60, 60, "B", 1},
+    {536, 222, 60, 60, "X", 1},      {468, 290, 60, 60, "Y", 1},
+    {60, 72, 112, 38, "L1", 0},      {548, 72, 112, 38, "R1", 0},
+    {185, 72, 112, 38, "L2", 0},     {423, 72, 112, 38, "R2", 0},
+    {269, 344, 76, 34, "SELECT", 0}, {375, 344, 76, 34, "START", 0},
+    {333, 251, 54, 34, "M", 0},
+#else
     {105, 205, 62, 48, "UP", 0},       {105, 301, 62, 48, "DOWN", 0},
     {43, 253, 62, 48, "LEFT", 0},     {167, 253, 62, 48, "RIGHT", 0},
     {625, 253, 48, 48, "A", 1},       {577, 301, 48, 48, "B", 1},
@@ -309,6 +333,7 @@ static const struct button_layout button_layouts[BUTTON_COUNT] = {
     {269, 214, 76, 34, "SELECT", 0},  {375, 214, 76, 34, "START", 0},
     {333, 263, 54, 34, "M", 0},    {227, 337, 86, 32, "L3", 0},
     {407, 337, 86, 32, "R3", 0},
+#endif
 };
 
 static const struct button_layout auxiliary_layouts[AUXILIARY_COUNT] = {
@@ -681,7 +706,11 @@ static int update_button(struct tester_state *state, int index, int pressed,
         state->reset_deadline_ns = 0U;
     }
     if (state->held_buttons != old_held || state->seen_buttons != old_seen) {
-        live_event_parts(state, "KEY ", button_log_names[index],
+        const char *name = button_log_names[index];
+#ifdef BIRD_DEVICE_MENU_M
+        if (index == BUTTON_MENU) name = "M";
+#endif
+        live_event_parts(state, "KEY ", name,
                          pressed ? " DOWN" : " UP");
         state->dirty |= bit;
         if (state->seen_buttons != old_seen) state->dirty |= DIRTY_STATUS;
@@ -730,7 +759,7 @@ static int handle_event(struct tester_state *state,
         index = button_index_for_code(event->code);
         if (index >= 0 && update_button(state, index, event->value != 0, now_ns))
             return HANDLE_CHANGED;
-    } else if (event->type == EV_ABS) {
+    } else if (TEST_AXES && event->type == EV_ABS) {
         index = axis_index_for_code(event->code);
         if (index >= 0 && update_axis(state, index, event->value))
             return HANDLE_CHANGED;
@@ -758,7 +787,7 @@ static int resync_input(int fd, struct tester_state *state, u64 now_ns) {
             (void)update_button(state, index,
                                 key_bit_set(keys, button_codes[index]), now_ns);
     }
-    for (index = 0; index < 4; index++) {
+    for (index = 0; index < TEST_AXES; index++) {
         struct input_absinfo info;
         if (sys_ioctl(fd, abs_request_for_axis(index), &info) < 0) return 0;
         state->axis_minimum[index] = info.minimum;
@@ -792,7 +821,7 @@ static void begin_input_guard(struct tester_state *state, u64 now_ns) {
     state->seen_auxiliary = 0U;
     state->seen_axis_directions = 0U;
     state->axis_observed_valid = 0U;
-    for (index = 0; index < 4; index++) {
+    for (index = 0; index < TEST_AXES; index++) {
         state->axis_observed_minimum[index] = 0;
         state->axis_observed_maximum[index] = 0;
     }
@@ -962,7 +991,7 @@ static void write_log_snapshot(const struct tester_state *state,
                                (state->seen_auxiliary & (1U << index)) ? 1 : 0);
         length = buffer_text(buffer, length, sizeof(buffer), "\n");
     }
-    for (index = 0; index < 4; index++) {
+    for (index = 0; index < TEST_AXES; index++) {
         static const char *const axis_names[4] = {"LX", "LY", "RX", "RY"};
         length = buffer_text(buffer, length, sizeof(buffer), "axis\t");
         length = buffer_text(buffer, length, sizeof(buffer), axis_names[index]);
@@ -982,7 +1011,7 @@ static void write_log_snapshot(const struct tester_state *state,
     length = buffer_number(buffer, length, sizeof(buffer), state->rumble_failed);
     length = buffer_text(buffer, length, sizeof(buffer), "\ntested\t");
     length = buffer_number(buffer, length, sizeof(buffer), tested_count(state));
-    length = buffer_text(buffer, length, sizeof(buffer), "/29\n");
+    length = buffer_text(buffer, length, sizeof(buffer), TEST_FRACTION "\n");
     /* Keep the opening diagnostic durable, but never put a storage flush on
      * the normal app-to-menu return path. */
     fd = sys_open_mode(LOG_PATH,
@@ -1008,10 +1037,26 @@ static void pixel(int x, int y, u32 color) {
 }
 
 static void rectangle(int x, int y, int width, int height, u32 color) {
+#if BIRD_DEVICE_FB_WIDTH < LAYOUT_W
+    /* Clip the 720-wide drawing once. In particular a screen clear
+     * should visit just the visible part of each row. */
+    s64 left = (s64)x - LAYOUT_SIDE, right = left + width;
+    s64 top = y, bottom = top + height;
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (right > BIRD_DEVICE_FB_WIDTH) right = BIRD_DEVICE_FB_WIDTH;
+    if (bottom > BIRD_DEVICE_FB_HEIGHT) bottom = BIRD_DEVICE_FB_HEIGHT;
+    if (left >= right) return;
+    for (s64 yy = top; yy < bottom; yy++) {
+        volatile u32 *row = framebuffer + yy * (BIRD_DEVICE_FB_STRIDE / 4U);
+        for (s64 xx = left; xx < right; xx++) row[xx] = color;
+    }
+#else
     int xx;
     int yy;
     for (yy = y; yy < y + height; yy++)
         for (xx = x; xx < x + width; xx++) pixel(xx, yy, color);
+#endif
 }
 
 static void circle(int center_x, int center_y, int radius, u32 color,
@@ -1090,7 +1135,7 @@ static int tested_count(const struct tester_state *state) {
         count += (int)(value & 1U);
         value >>= 1;
     }
-    value = state->seen_axis_directions;
+    value = TEST_AXES ? state->seen_axis_directions : 0;
     while (value) {
         count += (int)(value & 1U);
         value >>= 1;
@@ -1197,25 +1242,35 @@ static void render_axis_pair(const struct tester_state *state, int right) {
     draw_text(center_x - (6 * length - 1), 453, values, 2, COLOR_TEXT);
 }
 
+/* Text stays at its native size. Leave space even for DISCONNECTED,
+ * two digits in the count and RUMBLE DISABLED together. */
+#ifdef BIRD_DEVICE_MENU_M
+#define RUMBLE_HINT "M RUMBLE"
+#else
+#define RUMBLE_HINT "MENU RUMBLE"
+#endif
+
+#define STATUS_X(wide, narrow) (LAYOUT_SIDE ? LAYOUT_SIDE + (narrow) : (wide))
+
 static void render_status(const struct tester_state *state) {
     char count_text[16];
     int count = tested_count(state);
     rectangle(0, 0, LAYOUT_W, 66, COLOR_BACKGROUND);
     draw_text(20 + LAYOUT_SIDE, 12, "INPUT TEST", 2, COLOR_TEXT);
-    draw_text(160 + LAYOUT_SIDE / 2, 12,
+    draw_text(STATUS_X(160, 150), 12,
               !state->connected ? "DISCONNECTED" :
               (state->input_armed ? "CONNECTED" : "GET READY"),
               2, !state->connected ? COLOR_DANGER :
                  (state->input_armed ? COLOR_TESTED : COLOR_ACTIVE));
-    draw_text(320 + LAYOUT_SIDE / 2, 12, "TESTED", 2, COLOR_MUTED);
+    draw_text(STATUS_X(320, 305), 12, "TESTED", 2, COLOR_MUTED);
     (void)decimal_text(count_text, count);
-    draw_text(400 + LAYOUT_SIDE / 2, 12, count_text, 2,
+    draw_text(STATUS_X(400, 385), 12, count_text, 2,
               count == TEST_TOTAL ? COLOR_TESTED : COLOR_TEXT);
-    draw_text(430 + LAYOUT_SIDE / 2, 12, "/29", 2, COLOR_MUTED);
-    draw_text(530 - LAYOUT_SIDE, 12,
+    draw_text(STATUS_X(430, 410), 12, TEST_FRACTION, 2, COLOR_MUTED);
+    draw_text(STATUS_X(530, 452), 12,
               state->rumble_failed ? "RUMBLE FAILED" :
               (state->rumble_sent ? "RUMBLE OK" :
-               (state->rumble_enabled ? "MENU RUMBLE" : "RUMBLE DISABLED")),
+               (state->rumble_enabled ? RUMBLE_HINT : "RUMBLE DISABLED")),
               2, state->rumble_failed ? COLOR_DANGER :
                  (state->rumble_sent ? COLOR_TESTED :
                  (state->rumble_enabled ? COLOR_TEXT : COLOR_DANGER)));
@@ -1247,8 +1302,10 @@ static void render_all(struct tester_state *state) {
     for (index = 0; index < BUTTON_COUNT; index++) render_button(state, index);
     for (index = 0; index < AUXILIARY_COUNT; index++)
         render_auxiliary(state, index);
-    render_axis_pair(state, 0);
-    render_axis_pair(state, 1);
+    if (TEST_AXES) {
+        render_axis_pair(state, 0);
+        render_axis_pair(state, 1);
+    }
     state->dirty = 0U;
 }
 
@@ -1266,8 +1323,8 @@ static void render_dirty(struct tester_state *state) {
         if (dirty & (1U << index)) render_button(state, index);
     for (index = 0; index < AUXILIARY_COUNT; index++)
         if (dirty & DIRTY_AUXILIARY(index)) render_auxiliary(state, index);
-    if (dirty & DIRTY_AXIS_LEFT) render_axis_pair(state, 0);
-    if (dirty & DIRTY_AXIS_RIGHT) render_axis_pair(state, 1);
+    if (TEST_AXES && (dirty & DIRTY_AXIS_LEFT)) render_axis_pair(state, 0);
+    if (TEST_AXES && (dirty & DIRTY_AXIS_RIGHT)) render_axis_pair(state, 1);
     state->dirty = 0U;
 }
 

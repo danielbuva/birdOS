@@ -41,6 +41,52 @@ of times it has to be 1.
 
 A worn-out card that refuses or drops writes is a switch of its own: `H700_CARD_REFUSES=MS` and `H700_CARD_DROPS=MS`.
 
+### The switch on the boot slot
+
+An optional third patch for QEMU 8.2.2, [h700-late.patch](../tools/cloud/h700-late.patch),
+goes after `h700-qemu.patch` and `h700-card-1v8.patch`. It lets the switch
+and the card disagree during the [split start](KERNEL_SPLIT.md#the-boot-card-while-code-is-missing).
+
+- `H700_TF1_ABSENT=N` makes the first N reads of PF6 say absent. Each
+  later read says present. The card stays connected and there is no
+  insertion interrupt. This counts samples, including any after a restart
+  of the board. It models neither the length of a pulse nor a card pulled out.
+- `H700_CARD_BAD=timeout@SECTORxN` withholds an answer N times. Only
+  CMD17 or CMD18 **beginning** at that sector counts. Two packed blocks
+  may share a sector, so a read passing through it has to work.
+  With `timeout:BYTES@SECTORxN` the transfer size must match too.
+  This tells apart two pieces beginning at one address even if the
+  second one is requested first. No data reaches memory. The first timeout includes command complete (`0x104`),
+  the rest give response timeout alone (`0x100`). These are inputs to
+  the test. They cannot tell why a real command went unanswered.
+- `H700_TF1_TRACE=1` prints each command on the first slot to standard
+  error with its argument, byte count and the board's virtual time in
+  nanoseconds. A zero byte count means a command without data. Separate
+  lines record the actual samples and missed answers.
+
+[Running the test](../tools/cloud/README.md#the-boot-card-during-the-split-start).
+
+### The clock in the command trace
+
+Keep elapsed times from the same clock together. In the H700 board
+on QEMU 8.2.2 the SD controller records `QEMU_CLOCK_VIRTUAL` in ns.
+The Arm counter reports 24 MHz to Linux. In this version
+`gt_cntfrq_period_ns` takes the integer quotient of a billion and
+24 million. Each tick takes 41 virtual ns. A second by the guest
+counter takes **984 ms** on the card trace.
+
+To place a command next to a Linux event in the same start, first
+turn the virtual ns into ticks with `ns // 41`. For elapsed time
+subtract the corresponding starting tick, then divide by 24,000
+for guest ms. Record `cntvct_el0` beside a boot-time reading and
+again beside a message to the kernel log. The two clocks have
+different origins. Pair them anew on a restart. Check the timer
+implementation again when changing QEMU. This conversion applies
+only to the emulated board.
+
+[An example with the menu and applications](APPS_READY_PATH.md#counting-the-card-commands)
+compares the last late read with the time Linux finished that block.
+
 ## Where the numbers come from
 
 - **Power to ready:** the time at which the boot ROM has the card, from the board's own clock, in starts from off: 27.4 to 32.0 ms (onn, n=4), 72.6 to

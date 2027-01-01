@@ -34,6 +34,8 @@ print(f"ok - {len(known)} components cover {packages} packages and COMPONENTS.md
 boot = [line.split()[0] for line in (SYSTEM / "system-boot-order.txt").read_text().splitlines()
         if line and not line.startswith("#")]
 assert len(boot) > 200 and not [path for path in boot if not lm.claim(path, known)]
+for name in ("bird-bluetooth", "bird-bluetooth-start"):
+    assert lm.claim("usr/bin/" + name, known).name == "bird-bluetooth"
 for part, (_, _, _, roots) in runpy.run_path(str(SYSTEM / "alpha-parts.py"))["EVERY"].items():
     for path in roots:
         rule = lm.claim(path, known) or lm.claim(path + "/x", known)

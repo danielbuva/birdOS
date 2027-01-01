@@ -5,6 +5,7 @@
  * it drew. With BIRD_WIFI_SCREENSHOTS=DIR it also writes each frame shown
  * before a press as DIR/frame-NN.ppm. */
 
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,16 +33,12 @@
 #define FD_WRITTEN 71
 #define FD_ASK 72
 #define FD_TURN 73
-#define FD_HEARD 74
-/* /run/bird/wifi-heard, the last list. Each script starts without it, unless kept. */
-static u8 heard_file[4096], heard_new[4096];
-static int heard_length, heard_new_length, keep_heard;
 static int turn_held; /* tries until the page before has stopped its radio */
 static int turn_asked;
 static int turn_left;  /* the page is left in that time */
 
-/* A small stand-in for the kernel's Wi-Fi side. Each scan stage hears its
- * networks over three waits, then reports its end. */
+/* A small stand-in for the kernel's Wi-Fi side. One scan hears its
+ * networks over nine waits, then reports its end. */
 struct air {
     const char *name;
     int mbm;
@@ -54,9 +51,11 @@ static int air_count;
 static int radio_present;
 static int waits;
 static int stage_left;
+static int scan_notice, other_device, old_finish, early_finish;
 static int triggers;
 static int busy_answers;
-static int first_channel[8];
+static u32 requested[64];
+static int requested_count;
 static int sockets;
 static int interface_there;
 static int interfaces_made;
@@ -83,6 +82,7 @@ static int join_count;
 static int stop_during_join; /* the next press lands while the join runs */
 static int stop_count;
 static int scan_count;
+static int list_before_request, keyboard_before_saved;
 static const char *saved_answer = "";
 static int forget_count;
 static char last_action[16]; /* the last connect, join or switch */
@@ -194,6 +194,8 @@ static int put_bss(u8 *m, const struct air *a) {
     if (a->kind == 10) n += put_ie(ies + n, 48, eap, sizeof(eap));
     b = radio_add(bss, b, 1, "\1\2\3\4\5\6", 6);
     b = radio_add(bss, b, BSS_CAPABILITY, &capability, 2);
+    u32 age = a->when < 0 ? 30000U + (u32)(clock_ns / 1000000UL) : 0U;
+    b = radio_add(bss, b, BSS_SEEN_MS_AGO, &age, 4);
     b = radio_add(bss, b, BSS_IES, ies, n);
     b = radio_add(bss, b, BSS_SIGNAL_MBM, &a->mbm, 4);
     if (a->status) b = radio_add(bss, b, BSS_STATUS, &status, 4);
@@ -242,16 +244,26 @@ static void kernel_request(const u8 *m, int length) {
         interfaces_made++;
         answer_ack(0);
     } else if (m[16] == NL80211_TRIGGER_SCAN) {
+        if (wifi_paged && !triggers) {
+            const char *id;
+            list_before_request = wifi_page_sent.length && !page_row("KITCHEN", &id);
+        }
         if (stage_left || busy_answers) {
             if (busy_answers) busy_answers--;
             answer_ack(-16);
             return;
         }
         value = radio_attribute(m + NL_HEADER, length - NL_HEADER, NL80211_SCAN_FREQUENCIES, &size);
-        value = value ? radio_attribute(value, size, 1, &size) : 0;
-        if (triggers < 8) first_channel[triggers] = value ? (int)radio_u32(value) : -1;
+        requested_count = 0;
+        assert(value && size > 0 && !(size % 8) && size <= (int)sizeof(requested) * 2);
+        for (int i = 1; i <= size / 8; i++) {
+            int bytes = 0;
+            const u8 *entry = radio_attribute(value, size, (u32)i, &bytes);
+            assert(entry && bytes == 4);
+            requested[requested_count++] = radio_u32(entry);
+        }
         triggers++;
-        stage_left = 3;
+        stage_left = 9;
         answer_ack(0);
     } else if (m[16] == NL80211_GET_SCAN) {
         int n = 0;
@@ -285,8 +297,6 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         if (strings_equal(path, PAGE_OUT_TEMP)) return written.length = 0, FD_WRITTEN;
         if (strings_equal(path, PAGE_OUT_RADIO)) return FD_TURN;
         if (strings_equal(path, WIFI_ASK_FILE ".new")) return FD_ASK;
-        if (strings_equal(path, WIFI_HEARD_FILE ".new")) return FD_HEARD;
-        if (strings_equal(path, WIFI_HEARD_FILE) && heard_length) return FD_HEARD;
         if (strings_equal(path, WIFI_ASK_FILE) && ask_text[0]) return FD_ASK;
         return -ENOENT;
     }
@@ -294,20 +304,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     if (number == 32 && a0 == FD_TURN) return turn_asked++ < turn_held ? -EAGAIN : 0;
     if (number == 35) {
         if (strings_equal((const char *)a1, WIFI_ASK_FILE)) ask_text[0] = 0;
-        if (strings_equal((const char *)a1, WIFI_HEARD_FILE)) heard_length = 0;
         return 0;
-    }
-    if (number == 38 && strings_equal((const char *)a3, WIFI_HEARD_FILE)) {
-        memcpy(heard_file, heard_new, (size_t)(heard_length = heard_new_length));
-        return 0;
-    }
-    if (number == 64 && a0 == FD_HEARD) {
-        memcpy(heard_new, (const void *)a1, (size_t)a2);
-        return heard_new_length = (int)a2;
-    }
-    if (number == 63 && a0 == FD_HEARD) {
-        memcpy((void *)a1, heard_file, (size_t)heard_length);
-        return heard_length;
     }
     if (number == 38) {
         if (strings_equal((const char *)a3, PAGE_OUT_FILE)) page_there = written, page_late += page_quit;
@@ -360,8 +357,9 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         return reply_size[reply_next++];
     }
     if (number == 63 && a0 == FD_EVENTS) {
-        int n = radio_begin((u8 *)a1, 28, 0, NL80211_NEW_SCAN_RESULTS);
-        return n;
+        u32 interface = other_device ? 4U : 3U;
+        int n = radio_begin((u8 *)a1, 28, 0, scan_notice);
+        return radio_add((u8 *)a1, n, NL80211_IFINDEX, &interface, 4);
     }
     if (number == 73 && a1 == 2 && ((struct bird_pollfd *)a0)[1].fd == FD_OUT_READ) {
         /* The join runs: the pad and its answer. */
@@ -384,7 +382,17 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         waits++;
         /* A wait that ends with nothing takes its whole time. */
         clock_ns += (u64)((struct bird_timespec *)a2)->nsec;
-        if (stage_left && --stage_left == 0) {
+        other_device = 0;
+        if (stage_left) {
+            stage_left--;
+            /* Exactly the cross-socket race: an old finish, our start, a
+             * different interface's finish, and finally our completion. */
+            if (old_finish && stage_left == 8) scan_notice = NL80211_NEW_SCAN_RESULTS;
+            else if (stage_left == (old_finish ? 7 : 8)) scan_notice = NL80211_TRIGGER_SCAN;
+            else if (old_finish && stage_left == 6)
+                other_device = 1, scan_notice = NL80211_NEW_SCAN_RESULTS;
+            else if (!stage_left) scan_notice = NL80211_NEW_SCAN_RESULTS;
+            else return 0;
             poll[1].revents = POLLIN;
             return 1;
         }
@@ -432,6 +440,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
             return PID;
         }
         if (!strcmp(wifi_argv[2], "wifi-start")) {
+            if (old_finish && stage_left) early_finish = 1;
             start_count++;
             start_picked = argv_seen[3][0] && !strcmp(argv_seen[3], "picked");
             snprintf(start_note, sizeof(start_note), "%s", argv_seen[4]);
@@ -442,6 +451,9 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
             answer = scan_answer;
             exit_status = scan_status;
         } else if (!strcmp(wifi_argv[2], "wifi-saved")) {
+            if (!keyboard_before_saved)
+                keyboard_before_saved = wifi_page_screen->view == WIFI_VIEW_KEYBOARD &&
+                                        host_frame[0] == WIFI_COLOR_BACKGROUND ? 1 : -1;
             answer = saved_answer;
             exit_status = 0;
         } else if (!strcmp(wifi_argv[2], "want")) {
@@ -512,12 +524,15 @@ static void script(const u16 *codes, int count) {
     memset(press_after, 0, sizeof(press_after));
     wifi_page_left = wifi_page_asks = 0; /* a new process has them so */
     wifi_page_sent.length = 0;
-    if (!keep_heard) heard_length = 0;
     waits = stage_left = triggers = interfaces_made = start_count = start_waited = 0;
-    sockets = busy_answers = 0;
+    sockets = busy_answers = old_finish = early_finish = 0;
+    list_before_request = keyboard_before_saved = 0;
 }
 
 static u32 at(int x, int y) {
+    /* The checks use the coordinates of the 720-wide layout. */
+    x -= (720 - (int)BIRD_DEVICE_FB_WIDTH) / 2;
+    assert((unsigned)x < BIRD_DEVICE_FB_WIDTH && (unsigned)y < BIRD_DEVICE_FB_HEIGHT);
     return host_frame[y * BIRD_DEVICE_FB_WIDTH + x];
 }
 
@@ -724,17 +739,25 @@ int main(void) {
         ok &= check(start_picked, "a pick keeps the saved network from connecting first");
         ok &= check(interfaces_made == 1, "wlan0 made when it was missing");
 
-        /* A whole scan: three stages in order, busy answers retried, then the
+        /* A whole scan: one request, busy answers retried, then the
          * services start and the joined network moves up. */
         {
             static const u16 leave[] = {BIRD_BUTTON_B};
             script(leave, 1);
             busy_answers = 2;
+            old_finish = 1;
             press_after[0] = 16;
             wifi_application(envp, 0);
-            ok &= check(triggers == 3 && first_channel[0] == 2412 && first_channel[1] == 2417 &&
-                            first_channel[2] == 2467,
-                        "three stages, common channels first");
+            static const u32 channels[] = {
+                2412, 2437, 2462, 2417, 2422, 2427, 2432, 2442, 2447, 2452, 2457,
+                5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805, 5825, 2467, 2472,
+                5260, 5280, 5300, 5320, 5500, 5520, 5540, 5560, 5580, 5600, 5620,
+                5640, 5660, 5680, 5700, 5720
+            };
+            ok &= check(triggers == 1 && !busy_answers && requested_count == 38 &&
+                            !memcmp(requested, channels, sizeof(channels)),
+                        "all channels once in one request, common channels first");
+            ok &= check(!early_finish && !stage_left, "old and unrelated finishes cannot end our scan");
             ok &= check(!start_picked, "without a pick the saved network may connect");
             ok &= check(!strncmp(start_note, "radio_ms=", 9) && strstr(start_note, " stage_ms=") &&
                             strstr(start_note, " since_scan_ms="),
@@ -765,91 +788,89 @@ int main(void) {
             wifi_application(envp, 0);
             ok &= check(start_count == 0 && join_count == 0, "leaving at once starts no service");
         }
-        /* The last whole list shows at once, in RAM only, and the next search
-         * corrects it. */
+        /* Open the first row before another channel answers. Going back
+         * must neither freeze a partial list nor start a second search. */
         {
-            static const u16 leave[] = {BIRD_BUTTON_B};
-            static const struct air fewer[] = {{"Near", -45 * 100, WIFI_PSK, 0, 2},
-                                               {"Mine", -70 * 100, WIFI_PSK, 1, 2}};
-            const int one = (int)sizeof(wifi_networks[0]);
-            script(leave, 1);
-            press_after[0] = 16;
-            wifi_application(envp, 0);
-            ok &= check(heard_length == 8 * one, "a whole search is remembered");
-            keep_heard = 1;
-            air = fewer;
+            static const u16 open_back[] = {BIRD_BUTTON_A, BIRD_BUTTON_B, BIRD_BUTTON_B};
+            struct air nearby[] = {{"First", -50 * 100, WIFI_PSK, 0, 1},
+                                   {"Later", -40 * 100, WIFI_PSK, 0, 6}};
+            air = nearby;
             air_count = 2;
-            script(leave, 1);
-            wifi_application(envp, 0);
-            ok &= check(wifi_page_screen->count == 8 && heard_length == 8 * one,
-                        "listed again before anything is heard; leaving early forgets nothing");
-            script(leave, 1);
-            press_after[0] = 16;
-            wifi_application(envp, 0);
-            ok &= check(wifi_page_screen->count == 2 && heard_length == 2 * one,
-                        "what the search did not hear is gone");
-            /* A pick of one that has gone: it says so, and stays until another search. */
-            air = sky;
-            air_count = 10;
-            keep_heard = 0;
-            script(leave, 1);
-            press_after[0] = 16;
-            wifi_application(envp, 0);
-            keep_heard = 1;
-            air = fewer + 1; /* only Mine is left */
-            air_count = 1;
-            {
-                static const u16 codes[] = {BTN_DPAD_DOWN, BIRD_BUTTON_A,
-                    BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A,
-                    BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A,
-                    BTN_START, BIRD_BUTTON_B};
-                script(codes, 12);
-                join_status = 70;
-                press_after[11] = 16;
+            for (int attempt = 0; attempt < 4; attempt++) {
+                int connected = attempt & 1;
+                nearby[0].status = connected;
+                script(open_back, 3);
+                press_after[0] = 2;
+                press_after[1] = attempt < 2 ? 3 : 14;
+                press_after[2] = 16;
                 wifi_application(envp, 0);
-                ok &= check(join_count == 1 && !strcmp(joined[3], "4E656172") && press_next == 12 &&
-                                wifi_page_screen->trying == WIFI_TRY_FAILED && wifi_page_screen->count == 2,
-                            "a network that is not there fails; the search drops the rest but it");
-                join_status = 0;
+                ok &= check(press_next == 3 && !join_count && triggers == 1 &&
+                            wifi_page_screen->count == 2 && !stage_left,
+                            connected ? "more networks after closing connection details"
+                                      : "more networks after cancelling the keyboard");
             }
-            keep_heard = 0;
             air = sky;
             air_count = 10;
         }
-        /* The list began as the last one, and the network that joins by itself is not its first. */
+        /* A late association and a hidden join both need room at capacity.
+         * Before a sort the weakest row can be anywhere. */
+        {
+            struct wifi_screen full = {.count = WIFI_MAX_NETWORKS};
+            struct wifi_network active = {.ssid = "Late", .hex = "4C617465",
+                                          .ssid_length = 4, .signal = 11, .in_use = 1};
+            memset(wifi_networks, 0, sizeof(wifi_networks));
+            for (int i = 0; i < WIFI_MAX_NETWORKS; i++) {
+                snprintf(wifi_networks[i].hex, sizeof(wifi_networks[i].hex), "%02X", 64 + i);
+                wifi_networks[i].signal = (u8)(i == 3 ? 2 : 80);
+            }
+            ok &= check(radio_merge(wifi_networks, &full.count, &active) &&
+                        full.count == WIFI_MAX_NETWORKS && wifi_networks[3].in_use &&
+                        radio_same(&wifi_networks[3], &active), "last association fits a full dump");
+            full.chosen = (struct wifi_network){.ssid = "New", .hex = "4E6577", .ssid_length = 3};
+            wifi_now_on(&full);
+            ok &= check(full.count == WIFI_MAX_NETWORKS && wifi_networks[0].in_use &&
+                        radio_same(&wifi_networks[0], &full.chosen), "a hidden join is current");
+            for (int i = 1; i < full.count; i++)
+                ok &= check(!wifi_networks[i].in_use && wifi_networks[i].signal == 80,
+                            "only the previous weakest row was replaced");
+        }
+        /* Only what is actually in range now. Stale entries from the
+         * kernel must not become nearby rows after a move. */
         {
             static const u16 leave[] = {BIRD_BUTTON_B};
-            static const struct air later[] = {{"Near", -45 * 100, WIFI_PSK, 0, 0},
-                                               {"Mine", -60 * 100, WIFI_PSK, 0, 0},
+            static const struct air later[] = {{"Previous", -42 * 100, WIFI_PSK, 0, -1},
+                                               {"Near", -45 * 100, WIFI_PSK, 0, 2},
+                                               {"Mine", -60 * 100, WIFI_PSK, 0, 2},
                                                {"Mine", -60 * 100, WIFI_PSK, 1, 60}};
             air = later;
-            air_count = 2;
+            air_count = 4;
             script(leave, 1);
-            press_after[0] = 16;
+            press_after[0] = 1;
             wifi_application(envp, 0);
-            keep_heard = 1;
-            air_count = 3;
+            ok &= check(!wifi_page_screen->count, "no nearby rows from the previous place");
             script(leave, 1);
             press_after[0] = 160;
             wifi_application(envp, 0);
-            ok &= check(!wifi_networks[0].in_use && wifi_networks[1].in_use && waits < 90,
-                        "the page rests once the network is joined, wherever its row is");
-            keep_heard = 0;
+            ok &= check(wifi_page_screen->count == 2 && wifi_networks[0].in_use && waits < 90,
+                        "only new rows, and the page rests when a later row joins");
             air = sky;
             air_count = 10;
         }
         {
-            static struct wifi_network full[WIFI_MAX_NETWORKS], one_more;
-            int length = 0;
-            for (int index = 0; index < WIFI_MAX_NETWORKS; index++) {
-                full[index].remembered = 1;
-                snprintf(full[index].hex, sizeof(full[index].hex), "%02X", index);
-            }
-            length = WIFI_MAX_NETWORKS;
-            snprintf(one_more.hex, sizeof(one_more.hex), "FF");
-            ok &= check(radio_merge(full, &length, &one_more) && length == WIFI_MAX_NETWORKS &&
-                            !strcmp(full[WIFI_MAX_NETWORKS - 1].hex, "FF"),
-                        "a full remembered list makes room for what is heard");
+            u8 bss[32];
+            u64 start = 5000000000ULL, stamp = start - 1;
+            u32 age = 1;
+            int b = radio_add(bss, 0, BSS_SEEN_MS_AGO, &age, 4);
+            ok &= check(!radio_fresh(bss, 0, start, start) &&
+                        !radio_fresh(bss, b, start, start + 999999) &&
+                        radio_fresh(bss, b, start, start + 1000000),
+                        "check the age against the beginning of the search");
+            int full = radio_add(bss, b, BSS_LAST_SEEN_BOOTTIME, &stamp, 8);
+            ok &= check(!radio_fresh(bss, full, start, start + 2000000),
+                        "an older timestamp takes precedence over a rounded age");
+            stamp++;
+            full = radio_add(bss, b, BSS_LAST_SEEN_BOOTTIME, &stamp, 8);
+            ok &= check(radio_fresh(bss, full, start, start), "64-bit timestamp at the boundary");
         }
         waits = 99;
         ok &= check(radio_open(&radio) && radio_collect(&radio, list, &heard) && heard == 8,
@@ -1110,6 +1131,7 @@ int main(void) {
         /* A new network with a password: the menu makes way for the keyboard. */
         saved_answer = "";
         PAGE_RUN("A KITCHEN");
+        ok &= check(list_before_request, "publish the switch without any old nearby results");
         ok &= check(!strcmp(ask_text, "p1 4B69746368656E\n") && !strncmp(page_there.text + 5, "e", 1) && !page_stops,
                     "a password is asked for on the whole screen, with the radio left on");
         {
@@ -1117,7 +1139,9 @@ int main(void) {
                 BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A,
                 BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A, BTN_START};
             script(codes, 9);
+            host_frame[0] = 0;
             wifi_application(envp, 0);
+            ok &= check(keyboard_before_saved == 1, "password drawn before reading saved networks");
             ok &= check(press_next == 9 && join_count == 1 && !strcmp(joined[3], "4B69746368656E") &&
                             !strcmp(stdin_seen, "11111111\n") && !ask_text[0],
                         "the keyboard opens at once for it, and connected it goes back to the menu");
@@ -1127,7 +1151,9 @@ int main(void) {
         {
             static const u16 codes[] = {BIRD_BUTTON_B};
             script(codes, 1);
+            host_frame[0] = 0;
             wifi_application(envp, 0);
+            ok &= check(keyboard_before_saved == 1, "hidden name drawn before reading saved networks");
             ok &= check(press_next == 1 && !join_count, "nothing typed: back to the menu's page");
         }
         /* An open network needs no keyboard; forgetting asks on the page. */

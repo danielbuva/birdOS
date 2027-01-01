@@ -44,6 +44,7 @@ static struct ahead_core {
 } core = { .format = RETRO_PIXEL_FORMAT_0RGB1555 };
 
 static const char *core_options;                /* key=value,key=value */
+static retro_environment_t core_environment_override; /* optional lab callback */
 static unsigned core_frame, core_press_every, core_pressed;
 static void (*core_pad_asked)(void);            /* the core reads the pad */
 
@@ -202,7 +203,7 @@ static const char *core_load(const char *core_path, const char *game_path, unsig
     if (core.set_strip)
         core.set_strip(strip);
 
-    core.set_environment(core_environment);
+    core.set_environment(core_environment_override ? core_environment_override : core_environment);
     core.set_video_refresh(video);
     core.set_audio_sample(sample);
     core.set_audio_sample_batch(batch);

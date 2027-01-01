@@ -988,6 +988,9 @@ out:
          * require the runner to have published the exact invocation. */
         if (close(3) < 0 || !permission('A') || close(4) < 0)
             return 125;
+#ifdef BIRD_DEVICE_NO_STICKS
+        dpad_script(argv + 3);
+#endif
         execvp(argv[3], argv + 3);
         perror(argv[3]);
         return 1;

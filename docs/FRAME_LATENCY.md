@@ -6,7 +6,19 @@ left. Started 2026-12-22. Labels as in [GAMING_STACK](GAMING_STACK.md):
 **source** was read, **measured** has a device number behind it,
 **model** is arithmetic on a model panel and **unknown** needs a unit.
 
-[PRESS_PATH](PRESS_PATH.md) has the whole way in one table, sound included, with everything that can still go.
+[PRESS_PATH](PRESS_PATH.md) covers the whole path including sound.
+
+## What runs in a game
+
+The normal frontend keeps its fixed queue per core, waits for the preceding
+flip before taking a new buffer, and paces repeated pictures and double-rate
+modes. A missing buffer or failed display submission leaves the game able
+to save. The failed submission gives its buffer back exactly once.
+Automatic late reading and queue experiments are confined to the
+[matched timing build](../tools/a53/press/README.md). A shorter queue that
+wins a steady-input test can still lose pictures or starve sound in a burst.
+Treat the trial results below as measurements of their named configurations.
+They do not select a new default.
 
 The panel runs 60.0006 Hz: one refresh is 16.67 ms (813 x 533 at 26 MHz).
 Scanout of a refresh takes that long too, so the last line lights up to
@@ -58,126 +70,145 @@ flip.
 
 ### Late reading
 
-**State: in source, off. [First run on C](#trial-on-a-unit-check-b6): 2 to 5 ms sooner with presses that came too early, one picture late in 28,000 in play.** After a flip the loop now
-sleeps first and reads the pad when the slowest recent frame would still be
-ready for the next flip.
-[bird-pace.h](../tools/system/bird-pace.h) decides when,
-[bird-pace.patch](../tools/system/bird-pace.patch) connects it to RetroArch.
+The panel trial is **off**. The game normally starts as soon as the last flip
+allows. A light game then spends much of the refresh waiting with an old
+answer. With two images, late reading spends that time before the game reads
+the pad. [The same clock](../tools/system/bird-pace.h) handles a spare
+image and late reading. [The RetroArch patch](../tools/system/bird-pace.patch)
+uses it in the run loop, the KMS driver and the PipeWire driver.
 
-**Why not RetroArch's own automatic delay** (source, `gfx/video_driver.c`). It
-estimates where ours can know:
+The clock starts with the kernel time of the last flip. It knows how many
+refreshes each picture must stay on screen and whether a flip is pending.
+The start of the next run is at most one frame minus the work allowance
+and 1.5 ms for the display worker after the preceding flip. That can be
+before the flip with a spare image. The wait ends at an absolute time.
 
-- It measures the core only, from `retro_run` to the video callback. Texture
-  upload, drawing, the GPU and the kernel's commit are covered by a fixed
-  reserve: 6 ms at a cap of 10, 4 ms at 12.
-- It looks at the last frame, not the slowest recent one, so a game with a slow
-  frame every few seconds misses every one of them.
-- It sleeps whole milliseconds from whenever the loop got there, not to a time.
-- A miss is noticed from the length of a loop. Two misses within a second add
-  1 ms of reserve, which it never gives back.
-- With each picture shown twice it plans for the game's rate, but the KMS
-  context ignored the swap interval and flipped at every refresh.
+The allowance comes from two places.
 
-Its functions on our model at a cap of 10 took 8 ms off a light core and lost
-120 flips in ten minutes with one 10 ms frame every 5 s. Without a cap it lost
-flips in every trace but the overloaded ones, 10 of them on the steady light
-core.
+- Set `BIRD_PACE_BUDGET_US` in the trial process to a peak in microseconds
+  from **separate control runs** of that workload. Include timer error, drawing,
+  GPU work and any excess over the allowance for the display worker. Use the
+  slowest clock and busiest scene the game can reach. Without a bound, or
+  with an invalid one, the loop only observes at its original depth.
+- After the initial fill, keep the largest time seen from the intended wake
+  to the later of CPU handoff and GPU completion. A DMA fence gives the
+  latter. A slow frame can increase the allowance for the rest of the mode.
+  The loop cannot forget a spike just before it happens again.
 
-**What ours does.**
+Take the fence as soon as the buffer is drawn. Waiting for the preceding
+flip first can let the GPU finish and the buffer forget its completion
+time. Keep the two buffers and their fences separate until that flip
+arrives. If the work has already finished at the request, charge through
+the request itself. Outside the trial, acquire the buffer after the wait
+as usual.
 
-- **Knows the finish.** The time a picture was ready is the later of the
-  hand-over and the GPU's own finish time, which the kernel gives for the
-  buffer (a sync file of its fence). Where the kernel gives none, it never
-  delays.
-- **Aims at the flip.** The next flip is the last flip event plus one refresh of
-  the lit mode. The read is that, less the slowest frame of the last 17 s (1024
-  frames), less a 1.5 ms lead for the kernel's commit. No delay in the first
-  120 frames.
-- **Moves gently.** Later by at most 0.08 ms a frame, which sound's rate
-  control can follow, earlier at once.
-- **Backs off.** After a flip missed because of the delay it reads at once for a
-  second and remembers that frame for 32 s, twice as long each time, up to 34
-  minutes. A miss although the frame was on time raises the lead by 0.5 ms
-  instead, to 4 ms at most.
-- **Stays out of** menus, pause, fast and slow motion, rewind, the video thread
-  and three images. For those see [the queue that shrinks](#the-queue-that-shrinks).
+The loop waits for 120 measured pictures before moving the read later.
+It moves later by at most 80 microseconds per picture, within sound's rate
+correction. If getting rid of the spare would save less than 3 ms, keep
+it. Try a positive delay only if the work allowance leaves at least 3 ms.
+The limits below can shorten it further.
+The writer takes a snapshot of the ring without locking the graph. Leave
+enough sound for the next pull and the work about to start. Shorten the wait
+immediately when the reserve falls. With a short queue there may be no
+wait left to cancel. If the remaining sound covers less than half a frame
+and could run out during the work, give the writer its spare frame back.
+On a missing or restarting stream,
+give up the wait. Even a partly empty pull is counted if the writer has
+already filled the ring again.
 
-The model replays ten minutes for each row with the same frame costs, timer
-delays and commit times for both
-([check-frame-pace.c](../kernel/rocknix/tests/check-frame-pace.c), `table`
-prints all fifteen). Press to flip, median and p99 in ms, then late flips:
-
-| Ten minutes of | Today | Late reading |
-| --- | --- | --- |
-| Light core, 4 to 5 ms a frame | 24.9, 33.1, 0 | 15.0, 23.2, 0 |
-| Middling core, 8 to 11 ms | 24.9, 33.1, 0 | 20.7, 28.9, 0 |
-| Heavy core, 12.5 to 15 ms | 24.9, 33.1, 0 | 24.9, 33.1, 0 |
-| Fills the frame | 26.0, 48.9, 2112 | 26.0, 48.9, 2112 |
-| A 10 ms frame every 5 s | 24.9, 33.1, 0 | 21.6, 29.7, 0 |
-| A 5 to 13 ms frame about once a minute | 24.9, 33.1, 0 | 18.3, 29.3, 6 |
-| An 11 ms frame every 25 s | 24.9, 33.1, 0 | 22.2, 30.8, 5 |
-| 20 s light, 20 s heavy, in turn | 24.9, 33.1, 0 | 21.8, 30.2, 5 |
-| 1% of kernel flips take 2.5 ms | 24.9, 33.1, 0 | 16.1, 24.2, 2 |
-| A 0.7 s busy burst every 30 s | 24.9, 33.1, 11 | 23.9, 33.1, 16 |
-
-The median and p99 are never worse. **Late flips are not always equal:** a
-frame slower than anything in memory, yet short enough to have made it without
-the delay, shows one refresh late. At most 6 in ten minutes here. No late
-read can avoid that, only make it rare.
-
-In a guest (QEMU, instruction-counted clock, kernel 6.8 with vkms and an added
-1.5 ms GPU fence) the patched RetroArch ran real page flips with a 3 ms core:
-read to flip went from 16.6 to 7.5 ms and every flip was on time. That proves
-the wiring, not the latency.
-
-**Settings.** `video_frame_delay_auto = "true"` turns it on and
-`video_frame_delay` caps it (milliseconds under 20, a percentage of the frame
-from 20, 0 for no cap). It needs `video_threaded = "false"` and
-`video_max_swapchain_images = "2"`, which the six short-queue cores have.
-Managed sessions write it off for every core, and a core's override file, read
-later, turns it on for that core alone. No rebuild. It is not a configurator
-option: nobody loses anything by it, so it becomes the default for each core
-that passes and is removed if none does.
+A late flip or short pull while delaying ends the trial in this mode.
+The first unexpected miss still counts against it. No clock can predict
+an unannounced stall. If the control cannot bound it, keep today's queue.
+Losing GPU time or the panel clock also prevents further delay. Use only
+unthreaded KMS on a single internal panel without a TV driver, within 1%
+of the game's rate or twice that rate. A save or load, the menu, pause,
+rewind and a change of pace discard the timing in progress. A repeat still
+owes the preceding picture all its refreshes.
 
 ### The queue that shrinks
 
-**State: in source, off, host only.** Every core but six keeps three images, because some of its pictures take
-longer than a refresh. The third image hides those, and costs a whole refresh on every press, also in the
-minutes when no picture is slow. Now it can be there only while it is needed.
+With three images available the game can start up to a refresh early.
+The trial takes the part of that head start it can spare and spends it
+waiting before the next input read. The wait stays outside the video
+callback. A core that sends sound after video can still return from
+the callback at the original time.
 
-It is late reading continued below zero ([bird-pace.h](../tools/system/bird-pace.h)). With the spare image
-the loop starts a picture up to one refresh before the flip that late reading would start from. That head start
-is as long as the slowest picture of the last 17 s needs and no longer. It shrinks by 0.08 ms a picture, so sound
-follows. After a late picture it is long enough at once, and stays so for 32 s, twice as long each
-time. At a head start of nothing the game runs with two images. With automatic delay on as well it goes on into late reading.
+Two failures limit how far the read can move.
 
-- Asked for with `video_threaded = "false"` and `video_max_swapchain_images = "4"`, RetroArch's largest value,
-  in a core's override. 2 and 3 mean what they always did.
-- A single stall longer than any queue hides, such as 60 ms from the card, is late anyway and doesn't grow the queue.
-- In the menu, pause, fast and slow motion it stays at three images. So does a game that shows some pictures twice
-  (N64 at 30 a second), which has nothing to gain here.
+- After a state reload the 64 ms sound stream can start empty. A later
+  write may cost one extra short pull even if less sound is missing in
+  total. Check the count and the missing duration after each run.
+- Fast forward can start while the GPU is still drawing the last normal
+  picture. A burst of work behind that picture can cost a refresh when
+  ordinary play resumes. Finishing the CPU work alone is insufficient.
 
-Same model as above ([`table`](../kernel/rocknix/tests/check-frame-pace.c) prints it). Press to flip, median and p99
-in ms, then late flips in ten minutes:
+Reserve the largest measured time from the planned read through both
+CPU and GPU completion, plus 0.5 ms, before the preceding picture's
+last refresh. The control allowance still applies to the target flip.
+At 60 Hz this leaves part of the head start in place even with both
+settings on. For a game with two images, late reading can still start
+after the flip.
 
-| Ten minutes of | Three images | Two images | The queue that shrinks | With late reading |
+At double rate the preceding picture stays for a second refresh.
+Shrinking alone stops at the first. With both settings the read can
+move later if the work still fits before the second. When crossing
+zero with a flip pending, wait for the flip even at zero delay.
+Otherwise one read could come a frame early.
+
+| Trial on unthreaded KMS | `video_max_swapchain_images` | `video_frame_delay_auto` |
+| --- | --- | --- |
+| Fixed short control | 2 | false |
+| Fixed long control | 3 | false |
+| Late reading | 2 | true |
+| Shrinking queue | 4 | false |
+| Both together | 4 | true |
+
+Four asks for a spare, at most three images in use. `video_frame_delay`
+caps a positive delay in milliseconds below 20 or as a percentage of the
+frame from 20. Zero leaves it uncapped. Managed sessions still select
+their original two or three images and write automatic delay off.
+For games normally using the video thread, compare against that setting
+as well. Losing speed on the single thread rules the change out.
+
+[The replay](../tools/a53/press/README.md) models 36,000 runs per row,
+one press every 7.3 ms, a 60 Hz panel and a 64 ms sound ring starting
+empty. Run `check-frame-pace.c` with `cold` to reproduce it. Values are
+median and p99 milliseconds from a press to the flip. Both ways of
+shrinking give the same values here.
+
+| Work | Two | Two and late | Three | Shrink, with or without late reading |
 | --- | --- | --- | --- | --- |
-| Light core, 4 to 5 ms a frame | 41.6, 49.8, 0 | 24.9, 33.1, 0 | 24.9, 33.1, 0 | 15.0, 23.2, 0 |
-| Middling core, 8 to 11 ms | 41.6, 49.8, 0 | 24.9, 33.1, 0 | 24.9, 33.1, 0 | 20.8, 29.0, 0 |
-| Fills the frame | 41.6, 49.8, 0 | 26.0, 48.9, 2112 | 26.6, 35.2, 0 | 26.6, 35.2, 0 |
-| Longer than a frame, CPU and GPU together | 41.6, 49.8, 0 | 49.9, 66.3, 35399 | 29.0, 37.1, 0 | 29.0, 37.1, 0 |
-| A 20 ms frame every 5 s | 41.6, 49.8, 0 | 25.0, 33.2, 118 | 31.9, 40.0, 0 | 31.9, 40.0, 0 |
-| Two frames of 18 ms in a row every 2 s | 41.6, 49.8, 0 | 25.2, 48.7, 590 | 29.2, 37.4, 0 | 29.2, 37.4, 0 |
-| A 15 to 28 ms frame about once a minute | 41.6, 49.8, 0 | 24.9, 33.1, 8 | 29.8, 42.4, 6 | 28.7, 42.4, 6 |
-| 30 s light, 30 s with every 20th frame 20 ms | 41.6, 49.7, 0 | 25.4, 46.6, 900 | 29.4, 38.1, 4 | 29.0, 38.1, 4 |
-| A 0.7 s busy burst every 30 s | 41.6, 49.8, 0 | 24.9, 33.1, 11 | 28.4, 37.3, 5 | 28.5, 37.6, 6 |
-| A 60 ms stall every 40 s | 41.6, 49.8, 15 | 24.9, 33.1, 15 | 24.9, 33.1, 15 | 15.1, 23.3, 15 |
+| Light | 24.9 / 33.1 | 15.3 / 23.5 | 41.6 / 49.8 | 30.8 / 39.0 |
+| Middle | 24.9 / 33.1 | 21.3 / 29.4 | 41.6 / 49.8 | 36.6 / 44.7 |
+| Slowdown over ten minutes | 24.9 / 33.1 | 24.9 / 33.1 | 41.6 / 49.8 | 34.8 / 45.7 |
+| Fills a frame | 26.0 / 49.0 | 26.0 / 49.0 | 41.6 / 49.8 | 41.6 / 49.8 |
+| A 20 ms run every 5 s | 25.0 / 33.2 | 25.0 / 33.2 | 41.6 / 49.8 | 41.6 / 49.8 |
+| Pairs of slow frames | 25.2 / 48.7 | 25.2 / 48.7 | 41.6 / 49.7 | 41.6 / 49.7 |
+| A 60 ms stall every 40 s | 24.9 / 33.1 | 24.9 / 33.1 | 41.6 / 49.8 | 41.6 / 49.8 |
 
-**The price:** a slow picture that comes out of nowhere is seen once, where three images hide it: at
-most 6 in ten minutes here. The model doesn't know the memory traffic of a real game, or a core that needs the video
-thread to reach its speed. That is what the [trial](#trial-on-a-unit-check-b6) is for, GBA and PlayStation first.
+In the light test the median saving with a spare is 10.8 ms. In the
+middle test it is 5.0 ms. On the 20 ms runs, all three policies with
+a spare have no late picture and one short pull including startup.
+Two images give 120 late pictures and 238 short pulls. The tests count
+extra refreshes, early pictures, drops and the duration of lost sound
+too. An unexpected stall can still lose the first picture. The clock
+then keeps the full queue and the trial fails.
+
+At 120 Hz the light test gives 32.7 ms with three images, 25.0 ms for
+shrinking and 22.5 ms with both settings. No short pulls in these three.
+The `table` command starts with the ring half full for comparison. At
+60 Hz that gives 41.6, 32.4 and 32.4 ms respectively. The different
+initial fill can change the peak when a write waits for room.
+
+For a new trial use the [recording and comparison tools](../tools/a53/press/README.md).
+Reject any increase in late pictures, repeated refreshes or sound gaps,
+including in the busy part of the run. Check the sound at the output too.
 
 ### Trial on a unit (check B6)
+
+The procedure and results below describe the earlier controller. The old
+commands alone leave the new controller observing, since they do not supply
+a time allowance. The older acceptance rule allowed an extra late picture.
 
 [late.py](../tools/a53/gaming-trial/late.py) runs it with B19, and what the short queue does to GBA and PlayStation,
 from memory, with build 17 or newer. It writes a game's own override file inside `shadow.sh`'s copy, so the card stays as it is.
@@ -234,8 +265,8 @@ Read again from the traces, two things in the trial itself were wrong:
 | Vagrant Story (PlayStation) | 38.0, 40.4 | 26.4, 26.1 | 25.8, 25.4 |
 
 13 to 16 ms sooner, with no late picture in play in any of the 12 starts. In the busy burst V-Rally 3 lost 4 or 5 pictures with two images and
-none with three. Its slowest frame takes 16.7 ms, so it has no room to spare. That is the case [the queue that shrinks](#the-queue-that-shrinks) is
-made for: it takes the third image back when it is needed. It isn't tried yet, because it needs a newer RetroArch. Late reading found no room in either game.
+none with three. Its slowest frame takes 16.7 ms, so it has no room to spare. The [shrinking queue](#the-queue-that-shrinks)
+would keep the full spare after seeing such a cost. This fixed-queue trial did not test it. Late reading found no room in either game.
 
 ### Heavier games with the fixed short queue
 

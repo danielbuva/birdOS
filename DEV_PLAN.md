@@ -1,18 +1,23 @@
 # birdOS development plan
 
 Agents work from this plan. The public summary is [ROADMAP.md](ROADMAP.md).
-Build one coherent console experience for RG34XX-SP owners. Start with the
+Build one coherent console experience for each supported handheld. Start with the
 whole interaction, from the user's action to the result they can see,
 hear or control. Use the stages to decide where to intervene and the
 performance priorities to judge the outcome.
 
 ## The vision
 
-Set on 2026-12-22. Everything below serves this.
+One shared source implementation, specialized at build time for each
+device, with no unnecessary cross-device runtime cost. The RG34XX-SP and
+RG35XX SP should each feel like the only target. Share source and evidence.
+Resolve fixed hardware facts before linking, package only the selected
+assets and dependencies, and measure the existing build when another device
+changes. Keep the checks that protect real panel revisions, RAM detection
+and safe recovery.
 
-> Our goal is to make birdOS a deeply integrated operating system built specifically
-> for the RG34XX-SP, progressively turning every software component we depend on into
-> our own hardware-specialized implementation. We reuse valuable upstream code while
+> Our goal is a deeply integrated operating system built specifically for
+> each handheld. We reuse valuable upstream code while
 > ruthlessly questioning every inherited assumption, including the architecture,
 > organization, dependencies, interfaces, algorithms, hardware utilization, scheduling,
 > ownership, when work happens, where it happens, whether it can happen concurrently,
@@ -27,7 +32,7 @@ Set on 2026-12-22. Everything below serves this.
 > correctness, reliability and user data. The ultimate goal is for every part of
 > birdOS to work together as one deliberately engineered system.
 
-The same day, about planning our own player, and for all work:
+The player illustrates what this means for the rest of the system.
 
 > we aren't just building a player we are building birdOS itself. so the player can be
 > completely reimagined to fit our goals and priorities because we control the whole stack.
@@ -172,7 +177,7 @@ another path, including a user who cancels or never opens the app.
 
 ## Feature policy
 
-Design for all RG34XX-SP owners. A personal preset or a quiet trace cannot
+Design for everyone who uses each supported device. A personal preset or a quiet trace cannot
 establish that nobody needs a feature.
 
 | Evidence | Decision |
@@ -231,10 +236,17 @@ the button. A card error or an unexpected return to the installed build
 stops the series. Check the cause and the recovery path before resuming.
 
 The [split kernel](docs/KERNEL_SPLIT.md) and the whole fallback belong to
-one build. Reading the kernel first with a named panel, unpacking on four
-cores and [continuing in one program](docs/NATIVE_EARLY_INIT.md) remain
-disabled experiments. Check each separately through application readiness,
-including damaged inputs and recovery, before changing the build.
+one build. The current [native entry](docs/NATIVE_EARLY_INIT.md) starts
+the menu. The ordinary continuation still uses a shell. Replacing it with
+native startup is an active architectural objective. Preserve the tested
+script recovery path and compare user outcomes through the first useful
+action, including the supervisor taking over the menu. See the
+[scheduling evidence and switches](docs/APPS_READY_PATH.md).
+
+Evaluate kernel order, card reads, CPU and memory placement, driver deadlines,
+mounts and PID 1 together. For each operation identify the earliest real
+consumer. Retain the protected hardware timing windows and all verification,
+shutdown and recovery guarantees. Do not overlap work with DRAM training.
 
 ### Metrics
 

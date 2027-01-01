@@ -494,7 +494,10 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
     out += [f"#define {macro('MENU_INFO_', k)} {i}U" for i, k in enumerate(INFOS)]
     out += [f"#define MENU_INFO_COUNT {len(INFOS)}U", ""]
     out += [f"#define MENU_INFO_KEYS {INFOS.index(next(iter(KEYS)))}U", "static const char *const menu_keys[] = {",
-            "    " + ", ".join(text(v) for v in KEYS.values()), "};", ""]
+            "#ifdef BIRD_DEVICE_MENU_M",
+            "    " + ", ".join(text(v.replace("MENU", "M", 1)) for v in KEYS.values()),
+            "#else",
+            "    " + ", ".join(text(v) for v in KEYS.values()), "#endif", "};", ""]
     # tools/system/VERSION, as 0.1.0 and ALPHA 1: fixed when the menu is built.
     version, _, stage = (ROOT / "tools/system/VERSION").read_text().strip().partition("-")
     out += [f'#define MENU_VERSION "{version}"',

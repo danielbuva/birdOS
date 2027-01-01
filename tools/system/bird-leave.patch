@@ -25,20 +25,45 @@
  static void frontend_unix_install_signal_handlers(void)
 --- a/gfx/drivers_context/drm_ctx.c
 +++ b/gfx/drivers_context/drm_ctx.c
-@@ -638,6 +638,9 @@ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm)
+@@ -576,6 +576,8 @@
+    unsigned width, height, stride, handle;
+    struct drm_fb *fb = (struct drm_fb*)calloc(1, sizeof(*fb));
+
++   if (!fb)
++      return NULL;
+    fb->bo = bo;
+
+    width  = gbm_bo_get_width(bo);
+@@ -656,24 +658,38 @@
+ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm, struct gbm_bo *drawn)
+ {
     struct drm_fb *fb = NULL;
- 
-    drm->next_bo      = gbm_surface_lock_front_buffer(drm->gbm_surface);
+
+    drm->next_bo      = drawn;
 +   /* birdOS: without one the game goes on, and saves. */
 +   if (!drm->next_bo)
 +      return false;
     fb                = (struct drm_fb*)gbm_bo_get_user_data(drm->next_bo);
- 
+
     if (!fb)
-@@ -654,6 +657,12 @@ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm)
++   {
+       fb             = (struct drm_fb*)drm_fb_get_from_bo(drm->next_bo);
++      if (!fb)
++         goto error;
++   }
+
+    if (switch_mode)
+    {
+       RARCH_DBG("[KMS] modeswitch detected, creating the new CRTC.\n");
+       drmModeSetCrtc(g_drm_fd, g_crtc_id, fb->fb_id, 0, 0, &g_connector_id, 1, g_drm_mode);
+       switch_mode = false;
+    }
+
+    if (drmModePageFlip(g_drm_fd, g_crtc_id, fb->fb_id,
           DRM_MODE_PAGE_FLIP_EVENT, &drm->waiting_for_flip) == 0)
        return true;
- 
+
++error:
 +   /* birdOS: the menu may have taken the display while this game still saves
 +    * (docs/RETURN_PATH.md). No flip gives this picture back then, and after
 +    * four of them there'd be none left to draw on. */
@@ -48,10 +73,10 @@
     /* Failed to queue page flip. */
     return false;
  }
-@@ -850,11 +859,34 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
-             (int)(bird_pace.lead / 1000), bird_pace.late, bird_pace.blind ? ", no GPU time" : "");
+@@ -905,11 +921,34 @@
+ #endif
     bird_pace.period = 0;
- 
+
 +   /* birdOS: the program ends now. Show the menu's picture first and leave the
 +    * rest to the end of the process. Taking each picture away and giving the
 +    * GPU memory back here waits for up to three more refreshes. Off unless
@@ -77,12 +102,29 @@
 +      drm_restore_crtc();
  #ifdef HAVE_EGL
 -   egl_destroy(&drm->egl);
-+      egl_destroy(&drm->egl);
- #endif
+-#endif
 -
 -   free_drm_resources(drm);
++      egl_destroy(&drm->egl);
++#endif
 +      free_drm_resources(drm);
 +   }
- 
+
     g_drm_mode          = NULL;
     g_crtc_id           = 0;
+@@ -1245,9 +1284,15 @@
+ #endif
+
+    drm->bo   = gbm_surface_lock_front_buffer(drm->gbm_surface);
++   if (!drm->bo)
++      goto error;
+
+    if (!(fb = (struct drm_fb*)gbm_bo_get_user_data(drm->bo)))
++   {
+       fb     = drm_fb_get_from_bo(drm->bo);
++      if (!fb)
++         goto error;
++   }
+
+    if ((ret  = drmModeSetCrtc(g_drm_fd,
+          g_crtc_id, fb->fb_id, 0, 0, &g_connector_id, 1, g_drm_mode)) < 0)

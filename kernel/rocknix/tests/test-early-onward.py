@@ -52,6 +52,23 @@ with tempfile.TemporaryDirectory() as folder:
                                               "bird-release-verify.c", "bird-hand-over.c"]
 
 guest = runpy.run_path(str(ROOT/"tools/cloud/check-two-lines.py"))
+# The ordinary next start can itself repair a dirty bit. Neither that clean bit
+# nor a first start that only printed the prompt proves a forced pass.
+with tempfile.TemporaryDirectory() as folder:
+    card = Path(folder)/"card"
+    with card.open("wb") as f:
+        f.seek(guest["BOOT_AT"] + 0x41)
+        f.write(b"\0")
+    prompt = "Repairing filesystem...\n\n"
+    result = "fsck.fat 4.2\nWriting changes.\n/dev/mmcblk0p1: 12 files\n"
+    fixed = guest["repaired"]
+    assert fixed(card, prompt + result)
+    assert not fixed(card, prompt)
+    assert not fixed(card, result + prompt)
+    assert not fixed(card, prompt + result.replace("p1:", "p2:"))
+    guest["open_bird"](card, 1)
+    assert not fixed(card, prompt + result)
+
 way = guest["took_way"]
 answer = "LOG [ 0.123456] bird-init onward="
 yes, no = answer+"ordinary\n", answer+"not ordinary, 14\n"
@@ -120,11 +137,16 @@ with tempfile.TemporaryDirectory() as folder:
     if sys.platform == "darwin" or len(tools) == 3:
         for enabled in (False, True):
             name = "bird-early-init" + ("-onward" if enabled else "")
-            subprocess.run(["sh", ROCK/"build-bird-local-binary.sh", "--build", name,
-                            "--object", work/"init.o", "--output", work/"init"], check=True,
-                           env=None if sys.platform == "darwin" else dict(os.environ, **tools))
-            binary = (work/"init").read_bytes()
-            assert (b"/usr/sbin/bird-onward\0" in binary) == enabled and b"/bird-init-shell\0" in binary
+            env = os.environ.copy()
+            if sys.platform != "darwin":
+                env.update(tools)
+            for device in ("", "rg35xxsp"):
+                subprocess.run(["sh", ROCK/"build-bird-local-binary.sh", "--build", name,
+                                "--object", work/"init.o", "--output", work/"init"], check=True,
+                               env=dict(env, BIRD_DEVICE=device))
+                binary = (work/"init").read_bytes()
+                assert (b"/usr/sbin/bird-onward\0" in binary) == enabled and b"/bird-init-shell\0" in binary
+                assert b"/brightness\0" in binary and (b"/bl_power\0" in binary) == (device == "")
     else:
         print("skip - the two /init programs need clang, lld and llvm-readelf")
     hand = (STOCK/"bird-hand-rest.sh").read_bytes()
@@ -252,11 +274,15 @@ int main(void)
     lines = re.search(r'(?m)^if \[ "\$early_onward" = 1 \]; then\n(.*?)^fi\n', recipe, re.S)[1]
     header = subprocess.run([sys.executable, "-B", ROOT/"tools/system/card.py", "--input-header"], check=True, capture_output=True, text=True)
     (work/"root/usr/sbin").mkdir(parents=True)
-    subprocess.run(["bash", "-euc", lines.replace("/recipe/", f"{ROOT}/tools/system/").replace("/bird/", f"{STOCK}/")], check=True, cwd=work/"root",
-                   env=dict(os.environ, CROSS_COMPILE="aarch64-linux-gnu-", ONWARD_INPUTS=header.stdout.rstrip("\n")))
-    program = (work/"root/usr/sbin/bird-onward").read_bytes()
-    onward.check_second(archive_files(program, (work/"root/bird-hand-rest.sh").read_bytes()))
-    assert b"/bird-onward.card" in program and b"linux/modules.builtin" in program and len(program) < 40000
-    assert b"bird-init onward=ordinary" not in program
-    assert (work/"root/bird-hand-rest.sh").read_bytes() == (STOCK/"bird-hand-rest.sh").read_bytes()
+    flags = lines.replace("/recipe/", f"{ROOT}/tools/system/").replace("/bird/", f"{STOCK}/")
+    assert flags.count("-DBIRD_ONWARD ") == 1
+    for reads, held in (("0", False), ("0", True), ("1", False), ("1", True)):
+        build = flags.replace("-DBIRD_ONWARD ", "-DBIRD_ONWARD -DBIRD_CLICK_DEVICE=1 ") if held else flags
+        subprocess.run(["bash", "-euc", build], check=True, cwd=work/"root",
+                       env=dict(os.environ, early_seal_reads=reads, CROSS_COMPILE="aarch64-linux-gnu-", ONWARD_INPUTS=header.stdout.rstrip("\n")))
+        program = (work/"root/usr/sbin/bird-onward").read_bytes()
+        onward.check_second(archive_files(program, (work/"root/bird-hand-rest.sh").read_bytes()))
+        assert b"/bird-onward.card" in program and b"linux/modules.builtin" in program and len(program) < 40000
+        assert b"bird-init onward=ordinary" not in program
+        assert (work/"root/bird-hand-rest.sh").read_bytes() == (STOCK/"bird-hand-rest.sh").read_bytes()
 print("ok - the one program stands for the scripts of today")

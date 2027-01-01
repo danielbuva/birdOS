@@ -2,6 +2,13 @@
 """Do the quicker pieces of Linux's start leave the same system behind?
 
     check-start-code.py QEMU DTB OLD_IMAGE NEW_IMAGE [RECORDS_IMAGE]
+    check-start-code.py --files-at=MS QEMU DTB OLD_IMAGE NEW_IMAGE
+
+With --files-at, compare the ordinary memory layout only. Both kernels
+must provide /sys/kernel/files_later. Read it MS after mounting sysfs
+and devtmpfs, check the result, print the guest wait and compare all
+of /sys and the event replay as usual. To try files_sooner=1 against 0,
+use 0, 50 and 150 ms. A guest wait is not a handheld time.
 
 QEMU and the images as for check-boot-order.py, which compares devices and their numbers.
 OLD_IMAGE is a kernel without, NEW_IMAGE one with start_code=1 in kernel.sh. Compares:
@@ -51,6 +58,32 @@ INIT = r'''
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#ifdef FILES_AT
+#include <time.h>
+static long us(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000000L + t.tv_nsec / 1000;
+}
+
+static void wait_files(void)
+{
+    if (FILES_AT) usleep(1000 * FILES_AT);
+    char b[4];
+    long start = us();
+    int fd = open("/sys/kernel/files_later", O_RDONLY);
+    int ready = fd >= 0 && read(fd, b, sizeof b) == 2 && b[0] == '1' && b[1] == '\n';
+    long took = us() - start;
+    if (fd >= 0) close(fd);
+    /* A deferred property and a power directory, as soon as a service
+     * would see them. Compare the complete tree after enumeration. */
+    if (ready && !access("/sys/firmware/devicetree/base/cpus/cpu@0/compatible", R_OK) &&
+        !access("/sys/devices/system/cpu/cpu0/power", X_OK))
+        printf("FILES ready after %ld us\n", took);
+}
+#endif
 
 static int sock;
 
@@ -108,6 +141,9 @@ int main(void)
     mount("sysfs", "/sys", "sysfs", 0, 0);
     mount("devtmpfs", "/dev", "devtmpfs", 0, 0);
     dup2(open("/dev/ttyS0", O_RDWR), 1);
+#ifdef FILES_AT
+    wait_files();
+#endif
     sleep(3);
     cat("/proc/meminfo");
     cat("/proc/zoneinfo");
@@ -192,14 +228,22 @@ def differ(what, old, new):
 
 
 def main():
-    if len(sys.argv) not in (5, 6):
+    args = sys.argv[1:]
+    wait = None
+    if args and args[0].startswith('--files-at='):
+        value = args.pop(0).split('=', 1)[1]
+        if not value.isdecimal() or int(value) > 900 or len(args) != 4:
+            sys.exit(__doc__)
+        wait = int(value)
+    if len(args) not in (4, 5):
         sys.exit(__doc__)
-    qemu, dtb, old, new = sys.argv[1:5]
-    records = sys.argv[5] if len(sys.argv) == 6 else None
+    qemu, dtb, old, new = args[:4]
+    records = args[4] if len(args) == 5 else None
     failed = False
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        (work / 'init.c').write_text(INIT)
+        prefix = '' if wait is None else f'#define FILES_AT {wait}\n'
+        (work / 'init.c').write_text(prefix + INIT)
         subprocess.run([os.environ.get('CC', 'aarch64-linux-gnu-gcc'), '-O2', '-static', '-o',
                         work / 'init', work / 'init.c'], check=True)
         (work / 'all').touch()
@@ -209,6 +253,8 @@ def main():
                                 capture_output=True, text=True).stdout
         for name, (taken, more) in LAYOUTS.items():
             full = name == 'as it is'
+            if wait is not None and not full:
+                continue
             files = b'init\nall\n' if full else b'init\n'
             packed = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=files,
                                     cwd=work, stdout=subprocess.PIPE, check=True).stdout
@@ -220,6 +266,12 @@ def main():
             subprocess.run(['dtc', '-q', '-I', 'dts', '-O', 'dtb', '-o', tree], check=True,
                            input=source.replace('/dts-v1/;\n', '/dts-v1/;\n' + reserve, 1), text=True)
             one, two = boot(qemu, tree, old, archive, work), boot(qemu, tree, new, archive, work)
+            if wait is not None:
+                for arm, text in (('old', one), ('new', two)):
+                    found = re.findall(r'^FILES ready after (\d+) us$', text, re.M)
+                    failed |= len(found) != 1
+                    result = f'{found[0]} us' if len(found) == 1 else 'NOT READY'
+                    print(f'  files at {wait} ms, {arm} guest wait: {result}')
             failed |= differ(f'memory, {name}', memory(one), memory(two))
             if full:
                 parts = [[plain(x) for x in re.findall(r'^SYS (.*)$', t, re.M)] for t in (one, two)]

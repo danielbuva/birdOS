@@ -15,6 +15,12 @@ shift 2
 if [ "$look" = welcome-first ]; then
 	# Square roots by the instruction: there is no C library to set errno for.
 	set -- -DBIRD_WELCOME_FIRST -fno-math-errno "$@"
+	# A new card shows this program before the selected menu. It needs
+	# the same screen and background headers as the ordinary launcher.
+	if [ -n "${BIRD_DEVICE:-}" ]; then
+		set -- "$@" "-DBIRD_CONTRACT_HEADER=\"$root/devices/$BIRD_DEVICE/bird-device-contract.h\"" \
+			"-DBIRD_THEME_HEADER=\"$root/devices/$BIRD_DEVICE/theme.generated.h\""
+	fi
 else
 	[ -f "$root/launcher/$look/look.h" ] || { echo "no launcher/$look/look.h" >&2; exit 2; }
 	set -- "-DBIRD_LOOK=\"$look/look.h\"" "$@"

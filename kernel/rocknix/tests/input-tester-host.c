@@ -1,4 +1,4 @@
-/* Host behavioral harness for the freestanding RG34XX-SP input tester. */
+/* Host behavioral harness for the freestanding input tester. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,6 +13,9 @@
 
 #define EBADF_LINUX 9
 
+#ifdef TEST_SP
+static char log_data[2049];
+#endif
 static int fake_contract;
 static int fake_contract_mismatch;
 static int fake_rumble;
@@ -39,6 +42,15 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     (void)a3;
     (void)a4;
     (void)a5;
+#ifdef TEST_SP
+    if (number == 29 && a0 == 80 && (u64)a1 == EVIOCGKEY_768) return 0;
+    if (number == 56 && strings_equal((const char *)a1, LOG_PATH)) return 81;
+    if (number == 64 && a0 == 81 && (u64)a2 < sizeof(log_data)) {
+        memcpy(log_data, (void *)a1, a2);
+        log_data[a2] = 0;
+        return a2;
+    }
+#endif
     if (fake_battery) {
         if (number == 56) {
             const char *path = (const char *)a1;
@@ -146,6 +158,59 @@ static void initialize_state(struct tester_state *state) {
     state->input_armed = 1;
 }
 
+#ifdef TEST_SP
+int main(void) {
+    static u32 frame[BIRD_DEVICE_FB_WIDTH * BIRD_DEVICE_FB_HEIGHT + 2];
+    struct tester_state state;
+    struct input_event event = {0};
+    int ok = 1;
+    initialize_state(&state);
+    fake_contract = 1;
+    ok &= check(h700_input_contract_matches(100), "match the full H700 bitmap");
+    ok &= check(BUTTON_COUNT == 15 && TEST_TOTAL == 19, "SP checklist");
+    ok &= check(resync_input(80, &state, 0), "resync needs only keys");
+    event.type = EV_ABS;
+    event.value = 32767;
+    for (int i = 0; i < 4; ++i) {
+        event.code = (u16[]){ABS_X, ABS_Y, ABS_RX, ABS_RY}[i];
+        ok &= check(handle_event(&state, &event, 0) == HANDLE_NONE, "ignore virtual axes");
+    }
+    ok &= check(button_index_for_code(BTN_THUMBL) < 0 &&
+                button_index_for_code(BTN_THUMBR) < 0 && !state.dirty &&
+                !tested_count(&state), "no stick click or motion in history");
+    ok &= check(button_layouts[BUTTON_X].y < button_layouts[BUTTON_Y].y &&
+                button_layouts[BUTTON_Y].x < button_layouts[BUTTON_X].x, "X north, Y west");
+    event.type = EV_KEY;
+    event.value = 1;
+    for (int i = 0; i < BUTTON_COUNT; ++i) {
+        const struct button_layout *b = &button_layouts[i];
+        ok &= check(b->x >= LAYOUT_SIDE && b->x + b->width <= (int)LAYOUT_W - LAYOUT_SIDE,
+                    "full button on screen");
+        event.code = button_codes[i];
+        ok &= check(handle_event(&state, &event, 100) == HANDLE_CHANGED, "physical button");
+    }
+    for (int i = 0; i < AUXILIARY_COUNT; ++i) update_auxiliary(&state, i, 1);
+    state.rumble_sent = 1;
+    write_log_snapshot(&state, "test", 1);
+    ok &= check(tested_count(&state) == 19 && strstr(log_data, "tested\t19/19\n") &&
+                !strstr(log_data, "axis\t") && !strstr(log_data, "L3") &&
+                !strstr(log_data, "R3"), "SP log matches the on-screen checklist");
+    framebuffer = frame + 1;
+    state.rumble_sent = 0;
+    render_all(&state);
+    state.dirty = DIRTY_ALL;
+    render_dirty(&state);
+    ok &= check(!frame[0] && !frame[sizeof(frame) / sizeof(frame[0]) - 1],
+                "SP framebuffer guards");
+    for (u32 y = 425; y < BIRD_DEVICE_FB_HEIGHT; ++y)
+        for (u32 x = 0; x < BIRD_DEVICE_FB_WIDTH; ++x)
+            if (framebuffer[y * BIRD_DEVICE_FB_WIDTH + x] != COLOR_BACKGROUND) {
+                check(0, "no stick gauges on the SP");
+                return 1;
+            }
+    return !ok;
+}
+#else
 int main(void) {
     static u32 guarded_frame[(BIRD_DEVICE_FB_WIDTH * BIRD_DEVICE_FB_HEIGHT) + 2];
     struct tester_state state;
@@ -183,6 +248,16 @@ int main(void) {
         event.value = 1;
         ok &= check(handle_event(&state, &event, 100U) == HANDLE_CHANGED,
                     "button press changes visible state");
+        if (index == BUTTON_MENU) {
+#ifdef TEST_SP
+            ok &= check(strings_equal(state.last_event, "KEY M DOWN") &&
+                        strings_equal(RUMBLE_HINT, "M RUMBLE"), "SP physical M label");
+#else
+            ok &= check(strings_equal(state.last_event, "KEY MENU DOWN") &&
+                        strings_equal(RUMBLE_HINT, "MENU RUMBLE"), "Menu button label");
+#endif
+            ok &= check(strings_equal(button_log_names[index], "MENU"), "stable button log name");
+        }
         if (index == BUTTON_X)
             ok &= check(strings_equal(state.last_event, "KEY X DOWN"),
                         "live event line names physical button press");
@@ -464,3 +539,4 @@ int main(void) {
     printf("input-tester C tests: PASS\n");
     return 0;
 }
+#endif

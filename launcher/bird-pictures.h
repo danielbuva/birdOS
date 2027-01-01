@@ -15,10 +15,13 @@
 #define SLIDE_STEP_MS 16U
 
 #define PICTURE_FOLDER "/storage/bird-data/Bird/app-files/scraper/"
-#define PICTURE_MAX_WIDTH ((u32)BESIDE_WIDTH - 16U) /* 288 on 720, 208 on 640 */
-#define PICTURE_MAX_HEIGHT 272U
+#define PICTURE_MAX_WIDTH ART_WIDTH
+#define PICTURE_MAX_HEIGHT ART_HEIGHT
+#define PICTURE_PANEL_WIDTH ((u32)BESIDE_WIDTH - 16U)
+_Static_assert(PICTURE_PANEL_WIDTH == (SCREEN_W < 720 ? ART_NARROW_WIDTH : ART_WIDTH),
+               "the pictures made by the scraper must fit beside the list");
 #define PICTURE_TOP (BESIDE_Y + 8)
-#define PICTURE_TEXT 24U      /* letters in a line of the panel */
+#define PICTURE_TEXT (PICTURE_PANEL_WIDTH / 12U)
 #define PICTURE_LINE_H 17
 
 /* What the panel shows. ITEM_NONE is a row that is no game. */
@@ -434,11 +437,42 @@ static void end_canvas(volatile u8 *display) {
     return_rows = RETURN_ROWS;
 }
 
+#if BIRD_DEVICE_FB_WIDTH < 720U
+/* Only for wider files already on the card. Keep their original dimensions
+ * for the next frame's file offset, the game page and the other looks.
+ * Decode four rows at a time, taking the centre of each destination pixel. */
+static __attribute__((noinline)) u32 fit_panel_picture(void) {
+    u32 rows[4U * ART_WIDTH];
+    u32 height = (picture_height * PICTURE_PANEL_WIDTH + picture_width / 2U) / picture_width;
+    u32 dx = (picture_width << 16) / PICTURE_PANEL_WIDTH;
+    u32 dy = (picture_height << 16) / height;
+    u32 *to = (u32 *)canvas + (PICTURE_TOP - MENU_TOP_BAR_Y) * RG34XX_FB_WIDTH + BESIDE_X + 8;
+    u32 last = ART_HEIGHT;
+    for (u32 y = 0U, v = dy / 2U; y < height; y++, v += dy, to += RG34XX_FB_WIDTH) {
+        u32 source = v >> 16;
+        if (source / 4U != last) {
+            last = source / 4U;
+            art_draw(rows, ART_WIDTH, picture_blocks + last * art_bytes(picture_width, 4U),
+                     picture_width, 4U);
+        }
+        const u32 *line = rows + (source & 3U) * ART_WIDTH;
+        UNROLLED(4)
+        for (u32 x = 0U, u = dx / 2U; x < PICTURE_PANEL_WIDTH; x++, u += dx)
+            to[x] = line[u >> 16];
+    }
+    return height;
+}
+#endif
+
 /* Only between begin_canvas and end_canvas. */
 static __attribute__((noinline, minsize)) void compose_panel(const struct launcher_palette *palette) {
     int y = PICTURE_TOP;
     draw_beside_background(palette);
     if (picture_item >= ITEM_MEDIA || picture_item >= catalog.entry_count) return;
+#if BIRD_DEVICE_FB_WIDTH < 720U
+    if (picture_width > PICTURE_PANEL_WIDTH) y += (int)fit_panel_picture();
+    else
+#endif
     if (picture_width) {
         u32 *to = (u32 *)canvas + (u32)(y - MENU_TOP_BAR_Y) * RG34XX_FB_WIDTH +
                   (u32)BESIDE_X + (BESIDE_WIDTH - picture_width) / 2U;
@@ -448,7 +482,7 @@ static __attribute__((noinline, minsize)) void compose_panel(const struct launch
         const char *system = catalog_system_name(catalog_entry_system(picture_item));
         u32 length = (u32)string_length(system);
         if (length > PICTURE_TEXT) length = PICTURE_TEXT;
-        rectangle(BESIDE_X + 8, y, PICTURE_MAX_WIDTH, 200, palette->well);
+        rectangle(BESIDE_X + 8, y, PICTURE_PANEL_WIDTH, 200, palette->well);
         draw_text_limited(BESIDE_X + (int)(BESIDE_WIDTH - length * 12U) / 2, y + 93,
                           system, MENU_LABEL_SCALE, palette->inert, length);
         y += 200;
@@ -580,8 +614,8 @@ static __attribute__((noinline)) void scale_behind(u32 *out, u32 y) {
 
 /* The two strips of the footer that are redrawn under changing text. */
 static u64 *footer_strip(int y) {
-    if ((y >= MENU_FOOTER_Y && y < MENU_NOTE2_TOP + MENU_STATUS_H) ||
-        (y >= MENU_HELP_Y && y < MENU_HELP_Y + MENU_STATUS_H))
+    if ((y >= MENU_FOOTER_Y && y < MENU_NOTE2_TOP + MENU_STATUS_INK_H) ||
+        (y >= MENU_HELP_TOP && y < MENU_HELP_TOP + MENU_STATUS_INK_H))
         return footer_background + (u32)(y - MENU_FOOTER_Y) * (MENU_TOP_BAR_WIDTH / 2U);
     return 0;
 }
@@ -641,8 +675,11 @@ static __attribute__((noinline, minsize)) void start_behind(void) {
     if (static_base_is_available()) return; /* its footer strips are not kept yet */
     if (!wallpaper_kept) {
         /* Without artwork the strips are filled with one color. */
-        for (u32 i = 0U; !footer_background_captured && i < sizeof(footer_background) / 8U; i++)
-            footer_background[i] = (u64)BIRD_BACKGROUND_FILL << 32 | BIRD_BACKGROUND_FILL;
+        if (!footer_background_captured) {
+            u32 fill = plain_footer_color();
+            for (u32 i = 0U; i < sizeof(footer_background) / 8U; i++)
+                footer_background[i] = (u64)fill << 32 | fill;
+        }
         move_wallpaper(WALLPAPER_KEEP);
         wallpaper_kept = 1;
     }
@@ -808,7 +845,12 @@ static __attribute__((noinline, minsize)) void open_clip(void) {
 }
 
 static __attribute__((noinline, minsize)) void next_clip_frame(void) {
+#if BIRD_DEVICE_FB_WIDTH < 720U
+    u32 width = picture_width > PICTURE_PANEL_WIDTH ? PICTURE_PANEL_WIDTH : picture_width;
+    u32 x = (u32)BESIDE_X + (BESIDE_WIDTH - width) / 2U, height = picture_height;
+#else
     u32 x = (u32)BESIDE_X + (BESIDE_WIDTH - picture_width) / 2U;
+#endif
     if (++clip_frame == clip_frames) clip_frame = 0U;
     if (!read_clip_frame(picture_width, picture_height)) {
         sys_close(clip_fd);
@@ -816,10 +858,19 @@ static __attribute__((noinline, minsize)) void next_clip_frame(void) {
         clip_due_ms = 0U;
         return;
     }
-    art_draw((u32 *)canvas + (u32)(PICTURE_TOP - MENU_TOP_BAR_Y) * RG34XX_FB_WIDTH + x,
-             RG34XX_FB_WIDTH, picture_blocks, picture_width, picture_height);
+#if BIRD_DEVICE_FB_WIDTH < 720U
+    if (width < picture_width)
+        height = fit_panel_picture();
+    else
+#endif
+        art_draw((u32 *)canvas + (u32)(PICTURE_TOP - MENU_TOP_BAR_Y) * RG34XX_FB_WIDTH + x,
+                 RG34XX_FB_WIDTH, picture_blocks, picture_width, picture_height);
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+#if BIRD_DEVICE_FB_WIDTH < 720U
+    show_canvas((int)x, PICTURE_TOP, (int)x, (int)width, (int)height);
+#else
     show_canvas((int)x, PICTURE_TOP, (int)x, (int)picture_width, (int)picture_height);
+#endif
     framebuffer_barrier();
     clip_due_ms += clip_frame_ms;
 }

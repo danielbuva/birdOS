@@ -687,9 +687,9 @@ in SYSTEM.
 
 [refresh-look.c](refresh-look.c) shows a moving picture on the built-in panel
 at another mode and always puts the old mode back: after its time, on any
-button, a signal, an error, or a crash of its drawing half. It refuses a unit
-whose panel has not identified itself as the original one, because the mode list
-is the same for both. It needs the menu on screen and nothing running.
+button, a signal, an error, or a crash of its drawing half. The RG34XX-SP's
+two panels advertise the same modes, so its tests require a positive ID from
+the original panel. Start with the menu on screen and no app or game open.
 
 ```sh
 clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
@@ -702,12 +702,23 @@ clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu
 panel's file: a mode that only moves mode 0's front porches is made on the spot,
 on the original panel only.
 
+For the RG35XX SP, compile with `-Idevices/rg35xxsp` in place of
+`-Ilauncher`. Use `--sp60 --seconds 3` with the device idle. This one
+test checks the board, the v2 panel description and both the active and
+advertised 640×480 timing. It keeps the 24 MHz pixel clock and moves the
+front porches from 24 and 32 to 42 and 14. The resulting totals give
+exactly the RG34XX-SP's refresh rate, since 24,000,000 / (738 × 542)
+equals 26,000,000 / (813 × 533). The test returns to 720 × 560 totals
+and checks the framebuffer ID. A clean flip trace cannot establish whether
+the picture is aligned or free of flicker. Check all four edges by eye.
+
 The upper white block moves on every refresh, the lower one on every second
 refresh. At a real 120 Hz the upper one is clearly smoother. The twelve cells at
 the bottom light one per refresh, so a slow-motion film shows whether each
 refresh reached the glass. The JSON line has the frame times, missed refreshes
 and `switch_ms`, the time from the last picture of one mode to the first of the
-next. Host-tested against a pretend display only. Never put it in SYSTEM.
+next. The host test simulates both panels and failures during the switch.
+Keep the lab program out of SYSTEM.
 
 ### Play trace (isolated lab only)
 

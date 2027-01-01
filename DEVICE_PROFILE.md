@@ -1,9 +1,8 @@
 # Fixed RG34XX-SP experience
 
-Development units A, B and C all report 2048 MiB. USB slots are 1 for A,
-2 for B and 0 for C. B and C use layout A with DATA on p2. Shipping units
-with less, and different, RAM [exist](docs/BOOT_CONTRACT.md#ram-types-in-shipping-units-public-sources). Do not infer RAM geometry from
-that sample. Detect it on every start.
+This is the base profile. The [target matrix](devices/README.md) lists
+the separate RG35XX SP build and incomplete ports. Physical RAM geometry
+can vary even within a model. [Detect it on every start](docs/BOOT_CONTRACT.md#ram-types-in-shipping-units-public-sources).
 
 This document records the RG34XX-SP hardware and behavior contract.
 See `bird-device-contract.tsv` for machine-readable facts, [ACTIVE_PATH.md](ACTIVE_PATH.md)
@@ -12,7 +11,7 @@ the distinction between fixed requirements and optional user choices.
 
 ## Fixed hardware
 
-- Device: Anbernic RG34XX-SP only (`rg34xx-sp`).
+- Base device: Anbernic RG34XX-SP (`rg34xx-sp`).
 - SoC: Allwinner H700, AArch64 Cortex-A53.
 - Internal display: 720x480, landscape, 3:2.
 - Input: built-in left and right analog sticks, D-pad, A/B/X/Y, shoulders,

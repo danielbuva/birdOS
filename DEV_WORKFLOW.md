@@ -291,6 +291,15 @@ subtract `uboot_init_f` from `counter_to_usable` to measure from entry
 to the locked part of bird-boot. Keep these rounds separate from cold
 starts. Compare complete rounds and check which ran the FAT check.
 
+[Checking the reset origin](bird-reset-origin.py) is a separate
+experiment for a RAM or read-only test system with no writers. It
+skips the normal shutdown. It refuses a writable disk, including
+a writable filesystem seen through a read-only bind. An emergency
+remount can leave clusters allocated after the last name is gone.
+A successful sync and a fixed delay cannot make this safe. Never
+force a remount to get a timing. Use `bird-bench.py boot -n 1 --clock`
+with an ordinary restart on a development card.
+
 Run `./bird-bench.py report --navigate-ms 2000 BEFORE/boot.jsonl AFTER/boot.jsonl`
 to estimate the remaining wait when someone picks a game two seconds after
 the menu accepts input. Use 0 for an immediate selection. Each boot contributes
@@ -392,11 +401,17 @@ filesystem identification and I/O. It does not isolate ext4 CPU time.
 `init_release_loader` spans selection through the final bind. The
 `release_hook` interval includes the completion and hook checks. After
 `release_mount_setup` starts the BIRD-DATA mount and image lookups,
-`release_inventory`, `release_sizes` and `release_hashes` run on BIRD
-while those lookups proceed. Hashing includes uncached reads. The
+`release_runtime` measures the native verifier's combined check of the
+inventory, sizes and hashes on BIRD, including the pack mount when present.
+The shell path instead reports `release_inventory`, `release_sizes` and
+`release_hashes` separately. Both run alongside the image lookups.
+Hashing includes uncached reads. The
 `release_wait_images` interval measures only the remaining wait before
-`release_bind`. The loader joins the mount worker even if verification
-fails. Earlier serial builds report the full mount and image lookup as
+`release_bind`. In the optional native continuation the first storage
+mark ends the bind interval. The following three storage intervals
+are already separate rows in the top-level count, even though the
+loader has yet to return. The loader joins the mount worker even if
+verification fails. Earlier serial builds report the full mount and image lookup as
 `release_mount`. Compare the loader total across both layouts.
 
 The immutable initramfs includes `/opt/bird/bird-sha256` for the runtime
@@ -432,7 +447,12 @@ The report pairs the same boot's /init timestamp with `launcher_start`,
 from the three archive measurements above, including on older captures.
 All samples need ordered markers. Launcher times have 1 ms resolution
 even when subtracting the kernel timestamp leaves fractional milliseconds.
-Compare `usable` separately to include earlier Linux work.
+These three differences cross from the kernel log to the boot clock.
+Their origins can differ, even without suspend. Keep the raw differences
+separate from elapsed times. Compare `usable` to include earlier Linux
+work. For the time from the menu to applications, use
+`readiness_menu_to_application_publish` in a [matched report](docs/BOOT_STAGES.md)
+with the six-decimal publication time from the same boot.
 
 `init_sysroot_to_loop` and `init_sysroot_loop_to_storage` split
 `init_mount_sysroot` at the loop0 capacity message. The latter ends
@@ -486,11 +506,23 @@ Add `--clock` to `boot` or `boot-sample` to do this after collection on
 each boot. The probe must match the boot ID, release ID, manifest and
 kernel. The report uses the midpoint of the captured bounds (maximum
 window 1 ms) for `counter_minus_boottime`. It adds each boot's offset to
-that boot's milestones before summarizing `counter_to_usable`,
-`counter_to_storage_ready` and `counter_to_application_ready`. The
-last two are computed at report time, including for older captures.
-Each counter metric requires coverage across all valid boots in the file.
-The raw bounds stay in the JSON.
+that boot's milestones before summarizing them. The report includes
+`counter_to_launcher_start`, `counter_to_input_ready`, `counter_to_usable`,
+`counter_to_storage_ready` and `counter_to_application_ready` for older
+captures too. The raw bounds stay in the JSON.
+
+The panel reports its first display-on command as `panel_picture_on` on
+the Linux clock. Drivers that record when DRM can unblank also give
+`panel_light_ready`. With `--clock` the report adds
+`counter_to_panel_picture_on` and `counter_to_panel_light_ready`. A camera
+is still needed to time the first visible picture. The line appears in
+the log about half a second after the command.
+
+The split kernel records `counter_to_late_all` on the ARM counter itself,
+so it needs no offset. `late_misses` counts requests that had to wait
+for a block and `late_longest` gives the longest wait in milliseconds.
+The report drops an optional measurement if any valid boot in that file
+lacks it. It never infers the backlight time from the configured wait.
 
 ### Recovering a failed game save
 

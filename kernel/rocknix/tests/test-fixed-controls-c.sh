@@ -49,3 +49,9 @@ CC=${CC:-clang}
 	"$ROOT/kernel/rocknix/tests/fixed-controls-host.c" \
 	-o "$TMP/fixed-controls-host"
 "$TMP/fixed-controls-host" "$NONEXEC"
+"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
+    -Wno-unused-function -Wno-macro-redefined \
+    -I "$ROOT/launcher" -DBIRD_CONTRACT_HEADER="\"$ROOT/devices/rg35xxsp/bird-device-contract.h\"" \
+    "$ROOT/kernel/rocknix/tests/fixed-controls-host.c" \
+    -o "$TMP/fixed-controls-sp"
+"$TMP/fixed-controls-sp" "$NONEXEC"

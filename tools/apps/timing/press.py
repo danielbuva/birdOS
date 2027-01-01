@@ -20,7 +20,7 @@ FRAME = BIRD / "bird-first-frame-ready"
 PIPE = LAB / "app-time"
 REPORT = struct.Struct("=8q2i")
 EVENT = struct.Struct("=qqHHi")
-SIZE = 720 * 480 * 4
+FBIOGET_VSCREENINFO, FBIOGET_FSCREENINFO = 0x4600, 0x4602
 # evdev button, kit button. Each moves the cursor or changes page without
 # starting a job, changing settings or writing to the library.
 BUTTON = {"calculator": (545, 2), "clock": (311, 10), "files": (545, 2),
@@ -33,6 +33,23 @@ def require(ok, problem):
         raise RuntimeError(problem)
 
 
+def menu_idle():
+    # A new session can have no playing file yet. Once a game has closed,
+    # the supervisor can leave the file empty instead.
+    try:
+        marker = (BIRD / "playing").lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        if not stat.S_ISREG(marker.st_mode) or marker.st_size:
+            return False
+    return (FRAME.is_file() and
+            not any((BIRD / name).exists() for name in
+                    ("app-open", "content-session.pid", "bird-launch-request", "bird-launch-action")) and
+            not any(any(BIRD.glob(pattern)) for pattern in
+                    ("content-runner-*.state", "unsaved-*", "saving-*")))
+
+
 def gate():
     shadow = Path("/run/bird-shadow/copies")
     data = Path("/storage/bird-data")
@@ -43,9 +60,7 @@ def gate():
     require(shutil.disk_usage("/run").free > 64 * 1024**2, "little space in /run")
     require(not (data / "ROMS/.games-download").exists() and (data / "Downloads").is_dir(),
             "a download is waiting or the downloads folder is missing")
-    require(FRAME.is_file() and not (BIRD / "app-open").exists() and
-            not any(BIRD.glob("content-runner-*.state")) and not any(BIRD.glob("unsaved-*")) and
-            not any(BIRD.glob("saving-*")) and not (BIRD / "playing").read_bytes(), "menu not idle")
+    require(menu_idle(), "menu not idle")
     supplies = Path("/sys/class/power_supply")
     for name in ("battery", "axp20x-usb"):
         require((supplies / name / "health").read_text().strip() == "Good", f"check {name}")
@@ -59,14 +74,31 @@ def gate():
 
 def picture():
     with open("/dev/fb0", "rb", buffering=0) as fp:
-        body = fp.read(SIZE)
-    require(len(body) == SIZE, "incomplete picture")
-    return body
+        # Same AArch64 fbdev layout as bird-nav-latency.py. The digest must
+        # cover the visible page, including the last rows on a tall screen.
+        var = fcntl.ioctl(fp, FBIOGET_VSCREENINFO, bytes(160))
+        fix = fcntl.ioctl(fp, FBIOGET_FSCREENINFO, bytes(80))
+        w, h, vw, vh, x, y, depth = struct.unpack_from("=7I", var)
+        length, pitch = struct.unpack_from("=I20xI", fix, 24)
+        require((w, h) in ((640, 480), (720, 480), (720, 720)) and depth == 32,
+                "expected a landscape or square 32-bit menu")
+        require(x + w <= vw and y + h <= vh and vw * 4 <= pitch and vh * pitch <= length,
+                "inconsistent framebuffer geometry")
+        start = y * pitch + x * 4
+        size = (h - 1) * pitch + w * 4
+        if start:
+            fp.seek(start)
+        body = fp.read(size)
+    require(len(body) == size, "incomplete picture")
+    if pitch != w * 4:
+        body = b"".join(body[i:i + w * 4] for i in range(0, size, pitch))
+    return body, w, h
 
 
-def row(body):
+def row(screen):
     # The selected row on the plain menu. Leave the battery and clock out.
-    return hashlib.sha256(body[96*2880:390*2880]).hexdigest()
+    body, w, h = screen
+    return hashlib.sha256(body[96*w*4:(h-90)*w*4]).hexdigest()
 
 
 def stamp(fd, code, value):
@@ -119,7 +151,7 @@ def run(pad, pipe, app, expected, shots):
     start = tap(pad, 305)
     ready = receive(pipe, app)
     if shots:
-        initial = picture()
+        initial = picture()[0]
     code, button = BUTTON[app]
     press = tap(pad, code)
     answer = receive(pipe, app)
@@ -128,7 +160,7 @@ def run(pad, pipe, app, expected, shots):
     stats = Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines()
     pss, = [int(line.split()[1]) for line in stats if line.startswith("Pss:")]
     time.sleep(.05)
-    screen = picture()
+    screen, width, height = picture()
     if shots:
         shots.mkdir(exist_ok=True)
         (shots / f"{app}-open.raw.gz").write_bytes(gzip.compress(initial, compresslevel=1))
@@ -147,7 +179,8 @@ def run(pad, pipe, app, expected, shots):
     require(abs(time.time_ns() - now() - offset) < 1000000, "wall clock changed during return")
     time.sleep(.15)
     require(row(picture()) == expected, "different menu after leaving")
-    return dict(app=app, heat=heat, pss=pss, frame=hashlib.sha256(screen).hexdigest(),
+    return dict(app=app, heat=heat, pss=pss, width=width, height=height,
+                frame=hashlib.sha256(screen).hexdigest(),
                 **timings(start, ready, press, answer, leave, end - offset))
 
 

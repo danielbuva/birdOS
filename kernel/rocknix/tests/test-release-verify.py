@@ -4,11 +4,12 @@
 Builds a release folder, damages it in many single ways, and for each runs the
 shell-only loader and hook (the authority), the native program alone, and the
 loader with the native program in front. A second round does the same to a
-release with bird.sqfs (docs/BIRD_PACK.md). Host build; the device build is run
-under qemu-user for refusals only, since it needs the kernel's AF_ALG.
+release with bird.sqfs (docs/BIRD_PACK.md). Also run both device binaries on
+AArch64 Linux or under qemu-user when available. Hashing needs AF_ALG.
 """
 import hashlib
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -22,6 +23,9 @@ tmp = Path(tempfile.mkdtemp(prefix="bird-release-verify."))
 native = tmp / "bird-release-verify"
 subprocess.run(["cc", "-O2", "-Wall", "-Wextra", "-Werror", "-DBIRD_RELEASE_VERIFY_HOST",
                 str(STOCK / "bird-release-verify.c"), "-o", str(native)], check=True)
+indexed = tmp / "indexed"
+subprocess.run(["cc", "-O2", "-Wall", "-Wextra", "-Werror", "-DBIRD_RELEASE_VERIFY_HOST", "-DBIRD_NAME_INDEX=1",
+                str(STOCK / "bird-release-verify.c"), "-o", str(indexed)], check=True)
 ZERO = "0" * 64
 INPUTS = """KERNEL dtb.img ROCKNIX-SYSTEM ROCKNIX-STORAGE usr/bin/autostart initramfs/init rocknix-singleadc-joypad.ko
 initramfs/busybox PortMaster.zip PortMaster/pugwash PortMaster/PortMaster.sh PortMaster/mod_ROCKNIX.txt
@@ -222,6 +226,11 @@ for i, line in enumerate(base):
         fields = line.split("\t")
         case(f"{label} field {f} {value[:8]}", base[:i] + ["\t".join(fields[:f] + [value] + fields[f+1:])] + base[i+1:])
     case(f"{label} other digest", base[:i] + [line[:-1] + ("0" if line[-1] != "0" else "1")] + base[i+1:])
+# Same length and last character. Every name is different until
+# the oldest is repeated. A group must never stand for a single file.
+group = [f"packed\tbird/sample-{i:04d}.txt\t{zero}" for i in range(100)]
+case("pack: names in one group", base + group)
+case("pack: repeat the first of many names", base + group + group[:1])
 case("pack: rows of a folder", plain)
 case("pack: a file beside it", base + [f"file\tbird/x\t{zero}"])
 case("pack: background inside", base + [f"packed\t{PICTURE}\t{zero}"])
@@ -250,6 +259,8 @@ for name, lines, ending, after, pack in cases:
         if after:
             after()
         results.append(run())
+        if len(results) == 2 and alone([str(indexed)]) != results[-1][0]:
+            sys.exit(f"FAIL: {name}: grouping names changed the result")
         mounts = (tmp / "mounts").read_text() if (tmp / "mounts").exists() else ""
         # Whoever checked the pack has mounted it, and nobody mounts one twice.
         if pack and results[-1][0] and len(results) != 2:
@@ -278,23 +289,27 @@ if accepted < 4:
 FLAGS = ("-Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables -fno-pic -no-pie "
          "-static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start").split()
 cross, user = shutil.which("aarch64-linux-gnu-gcc"), shutil.which("qemu-aarch64")
-if cross and user:
-    subprocess.run([cross, *FLAGS, str(STOCK / "bird-release-verify.c"), "-o", str(tmp / "device")], check=True)
-    seal(fixture())
-    code = subprocess.run([user, str(tmp / "device"), "hook", str(release), "dev-current"], capture_output=True)
-    if code.returncode == 0:
-        if not alone([user, str(tmp / "device")]):
-            sys.exit("FAIL: device build refuses the intact release")
-        (release / "bird/tool").open("ab").write(b"x")
-        if alone([user, str(tmp / "device")]):
-            sys.exit("FAIL: device build accepts a changed file")
-        print("device build: intact accepted, changed file refused")
-    elif code.returncode == 77 and not code.stdout:
-        print("skip - device build hashing (this host has no AF_ALG); it left the decision to the shell, status 77")
-    else:
-        sys.exit(f"FAIL: device build status {code.returncode}")
+arm = sys.platform == "linux" and platform.machine() == "aarch64"
+if arm or (cross and user):
+    for index in (0, 1):
+        program = ([user] if not arm else []) + [str(tmp / "device")]
+        subprocess.run([cross or "cc", *FLAGS, f"-DBIRD_NAME_INDEX={index}", str(STOCK / "bird-release-verify.c"),
+                        "-o", program[-1]], check=True)
+        seal(fixture())
+        code = subprocess.run([*program, "hook", str(release), "dev-current"], capture_output=True)
+        if code.returncode == 0:
+            if not alone(program):
+                sys.exit(f"FAIL: device build {index} refuses the intact release")
+            (release / "bird/tool").open("ab").write(b"x")
+            if alone(program):
+                sys.exit(f"FAIL: device build {index} accepts a changed file")
+            print(f"device build {index}: intact accepted, changed file refused")
+        elif code.returncode == 77 and not code.stdout:
+            print(f"skip - device build {index} hashing (needs AF_ALG), left to the shell with status 77")
+        else:
+            sys.exit(f"FAIL: device build {index} status {code.returncode}, output {code.stdout!r}")
 else:
-    print("skip - device build (needs aarch64-linux-gnu-gcc and qemu-aarch64)")
+    print("skip - device builds (need AArch64 Linux or aarch64-linux-gnu-gcc and qemu-aarch64)")
 
 shutil.rmtree(tmp)
 print(f"PASS: {len(cases)} cases, {accepted} accepted by the shell, {stricter} of those left to the shell by the native check")

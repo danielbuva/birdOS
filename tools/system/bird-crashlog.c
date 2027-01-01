@@ -43,6 +43,13 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifdef BIRD_CONTRACT_HEADER
+#include BIRD_CONTRACT_HEADER
+#elif __has_include("bird-device-contract.h")
+#include "bird-device-contract.h"
+#else
+#include "../../launcher/bird-device-contract.h"
+#endif
 #include "bird-loaders.h"
 #include "bird-refuses.h"
 #include "bird-room.h"
@@ -662,9 +669,17 @@ static void put_summary(char *out, size_t size, const char *release, const char 
     sscanf(line, "MemTotal: %lu kB", &kib);
     at(path, sizeof path, "/sys/bus/spi/devices/spi0.0/of_node/compatible");
     first_line(path, value, sizeof value);
+    /* The original RG35XX SP and H trees both inherit the Plus panel. */
+    const char *first = BIRD_DEVICE_PANEL_COMPATIBLE, *second = NULL;
+    if (!strcmp(first, "anbernic,rg35xx-sp-v2-panel")) {
+        second = first;
+        first = "anbernic,rg35xx-plus-panel";
+    } else if (!strcmp(first, "anbernic,rg35xx-plus-panel"))
+        second = "anbernic,rg35xx-plus-rev6-panel";
+    else if (!strcmp(first, "anbernic,rg34xx-sp-panel"))
+        second = "anbernic,rg34xx-sp-v2-panel";
     fprintf(f, "Memory %lu MB, %s screen\n", kib / 1024,
-            !strcmp(value, "anbernic,rg34xx-sp-panel") ? "first"
-            : !strcmp(value, "anbernic,rg34xx-sp-v2-panel") ? "second" : "unknown");
+            !strcmp(value, first) ? "first" : second && !strcmp(value, second) ? "second" : "unknown");
     struct totals t;
     read_totals(&t);
     if (t.starts)

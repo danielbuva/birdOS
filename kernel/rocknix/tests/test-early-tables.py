@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The early reader of SYSTEM's folder lists asks for the part a start reads, once, and leaves
 every file alone that isn't a SquashFS of the kind we build. check-start-lists.py finds what a
-start reads in a real one. With -DBIRD_STORAGE_TOO=1 it asks for the same on /storage: every block that
+start reads in a real one. With -DBIRD_STORAGE_TOO=1 or 2 it asks for the same on /storage: every block that
 the way to each path of early-warm.c takes, as debugfs names them, nothing beside them but
 the inodes next to them, and it leaves a damaged file system alone."""
 from pathlib import Path
@@ -106,13 +106,40 @@ with tempfile.TemporaryDirectory() as directory:
         gone = [files.pop(3), looked.pop(2)]
         (tree / gone[0]).unlink()
         shutil.rmtree(tree / gone[1])
-        subprocess.run([CC, "-DBIRD_HOST", "-DBIRD_STORAGE_TOO=1", "-O1", "-fsanitize=address,undefined",
-                        "-fno-sanitize-recover=all", "-Wall", "-Wextra", "-Werror", SOURCE, "-o", tmp / "both"], check=True)
+        # Count successful reads and failed attempts alike, including repeats.
+        wrapper = tmp / "count.c"
+        wrapper.write_text(r"""
+#include <stdio.h>
+#include <unistd.h>
+static ssize_t counted(int fd, void *out, size_t size, off_t at) {
+    printf("read %llu %zu\n", (unsigned long long)at, size);
+    return pread(fd, out, size, at);
+}
+#define pread counted
+#include "early-tables.c"
+""")
+        for mode in ("1", "2"):
+            subprocess.run([CC, "-DBIRD_HOST", "-DBIRD_STORAGE_TOO=" + mode, "-O1", "-fsanitize=address,undefined",
+                            "-fno-sanitize-recover=all", "-Wall", "-Wextra", "-Werror", "-I", SOURCE.parent, wrapper,
+                            "-o", tmp / mode], check=True)
 
-        def both():
-            done = subprocess.run([tmp / "both", image(), volume], capture_output=True, text=True, timeout=20)
+        def calls(mode):
+            done = subprocess.run([tmp / mode, image(), volume], capture_output=True, text=True, timeout=20)
             assert done.returncode == 0 and not done.stderr, done
-            lines = [tuple(map(int, line.split())) for line in done.stdout.splitlines()]
+            lines = done.stdout.splitlines()
+            return ([tuple(map(int, line.split())) for line in lines if not line.startswith("read ")],
+                    [line for line in lines if line.startswith("read ")])
+
+        def both(count=False):
+            old, before = calls("1")
+            lines, after = calls("2")
+            # No larger hints or new reads. First use of every range stays in order.
+            assert list(dict.fromkeys(old)) == list(dict.fromkeys(lines))
+            assert list(dict.fromkeys(before)) == list(dict.fromkeys(after))
+            assert len(lines) <= len(old) and len(after) <= len(before)
+            if count:
+                assert len(lines) * 2 < len(old) and len(after) * 2 < len(before)
+                print(f"storage requests {len(old)-3} to {len(lines)-3}, reads {len(before)-1} to {len(after)-1}")
             assert lines[:3] == [around, first, end]
             assert all(at % BLOCK == size % BLOCK == 0 < size for at, size in lines[3:])
             return {b for at, size in lines[3:] for b in range(at // BLOCK, (at + size) // BLOCK)}
@@ -136,7 +163,7 @@ with tempfile.TemporaryDirectory() as directory:
                     near |= set(range(place_of - 32, place_of + 33))
                     blocks = list(map(int, tell(f'blocks "{part}"').split()))
                     want |= set(blocks[:1] if part == "<8>" else blocks[:16] if part in files else [] if part in looked else blocks[:8])
-            asked = both()
+            asked = both(count=True)
             assert want <= asked and asked - want <= near, (options, want - asked, asked - want - near)
         # Whatever is damaged, it ends.
         whole = volume.read_bytes()
@@ -154,7 +181,7 @@ with tempfile.TemporaryDirectory() as directory:
         print("skip - no mke2fs or debugfs for /storage")
 
 recipe = (ROOT / "tools/system/early.sh").read_text()
-assert re.search("^early_tables=[12]$", recipe, re.M) and recipe.count("early-tables.c") == 1
+assert re.search("^early_tables=[123]$", recipe, re.M) and recipe.count("early-tables.c") == 1
 assert '-DBIRD_STORAGE_TOO="$((early_tables - 1))"' in recipe
 # The card's tools rename the storage file in the hooks, so its place comes from there. A name in the program would find nothing.
 hook = (ROOT / "kernel/rocknix/stock-root/post-flash.sh").read_text()

@@ -13,8 +13,11 @@ SWITCH = '/run/bird/game-menu'; PANEL = '/storage/bird-data/Bird/state/perf-look
 MENU, A, B, X, Y, L1, R1, UP, DOWN, LEFT, RIGHT, QUIETER, LOUDER = 316, 305, 304, 308, 307, 310, 311, 544, 545, 546, 547, 114, 115
 
 def png(name):
-    head, data = open(name, 'rb').read().split(b'\n', 1); w, h = 720, 480; out = [[0, 0, 0] for _ in range(w*h)]; at = 0
-    for q in json.loads(head):   # from the lowest plane up
+    head, data = open(name, 'rb').read().split(b'\n', 1)
+    planes = json.loads(head)
+    w, h = planes[0].get('screen', (720, 480)) if planes else (720, 480)   # original captures
+    out = [[0, 0, 0] for _ in range(w*h)]; at = 0
+    for q in planes:   # from the lowest plane up
         four, pitch, size = q['fourcc'], q['pitch'], q['pitch']*q['h']; b = data[at:at+size]; at += size
         for y in range(q['ch']):
             for x in range(q['cw']):
@@ -23,7 +26,7 @@ def png(name):
                 n = (q['sy']+y)*pitch
                 if four == 'RA12': v, = struct.unpack_from('<H', b, n+(q['sx']+x)*2); c = [(v >> s & 15)*17 for s in (12, 8, 4)]; a = (v & 15)/15
                 elif four in ('RG16',): v, = struct.unpack_from('<H', b, n+(q['sx']+x)*2); c = [(v >> 11)*255//31, (v >> 5 & 63)*255//63, (v & 31)*255//31]; a = 1
-                else: v = b[n+(q['sx']+x)*4:][:4]; c = [v[0], v[1], v[2]] if four in ('XB24', 'AB24') else [v[2], v[1], v[0]]; a = v[3]/255 if four[0] == 'A' and q['z'] > 1 else 1
+                else: j = n+(q['sx']+x)*4; v = b[j:j+4]; c = [v[0], v[1], v[2]] if four in ('XB24', 'AB24') else [v[2], v[1], v[0]]; a = v[3]/255 if four[0] == 'A' and q['z'] > 1 else 1
                 p = out[Y_*w+X]; out[Y_*w+X] = c if a == 1 else [int(c[i]*a+p[i]*(1-a)) for i in range(3)]
     raw = b''.join(b'\0'+bytes(v for p in out[y*w:y*w+w] for v in p) for y in range(h)); part = lambda k, d: struct.pack('>I', len(d))+k+d+struct.pack('>I', zlib.crc32(k+d))
     open(name+'.png', 'wb').write(b'\x89PNG\r\n\x1a\n'+part(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))+part(b'IDAT', zlib.compress(raw, 6))+part(b'IEND', b''))
@@ -40,6 +43,10 @@ class Planes:
         for i in ids[:n]: v = s.values(i); s.all[i] = dict(z=v.get('zpos', 0), kind=v.get('type'), crtcs=s.one(i)[2])
         a = (ctypes.c_uint32*8)(); b = bytearray(64); struct.pack_into('4Q', b, 0, 0, ctypes.addressof(a), 0, 0); struct.pack_into('4I', b, 32, 0, 8, 0, 0); fcntl.ioctl(s.fd, 0xc04064a0, b); s.crtc = a[0]
         mine = [i for i, p in s.all.items() if p['crtcs'] & 1]; s.game = next(i for i in mine if s.all[i]['kind'] == 1); s.above = [i for i in mine if s.all[i]['z'] > s.all[s.game]['z']]
+        # The full-screen menu covers the active mode, even if the game is scaled.
+        mode = s.call(0xc06864a1, struct.pack('12xI88x', s.crtc))
+        s.screen = struct.unpack_from('H8xH', mode, 40)
+        if not all(s.screen): raise RuntimeError('no active display mode')
     def call(s, number, data): b = bytearray(data); fcntl.ioctl(s.fd, number, b); return bytes(b)
     def one(s, plane): f = struct.unpack('6IQ', s.call(0xc02064b6, struct.pack('6IQ', plane, 0, 0, 0, 0, 0, 0))); return f[1], f[2], f[3]   # CRTC, picture, CRTCs it can serve
     def values(s, plane):
@@ -60,7 +67,7 @@ class Planes:
             try: q, hd = s.picture(fb); s.close(hd); o.append((q['w'], q['h'], q['fourcc']))
             except OSError: pass   # gone between the two questions
         return o
-    def menu(s): return any(w == 720 and four[1:] == 'R24' for w, h, four in s.over())   # a bezel has RGBA4444
+    def menu(s): return any((w, h) == s.screen and four[1:] == 'R24' for w, h, four in s.over())   # a bezel has RGBA4444
     def photo(s, name):
         out, data = [], []
         for i in sorted([s.game]+s.above+[i for i in s.all if s.all[i]['crtcs'] & 1 and i != s.game and i not in s.above], key=lambda i: s.all[i]['z']):
@@ -69,7 +76,7 @@ class Planes:
             q, hd = s.picture(fb); v = s.values(i); d = struct.unpack('IIi', s.call(0xc00c642d, struct.pack('IIi', hd, 0x80000, -1)))[2]
             m = mmap.mmap(d, os.lseek(d, 0, 2), mmap.MAP_SHARED, mmap.PROT_READ); data.append(m[q['off']:q['off']+q['pitch']*q['h']]); m.close(); os.close(d); s.close(hd)
             signed = lambda n: n-(1 << 64) if n >> 63 else n
-            q.update(z=s.all[i]['z'], x=signed(v['CRTC_X']), y=signed(v['CRTC_Y']), cw=v['CRTC_W'], ch=v['CRTC_H'], sx=v['SRC_X'] >> 16, sy=v['SRC_Y'] >> 16); out.append(q)
+            q.update(screen=s.screen, z=s.all[i]['z'], x=signed(v['CRTC_X']), y=signed(v['CRTC_Y']), cw=v['CRTC_W'], ch=v['CRTC_H'], sx=v['SRC_X'] >> 16, sy=v['SRC_Y'] >> 16); out.append(q)
         with open(L+name, 'wb') as f: f.write(json.dumps(out).encode()+b'\n'+b''.join(data))
         return [(q['z'], q['w'], q['h'], q['fourcc'], q['x'], q['y'], q['cw'], q['ch']) for q in out]
 P = Planes()
@@ -92,8 +99,14 @@ def wait(test, seconds=3):
     while time.monotonic() < end:
         if test(): return p.now()
         time.sleep(.001)
-def tap(code, hold=.08): p.key(code, 1); time.sleep(hold); t = p.now(); p.key(code, 0); return t   # Menu opens when it is let go
-def press(code): t = p.now(); p.key(code, 1); time.sleep(.06); p.key(code, 0); time.sleep(.12); return t   # everything in the menu acts when it goes down
+def tap(code, hold=.08):
+    p.key(code, 1)
+    try:
+        time.sleep(hold)
+        return p.now()  # Menu acts on release, both to open and to close.
+    finally:
+        p.key(code, 0)
+def press(code): t = p.now(); p.key(code, 1); time.sleep(.06); p.key(code, 0); time.sleep(.12); return t   # B and the direction buttons act on press
 def held():   # buttons the pad still says are down
     b = bytearray(96); fcntl.ioctl(p.padfd, 0x80604518, b); return [n for n in range(768) if b[n//8] >> n % 8 & 1]
 def flips(seconds):
@@ -109,7 +122,19 @@ def opened(name=None):
     if at and name: time.sleep(.05); o['photo'] = P.photo(name)
     return o
 def closed(o, code):
-    before = P.one(P.game)[1]; t = p.now(); p.key(code, 1); gone = wait(lambda: not P.menu()); first = wait(lambda: P.one(P.game)[1] != before); p.key(code, 0); time.sleep(.1)
+    before = P.one(P.game)[1]
+    if code == MENU:
+        t = tap(code)
+    else:
+        t = p.now()
+        p.key(code, 1)
+    try:
+        gone = wait(lambda: not P.menu())
+        first = gone and wait(lambda: P.one(P.game)[1] not in (0, before))
+    finally:
+        if code != MENU:
+            p.key(code, 0)
+    time.sleep(.1)
     o.update(close_ms=gone and ms(t, gone), game_ms=first and ms(t, first)); o['after'] = pictures(); o['held'] = held(); return o
 def visit(i, name=None):
     o = dict(before=pictures()); o.update(opened(name)); time.sleep(.4)

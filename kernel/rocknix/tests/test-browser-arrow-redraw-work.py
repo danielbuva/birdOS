@@ -12,8 +12,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 KIT = ROOT / "apps/kit"
 cc = shutil.which("cc")
-if not cc:
-    print("SKIP: native compiler required")
+if sys.platform != "linux" or not cc:
+    print("SKIP: browser arrow fixture needs Linux input headers and a native compiler")
     sys.exit(77)
 scenarios = (("right", True), ("down", True), ("diagonal", True))
 with tempfile.TemporaryDirectory(prefix="bird-browser-arrow-") as tmp:

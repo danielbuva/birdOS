@@ -21,18 +21,36 @@ with tempfile.TemporaryDirectory(prefix="bird-shortcuts-size-") as temp:
     subprocess.run([sys.executable, "-B", ROOT / "generate-launcher-menu.py", "--languages", languages], check=True)
     (at / "layout").write_text("normal\n")
     (at / "style").write_text("colour\n")
-    for w in (720, 640):
-        flags = [] if w == 720 else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
+    default = {}
+    for w,h in ((720,480),(640,480),(720,720)):
+        flags = [] if (w,h)==(720,480) else [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"']
+        if h==720:
+            flags=[f'-DBIRD_CONTRACT_HEADER="{Path(__file__).with_name("square-display-contract.h")}"']
         subprocess.run([cc, "-std=gnu11", "-O1", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
-                        *flags, "-I", KIT, "-o", at / str(w),
+                        *flags, "-I", KIT, "-o", at / f"{w}-{h}",
                         Path(__file__).with_name("shortcuts-screen-size-host.c"), KIT / "bird-kit.c", KIT / "qrcodegen.c"], check=True)
         for language, digest in BEFORE.items():
             path = at / "frame.raw"
-            subprocess.run([at / str(w), path], env={**os.environ, "KIT_WORDS": str(languages),
+            result=subprocess.run([at / f"{w}-{h}", path], env={**os.environ, "KIT_WORDS": str(languages),
                            "KIT_LANGUAGE": language, "KIT_LAYOUT": str(at / "layout"),
-                           "KIT_LAYOUT_STYLE": str(at / "style")}, check=True, timeout=20)
+                           "KIT_LAYOUT_STYLE": str(at / "style")}, check=True, timeout=20,capture_output=True,text=True)
+            positions=[tuple(map(int,line.split())) for line in result.stdout.splitlines()]
+            assert len(positions)==22
             raw = path.read_bytes()
-            assert len(raw) == 22 * w * 480 * 4
-            if w == 720:
+            assert len(raw) == 22 * w * h * 4
+            if (w,h)==(720,480):
                 assert hashlib.sha256(raw).hexdigest() == digest, language
-print("PASS 220 exact default frames, 220 narrow selected label/chord ink & width checks")
+                default[language]=(raw,positions)
+            if h==720:
+                base,prior=default[language]
+                for i,((y0,row0),(y1,row1)) in enumerate(zip(prior,positions,strict=True)):
+                    assert row0==row1==44
+                    # Compare the actual selected row excluding the opposite
+                    # edge's scrollbar; square has room for the whole list.
+                    for row in range(row0):
+                        a=((i*480+y0+row)*w+50)*4
+                        b=((i*h+y1+row)*w+50)*4
+                        assert base[a:a+620*4]==raw[b:b+620*4],(language,i,row)
+                    a=(i*480+435)*w*4;b=(i*h+675)*w*4
+                    assert base[a:a+30*w*4]==raw[b:b+30*w*4],(language,i,"footer")
+print("PASS 220 exact default, 220 narrow, 220 square selected rows/footer and all-actions-visible")

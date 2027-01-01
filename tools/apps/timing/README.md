@@ -19,7 +19,9 @@ opening. The ordinary kit has no timing code.
    moves the cursor or changes the page and leaves with B. It checks the
    selected row on return. Stop if the menu or the data changes.
 4. Use `--shots DIR` once in RAM to check the opening and the reply as
-   raw, gzip-compressed panel pictures. This adds a screen read before the
+   raw, gzip-compressed panel pictures. Each is the visible page, with four
+   bytes per pixel and no padding. Each result includes its width and
+   height in pixels. Taking pictures adds a screen read before the
    press. Take timings separately with `-n 10`. Keep the first mount
    separate and alternate the order of the two packages under test.
 5. Close the app and unmount the test packages and data before taking the

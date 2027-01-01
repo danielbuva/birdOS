@@ -9,7 +9,11 @@
  * with Pictures set to Video in the menu. */
 
 #define CLIP_MAGIC "BIRDCLP1"
+#if defined(KIT_NARROW) && KIT_NARROW
+#define CLIP_WIDTH ((int)ART_NARROW_WIDTH)
+#else
 #define CLIP_WIDTH 256
+#endif
 #define CLIP_HEIGHT 192
 #define CLIP_FPS 12
 #define CLIP_SECONDS 15

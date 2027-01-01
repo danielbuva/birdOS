@@ -785,9 +785,11 @@ awk '
              seen["joypad.tgz"] || !seen["regdb.tar.xz"] || !seen["LICENCE.rtlwifi_firmware.txt"]) exit 1 }
 ' "$dir/boot.sources"
 # Compile the same callbacks as the built-in driver without kernel headers.
-sed '/^#include <linux/d; /^static int setup_buttons/,$d' "$dir/h700-gamepad.c" >"$BIRD_SOURCE_DIR/pad-under-test.c"
-cc -std=gnu11 -O2 -Wall -Werror -Ilauncher -I"$BIRD_SOURCE_DIR" "$dir/check-gamepad.c" -lm -o "$BIRD_SOURCE_DIR/check-gamepad"
-"$BIRD_SOURCE_DIR/check-gamepad"
+sed '/^#include <linux/d; /^static int setup_sticks/,$d' "$dir/h700-gamepad.c" >"$BIRD_SOURCE_DIR/pad-under-test.c"
+for board in launcher devices/rg35xxsp; do
+    cc -std=gnu11 -O2 -Wall -Werror -I"$board" -I"$BIRD_SOURCE_DIR" "$dir/check-gamepad.c" -lm -o "$BIRD_SOURCE_DIR/check-gamepad"
+    "$BIRD_SOURCE_DIR/check-gamepad"
+done
 grep -Fq 'input_ff_create_memless(input, NULL, play_effect)' "$dir/h700-gamepad.c"
 grep -Fq 'input_set_poll_interval(pad->input, 3);' "$dir/h700-gamepad.c"
 grep -Fq 'input_setup_polling(pad->input, poll_sticks);' "$dir/h700-gamepad.c"
@@ -830,6 +832,17 @@ dts += ''.join(f"\t\t{k} = <{v}>;\n" for k, v in props.items())
 dts += ''.join(f"\t\tinvert-abs{axis};\n" for axis in axes)
 dts += ''.join(f"\t\t\tlinux,code = <{key}>;\n" for key in codes) + '\t};\n'
 api["check_board"](dts, board)
+sp = api["identity"](Path("devices/rg35xxsp/bird-device-contract.h").read_text())
+assert sp["NO_STICKS"] and not board["NO_STICKS"]
+sp_tree = dts.replace("amux-count = <4>", "amux-count = <0>").replace("invert-absrx;", "")
+api["check_board"](sp_tree, sp)
+for tree, target in ((sp_tree, board), (dts, sp), (sp_tree.replace("<317>", "<316>"), sp)):
+    try:
+        api["check_board"](tree, target)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted mismatched stick wiring or button map")
 for a, b in (("5343", "0"), ("0 2 1 3", "0 1 2 3"), ("316", "317"), ("547", "548"),
              ("invert-absrx;", ""), ("<70>", "<80>"), ("<32>", "<31>"), ("<10>", "<1>")):
     try:

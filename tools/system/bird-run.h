@@ -1093,7 +1093,37 @@ static pid_t spawn(char *const args[])
 #include "bird-app-run.h"
 #include "bird-owner.h"
 #include "bird-carry.h"
+#ifdef BIRD_DEVICE_NO_STICKS
+#define BIRD_DPAD_ARROWS BIRD_RUN "/dpad-arrows"
+#endif
 #include "bird-dpad.h"
+
+#ifdef BIRD_DEVICE_NO_STICKS
+/* The kiosk carries readers and the media player as well as games.
+ * They need arrows, even when the person changes the global setting.
+ * An ordinary game using direct scanout needs no extra marker. */
+static void dpad_kiosk(bool arrows)
+{
+    if (arrows) {
+        if (!store(BIRD_DPAD_ARROWS, "1\n"))
+            puts("Bird D-pad navigation marker unavailable");
+    } else
+        unlink(BIRD_DPAD_ARROWS);
+}
+
+/* run-content.sh hands off through bird-scope launch, also for linked
+ * games. No extra process or script lookup on the main launch path. */
+static void dpad_script(char **args)
+{
+    bool arrows = !strcmp(args[0], PLAYER) || !strcmp(args[0], "/usr/bin/bird-ask") ||
+        (!strcmp(args[0], "env") && args[1] &&
+         ((!strcmp(args[1], "-C") && args[2] && !strcmp(args[2], READER_DIR)) ||
+          !strncmp(args[1], "BIRD_EBOOK_PATH=", sizeof("BIRD_EBOOK_PATH=") - 1)));
+    dpad_kiosk(arrows);
+    if (!arrows && pad_choice() == PAD_STICK)
+        dpad_set(1);
+}
+#endif
 
 /* Use the same client as the exit control, with its save grace, its
  * standby lock and its proof of absence. Uncertainty is never an exit. */
@@ -1898,8 +1928,19 @@ static int run_game(const char *request)
     if (black)
         limit_start();
     int display = g.app ? -1 : hold_display();
+#ifdef BIRD_DEVICE_NO_STICKS
+    bool arrows = g.app == PLAYER_APP || g.app == READER;
+    if (g.app)
+        dpad_kiosk(arrows);
+    if (!arrows)
+#endif
     dpad_begin(g.path);
     int result = session(&g, &s, request);
+#ifdef BIRD_DEVICE_NO_STICKS
+    if (arrows)
+        dpad_kiosk(false);
+    else
+#endif
     dpad_end(g.path);
     bird_perf_end();
     /* One that failed may have left its own picture up. */
@@ -1983,7 +2024,20 @@ static int package_session(struct game *g, struct scope *s)
         music_content(word);
     }
     stage("app-start");
+#ifdef BIRD_DEVICE_NO_STICKS
+    /* Windowed apps use the gamepad through the kiosk. The native
+     * menu and text screens still get ordinary directional buttons. */
+    if (p->window) {
+        dpad_kiosk(false);
+        if (pad_choice() == PAD_STICK)
+            dpad_set(1);
+    }
+#endif
     result = play(g, s);
+#ifdef BIRD_DEVICE_NO_STICKS
+    if (p->window)
+        dpad_set(0);
+#endif
     stage("app-returned");
     append_log();
     return result == DECLINED ? 1 : result;

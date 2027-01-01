@@ -1,6 +1,10 @@
-# RG34XX-SP source composition
+# Device-specific source composition
 
-How to build all of birdOS from pinned source: the kernel, the system and everything in it.
+The recipes build Linux, SYSTEM and its components from pinned source.
+The default target and `release.sh` are for RG34XX-SP. Follow the
+[device contracts](../../devices/README.md) for RG35XX SP. Keep writable
+outputs, generated contracts, signed manifests and update identities
+separate. A shared source cache may supply both builds.
 
 To build on your own computer and install on your own handheld, start with [BUILDING](../../docs/BUILDING.md).
 

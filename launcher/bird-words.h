@@ -19,12 +19,23 @@ static int words_sorted;
 static void words_use(char *file, long size) {
     char *out = file, *previous = 0;
     words_sorted = 1;
+#ifdef BIRD_WORDS_MEMCHR
+    /* Only a damaged catalogue needs a separate check for a zero on each row. */
+    int zeros = size > 0 && memchr(file, 0, (size_t)size) != 0;
+#endif
     for (char *line = file, *limit = file + size; line < limit;) {
         char *end = line, *tab = 0;
+#ifdef BIRD_WORDS_MEMCHR
+        end = memchr(line, '\n', (size_t)(limit - line));
+        if (!end) end = limit;
+        if (!zeros || !memchr(line, 0, (size_t)(end - line)))
+            tab = memchr(line, '\t', (size_t)(end - line));
+#else
         while (end < limit && *end && *end != '\n') {
             if (*end == '\t' && !tab) tab = end;
             end++;
         }
+#endif
         if (!tab || tab == line || tab + 1 == end || *line == '#' ||
             (end < limit && !*end)) {
             while (end < limit && *end != '\n') end++;
@@ -48,28 +59,35 @@ static void words_use(char *file, long size) {
     words_end = out;
 }
 
-/* Takes a whole <code>.birdlang of size bytes: "BIRDLANG", the lengths of the
- * menu's part, the words and their glyphs, then those three, the last two ending
- * in a 0. Keeps the words and glyphs where they are. A damaged file changes
- * nothing. */
-static int words_file(char *file, long size) {
-    u32 part[3] = {0U, 0U, 0U};
+/* The 20-byte header covers the menu, screen text and glyphs. Validate
+ * against the whole file before using its lengths as offsets or sizes. */
+static inline int words_header(const char *file, long size, u32 part[3]) {
     if (size < 20) return 0;
     for (int i = 0; i < 8; i++)
         if (file[i] != "BIRDLANG"[i]) return 0;
-    for (int i = 0; i < 3; i++)
-        for (int b = 3; b >= 0; b--) part[i] = part[i] << 8 | (u8)file[8 + 4 * i + b];
     long rest = size - 20;
     for (int i = 0; i < 3; i++) {
+        part[i] = 0;
+        for (int b = 3; b >= 0; b--) part[i] = part[i] << 8 | (u8)file[8 + 4 * i + b];
         if (part[i] > (u32)rest) return 0;
         rest -= (long)part[i];
     }
-    char *words = file + 20 + part[0], *rows = words + part[1];
-    if (!part[1] || !part[2] || words[part[1] - 1U] || rows[part[2] - 1U]) return 0;
+    return part[1] && part[2];
+}
+
+/* Keep both sections in their caller's buffer. A damaged file changes nothing. */
+static inline int words_sections(char *words, const u32 part[3]) {
+    char *rows = words + part[1];
+    if (words[part[1] - 1U] || rows[part[2] - 1U]) return 0;
     words_use(words, (long)part[1] - 1);
     words_glyphs = rows;
     words_glyphs_end = rows + part[2] - 1U;
     return 1;
+}
+
+static inline int words_file(char *file, long size) {
+    u32 part[3];
+    return words_header(file, size, part) && words_sections(file + 20 + part[0], part);
 }
 
 /* The text in the person's language, or itself. */

@@ -96,6 +96,48 @@ static void reference(const struct example *e)
     assert(list.count==e->count && list.selected==e->selected);
 }
 #ifdef PLAYTIME_FRESH_LIST_REFERENCE
+/* A period can change every label, the list length and the scroll bar.
+ * Start at the far end so the new view must also return to the first row. */
+static void period_reference(void)
+{
+    static uint32_t saved[KIT_W*KIT_H];
+    const int counts[]={0,1,4,7,10};
+    struct row samples[10];
+    struct rows prior=rows;
+    rows=(struct rows){.at=samples,.cap=10};
+    unsigned checks=0;
+    for(unsigned a=0;a<sizeof(counts)/sizeof(*counts);a++)
+        for(unsigned b=0;b<sizeof(counts)/sizeof(*counts);b++) {
+            struct kit_list list=empty_list,full=empty_list;
+            kit_open_inside(wait_one,NULL);
+            rows.n=counts[a];
+            for(int i=0;i<counts[a];i++) {
+                snprintf(samples[i].label,sizeof(samples[i].label),"System %d 日本語 시간 画面",i);
+                samples[i].seconds=3600L*(i+1);
+            }
+            if(rows.n)list.selected=counts[a]-1;
+            draw_view(&list,SYSTEMS,ALL,BY_DAY,0,false);
+            int x,y,w,h;
+            assert(kit_damage(&x,&y,&w,&h)&&w==KIT_W&&h==KIT_H);
+            rows.n=counts[b];
+            for(int i=0;i<counts[b];i++) {
+                snprintf(samples[i].label,sizeof(samples[i].label),"A%d",i);
+                samples[i].seconds=10L*(i+1);
+            }
+            list.selected=list.top=0;
+            draw_totals(&list,SYSTEMS,WEEK,BY_DAY,true);
+            assert(kit_damage(&x,&y,&w,&h));
+            if(counts[a]&&counts[b])assert(y>=list.y&&y+h<KIT_H-45);
+            memcpy(saved,kit_canvas(),sizeof(saved));
+            draw_view(&full,SYSTEMS,WEEK,BY_DAY,0,false);
+            assert(list.top==full.top&&list.selected==full.selected&&list.count==full.count);
+            assert(!memcmp(saved,kit_canvas(),sizeof(saved)));
+            checks++;
+        }
+    rows=prior;
+    printf("PASS %u period lengths, scroll positions and complete frames\n",checks);
+}
+
 static void fresh_list_reference(void)
 {
     static uint32_t saved[KIT_W*KIT_H];
@@ -201,6 +243,7 @@ int main(int argc,char **argv)
     assert(argc==1);
 #ifdef PLAYTIME_FRESH_LIST_REFERENCE
     fresh_list_reference();
+    period_reference();
 #endif
 #ifdef PLAYTIME_HISTORY_REFERENCE
     history_label_reference();

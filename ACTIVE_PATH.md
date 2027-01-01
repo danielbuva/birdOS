@@ -1,15 +1,13 @@
 # Active birdOS path
 
 This document records the launcher, readiness and runtime contracts that
-every birdOS build keeps. The independent build is the only build. Its
-recipes are in
-[tools/system](tools/system/README.md), and its state is in `SOURCE_SYSTEM_HANDOFF.md`. The stock ROCKNIX release tooling
-was retired on 2026-12-20 (last source at commit `fc41e3c`). Accepted
-behavior to protect is in [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md).
-
-birdOS targets one device: the Anbernic RG34XX-SP. Fixed paths, device names,
-display geometry and hardware policy are deliberate. Namespace v1 is active:
-the runtime uses `/run/bird`, `/storage/roms`, `/storage/media` and
+every birdOS build keeps. The independent build recipes are in
+[tools/system](tools/system/README.md). [Device contracts](devices/README.md)
+specialize the launcher, early image, input, game presentation and apps at
+build time. The [RG34XX-SP profile](DEVICE_PROFILE.md) is the base.
+The RG35XX SP has its own panel, narrower layout, memory contract and pad.
+Use [regression baselines](REGRESSION_BASELINES.md) for accepted behavior.
+Namespace v1 is active and the runtime uses `/run/bird`, `/storage/roms`, `/storage/media` and
 `/storage/bird-data/Bird`. Seatd stays warm, because starting it on demand
 moved work into content launch. udevd runs only around device events.
 
@@ -40,9 +38,10 @@ Nothing reads systemd unit files, nor user units in
    cursor without enabling the serial console, so compositor teardown
    cannot clear the launcher-owned framebuffer or expose a console cursor before
    the replacement launcher takes ownership.
-2. **Early overlay:** the init script, built from ROCKNIX's template, calls `bird-early.sh start`
-   after the special filesystems exist. It creates the storage event channel,
-   loads the exact H700 input module and starts the static framebuffer launcher.
+2. **Early entry** uses a small native `/init` to start the launcher and
+   hand over the second archive. The [shell continuation](docs/NATIVE_EARLY_INIT.md)
+   is the interim default. Native continuation and kernel ordering remain
+   paired experiments. Both must honor refusal, update, repair and shutdown.
 3. **First usable menu:** the launcher installs a `/dev/input` creation watch,
    tries the measured event hint and makes one complete named-input recovery
    scan before inspecting framebuffer recovery. If input is not already
@@ -247,7 +246,7 @@ historical acceptance record (`git show b9ba081:docs/history/ACCEPTANCE.md`).
 
 ## Launcher visual architecture
 
-The active 720x480 launcher presentation is inspired by Mister Menu's ES-DE
+The RG34XX-SP 720x480 launcher presentation is inspired by Mister Menu's ES-DE
 layout, but it remains birdOS's freestanding direct-framebuffer implementation;
 ES-DE is not a launcher runtime dependency. The original source artwork is the
 pinned 720x480 RGB PNG

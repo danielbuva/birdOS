@@ -1,6 +1,13 @@
 #!/bin/sh
 # Exercise the production rewrite and its build assertions without ROCKNIX inputs.
 set -eu
+if [ "${1-}" != --one ]; then
+    BIRD_REST_SHELL=0 sh "$0" --one
+    unset BIRD_REST_SHELL
+    sh "$0" --one
+    exit 0
+fi
+shift
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../../.." && pwd)
 PAYLOAD=$(mktemp -d "${TMPDIR:-/tmp}/bird-init.XXXXXX")
 trap 'rm -rf "$PAYLOAD"' EXIT
@@ -60,6 +67,9 @@ recovery_mode() {
     return
   fi
   g=/sys/kernel/config/usb_gadget/msc
+}
+request_repair() {
+  force_fsck
 }
 check_disks() {
   fsck_mock "$RUN_FSCK_DISKS"
@@ -139,7 +149,9 @@ N
 }" "$OFFICIAL_INIT"
 sed -n '/^# Inject three fixed calls/,/^cp -fp /{ /^cp -fp /!p; }' \
     "$ROOT/kernel/rocknix/build-stock-root-early-initramfs.sh" >"$PAYLOAD/rewrite"
+expected=${BIRD_REST_SHELL-1}
 . "$PAYLOAD/rewrite"
+[ "$BIRD_REST_SHELL" = "$expected" ] || fail 'reduced shell helper loader must be the default'
 sh -n "$PAYLOAD/init"
 (
     cd "$PAYLOAD"
@@ -174,19 +186,27 @@ sh -n "$PAYLOAD/init"
 (
     cd "$PAYLOAD"
     sed -n '/^mount_part() {/,/^}/p; /^check_update() {/,/^}/p; /^rare() {/,/^}/p; /() { rare /p' init |
-        sed 's|/init-rest|./rest-seen|; s|/dev/kmsg|missed|' >short
+        sed 's|/init-rest|./rest-seen|g; s|/dev/kmsg|missed|' >short
     { echo 'echo loaded >>loads'; cat init-rest; } >rest-seen
     # Only the names that something left in /init mentions have a line there. A comment is none.
-    [ "$(sed -n 's/() { rare .*//p' init | sort | tr '\n' ' ')" = 'cleanup_flash mount_folder mount_iscsi mount_nbd mount_nfs mount_ubifs ' ] ||
+    [ "$(sed -n 's/() { rare .*//p' init | sort | tr '\n' ' ')" = 'cleanup_flash force_fsck mount_folder mount_iscsi mount_nbd mount_nfs mount_ubifs ' ] ||
         fail 'the wrong functions have a line in init'
     ! grep -n '^[ \t]*#[^!]' init || fail 'a comment is left for the shell to read'
     BOOT_STEP=some_step UPDATE_DIR=$PAYLOAD/updates
     mkdir updates
     each() { # who answers: the original or the short form
-        for call in 'mount_part NBD=a b' 'mount_part NFS=a b' 'mount_part ISCSI=a "b c"' 'mount_part /dev/ubi0 b' \
+        for call in force_fsck 'mount_part NBD=a b' 'mount_part NFS=a b' 'mount_part ISCSI=a "b c"' 'mount_part /dev/ubi0 b' \
             'mount_part FOLDER=a ""' 'mount_folder' "mount_nfs '*' 'a  b'" check_update; do
             : >loads
-            (. "./$1"; status=0; eval "$call" || status=$?; echo "status $status"; [ "$call" = check_update ] || eval "$call" || echo "again $?")
+            (
+                # Simulate the shell of the early archive even on a full host shell.
+                if [ "$BIRD_REST_SHELL" = 1 ]; then command() { return 127; }; fi
+                . "./$1"
+                status=0
+                eval "$call" || status=$?
+                echo "status $status"
+                [ "$call" = check_update ] || eval "$call" || echo "again $?"
+            )
             [ "$1" = rare ] || [ "$(cat loads)" = "$2" ] || fail "$call read init-rest $(wc -l <loads) times"
         done
     }
@@ -362,7 +382,10 @@ sed -n '/^bird_console() {/,/^}/p; /^debug_shell() {/,/^}/p' "$PAYLOAD/init" |
     sed 's|\. /functions|. "$PAYLOAD/functions"|' >"$PAYLOAD/lazy"
 . "$PAYLOAD/lazy"
 [ ! -e "$PAYLOAD/console" ]
-debug_shell
+(
+    if [ "$BIRD_REST_SHELL" = 1 ]; then command() { return 127; }; fi
+    debug_shell
+)
 printf 'loaded\ncursor\nspinner|Exporting storage... \ndone\n' >"$PAYLOAD/expected"
 diff -u "$PAYLOAD/expected" "$PAYLOAD/console"
 # Neither an error nor a failed mount may return into a healthy start.

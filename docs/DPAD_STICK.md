@@ -1,11 +1,26 @@
 # The D-pad as a stick
 
-Menu + X in a game makes the D-pad the left stick, and back. For N64 games and for ports with a
-cursor, above all on a handheld without sticks such as the RG SP.
+Press **M + X** on the RG35XX SP or **Menu + X** on the RG34XX SP to use the D-pad as the left stick. Press it again for the usual directions.
+This lets you move a cursor or play an N64 game on a handheld without a stick.
 
 **State: in every build from 23 on.** Up to 26 Menu + X opens RetroArch's own menu as well.
 
-## For the player
+## RG35XX SP
+
+**M + X** sets one choice for games, apps and [picture in picture](PIP.md).
+It works from the launcher too. The choice stays across restarts. Menus, text
+entry and the video player's seek buttons keep their usual directions.
+
+In **Settings > Controls > Game shortcuts > D-pad as stick**, press **A** to cycle through
+**Per game**, **On** and **Off**.
+
+- **Per game** uses the setting saved for each game. This is how a new card starts.
+  Change one game with **D-pad as stick** in the in-game menu.
+- **On** and **Off** apply everywhere. You can still change the choice in the
+  in-game menu. Pressing **M + X** in any mode sets **On** or **Off**.
+- Go back to **Per game** to use your earlier choices again.
+
+## Per-game controls on the RG34XX SP
 
 - **Menu + X**, or the **D-PAD AS STICK** row in the [in-game menu](GAME_MENU.md). A line on screen says which mode is on.
 - Settings > Controls > **Game shortcuts** lists it with the other buttons of the Menu button.
@@ -21,6 +36,7 @@ cursor, above all on a handheld without sticks such as the RG SP.
 | --- | --- |
 | [Pad driver](../tools/system/h700-gamepad.c) | `dpad_stick` in sysfs. A press moves ABS_X and ABS_Y in place of its D-pad button: full way on one axis, 1272 of 1800 on each for a diagonal. `sticks` says whether there are any |
 | [Controls](../kernel/rocknix/stock-root/bird-fixed-controls.c) | Menu + X writes it and tells whoever shows the game. They are woken while Menu is held anyway |
+| [Global choice](../launcher/bird-dpad-mode.h) | On the RG35XX SP, `Bird/state/dpad-mode` holds 0 for directions, 1 for the left stick and 2 for per game. A missing file also means per game. Changing the choice leaves the game list alone. |
 | [`bird-dpad.h`](../tools/system/bird-dpad.h) | A game starts with its mode. A changed one is kept in `Bird/state/dpad-stick`, and only one that differs from the usual |
 | [supervisor.sh](../kernel/rocknix/stock-root/supervisor.sh) | Turns it off after every game and before every menu, also after a crash |
 
@@ -44,4 +60,6 @@ cursor, above all on a handheld without sticks such as the RG SP.
 
 `check-gamepad.c` (the driver's own functions: directions, diagonals, a change while held, Menu, a held
 pad, the real stick, close and standby), `test-fixed-controls-c.sh` (the chord), `test-dpad-stick.py`
-(per game), `test-stock-root-supervisor.sh` (after a killed game), `test-game-menu.py` (the row).
+(global and per-game choices), `test-dpad-launcher.sh` (launcher and settings),
+`test-dpad-kit.py` (text entry and input ownership), `test-pip-dpad.py` (the video window),
+`test-stock-root-supervisor.sh` (after a killed game), `test-game-menu.py` (the row).

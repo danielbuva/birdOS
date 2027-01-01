@@ -43,6 +43,44 @@ def updater(text, device):
     return text
 
 
+def display_tools(device):
+    """Give the installer and the photo picker the geometry of the menu they ship with."""
+    if not device:
+        return {}
+    import ast
+    import runpy
+    screen = runpy.run_path(str(ROOT/"tools/device/screen.py"))
+    facts = screen["device"](device)
+    width, height = (int(facts[f"framebuffer.{key}"][1]) for key in ("width", "height"))
+    theme, _ = screen["theme"](width, height)
+    regions = tuple(screen["launcher_theme"].visible_regions(theme))
+    footer, = (item["rect"] for item in theme["restore"] if item["role"] == "footer")
+    x, y, w, _ = footer
+    # Shade from the help line through the bottom edge, including the margin.
+    values = {"SCREEN": (width, height), "REGIONS": regions, "FOOTER": (x, y, w, height-y)}
+    folder = Path(__file__).resolve().parent
+    text = (folder/"themes.py").read_text()
+    # REGIONS spans several lines. Only replace literal, top-level assignments.
+    rows = text.splitlines(keepends=True)
+    seen = set()
+    for node in reversed(ast.parse(text).body):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            if name in values:
+                if name in seen or not isinstance(ast.literal_eval(node.value), tuple):
+                    raise ValueError(f"unexpected {name} in themes.py")
+                seen.add(name)
+                rows[node.lineno-1:node.end_lineno] = [f"{name} = {values[name]!r}\n"]
+    if seen != values.keys():
+        raise ValueError(f"missing menu geometry in themes.py: {sorted(values.keys() - seen)}")
+    handheld = (folder/"handheld.py").read_text()
+    original = "WIDTH, HEIGHT, SCALE = 720, 480, 3"
+    if handheld.count(original) != 1:
+        raise ValueError("unexpected update screen in handheld.py")
+    return {"themes.py": "".join(rows),
+            "handheld.py": handheld.replace(original, f"WIDTH, HEIGHT, SCALE = {width}, {height}, 3")}
+
+
 def adopt(offline, device):
     """What a computer checks and signs that handheld's build with."""
     if device:

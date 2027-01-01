@@ -25,10 +25,13 @@
 
 #include "bird-kit.h"
 #include "bird-pip.h"
-#if KIT_NARROW
 #include "bird-pip-hints.h"
-#endif
 #include "bird-write.h"
+#ifdef BIRD_DEVICE_NO_STICKS
+#include "../../launcher/bird-dpad-mode.h"
+static bool free_move, menu_tap;
+static unsigned directions, tapped;
+#endif
 
 #ifndef BIRD_PIP_PLACE
 #define BIRD_PIP_PLACE "/storage/bird-data/Bird/state/pip-window"
@@ -244,39 +247,23 @@ static void pause_as_wanted(void)
 
 /* ---- The help lines ---- */
 
-/* Drawn once with the app kit into memory of its own, then into the shared file
- * in the plane's format. Without a gamepad (a test) the lines stay empty. */
+/* Only the two help lines go to the plane. The kit draws them in memory
+ * without opening the panel or another copy of the gamepad. */
 static void help_draw(void)
 {
-    size_t bytes = (size_t)KIT_W * KIT_H * 4;
-    int fd = memfd_create("pip-help", MFD_CLOEXEC);
-    uint32_t *canvas;
-    int x, y;
-    if (fd < 0 || ftruncate(fd, (off_t)bytes) || !kit_open_on(fd, 0)) {
-        if (fd >= 0)
-            close(fd);
-        return;
-    }
-#if KIT_NARROW
-    pip_hint_picture();
+#ifdef BIRD_DEVICE_NO_STICKS
+    pip_hint_picture(free_move);
 #else
-    kit_fill(0, 0, KIT_W, KIT_H, 0x101018);
-    kit_hint_center(0, KIT_W, 7, 0xffffff, 0x101018, "STICK MOVE  DPAD CORNER  L1 R1 SIZE  A PAUSE");
-    kit_hint_center(0, KIT_W, 31, 0xffffff, 0x101018, "L2 R2 SEEK  Y SWITCH AUDIO  X CLOSE  B BACK");
+    pip_hint_picture(0);
 #endif
-    kit_show();
-    canvas = mmap(NULL, bytes, PROT_READ, MAP_SHARED, fd, 0);
-    if (canvas != MAP_FAILED) {
-        for (y = 0; y < BIRD_PIP_BAR_H; y++)
-            for (x = 0; x < BIRD_PIP_BAR_W; x++) {
-                uint32_t p = canvas[y * KIT_W + x];
-                shared->bar[y * BIRD_PIP_BAR_W + x] = (uint16_t)((p >> 20 & 15) << 12 |
-                    (p >> 12 & 15) << 8 | (p >> 4 & 15) << 4 | 15);
-            }
-        munmap(canvas, bytes);
+    for (int y = 0; y < BIRD_PIP_BAR_H; y++) {
+        const uint32_t *row = kit_read_row(y);
+        for (int x = 0; x < BIRD_PIP_BAR_W; x++) {
+            uint32_t p = row[x];
+            shared->bar[y * BIRD_PIP_BAR_W + x] = (uint16_t)((p >> 20 & 15) << 12 |
+                (p >> 12 & 15) << 8 | (p >> 4 & 15) << 4 | 15);
+        }
     }
-    kit_close();
-    close(fd);
 }
 
 /* ---- The buttons ---- */
@@ -366,6 +353,18 @@ static void grab(bool on)
     for (i = 0; i < device_count; i++)
         ioctl(devices[i].fd, EVIOCGRAB, (void *)(long)on);
     grabbed = on;
+#ifdef BIRD_DEVICE_NO_STICKS
+    directions = tapped = 0;
+    menu_tap = false;
+    if (on) {
+        int mode = pad_live(BIRD_DPAD_DEVICE);
+        if (mode >= 0 && free_move != (mode == PAD_STICK)) {
+            free_move = mode == PAD_STICK;
+            help_draw();
+            changed();
+        }
+    }
+#endif
 }
 
 /* How far a stick is pushed, -256 to 256, nothing within a quarter of the middle. */
@@ -386,6 +385,10 @@ static int push(int axis)
 
 static void forget_sticks(void)
 {
+#ifdef BIRD_DEVICE_NO_STICKS
+    directions = tapped = 0;
+    menu_tap = false;
+#endif
     for (int i = 0; i < device_count; i++)
         for (int axis = 0; axis < 2; axis++)
             devices[i].value[axis] = (devices[i].low[axis] + devices[i].high[axis]) / 2;
@@ -396,6 +399,19 @@ static void forget_sticks(void)
 static int64_t stick_move(int64_t next)
 {
     int x = push(0), y = push(1), old_x = place_x, old_y = place_y;
+#ifdef BIRD_DEVICE_NO_STICKS
+    /* EVIOCGRAB deliberately gives us buttons. Follow the same circle
+     * as the pad driver. Keep even a short tap until its first tick. */
+    unsigned held = directions | tapped;
+    if (held) {
+        int dx = !!(held & 8) - !!(held & 4), dy = !!(held & 2) - !!(held & 1);
+        int by = dx && dy ? 181 : 256;
+        x = dx * by;
+        y = dy * by;
+        if (!x && !y)
+            tapped = 0;
+    }
+#endif
     if (!x && !y)
         return 0;
     int64_t now = kit_now();
@@ -406,6 +422,9 @@ static int64_t stick_move(int64_t next)
         forget_sticks();
         return 0;
     }
+#ifdef BIRD_DEVICE_NO_STICKS
+    tapped = 0;
+#endif
     place_x += x * abs(x) * 12 / 65536 + (x > 0) - (x < 0);
     place_y += y * abs(y) * 12 / 65536 + (y > 0) - (y < 0);
     window_put();
@@ -426,6 +445,29 @@ static void command(const char *first, const char *second)
 static bool pressed(int code)
 {
     int w, h, old_x = place_x, old_y = place_y;
+#ifdef BIRD_DEVICE_NO_STICKS
+    if (code == BTN_MODE) {
+        menu_tap = true;
+        return true;
+    }
+    menu_tap = false;
+    if (code == BTN_WEST && is_down(BTN_MODE)) {
+        int next = pad_update(PAD_TOGGLE, BIRD_DPAD_DEVICE);
+        if (next != PAD_BAD) {
+            free_move = next == PAD_STICK;
+            directions = tapped = 0;
+            help_draw();
+            changed();
+        }
+        return true;
+    }
+    if (free_move && code >= BTN_DPAD_UP && code <= BTN_DPAD_RIGHT) {
+        unsigned bit = 1u << (code - BTN_DPAD_UP);
+        directions |= bit;
+        tapped |= bit;
+        return true;
+    }
+#endif
     window_size(&w, &h);
     switch (code) {
     case BTN_DPAD_LEFT: place_x = EDGE; break;
@@ -484,6 +526,15 @@ static bool device_read(struct device *d)
                     down[e[i].code / 8] |= (uint8_t)(1 << (e[i].code % 8));
                 else
                     down[e[i].code / 8] &= (uint8_t)~(1 << (e[i].code % 8));
+#ifdef BIRD_DEVICE_NO_STICKS
+                if (!e[i].value && e[i].code >= BTN_DPAD_UP && e[i].code <= BTN_DPAD_RIGHT)
+                    directions &= ~(1u << (e[i].code - BTN_DPAD_UP));
+                if (!e[i].value && e[i].code == BTN_MODE) {
+                    if (menu_tap && grabbed && !bag && !lid_shut)
+                        leaving_focus = true;
+                    menu_tap = false;
+                }
+#endif
                 /* Only presses made after the buttons became the window's. */
                 if (e[i].value == 1 && grabbed && !leaving_focus && !bag && !lid_shut && !pressed(e[i].code))
                     stay = false;
@@ -491,6 +542,9 @@ static bool device_read(struct device *d)
                 /* Too many came to keep them all. A button that came up among them would
                  * count as held for good, and the game would never get the buttons back. */
                 int j;
+#ifdef BIRD_DEVICE_NO_STICKS
+                forget_sticks();
+#endif
                 memset(down, 0, sizeof(down));
                 for (j = 0; j < device_count; j++)
                     device_look(&devices[j]);
@@ -523,6 +577,11 @@ static bool player_start(const char *video)
         /* The game comes first: fewer threads, a cheaper scaler and filter. */
         { "vd-lavc-threads", "2" }, { "vd-lavc-skiploopfilter", "nonref" }, { "sws-scaler", "fast-bilinear" },
         { "audio-display", "no" },
+#ifdef BIRD_DEVICE_NO_STICKS
+        /* Rendering waits for the presentation time on the input thread.
+         * Leave time to scale without tying up a D-pad for a whole frame. */
+        { "video-timing-offset", "0.012" },
+#endif
     };
     size_t i;
     mpv = mpv_create();
@@ -628,6 +687,10 @@ int main(int argc, char **argv)
     memset(shared, 0, sizeof(*shared));
     shared->pid = getpid();
     __atomic_store_n(&shared->magic, BIRD_PIP_MAGIC, __ATOMIC_RELEASE);
+    kit_open_inside(NULL, NULL);
+#ifdef BIRD_DEVICE_NO_STICKS
+    free_move = pad_live(BIRD_DPAD_DEVICE) == PAD_STICK;
+#endif
     help_draw();
     devices_open();
     window_read();
@@ -658,7 +721,11 @@ int main(int argc, char **argv)
         for (i = 0; i < device_count; i++)
             if (files[2 + i].revents && !device_read(&devices[i]))
                 open = false;
-        if (shared->focus && !grabbed && !any_down()) {
+        if (shared->focus && !grabbed && !any_down()
+#ifdef BIRD_DEVICE_NO_STICKS
+            && !push(0) && !push(1) /* A direction sent as a stick must reach the game on release. */
+#endif
+        ) {
             grab(true);
             leaving_focus = false;
         }

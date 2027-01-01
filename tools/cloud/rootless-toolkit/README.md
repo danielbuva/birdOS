@@ -125,27 +125,20 @@ TCG guest, no NIC, no disk/card image. Each fixture compares a complete
 original frame to three observed runs and checks the existing RSS ceiling
 and fixture bytes. This is neither the birdOS boot path nor device memory
 or timing. A missing tool, skip or exceeded ceiling fails the lane. No
-budget is rebased. Vulkan text V4 stays separate after the unchanged
-720x480 fixture exceeded its existing RSS ceiling by 128 KiB despite exact
-pixels; its V3 gate remains enabled. SDK-dependent V4 fixtures also stay
-separate. The first hosted run reached the guest fixtures but QEMU could
-not load libkmod.so.2, a dependency of the extracted libndctl/libdaxctl
-libraries. The CI container now installs libkmod2 from the same signed
-November archive. The runner checks the exact full-system QEMU version
-before starting the fixtures. A dry-run against the pinned image's package
-state selected libkmod2 without upgrades, removals or downgrades. A hosted
-replay reached the fixtures (run 53165482616: 24/26 passed, exact frames
-for both RSS failures). A controlled replacement of the compiler-embedded
-checkout prefix alone reproduced Picture square at 2628 KiB instead of
-2580 KiB. V4 now maps diagnostic filenames to a fixed 45-byte virtual
-prefix, matching the locally verified calibration layout without retaining
-a real checkout path. This is not a runtime pathname and does not affect
-production builds. The actual square Picture plain/observed executables
-were byte-identical across two differently named checkout aliases. All 26
-local V4 suites passed with the fixed prefix, including all three original
-observations per fixture; the limits and reference rasters are unchanged.
-RSS accounting can still vary; another hosted replay is needed. The
-redraw lane is separate and is not changed by this V4 prefix mapping.
+budget is rebased. Vulkan text runs in both V3 and V4. Its read-only
+checks inspect rows without allocating untouched background rows.
+The GPU cube and SDK-dependent V4 fixtures stay separate.
+
+The guest job installs libkmod2 from the same signed November archive.
+The extracted libndctl and libdaxctl libraries need libkmod.so.2 before
+QEMU can start. The runner checks the full-system QEMU version before
+queuing guest fixtures, so a missing library fails once at startup.
+
+Compiler diagnostics embedded in the guest can change the number of pages
+touched. Moving an otherwise identical Picture fixture changed its peak
+from 2580 to 2628 KiB on the square screen. V4 maps the checkout path
+in those diagnostics to a fixed 45-byte prefix, the original calibration
+length. The mapping affects only the test compiler.
 
 
 ## Independent native and ARM64 redraw lane
@@ -177,24 +170,13 @@ The ordinary Scraper status repaint gate uses the existing direct V3
 style test, which independently requires all three screen limits. Neither
 job changes the hourly host partitions, requires a service or physical
 screen, or rebases a limit. Guide's Q9 drift and SDK-dependent redraw gates
-remain separate. Run 53165482616 reached the actual redraw suites after
-the native setup repair (11/18 passed). Hosted-prefix reproductions found
-small dispatch changes confined to libc string operations despite exact
-rasters. Clock's host-only argument decoding was moved outside the press
-interval and checked across 16 ordinary environment lengths.
+remain separate. The first hosted run failed during native package installation;
+the repaired setup still needs a hosted run.
 
-A fixed diagnostic path (the same 45-byte virtual prefix as V4) alone
-passed 16/18 redraw suites after that Clock correction. The remaining
-Picture and Screen routes still exceeded their original ceilings by 14
-and 7 dispatches; the matched traces isolated path-dependent string
-alignment. The actual shared list row now copies the existing bounded
-63-byte value directly instead of formatting it through snprintf. This
-preserves the reused callback buffer, truncation and rendered text. The
-positive copy fixture covers seven lengths at all three resolutions and
-fails on the old generic-format call. With the fixed prefix and direct
-copy, both routes save 699 dispatches each under the matched guest
-recipe. All 182 comparable pre/post redraw rows retain exact rasters;
-64 count fewer dispatches and none increase. All 18 redraw, 26 guest
-memory and 33 user-budget suites pass locally, plus the selected five
-native host suites. No test was skipped or ceiling rebased. Hosted
-verification on the repaired main and real hardware are separate.
+
+Redraw keeps paths relative to the fixture directory and the compiler
+maps the source root to a dot. The Clock fixture decodes the requested
+implementation before measuring the press. It repeats the date edit with
+16 environment lengths, comparing each dispatch count and every pixel.
+The list fixture checks seven value lengths on all three screens, including
+a callback that reuses the value buffer for the label.

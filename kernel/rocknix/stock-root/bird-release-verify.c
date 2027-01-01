@@ -33,7 +33,17 @@ typedef unsigned long u64;
 #define PATH_MAX_BYTES 1024
 
 static u8 manifest[MANIFEST_MAX + 1];
-static u8 buffer[32768];
+/* Check fewer pairs of names. Off. The list lives only during parse(),
+ * between the reads of the manifest and the reads of the files. */
+#ifndef BIRD_NAME_INDEX
+#define BIRD_NAME_INDEX 0
+#endif
+static union {
+    u8 bytes[32768];
+#if BIRD_NAME_INDEX
+    struct { u32 first[64], previous[FILES_MAX]; } names;
+#endif
+} buffer;
 static struct entry { const u8 *path, *size, *sha; u32 path_len, size_len; } files[FILES_MAX];
 static u32 runtime[FILES_MAX];
 
@@ -317,11 +327,11 @@ static int join(char *out, const char *root, const u8 *name, u32 n) {
 static int hash_file(long fd, u64 size, u8 hex[64]) {
     u64 seen = 0;
     for (;;) {
-        long n = os_read(fd, buffer, sizeof(buffer));
+        long n = os_read(fd, buffer.bytes, sizeof(buffer.bytes));
         if (n < 0) return 0;
         if (!n) break;
         seen += (u64)n;
-        if (seen > size || !sha_data(buffer, (u64)n)) return 0;
+        if (seen > size || !sha_data(buffer.bytes, (u64)n)) return 0;
     }
     return seen == size && sha_hex(hex);
 }
@@ -367,6 +377,9 @@ static int parse(u64 size, const char *release, int strict, struct manifest *m) 
 #endif
     const u8 *contract_sha = 0, *contract_file_sha = 0;
     u64 at = 0, ignored;
+#if BIRD_NAME_INDEX
+    for (u32 i = 0; i < COUNT(buffer.names.first); i++) buffer.names.first[i] = 0;
+#endif
     m->files = m->runtime = m->hook = m->picture = m->pack = 0;
     while (at < size) {
         const u8 *f[8];
@@ -395,8 +408,20 @@ static int parse(u64 size, const char *release, int strict, struct manifest *m) 
             if (!strict && !(nf > 1 && equal(f[1], n[1], "post-flash.sh"))) continue;
             if (nf != 5 || !is_path(f[1], n[1]) || !is_mode(f[2], n[2]) || !is_size(f[3], n[3], &ignored) ||
                 !is_sha(f[4], n[4]) || m->files == FILES_MAX) return 0;
+#if BIRD_NAME_INDEX
+            /* is_path rejected an empty name. Equal names always have
+             * the same length and last byte. Compare every candidate
+             * exactly, including file against packed. Zero ends a list,
+             * otherwise the link holds the file number plus one. */
+            u32 key = (n[1] ^ f[1][n[1]-1]) % COUNT(buffer.names.first);
+            for (i = buffer.names.first[key]; i; i = buffer.names.previous[i-1])
+                if (files[i-1].path_len == n[1] && same(files[i-1].path, f[1], n[1])) return 0;
+            buffer.names.previous[m->files] = buffer.names.first[key];
+            buffer.names.first[key] = m->files + 1;
+#else
             for (i = 0; i < m->files; i++)
                 if (files[i].path_len == n[1] && same(files[i].path, f[1], n[1])) return 0;
+#endif
             e = &files[m->files];
             e->path = f[1]; e->path_len = n[1]; e->size = f[3]; e->size_len = n[3]; e->sha = f[4];
             if (equal(f[1], n[1], "bird/bird-device-contract.tsv")) { contract_file++; contract_file_sha = f[4]; }
@@ -476,7 +501,7 @@ static int load(const char *root, u64 *size) {
     if (*size > MANIFEST_MAX) { os_close(fd); return 0; }
     for (n = 0; n < *size; n += (u64)got)
         if ((got = os_read(fd, manifest + n, *size - n)) <= 0) { os_close(fd); return 0; }
-    got = os_read(fd, buffer, 1);
+    got = os_read(fd, buffer.bytes, 1);
     os_close(fd);
     return !got && sha_data(manifest, *size) && sha_hex(have) && same(want, have, 64);
 }

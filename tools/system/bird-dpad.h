@@ -15,6 +15,9 @@
 #ifndef DPAD_GAMES
 #define DPAD_GAMES DATA "/Bird/state/dpad-stick"
 #endif
+#ifdef BIRD_DEVICE_NO_STICKS
+#include "bird-dpad-mode.h"
+#endif
 #define DPAD_MEMORY 16384       /* a line a game whose mode isn't the usual one */
 
 static int dpad_started = -1;   /* the mode the game began with */
@@ -61,6 +64,16 @@ static void dpad_begin(const char *game)
     dpad_started = -1;
     if (now < 0)
         return;
+#ifdef BIRD_DEVICE_NO_STICKS
+    int choice = pad_choice();
+    if (choice == PAD_STICK || choice == PAD_BUTTONS) {
+        /* Keeping dpad_started unset also prevents a global switch from
+         * overwriting this game's exception on the way out. */
+        if (choice != now)
+            dpad_set(choice);
+        return;
+    }
+#endif
     char *line = load(DPAD_GAMES, list, sizeof(list)) > 0 ? dpad_line(list, game) : NULL;
     dpad_started = line ? *line == '1' : dpad_usual(game);
     if (dpad_started != now)
@@ -71,12 +84,19 @@ static void dpad_end(const char *game)
 {
     static char list[DPAD_MEMORY], next[DPAD_MEMORY];
     int now = dpad_flag(DPAD_STICK);
+#ifdef BIRD_DEVICE_NO_STICKS
+    if (now > 0)
+        dpad_set(0);
+    if (now < 0 || dpad_started < 0 || now == dpad_started || pad_choice() != PAD_PER_GAME)
+        return;
+#else
     if (now < 0 || dpad_started < 0)
         return;
     if (now)
         dpad_set(0);
     if (now == dpad_started)
         return;
+#endif
     ssize_t got = load(DPAD_GAMES, list, sizeof(list));
     if (got < 0 && !missing(DPAD_GAMES))
         return;                 /* never replace what can't be read */

@@ -37,16 +37,20 @@ with tempfile.TemporaryDirectory(prefix="bird-game-menu-audit-") as tmp:
     (at/"layout").write_text("normal\n");(at/"style").write_text("colour\n")
     (at/"battery").write_text("100\n");(at/"left").write_text("125\n")
     total=0
-    for width,h in ((720,480),(640,480),(720,720)):
-        flags=([f'-DBIRD_CONTRACT_HEADER="{HERE}/square-display-contract.h"']
-               if h==720 else [] if width==720 else
-               [f'-DBIRD_CONTRACT_HEADER="{ROOT}/devices/rg35xxsp/bird-device-contract.h"'])
-        exe=at/f"{width}-{h}"
+    # Two 640-wide screens, two button legends. Check both contracts.
+    for width,h,board in ((720,480,"default"),(640,480,"rg35xxsp"),
+                          (640,480,"rg35xxh"),(720,720,"square")):
+        flags=["-DEXPECT_MENU_M="+str(int(board=="rg35xxsp"))]
+        if board!="default":
+            header=(HERE/"square-display-contract.h" if board=="square" else
+                    ROOT/"devices"/board/"bird-device-contract.h")
+            flags.append(f'-DBIRD_CONTRACT_HEADER="{header}"')
+        exe=at/board
         subprocess.run([cc,"-std=gnu11","-O1","-DKIT_TEXT_AUDIT","-ffunction-sections","-fdata-sections","-Wl,--gc-sections",
                         *flags,"-I",KIT,"-I",ROOT/"tools/system","-I",ROOT/"tools/phone",
                         HERE/"game-menu-audit-host.c",HERE/"screen-text-audit.c",KIT/"bird-kit.c",KIT/"qrcodegen.c","-lm","-o",exe],check=True)
         for lang in ("en","es","pt","fr","de","it","ru","zh","ja","ko"):
-            raw=at/f"{width}-{h}-{lang}.raw"
+            raw=at/f"{board}-{lang}.raw"
             args=[exe,raw] if width==720 else [exe]
             result=subprocess.run(args,env={**os.environ,"KIT_WORDS":str(words),"KIT_LANGUAGE":lang,
                 "KIT_LAYOUT":str(at/"layout"),"KIT_LAYOUT_STYLE":str(at/"style"),
@@ -56,7 +60,7 @@ with tempfile.TemporaryDirectory(prefix="bird-game-menu-audit-") as tmp:
             seen={}
             for line in result.stdout.splitlines():
                 if not line.startswith("FIND "):
-                    print(width,lang,line)
+                    print(board,lang,line)
                     continue
                 _,part,state,*counts=line.split()
                 key=(part,int(state))
@@ -65,6 +69,6 @@ with tempfile.TemporaryDirectory(prefix="bird-game-menu-audit-") as tmp:
                 seen[key]=numbers
                 assert all(a<=b for a,b in zip(numbers,ceiling(lang,*key))), (width,lang,line)
             print(f"Known findings: {len(seen)} states; no increases")
-            if h==720:total+=compare_shift(at/f"720-480-{lang}.raw",raw)
+            if h==720:total+=compare_shift(at/f"default-{lang}.raw",raw)
     assert total==220,total
     print(f"PASS {total} exact square game menu and switcher boxes")
