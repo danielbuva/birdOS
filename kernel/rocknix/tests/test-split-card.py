@@ -118,6 +118,13 @@ for line in closed.splitlines():
     assert card.check(options, closed.replace(line, ''), [absent, present], {})
 late = closed.replace('card test: DATA closed\n', '') + 'card test: DATA closed\n'
 assert card.check(options, late, [absent, present], {})
+# A direct UART write from the kernel once overtook the queued tty line.
+# Keep the assertion strict even though the restarted disk can look clean.
+reason = "the card can't be read in the background\n"
+done = "card test: DATA closed\n"
+assert card.check(options, closed.replace(done + reason, reason + done), [absent, present], {})
+assert card.CLOSE_DATA.index('!umount("/data")') < card.CLOSE_DATA.index(done.strip()) < \
+    card.CLOSE_DATA.index('tcdrain(') < card.CLOSE_DATA.index('reboot(')
 print('ok - require the last close on the start that lost the card read')
 
 # Each command has to be reachable by itself and on both sides of

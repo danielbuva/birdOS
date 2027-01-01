@@ -77,9 +77,13 @@ CLOSE_DATA = r'''    if (strstr(log, "check.close=1") && !access(T "chosen/bird,
                 fflush(stdout);
                 if (read(sig, &info, sizeof info) == sizeof info && info.ssi_signo == SIGINT
                         && !close(fd) && !umount("/data")) {
-                    puts("card test: DATA closed");
-                    fflush(stdout);
-                    reboot(RB_AUTOBOOT);
+                    /* The restart notifier writes directly to the UART.
+                     * Drain the tty first so its bytes cannot be overtaken.
+                     * This measures the order, never delays the actual close. */
+                    if (puts("card test: DATA closed") >= 0 && !fflush(stdout)
+                            && !tcdrain(STDOUT_FILENO))
+                        reboot(RB_AUTOBOOT);
+                    perror("card test: report or restart");
                 }
             }
         }

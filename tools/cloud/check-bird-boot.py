@@ -1046,7 +1046,7 @@ def main():
         if SPLIT_CARD:
             wait = '    /* Linux reads the rest of its code when it likes. */'
             assert source.count(wait) == 1
-            source = '#define _GNU_SOURCE\n#include <signal.h>\n#include <sys/signalfd.h>\n' + source
+            source = '#define _GNU_SOURCE\n#include <signal.h>\n#include <sys/signalfd.h>\n#include <termios.h>\n' + source
             source = source.replace(wait, split_card.RECLEAR + split_card.CLOSE_DATA + wait)
             source = source.replace('    int n = klog', split_card.READ_CARD + '    int n = klog')
         (work / 'init.c').write_text(source)
