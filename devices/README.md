@@ -75,6 +75,28 @@ with all panel layouts. A production artifact pool still needs matched
 actual toolchain and dependency identity, and must retain per-device kernel,
 panel revision and capability selection.
 
+### After owner consolidation (AA2 / AG6)
+
+**Host compile/link, January 1, integrated main `11c4929f`.** The SP now
+declares `BIRD_DEVICE_NO_STICKS` and `BIRD_DEVICE_MENU_M`, so its kit
+correctly has different compiled functionality despite the same geometry.
+The historical three-way identity assumption no longer applies. The strict
+gate now checks exact H/28 equivalence on all facts except the three
+model/DT/panel strings, and compares the real SP against an original
+label-only control with the same SP capability definitions. The two
+additional SP facts are explicitly checked, not silently ignored.
+
+90 matched ARM64 comparison links: all 15 H/28 groups and all 15 SP
+label-control groups are byte-identical; SP and H/28 remain deliberately
+separate built artifacts. One copy of the H/28 apps totals 11,099,832
+ELF bytes, and one SP set totals 11,113,016 bytes (13,184 more in these
+comparison binaries). Original and square controls still report section
+address/size/content differences. The default-v-explicit canonical
+contract check also passed 16 program pairs; input tester output was
+identical but both builds still hit its existing size gate. No ceiling
+was raised; its owner must resolve that separate gate. Real panels,
+installed manifests and provider SDK compatibility remain unverified.
+
 ## Device specialization audit (AA1, AA5, AA7; pre-consolidation analysis)
 
 The audited source contracts override five or six of 78 rows at that revision. Recheck these facts after the owner’s consolidation. Treat the

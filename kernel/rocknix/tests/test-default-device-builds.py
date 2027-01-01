@@ -99,11 +99,28 @@ with tempfile.TemporaryDirectory(prefix="bird-device-default-") as tmp:
         subprocess.run([sys.executable,"-B",ROOT/"apps/games/pack.py",ROOT/"apps/games/catalog.tsv"],stdout=f,check=True)
     flags.append("-I"+str(work))
     if args.cross_device:
-        # Three source targets currently have the same build facts except model
-        # and DT/panel names. Their applications must not depend on those names.
-        # The 720x480 and 720x720 controls demonstrate actual specialization.
+        # Narrow geometry alone is no longer an identity class: consolidated
+        # RG35XX SP enables the D-pad-as-stick/physical Menu facts in the kit.
+        # Keep strict byte identity between accurate equivalent facts, and
+        # independently prove that the SP is not affected by irrelevant names.
         contracts = {"rg34xxsp": CONTRACT, **{name: ROOT/"devices"/name/"bird-device-contract.h"
                      for name in ("rg35xxsp","rg35xxh","rg28xx","rgcubexx")}}
+        irrelevant = {"BIRD_DEVICE_MODEL","BIRD_DEVICE_DTB_COMPATIBLE","BIRD_DEVICE_PANEL_COMPATIBLE"}
+        def facts(path):
+            return {m.group(1):m.group(2) for line in path.read_text().splitlines()
+                    if (m:=re.match(r"^#define (BIRD_DEVICE_\w+) (.+)$",line))}
+        h, sp, small = (facts(contracts[name]) for name in ("rg35xxh","rg35xxsp","rg28xx"))
+        assert {k:v for k,v in h.items() if k not in irrelevant}=={k:v for k,v in small.items() if k not in irrelevant}
+        delta={k:(h.get(k),sp.get(k)) for k in h.keys()|sp.keys() if k not in irrelevant and h.get(k)!=sp.get(k)}
+        assert delta=={"BIRD_DEVICE_NO_STICKS":(None,"1"),"BIRD_DEVICE_MENU_M":(None,"1")},delta
+        # Fictional labels only: same compiled SP capabilities, no hardware claim.
+        alias=work/"sp-label-control.h"
+        text=contracts["rg35xxsp"].read_text()
+        for key in irrelevant:
+            text=text.replace(f"#define {key} {sp[key]}\n",f"#define {key} {h[key]}\n")
+        alias.write_text(text)
+        assert {k:v for k,v in facts(alias).items() if k not in irrelevant}=={k:v for k,v in sp.items() if k not in irrelevant}
+        contracts["sp-label-control"]=alias
         for name,(src,extra) in APPS.items():
             outputs = {}
             regions = {}
@@ -114,18 +131,21 @@ with tempfile.TemporaryDirectory(prefix="bird-device-default-") as tmp:
                                check=True,env=env,timeout=90)
                 outputs[device]=out.read_bytes()
                 regions[device]=sections(out)
-            baseline = "rg35xxsp"
-            for other in ("rg35xxh","rg28xx"):
-                assert outputs[baseline]==outputs[other], (name,other,changes(regions[baseline],regions[other]))
-            print(f"{name}: 3 narrow targets byte-identical ({len(outputs[baseline])} bytes, "
-                  f"{hashlib.sha256(outputs[baseline]).hexdigest()})",flush=True)
+            baseline = "rg35xxh"
+            for left,right in ((baseline,"rg28xx"),("rg35xxsp","sp-label-control")):
+                assert outputs[left]==outputs[right], (name,left,right,changes(regions[left],regions[right]))
+            print(f"{name}: H/28 identical ({len(outputs[baseline])} bytes, "
+                  f"{hashlib.sha256(outputs[baseline]).hexdigest()}); SP label control identical "
+                  f"({len(outputs['rg35xxsp'])} bytes, {hashlib.sha256(outputs['rg35xxsp']).hexdigest()})",flush=True)
+            print(f"  SP vs H (same geometry, different capabilities): {len(outputs['rg35xxsp'])-len(outputs[baseline]):+d} ELF bytes; "
+                  f"{changes(regions[baseline],regions['rg35xxsp'])}",flush=True)
             for target in ("rg35xxsp","rgcubexx"):
                 # Differences in linked code can be address relocation/layout;
                 # report observations rather than attributing every byte to work.
                 delta = changes(regions["rg34xxsp"],regions[target])
                 print(f"  {target} vs rg34xxsp: {len(outputs[target])-len(outputs['rg34xxsp']):+d} ELF bytes; {delta}",flush=True)
-        print(f"PASS {len(APPS)} narrow-target groups (three real source contracts each), "
-              "with original and square geometry controls; compile/link only")
+        print(f"PASS {len(APPS)} H/28 identity groups and SP label-control identity groups, "
+              "with real specialized SP/original/square comparisons; compile/link only")
         print("NOT ESTABLISHED: real panel, sticks, other hardware differences, provider SDK, full image, or identical runtime behavior")
         sys.exit(0)
     for name,(src,extra) in APPS.items():

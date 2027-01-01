@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AA2: compare existing V1 native app recipes for three equal-geometry devices."""
+"""AA2: compare native app recipes for equivalent facts, specialized SP, and geometry controls."""
 from pathlib import Path
 import subprocess
 import sys
