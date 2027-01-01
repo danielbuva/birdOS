@@ -256,6 +256,19 @@ def rom(kind, seed):
     return bytes(out)
 
 
+def check_preview(state):
+    # The test renderer has no GL framebuffer. The reserved preview follows
+    # backup RAM, the two WRAMs and nine 32-bit clock and TV fields.
+    at = 20
+    while state[at:at + 4] != b"OTHR":
+        at += 12 + struct.unpack_from("<I", state, at + 8)[0]
+    at += 12 + 0x210000 + 9 * 4
+    width, height = struct.unpack_from("<II", state, at)
+    start = at + 8
+    end = start + width * height * 4
+    assert start < end <= len(state) and not any(state[start:end]), "nonempty headless preview"
+
+
 def check(run):
     failed = False
     with tempfile.TemporaryDirectory() as folder:
@@ -303,6 +316,7 @@ def check(run):
         for mode in ("step", "batch"):
             play(path, mode, 31, "save", 30, folder / mode)
             states.append((folder / mode).read_bytes())
+            check_preview(states[-1])
             for other in ("step", "batch"):
                 after.add("\n".join(play(path, other, 30, "load", folder / mode)))
         print(
