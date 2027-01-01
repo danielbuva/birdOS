@@ -40,8 +40,8 @@ def swap():
     source = [s[1:] for s in patch.splitlines() if s.startswith(("+", " "))]
     decl = source.index("   int64_t gate;")
     start = source.index("   measure = bird_pace.read && !bird_pace.blind && drm->interval;")
-    body = source[decl:source.index("   bool ahead, measure;") + 1]
-    body += source[start:source.index("}", start) + 1]
+    body = source[decl:source.index("#endif", source.index("   bool measure;")) + 1]
+    body += source[source.index("#ifdef BIRD_PACE_TRIAL", source.index("   bool measure;") + 1):source.index("}", start) + 1]
     return "static void swap(gfx_ctx_drm_data_t *drm, unsigned max_swapchain_images)\n{\n" + "\n".join(body) + "\n"
 
 
@@ -460,12 +460,54 @@ with tempfile.TemporaryDirectory() as tmp:
         "static int64_t bird_pace_budget(const char *value)",
         "int64_t bird_pace_sound(void)",
         "static bool bird_pace_frame(video_driver_state_t *video_st, settings_t *settings)"))
-    functions += function("static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm, struct gbm_bo *drawn)",
+    queue = function("static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm, struct gbm_bo *drawn)",
                           (SYSTEM/"bird-leave.patch").read_text())
-    functions += swap()
+    functions += queue + swap()
     functions += function("bool bird_pace_skip(void *data)", (SYSTEM/"bird-repeat.patch").read_text())
     (tmp/"glue.c").write_text(HARNESS.replace("FUNCTIONS", functions))
-    subprocess.run(flags + ["-I", SYSTEM, "-o", tmp/"glue", tmp/"glue.c"], check=True)
+    subprocess.run(flags + ["-DBIRD_PACE_TRIAL", "-I", SYSTEM, "-o", tmp/"glue", tmp/"glue.c"], check=True)
     run = subprocess.run([tmp/"glue"], capture_output=True, text=True)
     assert run.returncode == 0 and run.stdout == "ok\n", run.stdout + run.stderr
+    # Reuse the swap and queue from the actual patches with the timing
+    # controller absent. No early buffer lock, fence or measurement call.
+    fixed = HARNESS.partition("FUNCTIONS")[0] + function("static int64_t bird_pace_now(void)") + \
+        function("void bird_pace_sleep(int64_t until)") + \
+        "static inline void bird_pace_over(void) {}\n" + queue + swap() + r"""
+#include <assert.h>
+int main(void)
+{
+   gfx_ctx_drm_data_t d = {.interval = true, .gbm_surface = 5};
+   _Static_assert(sizeof(struct bird_pace) == 24, "fixed cadence holds two times and two counters");
+   bird_pace_start(&bird_pace, 16000000, 1);
+   bird_pace_flip(&bird_pace, 1000000);
+   assert(!bird_pace_gate(&bird_pace));
+   bird_pace_interval(&bird_pace, 2);
+   assert(bird_pace_gate(&bird_pace) == 17000000 + BIRD_PACE_GUARD);
+   bird_pace_interval(&bird_pace, 1);
+   d.waiting = true;
+   swap(&d, 3);
+   assert(waits == 1 && !locked);
+   d.waiting = false;
+   swap(&d, 3);
+   assert(at_lock == 2 && waits == 2 && locked == 1 && d.waiting_for_flip);
+   swap(&d, 2);
+   assert(at_lock == 3 && waits == 4 && locked == 2 && flips == 2);
+   refused = true;
+   swap(&d, 3);
+   assert(!d.waiting_for_flip && !d.next_bo && released == 1);
+   refused = false;
+   no_fb = true;
+   swap(&d, 3);
+   assert(!d.waiting_for_flip && !d.next_bo && released == 2 && flips == 3);
+   missing = true;
+   swap(&d, 2);
+   assert(!d.waiting_for_flip && !d.next_bo && released == 2 && flips == 3);
+   assert(!exports && !closed && !returned);
+}
+"""
+    (tmp/"fixed.c").write_text(fixed)
+    # The shared hardware mocks include lab functions this build cannot call.
+    subprocess.run(flags + ["-DBIRD_PACE_FIXED", "-Wno-unused-function", "-Wno-unused-variable",
+                            "-I", SYSTEM, "-o", tmp/"fixed", tmp/"fixed.c"], check=True)
+    subprocess.run([tmp/"fixed"], check=True)
 print("bird-pace: ok")

@@ -6,7 +6,19 @@ left. Started 2026-12-22. Labels as in [GAMING_STACK](GAMING_STACK.md):
 **source** was read, **measured** has a device number behind it,
 **model** is arithmetic on a model panel and **unknown** needs a unit.
 
-[PRESS_PATH](PRESS_PATH.md) has the whole way in one table, sound included, with everything that can still go.
+[PRESS_PATH](PRESS_PATH.md) covers the whole path including sound.
+
+## What runs in a game
+
+The normal frontend keeps its fixed queue per core, waits for the preceding
+flip before taking a new buffer, and paces repeated pictures and double-rate
+modes. A missing buffer or failed display submission leaves the game able
+to save. The failed submission gives its buffer back exactly once.
+Automatic late reading and queue experiments are confined to the
+[matched timing build](../tools/a53/press/README.md). A shorter queue that
+wins a steady-input test can still lose pictures or starve sound in a burst.
+Treat the trial results below as measurements of their named configurations.
+They do not select a new default.
 
 The panel runs 60.0006 Hz: one refresh is 16.67 ms (813 x 533 at 26 MHz).
 Scanout of a refresh takes that long too, so the last line lights up to

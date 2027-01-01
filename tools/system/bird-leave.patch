@@ -74,7 +74,7 @@
     return false;
  }
 @@ -905,11 +921,34 @@
-             (int)(bird_pace.lead / 1000), bird_pace.late, bird_pace.blind ? ", no GPU time" : "");
+ #endif
     bird_pace.period = 0;
 
 +   /* birdOS: the program ends now. Show the menu's picture first and leave the

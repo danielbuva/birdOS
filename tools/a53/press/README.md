@@ -1,6 +1,14 @@
 # From a button to a flip
 
 These are lab tools. Nothing in this folder runs in a managed game.
+For isolated controls and trials only, set `press_trial=1` in
+[`apps.sh`](../../system/apps.sh) before building the frontend. This defines
+`BIRD_PACE_TRIAL` for the frame clock, the GPU fences and the PipeWire
+observer. Both sides of a comparison need the same link. The instrumented
+link discards unreferenced function sections to stay inside the same
+read-ahead ceiling. Compare exported symbols and run the media check on it.
+An ordinary build checks that the hooks and the budget lookup are absent.
+Use the same hardware mode, audio route, core, game, settings and scene.
 [Frame latency](../../../docs/FRAME_LATENCY.md#late-reading) describes the two
 RetroArch switches. First compare a fixed short queue with late reading.
 Then compare three images with the shrinking queue, alone and with late

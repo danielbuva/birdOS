@@ -93,5 +93,5 @@ index 4fe1584..4be3ad2 100644
     bird_frame_close();
 +   bird_stats_hide();
     bird_pace_over();
+ #ifdef BIRD_PACE_TRIAL
     /* For a trial on a unit. */
-    if (bird_pace.period && bird_pace.seen)

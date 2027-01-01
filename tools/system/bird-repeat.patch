@@ -1,10 +1,9 @@
 --- a/gfx/drivers_context/drm_ctx.c
 +++ b/gfx/drivers_context/drm_ctx.c
-@@ -692,6 +692,20 @@
-       bird_pace_shown(&bird_pace, ready > bird_pace_handed ? ready : bird_pace_handed);
-    else
-       bird_pace.blind = true;
-+}
+@@ -692,5 +692,19 @@
+ #else
+ static inline void bird_pace_over(void) {}
+ #endif
 +
 +/* A run whose picture is the one before (video_driver.c, bird_repeat). Only
 + * a flip that is over is collected. False: this display isn't paced. */
@@ -18,7 +17,7 @@
 +   if ((until = bird_pace_repeat(&bird_pace)) > bird_pace_now())
 +      bird_pace_sleep(until);
 +   return true;
- }
++}
  
  static void gfx_ctx_drm_swap_buffers(void *data)
 --- a/gfx/drivers/gl3.c

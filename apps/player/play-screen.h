@@ -477,7 +477,8 @@ static void screen_turn(bool late)
     }
     while (screen.queued >= 0 && !bird_pace_ahead(&screen.pace))
         screen_wait();
-    int64_t until = bird_pace_read(&screen.pace, now_ns(CLOCK_MONOTONIC), screen.count < 3 ? 0 : -1, late ? -1 : 0);
+    /* No measured sound reserve here. Never approve an extra wait. */
+    int64_t until = bird_pace_read(&screen.pace, now_ns(CLOCK_MONOTONIC), screen.count < 3 ? 0 : -1, late ? -1 : 0, 0);
     /* Without a picture to wait for ahead of time, the flip is the time. */
     struct timespec t = { until / 1000000000LL, until % 1000000000LL };
     while (until && clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, NULL) == EINTR) {}

@@ -25,6 +25,31 @@
 #define BIRD_PACE_GUARD (500 * BIRD_PACE_US)
 #define BIRD_PACE_WARMUP 120
 
+#ifdef BIRD_PACE_FIXED
+/* The standard frontend only needs refresh cadence and repeated frames. */
+struct bird_pace
+{
+   int64_t period, flip;
+   unsigned refreshes, repeats;
+};
+
+static inline void bird_pace_start(struct bird_pace *p, int64_t period, unsigned refreshes)
+{
+   *p = (struct bird_pace){.period = period, .refreshes = refreshes};
+}
+
+static inline void bird_pace_interval(struct bird_pace *p, unsigned refreshes)
+{
+   if (p->refreshes != refreshes)
+      p->repeats = 0;
+   p->refreshes = refreshes;
+}
+
+static inline void bird_pace_flip(struct bird_pace *p, int64_t flip)
+{
+   p->flip = flip;
+}
+#else
 struct bird_pace
 {
    int64_t period;       /* one refresh of the lit mode */
@@ -101,6 +126,8 @@ static inline bool bird_pace_ahead(const struct bird_pace *p)
    return p->delay < 0 || p->stopped || p->blind;
 }
 
+#endif
+
 /* The earliest time to queue a flip so that the picture before it stays
  * for all its refreshes, including those of repeats. */
 static inline int64_t bird_pace_gate(const struct bird_pace *p)
@@ -120,6 +147,7 @@ static inline int64_t bird_pace_repeat(struct bird_pace *p)
    return p->flip + (int64_t)(p->repeats - 2) * p->refreshes * p->period;
 }
 
+#ifndef BIRD_PACE_FIXED
 /* Called after queueing. least is zero with two images and -1 with a spare.
  * most caps late reading after the flip (negative for no cap). sound is
  * time in the ring left after the next take. Zero means no safe wait.
@@ -268,4 +296,5 @@ static inline void bird_pace_shown(struct bird_pace *p, int64_t ready)
    }
 }
 
+#endif
 #endif

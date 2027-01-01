@@ -52,6 +52,8 @@ soft_edge=0
 game_launch=1
 # Translate the fixed GL programs on the builder (docs/GAME_LAUNCH.md).
 game_programs=0
+# Isolated timing trials only (tools/a53/press). No observers in a normal game.
+press_trial=0
 # kernel.sh's video_decoder (docs/VIDEO_DECODE.md).
 video_decoder=0
 # The caller has changed into the extracted RetroArch directory.
@@ -225,6 +227,12 @@ frontend() (
     mv "$dest/usr/share/rgui" "$dest/usr/share/retroarch-assets/"
     cd retroarch
     apps_patch_frontend /recipe /contract
+    if (( press_trial )); then
+        # Include the observers only in matched lab controls and trials.
+        # Drop unused function sections so they still fit the read-ahead budget.
+        CFLAGS+=" -DBIRD_PACE_TRIAL"
+        LDFLAGS+=" -Wl,--gc-sections"
+    fi
     if (( game_programs )); then python3 -B /recipe/game-programs.py prepare; fi
     # Exercise the generated table against scoped settings on the builder.
     /usr/bin/cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror "${panel[@]}" -I. /recipe/check-session.c -o ../check-session
@@ -264,6 +272,12 @@ check_frontend() (
     lib=/work/root/target/usr/lib
     path=$dest/usr/lib:$lib:$lib/pulseaudio
     name=retroarch loader=$lib/ld-linux-aarch64.so.1
+    if (( press_trial )); then
+        grep -aq BIRD_PACE_BUDGET_US "$dest/usr/bin/$name"
+    elif grep -aEq 'BIRD_PACE_BUDGET_US|bird_pace_(measure|pull)|Bird late reading' "$dest/usr/bin/$name"; then
+        echo "Frame timing hooks in the ordinary frontend" >&2
+        exit 1
+    fi
     mkdir "$work/media-check"
     cd "$work/media-check"
     run() { HOME=$PWD timeout 60 "$loader" --library-path "$path" "$dest/usr/bin/$name" "$@"; }

@@ -1,7 +1,7 @@
 diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 --- a/gfx/drivers_context/drm_ctx.c
 +++ b/gfx/drivers_context/drm_ctx.c
-@@ -34,6 +34,15 @@
+@@ -34,6 +34,20 @@
  #include <libdrm/drm.h>
  #include <gbm.h>
 
@@ -9,29 +9,39 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 +#include <stdio.h>
 +#include <stdlib.h>
 +#include <time.h>
++#ifdef BIRD_PACE_TRIAL
 +#include <sys/ioctl.h>
 +#include <linux/dma-buf.h>
 +#include <linux/sync_file.h>
++#endif
++#ifndef BIRD_PACE_TRIAL
++#define BIRD_PACE_FIXED
++#endif
 +#include "../../bird-pace.h"
 +
  #include <lists/dir_list.h>
  #include <string/stdstring.h>
 
-@@ -85,8 +94,92 @@ struct drm_fb
+@@ -85,8 +99,100 @@ struct drm_fb
  {
     struct gbm_bo *bo;
     uint32_t fb_id;
++#ifdef BIRD_PACE_TRIAL
 +   int bird_buf; /* dma-buf fd + 1, for the GPU's finish time */
++#endif
  };
 
++#ifdef BIRD_PACE_TRIAL
 +#ifndef DMA_BUF_IOCTL_EXPORT_SYNC_FILE /* headers before Linux 6.0 */
 +struct dma_buf_export_sync_file { __u32 flags; __s32 fd; };
 +#define DMA_BUF_IOCTL_EXPORT_SYNC_FILE _IOWR(DMA_BUF_BASE, 2, struct dma_buf_export_sync_file)
++#endif
 +#endif
 +
 +/* The frame clock, shared with video_frame_delay(). */
 +struct bird_pace bird_pace;
 +
++#ifdef BIRD_PACE_TRIAL
 +/* The picture queued last: its GPU work, and when the core and the drawing
 + * calls were done. With a spare picture its flip is over one loop later. */
 +static int bird_pace_job = -1;
@@ -56,6 +66,7 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 +   drmModeFreeResources(res);
 +   return single;
 +}
++#endif
 +
 +static int64_t bird_pace_now(void)
 +{
@@ -72,6 +83,7 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 +   while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &at, NULL) == EINTR);
 +}
 +
++#ifdef BIRD_PACE_TRIAL
 +/* The GPU work this picture still waits for, as a sync file. It has to be
 + * asked for before that work ends: the buffer then forgets it. -1: none. */
 +static int bird_pace_fence(int buf)
@@ -106,20 +118,23 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 +   }
 +   return last;
 +}
++#endif
 +
  /*
   * https://github.com/libretro/RetroArch/pull/11590
   * https://www.raspberrypi.org/documentation/configuration/config-txt/video.md
-@@ -471,6 +564,8 @@ static void drm_fb_destroy_callback(struct gbm_bo *bo, void *data)
+@@ -471,6 +577,10 @@ static void drm_fb_destroy_callback(struct gbm_bo *bo, void *data)
 
     if (fb && fb->fb_id)
        drmModeRmFB(g_drm_fd, fb->fb_id);
++#ifdef BIRD_PACE_TRIAL
 +   if (fb && fb->bird_buf)
 +      close(fb->bird_buf - 1);
++#endif
 
     free(fb);
  }
-@@ -509,9 +604,8 @@ static void gfx_ctx_drm_swap_interval(void *data, int interval)
+@@ -509,9 +619,8 @@ static void gfx_ctx_drm_swap_interval(void *data, int interval)
  {
     gfx_ctx_drm_data_t *drm = (gfx_ctx_drm_data_t*)data;
     drm->interval           = interval;
@@ -131,7 +146,7 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
  }
 
  static void gfx_ctx_drm_check_window(void *data, bool *quit,
-@@ -527,6 +621,7 @@ static void drm_flip_handler(int fd, unsigned frame,
+@@ -527,6 +636,7 @@ static void drm_flip_handler(int fd, unsigned frame,
        unsigned sec, unsigned usec, void *data)
  {
     *(bool*)data = false;
@@ -139,7 +154,7 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
  }
 
  static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
-@@ -558,11 +653,11 @@ static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
+@@ -558,11 +668,11 @@ static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
     return false;
  }
 
@@ -153,10 +168,11 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
     fb                = (struct drm_fb*)gbm_bo_get_user_data(drm->next_bo);
 
     if (!fb)
-@@ -583,11 +678,58 @@ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm, struct gbm_bo *drawn)
+@@ -583,11 +693,67 @@ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm, struct gbm_bo *drawn)
     return false;
  }
 
++#ifdef BIRD_PACE_TRIAL
 +/* Ask before waiting for the previous flip. Once this draw finishes,
 + * the buffer can forget the time. The first use of a buffer has no
 + * framebuffer yet to keep its fd for later. */
@@ -198,6 +214,9 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 +   else
 +      bird_pace.blind = true;
 +}
++#else
++static inline void bird_pace_over(void) {}
++#endif
 +
  static void gfx_ctx_drm_swap_buffers(void *data)
  {
@@ -205,17 +224,23 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
     settings_t *settings           = config_get_ptr();
     unsigned max_swapchain_images  = settings->uints.video_max_swapchain_images;
 +   int64_t gate;
++#ifdef BIRD_PACE_TRIAL
 +   int64_t handed                = 0;
 +   int job                       = -1;
++#endif
 +   struct gbm_bo *drawn          = NULL;
-+   bool ahead, measure;
++   bool ahead;
++#ifdef BIRD_PACE_TRIAL
++   bool measure;
++#endif
 
     /* Recreate the surface */
     if (switch_mode)
-@@ -623,6 +765,17 @@ static void gfx_ctx_drm_swap_buffers(void *data)
+@@ -623,6 +789,19 @@ static void gfx_ctx_drm_swap_buffers(void *data)
     egl_swap_buffers(&drm->egl);
  #endif
 
++#ifdef BIRD_PACE_TRIAL
 +   /* Keep the new buffer separate from drm->next_bo. The previous
 +    * flip still owns that slot. Only the trial takes a buffer early. */
 +   measure = bird_pace.read && !bird_pace.blind && drm->interval;
@@ -226,18 +251,21 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 +         job = bird_pace_capture(drawn);
 +      handed = bird_pace_now();
 +   }
++#endif
 +
     /* I guess we have to wait for flip to have taken
      * place before another flip can be queued up.
      *
-@@ -630,15 +783,42 @@ static void gfx_ctx_drm_swap_buffers(void *data)
+@@ -630,15 +809,52 @@ static void gfx_ctx_drm_swap_buffers(void *data)
      * (nonblocking mode, so just drop the frame). */
     if (gfx_ctx_drm_wait_flip(drm, drm->interval))
 +   {
++#ifdef BIRD_PACE_TRIAL
 +      if (job >= 0)
 +         close(job);
 +      if (drawn)
 +         gbm_surface_release_buffer(drm->gbm_surface, drawn);
++#endif
        return;
 +   }
 +   bird_pace_over();
@@ -250,8 +278,11 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 +   /* Let the core send sound after its video callback. With a spare,
 +    * wait before reading the next input, even at zero head start. */
 +   ahead = max_swapchain_images >= 3;
++#ifdef BIRD_PACE_TRIAL
 +   if (!measure)
++#endif
 +      drawn = gbm_surface_lock_front_buffer(drm->gbm_surface);
++#ifdef BIRD_PACE_TRIAL
 +   if ((drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm, drawn)))
 +   {
 +      bird_pace_handed = handed;
@@ -264,6 +295,11 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
 +         close(job);
 +      bird_pace_idle(&bird_pace);
 +   }
++#else
++   drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm, drawn);
++   if (drm->waiting_for_flip)
++      bird_pace.repeats = 0;
++#endif
 
     /* Triple-buffered page flips */
 -   if (     max_swapchain_images >= 3
@@ -276,29 +312,33 @@ diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
  }
 
  static void gfx_ctx_drm_get_video_size(void *data,
-@@ -703,6 +883,13 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
+@@ -703,6 +919,15 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
 
     /* Make sure we acknowledge all page-flips. */
     gfx_ctx_drm_wait_flip(drm, true);
 +   bird_pace_over();
++#ifdef BIRD_PACE_TRIAL
 +   /* For a trial on a unit. */
 +   if (bird_pace.period && bird_pace.seen)
 +      fprintf(stderr, "Bird late reading: delay %d us, slowest frame %d us, lead %d us, late flips %u%s\n",
 +            (int)(bird_pace.delay / 1000), (int)(bird_pace.peak / 1000),
 +            (int)(bird_pace.lead / 1000), bird_pace.late, bird_pace.blind ? ", no GPU time" : "");
++#endif
 +   bird_pace.period = 0;
 
  #ifdef HAVE_EGL
     egl_destroy(&drm->egl);
-@@ -1064,6 +1251,11 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
+@@ -1064,6 +1289,13 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
        configuration_set_float(settings, settings->floats.video_refresh_rate, hz);
        bird_moved = true;
     }
 +   bird_pace_start(&bird_pace, g_drm_mode->clock
 +         ? (int64_t)g_drm_mode->htotal * g_drm_mode->vtotal * 1000000LL / g_drm_mode->clock : 0,
 +         bird_pace.refreshes);
++#ifdef BIRD_PACE_TRIAL
 +   if (settings->uints.video_max_swapchain_images > 3)
 +      bird_pace.delay = bird_pace.floor = bird_pace_floor(&bird_pace);
++#endif
 
     return true;
 
@@ -309,7 +349,7 @@ diff --git a/gfx/video_driver.c b/gfx/video_driver.c
  #endif
  }
 
-+#ifdef HAVE_KMS
++#if defined(HAVE_KMS) && defined(BIRD_PACE_TRIAL)
 +#include "../bird-pace.h"
 +extern struct bird_pace bird_pace;
 +void bird_pace_sleep(int64_t until);
@@ -431,7 +471,7 @@ diff --git a/gfx/video_driver.c b/gfx/video_driver.c
           || (runloop_st->flags & RUNLOOP_FLAG_FASTMOTION)
           || state_manager_frame_is_reversed();
 
-+#ifdef HAVE_KMS
++#if defined(HAVE_KMS) && defined(BIRD_PACE_TRIAL)
 +   if (bird_pace_frame(video_st, settings))
 +      return;
 +#endif
@@ -442,29 +482,34 @@ diff --git a/gfx/video_driver.c b/gfx/video_driver.c
 diff --git a/audio/drivers/pipewire.c b/audio/drivers/pipewire.c
 --- a/audio/drivers/pipewire.c
 +++ b/audio/drivers/pipewire.c
-@@ -139,6 +139,8 @@
+@@ -139,6 +139,10 @@
     struct spa_hook stream_listener;
     struct spa_audio_info_raw info;
     uint32_t highwater_mark;
++#ifdef BIRD_PACE_TRIAL
 +   uint32_t bird_take; /* size of the last graph cycle, in bytes */
 +   bool bird_short;    /* one or more short pulls since the last read */
++#endif
     uint32_t rate_control_size; /* birdOS: the buffer as rate control sees it */
     uint32_t frame_size;
     struct spa_ringbuffer ring;
-@@ -590,6 +592,9 @@
+@@ -590,6 +594,11 @@
     audio->stream = NULL;
  }
 
++#ifdef BIRD_PACE_TRIAL
 +/* A trial can count partial buffers as well as wholly silent ones. */
 +extern void bird_pace_pull(unsigned missing) __attribute__((weak));
++#endif
 +
  static void pwire_playback_process_cb(void *data)
  {
     void *p;
-@@ -652,6 +657,15 @@
+@@ -652,6 +661,17 @@
        }
     }
 
++#ifdef BIRD_PACE_TRIAL
 +   if (__atomic_load_n(&audio->bird_take, __ATOMIC_RELAXED))
 +   {
 +      __atomic_store_n(&audio->bird_take, n_bytes, __ATOMIC_RELAXED);
@@ -474,15 +519,17 @@ diff --git a/audio/drivers/pipewire.c b/audio/drivers/pipewire.c
 +   if (bird_pace_pull)
 +      bird_pace_pull(avail >= (int32_t)n_bytes ? 0 :
 +            n_bytes - (avail > 0 ? (uint32_t)avail : 0));
++#endif
     if (avail <= 0)
        /* fill rest buffer with silence */
        memset(p, 0x00, n_bytes);
-@@ -1154,6 +1168,40 @@
+@@ -1154,6 +1174,42 @@
     pw_thread_loop_unlock(audio->pw->thread_loop);
 
     return length;
 +}
 +
++#ifdef BIRD_PACE_TRIAL
 +/* Writer side only. Leave one graph cycle in the ring even if it is
 + * consumed just after this snapshot. Do not wait for a reconnect, take the
 + * graph lock or treat a stream error as a full buffer. */
@@ -515,7 +562,9 @@ diff --git a/audio/drivers/pipewire.c b/audio/drivers/pipewire.c
 +         (uint32_t)filled <= take)
 +      return 0;
 +   return (((uint32_t)filled - take) / a->frame_size) * 1000000000LL / a->rate;
- }
++}
++#endif
+-}
 
  static size_t pwire_buffer_size(void *data)
 diff --git a/command.c b/command.c
@@ -525,7 +574,7 @@ diff --git a/command.c b/command.c
     bool ret                    = false;
 
     struct bird_slot target = {0};
-+#ifdef HAVE_KMS
++#if defined(HAVE_KMS) && defined(BIRD_PACE_TRIAL)
 +   void bird_pace_break(void);
 +   bird_pace_break();
 +#endif
