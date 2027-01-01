@@ -8,14 +8,33 @@
 
 static int now, disk, partition, mark, noise, from, longest, watched;
 
+static int race, closed, opens, six;
+
 static long call(long number, long a, long b, long c)
 {
     switch (number) {
+    case SYS_openat:
+        assert(a == AT_FDCWD && c == 0);
+        if (!strcmp((char *)b, "bird")) {
+            if (now < partition) return -1;
+            assert(!opens);
+            opens++;
+            return 4;
+        }
+        assert(opens == 1);
+        if (!strcmp((char *)b, "p6")) return six && now >= mark ? 6 : -1;
+        assert(!strcmp((char *)b, "p2"));
+        return now >= mark ? 5 : -1;
+    case SYS_close:
+        assert(a == 3);
+        closed++;
+        return 0;
     case SYS_inotify_init1:
         return 3;
     case SYS_inotify_add_watch:
         assert(a == 3 && !strcmp((char *)b, watched++ ? "/run/bird" : "/dev"));
         from = now;
+        if (race) partition = mark = now; /* no event for earlier names */
         return 1;
     case SYS_faccessat:
         if (!strcmp((char *)b, "/run/bird/ahead")) {
@@ -68,8 +87,39 @@ static void check(int parent_ms, int part_ms, int finish, int success)
     with(0, parent_ms, part_ms, 0, finish, success);
 }
 
+/* With and without unrelated directory events. A failed open before a
+ * notification does not cost another 500 ms for the second partition. */
+static void reader(int first, int second, int during_watch, int finish, int success)
+{
+    char *paths[] = {"bird", "p6", "p2"};
+    for (noise = 0; noise < 2; noise++) for (six = 0; six < 2; six++) {
+        long bird = -1, data = -1;
+        now = watched = closed = opens = disk = 0;
+        race = during_watch;
+        partition = first;
+        mark = second;
+        longest = 500;
+        assert(open_partitions(3, paths, &bird, &data) == !success);
+        assert(now == finish && watched == !!(first || second));
+        if (success) {
+            assert(bird == 4 && data == (six ? 6 : 5));
+            assert(closed == watched);
+        }
+        race = 0;
+    }
+}
+
 int main(void)
 {
+    reader(0, 0, 0, 0, 1);
+    reader(40, 50, 1, 0, 1);
+    reader(0, 50, 1, 0, 1);
+    reader(0, 20, 0, 20, 1);
+    reader(20, 10, 0, 20, 1);
+    reader(120, 123, 0, 123, 1);
+    reader(499, 500, 0, 500, 1);
+    reader(499, 501, 0, 500, 0);
+    reader(9999, 10, 0, 500, 0);
     check(0, 0, 0, 1);
     check(30, 38, 38, 1);
     check(30, 50, 50, 1);

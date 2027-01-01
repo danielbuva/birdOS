@@ -1,0 +1,180 @@
+SPDX-License-Identifier: GPL-2.0-only
+Test kernel only, after kernel-split.patch. Trigger a demand read before the
+driver starts or after the driver takes the card. No change without BIRD_LATE_TEST.
+
+--- a/arch/arm64/mm/bird-late-test.h
++++ b/arch/arm64/mm/bird-late-test.h
+@@ -54,6 +54,7 @@
+ static u64 test_until, test_archive_until;
+ static u32 test_archive_hangs;
+ static u32 test_own;
++static u32 test_before, test_after, test_between, test_cleared, test_prefix;
+ static u32 test_rests, test_rounds, test_waits, test_over, test_gaps;
+ static bool test_driver;
+ static u32 test_right;
+@@ -127,6 +128,11 @@
+ 	test_archive_until = read_sysreg(cntvct_el0) + (u64)test_number("bird.late_archive=") * read_sysreg(cntfrq_el0) / 1000;
+ 	test_archive_hangs = test_number("bird.late_archive_read=");
+ 	test_own = test_number("bird.late_own=");
++	test_prefix = test_number("bird.late_prefix=");
++	test_cleared = test_number("bird.late_cleared=");
++	test_before = test_number("bird.late_before=");
++	test_after = test_number("bird.late_after=");
++	test_between = test_number("bird.late_between=");
+ 	test_rests = test_number("bird.late_disk=");
+ 	test_rounds = test_number("bird.late_rounds=");
+ 	test_waits = test_number("bird.late_wait=");
+@@ -180,7 +186,7 @@
+ 	int before = atomic_read(&misses);
+ 
+ 	/* The loader's read must not bring what this needs before the driver begins. */
+-	if (test_rests || test_waits || test_over || test_gaps) {
++	if (test_prefix || test_cleared || test_before || test_after || test_between || test_rests || test_waits || test_over || test_gaps) {
+ 		WRITE_ONCE(test_until, 0);
+ 		return;
+ 	}
+@@ -403,9 +409,59 @@
+ 		pr_info("test: no restart\n");
+ }
+ 
++static __always_inline unsigned long block_start(unsigned int i);
++
++static noinline int bird_late_part(unsigned int i);
++
++/* Leave the next piece on the card at the first scan. Use the same
++ * checked, one-piece read as the background thread. A concurrent fault
++ * can get there first, so the board checks the actual command order. */
++static void test_to_piece(unsigned int which)
++{
++	unsigned int block = which >> 8, piece = which & 255;
++	unsigned int i = driver, part = 0, tries = 4096;
++
++	while (i < table.blocks && tries-- && (i < block || (i == block && part < piece))) {
++		int got = bird_late_part(i);
++
++		if (got == 1) {
++			i++;
++			part = 0;
++		} else if (!got) {
++			part++;
++		} else if (got == -EAGAIN) {
++			usleep_range(50, 100);
++		} else {
++			break;
++		}
++	}
++}
++
++/* Ask for the selected block through a real fault, with no other test
++ * needing the card. Its position can differ between links. */
++static void test_want(unsigned int block)
++{
++	if (block >= driver && block < table.blocks && bird_late_itself())
++		(void)READ_ONCE(*(u32 *)block_start(block));
++}
++
++/* A demand read after sampling the switch and before acting on it. */
++void bird_late_test_absent(void);
++void bird_late_test_absent(void)
++{
++	test_want(test_between);
++}
++
+ /* That one is late code too, and in an ordinary case nobody may need it here. U-Boot brings all of it. */
+ static __always_inline void test_gap(unsigned int when)
+ {
++	if (when == 5 && (test_before || test_prefix)) {
++		while (READ_ONCE(test_until))
++			usleep_range(50, 100);
++		if (test_prefix)
++			test_to_piece(test_prefix);
++		test_want(test_before);
++	}
+ 	if (test_gaps && test_gaps < 6 && (test_gaps < 4 ? 1 : test_gaps) == when && bird_late_itself()) {
+ 		/* Until bird_late_test() has run nothing arrives. */
+ 		while (READ_ONCE(test_until))
+@@ -414,7 +470,6 @@
+ 	}
+ }
+ 
+-static __always_inline unsigned long block_start(unsigned int i);
+ static atomic_t event_number = ATOMIC_INIT(0), event_blocks = ATOMIC_INIT(0), event_most = ATOMIC_INIT(0);
+ 
+ /* The next block that nobody has needed yet, some word of it. Its sum says whether it is right. */
+@@ -519,9 +574,20 @@
+ 	unsigned long flags;
+ 	struct bio *bio;
+ 
+-	if (test_waits == 3) {
++	if (test_after) {
++		/* Opening the disk would itself fetch some of the code under test. */
++		while (now() < limit && !bird_card_ready())
++			usleep_range(100, 200);
++		if (bird_card_ready())
++			test_want(test_after);
++	}
++	if (test_waits == 3 || test_cleared) {
+ 		while (readl((void __iomem *)fix_to_virt(FIX_BIRD_CLOCK) + offset_in_page(COUNT)) & 0xff)
+ 			msleep(1);
++		if (test_cleared) {
++			test_want(test_cleared);
++			return;
++		}
+ 		if (rest_probe[6](6) == 6 * 2654435761u + 111)	/* nobody else needs its block */
+ 			pr_info("test: no restart\n");
+ 	} else if (test_waits) {
+--- a/drivers/mmc/host/sunxi-mmc.c
++++ b/drivers/mmc/host/sunxi-mmc.c
+@@ -1264,6 +1264,10 @@
+ 	if (host->bird)
+ 		bird_late_event();
+ 	if (host->bird && ios->power_mode == MMC_POWER_OFF) {
++#ifdef BIRD_LATE_TEST
++		if (bird_late_itself())
++			pr_info("test: TF1 power off before the last block\n");
++#endif
+ 		/*
+ 		 * Linux gives the card up, or resets it, because of errors. That takes long and may need any code, so what is
+ 		 * still on the card comes first. Either Linux has it on four lines, or the loader left it like that.
+@@ -1830,11 +1834,27 @@
+ 	pm_runtime_put_autosuspend(host->dev);
+ }
+ 
++#ifdef BIRD_LATE_TEST
++extern void bird_late_test_absent(void);
++static int test_get_cd(struct mmc_host *mmc)
++{
++	int present = mmc_gpio_get_cd(mmc);
++
++	if (mmc->index == 0 && !present)
++		bird_late_test_absent();
++	return present;
++}
++#endif
++
+ static const struct mmc_host_ops sunxi_mmc_ops = {
+ 	.request	 = sunxi_mmc_request,
+ 	.set_ios	 = sunxi_mmc_set_ios,
+ 	.get_ro		 = mmc_gpio_get_ro,
++#ifdef BIRD_LATE_TEST
++	.get_cd		 = test_get_cd,
++#else
+ 	.get_cd		 = mmc_gpio_get_cd,
++#endif
+ 	.enable_sdio_irq = sunxi_mmc_enable_sdio_irq,
+ 	.start_signal_voltage_switch = sunxi_mmc_volt_switch,
+ 	.card_hw_reset	 = sunxi_mmc_hw_reset,
+--- a/arch/arm64/mm/bird-late-trail.h
++++ b/arch/arm64/mm/bird-late-trail.h
+@@ -265,8 +265,9 @@
+ 	bird_trail_tasks();
+-	/* Through a pointer, so that order.py doesn't bring all of printk() to the front. */
+-	READ_ONCE(trail_messages)();
+ #ifdef BIRD_LATE_TEST
++	/* The log reader below can itself need code still on the card. */
+ 	trail.text[trail_at] = 0;
+ 	test_say(trail.text);
+ #endif
++	/* Through a pointer, so that order.py doesn't bring all of printk() to the front. */
++	READ_ONCE(trail_messages)();
+ }

@@ -5,7 +5,7 @@
  * it has the partitions open. It waits for the same card, so it's a moment behind,
  * and the shell would end it without its mark. */
 enum { SYS_inotify_init1 = 26, SYS_inotify_add_watch = 27, SYS_faccessat = 48,
-       SYS_read = 63, SYS_ppoll = 73, SYS_exit = 93 };
+       SYS_openat = 56, SYS_close = 57, SYS_read = 63, SYS_ppoll = 73, SYS_exit = 93 };
 enum { IN_NONBLOCK = 04000, IN_CREATE = 0x100, IN_MOVED_TO = 0x80,
        AT_FDCWD = -100, POLLIN = 1 };
 
@@ -30,14 +30,46 @@ struct limit { long sec, nsec; };
 
 /* Subscribe before checking. Linux's raw ppoll writes back the
  * remaining timeout, so unrelated events cannot restart it. */
-static int wait_file(int fd, const char *path, struct limit *left) {
-    struct { int fd; short events, revents; } poll = { fd, POLLIN, 0 };
-    char events[512];
-    while (call(SYS_faccessat, AT_FDCWD, (long)path, 0)) {
-        long n = left->nsec ? call(SYS_ppoll, (long)&poll, 1, (long)left) : 0;
-        if (n <= 0 || call(SYS_read, fd, (long)events, sizeof(events)) <= 0)
-            return 1;
+enum { EVENT_BYTES = 512 };
+struct listener { int fd; short events, revents; };
+static inline int wait_change(int fd, struct listener *poll, struct limit *left, char events[static EVENT_BYTES]) {
+    long n = left->nsec ? call(SYS_ppoll, (long)poll, 1, (long)left) : 0;
+    return n > 0 && call(SYS_read, fd, (long)events, EVENT_BYTES) > 0;
+}
+
+#if defined(BIRD_WAIT_READER) || defined(BIRD_HOST)
+/* bird-ahead. The node for BIRD can arrive before the one for data.
+ * Watch only if needed. Look again after subscribing so a node created
+ * just before the watch cannot leave us asleep. On failure the reader
+ * exits without a mark and the kernel closes any open descriptors. */
+static int open_partitions(int count, char **paths, long *bird, long *data) {
+    char events[EVENT_BYTES];
+    struct listener watch = { -1, POLLIN, 0 };
+    struct limit left = { 0, 500000000 };
+    for (;;) {
+        if (*bird < 0) *bird = call(SYS_openat, AT_FDCWD, (long)paths[0], 0);
+        if (*bird >= 0) {
+            for (int i = 1; i < count && *data < 0; i++)
+                *data = call(SYS_openat, AT_FDCWD, (long)paths[i], 0);
+            if (*data >= 0) break;
+        }
+        if (watch.fd < 0) {
+            watch.fd = (int)call(SYS_inotify_init1, IN_NONBLOCK, 0, 0);
+            if (watch.fd < 0 || call(SYS_inotify_add_watch, watch.fd, (long)"/dev", IN_CREATE | IN_MOVED_TO) < 0)
+                return 1;
+        } else if (!wait_change(watch.fd, &watch, &left, events)) return 1;
     }
+    if (watch.fd >= 0) call(SYS_close, watch.fd, 0, 0);
+    return 0;
+}
+#endif
+
+#ifndef BIRD_WAIT_READER
+static int wait_file(int fd, const char *path, struct limit *left) {
+    struct listener poll = { fd, POLLIN, 0 };
+    char events[EVENT_BYTES];
+    while (call(SYS_faccessat, AT_FDCWD, (long)path, 0))
+        if (!wait_change(fd, &poll, left, events)) return 1;
     return 0;
 }
 
@@ -65,4 +97,5 @@ static void start_c(long *stack) {
     for (;;) call(SYS_exit, status, 0, 0);
 }
 __asm__(".globl _start\n_start: mov x0, sp\nb start_c\n");
+#endif
 #endif

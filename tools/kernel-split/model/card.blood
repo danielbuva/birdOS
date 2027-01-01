@@ -41,6 +41,12 @@ pub struct Slot {
     pub chk: u8,
     /// The driver: 0 waits, 1 begins, 2 the card is there and may be mounted, 3 sets it up anew after an error, before that.
     pub drv: u8,
+    /// The initial scan. The switch can bounce independently of the data lines.
+    pub seen: bool,
+    pub absent: u8,
+    /// Failed attempts at this block. A driver draining the card has its own budget.
+    pub errors: u8,
+    pub drain: u8,
     /// So often it still asks the card before it takes the controller. With flag 4.
     pub asks: u8,
     pub itself: bool,
@@ -71,7 +77,7 @@ pub struct Slot {
 
 @derive(Eq, Ord, Hash, Copy)
 pub enum Do {
-    Sends { good: bool }, Checks, Driver, Speaks, Answers { good: bool }, Takes, Up, Second, Lacks { c: u8, b: u8, hard: bool }, Reads { c: u8 }, Read { c: u8, good: bool }, Puts { c: u8 },
+    Sends { good: bool }, Checks, Driver, Detect { present: bool }, Speaks, Answers { good: bool }, Takes, Up, Second, Lacks { c: u8, b: u8, hard: bool }, Reads { c: u8 }, Read { c: u8, good: bool }, Puts { c: u8 },
     Limit { c: u8 }, Asks { plan: u8 }, Does, Ends { good: bool }, Says, Stop, Hangs, TimesOut, Fixes, Fixed, Begins, TReads, TRead { good: bool }, TChecks, Finished, Rest,
 }
 
@@ -106,8 +112,21 @@ pub struct Card {
     /// A card that brings nothing right any more.
     pub broken: bool = false,
     pub most: u8 = 1u8,
-    pub tries: u8 = 2u8,
+    /// Separate budgets for a missing answer and for a negative get_cd(). A negative
+    /// sample need not bring a second edge. The driver must finish the scan itself.
+    pub tries: u8 = 6u8,
+    pub absent: u8 = 0u8,
+    pub recheck: bool = true,
+    pub check_return: bool = true,
+    /// For long bursts, spend the entire fault budget on reads of missing blocks.
+    pub reads_only: bool = false,
+    pub requests: u8 = 2u8,
 }
+
+// Tests with either fault budget check first-start progress as well as
+// eventual progress. The individual safety tests can then give the specific
+// counterexample (two owners, an unnecessary restart, a lost scan, ...).
+fn checks_progress(m: Card) -> bool { m.absent != 0u8 || m.reads_only }
 
 fn lack(s: Slot, c: u8) -> Lack { if c == 0u8 { s.a } else { s.b } }
 
@@ -134,7 +153,7 @@ fn again(m: Card, s: Slot, excuse: bool) -> Slot {
     let t = s
     t.over = true
     if s.drv == 2u8 && !excuse { t.wrong = 2u8 }
-    if s.faults == m.most && !m.broken { t.wrong = 4u8 }
+    if s.faults == m.most && !m.broken && s.absent < 4u8 { t.wrong = 4u8 }
     t
 }
 
@@ -162,6 +181,7 @@ impl verify.Named<Do> for Card {
             Do.Sends { good } => if good { "the loader's read is over" } else { "the loader's read is over, with a damaged block" },
             Do.Checks => "the thread checks what the loader's read brought",
             Do.Driver => "the driver begins",
+            Do.Detect { present } => if present { "the switch says present" } else { "the switch says absent" },
             Do.Speaks => "it asks the card something",
             Do.Answers { good } => if good { "the card answers" } else { "the card doesn't answer" },
             Do.Takes => "the driver takes the controller",
@@ -193,8 +213,8 @@ impl verify.Named<Do> for Card {
 
 impl verify.Model<Slot, Do> for Card {
     fn init(m: Self, mut out: Vec<Slot>) {
-        out.push(Slot { a: none_lacks(), b: none_lacks(), t: 0u8, front: 0u8, bad: 0u8, got: 0u8, done: 0u8, gone: 0u8, chk: 0u8, drv: 0u8, asks: 2u8,
-            itself: true, ready: false, flag: 0u8, ours: false, q: Q_NONE, ask: false, mine: false, plan: 0u8, app: false, requests: 2u8, faults: m.most, over: false, still: false, fix: 0u8, gave: false, wrong: 0u8 })
+        out.push(Slot { a: none_lacks(), b: none_lacks(), t: 0u8, front: 0u8, bad: 0u8, got: 0u8, done: 0u8, gone: 0u8, chk: 0u8, drv: 0u8, asks: 2u8, seen: false, absent: 0u8, errors: 0u8, drain: 0u8,
+            itself: true, ready: false, flag: 0u8, ours: false, q: Q_NONE, ask: false, mine: false, plan: 0u8, app: false, requests: m.requests, faults: m.most, over: false, still: false, fix: 0u8, gave: false, wrong: 0u8 })
     }
 
     fn actions(m: Self, s: Slot, mut out: Vec<Do>) {
@@ -202,27 +222,32 @@ impl verify.Model<Slot, Do> for Card {
             out.push(Do.Rest)
             return
         }
-        if s.chk == 2u8 && s.drv == 2u8 && !s.itself && s.a.want == 0u8 && s.b.want == 0u8 && s.q == Q_NONE { out.push(Do.Rest) }
+        if card_done(s) { out.push(Do.Rest) }
         let fails = s.faults != 0u8 || m.broken
+        let other = fails && !m.reads_only
         if s.drv == 0u8 {
             if s.front == 0u8 {
-                if !m.broken { out.push(Do.Sends { good: true }) }
-                if fails { out.push(Do.Sends { good: false }) }
+                if !m.broken || m.reads_only { out.push(Do.Sends { good: true }) }
+                if other { out.push(Do.Sends { good: false }) }
             }
             if s.front == 1u8 || s.front == 2u8 { out.push(Do.Checks) }
             if s.front == 3u8 { out.push(Do.Driver) }
         }
         // The driver's own work and its interrupts may be meant for core 0.
         if !stuck(s.a) {
-            if s.drv == 1u8 && m.leaves_alone && s.plan == 0u8 && (s.flag == 0u8 || !m.asks_flag) {
+            if s.drv == 1u8 && !s.seen && !s.mine {
+                out.push(Do.Detect { present: true })
+                if s.absent < m.absent { out.push(Do.Detect { present: false }) }
+            }
+            if s.drv == 1u8 && s.seen && m.leaves_alone && s.plan == 0u8 && (s.flag == 0u8 || !m.asks_flag) {
                 if s.asks != 0u8 { out.push(Do.Speaks) } else { out.push(Do.Takes) }
             }
-            if s.drv == 1u8 && !m.leaves_alone { out.push(Do.Up) }
+            if s.drv == 1u8 && s.seen && !m.leaves_alone { out.push(Do.Up) }
             if s.drv == 3u8 || (s.drv == 2u8 && !s.ready && s.itself && s.fix == 0u8) { out.push(Do.Up) }
         }
         if s.flag == 4u8 {
-            if !m.broken { out.push(Do.Answers { good: true }) }
-            if fails { out.push(Do.Answers { good: false }) }
+            if !m.broken || m.reads_only { out.push(Do.Answers { good: true }) }
+            if other { out.push(Do.Answers { good: false }) }
         }
         for c: u8 in 0..2u8 {
             let x = lack(s, c)
@@ -265,11 +290,11 @@ impl verify.Model<Slot, Do> for Card {
             let waits = (s.plan == 1u8 && m.write_waits) || (s.plan == 2u8 && m.reset_waits)
             if s.app && s.q == Q_NONE && !s.ours && !stuck(s.a) { out.push(Do.Second) }
             // The lock: not while somebody reads for himself.
-            if s.mine && (s.plan == 1u8 || s.plan == 2u8) && s.t == 0u8 && s.flag == 0u8 && !s.ours && (s.chk == 2u8 || !waits) { out.push(Do.Does) }
+            if s.mine && (s.plan == 1u8 || s.plan == 2u8) && s.t == 0u8 && s.flag == 0u8 && !s.ours && (s.chk == 2u8 || s.gave || !waits) { out.push(Do.Does) }
             if s.q == Q_RUNS && !s.ours && !stuck(s.a) {
                 out.push(Do.Ends { good: true })
-                if fails { out.push(Do.Ends { good: false }) }
-                if m.fast && fails { out.push(Do.Hangs) }
+                if other { out.push(Do.Ends { good: false }) }
+                if m.fast && other { out.push(Do.Hangs) }
             }
             if s.q == Q_HANGS && !s.ours && !stuck(s.a) { out.push(Do.TimesOut) }
             if s.fix == 1u8 && !stuck(s.b) && !s.ours && s.flag == 0u8 && s.t == 0u8 && (s.chk == 2u8 || s.gave || !m.reads_first) { out.push(Do.Fixes) }
@@ -278,7 +303,7 @@ impl verify.Model<Slot, Do> for Card {
             if (s.q == Q_FAILED || s.q == Q_STOPS || s.q == Q_STOPPED) && !stuck(s.b) && !s.ours && (s.fix == 0u8 || s.fix == 3u8) { out.push(Do.Stop) }
             if s.itself && !stuck(s.b) {
                 if s.drv == 2u8 && s.t == 0u8 && !s.mine && s.ready { out.push(Do.Begins) }
-                let mayread = s.t == 1u8 || (s.fix == 1u8 && s.t == 0u8 && !s.gave && m.reads_first && in_reach(m, s)) || (s.t == 0u8 && s.mine && (s.plan == 1u8 || s.plan == 2u8) && in_reach(m, s))
+                let mayread = s.t == 1u8 || (s.fix == 1u8 && s.t == 0u8 && !s.gave && m.reads_first && in_reach(m, s)) || (s.t == 0u8 && !s.gave && s.mine && (s.plan == 1u8 || s.plan == 2u8) && in_reach(m, s))
                 if mayread && s.flag == 0u8 && s.chk < 2u8 { out.push(Do.TReads) }
                 if s.t == 2u8 {
                     if !m.broken && !has(s.gone, s.chk) { out.push(Do.TRead { good: true }) }
@@ -288,6 +313,8 @@ impl verify.Model<Slot, Do> for Card {
                 if s.drv == 2u8 && s.chk == 2u8 && (s.t == 0u8 || s.t == 1u8) && s.flag == 0u8 { out.push(Do.Finished) }
             }
         }
+        // Let time pass without hiding a state in which no action is possible.
+        if out.len() > 0 && !card_done(s) { out.push(Do.Rest) }
     }
 
     fn step(m: Self, s: Slot, a: Do) -> Option<Slot> {
@@ -298,6 +325,18 @@ impl verify.Model<Slot, Do> for Card {
                 if !good && s.faults != 0u8 { t.faults -= 1u8 } },
             Do.Checks => { if s.front == 2u8 { t = again(m, s, false) } else { t.front = 3u8 } },
             Do.Driver => { t.drv = 1u8 },
+            Do.Detect { present } => {
+                if present {
+                    t.seen = true
+                    t.absent = 0u8
+                } else {
+                    t.absent += 1u8
+                    if !m.recheck {
+                        // Power off, release the host and leave the scan without another look.
+                        t.mine = true
+                        t.plan = 2u8
+                    } else if t.absent == 4u8 { t = again(m, t, true) }
+                } },
             Do.Speaks => {
                 if s.ours { t.wrong = 1u8 }
                 t.flag = 4u8 },
@@ -361,7 +400,7 @@ impl verify.Model<Slot, Do> for Card {
                 t = once_more(t, b)
                 x.errs += 1u8
                 t = put_lack(t, c, x)
-                if x.errs > m.tries { t = again(m, t, m.broken) } },
+                if x.errs > m.tries { t = again(m, t, m.broken || x.errs >= 7u8) } },
             Do.Limit { .. } => { t = again(m, s, m.broken || s.gave) },
             Do.Asks { plan } => {
                 t.mine = true
@@ -370,6 +409,8 @@ impl verify.Model<Slot, Do> for Card {
                 t.requests -= 1u8
                 if plan == 0u8 || plan == 3u8 { t.q = Q_RUNS } },
             Do.Does => {
+                if !s.seen { t.wrong = 6u8 }
+                if s.gave && s.chk < 2u8 { t.wrong = 7u8 }
                 if s.plan == 1u8 {
                     t.gone = 3u8
                     t.q = Q_RUNS
@@ -396,6 +437,7 @@ impl verify.Model<Slot, Do> for Card {
                 t.q = Q_FAILED
                 t.still = true },
             Do.Fixes => {
+                if s.gave && s.chk < 2u8 && m.stop_first { t.wrong = 7u8 }
                 t.fix = 2u8
                 t.ready = false },
             Do.Fixed => {
@@ -427,15 +469,28 @@ impl verify.Model<Slot, Do> for Card {
                 t.t = 3u8 },
             Do.TChecks => {
                 t.flag = 0u8
-                t.t = if s.mine { 0u8 } else { 1u8 }
-                if !has(s.bad, s.chk) { t.chk += 1u8 } else {
+                // The thread gives back the host between blocks and between retries.
+                t.t = 0u8
+                if !has(s.bad, s.chk) {
+                    t.chk += 1u8
+                    t.errors = 0u8
+                    t.drain = 0u8
+                } else {
                     t = once_more(t, s.chk)
-                    if s.fix == 1u8 {
+                    if s.mine { t.drain += 1u8 } else { t.errors += 1u8 }
+                    if s.mine && !m.check_return && (m.stop_first || s.fix == 1u8) {
+                        // The stop mutation needs this loss during a stuck request.
+                        // The time limit may return false even before all attempts are used.
                         t.gave = true
-                        return .Some(t)
-                    }
-                    // A writer doesn't wait for ever.
-                    if m.broken && s.mine { return .Some(again(m, t, true)) }
+                    } else if s.mine && t.drain >= 7u8 {
+                        // A write can fail. A reset must wait for the whole kernel.
+                        if s.plan == 1u8 {
+                            t.mine = false
+                            t.plan = 0u8
+                            t.drain = 0u8
+                        } else { t = again(m, t, true) }
+                    // The restart includes the shutdown handshake in close_tests.blood.
+                    } else if t.errors == 16u8 { t = again(m, t, true) }
                 } },
             Do.Finished => {
                 t.t = 0u8
@@ -447,6 +502,14 @@ impl verify.Model<Slot, Do> for Card {
     }
 
     fn check(m: Self, s: Slot, mut broken: Vec<verify.FailureId>) {
+        if s.wrong == 6u8 { broken.push(verify.FailureId.invariant("card-scan", verify.FailureKind.Custom("a negative sample leaves the disk missing"))) }
+        if s.wrong == 7u8 { broken.push(verify.FailureId.invariant("card-gave", verify.FailureKind.Custom("a reset or write followed a failed read of the remaining code"))) }
+        // A bad first read must end the start. After it passes verification,
+        // even a hanging driver request counts against the same allowance.
+        if checks_progress(m) && s.over && s.front != 2u8 && !m.broken &&
+           s.absent < 4u8 && m.most - s.faults < 7u8 {
+            broken.push(verify.FailureId.invariant("card-brief", verify.FailureKind.Custom("a short fault ended the start")))
+        }
         if s.wrong == 3u8 { broken.push(verify.FailureId.invariant("card-junk", verify.FailureKind.Custom("code runs that isn't what was packed"))) }
         if s.wrong == 1u8 { broken.push(verify.FailureId.invariant("card-two", verify.FailureKind.Custom("two use the controller at once"))) }
         if s.wrong == 2u8 { broken.push(verify.FailureId.invariant("card-mounted", verify.FailureKind.Custom("a restart while storage may be mounted, though the card can be read"))) }
@@ -461,20 +524,52 @@ impl verify.Model<Slot, Do> for Card {
     }
 }
 
-pub fn card(name: str, m: Card, broken: bool) needs { std.test.Asserts } {
+fn card_done(s: Slot) -> bool {
+    s.chk == 2u8 && s.drv == 2u8 && !s.itself && s.a.want == 0u8 && s.b.want == 0u8 && s.q == Q_NONE && !s.mine
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum CardGoal { DiskOrRestart }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum CardLaw { Required }
+
+/// Requests and new faults are optional, all other steps are finite. Standing
+/// still cannot force either a new user of missing code or a new disk request.
+impl verify.Temporal<Slot, Do, CardGoal, CardLaw> for Card {
+    fn law(_m: Self, a: Do) -> Option<CardLaw> {
+        match (a) {
+            Do.Rest | Do.Asks { .. } | Do.Lacks { .. } => Option<CardLaw>.None,
+            _ => .Some(CardLaw.Required),
+        }
+    }
+    fn law_bit(_m: Self, _l: CardLaw) -> u8 { 0u8 }
+    fn holds(_m: Self, _p: CardGoal, s: Slot) -> bool { s.over || card_done(s) }
+    fn properties(_m: Self, mut props: Vec<verify.Property<CardGoal>>, mut fair: Vec<verify.Fairness<CardLaw>>) {
+        props.push(verify.Property.Eventually { pred: CardGoal.DiskOrRestart })
+        fair.push(verify.Fairness.Weak { law: CardLaw.Required })
+    }
+}
+
+pub fn card(name: str, m: Card, broken: str) needs { std.test.Asserts } {
     let sp = verify.spec<Card, Slot, Do>(m)
     let found = sp.try_explore(.{ name: name.clone(), deadlock: true, max_states: .Some(20000000u64) })
     match (found.verdict) {
         verify.Proof.Proved { stats } => {
             if stats is verify.ProofStats.Graph { states, edges, .. } { let _x = dbg("${name}: PROVED states=${states} edges=${edges}") }
-            assert !broken
+            assert broken == ""
+            if checks_progress(m) {
+                let live = sp.try_liveness(found.space.clone(), .{ name: name.clone() })
+                if live is verify.Proof.Violated { detail, .. } { let _x = dbg("progress: ${detail}") }
+                assert live is verify.Proof.Proved { .. }
+            }
         },
         verify.Proof.Violated { detail, witness, .. } => {
             let _x = dbg("${name}: VIOLATED ${detail}")
             if witness is verify.Witness.Trace { steps, .. } {
                 for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
             }
-            assert broken
+            assert broken != "" && "${detail}".contains(broken)
         },
         _ => {
             let _x = dbg("${name}: NO VERDICT")

@@ -27,7 +27,7 @@ def plain(data):
     return out + data
 
 
-def names(archive):
+def names(archive, *, single=False):
     """{path: (mode, links, content)} of what plain() gave, in its order."""
     found, at = {}, 0
     while at < len(archive):
@@ -36,24 +36,36 @@ def names(archive):
                 raise ValueError('not a newc archive')
             break
         field = [int(archive[at + 6 + 8 * i:at + 14 + 8 * i], 16) for i in range(13)]
+        if single:
+            raw = archive[at + 110:at + 110 + field[11]]
+            if not raw.endswith(b'\0') or b'\0' in raw[:-1]:
+                raise ValueError('a broken name in the second archive')
         name = archive[at + 110:at + 109 + field[11]].decode()
         data = at + 110 + field[11] + 3 & ~3
         at = data + field[6] + 3 & ~3
         if at > len(archive):
             raise ValueError('a cut archive')
         if name == 'TRAILER!!!':
+            # Linux accepts stacked archives. bird-early-init returns at
+            # the first trailer, so it would never unpack the rest.
+            if single:
+                if field[6] or archive[at:].strip(b'\0'):
+                    raise ValueError('data after the second archive')
+                return found
             at += -at % 4
             while archive[at:at + 1] == b'\0':
                 at += 1
             continue
         path = name.removeprefix('./').strip('/') or '.'
         found.setdefault(path, []).append((field[1], field[4], archive[data:data + field[6]]))
+    if single and found:
+        raise ValueError('the second archive has no trailer')
     return found
 
 
 def fit(first, second):
     """Raise ValueError unless SECOND may be laid over what FIRST has made. Both as plain() gives them; FIRST may be None."""
-    here, there = names(first) if first is not None else {}, names(second)
+    here, there = names(first) if first is not None else {}, names(second, single=True)
     if not there:
         raise ValueError('the second archive is empty')
     for path, entries in there.items():

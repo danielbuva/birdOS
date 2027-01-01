@@ -21,7 +21,7 @@
  * SYSTEM is left alone.
  *
  * STORAGE is /storage's file, by the name the hook knows it by: the tools that make a card
- * rename it. Only a program built with -DBIRD_STORAGE_TOO=1 uses it. That one leaves a copy of
+ * rename it. A build with BIRD_STORAGE_TOO set to 1 or 2 leaves a copy of
  * itself behind that does the same for this ext4 file system, which is opened only after the
  * check of the release. Everything on it is one small read after another, each waited for: the file system's
  * own first blocks, the folders that mount-storage.sh joins, what the hand-over
@@ -29,7 +29,8 @@
  * file through its memory, so what the copy has read by then is a copy in RAM. It goes one level of
  * folders at a time, and asks for all of a level before it waits for the first piece.
  * It never writes and never mounts. Whatever it finds wrong ends that one way, and Linux still
- * reads and checks everything itself.
+ * reads and checks everything itself. With 2, paths through the same folder share the work.
+ * A hint never stands in for the filesystem's own read or check.
  * Exit status: 0 asked, 1 nothing asked. Freestanding AArch64 Linux.
  */
 #ifndef BIRD_STORAGE_TOO
@@ -103,9 +104,10 @@ static unsigned per_group, inodes, inode_size, group_size;
 
 static int place(struct way *way, u64 number) {
     unsigned group = (unsigned)((number - 1) / per_group);
-    const u8 *g = groups + group * group_size;
+    const u8 *g;
     u64 table, from, used, here;
     if (!number || number > inodes || group >= PAGE / group_size) return 0; /* no product: a damaged number may wrap */
+    g = groups + group * group_size;
     table = le(g + 8, 4) | (group_size >= 64 ? le(g + 40, 4) << 32 : 0);
     used = per_group - (le(g + 28, 2) | (group_size >= 64 ? le(g + 50, 2) << 16 : 0));
     way->inode = table * PAGE + (number - 1) % per_group * inode_size;
@@ -135,6 +137,20 @@ static void open_way(long fd, struct way *way) {
     const u8 *extents = inode + 40;
     unsigned kind, many, left;
     if (!*way->rest && way->only_look) { way->rest = 0; return; }
+#if BIRD_STORAGE_TOO == 2
+    /* Earlier ways still going at this level have read and checked a
+     * folder. A last name could be a file or a look only. Leave it alone. */
+    if (*way->rest) {
+        for (const struct way *other = ways; other < way; other++) {
+            if (!other->rest || other->inode != way->inode) continue;
+            for (unsigned i = 0; i < PIECES; i++) {
+                way->at[i] = other->at[i];
+                way->pages[i] = other->pages[i];
+            }
+            return;
+        }
+    }
+#endif
     if (read_at(fd, inode, sizeof inode, way->inode) != (long)sizeof inode) { way->rest = 0; return; }
     kind = inode[1] >> 4;
     many = (unsigned)le(extents + 2, 2);
@@ -164,7 +180,18 @@ static void step(long fd, struct way *way) {
     way->rest = 0;
     for (unsigned i = 0; i < PIECES; i++)
         for (unsigned p = 0; p < way->pages[i]; p++) {
-            if (read_at(fd, page, PAGE, way->at[i] + (u64)p * PAGE) != (long)PAGE) return;
+            u64 from = way->at[i] + (u64)p * PAGE;
+#if BIRD_STORAGE_TOO == 2
+            /* The one page already here. A short read spoils it too. */
+            static u64 saved;
+            if (!saved || from != saved) {
+                saved = 0;
+                if (read_at(fd, page, PAGE, from) != (long)PAGE) return;
+                saved = from;
+            }
+#else
+            if (read_at(fd, page, PAGE, from) != (long)PAGE) return;
+#endif
             for (unsigned at = 0, size; at + 8 <= PAGE; at += size) {
                 const u8 *e = page + at;
                 unsigned n = 0;
@@ -201,8 +228,18 @@ static void storage(const char *file) {
     add(looked_at, COUNT(looked_at), 1);
     for (int busy = 1; busy;) {
         busy = 0;
-        for (unsigned i = 0; i < count; i++)
-            if (ways[i].rest) busy = 1, ask(fd, ways[i].near, (u64)ways[i].near_pages * PAGE);
+        for (unsigned i = 0; i < count; i++) {
+            if (!ways[i].rest) continue;
+            busy = 1;
+#if BIRD_STORAGE_TOO == 2
+            /* Ask once per inode window at this level, in first-use order. */
+            unsigned j = 0;
+            while (j < i && (!ways[j].rest || ways[j].near != ways[i].near ||
+                             ways[j].near_pages != ways[i].near_pages)) j++;
+            if (j < i) continue;
+#endif
+            ask(fd, ways[i].near, (u64)ways[i].near_pages * PAGE);
+        }
         for (unsigned i = 0; i < count; i++)
             if (ways[i].rest) open_way(fd, ways + i);
         for (unsigned i = 0; i < count; i++)

@@ -140,7 +140,18 @@ static int run(char **argv, char **envp) {
 
 static u32 le16(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8; }
 static u32 le32(const u8 *p) { return le16(p) | le16(p + 2) << 16; }
-static u64 le64(const u8 *p) { return (u64)le32(p) | (u64)le32(p + 4) << 32; }
+#ifndef BIRD_SEAL_READS
+#define BIRD_SEAL_READS 0
+#endif
+static u64 le64(const u8 *p) {
+#if BIRD_SEAL_READS && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    u64 w;
+    __builtin_memcpy(&w, p, sizeof w);
+    return w;
+#else
+    return (u64)le32(p) | (u64)le32(p + 4) << 32;
+#endif
+}
 static void put64(u8 *p, u64 v) { int i; for (i = 0; i < 8; i++) p[i] = (u8)(v >> (8 * i)); }
 
 struct digest { u64 a, b, bytes; };
@@ -149,6 +160,12 @@ struct digest { u64 a, b, bytes; };
  * changes, not against someone forging a seal: whoever can write the seal
  * can write the files. Every length here is a multiple of 8. */
 static void absorb(struct digest *d, const u8 *p, u64 n) {
+#if BIRD_SEAL_READS && defined(EARLY_FATSEAL_PART)
+    /* Only bird-ahead, which can neither check nor make a seal. */
+    (void)d;
+    (void)p;
+    (void)n;
+#else
     u64 i;
     for (i = 0; i + 8 <= n; i += 8) {
         u64 w = le64(p + i);
@@ -158,6 +175,7 @@ static void absorb(struct digest *d, const u8 *p, u64 n) {
         d->b ^= d->b >> 31;
     }
     d->bytes += n;
+#endif
 }
 
 /* In pieces of the kernel's read-ahead window. One 1 MiB request makes Linux

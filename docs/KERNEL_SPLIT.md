@@ -1,10 +1,28 @@
 # How much Linux has to arrive before the menu?
 
-An experiment in making the start faster: load only the part of Linux that the menu needs, and bring the rest in
-afterward.
+The card holds two ways to start the same system. `FAST` enters
+Linux with the code it needs first. A verified block at a time,
+the rest arrives while Linux runs. `KERNEL` holds the whole kernel
+for the [other way in](BOOT_CONTRACT.md). Builds 44 and 45 use
+the split.
 
-**State, 2026-12-27: [version A](#version-a-as-built) starts cleanly [on A from memory](#on-a), and since then its first part is [much smaller](#the-smaller-first-part). With [its newest form](#the-cards-driver-before-the-last-byte) and [the archive in two](#the-archive-in-two) it is installed on C, our test unit, since 2026-12-28. Build 38, signed for tests on 2026-12-28 and installed on no handheld yet, has the split kernel as `FAST` beside a whole one, `KERNEL`, which U-Boot can start when the fast one fails.** Below it are two studies on one page. First our review and the finer split the owner asked for,
-then [Codex's study](#codexs-study-whole-file-systems-as-modules) of moving whole file systems, on which it builds.
+**If the card stops answering**, two faults can look alike. The
+switch can report that the card is gone while the card still
+works. A read can time out while the switch still sees the card.
+The [recovery experiment](#the-boot-card-while-code-is-missing)
+is off. It kept all 720 short fault cases in the same start on
+the [emulated board](#a-false-sample-and-a-missing-reply).
+At the limits, the test requires a working disk after the restart.
+The [cost](#cost-on-a-start-without-a-fault) and
+[handheld timings](#on-the-handheld) cover starts without faults.
+[The application study](APPS_READY_PATH.md) follows the work
+behind the menu.
+
+The remaining sections trace the earlier designs, starting with
+[version A](#version-a-as-built), [the smaller first part](#the-smaller-first-part)
+and [the split archive](#the-archive-in-two). The
+[study of moving entire filesystems](#codexs-study-whole-file-systems-as-modules)
+came first.
 
 ## Version A as built
 
@@ -272,6 +290,391 @@ and leaves the rest of the timing alone. START does the same with `WHY=1` ([buil
 down the time, the core and whether that was in an interrupt, and puts the function's own first instruction back. [used.py](../tools/kernel-split/used.py) puts names to it.
 
 By the records storage, applications and a first game should come 45 to 54 ms sooner than with the last kernel (E).
+
+### The boot card while code is missing
+
+An experiment, off. See [split-card-guard.patch](../tools/system/split-card-guard.patch)
+and `split_card_guard` in [kernel.sh](../tools/system/kernel.sh). It needs the
+kept card, the split kernel, the fast card support and a whole kernel in
+the same build. There is no change to START, the card voltage or the files
+that the updater accepts.
+
+**Two different failures.** The boot slot has a switch on PF6. The first
+scan in `mmc_rescan` can see “no card” once, turn off the controller and
+end without finding the disk. The card can still answer every read. With
+no further edge on the switch, the next scan need never come. This
+happens before the retry in the code that attaches an SD card. An
+unanswered read has a different end. One is retried. Six failed reads of
+the same block by a waiting core bring the watchdog restart even with
+the switch always right. Neither observation tells us which happened
+first on a handheld.
+
+**Who can still use the controller.** START has just read this card. Keep
+its session until the driver takes over or Linux has all its code.
+Waiting until all the code is there before starting the driver would
+also avoid the overlap. It would put every last read in front of storage.
+
+- On a negative sample on the boot slot with code still out, sample
+  again after 1, 2 and 4 ms. The first positive answer continues the
+  same scan. Four negatives ask for a restart. An empty second slot and
+  removal after the handover still follow the ordinary driver.
+- A core that needs a block now allows seven failed attempts. Between
+  attempts it gives back the controller and waits 64, 128, 256, 512,
+  1,024 and 2,048 µs at most, less if another core finishes the block.
+  It may have interrupted the scheduler, so it cannot sleep. A timeout
+  retries the missing piece. A wrong checksum needs the whole block again.
+- To reset or turn off the controller the driver first gets what is
+  missing. If that fails it calls for a restart. It refuses a write
+  over those sectors or the start of an erase if it cannot read them.
+  This path can sleep and has a two-second limit.
+- The thread that brings the rest allows 16 failures on a block. It
+  sleeps between them, up to 800 ms at a time. If it cannot get the
+  controller at all, the existing three-second limit without progress
+  applies after the first five seconds allowed for other work.
+
+[The link check](../tools/kernel-split/audit-settled.py) also inspects
+the recheck and the two functions that drain the card before a reset.
+Their own instructions and direct branch targets must be available
+by the time the driver starts. The check cannot follow an arbitrary
+function pointer. The board test exercises the boot slot's actual
+card-detect callback.
+
+A restart records an unfinished start even if applications are already
+ready. Checking the count every millisecond leaves a gap before the
+watchdog fires. A concurrent clear through the RTC driver can still
+arrive in that gap. [The same switch](../tools/system/split-card-count.patch)
+makes that driver refuse the clear once a restart begins. An earlier
+writer gets up to 1 ms to finish one store and readback with interrupts
+off. The linked code check requires the writer to fit in the front
+or in one of the 128 KiB blocks that came with the driver. The first
+instruction can fault before the writer claims the word. Then the
+whole block is executable. The writer calls no other code. This adds
+no card read. It adds one RTC read after applications are ready.
+
+U-Boot then loads the **whole** kernel. The card must be readable
+again. No software can finish starting from a card that is gone for
+good. A restart after mounting storage still carries the risk of an
+abrupt power loss.
+
+[The model](../tools/kernel-split/model/README.md) explores the order of
+the samples, the reads, a reset and requests from the driver. It checks
+that up to three negative answers and six missed reads can finish on the
+first start. Its limits are counts. [The H700 test](../tools/cloud/README.md#the-boot-card-during-the-split-start)
+checks actual commands against the block table of the test kernel. It
+also follows the restart, including a failure after clearing the
+unfinished count, and asks the next kernel to read a file on the disk.
+
+#### A false sample and a missing reply
+
+**Emulated on the H700.** The table gives the outcome of each
+requested order at every late read of each test link. A block can
+need several commands. Count each piece, including either
+request for a shared sector. Identify it by sector and request
+length. The original link has 79 pieces, the guarded link 80.
+They include test code that can force the need for a block.
+The normal links have 79 each.
+
+The test starts before Linux. It observes the card switch, each
+command and the controller's interrupt status. On success, require
+all the late code, no attempt to turn the card off with code still
+out, and a real read of the selector from disk. On restart require
+the watchdog, the whole kernel and the disk. The protected runs
+also have to match the requested injection count and order.
+See [how to repeat the test](../tools/cloud/README.md#the-boot-card-during-the-split-start).
+
+The switch sits before attachment, with the MMC host claimed.
+A fault in another core can bring in a block at that point. It
+cannot retire the guard. Only the background reader drops
+`itself`, after accounting for the last block. That reader must
+obtain the driver's card with `bird_card_begin`. On the first
+scan the loader still owns the controller. On the normal path,
+`sunxi_mmc_ask` transfers it after selecting the card in
+`mmc_attach_sd_kept`. The scan that rejected the card never got
+that far. Rechecking at attachment would be too late.
+
+A recovered start here means that the same kernel read the selector.
+A whole kernel in this table means that a new start read it.
+
+| Requested order | Original, 79 cases per row | Guard, 80 cases per row |
+| --- | --- | --- |
+| A false reading alone | Lost the disk in all 79 | All 80 recovered |
+| One timeout alone | All 79 recovered | All 80 recovered |
+| Six timeouts alone | 79 used the whole kernel after one restart | All 80 recovered |
+| One timeout before the false reading | Lost the disk in all 79 | All 80 recovered |
+| One timeout between the false reading and recheck | Lost the disk in all 79, no second sample | All 80 recovered |
+| One timeout after a second sample | Lost the disk in all 79, no second sample | All 80 recovered |
+| Six timeouts before the false reading | 79 used the whole kernel after two restarts | All 80 recovered |
+| Six timeouts between the false reading and recheck | 79 used the whole kernel after one restart | All 80 recovered |
+| Six timeouts after a second sample | 54 used the whole kernel after one restart, 25 lost the disk | All 80 recovered |
+
+Of 711 original cases, 79 finished in the same start, 291 needed
+the whole kernel and 341 lost the disk. **A single false PF6 reading
+can lose the disk on its own.** One unanswered read by itself recovered
+at every position. Six unanswered reads can exhaust the old retries
+even with the card detect pin steady. All 720 guarded cases finished
+in the same start. These results identify two independent ways to fail.
+They cannot identify what caused a particular physical card to stop
+answering.
+
+The original driver could not reach every requested order. In a
+lost start it never sampled the switch again. In the last row
+the old handover spent five attempts trying to read before a reset.
+It could leave the disk off or strand a core that needed code.
+In the second case a three-second wait without progress led to
+the restart. No sixth missed reply was injected. A good sample
+on a recovery start cannot complete the requested order. With six
+timeouts requested before the first false reading the driver
+restarted first. That reading then cost another restart.
+
+The sweep stopped a lost start at the attempted power-off with
+code outstanding and a failed check for the disk. Three separate
+runs kept the full wait. The mount still had no device at 88.459 s
+with only the false reading. With six misses requested after the
+recheck at the first piece of blocks 48 and 60, the same result
+came at 89.048 and 88.648 s on the guest clock. Those times
+establish event order in emulation. They cannot predict a wait
+on hardware.
+
+**Ordinary links.** Remove the code that can force demand. Start
+the original link once without an injection. Check the guarded
+link once without an injection, then with one missing reply at
+each of its 79 late reads. All 81 read the selector in the same
+start. One, two and three consecutive false switch readings each
+recovered in the same start. Four caused one restart, then a
+successful read with the whole kernel.
+
+**Limits with the test probes.** In 20 further guest cases with
+the guard, 11 finished in the same start and nine read the
+selector with the whole kernel. These include the edges of the
+retry counts and the race with a clear of the unfinished count.
+A reboot alone does not count as recovery.
+
+#### Where a restart becomes useful
+
+The small test ends with a real disk read. A second set of tests on
+the emulated H700 carried on to the menu and the application file
+using [the application test image](APPS_READY_PATH.md#counting-the-card-commands).
+These tests use the ordinary driver, without the code that can make
+a core demand a block at a chosen time.
+
+- **Limits.** One or three false samples, or one false sample and
+  six timeouts at the first late address, finished on the split path.
+  Four false samples, or one false sample and 16 timeouts, restarted
+  through U-Boot. Both reached the menu and applications with the
+  whole kernel.
+- **An ordinary request in progress.** Miss the answer to CMD18 at
+  sector 0 during the partition scan, or at 32,768 for the boot
+  volume. Repeat each with a false card reading. The partition scan
+  stalled before the first of 79 late reads. For the boot volume,
+  66 or 72 had already been issued. All four reached the menu and
+  applications. Linux counted zero errors in the late reader. The
+  error belonged to a different user of the same controller.
+- **The images used for timing.** Use the guard alone, the
+  earlier files and lookups, and the four native configurations
+  [tested together or in pairs](APPS_READY_PATH.md#two-waits-in-the-native-continuation).
+  Choose the first, 40th and last commands by address in the
+  79 late reads. Require six missed replies at exactly that
+  address and length. Use one false card reading at either end,
+  three in the middle. In all 18 starts the missed replies came
+  after the switch had read present again. The driver finished
+  in the same start. All 18 reached the menu and applications.
+  The trial volume took 96 reads in each case, the ordinary 90
+  and the six retries. Its bytes matched the image used on the
+  handheld. The observer was on a separate synthetic volume.
+
+A disk that has gone away for good still cannot supply a second
+kernel. A restart also cannot repair an interrupted write to another
+file. The bound here is on the attempts to bring in Linux.
+It assumes the card works again for the recovery start.
+After an interruption the [checks on DATA](ONE_BUILD_UPDATE.md#checking-data-after-an-interrupted-write)
+are a separate question. A successful read from the whole kernel
+says nothing about ownership of the clusters on that volume.
+
+#### Cost on a start without a fault
+
+This is a count for one pair of Linux 7.0.11 links, GCC 14.4. Both
+used the same layout and early files as build 44. Only the guard
+changed. Neither had the switches for injecting faults. Regenerate
+the counts when the compiler or the split changes.
+
+| Payload, in sectors of 512 bytes | Ordinary | Guard |
+| --- | ---: | ---: |
+| Front file | 899 | 899 |
+| Prefix of the archive, including the middle | 3,793 | 3,793 |
+| Remaining reads by Linux | 4,333 | 4,332 |
+| Total | 9,025 | 9,024 |
+
+The front grew from 460,023 to 460,128 bytes. Both links leave
+40 blocks for Linux in 79 reads. Rounding and shared sectors matter.
+These are counts from the files. In a separate run on the emulated
+H700 the archive also held the memory trial's watchdog script. Each
+prefix grew by eight sectors. The trace gave 9,033 and 9,032
+sectors for the same three rows. Counting all reads of the trial
+volume, including the filesystem and selector, gave 90 commands and
+9,351 and 9,350 sectors. That volume is distinct from the disk used
+for the menu and applications.
+
+The [instruction counter](../tools/cloud/README.md#the-boot-card-during-the-split-start)
+ran on another pair of H700 starts with the same kernel code and
+the disk test's own early archive. Count each A64 instruction reached
+in the affected functions across all cores. Include the clear of the
+unfinished count even though it can happen after the menu is usable.
+
+| Executed in the guest | Ordinary | Guard |
+| --- | ---: | ---: |
+| `mmc_rescan`, three entries | 182 | 183 |
+| `sunxi_mmc_request`, 36 entries | 5,412 | 5,412 |
+| `sunxi_mmc_set_ios`, 14 entries | 455 | 455 |
+| RTC write and count writer, one write | 21 | 60 |
+| Negative samples, retries, resets and restarts | 0 | 0 |
+| Subtotal outside the two readers below | 6,070 | 6,110 |
+| `bird_late_background`, including quiet periods | 8,110 | 8,113 |
+| `bird_late_serve`, including spins | 539,772 | 759,132 |
+
+Those functions contain 2,074 and 2,262 instructions in the two
+executables. On the successful path above the extra 40 instructions
+outside the readers comprise one in the scan and 39 around the RTC
+write. The two readers also change. The large difference in the
+last row is sensitive to when the emulated card answers and the
+other cores run. Even counting can change the number of spins. A
+second pair of counts gave 40,215 and 50,958 executions in the same
+functions **excluding** the RTC and restart code. An estimate using
+the first of that pair's wait counts in both links gives 40,215 and
+39,968. It assumes the same 40 completed blocks, seven busy attempts,
+318 quiet polls and 517 and 518 trips through the two waiting loops.
+The estimate and the raw counters cannot predict a time on a handheld.
+
+#### On the handheld
+
+**Measured**, 24 pairs on one RG34XX-SP at 150 MHz. Twelve pairs
+compared just the two kernels in alternating order. Twelve more
+came from the comparison of four configurations in
+[the application study](APPS_READY_PATH.md#publication-and-taking-over-the-menu).
+Both kernels use the usual startup programs. Each temporary start
+uses build 44 from memory and the same return path. Time from
+`uboot_init_f`, which the trial enters after the hardware is up.
+The first two numbers on each row are medians in ms. The change
+is the median of the 24 paired differences. The bounds use the
+seventh and eighteenth differences in order. For independent
+pairs with a common continuous median these give 97.73% coverage.
+They describe one card under repeated trials.
+
+| End point | Ordinary | Guard | Paired change in ms (bounds) |
+| --- | ---: | ---: | ---: |
+| Jump to Linux | 33.89 | 33.83 | −0.06 (−0.08 to −0.02) |
+| Menu with input | 104.83 | 105.37 | +0.05 (−0.89 to +3.00) |
+| Storage in menu | 175.76 | 176.37 | +0.51 (−1.35 to +3.49) |
+| Application stamp | 216.30 | 213.60 | −0.38 (−4.84 to +4.80) |
+| Last block | 928.90 | 963.14 | +30.34 (−38.81 to +53.01) |
+
+The usable menu and application stamp each came earlier in 12 of
+24 pairs. The longest wait by a core for late code changed by
+0.00 ms in the median (−0.04 to +0.40). The guard introduced no
+additional command or delay for a good card sample. These results
+show no repeatable delay to input or publication. They cannot
+establish identical times.
+
+The last row includes periods when the background reader yields the
+card to other work. The last block arrived after publication in all
+48 starts. It arrived earlier with the guard in 9 of 24 pairs. The
+change ranged from −104.46 to +168.61 ms. The second set of 12
+alone gave −0.49 ms in the median. Keep this interval in any repeat
+test, especially with a choice that needs late code immediately.
+
+#### A restart with writable storage
+
+**Revision to the experiment, still off.** A disk read on the second
+start can succeed even if the restart lost data on the first. The
+first guard above went straight to the watchdog after the sixteenth
+background failure. With DATA in use this left a new exFAT warning
+on the emulated H700. A separate [test with a deleted file](../tools/cloud/README.md#the-boot-card-during-the-split-start)
+found the dirty mark and one unclaimed 128 KiB cluster after a
+successful `syncfs`. Closing the last descriptor frees the space.
+
+[The revised reader](../tools/system/split-card-close.patch)
+has returned the controller by then. If PID 1 blocks SIGINT for
+its signalfd, ask for the ordinary restart. PID 1 stops the writers
+and puts writable storage away. The reboot notifier then starts
+the watchdog with the count for the whole kernel, even if shutdown
+has just cleared the count. A reboot already under way gives the
+reader up to five seconds to finish. If code is still missing, the
+notifier requires the whole kernel too.
+
+Give a listener up to 180 seconds for the existing shutdown waits.
+With no listener restart at once. A core in an exception still
+needs its short independent way out. Flushing the filesystem there
+could wait for the very code or lock that the core interrupted.
+Neither the deadline nor a watchdog protects an interrupted write.
+A stuck process, loss of power or an unreadable card can still leave
+a volume needing offline attention. Making DATA wait for all the
+background reads on every startup would delay ordinary use.
+
+The link check covers the new request and the reboot notifier,
+including the targets of direct branches. It rejected a version that
+itself needed code left on the card. [The shutdown model](../tools/kernel-split/model/README.md#at-the-limit-after-the-card-is-mounted)
+checks the order with a concurrent user restart, the final close, the
+count and a stalled listener.
+
+**Emulated.** On the revised ordinary link, withhold one reply
+at each of the 79 pieces in separate boots. All 79 read the file
+on the first start. Eight other checks gave five direct starts
+and three whole-kernel recoveries. With the test probes the
+21 boundary cases gave 11 direct starts and ten recoveries.
+The 720 ordered trials above describe the first guard. The
+revised link has separate evidence.
+
+The deleted-file test now sees the close,
+an ordinary unmount and a successful read by the whole kernel.
+An independent offline allocation walk on the virtual card found
+no dirty mark or unclaimed space. With the ordinary PID 1, the menu
+and Input tester worked on both sides of two restarts. Each followed
+16 missed replies at the last piece, even when 48 were armed.
+Stopping a separate run at the first watchdog, before the next
+mount, found both flags clear and all 22,920 clusters accounted for.
+
+Two additional guest runs requested a user restart one and seven
+seconds after opening the file. The first preempted the retries at
+13 misses, the second overlapped the sixteenth. Both closed DATA,
+reached the whole kernel and passed the offline walk. With a listener
+deliberately stalled after taking SIGINT, the watchdog request came
+180.279 seconds later by Linux's clock. The whole kernel ran but
+the storage check correctly failed on the dirty mark and a lost
+cluster. Compare intervals on [the same clock](EMULATED_CARD.md#the-clock-in-the-command-trace).
+
+**Cost of the revision.** Repeat the counts with GCC 14.4 and the
+same early programs. The ordinary front is 460,023 bytes. The revised
+front is 460,248 bytes. Both need 899 sectors, a prefix of 3,793 and
+4,333 in the same 79 late requests. Total 9,025 each. The two trial
+volumes each added eight sectors to that prefix. The emulator saw
+90 reads and 9,351 sectors from each, including the filesystem.
+
+Include the notifier and request in the set of counted functions.
+This gives 2,091 and 2,343 linked instructions. Neither function
+ran in the fault-free count. The subtotal outside the readers was
+again 6,070 and 6,110. The background thread accounted for 7,924
+and 7,305, and `bird_late_serve` for 1,700 and 24,528 instructions
+including spins. These last counts vary with scheduling.
+
+**Measured on one handheld.** Twelve alternating pairs with
+the ordinary early programs, same memory entry and clock as above.
+The bounds are the third and tenth paired changes in order.
+The two kernels differed only in the revised guard. The earlier
+application experiments used the first guard.
+
+| End point or interval in ms | Ordinary | Revised | Median paired change | Interval | Earlier | Range of changes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Menu with input | 103.89 | 104.12 | +0.89 | -0.68 to +1.68 | 4/12 | -4.48 to +5.78 |
+| Storage in menu | 176.48 | 174.24 | -2.00 | -3.75 to +0.68 | 9/12 | -8.48 to +2.74 |
+| Application stamp | 215.04 | 212.16 | -1.37 | -7.82 to +1.75 | 8/12 | -13.96 to +11.90 |
+| Adopts menu | 314.00 | 313.62 | -0.71 | -10.75 to +7.84 | 8/12 | -19.21 to +17.78 |
+| Last block | 929.27 | 939.78 | +4.17 | -65.34 to +49.61 | 4/12 | -210.44 to +108.21 |
+| Longest wait for code | 0.56 | 0.00 | 0.00 | -1.20 to +0.40 | 5/12 | -1.61 to +1.55 |
+
+Each of the 24 starts read all 79 pieces without error.
+Each interval of paired changes includes zero. These results
+concern memory starts, with storage and the menu
+available before the last block. They cannot establish an equal
+time to a first launch that needs outstanding code.
 
 ### Against the two-half kernel
 

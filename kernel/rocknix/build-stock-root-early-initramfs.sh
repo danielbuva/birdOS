@@ -640,7 +640,11 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 # Retain the stock mount list in fstab for the BusyBox fallback.
 # This BusyBox passes "defaults" through to the kernel, so use rw instead.
 mkdir "$PAYLOAD/etc"
-awk -v table="$PAYLOAD/etc/fstab" '
+# The early BusyBox can have type but no command (CONFIG_ASH_CMDCMD).
+# This build switch selects the loader for that shell. Neither needs a
+# separate program or opens /init-rest on an ordinary start.
+case ${BIRD_REST_SHELL:-0} in 0|1) ;; *) fail 'bad BIRD_REST_SHELL' ;; esac
+awk -v rest_shell="${BIRD_REST_SHELL:-0}" -v table="$PAYLOAD/etc/fstab" '
 	/^\/usr\/bin\/busybox mount -t / {
 		if (!mounts++) {
 			print "if /opt/bird/bird-early-fifo; then"
@@ -691,7 +695,8 @@ awk -v table="$PAYLOAD/etc/fstab" '
 		print "  BIRD_AHEAD_PID="
 		print "}"
 		print "bird_console() {"
-		print "  command -v \"$1\" >/dev/null || " helpers
+		if (rest_shell) print "  type \"$1\" >/dev/null 2>&1 || " helpers
+		else print "  command -v \"$1\" >/dev/null || " helpers
 		print "  \"$@\""
 		print "}"
 		printf "%s", body
@@ -714,14 +719,22 @@ INIT_REST='get_iscsistart_options mount_iscsi mount_nbd mount_nfs mount_ubifs mo
 	do_reboot force_fsck cleanup_flash update_bootmenu check_out_of_space do_cleanup check_update'
 INIT_REST=$(echo $INIT_REST) # The Mac's awk takes no line ends in -v.
 : >"$PAYLOAD/init-rest"
-awk -v rest="$PAYLOAD/init-rest" -v names="$INIT_REST" '
+awk -v rest_shell="${BIRD_REST_SHELL:-0}" -v rest="$PAYLOAD/init-rest" -v names="$INIT_REST" '
 	BEGIN { n = split(names, list, /[ \t\n]+/); for (i = 1; i <= n; i++) move[list[i]] = 1 }
 	FNR == 1 { pass++; head = 1 }
 	pass == 2 && !loader && /^[a-z_]+\(\) *\{$/ {
 		loader = 1
 		print "rare() {\n  BIRD_RARE=$1\n  shift\n  unset -f \"$BIRD_RARE\""
-		print "  command . /init-rest"
-		print "  command -v \"$BIRD_RARE\" >/dev/null || {"
+		if (rest_shell) {
+			# Dot is a special builtin. A missing file or a syntax error can
+			# kill PID 1. Parse the fixed, unpacked script in a child before
+			# loading its functions in this shell. Nothing can change it here.
+			print "  sh -n /init-rest 2>/dev/null && . /init-rest &&"
+			print "    type \"$BIRD_RARE\" >/dev/null 2>&1 || {"
+		} else {
+			print "  command . /init-rest"
+			print "  command -v \"$BIRD_RARE\" >/dev/null || {"
+		}
 		print "    printf \"bird-init missing=%s\\n\" \"$BIRD_RARE\" >/dev/kmsg || :"
 		print "    return 127\n  }"
 		print "  \"$BIRD_RARE\" \"$@\"\n}"

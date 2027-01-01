@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The early start with the data partition opened beside the release check (two_lines.py) and with bird/ in one file (packed.py).
 
-usage: check-two-lines.py [--only NAME,...] [--forms NAME,...] [--times N] [--keep DIR] [--late DIRECTORY] QEMU IMAGE DTB BUSYBOX DOSFSTOOLS INIT_SCRIPTS
+usage: check-two-lines.py [--reuse-reads] [--ahead-events] [--warm-order 2|3|4] [--script-folder] [--click-device] [--rest-shell] [--early-root DIR] [--map-later] [--only NAME,...] [--forms NAME,...] [--times N] [--keep DIR] [--late DIRECTORY] QEMU IMAGE DTB BUSYBOX DOSFSTOOLS INIT_SCRIPTS
 
 Starts Linux on the h700-qemu.patch board with the real /init, launcher, early
 programs, release loader and hooks, on the same card in these forms: one (today's), both
@@ -13,6 +13,20 @@ and -warm bird-warm (early-warm.c), which asks for the files that bird-ready com
 of /init's script (early-onward.c), with all three. PID 1 has to find the same environment and files. The refused-N
 cases tell it to refuse at its check number N: the script then has to start all as if nothing had been. SYSTEM is a small stand-in with lists as long
 as the real one's, whose PID 1 reports what it finds.
+--reuse-reads tries early_ahead=3, early_tables=3 (in -lists) and early_seal_reads=1
+together. The seal in the single program has to match the one in fsck.vfat and
+the one made on the build computer. Use --map-later for a kernel with map_later.
+--ahead-events makes bird-ahead wait for the partition with inotify.
+--warm-order selects the order of the reads in bird-warm. 3 looks up the last two
+names on SYSTEM and reads PID 1 early. 4 brings just the lookups forward.
+--script-folder opens the folder for the final scripts before /init moves /flash.
+--rest-shell loads repair and update functions without the command builtin.
+--click-device gives the native click process an open device directory. Require it to reach
+the serial device again after PID 1 has moved the mounts. No audio hardware is needed.
+--early-root DIR uses the BusyBox, musl and fsck.fat from the root made by early.sh.
+The static BUSYBOX still builds the data fixture and runs the test PID 1. Try whole,
+old-update and forced-repair with and without --rest-shell. A host shell or a full
+BusyBox can conceal missing builtins in the one on the card.
 All have to arrive with the same mounts. A damaged release, and every step of
 the data partition that can fail, has to stop all with the same reason, with
 nothing left mounted and PID 1 never started. A BIRD that was not closed has to be repaired on
@@ -137,7 +151,8 @@ int main(int argc, char **argv)
     int run, number = 0;
     char path[200];
     /* A refused release never reaches the test PID 1, so say it here too. */
-    int tty = open("/dev/ttyS0", O_WRONLY);
+    int held = BIRD_CLICK_DEVICE && argc == 2 && argv[1][0] != '/';
+    int tty = held ? openat(0, "ttyS0", O_WRONLY) : open("/dev/ttyS0", O_WRONLY);
     if (tty >= 0) {
         dprintf(tty, "TEST click started\n");
         close(tty);
@@ -145,6 +160,18 @@ int main(int argc, char **argv)
     if (argc != 2)
         return 1;
     run = open(argv[1][0] == '/' ? "/run" : ".", O_DIRECTORY);
+    if (held) {
+        int found = 0;
+        for (int i = 0; i < 1000 && !found; i++) {
+            found = faccessat(run, "test-after-move", F_OK, 0) == 0;
+            if (!found)
+                usleep(1000);
+        }
+        if (!found || (tty = openat(0, "ttyS0", O_WRONLY)) < 0)
+            return 1;
+        dprintf(tty, "TEST click after move\n");
+        close(tty);
+    }
     snprintf(path, sizeof path, "%s/click-level", argv[1]);
     if (access(path, R_OK))
         return 1;
@@ -188,17 +215,24 @@ class Bench:
             (root/name).mkdir(parents=True)
         for name in ("bin", "sbin", "lib"):
             (root/name).symlink_to("usr/"+name)
-        shutil.copy(self.args.busybox, root/"usr/bin/busybox")
+        early = self.args.early_root
+        shutil.copy(early/"usr/bin/busybox" if early else self.args.busybox, root/"usr/bin/busybox")
         (root/"usr/bin/busybox").chmod(0o755)
-        # Without links for all, like the real one: its shell starts them itself. This one needs them.
+        # The static fixture needs links. The early shell can also start applets by itself.
         listed = run("qemu-aarch64", self.args.busybox, "--list", capture_output=True, text=True).stdout.split() \
             if shutil.which("qemu-aarch64") else None
         self.applets = listed or APPLETS
-        for name in self.applets:
-            if name != "busybox":
-                (root/"usr/bin"/name).symlink_to("busybox")
-        (root/"usr/bin/bash").unlink(missing_ok=True)
-        (root/"usr/bin/bash").symlink_to("busybox")
+        # Only the fixture in SYSTEM needs all of its applets. Copy the early
+        # links as early.sh made them, or a missing command can look available.
+        if early:
+            for name in ("sh", "bash", "bc"):
+                if (early/"usr/bin"/name).is_symlink():
+                    (root/"usr/bin"/name).symlink_to("busybox")
+        else:
+            for name in self.applets:
+                if name not in ("busybox", "bash"):
+                    (root/"usr/bin"/name).symlink_to("busybox")
+            (root/"usr/bin/bash").symlink_to("busybox")
         shutil.copy(scripts/"functions", root/"functions")
         put(root, "device.init")
         official = self.work/"init.official"
@@ -214,7 +248,8 @@ class Bench:
         start, end = text.index("awk -v source_overlay="), text.index("# The native mount table is fixed")
         recipe = "set -e\nfail() { echo \"$1\" >&2; exit 1; }\n" + text[start:end] + "mv \"$PAYLOAD/init.ordered\" \"$PAYLOAD/init\"\n"
         (root/"etc").rmdir()
-        run("bash", "-c", recipe, env=dict(os.environ, PAYLOAD=str(root), OFFICIAL_INIT=str(official), SOURCE_OVERLAY="1"))
+        run("bash", "-c", recipe, env=dict(os.environ, PAYLOAD=str(root), OFFICIAL_INIT=str(official), SOURCE_OVERLAY="1",
+                                            BIRD_REST_SHELL=str(int(self.args.rest_shell))))
         for name in ("bird-early.sh", "bird-card-mode.sh", "bird-card-update.sh",
                      "bird-card-apply.sh", "bird-release-loader.sh"):
             put(root, name, (STOCK/name).read_text().replace("=v0.0.0-unbuilt", "="+RELEASE), 0o755)
@@ -228,19 +263,33 @@ class Bench:
                          READELF=shutil.which("llvm-readelf") or shutil.which("readelf")), stdout=subprocess.DEVNULL)
         flags = "-Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables -fno-pic -no-pie " \
                 "-static -nostdlib -Wl,--build-id=none,-z,noexecstack,-e,_start".split()
+        reuse = int(self.args.reuse_reads)
+        seal = f"-DBIRD_SEAL_READS={reuse}"
         for source, name in (("early-blkid.c", "blkid"), ("early-fatseal.c", "fsck.vfat")):
-            run("aarch64-linux-gnu-gcc", *flags, ROOT/"tools/system"/source, "-o", root/"usr/sbin"/name)
-        dos = self.work/"dosfstools"
-        dos.mkdir()
-        run("tar", "-xf", self.args.dosfstools, "-C", dos, "--strip-components=1")
-        with (self.work/"dosfstools.log").open("wb") as log:
-            run("./configure", "--host=aarch64-linux-gnu", "--without-iconv", "CC=aarch64-linux-gnu-gcc",
-                "LDFLAGS=-static", cwd=dos, stdout=log, stderr=log)
-            run("make", "-C", "src", "-j4", "fsck.fat", cwd=dos, stdout=log, stderr=log)
-        shutil.copy(dos/"src/fsck.fat", root/"usr/sbin/fsck.fat")
+            run("aarch64-linux-gnu-gcc", *flags, seal, ROOT/"tools/system"/source, "-o", root/"usr/sbin"/name)
+        if early:
+            # early.sh links these two programs against one reduced musl.
+            shutil.copy(early/"usr/lib/libc.so", root/"usr/lib/libc.so")
+            (root/"usr/lib/ld-musl-aarch64.so.1").symlink_to("libc.so")
+            shutil.copy(early/"usr/sbin/fsck.fat", root/"usr/sbin/fsck.fat")
+        else:
+            dos = self.work/"dosfstools"
+            dos.mkdir()
+            run("tar", "-xf", self.args.dosfstools, "-C", dos, "--strip-components=1")
+            with (self.work/"dosfstools.log").open("wb") as log:
+                run("./configure", "--host=aarch64-linux-gnu", "--without-iconv", "CC=aarch64-linux-gnu-gcc",
+                    "LDFLAGS=-static", cwd=dos, stdout=log, stderr=log)
+                run("make", "-C", "src", "-j4", "fsck.fat", cwd=dos, stdout=log, stderr=log)
+            shutil.copy(dos/"src/fsck.fat", root/"usr/sbin/fsck.fat")
         shutil.copy(ROOT/"tools/system/early-fsck.sh", root/"usr/sbin/fsck")
         for path in (root/"usr/sbin").iterdir():
             path.chmod(0o755)
+        if early:
+            (root/"usr/sbin/blockdev").symlink_to("../bin/busybox")
+            (root/"etc/mtab").symlink_to("/proc/self/mounts")
+            (root/"lib64").symlink_to("lib")
+            (root/"usr/lib64").symlink_to("lib")
+            (root/"usr/lib/ld-linux-aarch64.so.1").symlink_to("/sysroot/usr/lib/ld-linux-aarch64.so.1")
         self.initrd = self.work/"initrd"
         self.initrd.write_bytes(archive(root))
         # The other /init: one program for its first steps, and one for the rest.
@@ -255,19 +304,24 @@ class Bench:
         inputs.write_text(composed.source_input_header())
         (self.second/"usr/sbin").mkdir(parents=True)
         run("aarch64-linux-gnu-gcc", "-mcpu=cortex-a53", "-ffunction-sections", "-fdata-sections", *flags, "-Wl,--gc-sections,-s,-z,max-page-size=4096",
-            "-DBIRD_ONWARD", "-DBIRD_RELEASE_SOURCE_INPUTS", "-DONWARD_TEST", "-include", inputs,
+            f"-DBIRD_CLICK_DEVICE={int(self.args.click_device)}", seal, "-DBIRD_ONWARD", "-DBIRD_RELEASE_SOURCE_INPUTS", "-DONWARD_TEST", "-include", inputs,
             *(ROOT/f"tools/system/early-{x}.c" for x in ("onward", "blkid", "fatseal")),
             *(STOCK/f"bird-{x}.c" for x in ("release-verify", "hand-over")), "-o", self.second/"usr/sbin/bird-onward")
         # In place of bird-click, which needs a speaker. It says whether it was given the right folder and its own number.
         (self.work/"clicked.c").write_text(CLICKED)
-        run("aarch64-linux-gnu-gcc", "-O1", "-static", self.work/"clicked.c", "-o", self.work/"clicked")
+        run("aarch64-linux-gnu-gcc", "-O1", "-static", f"-DBIRD_CLICK_DEVICE={int(self.args.click_device)}",
+            self.work/"clicked.c", "-o", self.work/"clicked")
         run("cc", "-O1", "-DEARLY_FATSEAL_HOST", ROOT/"tools/system/early-fatseal.c", "-o", self.work/"fatseal")
         # The programs that only ask for reads, alone and together.
         self.hints = {}
         for hints in (("tables",), ("warm",), ("tables", "warm"), ("ahead",), ("ahead", "warm"), ("lists", "warm"), ("ahead", "tables", "warm"), ("ahead", "lists", "warm")):
             for hint in hints:
                 source = {"lists": "tables"}.get(hint, hint)
-                run("aarch64-linux-gnu-gcc", *flags, "-DBIRD_WARM=2", f"-DBIRD_STORAGE_TOO={int(hint == 'lists')}",
+                storage = 1 + reuse if hint == "lists" else 0
+                run("aarch64-linux-gnu-gcc", *flags, seal, f"-DBIRD_WARM={self.args.warm_order}", f"-DBIRD_STORAGE_TOO={storage}",
+                    f"-DBIRD_SCRIPT_FOLDER={int(self.args.script_folder)}",
+                    f"-DBIRD_SELECTED_RELEASE={2 * reuse}", f"-DMAP_LATER={int(self.args.map_later)}",
+                    f"-DBIRD_AHEAD_EVENTS={int(self.args.ahead_events)}", "-I", STOCK,
                     ROOT/f"tools/system/early-{source}.c", "-o", root/f"usr/sbin/bird-{source}")
             self.hints[hints] = self.work/("initrd-"+"-".join(hints))
             self.hints[hints].write_bytes(archive(root))
@@ -334,13 +388,16 @@ class Bench:
             (root/name).mkdir(parents=True)
         for name in ("bin", "sbin", "lib"):
             (root/name).symlink_to("usr/"+name)
-        shutil.copy(self.work/"early/usr/bin/busybox", root/"usr/bin/busybox")
+        shutil.copy(self.args.busybox, root/"usr/bin/busybox")
         for name in self.applets:
             if name != "busybox":
                 (root/"usr/bin"/name).symlink_to("busybox")
         (root/"usr/lib/kernel-overlays/base/lib/modules/7.0.11").mkdir(parents=True)
         put(root, "usr/sbin/kernel-overlays-setup", "#!/bin/sh\necho script >/run/overlays-script\n", 0o755)
-        put(root, "usr/lib/systemd/systemd", PID1, 0o755)
+        pid1 = PID1
+        if self.args.click_device:
+            pid1 = pid1.replace('# The real start', ': >/run/test-after-move\n# The real start')
+        put(root, "usr/lib/systemd/systemd", pid1, 0o755)
         # About 250 KB of lists, as in the real one. Names don't pack.
         for i in range(LISTED):
             put(root, f"usr/share/lists/{i % 60}/{hashlib.sha256(b'%d' % i).hexdigest()}")
@@ -405,7 +462,7 @@ class Bench:
         part.unlink()
         for folder in ("usr/bin", "dev", "proc"):
             (work/"fill"/folder).mkdir(parents=True)
-        shutil.copy(self.work/"early/usr/bin/busybox", work/"fill/usr/bin/busybox")
+        shutil.copy(self.args.busybox, work/"fill/usr/bin/busybox")
         put(work/"fill", "init", FILL, 0o755)
         (work/"fill.gz").write_bytes(archive(work/"fill"))
         if "FILLED" not in self.start(image, work/"fill.gz", 300):
@@ -624,13 +681,20 @@ REFUSAL = {
 
 def open_bird(image, mark=None):
     """BIRD's own note that it was not closed. Sets it, or returns it."""
-    with image.open("r+b") as card:
+    with image.open("r+b" if mark else "rb") as card:
         card.seek(BOOT_AT+0x41)
         found = card.read(1)[0]
         if mark:
             card.seek(BOOT_AT+0x41)
             card.write(bytes([found | mark]))
     return found & 1
+
+
+def repaired(image, first):
+    """Check the forced pass before another normal boot can clear the evidence."""
+    _, prompt, result = first.partition("Repairing filesystem...\n")
+    return bool(prompt and re.search(r"^fsck\.fat .*?^/dev/mmcblk0p1:", result, re.M | re.S)
+                and not open_bird(image))
 
 
 # What is damaged once the card is made.
@@ -728,12 +792,24 @@ def main():
     parser.add_argument("--only")
     parser.add_argument("--forms", default=",".join(FORMS))
     parser.add_argument("--times", type=int, default=0)
+    parser.add_argument("--reuse-reads", action="store_true")
+    parser.add_argument("--ahead-events", action="store_true")
+    parser.add_argument("--script-folder", action="store_true")
+    parser.add_argument("--click-device", action="store_true")
+    parser.add_argument("--rest-shell", action="store_true")
+    parser.add_argument("--early-root", type=lambda x: Path(x).resolve())
+    parser.add_argument("--warm-order", type=int, choices=(2, 3, 4), default=2)
+    parser.add_argument("--map-later", action="store_true")
     parser.add_argument("--first", action="store_true")
     parser.add_argument("--keep", type=Path)
     parser.add_argument("--late", type=lambda x: Path(x).resolve())
     for name in ("qemu", "image", "dtb", "busybox", "dosfstools", "scripts"):
         parser.add_argument(name, type=lambda x: Path(x).resolve())
     args = parser.parse_args()
+    if args.early_root and args.keep:
+        kept = args.keep.resolve()
+        if kept == args.early_root or kept in args.early_root.parents or args.early_root in kept.parents:
+            parser.error("--keep must be separate from --early-root")
     forms = args.forms.split(",")
     if len(set(forms)) != len(forms) or set(forms) - set(FORMS):
         parser.error("use each form at most once from " + ", ".join(FORMS))
@@ -759,15 +835,16 @@ def main():
                                    loud=reason is CARD_MODE or (reason is not None and "onward" in form),
                                    more=f" bird.onward={name.split('-')[1]}" if name.startswith("refused-") else "")
                 first = text
+                fixed = name != "forced-repair" or repaired(image, first)
                 if name in ("first-start", "forced-repair"):  # And the next one, on what this one left.
                     text = bench.start(image, bench.archive_for(form), 120)
                     (image.parent/"first").write_text(first)
                 if untouched and not same_storage(image, work/"STORAGE"):
                     raise SystemExit(f"{image.parent.name}: refusing the release changed /storage")
-                return form, image, first, text, bench.left(image)
+                return form, image, first, text, bench.left(image), fixed
             with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
                 started = list(pool.map(one, forms))
-            for form, image, first, text, notes in started:
+            for form, image, first, text, notes, fixed in started:
                 (image.parent/"notes").write_text(notes)
                 if reason is None:
                     good = all(re.search(rf"{x}$", text, re.M) for x in ("PID1 1", "FOLDERS", "WRITABLE",
@@ -792,11 +869,13 @@ def main():
                 if reason is not None and "onward" in form:
                     good &= took_way(name, text)
                 good &= text.count("TEST click started") == int(name == "clicks")
+                after = args.click_device and "onward" in form and name == "clicks"
+                good &= text.count("TEST click after move") == int(after)
                 if name == "open-card" and open_bird(image) or \
                         name == "old-update" and not re.search(r"Unsupported operating.*\nCleaning up.*done\n(.*\n)*Normal startup in 30s", text):
                     good = False
                 if name == "first-start" and not (fills_card(image) and "fill the card: 0" in first and re.search("^END$", first, re.M)) or \
-                        name == "forced-repair" and ("Repairing filesystem..." not in first or open_bird(image)):
+                        name == "forced-repair" and (not fixed or open_bird(image)):
                     good = False
                 # The one function that this start asked for in vain, once, or none.
                 if name in EARLY and "rest" in name and reason is None and \

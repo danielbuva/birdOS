@@ -2,28 +2,42 @@
 namespace ks
 
 // Nothing fails: then no order of all this ends a start, whoever needs code and whenever.
-test "card, nothing fails" { card("card, nothing fails", .{ most: 0u8 }, false) }
-test "card, one fault" { card("card, one fault", .{}, false) }
-test "card, two faults" { card("card, two faults", .{ most: 2u8 }, false) }
-test "card, brings nothing right" { card("card, brings nothing right", .{ broken: true }, false) }
+test "card, nothing fails" { card("card, nothing fails", .{ most: 0u8 }, "") }
+test "card, one fault" { card("card, one fault", .{}, "") }
+test "card, two faults" { card("card, two faults", .{ most: 2u8 }, "") }
+test "card, brings nothing right" { card("card, brings nothing right", .{ broken: true }, "") }
 // As until d1de444e1: some ms in which nobody can read the card.
-test "card, the driver sets it up" { card("card, the driver sets it up", .{ leaves_alone: false }, true) }
-test "card, the stop in steps" { card("card, the stop in steps", .{ stop_whole: false }, true) }
+test "card, the driver sets it up" { card("card, the driver sets it up", .{ leaves_alone: false }, "card-needless") }
+test "card, the stop in steps" { card("card, the stop in steps", .{ stop_whole: false }, "card-mounted") }
 // One rule less each.
-test "card, asks without the flag" { card("card, asks without the flag", .{ asks_flag: false }, true) }
-test "card, left unselected" { card("card, left unselected", .{ whole_ask: false }, true) }
-test "card, read behind CMD55" { card("card, read behind CMD55", .{ mends: false }, true) }
-test "card, read beside a request" { card("card, read beside a request", .{ ends_first: false }, true) }
-test "card, the driver isn't told" { card("card, the driver isn't told", .{ says: false }, true) }
-test "card, waits for the driver's thread" { card("card, waits for the driver's thread", .{ stops_too: false }, true) }
-test "card, written over" { card("card, written over", .{ write_waits: false }, true) }
-test "card, reset too early" { card("card, reset too early", .{ reset_waits: false }, true) }
+test "card, asks without the flag" { card("card, asks without the flag", .{ asks_flag: false }, "card-two") }
+test "card, left unselected" { card("card, left unselected", .{ whole_ask: false }, "card-needless") }
+test "card, read behind CMD55" { card("card, read behind CMD55", .{ mends: false }, "card-app") }
+test "card, read beside a request" { card("card, read beside a request", .{ ends_first: false }, "card-two") }
+test "card, the driver isn't told" { card("card, the driver isn't told", .{ says: false }, "card-owed") }
+test "card, waits for the driver's thread" { card("card, waits for the driver's thread", .{ stops_too: false }, "card-mounted") }
+test "card, written over" { card("card, written over", .{ write_waits: false }, "card-gone") }
+test "card, reset too early" { card("card, reset too early", .{ reset_waits: false }, "card-mounted") }
 // The card at 1.8 V: a request can hang, and the driver sets the controller up anew.
-test "card, fast, nothing fails" { card("card, fast, nothing fails", .{ fast: true, most: 0u8 }, false) }
-test "card, fast, one fault" { card("card, fast, one fault", .{ fast: true }, false) }
-test "card, fast, two faults" { card("card, fast, two faults", .{ fast: true, most: 2u8 }, false) }
-test "card, fast, brings nothing right" { card("card, fast, brings nothing right", .{ fast: true, broken: true }, false) }
-test "card, fast, waits for the limit" { card("card, fast, waits for the limit", .{ fast: true, gives_in: false }, true) }
-test "card, fast, set up at once" { card("card, fast, set up at once", .{ fast: true, reads_first: false }, true) }
+test "card, fast, nothing fails" { card("card, fast, nothing fails", .{ fast: true, most: 0u8 }, "") }
+test "card, fast, one fault" { card("card, fast, one fault", .{ fast: true }, "") }
+test "card, fast, two faults" { card("card, fast, two faults", .{ fast: true, most: 2u8 }, "") }
+test "card, fast, brings nothing right" { card("card, fast, brings nothing right", .{ fast: true, broken: true }, "") }
+test "card, fast, waits for the limit" { card("card, fast, waits for the limit", .{ fast: true, gives_in: false }, "card-mounted") }
+test "card, fast, set up at once" { card("card, fast, set up at once", .{ fast: true, reads_first: false }, "card-mounted") }
 // As card-1v8-split.patch has it: the thread gave up reading, and the controller then comes back.
-test "card, fast, read beside the stop" { card("card, fast, read beside the stop", .{ fast: true, most: 2u8, stop_first: false }, true) }
+test "card, fast, read beside the stop" { card("card, fast, read beside the stop", .{ fast: true, most: 2u8, stop_first: false, check_return: false }, "card-two") }
+
+// The detector and the read can fail independently, including while a core holds the flag.
+test "card, lose the scan" { card("lose the scan", .{ recheck: false, absent: 1u8, most: 0u8 }, "card-scan") }
+test "card, six answers missing used to end a start" { card("six answers", .{ reads_only: true, most: 6u8, tries: 5u8, requests: 0u8 }, "card-brief") }
+test "card, failed drain ignored" { card("failed drain", .{ check_return: false, reads_only: true, requests: 1u8 }, "card-gave") }
+test "card, switch and one fault" { card("switch and one fault", .{ fast: true, absent: 1u8 }, "") }
+test "card, switch and six missing answers" { card("switch and six", .{ reads_only: true, most: 6u8, absent: 3u8, fast: true }, "") }
+test "card, switch and exhausted reads" { card("switch and exhausted", .{ reads_only: true, broken: true, absent: 4u8, requests: 1u8 }, "") }
+test "card, switch and seven missing answers" { card("switch and seven", .{ reads_only: true, most: 7u8, absent: 4u8, requests: 1u8 }, "") }
+test "card, mixed faults at fast speed" { card("mixed at fast speed", .{ fast: true, absent: 3u8, most: 2u8 }, "") }
+test "card, six mixed faults at fast speed" { card("six mixed at fast speed", .{ fast: true, absent: 3u8, most: 6u8 }, "") }
+test "card, late errors with a second request" { card("seven with two requests", .{ fast: true, reads_only: true, most: 7u8, absent: 4u8 }, "") }
+test "card, exhausted with a second request" { card("exhausted with two requests", .{ fast: true, reads_only: true, broken: true, absent: 4u8 }, "") }
+test "card, an early reset loses a short fault" { card("reset and switch", .{ reset_waits: false, absent: 1u8 }, "card-brief") }

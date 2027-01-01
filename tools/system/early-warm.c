@@ -26,6 +26,10 @@
  * With -DBIRD_WARM=3 PID 1's program is read much sooner, and with it the folder that /init looks for
  * on SYSTEM. SYSTEM is a file too, and Linux reads for it in the order it was asked: /init's one look
  * waited 8 to 11 ms behind the reads for the files below, in each of four starts on A.
+ * With -DBIRD_WARM=4 only the two lookups come forward. Reading the
+ * program itself can take the place of requests for the settings.
+ * With -DBIRD_SCRIPT_FOLDER=1 open the scripts folder with the other
+ * folders. The actual reads stay last, even if /init moves /flash.
  * Freestanding AArch64 Linux.
  */
 #define MOST (64 * 1024)    /* of one file, and bird-ready takes no longer one */
@@ -78,6 +82,9 @@ static const char *const looked_at_system[] = { "etc/profile.d/999-export" };
 static const char *const read_system[] = { "usr/bin/bird-ready" };
 #ifndef BIRD_WARM
 #define BIRD_WARM 1
+#endif
+#ifndef BIRD_SCRIPT_FOLDER
+#define BIRD_SCRIPT_FOLDER 0
 #endif
 #define BLOCK (128 * 1024)
 /* Whole files, in this order: the way to "ready", then the menu's shell. */
@@ -188,15 +195,17 @@ static int run(long argc, const char *const *argv)
     long storage, data, system;
     if (argc != 5 || (data = folder(argv[2])) < 0 || (storage = folder(argv[1])) < 0 || (system = folder(argv[3])) < 0)
         return 1;
+    long release = BIRD_WARM >= 2 && BIRD_SCRIPT_FOLDER ? folder(argv[4]) : -1;
     warm(storage, 0, 0, next_storage, COUNT(next_storage));
     list(storage, UPDATE);
     warm(data, 0, 0, next_data, COUNT(next_data));
     for (unsigned i = 0; i < COUNT(next_folders); i++)
         list(storage, next_folders[i]);
-    if (BIRD_WARM > 2) {
+    const unsigned program_first = BIRD_WARM == 3;
+    if (program_first || BIRD_WARM == 4)
         warm(system, 0, 0, next_system, COUNT(next_system));
+    if (program_first)
         warm_whole(system, line, 1);
-    }
     warm(storage, next_files, COUNT(next_files), next_looks, COUNT(next_looks));
     warm(storage, read_files, COUNT(read_files), looked_at, COUNT(looked_at));
     warm(data, read_data, COUNT(read_data), looked_at_data, COUNT(looked_at_data));
@@ -206,9 +215,10 @@ static int run(long argc, const char *const *argv)
         return 0;
     done(storage);
     done(data);
-    warm_whole(system, line + (BIRD_WARM > 2), COUNT(line) - (BIRD_WARM > 2));
+    warm_whole(system, line + program_first, COUNT(line) - program_first);
     warm_whole(system, shell, COUNT(shell));
-    long release = folder(argv[4]);
+    if (release < 0)
+        release = folder(argv[4]);
     if (release >= 0)
         warm_whole(release, scripts, COUNT(scripts));
     return 0;

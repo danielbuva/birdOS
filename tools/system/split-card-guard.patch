@@ -1,0 +1,209 @@
+SPDX-License-Identifier: GPL-2.0-only
+Linux 7.0.11 after both-kernels.patch. Recheck a missing boot card and
+keep the controller available until every block is checked. A failed
+handover must leave the next start to the whole kernel.
+
+--- a/drivers/mmc/core/core.c
++++ b/drivers/mmc/core/core.c
+@@ -7,6 +7,7 @@
+  *  Copyright (C) 2005-2008 Pierre Ossman, All Rights Reserved.
+  *  MMCv4 support Copyright (C) 2006 Philip Langdale, All Rights Reserved.
+  */
++#include <linux/bird-late.h>
+ #include <linux/module.h>
+ #include <linux/init.h>
+ #include <linux/interrupt.h>
+@@ -2278,6 +2279,25 @@
+ }
+ EXPORT_SYMBOL(mmc_card_alternative_gpt_sector);
+ 
++/*
++ * Only after a negative sample on the boot slot. The loader has just read
++ * this card. A short pulse on the switch must not end the scan or turn
++ * off a card that still holds code. Do not depend on an insertion IRQ.
++ */
++static noinline bool mmc_recheck_boot_card(struct mmc_host *host)
++{
++	unsigned int wait;
++
++	if (!bird_late_itself())
++		return false;
++	for (wait = 1000; wait <= 4000; wait *= 2) {
++		usleep_range(wait, wait + 250);
++		if (host->ops->get_cd(host) > 0)
++			return true;
++	}
++	bird_late_restart("the card is missing");
++}
++
+ void mmc_rescan(struct work_struct *work)
+ {
+ 	static int looked_again;
+@@ -2312,7 +2332,8 @@
+ 
+ 	mmc_claim_host(host);
+ 	if (mmc_card_is_removable(host) && host->ops->get_cd &&
+-			host->ops->get_cd(host) == 0) {
++			host->ops->get_cd(host) == 0 &&
++			(host->index || !mmc_recheck_boot_card(host))) {
+ 		mmc_power_off(host);
+ 		mmc_release_host(host);
+ 		goto out;
+--- a/drivers/mmc/host/sunxi-mmc.c
++++ b/drivers/mmc/host/sunxi-mmc.c
+@@ -776,6 +776,13 @@
+ static void sunxi_mmc_set_clk(struct sunxi_mmc_host *host, struct mmc_ios *ios);
+ static void sunxi_mmc_away(struct sunxi_mmc_host *host);
+ 
++/* Resetting the controller can itself need code from this card. */
++static noinline void sunxi_mmc_before_reset(void)
++{
++	if (!bird_late_now())
++		bird_late_restart("cannot read code before a reset");
++}
++
+ static irqreturn_t sunxi_mmc_handle_manual_stop(int irq, void *dev_id)
+ {
+ 	struct sunxi_mmc_host *host = dev_id;
+@@ -801,7 +808,7 @@
+ 	if (host->stuck) {
+ 		/* What follows may be late code, and nobody can read that while the controller is set up. */
+ 		if (host->bird) {
+-			bird_late_now();
++			sunxi_mmc_before_reset();
+ 			sunxi_mmc_away(host);
+ 			host->kept = false;
+ 		}
+@@ -1272,7 +1279,7 @@
+ 				mmc_writel(host, REG_WIDTH, SDXC_WIDTH4);
+ 				smp_store_release(&bird_card, host);
+ 			}
+-			bird_late_now();
++			sunxi_mmc_before_reset();
+ 		}
+ 		sunxi_mmc_take(host);
+ 		/* A card begins anew at 400 kHz. */
+@@ -1522,8 +1529,16 @@
+ 
+ 	/* birdOS: whoever writes there has replaced the file, but this kernel still needs what it held. */
+ 	if (host->bird && (data ? data->flags & MMC_DATA_WRITE && bird_late_there(cmd->arg, data->blocks) :
+-				  (cmd->opcode == SD_ERASE_WR_BLK_START || cmd->opcode == MMC_ERASE_GROUP_START) && bird_late_itself()))
+-		bird_late_now();
++				  (cmd->opcode == SD_ERASE_WR_BLK_START || cmd->opcode == MMC_ERASE_GROUP_START) && bird_late_itself())) {
++		/* Refuse the request if any byte still has to come from there. */
++		if (!bird_late_now()) {
++			cmd->error = -EIO;
++			if (data)
++				data->error = -EIO;
++			mmc_request_done(mmc, mrq);
++			return;
++		}
++	}
+ 
+ 	if (data) {
+ 		ret = sunxi_mmc_map_dma(host, data);
+--- a/arch/arm64/mm/bird-late.c
++++ b/arch/arm64/mm/bird-late.c
+@@ -36,7 +36,7 @@
+  * If something is wrong with the data, the unit restarts and U-Boot, which reads everything itself, is next. The loader
+  * counted this start, but /init clears that count when applications are ready, and the last blocks may come later. So
+  * bird_late_restart() writes it again. Until the driver begins nothing is mounted. After that it takes a card that fails to
+- * read the same place several times in a row, and a core that needs just that code.
++ * read the same place repeatedly, or a controller that can no longer bring the remaining code.
+  */
+ #define pr_fmt(fmt) "bird-late: " fmt
+ #include <linux/bird-late.h>
+@@ -79,7 +79,8 @@
+ #define BLOCKS		64
+ #define HEAD		64		/* in front of the late code, for the updater (split.py) */
+ #define LIMIT_S		3		/* without anything new from the card */
+-#define TRIES		5		/* for a core that can't go on */
++#define TRIES		7		/* attempts at a required block */
++#define BACKGROUND_TRIES 16		/* including the first attempt */
+ #define ALONE		2		/* so many blocks are packed against nothing (split.py) */
+ #define MIDDLE		SZ_32K		/* a piece of the middle part, as in middle.h */
+ #define MIDDLE_FAILED	U64_MAX
+@@ -1125,6 +1126,25 @@
+ 	       (READ_ONCE(given) ? !bird_card_ready() : !all_sent());
+ }
+ 
++/*
++ * The flag and the host lock are free. We are still in the exception,
++ * so do not sleep. Leave the card 64 to 2048 us after a failed read.
++ * A second core may finish this block meanwhile.
++ */
++static noinline void retry_block(unsigned int i, unsigned int bad)
++{
++	u64 until;
++
++	if (bad >= TRIES) {
++		if (!test_bit_acquire(i, done))
++			bird_late_restart("the card can't be read");
++		return;
++	}
++	until = now() + ticks(32U << bad);
++	while (now() < until && !test_bit_acquire(i, done))
++		cpu_relax();
++}
++
+ asmlinkage bool bird_late_serve(unsigned long address, bool may_sleep);
+ asmlinkage bool bird_late_serve(unsigned long address, bool may_sleep)
+ {
+@@ -1154,9 +1174,8 @@
+ 		test_serve();
+ 		if (may_sleep && out_of_reach(i))
+ 			return false;
+-		bad += step(i);
+-		if (bad > TRIES)
+-			bird_late_restart("the card can't be read");
++		if (unlikely(step(i)))
++			retry_block(i, ++bad);
+ 		cpu_relax();
+ 	}
+ 	begin = now() - begin;
+@@ -1533,12 +1552,16 @@
+ 		unsigned int before = own_errors;
+ 		int got = bird_late_part(i);
+ 
+-		if (got == 1)
++		if (got == 1) {
+ 			i++;
+-		else if (got == -EAGAIN)
++			bad = 0;
++		} else if (got == -EAGAIN) {
+ 			usleep_range(50, 100);
+-		else
+-			bad += own_errors != before;
++		} else if (own_errors != before && ++bad < TRIES) {
++			unsigned int wait = 32U << bad;
++
++			usleep_range(wait, wait + 50);
++		}
+ 	}
+ 	return !bird_late_itself() || i >= table.blocks;
+ }
+@@ -1566,6 +1589,8 @@
+ 
+ 		quiet(limit);
+ 		if (!bird_card_begin()) {
++			if (bird_late_stuck(&limit))
++				bird_late_restart("the driver never got the card");
+ 			usleep_range(1000, 2000);
+ 			continue;
+ 		}
+@@ -1582,10 +1607,12 @@
+ 			smp_store_release(&checked_blocks, ++i);
+ 			bad = 0;
+ 		} else if (own_errors != before) {
+-			/* Nobody waits for it. A core that does tries harder, and restarts. */
+-			if (++bad == 8)
+-				pr_err("the card can't be read, block %u\n", i);
++			/* A core that needs it now has its own shorter limit. */
++			if (++bad >= BACKGROUND_TRIES)
++				bird_late_restart("the card can't be read in the background");
+ 			msleep(min(bad, 8) * 100);
++		} else if (bird_late_stuck(&limit)) {
++			bird_late_restart("no progress reading the card");
+ 		}
+ 	}
+ 	/* From here on this is an ordinary kernel, and an ordinary driver. */

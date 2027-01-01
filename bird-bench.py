@@ -327,6 +327,8 @@ def init_boundaries(log, steps):
                                          [done, *marks[:-1]], marks):
                 interval(name, start, end)
             intervals["switch_root_mark"] = marks[-1] / 1000
+            if "check_disks" in steps:
+                interval("disk_checks_to_switch_root", timestamp("bird-init step=check_disks"), marks[-1])
         setup = timestamp("kernel-overlays-setup: setup base modules")
         ready = timestamp("kernel-overlays-setup: done")
         if None not in (done, setup, ready, banner) and done <= setup <= ready <= banner:
@@ -374,26 +376,38 @@ def release_steps(log):
     # These boundaries nest inside init_release_loader. Reject partial,
     # duplicate or interleaved traces without losing the outer time.
     matches = re.findall(r"^\[\s*(\d+)\.(\d{6})\]\s+bird-init "
-                         r"(step=release_loader(?:_done)?|release=[\w-]+)$", log, re.M)
-    keys = [key for _, _, key in matches]
-    for phases in (("mount_setup", "inventory", "wait_images", "bind"),
-                   ("mount_setup", "inventory", "sizes", "hashes", "wait_images", "bind"),
-                   ("mount", "inventory", "sizes", "hashes", "bind")):
-        expected = ["step=release_loader", *("release=" + name for name in phases),
-                    "step=release_loader_done"]
-        if keys == expected:
-            break
-    else:
+                         r"((?:step|release)=[\w-]+)$", log, re.M)
+    loader = [i for i, (_, _, key) in enumerate(matches)
+              if key.startswith("release=") or key in ("step=release_loader", "step=release_loader_done")]
+    if not loader:
         return {}
-    # A single native runtime check emits no separate size or hash marks.
-    # Don't compare its combined interval with the shell's inventory alone.
-    if "sizes" not in phases:
-        phases = ("mount_setup", "runtime", "wait_images", "bind")
+    matches = matches[loader[0]:loader[-1] + 1]
+    phases = tuple(key for _, _, key in matches)
     times = [int(sec) * 1000000 + int(us) for sec, us, _ in matches]
     if times != sorted(times):
         return {}
+    # bird-onward opens storage before returning from the loader. Like
+    # init_steps, end the bind at the first storage mark. Require all
+    # three storage intervals and the return, even though we omit them.
+    finish = ("step=release_loader_done",)
+    storage = ("step=storage_image", "step=storage_namespace", "step=storage_done")
+    # The native verifier checks the inventory, sizes and hashes in one
+    # interval. Only the shell fallback marks the two inner boundaries.
+    for inside in (("mount_setup", "inventory", "wait_images", "bind"),
+                   ("mount_setup", "inventory", "sizes", "hashes", "wait_images", "bind"),
+                   ("mount", "inventory", "sizes", "hashes", "bind")):
+        prefix = ("step=release_loader", *("release=" + name for name in inside))
+        if phases == prefix + finish:
+            break
+        if "sizes" not in inside and phases == prefix + storage + finish:
+            times = times[:-len(storage)]
+            break
+    else:
+        return {}
+    if "sizes" not in inside:
+        inside = ("mount_setup", "runtime", "wait_images", "bind")
     return {name: (end - start) / 1000 for name, start, end in
-            zip(("hook", *phases), times, times[1:])}
+            zip(("hook", *inside), times, times[1:])}
 
 
 def autostart_steps(lines):
@@ -1277,10 +1291,17 @@ def pid1_menu_intervals(values):
 
 def boot_readiness_intervals(values):
     # Every interval is calculated inside one row, before aggregating boots.
-    # The switch-root printk and native-main CLOCK_BOOTTIME boundary are
-    # comparable only during unsuspended startup (see the measurement plan).
+    # Preserve the old cross-clock difference for earlier reports. Even
+    # without a suspend, printk and CLOCK_BOOTTIME can have different
+    # origins. Use only the latter for menu, PID 1 and publication. Never
+    # substitute a centisecond stamp for a missing precise one.
     pairs = (("readiness_menu_to_storage", "usable", "storage_ready"),
              ("readiness_storage_to_application", "storage_ready", "application_ready"),
+             ("readiness_menu_to_native_init", "usable", "native_init_main_entry_boottime"),
+             ("readiness_menu_to_application_publish", "usable", "application_publish"),
+             ("readiness_storage_to_application_publish", "storage_ready", "application_publish"),
+             ("readiness_native_init_to_application_publish", "native_init_main_entry_boottime", "application_publish"),
+             ("readiness_profile_to_application_publish", "profile_publish", "application_publish"),
              ("native_init_switch_root_to_main_entry", "init_switch_root_mark",
               "native_init_main_entry_boottime"))
     return {name: round(values[end] - values[start], 3)
@@ -1306,7 +1327,8 @@ def print_report(datasets, *, navigate_ms=None):
            for name in row.get("metrics", {})):
         print("Native boot-mark payloads are CLOCK_BOOTTIME. Service *_pid1_relative "
               "offsets start at final PID1's monotonic origin, not kernel entry. "
-              "Switch-root-to-main-entry spans printk and BOOTTIME; use unsuspended startup only.")
+              "Switch-root-to-main-entry is a raw difference between printk and BOOTTIME. "
+              "Their origins can differ even without suspend. Use readiness_* for elapsed times.")
     if "shutdown" in kinds:
         print("shutdown measures SSH acknowledgement to last USB ping reply on the host. "
               "Physical power loss requires a separate observation.")

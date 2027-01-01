@@ -74,6 +74,9 @@ COPIED = {
     "kernel/rocknix/provision/two_lines.py": "a",
     "kernel/rocknix/stock-root/post-flash.sh": "a",
     "tools/system/early-ahead.c:ahead": "f",
+    "kernel/rocknix/stock-root/bird-wait-tf1.c:wait_file": "f",
+    "kernel/rocknix/stock-root/bird-wait-tf1.c:wait_change": "f",
+    "kernel/rocknix/stock-root/bird-wait-tf1.c:open_partitions": "f",
     "kernel/rocknix/build-stock-root-early-initramfs.sh:bird_ahead_end": "l",
 }
 

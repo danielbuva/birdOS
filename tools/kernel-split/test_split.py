@@ -219,6 +219,26 @@ class Order(unittest.TestCase):
         self.assertEqual(order['middle_part'](set(names), names, soon), [4, 3])
         self.assertEqual(order['middle_part']({3, 5}, names, soon), [3])
 
+    def test_onward_order(self):
+        order = self.order()
+        unit = (HERE / 'handheld-ran.txt').read_text().splitlines()
+        cases = (HERE / 'handheld-cases.txt').read_text()
+        usual = order['with_cases'](unit, cases)
+        trial = order['with_cases'](unit, cases, onward=True)
+        names = ('__arm64_sys_setpgid security_task_setpgid cgroup_enter_frozen '
+                 'cgroup_update_frozen cgroup_update_frozen_flag cgroup_leave_frozen').split()
+        # No duplicate of a name already used. Do not displace the earlier
+        # calls or change the order of unrelated functions.
+        for name in names:
+            self.assertEqual(trial.count(name), 1)
+            self.assertLess(trial.index(name), trial.index(order['ITSELF']))
+        self.assertEqual([n for n in usual if n not in names], [n for n in trial if n not in names])
+        self.assertEqual(usual[:usual.index(order['STORAGE'])], trial[:trial.index(order['STORAGE'])])
+        self.assertEqual(usual, order['with_cases'](unit, cases, onward=False))
+        # Model a recording which already includes the first function.
+        before = [names[0], order['STORAGE'], order['ITSELF']]
+        self.assertEqual(order['with_cases'](before, '', onward=True), before[:2] + names[1:] + before[2:])
+
     def test_middle_tables(self):
         move = self.order()['middle_tables']
         sizes = {1: 65532, 2: 12, 3: 4, 4: 4}
@@ -523,6 +543,18 @@ class Second(unittest.TestCase):
                 ([], 'is empty')):
             with self.subTest(why=why, files=files), self.assertRaisesRegex(ValueError, why):
                 self.fit(*files)
+
+    def test_early_reader_stops_at_the_first_trailer(self):
+        one = newc(('usr/bin/a', self.FILE, b'a'))
+        two = newc(('usr/bin/b', self.FILE, b'b'))
+        # Linux unpacks everything in FIRST. Our reader handles only
+        # one newc archive in SECOND and needs its end marker.
+        self.tool['fit'](self.first + one, two)
+        self.tool['fit'](self.first, one + bytes(20))
+        for bad in (one + two, one + newc(), one[:one.index(b'TRAILER!!!') - 110],
+                    one.replace(b'usr/bin/a', b'usr\\0bin/a')):
+            with self.subTest(length=len(bad)), self.assertRaises(ValueError):
+                self.tool['fit'](self.first, bad)
 
     def test_archives_behind_each_other(self):
         one, two = newc(('usr', self.FOLDER, b'')), newc(('usr/bin', self.FOLDER, b''))

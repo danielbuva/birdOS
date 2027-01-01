@@ -28,3 +28,35 @@ test "TV cable, never looks again" { cable("TV, no polls", .{ polls: false }, tr
 test "TV cable, a TV in standby is asked once" { cable("TV, asks once", .{ asks_again: false }, true) }
 test "TV cable, reads before it listens" { cable("TV, reads first", .{ ear_first: false }, true) }
 test "TV cable, the event before the files" { cable("TV, event first", .{ files_first: false }, true) }
+
+// Once exec releases the parent, it moves /dev before /run. Count the
+// child's lookups completed before each move. In order it opens the
+// state directory, the control device and the PCM, then drops its pid.
+// A saved directory still reaches its files after the move.
+fn lost_paths(cwd: bool, control: bool, pcm: bool, pid: bool) -> u8 {
+    let lost = 0u8
+    for dev in 0..5 {
+        for run in 0..5 {
+            if dev <= run {
+                let state_ok = cwd || run > 0
+                let control_ok = control || dev > 1
+                let pcm_ok = pcm || dev > 2
+                // The open /run directory is kept for removing the pid.
+                let pid_ok = pid || run > 3
+                if !(state_ok && control_ok && pcm_ok && pid_ok) {
+                    lost = lost + 1u8
+                }
+            }
+        }
+    }
+    lost
+}
+
+test "native clicks, the two mount moves" {
+    assert lost_paths(true, true, true, true) == 0u8
+    assert lost_paths(true, false, false, true) == 12u8
+    assert lost_paths(true, false, true, true) == 9u8
+    assert lost_paths(true, true, false, true) == 12u8
+    assert lost_paths(false, true, true, true) == 1u8
+    assert lost_paths(true, true, true, false) == 10u8
+}
