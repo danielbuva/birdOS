@@ -40,6 +40,12 @@ REDRAW_SUITES=tuple(f"test-{s}-redraw-work.py" for s in REDRAW)+(
 )+REDRAW_DIRECT
 REDRAW_SCREENS={"guest screen=720x480","guest screen=640x480","guest screen=720x720"}
 
+def require_version(exe, expected, env):
+    # Both tools may add a distributor suffix after the version token.
+    line=subprocess.check_output([exe,"--version"],env=env,text=True).partition("\n")[0]
+    if f" {expected} " not in f" {line} ":
+        raise SystemExit(f"unmatched tool: {exe} (expected {expected}, got {line})")
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("root",type=Path,help="verified extracted toolkit/root")
@@ -60,9 +66,8 @@ def main():
     env={"PATH":"/usr/local/bin:/usr/bin:/bin","LC_ALL":"C","LANG":"C","TZ":"UTC","PYTHONDONTWRITEBYTECODE":"1",
          "LD_LIBRARY_PATH":f"{r}/usr/lib/x86_64-linux-gnu:{r}/usr/lib/llvm-19/lib",
          "BIRD_Q8_CC":shlex.join(compiler),"BIRD_Q8_QEMU":str(qemu)}
-    for exe,version in ((clang,"clang version 19.1.7"),(qemu,"version 10.0.13")):
-        actual=subprocess.check_output([exe,"--version"],env=env,text=True)
-        if version not in actual:raise SystemExit(f"unmatched tool: {exe}")
+    require_version(clang,"clang version 19.1.7",env)
+    require_version(qemu,"version 10.0.13",env)
     allowed=GUEST_SUITES if args.guest else REDRAW_SUITES if args.redraw else SUITES
     if args.only and not set(args.only)<=set(allowed):p.error("selected suite does not belong to this lane")
     if args.guest:
@@ -72,8 +77,7 @@ def main():
                    BIRD_V4_BUSYBOX=str(a/"usr/bin/busybox"),
                    BIRD_V4_CPIO=str(r/"usr/bin/cpio"),BIRD_V4_QEMU_DATA=str(r/"usr/share/qemu"))
         # Fail once with the loader diagnostic before queuing all guest fixtures.
-        actual=subprocess.check_output([env["BIRD_V4_QEMU"],"--version"],env=env,text=True)
-        if "version 10.0.13" not in actual:raise SystemExit("unmatched full-system QEMU")
+        require_version(env["BIRD_V4_QEMU"],"version 10.0.13",env)
     args.logs.mkdir(parents=True,exist_ok=True)
     suites=args.only or allowed
     def run(name):
