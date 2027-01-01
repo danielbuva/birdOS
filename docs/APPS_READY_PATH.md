@@ -394,7 +394,7 @@ are counts from the specified programs and fixtures.
 
 | Setting in the build | Ordinary setting | What the experiment changes |
 | --- | --- | --- |
-| [`early_seal_reads=1`](../tools/system/early-fatseal.c) | 0 | Read the reserved sectors before the seal in one request. Feed them to the same check, in the same order. Load a word at a time on little-endian machines. The reader that only asks for pages can omit the calculation whose result it discards. |
+| [`early_seal_reads=1`](../tools/system/early-fatseal.c) | 0 | Both settings now read the reserved sectors in one request and preserve the check order. This switch loads a word at a time on little-endian machines. The reader that only asks for pages can omit the calculation whose result it discards. |
 | [`early_ahead=2` or `3`](../tools/system/early-ahead.c) | 1 | Ask for the selected release directory on the data partition. At 3 also remember the location of MUOS and up to ten neighboring folders on the first walk. Ask for the neighbors after the release. |
 | [`early_ahead_events=1`](../kernel/rocknix/stock-root/bird-wait-tf1.c) | 0 | When a partition is missing, watch `/dev` and try again before waiting. Use the same remaining half second for both names. Close the watch when both open. A failure to open both leaves no mark, so `/init` can stop the reader. |
 | [`early_tables=3`](../tools/system/early-tables.c) | 2 | Keep the last inode-table page while reading the storage lists. Reuse it only after a complete read. Combine overlapping requests for nearby data. No cache survives the early reader. |
@@ -415,7 +415,7 @@ selects the file creation delay and the kernel link order.
 
 - **FAT.** With 32 reserved sectors the check reads 31 before the seal.
   Each of the two programs makes one such call instead of 31. This saves
-  60 calls. The same bytes still reach the checker. In one 1 KiB cluster
+  60 calls in the ordinary build. The same bytes still reach the checker. In one 1 KiB cluster
   fixture the digest covered 68,224 bytes. The GCC 14 inner loops for
   8 bytes went from 22 instructions in each program to 13 in the checker
   and none in the reader. That is 264,368 fewer instructions in those

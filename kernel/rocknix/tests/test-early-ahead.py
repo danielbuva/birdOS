@@ -249,15 +249,12 @@ later = watch(tmp / "ahead-later", tmp / "mark7", release, bird, tmp / "nothing"
 assert [x for x in seen if x[0] != "mark" and x[2:] != (heap(2), 125)] == [x for x in later if x[0] != "mark"]
 print(f"ok - {len(same)} reads and requests like the check's own, {len(got)} for the exFAT mount, nothing written")
 
-# Reading the reserved sectors together changes only those preads. The same
-# bytes are read in the same order, through the sector before the seal.
+# Both builds batch the reserved sectors, including on the ordinary path
+# checked above. Omitting the unused digest must leave every read unchanged.
 run("cc", *WARN, "-DBIRD_SEAL_READS=1", ROOT / "tools/system/early-ahead.c", "-o", tmp / "batch")
 batch = watch(tmp / "batch", tmp / "mark8", release, bird, tmp / "nothing", data)
-header = [("read", one, n*512, 512) for n in range(31)]
-assert same[1:32] == header
-assert [x for x in batch if x[1] == one] == same[:1] + [("read", one, 0, 31*512)] + same[32:]
-assert [x for x in batch if x[1] != one] == [x for x in seen if x[1] != one]
-print("ok - reserved sectors in one read, all other reads and hints unchanged")
+assert batch == seen
+print("ok - reserved sectors in one read, digest choice leaves every read and hint unchanged")
 
 # A release whose name needs three entries. Other versions share a prefix,
 # and an ignored directory can lie on either side of the one selected.
