@@ -127,8 +127,12 @@ and fixture bytes. This is neither the birdOS boot path nor device memory
 or timing. A missing tool, skip or exceeded ceiling fails the lane. No
 budget is rebased. Vulkan text runs in both V3 and V4. Its read-only
 checks inspect rows without allocating untouched background rows.
-The GPU cube and SDK-dependent V4 fixtures stay separate. The GitHub
-runner has not been executed by the cloud experiment.
+The GPU cube and SDK-dependent V4 fixtures stay separate.
+
+The guest job installs libkmod2 from the same signed November archive.
+The extracted libndctl and libdaxctl libraries need libkmod.so.2 before
+QEMU can start. The runner checks the full-system QEMU version before
+queuing guest fixtures, so a missing library fails once at startup.
 
 
 ## Independent native and ARM64 redraw lane
