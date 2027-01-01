@@ -171,7 +171,11 @@ With `IN_TWO=1` as well the early archive is in two.
 ## Who waits for whom
 
 `look.patch` goes on top of the tree that [kernel.sh](../system/kernel.sh) makes with the split. A trial kernel with it keeps, from the first switch on, each switch and each wake on all four cores, the
-initcalls, the interrupts, what the card and the loop devices were asked for, and when each block came and was in place: 10,240 events of 32 bytes for each core, then it stops. `/proc/bird-look` hands them out. It is never in a build.
+initcalls, the interrupts, what the card and the loop devices were asked for, and when each block arrived and was put
+in place. Both the first reads and Linux's remaining reads report arrival after checking the block.
+Each core stops at 10,240 events of 32 bytes. Read `/proc/bird-look` as root on the trial kernel.
+The buffer and probes change the cost of a start. Use them to explain a wait and repeat the comparison without
+them for elapsed times. Ordinary builds include neither.
 
 ```sh
 python3 -B $S/waits.py LINKED/timed/vmlinux LOOK              # backward from the menu's first turn: who held it up, who held that up

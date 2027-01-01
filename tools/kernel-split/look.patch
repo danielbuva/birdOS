@@ -36,12 +36,22 @@ switch on. waits.py reads it.
  	WRITE_ONCE(serving[core], false);
  	return first & 1;
  }
-@@ -1669,4 +1673,5 @@
+@@ -1678,6 +1682,7 @@
+ 		bird_card_end();
+ 		if (got == 1) {
+ 			record_time(&came[i]);
++			bird_look('t', block_start(i), i);
+ 			smp_store_release(&checked_blocks, ++i);
+ 			bad = 0;
+ 		} else if (own_errors != before) {
+@@ -1767,6 +1772,7 @@
  			bird_late_restart("it did not arrive in time");
  		if (i < first && (i < table.archive.behind || archive_checked()) && checked(i)) {
  			record_time(&came[i]);
 +			bird_look('t', block_start(i), i);
  			smp_store_release(&checked_blocks, ++i);
+ 		} else
+ 			usleep_range(100, 200);
 --- a/block/blk-core.c
 +++ b/block/blk-core.c
 @@ -17,6 +17,7 @@
@@ -317,11 +327,11 @@ switch on. waits.py reads it.
  	preempt_dynamic_init();
  
  	scheduler_running = 1;
-+	bird_looks = (void *)__get_free_pages(GFP_NOWAIT, get_order(NR_CPUS * BIRD_LOOKS * sizeof(*bird_looks)));
++	bird_looks = (void *)__get_free_pages(GFP_NOWAIT | __GFP_ZERO, get_order(NR_CPUS * BIRD_LOOKS * sizeof(*bird_looks)));
  }
  
  #ifdef CONFIG_DEBUG_ATOMIC_SLEEP
-@@ -10936,3 +10946,40 @@
+@@ -10936,3 +10946,42 @@
  		p->sched_class->prio_changed(rq, p, ctx->prio);
  	}
  }
@@ -359,6 +369,8 @@ switch on. waits.py reads it.
 +
 +static int __init bird_look_file(void)
 +{
++	if (!bird_looks)
++		return -ENOMEM;
 +	return proc_create("bird-look", 0400, NULL, &bird_look_ops) ? 0 : -ENOMEM;
 +}
 +device_initcall(bird_look_file);
