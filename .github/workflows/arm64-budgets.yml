@@ -47,7 +47,7 @@ jobs:
           apt-get -o Dir::Etc::sourcelist=/tmp/bird-budget-snapshot.list -o Dir::Etc::sourceparts=- install -y -q --no-install-recommends \
             libgnutls30t64 libpixman-1-0 libpng16-16t64 libjpeg62-turbo libsasl2-2 libudev1 \
             libseccomp2 libnuma1 libglib2.0-0t64 librdmacm1t64 libibverbs1 libbpf1 \
-            libnettle8t64 libgmp10 libhogweed6t64 libfuse3-4 libatomic1
+            libnettle8t64 libgmp10 libhogweed6t64 libfuse3-4 libatomic1 libkmod2
       - name: Install native compiler for redraw reference comparisons
         if: matrix.toolkit == 'redraw'
         shell: sh

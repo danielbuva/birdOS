@@ -128,8 +128,13 @@ or timing. A missing tool, skip or exceeded ceiling fails the lane. No
 budget is rebased. Vulkan text V4 stays separate after the unchanged
 720x480 fixture exceeded its existing RSS ceiling by 128 KiB despite exact
 pixels; its V3 gate remains enabled. SDK-dependent V4 fixtures also stay
-separate. The GitHub
-runner has not been executed by the cloud experiment.
+separate. The first hosted run reached the guest fixtures but QEMU could
+not load libkmod.so.2, a dependency of the extracted libndctl/libdaxctl
+libraries. The CI container now installs libkmod2 from the same signed
+November archive. The runner checks the exact full-system QEMU version
+before starting the fixtures. A dry-run against the pinned image's package
+state selected libkmod2 without upgrades, removals or downgrades. A hosted
+replay of this repair remains pending.
 
 
 ## Independent native and ARM64 redraw lane
