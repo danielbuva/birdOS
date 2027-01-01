@@ -13,6 +13,48 @@ not necessarily in the current build or installed on a handheld. See the
 - [Boot audit dependency disposition](BOOT_AUDIT_DEPENDENCIES.md)
 - [SYSTEM dependency inventory](SYSTEMD_DEPENDENCIES.md)
 
+
+### Startup scheduling: next matched comparison (AF1–AF7)
+
+**Analysis, proposed / needs-owner-review, 2027-01-01.** The active
+HARD-start revision already reviews 22 candidate startup changes. Its
+[pinned comparison](https://github.com/danielbuva/birdOS/blob/878f4fb53dc8685377969cbe7bb0dbda0ff4cbf7/docs/APPS_READY_PATH.md#L848-L869)
+counts 16,335,165 → 3,602,371 user instructions (-77.95%), 4,351 → 1,765
+system calls (-59.4%) and 72 → 69 ordinary read requests (-4.17%), one
+guest run per arm, zero writes. The
+[method](https://github.com/danielbuva/birdOS/blob/878f4fb53dc8685377969cbe7bb0dbda0ff4cbf7/docs/APPS_READY_PATH.md#L464-L514)
+counts early `/init` up to final PID 1 entry, not ready applications. It
+excludes Linux work and uses the same single-TCG-thread configuration.
+The owner's historical paired unit trials have storage earlier 12/12
+but a longer storage-to-app stamp 12/12. Do not count guest instructions
+or earlier storage as a completed readiness improvement.
+
+A new source inventory of the
+[early warmer](https://github.com/danielbuva/birdOS/blob/878f4fb53dc8685377969cbe7bb0dbda0ff4cbf7/tools/system/early-warm.c#L61-L82)
+and
+[later warmer](https://github.com/danielbuva/birdOS/blob/878f4fb53dc8685377969cbe7bb0dbda0ff4cbf7/tools/system/bird-ready.c#L604-L625)
+finds 26 of 28 planned later path operations overlap: 15 of 17 content
+paths and 11 of 11 metadata paths (normalize the existing pico-8 alias).
+Only `bird-controller-profile` and `bird-sleep.conf` are unique content
+paths in the later warmer. Early readahead/lstat and later
+load/readlink/stat are not the same calls, and overlapping hints are not
+evidence of duplicated physical reads. Earlier documented secondary
+warming was associated with 26 ms versus 58 ms mount duration; benefit
+at the actual consumer is unknown.
+
+After consolidation, compare ordinary matched guests with both warmers
+versus early-only (hint/lookup operations, not the actual storage/config
+checks). Keep verification, fallback, exact input/menu behavior and all
+electrical windows. Measure requested bytes, card commands, first
+interactive menu, storage ready, app stamp, first picture and sound
+separately. Compare a queued utility and ordinary emulator launch too:
+common idle-priority game prefetch does not use all of the selected-game
+foreground cancellation conditions. A consumer-aware schedule could
+suppress unneeded hints without moving verification or waking another
+process. The current start model excludes card contention and elapsed
+time; only deterministic consumer-order checks belong in it. No startup
+source changed; the active owner must integrate and validate any trial.
+
 ## Device, storage and idle behavior
 
 - [Late Bluetooth LE gamepad after pairing](BLUETOOTH_LE_PAIRING.md)
