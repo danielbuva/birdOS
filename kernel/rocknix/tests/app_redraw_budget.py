@@ -9,7 +9,7 @@ import sys
 
 ROOT=Path(__file__).resolve().parents[3]
 
-def check_guest(at,flags,source,env,scenarios,budget):
+def check_guest(at,flags,source,env,scenarios,budget,*,env_invariant=None):
     cc=os.environ.get("BIRD_Q8_CC");qemu=os.environ.get("BIRD_Q8_QEMU")
     if not cc or not qemu:
         print("SKIP: optional matched ARM64 dispatch budget needs BIRD_Q8_CC/BIRD_Q8_QEMU")
@@ -39,7 +39,8 @@ def check_guest(at,flags,source,env,scenarios,budget):
             continue
         print(f"guest screen={screen}", flush=True)
         measured = check_guest_size(at, flags + size_flags, source, env, scenarios,
-                                    sized_budget, cc, qemu, trace, width, height, measure)
+                                    sized_budget, cc, qemu, trace, width, height, measure,
+                                    env_invariant if not suffix else None)
         if not suffix:
             actual_base = measured
         elif actual_base is not None:
@@ -49,7 +50,7 @@ def check_guest(at,flags,source,env,scenarios,budget):
                           f"{count}/{width * height} vs {actual_base[kind]}/{720 * 480}", flush=True)
 
 
-def check_guest_size(at, flags, source, env, scenarios, budget, cc, qemu, trace, width, height, measure):
+def check_guest_size(at, flags, source, env, scenarios, budget, cc, qemu, trace, width, height, measure, env_invariant=None):
     guest=at/"guest"
     subprocess.run([*shlex.split(cc),*flags,"-static","-fno-pie","-no-pie",*source,"-o",guest],check=True)
     marks=trace.marker_addresses(os.environ.get("BIRD_Q8_NM","nm"),guest)
@@ -80,6 +81,17 @@ def check_guest_size(at, flags, source, env, scenarios, budget, cc, qemu, trace,
         else:
             assert rows[1][0]<=rows[0][0]
         measured[kind]=rows[1][0]
+        if kind == env_invariant:
+            # Ordinary unrelated environment bytes can move the fixture argv
+            # across alignment boundaries. Do not count harness-only argument
+            # decoding as application work. Keep every actual pixel and budget.
+            for length in range(16):
+                padded={**env,"ORDINARY_PROBE_PAD":"a"*length}
+                (count,_),padded_stdout=trace.stream_trace(
+                    [qemu,"-one-insn-per-tb","-d","exec,nochain",guest,kind,modes[1],traced],marks,env=padded)
+                assert padded_stdout==plain.stdout and traced.read_bytes()==rows[1][1]
+                assert count==rows[1][0], (kind,length,count,rows[1][0])
+            print(f"{kind}: exact frame and dispatches across 16 environment lengths",flush=True)
     if not measure:
         expected={key:int(n) for key,n in (line.split("\t") for line in budget.read_text().splitlines() if line and not line.startswith("#"))}
         assert expected.keys()==measured.keys() and all(measured[k]<=expected[k] for k in expected)

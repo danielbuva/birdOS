@@ -30,4 +30,4 @@ with tempfile.TemporaryDirectory(prefix="bird-clock-redraw-") as tmp:
         subprocess.run([CC,*FLAGS,*flags,*SOURCE,"-o",exe],check=True)
         for lang in ("en","de","es","fr","it","ja","ko","pt","ru","zh"):
             subprocess.run([exe],env={**env,"KIT_LANGUAGE":lang},check=True,timeout=20)
-    check_guest(at,FLAGS,SOURCE,env,(("date-edit",True),("date-move",True),("time-edit",True),("time-move",True)),HERE/"clock-redraw-budgets.tsv")
+    check_guest(at,FLAGS,SOURCE,env,(("date-edit",True),("date-move",True),("time-edit",True),("time-move",True)),HERE/"clock-redraw-budgets.tsv",env_invariant="date-edit")
