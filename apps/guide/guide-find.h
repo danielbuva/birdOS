@@ -136,6 +136,13 @@ static void radio_off(void)
         online_end(&guide_line);
 }
 
+/* Wake the existing input loop when the child produces progress or closes. */
+static void download_ready(void *data)
+{
+    (void)data;
+    kit_post();
+}
+
 /* get.py with up to three words, under a title and a line. True: it did it. */
 static bool get(const char *first, const char *second, const char *third, const char *title, const char *doing)
 {
@@ -149,7 +156,6 @@ static bool get(const char *first, const char *second, const char *third, const 
         return false;
     close(in);
     watched[0] = (struct pollfd){.fd = out, .events = POLLIN};
-    kit_watch(watched, 1, NULL, NULL);
     snprintf(said, sizeof(said), "error Couldn't start the download.");
     kit_page("Guide");
     kit_text_wrap((KIT_W - 640) / 2, 120, 640, 3, KIT_TEXT, title);
@@ -159,7 +165,14 @@ static bool get(const char *first, const char *second, const char *third, const 
     size_t size = 0;
     bool cancelled = false;
     for (;;) {
-        struct kit_event e = kit_wait(150);
+        kit_watch(watched, 1, download_ready, NULL);
+        struct kit_event e = kit_wait(-1);
+        if (e.type == KIT_POSTED) {
+            /* Keep input priority and the kit's standby gate. Unwatch first
+             * so a still-readable pipe can't post again during this check. */
+            kit_watch(NULL, 0, NULL, NULL);
+            e = kit_wait(0);
+        }
         if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B)) {
             cancelled = true;
             kill(pid, SIGKILL);

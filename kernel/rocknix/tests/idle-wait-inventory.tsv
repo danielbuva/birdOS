@@ -24,7 +24,7 @@ apps/game-menu/game-menu.c	struct kit_event e = kit_wait(!late ? -1 : rest > 0 ?
 apps/game-menu/switcher.h	if (kit_wait((int)left).type == KIT_QUIT)
 apps/game-menu/switcher.h	struct kit_event e = kit_wait(moving ? paced ? 0 : 16 : warm ? REST_MS : -1);
 apps/game-menu/switcher.h	while ((e = kit_wait(paced ? 0 : 16)).type != KIT_TIME && e.type != KIT_QUIT && !gone)
-apps/guide/guide-find.h	struct kit_event e = kit_wait(150);
+apps/guide/guide-find.h	e = kit_wait(0);
 apps/guide/guide.c	struct kit_event e = kit_wait(unsaved ? 600 : -1);
 apps/kit/bird-kit.c	return page_wait(limit_ms);
 apps/kit/bird-kit.c	struct kit_event e = kit_wait(left);

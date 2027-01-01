@@ -21,6 +21,28 @@ normally. This tests shared dim/wait behavior on host only.
 Calculator, Notes, Shortcuts and Free Games first-picture tests
 also exercise their normal event-driven initial listing paths.
 
+## AD: Guide progress, not a polling timer
+
+**Host verified, original synthetic child only.** The downloader registered
+a pipe with a null ready callback, so the kit did not include it in the
+wait set. A 150 ms deadline repeatedly checked the pipe, even when no
+progress had been produced. Register the existing kit callback and wait
+indefinitely instead. Once posted, unwatch the pipe while checking the
+input queue and existing standby gate (zero-duration check), then read
+the same progress lines and retain the existing child result handling.
+
+The [ordinary Guide progress gate](../kernel/rocknix/tests/test-guide-progress-idle.py)
+runs the actual Guide and kit with a fake panel and a local authored child,
+not a download service. Across 720x480, 640x480 and 720x720, fifteen
+650 ms quiet windows have no new calls to the app's poll wrapper; split
+line, exact quarter/half bars, simulated standby (no repaint until the
+marker is removed), normal completion and original output all match.
+Three existing Guide/text and game-menu first-picture suites also pass
+in both matched ARM64 user and full-system guest lanes (six total), with
+unchanged ceilings and expected rasters. The child is paced by the fixture; these are not physical power or
+user-facing network latency measurements. The 600 ms unsaved-position
+deadline is untouched.
+
 ## Review of finite/dynamic waits
 
 | Source group | Why it can wake | Decision |
@@ -32,7 +54,7 @@ also exercise their normal event-driven initial listing paths.
 | Shared kit | Held repeat, next dim deadline, explicit app request, watched events; after dim can wait indefinitely | Test above; preserve standby/light/input behavior |
 | Files | One delay before a job progress screen, subsequently waits for events | Retain; ordinary list is event-driven |
 | In-game menu/switcher | One late double-press deadline, movement animation and warm period | Retain semantics and animation; no boot or lifecycle change |
-| Guide | Unsaved reading position flush, active guide fetching display | Retain persistence and progress; saved reading wait indefinite |
+| Guide | Unsaved reading position flush, nonblocking input/standby check once child progress is ready | Keep persistence and progress; quiet download and saved reading wait indefinitely |
 | Photos | Slideshow, one information timeout; ordinary view afterward indefinite | Retain explicitly requested slideshow |
 | Patches | Nonblocking input check during an active scan | Keep responsiveness; no scan or file job exercised |
 | Radio/TV | Player timeout, status, playback/meter, standby detection while watching | Provider-owned activity; no media/network test |
