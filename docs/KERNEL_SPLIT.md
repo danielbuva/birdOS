@@ -294,7 +294,7 @@ By the records storage, applications and a first game should come 45 to 54 ms so
 ### The boot card while code is missing
 
 The build uses all three guard patches together. See [split-card-guard.patch](../tools/system/split-card-guard.patch)
-and `split_card_guard` in [kernel.sh](../tools/system/kernel.sh). It needs the
+and the requirements in [kernel.sh](../tools/system/kernel.sh). It needs the
 kept card, the split kernel, the fast card support and a whole kernel in
 the same build. There is no change to START, the card voltage or the files
 that the updater accepts.

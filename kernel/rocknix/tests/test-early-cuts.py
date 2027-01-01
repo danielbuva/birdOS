@@ -38,7 +38,7 @@ BESIDE = {
     "devices-beside": "records-beside",
     "start-reads-first": "files-ahead",
     "first-blocks-ready": "start-reads-first",
-    "split-card-guard": "both-kernels", "files-sooner": "files-later",
+    "files-sooner": "files-later",
 }
 for name, before in BESIDE.items():
     switch = "inputs_beside" if name == "input-numbers" else name.replace("-", "_")
@@ -48,13 +48,16 @@ for name, before in BESIDE.items():
     assert RECIPE.index(f"\n{switch}=0\n") < RECIPE.index(line), name
     assert not before or RECIPE.index(f'"$recipe/{before}.patch"') < RECIPE.index(line), name
 
-# The card, RTC and orderly shutdown changes stay behind a single switch.
-card = RECIPE.split('if [ "$split_card_guard" = 1 ]; then', 1)[1].split('\nfi\n', 1)[0]
-assert '"$kernel_split$card_kept$card_1v8$both_kernels" = 1111' in card
-assert re.findall(r'recipe_patch "\$recipe/(.*?).patch" -p1 --fuzz=0', card) == [
-    "split-card-guard", "split-card-count", "split-card-close"]
-for change in ("split-card-count", "split-card-close"):
+# Each supported build needs the full recovery path. No guard may be
+# switched off on its own. The patches apply after the whole-kernel fallback.
+card = RECIPE.split('recipe_patch "$recipe/both-kernels.patch"', 1)[1]
+guard = '[ "$kernel_split$card_kept$card_1v8$both_kernels" = 1111 ]'
+required = ("split-card-guard", "split-card-count", "split-card-close")
+assert "\n" + guard + "\n" + "".join(
+    f'recipe_patch "$recipe/{name}.patch" -p1 --fuzz=0\n' for name in required) in card
+for change in (*required, "exfat-review-remount-dirty"):
     assert RECIPE.count(f"{change}.patch") == 1
+    assert f'\nrecipe_patch "$recipe/{change}.patch" -p1 --fuzz=0\n' in RECIPE
 shutdown = (ROOT / "tools/system/split-card-close.patch").read_text()
 assert re.findall(r"^\+\+\+ b/(.*)$", shutdown, re.M) == ["arch/arm64/mm/bird-late.c"]
 

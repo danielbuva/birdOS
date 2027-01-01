@@ -249,8 +249,7 @@ map_later=1
 # A forced read-only remount can leave the clusters of an open,
 # unlinked file behind. Use Linux's rule for retaining the warning.
 # No extra check at mount or on the ordinary shutdown path.
-exfat_remount=1
-[ "$exfat_remount" = 0 ] || recipe_patch "$recipe/exfat-review-remount-dirty.patch" -p1 --fuzz=0
+recipe_patch "$recipe/exfat-review-remount-dirty.patch" -p1 --fuzz=0
 # /storage opens without reading ext4's list of deleted open files, when it was closed
 # cleanly and the list is empty: docs/STORAGE.md#storage-without-orphan_file.
 closed_list=1
@@ -453,13 +452,10 @@ fi
 # Recheck an absent boot card and bound the retries while Linux still
 # needs it for code. Let PID 1 close DATA on a background failure.
 # The whole kernel remains the fallback even if the close cannot finish.
-split_card_guard=1
-if [ "$split_card_guard" = 1 ]; then
-    [ "$kernel_split$card_kept$card_1v8$both_kernels" = 1111 ]
-    recipe_patch "$recipe/split-card-guard.patch" -p1 --fuzz=0
-    recipe_patch "$recipe/split-card-count.patch" -p1 --fuzz=0
-    recipe_patch "$recipe/split-card-close.patch" -p1 --fuzz=0
-fi
+[ "$kernel_split$card_kept$card_1v8$both_kernels" = 1111 ]
+recipe_patch "$recipe/split-card-guard.patch" -p1 --fuzz=0
+recipe_patch "$recipe/split-card-count.patch" -p1 --fuzz=0
+recipe_patch "$recipe/split-card-close.patch" -p1 --fuzz=0
 # A new state of the processor is told to each core in turn, and the start waits for the answer. That thread goes first now.
 # Same page, up to 3 ms (estimate). Off until a handheld has tried it.
 notices_first=0

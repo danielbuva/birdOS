@@ -1001,8 +1001,7 @@ Even after sync and a completed emergency remount a directory entry can
 be gone with its space still in use. A remount that stays writable is
 also too early to mark the volume clean.
 
-The `exfat_remount` switch in [kernel.sh](../tools/system/kernel.sh)
-is **on**. It selects only the [reviewed Linux change](../tools/system/exfat-review-remount-dirty.patch)
+The [kernel recipe](../tools/system/kernel.sh) always applies the [reviewed Linux change](../tools/system/exfat-review-remount-dirty.patch)
 that lets an ordinary transition from writable to read-only clear
 this session's mark. It adds no check at the initial mount. It cannot
 recover a lost allocation. The separate [reset timing tool](../bird-reset-origin.py)
