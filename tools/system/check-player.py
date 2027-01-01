@@ -274,10 +274,13 @@ def check_harm(make):
     good("a torn state: the game starts from its battery file, the state is kept")
 
     card.auto.unlink()
-    card.srm.write_bytes(b"#RZIPv\1#" + bytes(40))
+    damaged = b"#RZIPv\1#" + bytes(40)
+    card.srm.write_bytes(damaged)
+    before = set(card.saves.iterdir())
     card.player("run 30", "sum")
-    kept = [p.name for p in card.saves.iterdir() if p != card.srm]
-    assert kept and (card.saves / kept[0]).stat().st_size == 48, kept
+    # Normal .was history can already be present in any directory order.
+    kept = [p for p in card.saves.iterdir() if p not in before and p.is_file() and p.read_bytes() == damaged]
+    assert len(kept) == 1, list(card.saves.iterdir())
     card.srm.write_bytes(data)
     good("a battery file that can't be read is put aside, not written over")
 
