@@ -57,6 +57,11 @@ def main():
     gcc=r/"usr/lib/gcc-cross/aarch64-linux-gnu/14"
     compiler=[str(clang),"--target=aarch64-linux-gnu",f"--sysroot={sysroot}",
               f"--gcc-install-dir={gcc}",f"-fuse-ld={lld}"]
+    if args.guest:
+        # The V4 memory baseline was verified with a 45-byte checkout prefix.
+        # Preserve its linked diagnostic-string layout, independent of the real
+        # checkout name. This is a test-only virtual filename, never a file read.
+        compiler.append(f"-fmacro-prefix-map={ROOT}=/birdos-test-fixture-checkout/calibrated-root")
     env={"PATH":"/usr/local/bin:/usr/bin:/bin","LC_ALL":"C","LANG":"C","TZ":"UTC","PYTHONDONTWRITEBYTECODE":"1",
          "LD_LIBRARY_PATH":f"{r}/usr/lib/x86_64-linux-gnu:{r}/usr/lib/llvm-19/lib",
          "BIRD_Q8_CC":shlex.join(compiler),"BIRD_Q8_QEMU":str(qemu)}

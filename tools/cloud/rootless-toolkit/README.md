@@ -134,7 +134,18 @@ libraries. The CI container now installs libkmod2 from the same signed
 November archive. The runner checks the exact full-system QEMU version
 before starting the fixtures. A dry-run against the pinned image's package
 state selected libkmod2 without upgrades, removals or downgrades. A hosted
-replay of this repair remains pending.
+replay reached the fixtures (run 53165482616: 24/26 passed, exact frames
+for both RSS failures). A controlled replacement of the compiler-embedded
+checkout prefix alone reproduced Picture square at 2628 KiB instead of
+2580 KiB. V4 now maps diagnostic filenames to a fixed 45-byte virtual
+prefix, matching the locally verified calibration layout without retaining
+a real checkout path. This is not a runtime pathname and does not affect
+production builds. The actual square Picture plain/observed executables
+were byte-identical across two differently named checkout aliases. All 26
+local V4 suites passed with the fixed prefix, including all three original
+observations per fixture; the limits and reference rasters are unchanged.
+RSS accounting can still vary; another hosted replay is needed. The
+redraw lane is separate and is not changed by this V4 prefix mapping.
 
 
 ## Independent native and ARM64 redraw lane
