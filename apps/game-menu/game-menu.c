@@ -266,13 +266,14 @@ static void own_rows(void)
     music_read();
     music_rows();
     int stick = dpad_stick();
-    if (stick >= 0)
+    if (stick >= 0) {
+        const char *note = "GAME SHORTCUT: MENU + X";
 #ifdef BIRD_DEVICE_NO_STICKS
-        add("dpad", "D-PAD AS STICK", stick ? "ON" : "OFF", "k<",
-            pad_choice() == PAD_PER_GAME ? "PER GAME" : "GAME SHORTCUT: MENU + X");
-#else
-        add("dpad", "D-PAD AS STICK", stick ? "ON" : "OFF", "k<", "GAME SHORTCUT: MENU + X");
+        if (pad_choice() == PAD_PER_GAME)
+            note = "PER GAME";
 #endif
+        add("dpad", "D-PAD AS STICK", stick ? "ON" : "OFF", "k<", note);
+    }
     if (!access(MENU_CLIP_RING, F_OK))
         add("clip", "SAVE LAST 30 SECONDS", "", "k", "SAVES A VIDEO TO WATCH");
 #if HAS_GUIDE

@@ -390,6 +390,7 @@ struct fb_var_screeninfo {
  * a picture beside them. The footer never moves. */
 /* The list stands in the middle of the screen: 160 on 720, 120 on 640. */
 #define SCREEN_W ((int)BIRD_DEVICE_FB_WIDTH)
+#define MENU_NARROW (BIRD_DEVICE_FB_WIDTH < 720U)
 #define MENU_TOP_BAR_WIDTH 400
 #define SCREEN_SIDE ((SCREEN_W - MENU_TOP_BAR_WIDTH) / 2)
 #define FRAME_HOME_X SCREEN_SIDE
@@ -917,6 +918,10 @@ static const struct glyph font['x' - ' ' + 1] = {
     ['(' - ' '] = {{2, 4, 8, 8, 8, 4, 2}},
     [')' - ' '] = {{8, 4, 2, 2, 2, 4, 8}},
     ['*' - ' '] = {{0, 21, 14, 31, 14, 21, 0}},
+#ifdef BIRD_DEVICE_NO_STICKS
+    /* The in-menu D-pad setting shows the button combination in its note. */
+    ['+' - ' '] = {{0, 4, 4, 31, 4, 4, 0}},
+#endif
     [',' - ' '] = {{0, 0, 0, 0, 0, 4, 8}},
     ['-' - ' '] = {{0, 0, 0, 31, 0, 0, 0}},
     ['.' - ' '] = {{0, 0, 0, 0, 0, 0, 4}},

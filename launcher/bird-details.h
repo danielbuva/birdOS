@@ -31,8 +31,8 @@ static int details_row(void) {
 
 /* The page's right edge and its column of facts: 696 and 384 on 720. */
 #define DETAILS_RIGHT ((int)RG34XX_FB_WIDTH - 24)
-#define DETAILS_FACT_X ((int)RG34XX_FB_WIDTH >= 720 ? 384 : 328)
-#define DETAILS_FACT_CHARS ((int)RG34XX_FB_WIDTH >= 720 ? 26U : 24U)
+#define DETAILS_FACT_X (MENU_NARROW ? 328 : 384)
+#define DETAILS_FACT_CHARS (MENU_NARROW ? 24U : 26U)
 
 /* "3 H 20 MIN" */
 static __attribute__((noinline, minsize)) void details_time(char *out, u64 seconds) {
@@ -155,7 +155,7 @@ static __attribute__((noinline, minsize)) void details_draw(void) {
             along = 24;
             /* On a narrower page keep the whole player count beside the
              * genre, clear of the tick. Leave the usual 30 pixels between. */
-            if (SCREEN_W < 720 && players[0]) {
+            if (MENU_NARROW && players[0]) {
                 u32 word = (u32)string_length(menu_word[about.players == 1U ? WORD_PLAYER : WORD_PLAYERS]);
                 u32 count = (u32)string_length(players) + 1U + (word > 16U ? 16U : word);
                 u32 room = (DETAILS_RIGHT - 136U - 24U - 30U) / 12U;
@@ -188,7 +188,7 @@ static __attribute__((noinline, minsize)) void details_draw(void) {
 
     /* The same store the list reads. Without a screenshot the box has the
      * left half to itself, above the facts' height; with one, both sit higher. */
-    int middle = SCREEN_W < 720 ? SCREEN_W / 4 : (shot ? 192 : 184);
+    int middle = MENU_NARROW ? SCREEN_W / 4 : (shot ? 192 : 184);
     int top = shot ? 96 : 100, tall = shot ? 272 : 288;
     read_cover(item, entry); /* the page has already read the facts */
     if (picture_width)
