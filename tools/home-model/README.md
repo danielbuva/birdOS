@@ -46,4 +46,4 @@ the resulting Home. It does not count the copies.
 
 ## Run it
 
-With Blood 0.0.28, in a copy of this folder: `blood test --show-output`.
+With Blood 0.0.29, in a copy of this folder: `blood test --show-output`.

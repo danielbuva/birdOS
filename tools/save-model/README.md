@@ -238,7 +238,7 @@ The real code: [STORAGE.md](../../docs/STORAGE.md#storage-without-orphan_file).
 
 ## Run it
 
-Blood 0.0.28 (tag `v0.0.28`), in a container or throwaway directory:
+Blood 0.0.29 (tag `v0.0.29`), in a container or throwaway directory:
 
 ```sh
 blood pkg lock

@@ -162,7 +162,7 @@ state with no action still shows. All results above are with it; adding it chang
 
 ## Run it
 
-Two runs of a million states and more need the longer time limit. Blood 0.0.28 (tag `v0.0.28`, early pre-alpha). In a container or throwaway directory, not on a handheld:
+Two runs of a million states and more need the longer time limit. Blood 0.0.29 (tag `v0.0.29`, early pre-alpha). In a container or throwaway directory, not on a handheld:
 
 ```sh
 blood pkg lock
