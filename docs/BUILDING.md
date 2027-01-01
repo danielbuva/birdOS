@@ -104,6 +104,32 @@ To run a single stage by hand with [build.sh](../tools/system/build.sh), downloa
 `fetch-armhf`. After those, `check` verifies what `fetch` downloaded. `own-build.sh` does this
 itself.
 
+**AE3/AE7, host verified.** The download-only `fetch-reader` and
+`fetch-dsperate` paths exit after verifying their own source locks; they
+no longer acquire or rehash the twenty common archives. The current
+locks select 45 reader archives (previously 65 total) and one DSperate
+archive (previously 21 total). The
+[ordinary cached-input gate](../kernel/rocknix/tests/test-isolated-source-fetch.py)
+runs the actual command with authored, SHA-256-matched files, both a
+complete and a component-only cache. It checks precisely the selected
+archives and the unchanged common `check`, with no network or Docker.
+Actual reader/DSperate builds still require their usual verified SDK
+and sources. This is acquisition work, not an installed or game-time gain.
+
+**Proposed / needs-owner-review (AE4).** Document-rich Guide currently
+builds only if `BIRD_GUIDE_PAGES=1` and the MuPDF source tar is present
+in the input cache; text-only remains supported. The ordinary system
+and packs profiles can therefore differ with ambient reader cache even
+under the same flag. The [source inventory](ALPHA_SOURCE_INVENTORY.md)
+records the 41,120,423-byte MuPDF source archive inside the 45-entry
+reader lock. A separate explicit Guide acquisition mode selecting just
+that pinned row could avoid the unrelated 44 KOReader inputs while
+retaining rich guides. Match text, picture, PDF and EPUB output and
+compressed installed size on both explicit profiles before changing
+default composition; do not reuse the reader's differently patched
+private library. No current defaults, image format, verification,
+save or deployment policy changes.
+
 ## Install, keep or go back
 
 ```sh

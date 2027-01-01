@@ -125,7 +125,9 @@ if [[ $cmd = fetch-cores ]]; then
     fi
     exit 0
 fi
-if [[ $selected = false ]]; then
+# These download-only stages verify their own locks below and exit before
+# building. They do not consume the common SDK/assets; the build stages do.
+if [[ $selected = false && $cmd != fetch-reader && $cmd != fetch-dsperate ]]; then
     while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/sources"
 fi
 [[ $cmd != check ]] || exit 0
