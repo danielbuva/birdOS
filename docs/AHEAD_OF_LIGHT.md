@@ -87,6 +87,14 @@ here.
 that the glass lights from the top line down, as the picture lies, and how soon a write to memory is on the glass. A
 panel that is built turned would light from a side, and no race by rows would be possible.
 
+The [button test](../tools/a53/press/README.md#when-the-game-reads)
+connects these estimates to one particular flip. A generated game reads
+a button and fills the screen with one of two colors. Count how many runs
+it takes to produce the other color, then how many older pictures reach
+the panel first. Only then add the time to scan to a particular row.
+A camera is still needed for the direction of the scan, its origin and
+the time the liquid crystal takes.
+
 **Not known, and worth up to 1.4 ms for every picture, raced or not:** where in the blank the panel takes a flip. The
 model takes the start of the blank, where the kernel reports it. A mode with a shorter blank would give the difference
 to every flipped picture. Neither is tried.
@@ -363,7 +371,7 @@ exist only in the lab.
 | [Late reading](FRAME_LATENCY.md#late-reading) | 9 to 13.5 of the 18.3 (model). 2 to 5 in a first run on C that pressed too early | Every core on the short queue, in RetroArch as it is | Nothing. Written, off |
 | Ahead of the light | 0.9 to 4.7 more | Five cores, in our own player only | The table above |
 | [A picture calculated ahead](RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames) | 16.7 of the game's own delay, which the other two do not touch | The cores that play on exactly from a saved state | The frame's work again whenever a button changes |
-| [The queue that shrinks](FRAME_LATENCY.md#the-queue-that-shrinks) | 9 to 17 | The systems with three images, none of which can race | Written, off |
+| [The queue that shrinks](FRAME_LATENCY.md#the-queue-that-shrinks) | 0 to 10.8 in the 60 Hz model | The systems with three images, none of which can race | Written, off |
 | [The display engine's scaler](PLANE_DISPLAY.md) | The stretching of every picture, out of the time between the read and the flip: not timed, 1.5 to 3.5 in our player by estimate | Every core that draws with the processor, in RetroArch and in our player | A kernel patch, written, its trial on B owed |
 
 - **Late reading comes first.** It is most of the gain, costs nothing, needs no changed core and works in RetroArch.

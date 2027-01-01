@@ -1,13 +1,13 @@
 diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
-index de5042e..4cb24fa 100644
 --- a/gfx/drivers_context/drm_ctx.c
 +++ b/gfx/drivers_context/drm_ctx.c
-@@ -34,6 +34,14 @@
+@@ -34,6 +34,15 @@
  #include <libdrm/drm.h>
  #include <gbm.h>
- 
+
 +#include <errno.h>
 +#include <stdio.h>
++#include <stdlib.h>
 +#include <time.h>
 +#include <sys/ioctl.h>
 +#include <linux/dma-buf.h>
@@ -16,14 +16,14 @@ index de5042e..4cb24fa 100644
 +
  #include <lists/dir_list.h>
  #include <string/stdstring.h>
- 
-@@ -85,8 +93,72 @@ struct drm_fb
+
+@@ -85,8 +94,92 @@ struct drm_fb
  {
     struct gbm_bo *bo;
     uint32_t fb_id;
 +   int bird_buf; /* dma-buf fd + 1, for the GPU's finish time */
  };
- 
+
 +#ifndef DMA_BUF_IOCTL_EXPORT_SYNC_FILE /* headers before Linux 6.0 */
 +struct dma_buf_export_sync_file { __u32 flags; __s32 fd; };
 +#define DMA_BUF_IOCTL_EXPORT_SYNC_FILE _IOWR(DMA_BUF_BASE, 2, struct dma_buf_export_sync_file)
@@ -36,6 +36,26 @@ index de5042e..4cb24fa 100644
 + * calls were done. With a spare picture its flip is over one loop later. */
 +static int bird_pace_job = -1;
 +static int64_t bird_pace_handed;
++
++/* The trial uses only the panel. TV can share its clock and can be plugged
++ * in later. Reject even an idle TV driver, once per mode. */
++bool bird_pace_panel(void)
++{
++   int i;
++   drmModeRes *res;
++   bool single;
++   if (!g_drm_connector || g_drm_connector->connector_type != DRM_MODE_CONNECTOR_DSI ||
++         !access("/sys/module/bird_tv", F_OK) || errno != ENOENT)
++      return false;
++   if (!(res = drmModeGetResources(g_drm_fd)))
++      return false;
++   single = res->count_connectors == 1;
++   for (i = 0; i < res->count_connectors; i++)
++      if (res->connectors[i] != g_connector_id)
++         single = false;
++   drmModeFreeResources(res);
++   return single;
++}
 +
 +static int64_t bird_pace_now(void)
 +{
@@ -75,7 +95,7 @@ index de5042e..4cb24fa 100644
 +   memset(&info, 0, sizeof(info));
 +   info.num_fences      = 8;
 +   info.sync_fence_info = (uintptr_t)jobs;
-+   if (ioctl(fence, SYNC_IOC_FILE_INFO, &info) || !info.num_fences)
++   if (ioctl(fence, SYNC_IOC_FILE_INFO, &info) || !info.num_fences || info.num_fences > 8)
 +      return -1;
 +   for (i = 0; i < info.num_fences; i++)
 +   {
@@ -90,16 +110,16 @@ index de5042e..4cb24fa 100644
  /*
   * https://github.com/libretro/RetroArch/pull/11590
   * https://www.raspberrypi.org/documentation/configuration/config-txt/video.md
-@@ -471,6 +543,8 @@ static void drm_fb_destroy_callback(struct gbm_bo *bo, void *data)
- 
+@@ -471,6 +564,8 @@ static void drm_fb_destroy_callback(struct gbm_bo *bo, void *data)
+
     if (fb && fb->fb_id)
        drmModeRmFB(g_drm_fd, fb->fb_id);
 +   if (fb && fb->bird_buf)
 +      close(fb->bird_buf - 1);
- 
+
     free(fb);
  }
-@@ -509,9 +583,9 @@ static void gfx_ctx_drm_swap_interval(void *data, int interval)
+@@ -509,9 +604,8 @@ static void gfx_ctx_drm_swap_interval(void *data, int interval)
  {
     gfx_ctx_drm_data_t *drm = (gfx_ctx_drm_data_t*)data;
     drm->interval           = interval;
@@ -107,37 +127,54 @@ index de5042e..4cb24fa 100644
 -   if (interval > 1)
 -      RARCH_WARN("[KMS] Swap intervals > 1 currently not supported. Will use swap interval of 1.\n");
 +   /* birdOS: swap_buffers holds a flip back until its refresh. */
-+   bird_pace.refreshes     = interval > 0 ? interval : 0;
-+   bird_pace_idle(&bird_pace);
++   bird_pace_interval(&bird_pace, interval > 0 ? interval : 0);
  }
- 
+
  static void gfx_ctx_drm_check_window(void *data, bool *quit,
-@@ -527,6 +601,7 @@ static void drm_flip_handler(int fd, unsigned frame,
+@@ -527,6 +621,7 @@ static void drm_flip_handler(int fd, unsigned frame,
        unsigned sec, unsigned usec, void *data)
  {
     *(bool*)data = false;
 +   bird_pace_flip(&bird_pace, sec * 1000000000LL + usec * 1000LL);
  }
- 
+
  static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
-@@ -583,11 +658,49 @@ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm)
+@@ -558,11 +653,11 @@ static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
     return false;
  }
- 
-+/* Ask when the GPU will have finished the picture just queued. */
-+static int bird_pace_queued(struct gbm_bo *bo)
+
+-static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm)
++static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm, struct gbm_bo *drawn)
+ {
+    struct drm_fb *fb = NULL;
+
+-   drm->next_bo      = gbm_surface_lock_front_buffer(drm->gbm_surface);
++   drm->next_bo      = drawn;
+    fb                = (struct drm_fb*)gbm_bo_get_user_data(drm->next_bo);
+
+    if (!fb)
+@@ -583,11 +678,58 @@ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm, struct gbm_bo *drawn)
+    return false;
+ }
+
++/* Ask before waiting for the previous flip. Once this draw finishes,
++ * the buffer can forget the time. The first use of a buffer has no
++ * framebuffer yet to keep its fd for later. */
++static int bird_pace_capture(struct gbm_bo *bo)
 +{
 +   int fence;
 +   struct drm_fb *fb = (struct drm_fb*)gbm_bo_get_user_data(bo);
-+   if (!bird_pace.read || bird_pace.blind || !fb)
-+      return -1;
-+   if (!fb->bird_buf)
++   int buf           = fb ? fb->bird_buf - 1 : -1;
++   if (buf < 0)
 +   {
-+      int buf = -1;
-+      if (!drmPrimeHandleToFD(g_drm_fd, gbm_bo_get_handle(bo).u32, DRM_CLOEXEC, &buf) && buf >= 0)
++      buf = gbm_bo_get_fd(bo);
++      if (fb && buf >= 0)
 +         fb->bird_buf = buf + 1;
 +   }
-+   if ((fence = bird_pace_fence(fb->bird_buf - 1)) < 0)
++   fence = bird_pace_fence(buf);
++   if (!fb && buf >= 0)
++      close(buf);
++   if (fence < 0)
 +   {
 +      RARCH_WARN("[KMS] No GPU finish time from this kernel. The pad is read without delay.\n");
 +      bird_pace.blind = true;
@@ -154,9 +191,11 @@ index de5042e..4cb24fa 100644
 +   ready = bird_pace_finished(bird_pace_job);
 +   close(bird_pace_job);
 +   bird_pace_job = -1;
++   if (bird_pace_measure && bird_pace.sent_read)
++      bird_pace_measure(&bird_pace, bird_pace_handed, ready);
 +   if (ready > 0)
 +      bird_pace_shown(&bird_pace, ready > bird_pace_handed ? ready : bird_pace_handed);
-+   else if (ready < 0)
++   else
 +      bird_pace.blind = true;
 +}
 +
@@ -165,88 +204,144 @@ index de5042e..4cb24fa 100644
     gfx_ctx_drm_data_t        *drm = (gfx_ctx_drm_data_t*)data;
     settings_t *settings           = config_get_ptr();
     unsigned max_swapchain_images  = settings->uints.video_max_swapchain_images;
-+   int64_t gate, handed;
-+   bool ahead;
- 
++   int64_t gate;
++   int64_t handed                = 0;
++   int job                       = -1;
++   struct gbm_bo *drawn          = NULL;
++   bool ahead, measure;
+
     /* Recreate the surface */
     if (switch_mode)
-@@ -623,6 +736,8 @@ static void gfx_ctx_drm_swap_buffers(void *data)
+@@ -623,6 +765,17 @@ static void gfx_ctx_drm_swap_buffers(void *data)
     egl_swap_buffers(&drm->egl);
  #endif
- 
-+   handed = bird_pace_now();
+
++   /* Keep the new buffer separate from drm->next_bo. The previous
++    * flip still owns that slot. Only the trial takes a buffer early. */
++   measure = bird_pace.read && !bird_pace.blind && drm->interval;
++   if (measure)
++   {
++      drawn = gbm_surface_lock_front_buffer(drm->gbm_surface);
++      if (drawn)
++         job = bird_pace_capture(drawn);
++      handed = bird_pace_now();
++   }
 +
     /* I guess we have to wait for flip to have taken
      * place before another flip can be queued up.
      *
-@@ -630,15 +745,26 @@ static void gfx_ctx_drm_swap_buffers(void *data)
+@@ -630,15 +783,42 @@ static void gfx_ctx_drm_swap_buffers(void *data)
      * (nonblocking mode, so just drop the frame). */
     if (gfx_ctx_drm_wait_flip(drm, drm->interval))
++   {
++      if (job >= 0)
++         close(job);
++      if (drawn)
++         gbm_surface_release_buffer(drm->gbm_surface, drawn);
        return;
++   }
 +   bird_pace_over();
 +
-+   if ((gate = bird_pace_gate(&bird_pace)) > bird_pace_now())
++   gate = bird_pace_gate(&bird_pace);
++   if (gate && gate > bird_pace_now())
 +      bird_pace_sleep(gate);
- 
+
 -   drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm);
-+   /* Four images: birdOS keeps the third one spare only while the game needs it. */
-+   ahead = max_swapchain_images == 3 || (max_swapchain_images > 3 && bird_pace_ahead(&bird_pace));
-+   if ((drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm)))
++   /* Let the core send sound after its video callback. With a spare,
++    * wait before reading the next input, even at zero head start. */
++   ahead = max_swapchain_images >= 3;
++   if (!measure)
++      drawn = gbm_surface_lock_front_buffer(drm->gbm_surface);
++   if ((drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm, drawn)))
 +   {
 +      bird_pace_handed = handed;
-+      bird_pace_job    = bird_pace_queued(drm->next_bo);
++      bird_pace_job    = job;
 +      bird_pace_sent(&bird_pace);
 +   }
- 
++   else
++   {
++      if (job >= 0)
++         close(job);
++      bird_pace_idle(&bird_pace);
++   }
+
     /* Triple-buffered page flips */
 -   if (     max_swapchain_images >= 3
 -         && gbm_surface_has_free_buffers(drm->gbm_surface))
 +   if (ahead && gbm_surface_has_free_buffers(drm->gbm_surface))
        return;
- 
+
     gfx_ctx_drm_wait_flip(drm, true);
 +   bird_pace_over();
  }
- 
+
  static void gfx_ctx_drm_get_video_size(void *data,
-@@ -703,6 +829,13 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
- 
+@@ -703,6 +883,13 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
+
     /* Make sure we acknowledge all page-flips. */
     gfx_ctx_drm_wait_flip(drm, true);
 +   bird_pace_over();
-+   /* For a trial on a unit: only a game that had late reading on says this. */
++   /* For a trial on a unit. */
 +   if (bird_pace.period && bird_pace.seen)
 +      fprintf(stderr, "Bird late reading: delay %d us, slowest frame %d us, lead %d us, late flips %u%s\n",
-+            (int)(bird_pace.delay / 1000), (int)(bird_pace_slowest(&bird_pace, bird_pace_now()) / 1000),
++            (int)(bird_pace.delay / 1000), (int)(bird_pace.peak / 1000),
 +            (int)(bird_pace.lead / 1000), bird_pace.late, bird_pace.blind ? ", no GPU time" : "");
 +   bird_pace.period = 0;
- 
+
  #ifdef HAVE_EGL
     egl_destroy(&drm->egl);
-@@ -1064,6 +1197,9 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
+@@ -1064,6 +1251,11 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
        configuration_set_float(settings, settings->floats.video_refresh_rate, hz);
        bird_moved = true;
     }
 +   bird_pace_start(&bird_pace, g_drm_mode->clock
 +         ? (int64_t)g_drm_mode->htotal * g_drm_mode->vtotal * 1000000LL / g_drm_mode->clock : 0,
 +         bird_pace.refreshes);
- 
++   if (settings->uints.video_max_swapchain_images > 3)
++      bird_pace.delay = bird_pace.floor = bird_pace_floor(&bird_pace);
+
     return true;
- 
+
 diff --git a/gfx/video_driver.c b/gfx/video_driver.c
-index f83c3e7..5414124 100644
 --- a/gfx/video_driver.c
 +++ b/gfx/video_driver.c
-@@ -5563,6 +5563,63 @@ static void video_frame_delay_auto(video_driver_state_t *video_st, video_frame_d
+@@ -5563,6 +5563,121 @@ static void video_frame_delay_auto(video_driver_state_t *video_st, video_frame_d
  #endif
  }
- 
+
 +#ifdef HAVE_KMS
 +#include "../bird-pace.h"
 +extern struct bird_pace bird_pace;
 +void bird_pace_sleep(int64_t until);
++bool bird_pace_panel(void);
++#ifdef HAVE_PIPEWIRE
++int64_t bird_pace_sound(void);
++#endif
 +
-+/* birdOS: on the panel, automatic frame delay aims at the page flip itself
++/* The state command and the menu can run outside the KMS thread. */
++static bool bird_pace_paused;
++void bird_pace_break(void)
++{
++   __atomic_store_n(&bird_pace_paused, true, __ATOMIC_RELEASE);
++}
++
++/* A peak from a separate run of this workload, in microseconds. A missing
++ * or malformed value means observe at the original queue depth. */
++static int64_t bird_pace_budget(const char *value)
++{
++   int64_t us = 0;
++   if (!value)
++      return 0;
++   while (*value)
++   {
++      if (*value < '0' || *value > '9' || us >= 100000)
++         return 0;
++      us = us * 10 + *value++ - '0';
++   }
++   return us <= 100000 ? us * BIRD_PACE_US : 0;
++}
++
++/* On the panel, automatic frame delay aims at the page flip itself
 + * instead of the estimate below (docs/FRAME_LATENCY.md). It needs no video
 + * thread, and two images, so that this loop has just come back from the flip.
 + * With four, the most the setting takes, the third image is a spare one that
@@ -255,20 +350,41 @@ index f83c3e7..5414124 100644
 +static bool bird_pace_frame(video_driver_state_t *video_st, settings_t *settings)
 +{
 +   struct timespec now;
++   int64_t sound = 0;
 +   int64_t until, cap       = settings->uints.video_frame_delay;
 +   unsigned images          = settings->uints.video_max_swapchain_images;
 +   runloop_state_t *run     = runloop_state_get_ptr();
 +
-+   if (     (!settings->bools.video_frame_delay_auto && images <= 3)
-+         || !bird_pace.period
-+         || VIDEO_DRIVER_IS_THREADED_INTERNAL(video_st)
-+         || images == 3)
++   /* The ordinary video thread owns KMS state. Do not even read it here. */
++   if (VIDEO_DRIVER_IS_THREADED_INTERNAL(video_st) || !bird_pace.period)
++      return false;
++   if (images == 3 || (images == 2 && !settings->bools.video_frame_delay_auto))
 +   {
-+      bird_pace_idle(&bird_pace);
++      if (bird_pace.checked)
++      {
++         bird_pace_idle(&bird_pace);
++         bird_pace.checked = false;
++      }
 +      return false;
 +   }
 +   video_st->frame_delay_target = video_st->frame_delay_effective = 0;
-+   if (     (run->flags & (RUNLOOP_FLAG_SLOWMOTION | RUNLOOP_FLAG_FASTMOTION | RUNLOOP_FLAG_PAUSED))
++   if (__atomic_load_n(&bird_pace_paused, __ATOMIC_ACQUIRE)
++         && __atomic_exchange_n(&bird_pace_paused, false, __ATOMIC_ACQ_REL))
++   {
++      bird_pace_idle(&bird_pace);
++      bird_pace.checked = false;
++      return true;
++   }
++   if (!bird_pace.checked)
++   {
++      bird_pace.checked = true;
++      bird_pace.budget = bird_pace_budget(getenv("BIRD_PACE_BUDGET_US"));
++      if (!bird_pace_panel())
++         bird_pace.stopped = true;
++   }
++   if (     bird_pace.stopped || bird_pace.blind
++         || !bird_pace_matches(&bird_pace, video_st->av_info.timing.fps)
++         || (run->flags & (RUNLOOP_FLAG_SLOWMOTION | RUNLOOP_FLAG_FASTMOTION | RUNLOOP_FLAG_PAUSED))
 +         || state_manager_frame_is_reversed()
 +#ifdef HAVE_MENU
 +         || (menu_state_get_ptr()->flags & MENU_ST_FLAG_ALIVE)
@@ -285,14 +401,24 @@ index f83c3e7..5414124 100644
 +      cap = 0;
 +   else if (!cap)
 +      cap = -1;
++#ifdef HAVE_PIPEWIRE
++   sound = bird_pace_sound();
++#endif
 +   clock_gettime(CLOCK_MONOTONIC, &now);
-+   until = bird_pace_read(&bird_pace, now.tv_sec * 1000000000LL + now.tv_nsec, images > 3 ? -1 : 0, cap);
++   until = bird_pace_read(&bird_pace, now.tv_sec * 1000000000LL + now.tv_nsec,
++         images > 3 ? -1 : 0, cap, sound);
 +   if (until)
 +   {
 +      /* For the statistics on screen. */
 +      video_st->frame_delay_target    = (cap >= 0 ? cap : bird_pace.refreshes * bird_pace.period) / 1000000;
 +      video_st->frame_delay_effective = bird_pace.delay > 0 ? bird_pace.delay / 1000000 : 0;
 +      bird_pace_sleep(until);
++   }
++   if (bird_pace_measure)
++   {
++      clock_gettime(CLOCK_MONOTONIC, &now);
++      bird_pace.wake = now.tv_sec * 1000000000LL + now.tv_nsec;
++      bird_pace.sound = sound;
 +   }
 +   return true;
 +}
@@ -301,10 +427,10 @@ index f83c3e7..5414124 100644
  void video_frame_delay(video_driver_state_t *video_st,
        settings_t *settings)
  {
-@@ -5578,6 +5635,11 @@ void video_frame_delay(video_driver_state_t *video_st,
+@@ -5578,6 +5693,11 @@ void video_frame_delay(video_driver_state_t *video_st,
           || (runloop_st->flags & RUNLOOP_FLAG_FASTMOTION)
           || state_manager_frame_is_reversed();
- 
+
 +#ifdef HAVE_KMS
 +   if (bird_pace_frame(video_st, settings))
 +      return;
@@ -313,3 +439,96 @@ index f83c3e7..5414124 100644
     /* Treat values 20+ as frame time percentage */
     if (video_frame_delay >= 20)
        video_frame_delay = 1 / refresh_rate * 1000 * (video_frame_delay / 100.0f);
+diff --git a/audio/drivers/pipewire.c b/audio/drivers/pipewire.c
+--- a/audio/drivers/pipewire.c
++++ b/audio/drivers/pipewire.c
+@@ -139,6 +139,8 @@
+    struct spa_hook stream_listener;
+    struct spa_audio_info_raw info;
+    uint32_t highwater_mark;
++   uint32_t bird_take; /* size of the last graph cycle, in bytes */
++   bool bird_short;    /* one or more short pulls since the last read */
+    uint32_t rate_control_size; /* birdOS: the buffer as rate control sees it */
+    uint32_t frame_size;
+    struct spa_ringbuffer ring;
+@@ -590,6 +592,9 @@
+    audio->stream = NULL;
+ }
+
++/* A trial can count partial buffers as well as wholly silent ones. */
++extern void bird_pace_pull(unsigned missing) __attribute__((weak));
++
+ static void pwire_playback_process_cb(void *data)
+ {
+    void *p;
+@@ -652,6 +657,15 @@
+       }
+    }
+
++   if (__atomic_load_n(&audio->bird_take, __ATOMIC_RELAXED))
++   {
++      __atomic_store_n(&audio->bird_take, n_bytes, __ATOMIC_RELAXED);
++      if (avail < (int32_t)n_bytes)
++         __atomic_store_n(&audio->bird_short, true, __ATOMIC_RELEASE);
++   }
++   if (bird_pace_pull)
++      bird_pace_pull(avail >= (int32_t)n_bytes ? 0 :
++            n_bytes - (avail > 0 ? (uint32_t)avail : 0));
+    if (avail <= 0)
+       /* fill rest buffer with silence */
+       memset(p, 0x00, n_bytes);
+@@ -1154,6 +1168,40 @@
+    pw_thread_loop_unlock(audio->pw->thread_loop);
+
+    return length;
++}
++
++/* Writer side only. Leave one graph cycle in the ring even if it is
++ * consumed just after this snapshot. Do not wait for a reconnect, take the
++ * graph lock or treat a stream error as a full buffer. */
++int64_t bird_pace_sound(void)
++{
++   audio_driver_state_t *st = audio_state_get_ptr();
++   pipewire_audio_t *a;
++   uint32_t idx;
++   uint32_t take;
++   int32_t filled;
++   if (st->current_audio != &audio_pipewire || st->callback.callback)
++      return 0;
++   a = (pipewire_audio_t*)st->context_audio_data;
++   if (!a || a->reopen || !a->pw || a->nonblock || !a->frame_size || !a->rate ||
++         __atomic_load_n(&a->begin.armed, __ATOMIC_ACQUIRE))
++      return 0;
++   if (__atomic_load_n(&a->bird_short, __ATOMIC_ACQUIRE)
++         && __atomic_exchange_n(&a->bird_short, false, __ATOMIC_ACQ_REL))
++      return -1;
++   take = __atomic_load_n(&a->bird_take, __ATOMIC_RELAXED);
++   if (!take)
++   {
++      /* Ask the callback to report the actual cycle, even on a headset.
++       * No queue adjustment until the first answer. */
++      __atomic_store_n(&a->bird_take, UINT32_MAX, __ATOMIC_RELAXED);
++      return 0;
++   }
++   filled = spa_ringbuffer_get_write_index(&a->ring, &idx);
++   if (filled < 0 || (uint32_t)filled > RINGBUFFER_SIZE ||
++         (uint32_t)filled <= take)
++      return 0;
++   return (((uint32_t)filled - take) / a->frame_size) * 1000000000LL / a->rate;
+ }
+
+ static size_t pwire_buffer_size(void *data)
+diff --git a/command.c b/command.c
+--- a/command.c
++++ b/command.c
+@@ -2192,6 +2192,10 @@
+    bool ret                    = false;
+
+    struct bird_slot target = {0};
++#ifdef HAVE_KMS
++   void bird_pace_break(void);
++   bird_pace_break();
++#endif
+    /* One at a time. A state still on its way shows its place only when it is there. */
+    bird_settle_states();
+    target.selected = target.index = settings->ints.state_slot;
