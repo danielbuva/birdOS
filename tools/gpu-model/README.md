@@ -132,7 +132,7 @@ By the driver's reading both are right. On a real Mali-G31 (B, 2026-12-26, rando
 
 ## Run it
 
-Blood 0.0.28, in a copy or a throwaway directory. A few seconds:
+Blood 0.0.29, in a copy or a throwaway directory. A few seconds:
 
 ```sh
 blood test --show-output

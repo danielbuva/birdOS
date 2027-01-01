@@ -327,7 +327,7 @@ change a card when it mounts it. Use the backup as the reference for comparisons
   simulated setup, interrupted transfer, retry and restoration from OLD.
   The [save matrix](../tools/cloud/check-converter-save-matrix.py) also passed
   for seeds 30 through 59 with new progress and a nearly full card in seed 42.
-- [Blood 0.0.28](../tools/converter-model/README.md) checked all 173 reachable
+- [Blood 0.0.29](../tools/converter-model/README.md) checked all 173 reachable
   states of the install, first start and return model. With backup enabled,
   either the old card is whole or a verified backup is recorded and findable.
   In both modes a partial write cannot be reported as finished. This assumes
