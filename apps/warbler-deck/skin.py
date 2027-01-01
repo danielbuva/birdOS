@@ -21,7 +21,6 @@ import zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))        # python3 -I leaves the script's folder out
-import own_skin  # noqa: E402
 
 SHEETS = [(name, int(w), int(h)) for name, w, h in
           re.findall(r"SHEET\((\w+), (\d+), (\d+)\)", (HERE / "skin.h").read_text())]
@@ -148,9 +147,11 @@ def colours(skin, files):
             skin["list"][keys.index(key)] = int(match.group(1), 16)
 
 
-def load(path=None):
+def load(path=None, skin=None):
     """Our own skin, with what a .wsz at path brings laid over it."""
-    skin = own_skin.draw()
+    if skin is None:
+        import own_skin
+        skin = own_skin.draw()
     if path is None:
         return skin
     files = read_archive(path)
@@ -187,8 +188,36 @@ def block(skin):
     return out.tobytes()
 
 
+def built_in():
+    """A private copy of the sheets shipped with the player, ready to change."""
+    path = HERE / "own.skin"
+    if sys.byteorder != "little" or not path.is_file():
+        return None
+    pixels = sum(w * h for _, w, h in SHEETS)
+    data = bytearray(4 * (30 + pixels))
+    try:
+        with path.open("rb") as f:
+            if f.readinto(data) != len(data) or f.read(1):
+                return None
+    except OSError:
+        return None
+    words = memoryview(data).cast("I")
+    if words[0] != MAGIC or words[1] != pixels:
+        return None
+    sheets, at = {}, 30
+    for name, w, h in SHEETS:
+        sheets[name] = words[at:at + w * h]
+        at += w * h
+    return data, {"vis": words[2:26], "list": words[26:30], "sheets": sheets}
+
+
 def write(out, source=None):
-    data = block(load(source))
+    base = built_in() if source is not None else None
+    if base is None:
+        data = block(load(source))
+    else:
+        data, skin = base
+        load(source, skin)    # draw directly into the copy, including the color tables
     temporary = f"{out}.new"
     with open(temporary, "wb") as f:
         f.write(data)

@@ -9,6 +9,7 @@
 #include "bird-kit.h"
 #include "bird-read.h"
 #include "bird-write.h"
+#include "../radio/player-start.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
@@ -42,12 +43,13 @@ typedef uint64_t u64;
 #define ASK_TIME "{\"command\":[\"get_property\",\"time-pos\"],\"request_id\":11}\n"
 #define PATH_SIZE 768
 
-static struct wb_skin skin;
+static struct wb_skin *skin;
 static char home[512], app[512], media[512], run_folder[256], ipc[300], lease_path[300];
 static char *song[SONGS_MAX];
 static int songs, cursor, top, playing = -1;
 static char skins[SKINS_MAX][PATH_SIZE];
-static int skin_count, skin_now = -1;   /* -1: our own */
+static int skin_count, skin_cursor = -1;   /* -1: our own */
+static char chosen_skin[PATH_SIZE];
 static struct wb_now now = {.title = "WARBLER", .minutes = -1, .position = -1, .kbps = -1, .khz = -1};
 static int gain[WB_BANDS + 1], eq_on, lit = 1, eq_view, volume = 80, repeat_all, shuffle;
 static int helping;
@@ -89,6 +91,12 @@ static void add_song(const char *path)
         songs++;
 }
 
+static int song_file(const char *path)
+{
+    struct stat st;
+    return !stat(path, &st) && S_ISREG(st.st_mode);
+}
+
 /* The folder of a song, in name order; the song itself is where we are. */
 static int gather(const char *path)
 {
@@ -105,7 +113,8 @@ static int gather(const char *path)
         while ((entry = readdir(dir)))
             if (entry->d_name[0] != '.' && audio_name(entry->d_name)) {
                 snprintf(full, sizeof(full), "%s/%s", folder, entry->d_name);
-                add_song(full);
+                if (entry->d_type == DT_REG || song_file(full))
+                    add_song(full);
             }
         closedir(dir);
     }
@@ -157,12 +166,11 @@ static void save_state(void)
                      repeat_all, shuffle, eq_on);
     for (int i = 0; i <= WB_BANDS; i++)
         n += snprintf(text + n, sizeof(text) - (size_t)n, " %d", gain[i]);
-    snprintf(text + n, sizeof(text) - (size_t)n, "\nskin %s\n",
-             skin_now < 0 ? (skin_count ? "warbler" : "") : skins[skin_now]);
+    snprintf(text + n, sizeof(text) - (size_t)n, "\nskin %s\n", chosen_skin);
     write_whole("state", text);
 }
 
-static void read_state(char *chosen, size_t size)
+static int read_state(char *chosen, size_t size)
 {
     char path[600], text[PATH_SIZE + 16];
     FILE *file;
@@ -171,7 +179,7 @@ static void read_state(char *chosen, size_t size)
     file = bird_read(path);
     state_unread = !file && errno != ENOENT;
     if (!file)
-        return;
+        return !state_unread;
     struct bird_lines in = { file, 1 << 16, false };
     while (bird_line(&in, text, sizeof(text))) {
         if (sscanf(text, "volume %d", &volume) == 1) continue;
@@ -190,23 +198,36 @@ static void read_state(char *chosen, size_t size)
     }
     state_unread = ferror(file) != 0;
     state_damaged = in.damaged;
+    int ok = !state_unread;
     fclose(file);
     volume = volume < 0 ? 0 : volume > 100 ? 100 : volume;
+    return ok;
 }
 
 /* ---- skins ---- */
 
 static int read_skin(const char *path)
 {
-    static struct wb_skin next;
-    FILE *file = fopen(path, "rb");
-    size_t got = file ? fread(&next, 1, sizeof(next), file) : 0;
-    if (file && fgetc(file) != EOF)
-        got = 0;                /* longer than a skin */
-    if (file)
-        fclose(file);
-    if (!wb_whole(&next, got))
+    off_t bytes;
+    FILE *file = bird_read_size(path, &bytes);
+    if (!file)
         return 0;
+    if (bytes != (off_t)sizeof(*skin)) {
+        fclose(file);
+        return 0;
+    }
+    /* Only a change needs room for two skins. Keep the old one until the
+     * replacement is whole, then hand that block straight to the drawing. */
+    struct wb_skin *next = malloc(sizeof(*next));
+    size_t got = next ? fread(next, 1, sizeof(*next), file) : 0;
+    if (got && (fgetc(file) != EOF || ferror(file)))
+        got = 0;                /* longer than a skin */
+    fclose(file);
+    if (!next || !wb_whole(next, got)) {
+        free(next);
+        return 0;
+    }
+    free(skin);
     skin = next;
     return 1;
 }
@@ -239,6 +260,9 @@ static void find_skins(void)
 static int convert_skin(const char *source)
 {
     char script[600], out[600];
+    struct stat st;
+    if (stat(source, &st) || !S_ISREG(st.st_mode))
+        return 0;
     snprintf(script, sizeof(script), "%s/skin.py", app);
     snprintf(out, sizeof(out), "%s/skin.bin", home);
     pid_t pid = fork();
@@ -247,10 +271,7 @@ static int convert_skin(const char *source)
         execl(python, python, "-I", "-B", script, out, source, (char *)NULL);
         _exit(127);
     }
-    int status = 1;
-    if (pid > 0)
-        waitpid(pid, &status, 0);
-    return pid > 0 && WIFEXITED(status) && !WEXITSTATUS(status) && read_skin(out);
+    return !player_finish(pid, 30000) && read_skin(out);
 }
 
 static int own_skin(void)
@@ -271,8 +292,7 @@ static void drop_skin_file(void)
 
 static void send_text(const char *text)
 {
-    size_t n = strlen(text);
-    if (sock >= 0 && send(sock, text, n, MSG_NOSIGNAL) != (ssize_t)n) {
+    if (sock >= 0 && !player_send(sock, text)) {
         close(sock);
         sock = -1;
     }
@@ -314,6 +334,8 @@ static void set_filters(void)
 
 static void tap_stop(void)
 {
+    if (tap_pipe < 0 && !tap)
+        return;
     if (tap_pipe >= 0)
         close(tap_pipe);
     tap_pipe = -1;
@@ -431,7 +453,10 @@ static void measure(u8 level[WB_BARS])
     }
 }
 
-static int start_mpv(void)
+static int wait_on_help(struct pollfd *files, nfds_t n, int ms);
+static int try_skin;
+
+static int start_mpv(int autoplay)
 {
     char server[340];
     struct sockaddr_un address = { .sun_family = AF_UNIX };
@@ -449,23 +474,20 @@ static int start_mpv(void)
               "--gapless-audio=weak", output, server, (char *)NULL);
         _exit(127);
     }
-    for (int i = 0; mpv > 0 && i < 600; i++) {
-        int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-        if (fd >= 0 && !connect(fd, (struct sockaddr *)&address, sizeof(address))) {
-            sock = fd;
-            send_text("{\"command\":[\"observe_property\",2,\"duration\"]}\n"
-                      "{\"command\":[\"observe_property\",3,\"pause\"]}\n"
-                      "{\"command\":[\"observe_property\",4,\"media-title\"]}\n"
-                      "{\"command\":[\"observe_property\",5,\"audio-bitrate\"]}\n"
-                      "{\"command\":[\"observe_property\",6,\"audio-params/samplerate\"]}\n"
-                      "{\"command\":[\"observe_property\",7,\"audio-params/channel-count\"]}\n"
-                      "{\"command\":[\"observe_property\",9,\"metadata/by-key/artist\"]}\n");
-            return 1;
-        }
-        if (fd >= 0)
-            close(fd);
-        usleep(5000);
-    }
+    sock = helping && !autoplay ? player_socket_wait(&mpv, &address, wait_on_help)
+                               : player_socket(&mpv, &address);
+    send_text("{\"command\":[\"observe_property\",2,\"duration\"]}\n"
+              "{\"command\":[\"observe_property\",3,\"pause\"]}\n"
+              "{\"command\":[\"observe_property\",4,\"media-title\"]}\n"
+              "{\"command\":[\"observe_property\",5,\"audio-bitrate\"]}\n"
+              "{\"command\":[\"observe_property\",6,\"audio-params/samplerate\"]}\n"
+              "{\"command\":[\"observe_property\",7,\"audio-params/channel-count\"]}\n"
+              "{\"command\":[\"observe_property\",9,\"metadata/by-key/artist\"]}\n");
+    if (sock >= 0)
+        return 1;
+    player_finish(mpv, 0);
+    mpv = 0;
+    unlink(ipc);
     return 0;
 }
 
@@ -679,7 +701,7 @@ static void read_mpv(void)
 /* mpv said something: a new song or a new state ends the wait. */
 static void mpv_ready(void *data)
 {
-    static int song_was, state_was;
+    static int song_was = -1, state_was = 2;
     struct pollfd *watched = data;
     read_mpv();
     watched->fd = sock;
@@ -700,31 +722,33 @@ static void say(const char *text)
 static void draw_rows(void)
 {
     u32 *fb = kit_canvas();
-    wb_list(fb, &skin);
+    wb_list(fb, skin);
     if (cursor < top)
         top = cursor;
     if (cursor >= top + WB_ROWS - 1)
         top = cursor - WB_ROWS + 2;
     /* The last row says where the buttons are written. */
-    kit_text(WB_ROW_X, WB_ROW_Y + (WB_ROWS - 1) * WB_ROW_H, 2, skin.current, "PRESS START TO SEE THE BUTTONS");
+    kit_text(WB_ROW_X, WB_ROW_Y + (WB_ROWS - 1) * WB_ROW_H, 2, skin->current, "PRESS START TO SEE THE BUTTONS");
     for (int row = 0; row < WB_ROWS - 1 && top + row < songs; row++) {
         int i = top + row, y = WB_ROW_Y + row * WB_ROW_H;
         char name[256], text[300];
-        u32 color = i == playing && !idle ? skin.current : skin.text;
+        u32 color = i == playing && !idle ? skin->current : skin->text;
         if (i == cursor)
-            wb_fill(fb, WB_ROW_X - 2, y - 2, WB_ROW_W + 4, WB_ROW_H, skin.selected);
+            wb_fill(fb, WB_ROW_X - 2, y - 2, WB_ROW_W + 4, WB_ROW_H, skin->selected);
         snprintf(text, sizeof(text), "%d. %s", i + 1, short_name(song[i], name, sizeof(name)));
         kit_text_cut(WB_ROW_X, y, WB_ROW_W, 2, color, text);
     }
     if (!songs)
-        kit_text(WB_ROW_X, WB_ROW_Y, 2, skin.text, "NO SONGS. COPY MUSIC TO LISTEN.");
-    wb_list_bar(fb, &skin, (u32)cursor, (u32)(songs ? songs : 1));
+        kit_text(WB_ROW_X, WB_ROW_Y, 2, skin->text, "NO SONGS. COPY MUSIC TO LISTEN.");
+    wb_list_bar(fb, skin, (u32)cursor, (u32)(songs ? songs : 1));
 }
 
 static void set_now(void)
 {
     static char shown[320];
     int64_t time = clock_ms();
+    if (time >= said_until)
+        said_until = 0;
     snprintf(shown, sizeof(shown), "%s",
              time < said_until ? said : title[0] ? title : "WARBLER DECK");
     now.title = shown;
@@ -784,22 +808,22 @@ static int eq_help_scale(const char *help)
 /* Everything, after a press or a change. */
 static void draw(void)
 {
-    u32 *fb = kit_canvas();
     if (helping) {
         draw_help();
         return;
     }
+    u32 *fb = kit_canvas();
     set_now();
     wb_fill(fb, 0, 0, WB_X, WB_H, 0);
     wb_fill(fb, WB_W - WB_X, 0, WB_X, WB_H, 0);
     wb_fill(fb, WB_X, WB_UNDER_Y + 232, WB_W - 2 * WB_X, WB_H - WB_UNDER_Y - 232, 0);
-    wb_main(fb, &skin, &now);
+    wb_main(fb, skin, &now);
     if (eq_view) {
-        wb_eq(fb, &skin, eq_on, gain, lit);
+        wb_eq(fb, skin, eq_on, gain, lit);
         const char *help = eq_help();
         kit_text_center(WB_UNDER_Y + 234, eq_help_scale(help), KIT_QUIET, help);
     } else {
-        wb_eq_shut(fb, &skin);
+        wb_eq_shut(fb, skin);
         draw_rows();
     }
     kit_changed(0, 0, WB_W, WB_H);
@@ -809,8 +833,34 @@ static void draw(void)
 static void draw_player(void)
 {
     set_now();
-    wb_main(kit_canvas(), &skin, &now);
+    wb_main(kit_canvas(), skin, &now);
     kit_changed(WB_X, WB_MAIN_Y, 550, 232);
+}
+
+/* A button or the player wakes us even without a deadline. The help card
+ * hides the running title and the bars, including while music plays. */
+static int next_frame(int lit_panel)
+{
+    if (helping)
+        return -1;
+    /* A song can end while the panel is off. Show its changed state again
+     * when the light comes back, even if there is no song after it. */
+    if (!lit_panel && playing >= 0)
+        return 1000;
+    if (!idle && !paused)
+        return lit_panel ? TICK_MS : 1000;
+    for (int i = 0; i < WB_BARS; i++)
+        if (now.bar[i] || now.peak[i])
+            return lit_panel ? TICK_MS : 1000;
+    int64_t at = said_until;
+    if (wb_length(now.title) > WB_TITLE_CHARS && (!at || scrolled_at + 250 < at))
+        at = scrolled_at + 250;
+    if (!at)
+        return -1;
+    if (!lit_panel)
+        return 1000;
+    int64_t left = at - clock_ms();
+    return left > 0 ? (int)left : 0;
 }
 
 static void tick(void)
@@ -818,7 +868,7 @@ static void tick(void)
     static int64_t next;
     static int beat;
     int64_t time = clock_ms();
-    if (time < next)
+    if (time < next && (!said_until || time < said_until) && time - scrolled_at < 250)
         return;
     next = time + TICK_MS;
     if (!idle && beat++ % 4 == 0)
@@ -882,16 +932,20 @@ static void next_skin(void)
         say("NO SKINS IN LISTEN/WARBLER");
         return;
     }
-    skin_now = skin_now + 1 >= skin_count ? -1 : skin_now + 1;
-    if (skin_now < 0) {
-        drop_skin_file();
-        own_skin();
-        say("SKIN: WARBLER");
-    } else if (convert_skin(skins[skin_now])) {
-        snprintf(text, sizeof(text), "SKIN: %s", short_name(skins[skin_now], name, sizeof(name)));
-        say(text);
-    } else {
+    /* X can pass a broken skin. Keep the old choice for the next start. */
+    skin_cursor = skin_cursor + 1 >= skin_count ? -1 : skin_cursor + 1;
+    if (!(skin_cursor < 0 ? own_skin() : convert_skin(skins[skin_cursor]))) {
         say("THAT SKIN CAN'T BE READ");
+        return;
+    }
+    if (skin_cursor < 0) {
+        drop_skin_file();
+        strcpy(chosen_skin, "warbler");
+        say("SKIN: WARBLER");
+    } else {
+        strcpy(chosen_skin, skins[skin_cursor]);
+        snprintf(text, sizeof(text), "SKIN: %s", short_name(chosen_skin, name, sizeof(name)));
+        say(text);
     }
     save_state();
 }
@@ -1009,36 +1063,90 @@ static const char *env(const char *name, const char *otherwise)
     return value ? value : otherwise;
 }
 
+static void player_ready(void *unused)
+{
+    (void)unused;
+    kit_post();
+}
+
+/* The list is ready to show while the player starts. Leave commands that
+ * need a player, including the next skin, in their usual order. */
+static int wait_on_help(struct pollfd *files, nfds_t n, int ms)
+{
+    if (!helping || try_skin)
+        return poll(files, n, ms);
+    for (nfds_t i = 0; i < n; i++)
+        files[i].revents = 0;
+    kit_watch(files, (int)n, player_ready, NULL);
+    struct kit_event event = kit_wait(ms);
+    kit_watch(NULL, 0, NULL, NULL);
+    if (event.type == KIT_QUIT) {
+        leaving = 1;
+        errno = ECANCELED;
+        return -1;
+    }
+    if (event.type == KIT_PRESS) {
+        if (event.code == KIT_X)
+            try_skin = 1;
+        else {
+            press(event.code);
+            draw();
+            kit_show();
+        }
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
-    char chosen[PATH_SIZE], last[PATH_SIZE] = "", path[600];
+    char last[PATH_SIZE] = "", path[600];
     snprintf(home, sizeof(home), "%s", env("BIRD_HOME", "."));
     snprintf(app, sizeof(app), "%s", env("BIRD_APP", "."));
     snprintf(media, sizeof(media), "%s", env("BIRD_MEDIA", "/storage/media"));
     snprintf(run_folder, sizeof(run_folder), "%s", env("BIRD_WARBLER_RUN", "/run/bird"));
     snprintf(ipc, sizeof(ipc), "%s/warbler.ipc", run_folder);
     snprintf(lease_path, sizeof(lease_path), "%s/stay-awake", run_folder);
-    snprintf(path, sizeof(path), "%s/no-spectrum", home);
-    spectrum_wanted = access(path, F_OK) != 0;
-    srand((unsigned)time(NULL));
-    if (!own_skin()) {
-        fputs("warbler: own.skin is missing\n", stderr);
+    snprintf(path, sizeof(path), "%s/help-seen", home);
+    helping = access(path, F_OK) != 0;
+    if (!kit_open(0))
+        return 1;
+    if (helping) {
+        /* The buttons page uses neither a skin nor a list of songs. */
+        draw();
+        kit_show();
+    }
+    if (!read_state(chosen_skin, sizeof(chosen_skin))) {
+        /* Never save defaults over a choice we couldn't read. */
+        kit_message("WARBLER DECK", "Couldn't open it.");
+        kit_close();
         return 1;
     }
-    read_state(chosen, sizeof(chosen));
     find_skins();
     for (int i = 0; i < skin_count; i++)
-        if (!strcmp(chosen, skins[i]))
-            skin_now = i;
+        if (!strcmp(chosen_skin, skins[i]))
+            skin_cursor = i;
     /* One skin and no choice made: it was put there to be used. */
-    if (skin_now < 0 && !chosen[0] && skin_count == 1 && convert_skin(skins[0]))
-        skin_now = 0;
-    else if (skin_now >= 0) {
+    if (!chosen_skin[0] && skin_count == 1) {
+        skin_cursor = 0;
+        if (convert_skin(skins[0]))
+            strcpy(chosen_skin, skins[0]);
+    } else if (skin_cursor >= 0) {
         snprintf(path, sizeof(path), "%s/skin.bin", home);
-        if (!read_skin(path) && !convert_skin(skins[skin_now]))
-            skin_now = -1;
+        if (!read_skin(path))
+            convert_skin(skins[skin_cursor]);
     } else {
+        if (!chosen_skin[0] && skin_count)
+            strcpy(chosen_skin, "warbler");
         drop_skin_file();
+    }
+    if (!skin) {
+        int loaded = own_skin();
+        if (!loaded || skin_cursor >= 0)
+            kit_message("WARBLER DECK", "THAT SKIN CAN'T BE READ");
+        if (!loaded) {
+            kit_close();
+            return 1;
+        }
     }
 
     int autoplay = argc > 1 && argv[1][0] == '/';
@@ -1046,7 +1154,7 @@ int main(int argc, char **argv)
         snprintf(last, sizeof(last), "%s", argv[1]);
     } else {
         snprintf(path, sizeof(path), "%s/last", home);
-        FILE *file = fopen(path, "r");
+        FILE *file = bird_read(path);
         if (file) {
             if (!fgets(last, sizeof(last), file))
                 last[0] = 0;
@@ -1054,43 +1162,52 @@ int main(int argc, char **argv)
             last[strcspn(last, "\n")] = 0;
         }
     }
-    if (last[0] && access(last, R_OK) == 0)
+    if (last[0] && song_file(last) && access(last, R_OK) == 0)
         cursor = gather(last);
-    snprintf(path, sizeof(path), "%s/help-seen", home);
-    helping = access(path, F_OK) != 0;
-    if (!kit_open(0))
-        return 1;
-    draw();
-    kit_show();
-    if (!start_mpv()) {
-        kit_message("WARBLER DECK", "THE PLAYER DID NOT START.");
-        kit_close();
-        return 1;
+    else if (autoplay)
+        kit_message("WARBLER DECK", "Couldn't open it.");
+    if (!helping) {
+        draw();
+        kit_show();
     }
-    set_volume();
-    if (eq_on)
-        set_filters();
-    if (autoplay && songs)
-        play(cursor);
-
-    static struct pollfd watched = { .events = POLLIN };
-    watched.fd = sock;
-    kit_watch(&watched, 1, mpv_ready, &watched);
+    /* This list cannot grow while the player is open. With no songs the
+     * buttons still change settings, but nothing can start playback. */
+    if (songs) {
+        snprintf(path, sizeof(path), "%s/no-spectrum", home);
+        spectrum_wanted = access(path, F_OK) != 0;
+        srand((unsigned)time(NULL));
+        if (!start_mpv(autoplay)) {
+            if (!leaving)
+                kit_message("WARBLER DECK", "THE PLAYER DID NOT START.");
+            free(skin);
+            kit_close();
+            return !leaving;
+        }
+        set_volume();
+        if (eq_on)
+            set_filters();
+        if (autoplay)
+            play(cursor);
+        if (try_skin) {
+            press(KIT_X);
+            draw();
+        }
+        static struct pollfd watched = { .events = POLLIN };
+        watched.fd = sock;
+        kit_watch(&watched, 1, mpv_ready, &watched);
+    }
     while (!leaving) {
         int lit_panel = !dark();
         watching = lit_panel && spectrum_wanted;
         if (!watching || idle)
             tap_stop();         /* nobody looks: it costs nothing */
-        int moving = !idle && !paused;
-        int settling = 0;
-        for (int i = 0; i < WB_BARS; i++)
-            settling |= now.bar[i] | now.peak[i];
-        int limit = !lit_panel ? 1000 : moving || settling || clock_ms() < said_until ||
-                    wb_length(now.title) > WB_TITLE_CHARS ? TICK_MS : -1;
-        struct kit_event event = kit_wait(limit);
+        struct kit_event event = {0};
+        if (!songs || sock >= 0)
+            event = kit_wait(next_frame(lit_panel));
         if (event.type == KIT_QUIT)
             break;
-        if (sock < 0) {
+        if (songs && sock < 0) {
+            kit_watch(NULL, 0, NULL, NULL);
             kit_message("WARBLER DECK", "THE PLAYER STOPPED.");
             break;
         }
@@ -1101,13 +1218,14 @@ int main(int argc, char **argv)
             if (!leaving)
                 draw();
         } else if (lit_panel) {
-            static int last_playing = -2, last_state = -1;
+            static int last_playing = -1, last_state;
             if (playing != last_playing || (idle ? 0 : 1) != last_state) {
                 if (playing != last_playing && playing >= 0)
                     cursor = playing;
                 last_playing = playing;
                 last_state = idle ? 0 : 1;
-                draw();
+                if (!helping)
+                    draw();
             }
             if (!helping)
                 tick();
@@ -1118,13 +1236,12 @@ int main(int argc, char **argv)
     tap_stop();
     if (sock >= 0)
         send_text("{\"command\":[\"quit\"]}\n");
-    if (mpv > 0) {
-        for (int i = 0; i < 100 && waitpid(mpv, NULL, WNOHANG) == 0; i++)
-            usleep(10000);
-        kill(mpv, SIGKILL);
-        waitpid(mpv, NULL, 0);
-    }
-    unlink(ipc);
+    if (sock >= 0)
+        close(sock);
+    player_finish(mpv, sock >= 0 ? 1000 : 0);
+    if (songs)
+        unlink(ipc);
+    free(skin);
     kit_close();
     return 0;
 }
