@@ -894,7 +894,7 @@ CAN'T PLAY THIS SONG	この曲は再生できません
 %s NEEDS AN ADD-ON	%sにはシステムの部品が必要です
 %s IS DAMAGED	%sが壊れています
 ADD IT IN SOFTWARE UPDATE.	ソフト更新で追加してください。
-ADD IT IN UPDATER.	こうしんで追加してください。
+ADD IT IN UPDATER.	アップデートで追加してください。
 ADD IT AGAIN FROM THE APP STORE.	アプリストアで追加し直してください。
 %s IS NOT COMPLETE	%sが不完全です
 %s CAN'T START	%sを開始できません
@@ -1322,7 +1322,7 @@ A SAVE   B CANCEL   DPAD CHANGE	A 保存   B やめる   DPAD 変更
 A START   DPAD CHANGE   B BACK	A 開始   DPAD 変更   B 戻る
 A RESUME   Y RESET   L1 R1 TIMER, CLOCK   B BACK	A 再開   Y リセット   L1 R1 タイマー、時計   B 戻る
 A START   L1 R1 TIMER, CLOCK   B BACK	A 開始   L1 R1 タイマー、時計   B 戻る
-UPDATER	こうしん
+UPDATER	アップデート
 SSH is off	SSH はオフです
 Turn it on to run commands and copy files from a computer on the same Wi-Fi. It stays on until you turn it off, also while you play.	オンにすると、同じ WI-FI のパソコンからコマンドを実行したりファイルをコピーしたりできます。オフにするまで、ゲーム中もオンです。
 Anyone with the password can read, change and delete everything here, saves too.	パスワードを知る人は、セーブも含めてすべてを読み、変更し、削除できます。
