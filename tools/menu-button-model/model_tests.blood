@@ -129,6 +129,49 @@ test "M21 Menu with A, X and Start uses the usual game profile" {
     assert chord(.{ page: .Game, retro: false }, .X).request == .Stick
     assert chord(playing(), .Start).request == .QuitHotkey
 }
+test "M28 a menu changes the global choice without moving its arrows" {
+    let s = chord(.{ no_sticks: true }, .X)
+    assert s.page == .Browse && !s.live_stick && s.choice == .Stick
+    assert step(s, .Release, 200).page == .Browse
+    let a = chord(.{ page: .App, no_sticks: true, choice: s.choice }, .X)
+    assert a.choice == .Buttons && !a.live_stick
+    assert step(a, .Release, 200).request == .None
+    let v = chord(.{ page: .Video, no_sticks: true }, .X)
+    assert v.choice == .Stick && !v.live_stick
+    assert chord(.{}, .X).choice == .PerGame
+    assert chord(.{ page: .App }, .X).request == .None
+}
+test "M28 a game uses its live mode and keeps both per-game entries" {
+    let g = chord(.{ page: .Game, no_sticks: true, live_stick: true }, .X)
+    assert g.told == .No && g.request == .Stick && g.choice == .Buttons && !g.live_stick
+    assert !game_stick(g.choice, true) && !game_stick(g.choice, false)
+    let m = chord(.{ page: .Overlay, no_sticks: true, choice: g.choice }, .X)
+    assert m.choice == .Stick && m.live_stick
+    assert step(m, .Release, 200).page == .Overlay
+    assert game_stick(m.choice, true) && game_stick(m.choice, false)
+    assert game_stick(.PerGame, true) && !game_stick(.PerGame, false)
+    assert chord(playing(), .X).choice == .PerGame
+}
+test "M28 a chord in the video window keeps focus but M alone gives it back" {
+    let w = State { page: .Window, no_sticks: true }
+    let m = chord(w, .X)
+    assert m.live_stick && m.choice == .Stick
+    let released = step(m, .Release, 200)
+    assert released.page == .Window && released.choice == .Stick
+    let again = chord(released, .X)
+    assert !again.live_stick && again.choice == .Buttons
+    assert tap(w, 500).page == .Game
+}
+test "M28 a refused change consumes the chord without changing either mode" {
+    let locked = chord(.{ page: .App, no_sticks: true, kids: true }, .X)
+    assert locked.choice == .PerGame && step(locked, .Release, 190).request == .None
+    let w = chord(.{ page: .Window, no_sticks: true, live_stick: true, can_save_pad: false }, .X)
+    assert w.choice == .PerGame && w.live_stick && step(w, .Release, 190).page == .Window
+    let early = chord(.{ no_sticks: true, can_save_pad: false }, .X)
+    assert early.choice == .PerGame && step(early, .Release, 190).page == .Browse
+    let other = step(chord(.{ no_sticks: true }, .Other), .X, 200)
+    assert other.choice == .PerGame
+}
 test "M22 Select starts one chooser per hold only with the trial" {
     let plain = chord(playing(), .Select)
     assert !plain.choosing && step(plain, .Release, 210).request == .None

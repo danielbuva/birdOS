@@ -43,6 +43,7 @@ Each row has one [Blood example](model_tests.blood) with the same number.
 | M23 | B, Start, waiting ten seconds or releasing on the current game keeps the game. The separate Start hotkey can still fire. | [bird-switch.h][sw] `switch_wait`, `switch_game`<br>[bird-session.h][hot] `bird_pad_choices` |
 | M24 | Select and Start request exit. With Menu held they request recovery once. Releasing Menu while the pair stays down sends no extra exit. A screen of our own leaves by itself with the two, but not the in-game menu, where they are Quit. | [bird-fixed-controls.c][controls] `update_exit_combo`, `run_emergency`<br>[bird-kit.c][kit] `pad_event`, `kit_keep_pair` |
 | M25 | In mpv, press L1 or R1 for video brightness, Left or Right for contrast, Down or Up for saturation. The first of each pair lowers it. | [bird-mpv-controls.c][mpv] `handle_gamepad`, `handle_shoulder`, `handle_picture_dpad` |
+| M28 | On the RG35XX SP, **M + X** sets a [global choice](../../docs/DPAD_STICK.md) and consumes the tap. The launcher, kit and video controls keep their arrows. The game, game menu and focused video window use the live mode. A tap of M alone leaves the focused window. | [launcher][launcher] `handle_batched_input_event`, [kit][kit] `pad_event`, [game menu][menu] `dpad_chord`, [controls][controls] `change_dpad`, [video window](../../tools/pip/bird-pip.c) `pressed`, `device_read`, [choice](../../launcher/bird-dpad-mode.h) `pad_update` |
 
 [launcher]: ../../launcher/bird-launcher.c
 [quick]: ../../launcher/bird-quick.h

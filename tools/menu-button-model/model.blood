@@ -4,7 +4,10 @@
 namespace button
 
 @derive(Eq, Copy)
-pub enum Page { Browse, Picture, Panel, Recent, Game, Opening, Overlay, Cards, App, Video }
+pub enum Page { Browse, Picture, Panel, Recent, Game, Opening, Overlay, Cards, App, Video, Window }
+
+@derive(Eq, Copy)
+pub enum Pad { PerGame, Buttons, Stick }
 
 @derive(Eq, Copy)
 pub enum Press { Up, Alone, Prepared, Used }
@@ -39,6 +42,12 @@ pub struct State {
     /// The trial file, the launcher list and the other games bird-scope can offer.
     pub trial: bool = false,
     pub kids: bool = false,
+    /// A handheld without sticks can set a global override. A lock, absent
+    /// storage or a failed write leaves both the choice and live mode alone.
+    pub no_sticks: bool = false,
+    pub can_save_pad: bool = true,
+    pub choice: Pad = .PerGame,
+    pub live_stick: bool = false,
     pub from_recent: bool = false,
     pub recent_loaded: bool = true,
     pub recent_shown: bool = true,
@@ -125,6 +134,7 @@ fn release(s: State, now: u64) -> State {
         if s.slot != 0 && now < s.stop_at { t.request = .Switch }
     }
     if ahead(s) { t.told = if now - s.down > 500 { Word.No } else { Word.Now } }
+    if s.page == .Window && s.no_sticks && s.press == .Alone { t.page = .Game }
     if s.press == .Used || s.press == .Up || now - s.down > 500 { return t }
     match s.page {
         .Browse | .Recent => { t.page = .Panel },
@@ -178,6 +188,25 @@ fn video_key(k: Key) -> Request {
     }
 }
 
+/// A menu can save a preference while its arrows remain arrows. The game,
+/// its overlay and the focused video window toggle the current live setting.
+fn change_pad(s: State) -> State {
+    let t = s
+    if s.kids || !s.can_save_pad { return t }
+    let live = in_game(s) || s.page == .Overlay || s.page == .Cards || s.page == .Window
+    let was = if live { s.live_stick } else { s.choice == .Stick }
+    t.choice = if was { Pad.Buttons } else { Pad.Stick }
+    if live { t.live_stick = !was }
+    t.request = .Stick
+    t
+}
+
+/// The saved game entry is independent of the override.
+pub fn game_stick(choice: Pad, saved: bool) -> bool {
+    if choice == .PerGame { return saved }
+    choice == .Stick
+}
+
 fn pair(s: State) -> State {
     let t = s
     if !s.select_down || !s.start_down {
@@ -228,6 +257,10 @@ pub fn step(s: State, k: Key, now: u64) -> State {
             if ahead(s) { t.told = .No }
             if k == .VolumeUp { t.request = .Brighter }
             else if k == .VolumeDown { t.request = .Dimmer }
+            else if s.no_sticks && k == .X {
+                let launcher = s.page == .Browse || s.page == .Recent || s.page == .Panel
+                if !launcher || s.press != .Used { t = change_pad(t) }
+            }
             else if s.page == .Video { t.request = video_key(k) }
             else if in_game(s) {
                 t.request = game_key(s, k)

@@ -105,7 +105,7 @@ MODELS = {
         SYSTEM + "bird-players.c": ("f", "stop_films change_to"),
         SYSTEM + "bird-menu.h": ("f", """bird_pip_sound bird_pip_reap bird_pip_open_now bird_pip_start bird_pip_focus bird_menu_run bird_menu_asked bird_menu_open
             command_bird_menu bird_menu_waits bird_menu_early_end bird_menu_early_forget bird_menu_drop bird_menu_early_can bird_menu_prepare bird_menu_early_take"""),
-        "tools/pip/bird-pip.c": ("f", "device_read main"),
+        "tools/pip/bird-pip.c": ("f", "device_read forget_sticks stick_move main"),
         "kernel/rocknix/stock-root/bird-kiosk.c": ("f", "game_menu_open"),
         "kernel/rocknix/stock-root/supervisor.sh": ("s", "run_games take_switch run_players run_together tidy_link closing_wait closing_watch close_game"),
         SYSTEM + "bird-linkd.c": ("f", "carry host knock find visible"),
@@ -154,9 +154,12 @@ MODELS = {
         CONTROLS: ("f", """menu_ready menu_not_alone menu_now open_menu say_twice run_switch run_clip run_emergency clear_gamepad_state update_exit_combo handle_menu send_zoom change_dpad move_video
             handle_with_menu handle_gamepad menu_down handle_volume"""),
         "launcher/bird-quick.h": ("f", "quick_open quick_present quick_twice quick_press menu_cancel"),
+        "launcher/bird-launcher.c": ("f", "handle_batched_input_event"),
+        "launcher/bird-dpad-mode.h": ("f", "pad_choose pad_update pad_choice pad_unlocked"),
+        "tools/pip/bird-pip.c": ("f", "pressed device_read"),
         "apps/kit/bird-kit.c": ("f", "menu_button set_button volume_pressed pad_event"),
         "apps/game-menu/switcher.h": ("f", "told_twice read_games read_cards switcher close_music go_to"),
-        "apps/game-menu/game-menu.c": ("f", "main wait_for_now host_ready"),
+        "apps/game-menu/game-menu.c": ("f", "main wait_for_now host_ready dpad_chord"),
         SYSTEM + "bird-switch.h": ("f", "switch_ready switch_wait switch_game"),
         SYSTEM + "bird-session.h": ("f", "bird_pad_choices"),
     },
