@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """E follow-up: ordinary playtime summary/history screens from invented totals.
 
-No real journal, file access, game/session, actual clock, photo or saves.
+Invented history and an empty art directory. No device data or photos.
 """
 from native_text_fixture import audit
 
@@ -44,10 +44,18 @@ CASES={
             draw_period(&list,"Original day",3600,7200,systems);
             screen_text_report("playtime",state++);
         }
+        setenv("BIRD_PLAYTIME_ART", "empty", 1);
+        screen_text_frame("year with games");
+        draw_view(&list,YEAR,ALL,BY_DAY,2026,true);
+        screen_text_report("playtime",state++);
+        screen_text_frame("details with dates");
+        totals.titles.at[1].first=totals.titles.at[1].last=now_epoch;
+        details(second);
+        screen_text_report("playtime",state++);
         free(totals.days.at);free(totals.titles.at);free(totals.title_days.at);
         free(played.at);free(rows.at);free(inside.at);free(past.at);
-    """,15),
+    """,17),
 }
 count,findings=audit(CASES,lambda *_:(0,0,0,0,0))
-assert count==300 and not findings
-print("PASS 300 ordinary playtime text displays, ten languages and both widths")
+assert count==340 and not findings
+print("PASS 340 ordinary playtime text displays, ten languages and both widths")

@@ -76,6 +76,27 @@ with tempfile.TemporaryDirectory() as folder:
     if subprocess.run([CC, *san, "-x", "c", "-", "-o", "/dev/null"], input=b"int main(void){return 0;}",
                       capture_output=True).returncode:
         san = []
+    # Draw a full-width third cover as well as the old 64-square one.
+    for model, w, h in (("rg35xxsp", 640, 480), (None, 720, 480), ("rgcubexx", 720, 720)):
+        define = []
+        if model:
+            header = ROOT / "devices" / model / "bird-device-contract.h"
+            define = [f'-DBIRD_CONTRACT_HEADER="{header}"']
+        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O1", *san, *define,
+                        "-I", ROOT / "apps/kit", pathlib.Path(__file__).with_name("playtime-year-layout-host.c"),
+                        ROOT / "apps/kit/bird-kit.c", ROOT / "apps/kit/qrcodegen.c", "-o", folder / "year"],
+                       check=True)
+        pixels = subprocess.check_output([folder / "year"], cwd=folder)
+        width, height, raw = read_png(folder / "Photos/My year/My 2026.png")
+        assert (width, height) == (w * 2, h * 2) and len(pixels) == w * h * 4
+        stride = 1 + 3 * width
+        for y in range(h):
+            line = raw[y * 2 * stride:(y * 2 + 1) * stride]
+            assert line[0] == 0 and line == raw[(y * 2 + 1) * stride:(y * 2 + 2) * stride]
+            source = pixels[y * w * 4:(y + 1) * w * 4]
+            for channel in range(3):
+                assert line[1 + channel::6] == line[4 + channel::6] == source[2 - channel::4]
+
     wrap = folder / "title.c"
     wrap.write_text("""#include <stdlib.h>
 char *__real_strdup(const char *);
