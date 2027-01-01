@@ -943,6 +943,50 @@ emptied one save at two of the four. So copy the saves to a computer before any 
 the old build is renamed to `Bird/runtime/.NAME.deleting` first, which counts as temporary. From
 every such cut point tried, "keep" then finished and no save was lost.
 
+**Half a name.** With the full-size builds 1 of 1.2 million cut points falls inside the name of
+the new build's signature, because the entry spans two sectors. In the guest main's updater, which
+installs as build 16's does, was used on that card after 120 new saves: the build is complete and
+no save was lost. Linux never opens or deletes such an entry and gives the places after it to the
+next file. The card check in build 16 skips those places too, so it can miss a file or stop with
+a fault that isn't there. It follows Linux's rule on main, for the build after 16.
+
+**A file between two folders.** At 1 of those cut points a file of the new build has left the
+staging folder's top and not reached its subfolder: 12.6 MB on BIRD without an owner. The check at
+start keeps it as `FSCK*.REC` and the next update run deletes that. Tried on that card too, no save
+lost. The normal update with build 16's updater was judged at all 1,224,931 card writes this way,
+in the guest with stand-in builds of the real sizes.
+
+[card_map.py](../kernel/rocknix/provision/card_map.py) reads every file's blocks and compares
+them with the marks. It only reads, and believes a fault only if a second look agrees.
+**Source only, in no build yet:**
+
+- **The updater** runs it before it asks, installs, keeps or goes back, and stops with
+  "copy saves off, then check on a computer". So does `bird-update.py`. The copy matters: a disk checker gives a shared
+  block to one of the two files and empties the other. With build 16's updater, after a cut in "keep" and 120 new saves, all
+  120 were right until the repair, then `fsck.exfat` emptied one at two of four cut points (guest, small builds).
+  Builds up to 17 still say "check the card on a computer first".
+- **After every start** it runs in the background after the library list, before old logs are
+  deleted. A small file (up to 16 MB, so every ordinary save) whose mark is missing is
+  written again on blocks of its own. Any other fault keeps the old logs and is written
+  to `card-check.log`. It is not limited to starts after a power loss, so that a missing
+  mark is found before many files are written.
+
+It takes 0.3 to 0.5 s on C and A, 1.4 s the first time, at idle priority and never before the
+menu. A save rewritten this way was checked on a Linux volume with the real driver, at three
+places for the missing mark, and `fsck.exfat` called the card clean afterward.
+What it can't do: a block that two files already share needs a person, because one of them
+has lost data. A fault made and used within one session is found only at the next start.
+
+**Owed on a handheld:** the check's log after a start, and that a game started at that moment
+is not slower.
+
+### Checking DATA after an interrupted write
+
+Recovering the [remaining kernel blocks](KERNEL_SPLIT.md#the-boot-card-while-code-is-missing)
+and recovering DATA are separate jobs. A working kernel can mount
+a volume left dirty by an interruption. Even a verified update
+cannot say whether every allocated cluster has an owner.
+
 **What the warning means.** Linux keeps the dirty bit it found at
 mount, even if every later shutdown succeeds. It sets the same bit
 while writing a healthy volume. Read the warning at mount and check
@@ -1005,42 +1049,19 @@ close, reopen, check again and account for the space. Do not clear the
 mark by hand. A checker that chooses between two claims can throw away
 a save, as above. None of this adds a scan to ordinary starts.
 
-**Half a name.** With the full-size builds 1 of 1.2 million cut points falls inside the name of
-the new build's signature, because the entry spans two sectors. In the guest main's updater, which
-installs as build 16's does, was used on that card after 120 new saves: the build is complete and
-no save was lost. Linux never opens or deletes such an entry and gives the places after it to the
-next file. The card check in build 16 skips those places too, so it can miss a file or stop with
-a fault that isn't there. It follows Linux's rule on main, for the build after 16.
-
-**A file between two folders.** At 1 of those cut points a file of the new build has left the
-staging folder's top and not reached its subfolder: 12.6 MB on BIRD without an owner. The check at
-start keeps it as `FSCK*.REC` and the next update run deletes that. Tried on that card too, no save
-lost. The normal update with build 16's updater was judged at all 1,224,931 card writes this way,
-in the guest with stand-in builds of the real sizes.
-
-[card_map.py](../kernel/rocknix/provision/card_map.py) reads every file's blocks and compares
-them with the marks. It only reads, and believes a fault only if a second look agrees.
-**Source only, in no build yet:**
-
-- **The updater** runs it before it asks, installs, keeps or goes back, and stops with
-  "copy saves off, then check on a computer". So does `bird-update.py`. The copy matters: a disk checker gives a shared
-  block to one of the two files and empties the other. With build 16's updater, after a cut in "keep" and 120 new saves, all
-  120 were right until the repair, then `fsck.exfat` emptied one at two of four cut points (guest, small builds).
-  Builds up to 17 still say "check the card on a computer first".
-- **After every start** it runs in the background after the library list, before old logs are
-  deleted. A small file (up to 16 MB, so every ordinary save) whose mark is missing is
-  written again on blocks of its own. Any other fault keeps the old logs and is written
-  to `card-check.log`. It is not limited to starts after a power loss, so that a missing
-  mark is found before many files are written.
-
-It takes 0.3 to 0.5 s on C and A, 1.4 s the first time, at idle priority and never before the
-menu. A save rewritten this way was checked on a Linux volume with the real driver, at three
-places for the missing mark, and `fsck.exfat` called the card clean afterward.
-What it can't do: a block that two files already share needs a person, because one of them
-has lost data. A fault made and used within one session is found only at the next start.
-
-**Owed on a handheld:** the check's log after a start, and that a game started at that moment
-is not slower.
+**A possible automatic check.** The Linux driver already
+examines the volume header. A dirty mark or a media failure could
+make it refuse the first writable mount. Both startup paths would
+then have to stop any readers, keep DATA closed and offer a trusted
+checker in RAM. A reader that runs ahead of the mount can finish
+too late to make that decision. It would need
+exclusive access and enough power to finish. Check both boot regions,
+all file chains and every allocation. Leave an ambiguous volume
+untouched. In particular, a lost name, a bad cluster or two files
+claiming the same space cannot be resolved from a flag. Before
+enabling any automatic change, test interruption at each of its
+writes and require a fresh independent check on reopening. A clean
+ordinary start needs no new scan. This proposal is off.
 
 ## Cost on a normal boot
 
