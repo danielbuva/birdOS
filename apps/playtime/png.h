@@ -40,7 +40,7 @@ static void put_match(struct bits *b, int length, int distance)
         35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 };
     static const uint16_t distance_base[] = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129,
         193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577 };
-    int i = 28, d = 29;
+    int i = 28, d = distance == 3 ? 2 : 29;
     while (length_base[i] > length)
         i--;
     put_symbol(b, 257 + i);
@@ -94,13 +94,17 @@ static bool write_png(const char *path, const uint32_t *pixels, int width, int h
     bool ok = false;
     if (!raw || !out || row > 32768)
         goto done;
-    for (int y = 0; y < height * scale; y++) {
-        uint8_t *to = raw + y * row;
+    for (int y = 0; y < height; y++) {
+        uint8_t *line = raw + y * scale * row, *to = line;
         *to++ = 0; /* no filter */
-        for (int x = 0; x < width * scale; x++) {
-            uint32_t c = pixels[y / scale * width + x / scale];
-            *to++ = c >> 16, *to++ = c >> 8, *to++ = c;
+        for (int x = 0; x < width; x++) {
+            uint32_t c = *pixels++;
+            for (int i = 0; i < scale; i++) {
+                *to++ = c >> 16, *to++ = c >> 8, *to++ = c;
+            }
         }
+        for (int i = 1; i < scale; i++)
+            memcpy(line + i * row, line, row);
     }
     struct bits b = { .at = out };
     out[b.n++] = 0x78, out[b.n++] = 0x01; /* zlib */
@@ -109,10 +113,18 @@ static bool write_png(const char *path, const uint32_t *pixels, int width, int h
     for (size_t i = 0; i < size;) {
         int best = 0, distance = 0;
         const size_t back[] = { 3, row };
-        for (int k = 0; k < 2; k++) {
+        /* A row can beat the left pixel only if the next byte also matches. */
+        int limit = size - i < 258 ? (int)(size - i) : 258;
+        for (int k = 0; k < 2 && best < limit; k++) {
+            if (i < back[k] || raw[i + best] != raw[i + best - back[k]])
+                continue;
+            const uint8_t *a = raw + i, *previous = a - back[k];
             int n = 0;
-            while (i >= back[k] && n < 258 && i + n < size && raw[i + n] == raw[i + n - back[k]])
-                n++;
+            if (!memcmp(a, previous, (size_t)limit))
+                n = limit;
+            else  /* memcmp found a difference within limit */
+                while (a[n] == previous[n])
+                    n++;
             if (n > best)
                 best = n, distance = back[k];
         }
@@ -125,9 +137,15 @@ static bool write_png(const char *path, const uint32_t *pixels, int width, int h
     put_symbol(&b, 256);
     put_bits(&b, 0, 7);
     uint32_t low = 1, high = 0;
-    for (size_t i = 0; i < size; i++) {
-        low = (low + raw[i]) % 65521;
-        high = (high + low) % 65521;
+    /* Even 4096 bytes of 255 leave both Adler sums below 2^32. */
+    for (size_t i = 0; i < size;) {
+        size_t end = size - i < 4096 ? size : i + 4096;
+        while (i < end) {
+            low += raw[i++];
+            high += low;
+        }
+        low %= 65521;
+        high %= 65521;
     }
     put_u32(out + b.n, high << 16 | low);
     put_u32(head, width * scale);
