@@ -278,8 +278,12 @@ def main():
     stale = 0
     for model in MODELS:
         old = dict(reversed(line.split("  ", 1)) for line in (ROOT / model / "marks.txt").read_text().splitlines())
-        for k, v in marks(model).items():
-            if old.get(k) != v:
+        current = marks(model)
+        for k in sorted(old.keys() - current.keys()):
+            print(f"{model}: unregistered recorded source: {k}")
+            stale = 1
+        for k, v in current.items():
+            if old.get(k) != v or v == "gone":
                 print(f"{model}: changed: {k}{' (gone)' if v == 'gone' else ''}")
                 stale = 1
     sys.argv[1:] = ["--check"]

@@ -115,3 +115,28 @@ key and value comparison now matches all 712 keys (648 non-start and 64
 start), and both freshness commands pass. The GPU model directory still
 has no marks manifest; this is a source-coverage follow-up, not proof of
 model correctness. No replay was run.
+
+**AG2/AG3/AG4, host source check (current main feaacd2b).** The same
+648 ordinary model bindings and 64 startup bindings match exactly
+after the second consolidation. Both existing freshness commands
+now compare the saved and current key sets in both directions, not
+only the current keys, so the previously observed two missing
+registrations could not silently disappear from the check again.
+No model contract, source implementation or saved digest was changed.
+
+The existing startup service table models owner/readiness order;
+the game model owns menu overlap/return and the jobs model owns
+background download and radio-page suspension. These model boundaries
+do not by themselves express simultaneous full-system page-cache
+pressure across processes. The capacity observations in
+[Idle memory](IDLE_MEMORY.md), ordinary app/return fixtures and
+[launch policy](COMPONENTS.md#integrated-early-graphics-with-optional-providers-ab7)
+check independent contracts, not a combined proof. A positive
+matched disposable source-system replay should cover one accepted
+game while a normal background job yields, then ordinary exit,
+restored menu and job continuation. Repeat at both RAM capacities
+with the same user-visible outputs and unchanged owner identities.
+This needs the actual integrated SYSTEM/approved replay environment;
+no new Blood execution, fault injection or shutdown/save-owner
+experiment was run. Retain the GPU binding gap rather than invent
+unreviewed source hashes.

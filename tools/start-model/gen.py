@@ -217,7 +217,9 @@ def main():
         OUT.write_text(new)
         return 0
     old = dict(reversed(line.split("  ", 1)) for line in (HERE / "marks.txt").read_text().splitlines())
-    changed = [k for k, v in marks().items() if old.get(k) != v]
+    current = marks()
+    changed = [k for k, v in current.items() if old.get(k) != v]
+    changed += [f"{k} (unregistered recorded source)" for k in sorted(old.keys() - current.keys())]
     if OUT.read_text() != new:
         changed.append("table.blood (run gen.py and the tests again)")
     for k in changed:
