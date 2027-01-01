@@ -9,6 +9,59 @@ since build 12**. The numbers here are from QEMU guests. On C all processes at
 the menu hold 33.2 MB instead of 40.0 (baseline, n=1 each). The
 table below is from before the cuts.
 
+## AA6 / AC4: distinguish capacity, process memory and storage
+
+**Guest experiment, 2027-01-01.** The existing V4 ordinary first-picture
+fixtures use a pinned Linux 6.12 ARM64 guest with 512 MiB, not birdOS's full
+system or hardware. The separate
+[capacity observation](../kernel/rocknix/tests/test-guest-memory-capacity.py)
+builds one original Calculator fixture and its observation build, then
+runs the same binaries at 1024 and 2048 MiB. It uses the same verified
+compiler/kernel/BusyBox/QEMU inputs and checks the existing exact picture
+hash, with three observed runs per RAM size. No device, live user state,
+SD card, production image, pressure or swap experiment. The optional
+extra proc reads affect the observation build; the original V4 ceiling
+and 512 MiB gate remain separate and unchanged. Reproduce with the signed
+[guest toolkit](../tools/cloud/rootless-toolkit/README.md#independent-arm64-guest-memory-lane):
+
+```sh
+python3 -B tools/cloud/run-arm64-budgets.py /path/to/fresh/root --capacity --logs /path/to/logs
+```
+
+| KiB | 1024 MiB guest | 2048 MiB guest |
+| --- | ---: | ---: |
+| MemTotal reported | 997316 | 2024880 |
+| MemAvailable before / after ordinary exit and fixture-output cleanup | 932068 / 931332 | 1958688 / 1957948 |
+| First-picture RSS (three samples) | 1996–2000 | 1996–2000 |
+| First-picture PSS | 1990–1994 | 1990–1994 |
+| PSS anonymous | 1408–1412 | 1408–1412 |
+| PSS file / shmem | 2 / 580 | 2 / 580 |
+| Private clean+dirty (USS) | 1984–1988 | 1984–1988 |
+| Cached / Shmem before | 4268 / 4268 | 4268 / 4268 |
+| Cached / Shmem after | 4276 / 4276 | 4292 / 4292 |
+| SReclaimable before / after | 564 / 608 | 572 / 608 |
+
+This is a **RAM-backed initramfs** test; the footprint of this one app does
+not grow with guest capacity. It does not establish the full system's
+requirements or prove that executable pages on RAM-backed storage are free.
+Cached and Shmem overlap here; they must never be added as independent
+costs. One app's RSS includes shared pages, PSS apportions them, USS is
+private, and kernel / system totals are a separate scope. A before/after
+difference is not necessarily memory held by an exited app.
+
+**Proposed storage comparison.** Repeat the same linked program, inputs,
+geometry, first picture and ordinary exit on three disposable storage
+configurations: RAM-backed, matched SquashFS compression, and a normal
+block-backed filesystem. Match kernel, RAM, page size, boot cache
+conditions, and test output placement; compare exact output and count
+physical backing bytes and guest file reads separately from PSS, USS,
+Shmem, reclaimable cache, and MemAvailable. Record cold (fresh guest)
+and warm runs independently. Report compression workspace and
+observer overhead, not just compressed bytes. Do not drop caches during
+normal use or infer handheld timing from QEMU. Image construction tools
+for the two disk-backed arms were unavailable in this cloud workspace;
+those arms and actual source-system 1/2 GiB measurements remain open.
+
 ## Where it goes
 
 C, 2 GiB, installed bird-init build before these cuts, idle at the menu,

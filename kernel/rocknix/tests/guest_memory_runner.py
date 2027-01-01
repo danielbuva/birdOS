@@ -34,8 +34,11 @@ def prepare_guest(root,busybox):
     subprocess.run([sys.executable,"-B",ROOT/"generate-launcher-menu.py","--languages",root/"fixture/words"],check=True)
     (root/"fixture/layout").write_text("normal\n");(root/"fixture/style").write_text("colour\n")
 
-def run_cases(work,root,cases,toolchain):
+def run_cases(work,root,cases,toolchain,*,capacity_mib=None):
     cc,qemu,kernel,busybox,cpio,data=toolchain
+    # Capacity observation is a separate opt-in measurement, not a V4
+    # ceiling change. Only the ordinary 512 MiB path is a peak-RSS gate.
+    assert capacity_mib in (None,1024,2048)
     measure="--measure" in sys.argv
     budget=HERE/"first-picture-guest-memory.tsv"
     expected={} if measure else {
@@ -51,7 +54,16 @@ mount -t proc proc /proc
 [ "$(uname -m)" = aarch64 ]
 echo "BIRD_V4_KERNEL $(uname -m) $(uname -r)"
 """
+    if capacity_mib:
+        init += """memory() {
+  awk -v stage="$1" '/^(MemTotal|MemAvailable|Cached|Shmem|SReclaimable|Slab):/ {
+    sub(/:$/, "", $1); print "capacity", stage, $1, $2
+  }' /proc/meminfo
+}
+"""
     for app,size,name,framebytes,args in cases:
+        if capacity_mib:
+            init += f'echo "CAPACITY_CASE {app} {size} {capacity_mib}"\nmemory before\n'
         args=shlex.join([str(a) for a in args])
         init+=f"""
 /bin/{name}-plain {args} /out/plain.raw >/out/plain.txt
@@ -63,8 +75,11 @@ for rep in 1 2 3; do
   peak=$(sed -n 's/^peak_kib=//p' /out/observed.txt)
   [ "$peak" -gt 0 ]
   echo "BIRD_V4 {app} {size} $rep $peak $sum"
+{ '  grep "^capacity " /out/observed.txt' if capacity_mib else '' }
 done
 """
+        if capacity_mib:
+            init += "rm /out/plain.raw /out/plain.txt /out/observed.raw /out/observed.txt\nmemory after\n"
     # Known original data in the initramfs is read-only for these fixtures.
     manifest=[]
     for path in sorted((root/"fixture").rglob("*")):
@@ -79,7 +94,7 @@ done
     with initrd.open("wb") as out:
         files=subprocess.check_output(["find",".","-print0"],cwd=root)
         subprocess.run([cpio,"-0o","-H","newc","--quiet","--owner=0:0"],cwd=root,input=files,stdout=out,check=True)
-    result=subprocess.run([qemu,"-L",data,"-M","virt","-accel","tcg","-cpu","cortex-a53","-smp","1","-m","512",
+    result=subprocess.run([qemu,"-L",data,"-M","virt","-accel","tcg","-cpu","cortex-a53","-smp","1","-m",str(capacity_mib or 512),
                             "-nic","none","-nographic","-no-reboot","-kernel",kernel,"-initrd",initrd,
                             "-append","console=ttyAMA0 quiet panic=-1"],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=180)
     print(result.stdout,flush=True)
@@ -93,8 +108,15 @@ done
         peak=max(r[1] for r in rows);sha=rows[0][2]
         print(f"{key[0]}\t{key[1]}\t{peak}\t{sha}",flush=True)
         if not measure:
-            limit,want=expected[key];assert peak<=limit and sha==want,(key,rows,expected[key])
+            limit,want=expected[key]
+            assert sha==want,(key,rows,expected[key])
+            if capacity_mib is None:
+                assert peak<=limit,(key,rows,expected[key])
+            else:
+                print(f"capacity {key[0]} {key[1]} instrumented peak {peak} KiB; original 512 MiB ceiling {limit} KiB")
+
     if not measure:assert observed.keys() <= expected.keys()
+    return observed, result.stdout
 
 
 def check_app_memory(app,source,extra=(),prepare=None):
