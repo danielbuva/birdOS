@@ -1,5 +1,7 @@
 # How long does it take to open an app?
 
+For a paired Linux comparison with generated inputs, see [first pictures](../first-screen/README.md). It checks every pixel, the first blocking input wait and process costs.
+
 Time a copy of the app through its real menu row. The kit puts its first
 timestamps in memory. It reports them only after it has drawn and is about
 to wait for input. This keeps file operations and the reader out of the
