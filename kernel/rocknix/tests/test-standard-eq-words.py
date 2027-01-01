@@ -53,7 +53,7 @@ static __attribute__((unused)) unsigned count(const u32 *p,int n){
 }
 int main(int argc,char **argv){
     assert(argc==4);kit_open_inside(NULL,NULL);
-    FILE *f=fopen(argv[1],"rb");assert(f && fread(&skin,1,sizeof(skin),f)==sizeof(skin) && !fclose(f));
+    assert(read_skin(argv[1]));
     eq_view=1;idle=1;strcpy(title,"Sample track");
     const char *langs[]={"","de","es","fr","it","ja","ko","pt","ru","zh"};
     for(int i=0;i<(!strcmp(argv[3],"before")?1:10);i++){
@@ -61,7 +61,7 @@ int main(int argc,char **argv){
         for(int which=0;which<2;which++){
             lit=which?-1:1;draw();shot(argv[2],i,which);
             memset(expected,0,sizeof(expected));set_now();
-            wb_main(expected,&skin,&now);wb_eq(expected,&skin,eq_on,gain,lit);
+            wb_main(expected,skin,&now);wb_eq(expected,skin,eq_on,gain,lit);
             assert(!memcmp(kit_canvas(),expected,(WB_UNDER_Y+232)*WB_W*4));
 ''' + ("" if args.baseline else r'''
             unsigned footer=count(kit_canvas()+(WB_UNDER_Y+232)*WB_W,(WB_H-WB_UNDER_Y-232)*WB_W);
@@ -75,6 +75,7 @@ int main(int argc,char **argv){
 ''') + r'''
         }
     }
+    free(skin);
     return 0;
 }
 ''')
