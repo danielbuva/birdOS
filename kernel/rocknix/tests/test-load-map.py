@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory() as scratch:
     graph, absent = lm.edges(root, elfs)
     assert unclaimed == ["usr/bin/enigma", "usr/bin/mystery"], unclaimed
     # Hard links share one body.
-    assert sorted(files[name][1] for name in ("usr/bin/coreutils", "usr/bin/fgconsole"))[0] == 0
+    assert lm.body_bytes(files, ("usr/bin/coreutils", "usr/bin/fgconsole")) == files["usr/bin/coreutils"][1] == files["usr/bin/fgconsole"][1]
     assert graph["usr/bin/coreutils"] == {"usr/lib/libgmp.so.10.5.0", "usr/lib/libc.so.6"}
     assert graph["usr/bin/box86"] == {"usr/lib32/libc.so.6"}
     assert graph["usr/lib/libpulse.so.0"] == {"usr/lib/pulseaudio/libpulsecommon-17.0.so"}

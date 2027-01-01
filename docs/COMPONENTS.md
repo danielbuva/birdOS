@@ -296,6 +296,15 @@ The second form stops on a file that no row claims. It also lists what still lin
 to each library marked remove (`blocked`), libraries with no loader found, and how much
 each program opens at start. A new package stops the first form until it has a row.
 
+**AE5, host verified.** The dependency closure counts logical file bodies by inode
+within each selection, not by which name happened to be visited first in the full
+image. Two names for one body count once together, but either alone counts the
+whole body; equal independent copies count separately. The full inventory attributes
+a shared body to its first sorted path. The
+[ordinary hardlink gate](../kernel/rocknix/tests/test-load-map-hardlinks.py)
+covers five selections, one closure and the full inventory. These are logical
+unpacked bytes, not compression, actual allocated blocks or resident memory.
+
 ### First cuts
 
 In the order of the priorities. Host results are from ARM builds of the pinned

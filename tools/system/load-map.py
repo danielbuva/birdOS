@@ -194,7 +194,7 @@ SONAME = re.compile(rb"lib[A-Za-z0-9_+.-]+?\.so(?:\.[0-9]+)*|[a-z0-9_-]+\.so")
 
 
 def scan(root, known):
-    files, elfs, mentions, unclaimed, seen = {}, {}, {}, [], set()
+    files, elfs, mentions, unclaimed = {}, {}, {}, []
 
     def fail(error):
         raise error
@@ -221,8 +221,7 @@ def scan(root, known):
                 unclaimed.append(rel)
                 continue
             once = (info.st_dev, info.st_ino)
-            files[rel] = (rule, 0 if once in seen else info.st_size)
-            seen.add(once)
+            files[rel] = (rule, info.st_size, once)
             data = path.read_bytes()
             found = elf(data)
             if found:
@@ -259,6 +258,17 @@ def closure(graph, path):
     return found
 
 
+def body_bytes(files, paths):
+    """Logical file bodies in this selection; hard links count once per selection."""
+    seen, total = set(), 0
+    for name in paths:
+        _, size, inode = files[name]
+        if inode not in seen:
+            total += size
+            seen.add(inode)
+    return total
+
+
 def report(files, elfs, graph, absent, mentions):
     """Leads for a person. A name in a file is not proof that it is opened."""
     users = {}
@@ -286,7 +296,7 @@ def report(files, elfs, graph, absent, mentions):
     for path in sorted(elfs):
         if re.match(r"usr/(s?bin|libexec)/|usr/lib/systemd/systemd", path) and files[path][0].verdict != "remove":
             opened = closure(graph, path)
-            starts[path] = [len(opened), sum(files[name][1] for name in opened)]
+            starts[path] = [len(opened), body_bytes(files, opened)]
     return dict(blocked=blocked, no_loader_found=silent, missing={k: sorted(v) for k, v in sorted(absent.items())},
                 opened_at_start=starts)
 
@@ -307,9 +317,13 @@ def sizes(known):
 
 def write_sizes(known, files, source, label):
     total = {rule.name: [0, 0] for rule in known}
-    for rule, size in files.values():
+    seen = set()
+    for name in sorted(files):
+        rule, size, inode = files[name]
         total[rule.name][0] += 1
-        total[rule.name][1] += size
+        if inode not in seen:
+            total[rule.name][1] += size
+            seen.add(inode)
     rows = [f"{name}\t{count}\t{size}\t{source}" for name, (count, size) in total.items() if count]
     SIZES.write_text(f"# Unpacked bytes per component. {label}\n"
                      "# component\tfiles\tbytes\tsource\n" + "\n".join(rows) + "\n")
@@ -368,7 +382,7 @@ def main():
             graph, absent = edges(root, elfs)
         found = report(files, elfs, graph, absent, mentions)
         found["unclaimed"] = unclaimed
-        found["empty_rules"] = sorted({rule.name for rule in known} - {rule.name for rule, _ in files.values()})
+        found["empty_rules"] = sorted({rule.name for rule in known} - {rule.name for rule, _, _ in files.values()})
         print(json.dumps(found, indent=1))
         print(f"load-map: {len(files)} files, {len(elfs)} ELF, {len(unclaimed)} unclaimed", file=sys.stderr)
         if unclaimed:
