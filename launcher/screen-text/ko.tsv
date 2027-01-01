@@ -681,6 +681,7 @@ OR WAIT 5 SECONDS	또는 5초 기다리기
 A HOLD BUTTON IS REQUIRED	조합키가 하나 있어야 함
 DEFAULT BUTTONS RESTORED	기본 버튼
 SUNVOX BUTTONS	SUNVOX 버튼
+M + X         ARROWS / POINTER	M + X          화살표 / 포인터
 LEFT STICK    POINTER	왼쪽 스틱      포인터
 L1 HELD       SLOW POINTER	L1 누름        느린 포인터
 A             CLICK, HOLD TO DRAG	A              클릭, 누르면 끌기
@@ -688,6 +689,7 @@ R1            RIGHT CLICK	R1             오른쪽 클릭
 Y HELD        SHIFT	Y 누름         SHIFT
 D-PAD         ARROW KEYS	D-PAD          화살표 키
 RIGHT STICK   SCROLL	오른쪽 스틱    스크롤
+L1 + UP/DOWN  SCROLL IN ARROW MODE	L1+위/아래    화살표 모드에서 스크롤
 START         PLAY / STOP	START          재생 / 정지
 B             ESCAPE	B              ESC
 X             DELETE	X              삭제

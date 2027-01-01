@@ -681,6 +681,7 @@ OR WAIT 5 SECONDS	ИЛИ ЖДИТЕ 5 СЕКУНД
 A HOLD BUTTON IS REQUIRED	ОДНУ КНОПКУ НАДО УДЕРЖИВАТЬ
 DEFAULT BUTTONS RESTORED	ОБЫЧНЫЕ КНОПКИ
 SUNVOX BUTTONS	КНОПКИ SUNVOX
+M + X         ARROWS / POINTER	M + X         СТРЕЛКИ / УКАЗАТЕЛЬ
 LEFT STICK    POINTER	ЛЕВЫЙ СТИК    УКАЗАТЕЛЬ
 L1 HELD       SLOW POINTER	ДЕРЖАТЬ L1    МЕДЛЕННЫЙ УКАЗАТЕЛЬ
 A             CLICK, HOLD TO DRAG	A             КЛИК, ДЕРЖАТЬ - ТАЩИТЬ
@@ -688,6 +689,7 @@ R1            RIGHT CLICK	R1            ПРАВЫЙ КЛИК
 Y HELD        SHIFT	ДЕРЖАТЬ Y     SHIFT
 D-PAD         ARROW KEYS	D-PAD         СТРЕЛКИ
 RIGHT STICK   SCROLL	ПРАВЫЙ СТИК   ПРОКРУТКА
+L1 + UP/DOWN  SCROLL IN ARROW MODE	L1+ВВЕРХ/ВНИЗ  ПРОКРУТКА СТРЕЛКАМИ
 START         PLAY / STOP	START         ПУСК / СТОП
 B             ESCAPE	B             ESCAPE
 X             DELETE	X             УДАЛИТЬ

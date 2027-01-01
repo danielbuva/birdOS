@@ -1,6 +1,6 @@
 #!/bin/bash
 # app.py runs this in a folder that holds the official SunVox files as sunvox/. $1 is the app folder.
-# Only pad.c is compiled, in a pinned Ubuntu 24.04 container (glibc 2.39, older than birdOS's 2.41).
+# Only pad.c runs with SunVox. The language sheets are drawn on the build host.
 set -euo pipefail
 out=$(realpath "$1")
 recipe=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
@@ -9,6 +9,8 @@ mkdir -p "$out/bin" "$out/lib" "$out/sunvox/linux_arm64" "$out/LICENSES"
 
 pad_flag=
 if [[ ${BIRD_DEVICE:-} == rg35xxsp ]]; then pad_flag=-DBIRD_PAD_SWITCH; fi
+bash "$recipe/help.sh" "$out" "$pad_flag"
+
 compile='
     aarch64-linux-gnu-gcc ${pad_flag:+"$pad_flag"} -shared -fPIC -O2 -mcpu=cortex-a53 -Wall -Wextra -I/usr/include/SDL2 -D_REENTRANT \
         "$1/pad.c" -o "$2/lib/pad.so" -ldl -lSDL2

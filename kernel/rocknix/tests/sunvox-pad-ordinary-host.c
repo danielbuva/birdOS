@@ -30,6 +30,9 @@ int SDL_RenderFillRect(SDL_Renderer *renderer,const SDL_Rect *rect)
 {(void)renderer;(void)rect;assert(0);return -1;}
 
 
+int SDL_RenderFillRects(SDL_Renderer *renderer,const SDL_Rect *rects,int count)
+{(void)renderer;(void)rects;(void)count;assert(0);return -1;}
+
 static void press(Uint8 which,int down)
 {
     SDL_Event e={0};

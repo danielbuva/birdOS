@@ -681,6 +681,7 @@ OR WAIT 5 SECONDS	或等待5秒
 A HOLD BUTTON IS REQUIRED	必须有一个组合键
 DEFAULT BUTTONS RESTORED	默认按键
 SUNVOX BUTTONS	SUNVOX 按键
+M + X         ARROWS / POINTER	M + X         方向键 / 指针
 LEFT STICK    POINTER	左摇杆        指针
 L1 HELD       SLOW POINTER	按住L1        慢速指针
 A             CLICK, HOLD TO DRAG	A             单击，按住拖动
@@ -688,6 +689,7 @@ R1            RIGHT CLICK	R1            右键单击
 Y HELD        SHIFT	按住Y         SHIFT
 D-PAD         ARROW KEYS	D-PAD         方向键
 RIGHT STICK   SCROLL	右摇杆        滚动
+L1 + UP/DOWN  SCROLL IN ARROW MODE	L1 + 上下     方向键模式下滚动
 START         PLAY / STOP	START         播放 / 停止
 B             ESCAPE	B             退出键
 X             DELETE	X             删除
