@@ -127,3 +127,31 @@ was available. Actual hardware video, affine objects, object windows, alpha
 semitransparency, dynamic raster changes, hardware timing, additional tile and
 object shape combinations, sound, control and persistence remain distinct
 coverage gaps. No handheld timing or compatibility claim follows.
+
+## Native host replay, 2027-01-02
+
+Official Debian [libretro-mgba 0.10.5+dfsg-1](https://packages.debian.org/trixie/amd64/libretro-mgba/download)
+was acquired from the verified Debian package index (stand-in, not birdOS's
+pinned emulator). SHA-256 of the package:
+`1d9453b2ca123f1ff56ab5a5ab0c3b41a402df83f37578c90843fe40042e720c`.
+The core file SHA is `1ebfd9fe60ead75a5f949b617775a38febffd0cc13ac4f0eef14ab9cc1b6602f`.
+
+```sh
+curl --fail --location --output mgba.deb 'https://deb.debian.org/debian/pool/main/m/mgba/libretro-mgba_0.10.5+dfsg-1_amd64.deb'
+echo '1d9453b2ca123f1ff56ab5a5ab0c3b41a402df83f37578c90843fe40042e720c  mgba.deb' | sha256sum -c
+dpkg-deb -x mgba.deb mgba
+python3 -B kernel/rocknix/tests/test-conformance-gba-video.py --core mgba/usr/lib/x86_64-linux-gnu/libretro/mgba_libretro.so --core-sha256 1ebfd9fe60ead75a5f949b617775a38febffd0cc13ac4f0eef14ab9cc1b6602f
+```
+
+Supply the documented LLVM tools if they are not on PATH. The core is run
+with BIOS use off, BIOS skip on, in each independent temporary ROM build
+folder; no BIOS or game assets. All six scenes passed eight late frames per
+initialization, two independent ROM builds/initializations per mode. A
+bijective map within each mode across both initializations confirms all
+3,686,400 native pixel positions retain their expected digital color classes.
+Exact RGB comparisons also counted but **not** claimed passed: 1,783,616 of
+3,686,400 match exactly; real packed color conversion differs. The original
+independent host raster/externally supplied exact PPM checks are unchanged.
+This separate palette-class gate does not replace them, and cannot verify
+absolute DAC color or performance. No emulator implementation, recipe or
+real hardware changed.

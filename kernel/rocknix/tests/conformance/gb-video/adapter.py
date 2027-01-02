@@ -43,7 +43,7 @@ def convert(raw, fmt, width, height, pitch):
     return bytes(out)
 
 
-def capture(core_path, rom_path, frames, options):
+def capture(core_path, rom_path, frames, options, geometry=(160,144)):
     """Fresh process per run, native host, isolated caller-provided working directory."""
     core=C.CDLL(str(core_path))
     format_=0
@@ -77,7 +77,7 @@ def capture(core_path, rom_path, frames, options):
             else:
                 pictures.append(pictures[-1])
             return
-        if width!=160 or height!=144 or pitch<width*(4 if format_==1 else 2):
+        if (width,height)!=geometry or pitch<width*(4 if format_==1 else 2):
             failures.append(f"unexpected video geometry {width}x{height}, pitch {pitch}")
             return
         pictures.append(convert(C.string_at(data,pitch*height),format_,width,height,pitch))
