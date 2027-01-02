@@ -1,0 +1,15 @@
+{
+  "epoch": 1798770601,
+  "report": {
+    "percent": ["74", "battery"],
+    "games": ["3601", "11"],
+    "menu": ["1800", "3"],
+    "asleep": ["3600", "2"]
+  },
+  "title_rows": [
+    ["1800", "6", "/storage/roms/GB/Golden Lantern.gb"],
+    ["1801", "5", "/storage/roms/GB/Silver Trail.gb"]
+  ],
+  "visible_most_to_least": ["GOLDEN LANTERN", "SILVER TRAIL"],
+  "meaning": "Fictional discharge during two completed games and a menu interval, then one hour asleep losing two percent. The 74% gauge is not hardware evidence."
+}

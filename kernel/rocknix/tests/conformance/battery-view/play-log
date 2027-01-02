@@ -1,0 +1,5 @@
+g aabbccdd 0 1798761600 /storage/roms/GB/Golden Lantern.gb
+e aabbccdd 1800 1798763400 0
+g aabbccdd 3600 1798765200 /storage/roms/GB/Silver Trail.gb
+e aabbccdd 5400 1798767000 0
+q aabbccdd 9001 1798770601
