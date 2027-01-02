@@ -1,0 +1,6 @@
+volume 95
+repeat 1
+shuffle 0
+eq 1
+gain -12 -10 -8 -6 -4 -2 0 2 4 6 12
+skin warbler

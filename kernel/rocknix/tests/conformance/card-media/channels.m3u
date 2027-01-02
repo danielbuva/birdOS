@@ -1,0 +1,7 @@
+#EXTM3U
+#EXTINF:-1 tvg-id="one" group-title="Original",Café 鳥
+#EXTVLCOPT:http-user-agent=Original-UA
+#EXTVLCOPT:http-referrer=https://reference.invalid/
+https://channels.invalid/one
+#EXTINF:-1 tvg-id="two" group-title="Other",Étoile
+https://channels.invalid/two
