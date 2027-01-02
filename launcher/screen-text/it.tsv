@@ -1015,6 +1015,7 @@ Open the game once from Play, then come back. It works with Game Boy, Game Boy C
 SAVE LAST 30 SECONDS	SALVA GLI ULTIMI 30 SECONDI
 SAVES A VIDEO TO WATCH	COME FILM IN GUARDA
 GUIDE	GUIDA
+Guide	GUIDA
 DOWNLOAD GUIDE	SCARICA LA GUIDA
 PRESS MENU + Y TO OPEN IT IN GAME	MENU + Y LA APRE DAL GIOCO
 PRESS M + Y TO OPEN IT IN GAME	M + Y LA APRE DAL GIOCO
@@ -1359,3 +1360,5 @@ CHECKING...	CONTROLLO...
 For ports that need Vulkan. They find it from build 22 on.	Per i port che richiedono Vulkan. Disponibile dalla build 22.
 This is an experiment. Some games will not start, or draw wrong pictures.	È un esperimento. Alcuni giochi non partiranno o mostreranno immagini errate.
 D-PAD AS STICK	CROCE COME STICK
+SEARCH	CERCA
+Search	CERCA

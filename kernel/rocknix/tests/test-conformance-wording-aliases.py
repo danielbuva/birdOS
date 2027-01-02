@@ -14,6 +14,7 @@ key = menu.keys(menu.slots(order, settings, words), menu.texts(order, settings, 
 EXPECTED = {
     'de': ('GUIDE', 'SUCHEN'),
     'fr': ('GUIDE', 'CHERCHER'),
+    'it': ('GUIDA', 'CERCA'),
 }
 for code, (guide, search) in EXPECTED.items():
     own = menu.translated(code, (menu.TEXTS/f"{code}.tsv").read_text(encoding="utf-8"),
