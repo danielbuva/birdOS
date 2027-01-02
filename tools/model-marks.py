@@ -230,6 +230,7 @@ MODELS = {
         "tools/system/card-1v8-split.patch": ("a", ""),
         "tools/system/middle-part.patch": ("a", ""),
         "tools/system/first-blocks-ready.patch": ("a", ""),
+        "tools/system/files-ahead.patch": ("a", ""),
         "kernel/bird-boot/middle.h": ("a", ""),
         "kernel/bird-boot/boot.c": ("f", "tell_linux"),
     },

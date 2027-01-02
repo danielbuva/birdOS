@@ -26,7 +26,7 @@ five planted mistakes, among them publishing under a lock a waiter can hold.
 
 ## Version A as built
 
-[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at 9823d5be1, off) where it differs from the design,
+[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at 9823d5be1) where it differs from the design,
 up to the moment when the card's driver begins, in a start whose read brings all of the code. [Code that stays on the card](#the-card-while-code-is-still-on-it) has its own file. Up to 3 cores
 with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step that needs missing code (up to a million states each).
 **It holds, and both gaps above are closed**: the core that finds its own flag restarts, and the thread that checks has the 3 s limit too.
@@ -62,7 +62,7 @@ unpack (`split.py` tries that), and a core that waits gets the flag within its 3
 
 ## Waking the first two workers
 
-With `first_blocks_ready` (off), each of the first two independent blocks has
+With [first-blocks-ready.patch](../../system/first-blocks-ready.patch), each of the first two independent blocks has
 one worker and its own completion. The worker can wait for that signal only
 if the first check covers its block. Another core can still unpack it on
 demand. Whoever checked the block first, the checker walks the entire prefix.
@@ -74,6 +74,13 @@ each leave a worker asleep forever in eight steps. One loses a signal sent
 before the worker waits. The other waits beyond the prefix. The check assumes
 Linux's completion semantics and that each runnable worker gets a turn.
 It says nothing about how soon a worker runs.
+
+[files-ahead.patch](../../system/files-ahead.patch) gives the thread that reads the card
+an ordinary rank instead of a real-time one. The rules here don't depend on that rank.
+A core in missing code reads and unpacks it by itself, and whoever holds the flag has
+interrupts off until it gives it back. The patch also unpacks the second archive in a
+thread of its own. `/init` raises that thread's rank before it waits for it, so other work
+can't hold it back for good. This was read beside the model and is not a case in it.
 
 ## The card while code is still on it
 
@@ -227,7 +234,7 @@ The loop that unpacks and reads ahead gives the same bytes (`tools/system/check-
 
 ## The middle part, unpacked while Linux starts
 
-[middle.blood](middle.blood), 2026-12-28: `START`'s second core unpacks [a part of Linux](../../../docs/KERNEL_SPLIT.md#while-linux-starts) that already runs on the first one (off). Two pieces, each damaged, the part of another build, a card that stops
+[middle.blood](middle.blood), 2026-12-28: `START`'s second core unpacks [a part of Linux](../../../docs/KERNEL_SPLIT.md#while-linux-starts) that already runs on the first one. Two pieces, each damaged, the part of another build, a card that stops
 and a second core that the firmware refuses, in every order (28 to 137 states each). **It holds with the rules below, all of them in the code.** The first two are for the end of a start: no wrong code runs without them either.
 
 | Rule | Without it |
