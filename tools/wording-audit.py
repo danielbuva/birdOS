@@ -192,7 +192,8 @@ def main():
     args = parser.parse_args()
     report = audit()
     if args.json:
-        print(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2))
+        # JSON is a UTF-8 interchange stream, independent of the host locale.
+        sys.stdout.buffer.write((json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8"))
         return
     print(f"{report['distinct_direct_keys']} distinct direct UI literals across {len(APPS)} apps")
     print(f"{len(report['direct_files_outside_existing_inventory'])} direct-call files outside tools/words.py inventory")

@@ -2,6 +2,10 @@
 """Ordinary direct UI source wording review; not a translation quality gate."""
 from pathlib import Path
 import runpy
+import json
+import os
+import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[3]
 tool = runpy.run_path(str(ROOT/"tools/wording-audit.py"))
@@ -43,3 +47,13 @@ for language, row in report["languages"].items():
 assert tool["obsolete_terms"](ROOT)["NEXT SONG"] == "NEXT TRACK"
 print("PASS ordinary literal extraction, nine-language deterministic review, policy terms, per-app totals")
 print(f"{report['distinct_direct_keys']} direct UI keys; findings available via tools/wording-audit.py --json")
+
+# The machine-readable stream includes non-ASCII catalog text. A host's
+# default stdout encoding must not change its bytes.
+streams = [subprocess.check_output(
+    [sys.executable, "-B", ROOT / "tools/wording-audit.py", "--json"],
+    env={**os.environ, "LC_ALL": "C", "PYTHONUTF8": mode,
+         "PYTHONCOERCECLOCALE": "0"}, timeout=30) for mode in ("0", "1")]
+assert streams[0] == streams[1]
+assert json.loads(streams[0].decode("utf-8")) == report
+print(f"PASS locale-independent UTF-8 wording JSON: {len(streams[0])} bytes")
