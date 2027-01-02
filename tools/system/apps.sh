@@ -27,6 +27,7 @@ apps_unpack() {
 apps_prepare_mpv_sources() {
     local inputs=$1 recipe=$2 bird=$3
     apps_unpack "$inputs" mpv mpv
+    recipe_patch "$recipe/mpv-chroma-rotation.patch" -d mpv -p1 --fuzz=0
     recipe_patch "$recipe/bird-mpv.patch" -d mpv -p1 --fuzz=0
     # A decoded film goes to the display plane in its own colours (docs/VIDEO_DECODE.md).
     if (( video_decoder )); then recipe_patch "$recipe/mpv-plane-color.patch" -d mpv -p1 --fuzz=0; fi
