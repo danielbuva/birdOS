@@ -1015,6 +1015,7 @@ Open the game once from Play, then come back. It works with Game Boy, Game Boy C
 SAVE LAST 30 SECONDS	СОХРАНИТЬ 30 СЕКУНД
 SAVES A VIDEO TO WATCH	КАК ФИЛЬМ В СМОТРЕТЬ
 GUIDE	ГАЙД
+Guide	ГАЙД
 DOWNLOAD GUIDE	СКАЧАТЬ ГАЙД
 PRESS MENU + Y TO OPEN IT IN GAME	MENU + Y ОТКРОЕТ ЕГО В ИГРЕ
 PRESS M + Y TO OPEN IT IN GAME	M + Y ОТКРОЕТ ЕГО В ИГРЕ
@@ -1359,3 +1360,5 @@ CHECKING...	ПРОВЕРКА...
 For ports that need Vulkan. They find it from build 22 on.	Для портов, которым нужен Vulkan. Он доступен со сборки 22.
 This is an experiment. Some games will not start, or draw wrong pictures.	Это эксперимент. Некоторые игры не запустятся или будут показывать неверное изображение.
 D-PAD AS STICK	КРЕСТ КАК СТИК
+SEARCH	ПОИСК
+Search	ПОИСК
