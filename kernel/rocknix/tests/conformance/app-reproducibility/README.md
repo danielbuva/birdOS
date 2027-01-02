@@ -19,7 +19,7 @@ check. Only temporary copies are built, and removed after comparisons.
 ## Observed 2027-01-02, cloud host
 
 Debian AArch64 GCC 14.2.0-19, rootless cross sysroot and GCC runtime from the
-existing signed Debian toolkit. All four pairs of recipe outputs matched:
+existing signed Debian toolkit. All six pairs of recipe outputs matched:
 
 | App | Files | Total package bytes | Program bytes |
 |---|---:|---:|---:|
@@ -27,6 +27,11 @@ existing signed Debian toolkit. All four pairs of recipe outputs matched:
 | Picture | 3 | 87,672 | 68,344 |
 | Battery | 3 | 87,704 | 68,376 |
 | Shortcuts | 3 | 87,600 | 68,272 |
+| Clock | 4 | 751,384 | 134,072 + 597,984 |
+| Playtime | 3 | 814,104 | 794,776 |
+
+Clock’s wait helper and Playtime use the supplied compiler’s static glibc,
+not the optional production musl toolchain.
 
 The initially available compiler wrapper could compile but not link; locating
 its existing GCC runtime and using the sysroot root (not its multiarch library

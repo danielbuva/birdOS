@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-APPS = ('calculator', 'picture', 'battery', 'shortcuts')
+APPS = ('calculator', 'picture', 'battery', 'shortcuts', 'clock', 'playtime')
 
 
 def inventory(folder):
@@ -25,6 +25,9 @@ def build(repo, parent, app, compiler, stamp):
     shutil.copy2(repo / 'LICENSE', source / 'LICENSE')
     for name in (app, 'kit'):
         shutil.copytree(repo / 'apps' / name, source / 'apps' / name)
+    if app == 'playtime':
+        (source / 'apps' / 'scraper').mkdir()
+        shutil.copy2(repo / 'apps' / 'scraper' / 'bird-art.h', source / 'apps' / 'scraper' / 'bird-art.h')
     (source / 'launcher').mkdir()
     for header in ('bird-device-contract', 'bird-dpad-mode', 'bird-hint', 'bird-label', 'bird-menu-dim', 'bird-page-out', 'bird-words', 'bird-layout', 'bird-page-radio'):
         shutil.copy2(repo / 'launcher' / (header + '.h'), source / 'launcher' / (header + '.h'))
@@ -32,7 +35,7 @@ def build(repo, parent, app, compiler, stamp):
         if path.is_file():
             os.utime(path, (stamp, stamp))
     out = parent / 'package'
-    env = dict(os.environ, CC=compiler, LC_ALL='C', TZ='UTC', SOURCE_DATE_EPOCH=str(stamp))
+    env = dict(os.environ, CC=compiler, CC_STATIC=compiler, CPU='-mcpu=cortex-a53', LC_ALL='C', TZ='UTC', SOURCE_DATE_EPOCH=str(stamp))
     subprocess.run(['bash', str(source / 'apps' / app / 'build.sh'), str(out)],
                    check=True, env=env, cwd=source, timeout=180)
     return inventory(out)
