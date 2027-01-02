@@ -57,6 +57,34 @@ class Rules(T.Emulators, T.Base):
         self.assertIn(save(4), self.kept(self.two))
         self.assertFalse([p for p in self.files.rglob("*") if p.name.startswith(".")])
 
+    def test_each_game_has_its_own_destination(self):
+        self.put(self.one, GAME, save(1))
+        self.put(self.one, CLOCKED, save(2), b"clock")
+        outside = self.data()/"elsewhere"
+        outside.mkdir()
+        self.files.mkdir()
+        (self.files/"GBA").symlink_to(outside, target_is_directory=True)
+        result = self.sync(self.one).run()
+        self.assertEqual([(i.title, why) for i, why in result.failed], [(GAME, things.UNREAD_THERE)])
+        self.assertEqual(list(outside.iterdir()), [])
+        self.assertEqual((self.files/"GB/Block Drop.rtc").read_bytes(), b"clock")
+        self.assertEqual(self.path(self.one, GAME).read_bytes(), save(1))
+
+    def test_only_a_regular_copy_can_be_chosen(self):
+        self.put(self.one, GAME, save(1))
+        self.run_(self.one)
+        other = self.data()/"elsewhere.srm"
+        other.write_bytes(save(3))
+        path = self.files/"GBA/Test Quest (USA).srm"
+        path.unlink()
+        path.symlink_to(other)
+        result = self.sync(self.one).run()
+        self.assertEqual([(i.title, why) for i, why in result.failed], [(GAME, things.UNREAD_THERE)])
+        self.assertFalse(result.asked or result.sent or result.fetched)
+        self.assertTrue(path.is_symlink())
+        self.assertEqual(self.path(self.one, GAME).read_bytes(), save(1))
+        self.assertEqual(other.read_bytes(), save(3))
+
     def test_an_older_copy_from_another_device(self):
         for seed in (1, 2):
             self.put(self.one, GAME, save(seed))
