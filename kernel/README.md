@@ -17,7 +17,7 @@ in the retired stock release and carry into the independent kernel.
   and unchanged values send none.
 - The 17 digital controls use edge interrupts with 5 ms debounce. The four
   analog axes keep their 10 ms ADC poll. The source driver has since
-  [changed both](../docs/INPUT_LATENCY.md), not yet tried on a device.
+  changed both, not yet tried on a device.
 - The RAID6 boot benchmark is skipped and Wi-Fi powers up when needed.
 - Rumble, suspend, Bluetooth and CPU and GPU controls stay available. HDMI
   is a build choice and off by default.
@@ -27,7 +27,7 @@ latency or battery saving has been measured for them.
 
 The independent system's kernel adds charging, USB host, gamepad, clock
 and fault fixes, installed on B and C since December 20, 2026. `main` also
-turns off [accounting nobody reads](../docs/IDLE_MEMORY.md#changed-in-source)
+turns off accounting nobody reads
 and [two options only systemd used](../docs/KERNEL_SPECIALIZATION.md#one-bird-init-kernel-config-tasks-17-and-21),
 and adds the [crash log](../docs/CRASH_LOG.md). They are installed since build 12.
 The installed pin is recorded in `SOURCE_SYSTEM_HANDOFF.md`.

@@ -1,6 +1,0 @@
-Package {
-    name: "button"
-    version: "0.1.0"
-    entry: "button.main"
-    deps: [Dep { name: "verify", source: .Blood }]
-}

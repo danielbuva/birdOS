@@ -75,7 +75,7 @@ read from the card for it, usually before it is asked for. A frame is x86 instru
 | [Epic Noir Next](https://github.com/anthonycaccese/epic-noir-next-es-de) | 433 KB | 2.1 MB | 0.1 / 2.9 M | - | 22 / 31 KB | the last game's screenshot on the systems page |
 | [Diamond](https://github.com/Weestuarty-es-de/diamond-es-de) | 598 KB | 26.4 MB | 2.1 / 8.9 M | 0.5 M | 208 / 278 KB | text that is turned |
 
-**Estimates, never measured on a handheld.** At [42 ms per MB](BOOT_STAGES.md#the-initramfs) all of them load no later than our
+**Estimates, never measured on a handheld.** At 42 ms per MB all of them load no later than our
 menu. 278 KB take about 12 ms from the card, besides unpacking. If xmbird's
 frame is 5 ms, the heaviest here is 5 ms and the copy to the screen. Memory: 12.5 MB more than our menu when its
 picture store is full (9 MB, taken as pictures come).

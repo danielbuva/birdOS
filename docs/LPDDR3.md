@@ -220,11 +220,11 @@ Checked on 2026-12-24 for 1 GB and 512 MB, in the emulator and from source, on n
 * **Addresses.** Every fixed one lies below 0x5a000000: the loader's buffers (0x40000000 to 0x50000000, all three
   sizes in [headroom.py](../kernel/uboot-fast/headroom.py)) and the crash log at 0x58000000. Our U-Boot proper starts Linux with 2 GB,
   1 GB and 512 MB, a 24 MB archive arrives undamaged, and Linux gets all of the RAM
-  ([check-other-units.py](../tools/cloud/check-other-units.py)).
+  (check-other-units.py).
 * **Fixed budgets.** Linux keeps 32 MB for devices (ordinary pages use it too) and about 61 MB free
-  ([IDLE_MEMORY](IDLE_MEMORY.md)). That is 3% of 2 GB but about 12% of 512 MB.
+  (IDLE_MEMORY). That is 3% of 2 GB but about 12% of 512 MB.
 * **Games.** 1 GB may be enough for all, and a trial on B with memory taken away is
-  [written](IDLE_MEMORY.md). 512 MB was never tried: expect the heavy systems (PSP, Dreamcast, N64, ports) to run short.
+  written. 512 MB was never tried: expect the heavy systems (PSP, Dreamcast, N64, ports) to run short.
 * [bird-boot](../kernel/bird-boot/README.md) (experiment) assumes 2 GB. It notices less and leaves the start to U-Boot.
 * PortMaster is told 0 GB on a 512 MB unit, because its number is rounded ([portmaster-control.txt](../tools/system/portmaster-control.txt)).
   Decide what ports get there once such a unit exists.

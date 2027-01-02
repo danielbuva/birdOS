@@ -1,6 +1,0 @@
-Package {
-    name: "jobs"
-    version: "0.1.0"
-    entry: "jobs.main"
-    deps: [Dep { name: "verify", source: .Blood }]
-}

@@ -19,7 +19,7 @@ storage, or when there is no other way to leave it out:
 
 | Feature | Left out today? | What leaving it out saves | Cost for people who choose it |
 | --- | --- | --- | --- |
-| Wi-Fi | No. Driver loads about 1 s after the menu on every card, radio on or off ([IDLE_POWER](IDLE_POWER.md)) | Over 1 MB of module memory, the driver load and the chip's idle draw. 4.2 MB pack, 8.7 MB unpacked ([pack-downloads](../configurator/pack-downloads.tsv), [pack-sizes](../configurator/pack-sizes.tsv)) | One mount after the menu, off the menu path (step W2) |
+| Wi-Fi | No. Driver loads about 1 s after the menu on every card, radio on or off (IDLE_POWER) | Over 1 MB of module memory, the driver load and the chip's idle draw. 4.2 MB pack, 8.7 MB unpacked ([pack-downloads](../configurator/pack-downloads.tsv), [pack-sizes](../configurator/pack-sizes.tsv)) | One mount after the menu, off the menu path (step W2) |
 | Bluetooth | No. Off already costs no driver, daemon or bus ([BLUETOOTH](BLUETOOTH.md#design)) | Storage only: 2.1 MB pack, 4.5 MB unpacked | One mount when Bluetooth is switched on, beside a chip start that takes 0.7 to 0.9 s on A |
 | HDMI | Yes. The panel tree switches HDMI off, and the module that turns it on is in no build ([HDMI](HDMI.md)) | 281 KB of modules, and 74 KB of memory for `bird-tv` and its three helpers with no cable in | One mount and one module after the menu, none of it on the menu path |
 
@@ -75,7 +75,7 @@ nothing a person can notice. Otherwise Bluetooth stays in every card.
 - **W2. Mount without slowing the first connection.** For a card that has the
   pack, mount it in the background once the menu is up, then replay the SDIO
   device's event so the driver loads as it does today. People who use Wi-Fi
-  keep today's timing. The [IDLE_POWER](IDLE_POWER.md)
+  keep today's timing. The IDLE_POWER
   reason for not loading the driver later (about 0.7 s on the first
   connection) does not apply, because the driver still loads before anyone
   asks for a network. Cards without the pack never load it.

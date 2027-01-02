@@ -1,6 +1,0 @@
-Package {
-    name: "drivers"
-    version: "0.1.0"
-    entry: "drivers.main"
-    deps: [Dep { name: "verify", source: .Blood }]
-}

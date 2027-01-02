@@ -147,7 +147,7 @@ no real game and no handheld yet.
   true: the old emulator's files have their old bytes, the new one's name holds its old save or the carried one, what lost is on the card,
   and the second start finishes. A cut here stops the program. Writes that reach the card in another order are not part of it.
 - [tools/cloud/save-carry](../tools/cloud/README.md#carrying-a-save-to-another-emulator): the real cores with `bird-carry` between them. 104 of 104 went there and back.
-- A [model](../tools/save-model/README.md#a-game-changes-its-emulator) of the rules, without Sega CD's files and clocks: every order of cuts, full cards and waiting saves.
+- A model of the rules, without Sega CD's files and clocks: every order of cuts, full cards and waiting saves.
 - A normal start does one failed lookup more. Its time was not measured.
 - On a handheld: SC1 to SC3.
 

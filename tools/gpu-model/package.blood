@@ -1,6 +1,0 @@
-Package {
-    name: "gpu"
-    version: "0.1.0"
-    entry: "gpu.main"
-    deps: [Dep { name: "verify", source: .Blood }]
-}

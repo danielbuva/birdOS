@@ -155,8 +155,8 @@ It costs two small writes to memory when a game is opened, and one search throug
 
 ## A game that still closes
 
-For PSP games and ports ([tried on C](RETURN_PATH.md#the-menu-first-on-c)) from build 24, for DS games and those in RetroArch ([tried](RETURN_PATH.md#retroarch-the-menu-first)) from build 27.
-When one closes [behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
+For PSP games and ports (tried on C) from build 24, for DS games and those in RetroArch (tried) from build 27.
+When one closes behind the menu, the file `/run/bird/content-runner-closing.state` says which one, and the
 menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 
 - **A [toast](#the-toast)** says "Closing Celeste Classic" once it has taken a second, for three seconds. A game that
@@ -184,11 +184,11 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
   [menu.tsv](../launcher/menu.tsv) and a line in `toast_receive`. Each is said once until the handheld is switched off, a
   save each time.
 - **A card that did not store what it was given:** "Card problem: saves may be lost" for ten seconds, once a start. It can't be turned off
-  either. Before the next game a screen says more ([SD_CARD](SD_CARD.md#a-card-that-refuses-writes)).
+  either. Before the next game a screen says more (SD_CARD).
 - **A save that did not reach the card:** when the write behind the menu has failed twice, or a RetroArch or DS game that closed behind the menu
   could not write its own save, most likely because the card is full, the menu says "A save is not on the card" for eight seconds. It can't be turned off. One that still waits when
   every save has reached the card is taken back. The save stays in memory. After the next game, or at a
-  power off, a screen names the game and says to make room ([RETURN_PATH](RETURN_PATH.md)).
+  power off, a screen names the game and says to make room (RETURN_PATH).
 - **A card that is almost full:** "Card almost full. Make room" for eight seconds, when less than 32 MB are left. The room
   held back for saves is free by then ([DATA_V1](DATA_V1.md#room-for-saves)). It can't be turned off either.
 - **When:** never during a game, never before applications are ready, never while the handheld sleeps: the message waits
@@ -349,7 +349,7 @@ isn't on the card is not shown, and a system with one core says **Only one**.
 - **Saves.** Each core has its own `Saves/` and `States/` folders, so it never reads what another wrote. The next
   start with the other core offers to [bring the save along](SAVE_CARRY.md), or says that it can't. The first one's saves stay where they are. Without managed saves
   (`bird-saves-v1`) the choice of core is ignored, and so it is while two handhelds [play together](NETPLAY.md), which need the same one. Arcade cores expect different ROM sets, so a game may not start on the other.
-- **Order.** The game's own line, then its system's, then the usual core and [the power mode in settings](GAMING_STACK.md),
+- **Order.** The game's own line, then its system's, then the usual core and the power mode in settings,
   field by field. A game whose emulator says **As system** follows the system.
 - **The file** is `Bird/state/play-choices`: address, tab, core or `-`, tab, `balanced`, `performance`, `saver` or `-`,
   and where it was chosen a tab and `extras` or `fastest`. Where a game's start was chosen a tab and `title` or `resume` follow, with `-` before
@@ -740,12 +740,12 @@ offset 0, which reaches the first eight). On our Linux its file is under the clo
 
 | Who | What it uses there |
 | --- | --- |
-| Boot ROM | Not touched in the public H616 ROM ([BOOT_ROM](BOOT_ROM.md#what-depends-on-us)); that A has that ROM is unchecked. Its CPU wake-up flag and address are outside the block, at 0x070005c0 and 0x070005c4 (U-Boot 2026.01, `fel_utils.S`, H616). |
+| Boot ROM | Not touched in the public H616 ROM (BOOT_ROM); that A has that ROM is unchecked. Its CPU wake-up flag and address are outside the block, at 0x070005c0 and 0x070005c4 (U-Boot 2026.01, `fel_utils.S`, H616). |
 | Allwinner's own first stage (stock firmware) | 0x108 on an older chip, the A23: 0x5aa5a55a there starts USB recovery ([Chen-Yu Tsai](https://www.mail-archive.com/linux-sunxi@googlegroups.com/msg34500.html)). Not read for the H700, so other words are open |
 | Other firmware | Not checked. A card of theirs in the same handheld could read or change the word |
 | BL31 (upstream, H616 port) | None. CPU entry and power are at 0x07000400 and up, 0x08100000 and 0x09010000 |
 | Our U-Boot | 0x118 counts unfinished starts, 0x11c is the one-use trial. Upstream U-Boot has no other use on H616 |
-| bird-boot | 0x118 and 0x11c. Its `START` also 0x120 and 0x124 with the [card at 1.8 V](CARD_1V8.md), and 0x10c with [both kernels in one build](../kernel/bird-boot/README.md#the-word). Both are off |
+| bird-boot | 0x118 and 0x11c. Its `START` also 0x120 and 0x124 with the card at 1.8 V, and 0x10c with [both kernels in one build](../kernel/bird-boot/README.md#the-word). Both are off |
 | birdjump, `bird-fel.sh`, sunxi-fel | None. Returning to USB recovery uses 0x070005c0 |
 | Deep sleep stub | 0x10c to 0x114 and 0x120 to 0x13c, and the RAM pad hold at 0x1f4. It needs other words before it comes into a build with either of those |
 | Crash log and restart cause | None. Reserved RAM and the power chip |
@@ -913,7 +913,7 @@ writes three more rows. A start reads two small files behind the first picture, 
 start or return reads more than before.
 
 Game pictures with all four choices, against 5ac01f29: the early menu grows by 8.4 KB compressed (13 KB uncompressed) and the
-other by 8.3 KB. At the [measured 42 ms for each MB](BOOT_STAGES.md#the-initramfs) of early archive that is about 0.35 ms
+other by 8.3 KB. At the measured 42 ms for each MB of early archive that is about 0.35 ms
 of every start, an estimate until M4 measures it. Without the scraper no file is opened, nothing wakes the menu and a
 step in a list writes the same pixels as before. With it, one more small file is read with the rows of installed apps, for the
 setting. A game costs one read of up to 39 KB and, beside, one of 512 bytes, after the highlight rests. A system's first game

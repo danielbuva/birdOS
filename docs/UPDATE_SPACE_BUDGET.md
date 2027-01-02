@@ -13,7 +13,7 @@ beside every later build. Therefore **a build may take at most 56 MiB of BIRD**
 refuses a larger one, so `release.sh` stops in its `sign` step. Counted are:
 
 - every file of the build's folder on BIRD, and 128 KiB for each, as the installer does. That includes the rescue tool, the files in
-  `update/`, a second kernel file and the loader's replaceable part (`START`, [LOADER_LOCK](LOADER_LOCK.md#the-agreement)),
+  `update/`, a second kernel file and the loader's replaceable part (`START`, LOADER_LOCK),
 - one start archive with an added look: the build's own archive and 2 MiB more.
 
 | On BIRD at once, at worst | MiB |
@@ -131,7 +131,7 @@ changed. Themes are twelve invented ones of 340 KB.
 - **Room:** two ordinary builds need about 40 MB with the updater's margin, two
   at the reader's limit about 55 MB. 72 MiB would hold them, with little left for
   themes (up to 2 MB each beyond our archive), rescue files and the
-  [kernel split's](KERNEL_SPLIT.md) second file.
+  kernel split's second file.
 
 So it stays at 128 MiB. It costs no time at an ordinary start, and changing it means a
 fresh card. Fewer files on BIRD do help: see [BIRD_PACK](BIRD_PACK.md).

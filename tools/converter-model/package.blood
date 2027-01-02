@@ -1,6 +1,0 @@
-Package {
-    name: "converter"
-    version: "0.1.0"
-    entry: "converter.main"
-    deps: [Dep { name: "verify", source: .Blood }]
-}

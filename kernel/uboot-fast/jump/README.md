@@ -92,7 +92,7 @@ and module signing is off on this kernel.
   store to a 4-byte aligned property faults, and an uncached libfdt walk
   costs about 24 ms.
 * `fit-direct.patch`: puts the FIT's images behind its header, so SPL reads them
-  [straight to their address](../../../docs/LOADER_START.md). The harness cannot
+  straight to their address. The harness cannot
   show it. Not in the package.
 * `cleanup-order.patch`: `cleanup_before_linux()` flushes the D-cache
   before turning the I-cache off, so its set/way loops run from the
@@ -251,7 +251,7 @@ Harness on B, ABBA, n=4 each, 20 boots, no hang or slow read, median
   yet. SPL runs before this patch and stays exposed on a restart.
 * `rodata=noalias` lets the kernel map RAM with large blocks. It weakens the
   write protection of the kernel's read-only data through its second mapping,
-  which the owner accepted on 2026-12-21. The [kernel recipe](../../../docs/IDLE_MEMORY.md#large-pages-for-the-ram-map)
+  which the owner accepted on 2026-12-21. The kernel recipe
   now does it by default. The rows above without it are the older kernel.
 * Each megabyte of compressed kernel costs about 42 ms of reading.
 
@@ -463,7 +463,7 @@ safe start with the watchdog, the second by a safe start without it, so a
 lasting fault stops and shows instead of looping. Switching off in the middle
 of a start costs one slow start. `count.patch` (after `safe`, in no loader yet) leaves the
 count to a build that says `bird.unfinished=1` and watches later starts too, for a bird-boot
-that ends the chain itself ([rule](../../../docs/LOADER_LOCK.md#how-a-chain-of-failed-starts-ends)).
+that ends the chain itself (rule).
 `/chosen/bird,boot-safe` reports the count
 and whether the watchdog was armed.
 
@@ -1037,7 +1037,7 @@ These totals include other Linux activity. They cannot time an SD command
 or attribute all the extra work to fsck.
 
 Since 2026-12-25 the [early helper](../../rocknix/stock-root/bird-wait-tf1.c) has one limit of 500 ms instead of
-the two below: [a faster start ran into them on A](../../../docs/KERNEL_SPLIT.md#the-card-came-too-late-for-the-shell).
+the two below: a faster start ran into them on A.
 
 The helper before that
 kept the 50 ms event wait. If the whole disk exists at expiry it allows

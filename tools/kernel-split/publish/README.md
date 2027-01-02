@@ -1,6 +1,6 @@
 # Can one core bring in new kernel code without calling the others?
 
-The [kernel split](../../../docs/KERNEL_SPLIT.md#the-changed-design) needs that, and an emulator can't answer it, because it has no caches.
+The kernel split needs that, and an emulator can't answer it, because it has no caches.
 `bird_publish.ko` asks it in a running system. It brings in 64 KiB at once with the contiguous bit, as the split does, in pages of its own, and never stays loaded. `stop_machine()` gathers all
 cores with their interrupts off, for a few milliseconds at a time and a second at most.
 

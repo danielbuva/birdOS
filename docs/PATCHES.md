@@ -36,7 +36,7 @@ the result. The decoder still checks the bounds, output size and any checksum.
 
 RetroArch can patch IPS, BPS and UPS in memory. **The handheld figures are estimates:** RetroArch's own appliers
 (pinned source) were timed on a 2.3 GHz PC and taken 5 to 8 times slower; the card reads 23.8 MB/s
-([SD_CARD](SD_CARD.md)).
+(SD_CARD).
 
 | BPS patch | 1 MB game | 32 MB game |
 | --- | --- | --- |

@@ -7,7 +7,7 @@ and the recovery script require verification before use.
 ## Original estimate and experiments
 
 Build 18's marks on A decided it: names, sizes and digests take 89 ms there, not the 45 to 50 below, so the pack gives about 60 to 70 ms
-by itself (estimate, [audit](BOOT_AUDIT.md#to-applications)). Together with the two lines about 95 to 105, because both sides then
+by itself (estimate, audit). Together with the two lines about 95 to 105, because both sides then
 no longer read the card at once (estimate).
 
 | Piece | State |
@@ -40,7 +40,7 @@ hashing 1.7 MB in 70 files. The rest is starting the programs. Build 18 already 
 
 So **about 30 ms to storage and applications, none to the menu.** The first version of this page said 50 to 65: the 47 ms for names were the
 shell's, because the native check gave up on every build until `e4a34b2a`. If BIRD's steps and the data partition's run as
-[two lines](APPS_READY_PATH.md#what-could-change-ranked), the pack is worth only 10 to 15. So that is decided first. The packed size follows from our 42 scripts, 361 KB, which zstd brings to 92 KB, and a guess of one half for the programs.
+two lines, the pack is worth only 10 to 15. So that is decided first. The packed size follows from our 42 scripts, 361 KB, which zstd brings to 92 KB, and a guess of one half for the programs.
 
 **Memory:** no copy is unpacked to keep. Files are unpacked into the page cache when used, and Linux can drop them
 again, as today.

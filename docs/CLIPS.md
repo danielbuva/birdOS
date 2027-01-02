@@ -58,7 +58,7 @@ cost a frame, and only a unit can show it.
 - Bezels and scanlines: they lie on another plane.
 - Messages and a menu that a game draws into its own picture are in it.
 - Power off while a clip is being written loses that clip and nothing else.
-- The driver and the [film decoder](VIDEO_DECODE.md)'s use the same hardware. Only one can be loaded.
+- The driver and the film decoder's use the same hardware. Only one can be loaded.
 
 ## Tested off a handheld (2026-12-24)
 

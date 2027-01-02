@@ -1,4 +1,4 @@
-# Query the [kernel split study](../../docs/KERNEL_SPLIT.md)
+# Query the kernel split study
 
 Python 3, no dependencies for queries. The full text tables are local analysis
 results in the main checkout's ignored `kernel/work/kernel-split/`. Use `-d`
@@ -56,7 +56,7 @@ can leave old text behind. Use that text only to check a filed record.
 
 ## Build version A
 
-An experiment, in no build ([what it does](../../docs/KERNEL_SPLIT.md#version-a-as-built)). LINUX is a tree made by `kernel.sh` with `late_archive` and `kernel_split` on, with or without `nameless`, and
+An experiment, in no build (what it does). LINUX is a tree made by `kernel.sh` with `late_archive` and `kernel_split` on, with or without `nameless`, and
 compiled with `KCFLAGS=-ffunction-sections`. Needs pyelftools, zstd and the compiler's binutils.
 
 ```sh
@@ -97,7 +97,7 @@ The shared assembly section `.text` stays intact.
 finished kernel with 34 instructions put in place of others, for a fault that may hang on where things lie.
 
 **The middle part.** With `--middle`, `order.py` leaves out what a start runs between Linux's own maps and its other cores too, and `split.py` writes it to `middle`
-for the front of the archive's file ([docs/KERNEL_SPLIT.md](../../docs/KERNEL_SPLIT.md#while-linux-starts)). `middle.py FILE` says what such a file holds.
+for the front of the archive's file (docs/KERNEL_SPLIT.md). `middle.py FILE` says what such a file holds.
 
 The normal recipe passes `--middle=416` to the linker tool.
 [handheld-cases.txt](handheld-cases.txt) includes the calls that put
@@ -109,7 +109,7 @@ Check starts with clicks both on and off.
 Both independently packed blocks wake their workers as each passes the
 check. A worker can wait only inside the verified prefix before the driver
 starts. A faulting core can still unpack the block itself. See the
-[ordering check](model/README.md#waking-the-first-two-workers).
+ordering check.
 
 The offline `--middle-tables` analysis lets read-only data follow a first
 reader after the first 64 KiB. Early, writable and unaccounted references

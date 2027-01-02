@@ -59,7 +59,7 @@ The bandwidth is arithmetic, not measured. Battery cost is unknown.
 - **Picture files** as bezels. A card's own `roms/bezels` still works as before,
   through RetroArch's overlay and the slow start path.
 - **PSP, DS and ports** draw their own picture and get none.
-- The [plane video driver](PLANE_DISPLAY.md) experiment uses the same top plane
+- The plane video driver experiment uses the same top plane
   for its messages. The two have to share it before that driver goes in a build.
 
 ## On a handheld

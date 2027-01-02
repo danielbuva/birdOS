@@ -252,7 +252,7 @@ a handheld: B41.
   Power save costs delay. nuubOS measured 65 to 95 ms of ping with it and 3.7 ms without
   on the same radio, so streaming and netplay should switch it off while they run.
   Its driver patch `0108` also wakes the radio for small transfers, which it saw
-  crawl at 6 KB/s. Not tried here ([row 4](UPSTREAM_FIXES.md#take-next-in-this-order), B29).
+  crawl at 6 KB/s. Not tried here (row 4, B29).
 - **Storage.** 16,752 bytes in `bird-input-tester` and about 14 KB of shell.
   A build with `-DBIRD_NO_WIFI` is byte for byte the input tester without
   this work (checked by `test-wifi-screen-c.sh`).

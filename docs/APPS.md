@@ -126,7 +126,7 @@ working or say that they need an update. They never fail silently.
 | Kind | For | What it gets |
 | --- | --- | --- |
 | `screen` | Small programs of ours, and players that drive the panel themselves | The bare screen (`/dev/fb0` or DRM) and the buttons. Nothing else is started, so it is the fastest |
-| `window` | SDL and Wayland programs | [bird-kiosk](FRAME_LATENCY.md), and the same SDL settings as a port |
+| `window` | SDL and Wayland programs | bird-kiosk, and the same SDL settings as a port |
 
 The menu hands over and is gone while the app runs, as with a game. The package is mounted
 read-only, with no unpacking and no hash at start, and stays mounted until power-off.

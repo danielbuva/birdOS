@@ -127,7 +127,7 @@ runtime.py emits adjacent JSON with physical targets, owners, byte lengths,
 hashes, symlinks, NEEDED edges and search paths. The resolver is restricted
 to this trusted tree and its known aliases. X11, FreeType and libgcrypt
 retain upstream build-directory RPATHs that have no counterpart in the
-root. Verify paths against [runtime mappings](../a53/README.md#isolated-application-dependencies)
+root. Verify paths against runtime mappings
 and check actual bytes separately. Identical archive hashes after two
 provider builds and extractions cover those inputs. They do not pin the
 whole compiler sysroot or establish a source-built base.

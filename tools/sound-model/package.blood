@@ -1,6 +1,0 @@
-Package {
-    name: "snd"
-    version: "0.1.0"
-    entry: "snd.main"
-    deps: [Dep { name: "verify", source: .Blood }]
-}

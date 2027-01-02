@@ -108,7 +108,7 @@ Test: `./run-host-tests.sh bird-tv`. The screen part needs mpv and ffmpeg.
 ## The video chip
 
 Films and channels are decoded by the processor. The chip has a video decoder, and the
-[patches for it](../../docs/VIDEO_DECODE.md) are in no build. TV uses it when its driver is
+patches for it are in no build. TV uses it when its driver is
 loaded, and works without it.
 
 ## Open

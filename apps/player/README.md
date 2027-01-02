@@ -5,8 +5,8 @@ and SG-1000. It runs the same emulator cores as RetroArch, draws straight to the
 sound chip. **It is off.** Since 2026-12-25 it has run on a handheld ([results](#results-on-a-handheld-2026-12-25)). RetroArch stays the default.
 
 Why: the first game after power-on. RetroArch, Mesa and the sound client have to come off the card first
-([study](../../docs/GAME_LAUNCH.md#the-first-game-after-power-on)). It is also the first piece of
-[how birdOS plays games](../../docs/PLAYING_GAMES.md), with whole pictures and no drawing ahead of the light.
+(study). It is also the first piece of
+how birdOS plays games, with whole pictures and no drawing ahead of the light.
 
 ## Turning it on
 
@@ -23,7 +23,7 @@ buttons as late as the core allows (`bird-pace.h`), `log` writes every message, 
 | `bird-play.c` | Start, loop, hold button, in-game menu, the end |
 | `play-fit.h` | Reads the settings RetroArch would get. At the first one it can't honor it becomes RetroArch, with the same arguments, before anything was opened or written |
 | `play-core.h` | The core: loading, options (the same `.opt` files), games in a `.zip` |
-| `play-saves.h` | Battery files, states, slots, undo. It compiles the files RetroArch gets as patches (`bird-save.h`, `bird-pair.h`, `bird-kept.h`, `bird-slots.h`, `bird-handover.h`, `bird-resume.h`), so there is one save code and one set of guarantees ([saves](../../tools/save-model/README.md)) |
+| `play-saves.h` | Battery files, states, slots, undo. It compiles the files RetroArch gets as patches (`bird-save.h`, `bird-pair.h`, `bird-kept.h`, `bird-slots.h`, `bird-handover.h`, `bird-resume.h`), so there is one save code and one set of guarantees (saves) |
 | `play-screen.h` | The kernel's display calls. Two pictures, for GBA three. RetroArch's picture size, refresh rates and pacing (`bird-pace.h`) |
 | `play-sound.h` | 48 kHz, 53 ms at most and about 27 as a rule. RetroArch's resampler settings and 0.5% rate control |
 | `play-pad.h` | The built-in buttons, sticks and motor |
@@ -123,7 +123,7 @@ turns: 52 of 52 rounds whole, no save lost or older. Late pictures, sound breaks
   is the core). For each picture after that about the same: 1,614,000 against 1,641,000 on Game Boy.
 
 **Files a cold start needs** (arm64 build with Ubuntu's compiler, packed as SYSTEM is), next to
-[33.0 MB, 10.6 MB packed](../../docs/GAME_LAUNCH.md#what-the-unpacking-holds-c) for RetroArch on Game Boy:
+33.0 MB, 10.6 MB packed for RetroArch on Game Boy:
 
 | Core | Player, core and C++ library | Packed |
 | --- | ---: | ---: |

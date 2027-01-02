@@ -43,7 +43,7 @@ On the second panel, `START` releases reset. With a valid timestamp Linux
 counts that elapsed time toward the first 50 ms, wakes the panel and allows
 40 ms before the display-on command. DRM can turn the backlight on after a
 further 20 ms. The driver uses the panel's usual delays for a full reset
-without that handoff. [Boot measurements](../DEV_WORKFLOW.md) distinguish
+without that handoff. Boot measurements distinguish
 the display-on command from the end of the backlight wait.
 
 ## Compile-time sharing (host evidence, pre-consolidation AA2)

@@ -9,7 +9,7 @@ An optional [app](APPS.md) that shows and controls a game running on a PC in the
 | --- | --- |
 | [The app](../apps/moonlight/app.tsv): Moonlight Embedded with four patches, and our screens | On main, in no build. Package of 3.9 MB. [Host test](../kernel/rocknix/tests/test-app-moonlight.py) |
 | Find, pair, play, picture, sound, buttons, leave | Work in an emulated x86 machine against a real Sunshine in the cloud, with the processor decoding |
-| Video decoder, no copy | The path works there with the kernel's stand-in decoder (`visl`). **No real picture decoded by hardware yet.** It needs the [decoder patches](VIDEO_DECODE.md) in the kernel, which are in no build. Until then the app decodes on the processor by itself |
+| Video decoder, no copy | The path works there with the kernel's stand-in decoder (`visl`). **No real picture decoded by hardware yet.** It needs the decoder patches in the kernel, which are in no build. Until then the app decodes on the processor by itself |
 | ARM program | Builds. In an emulator it lists a PC's games, and its picture conversion equals the plain C one, byte for byte |
 | On a handheld | Nothing tried. **Every speed for the handheld below is an estimate** |
 
@@ -80,7 +80,7 @@ One press until the middle of the panel shows it. Estimates for a PC on a cable 
 
 | Part | Processor | Video decoder | From |
 | --- | ---: | ---: | --- |
-| Button to program | 0.3 | 0.3 | [Guest median](INPUT_LATENCY.md) |
+| Button to program | 0.3 | 0.3 | Guest median |
 | Sending it, Wi-Fi up | 2 | 2 | Estimate |
 | The game and the PC's own frame | the game's | the game's | Often 10 to 40, not ours |
 | Capture and encode | 5 | 5 | Estimate. Sunshine reports it for each picture |
@@ -95,7 +95,7 @@ So the decoder saves about 5 ms, and power. The wait for the panel is the larger
 run their own 60 Hz, so it wanders between 0 and 16.7. Two proposals, neither started:
 
 - **Follow the PC.** Change the panel's blanking by a line or two so that a picture arrives just before the panel takes it, with
-  [the retiming](DISPLAY_REFRESH_PROPOSAL.md) made for games. Up to about 7 ms less.
+  the retiming made for games. Up to about 7 ms less.
 - **120 Hz panel, 60 fps stream.** Halves both the wait and the scanout, about 8 ms less, if the panel holds 120 Hz (check B5b).
 
 ## Notice composition (host and ARM64 guest evidence)

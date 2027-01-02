@@ -50,7 +50,7 @@ password leaves the key.
 | | |
 | --- | --- |
 | [File sharing](TRANSFER.md) | For games, music and saves from a browser. It puts each file in its place and never replaces a save without asking. **SSH guards nothing:** a file written over SFTP is simply written, saves too, also while a game has them open |
-| The developer link over USB | For development. Key only, over the cable, from the start, and only when the owner's key is on the card ([DEV_WORKFLOW](../DEV_WORKFLOW.md)). The two don't touch: each listens on its own address |
+| The developer link over USB | For development. Key only, over the cable, from the start, and only when the owner's key is on the card (DEV_WORKFLOW). The two don't touch: each listens on its own address |
 
 **Its limits.** The connection is encrypted, but a computer that connects for the first time believes the key it is
 given: compare the fingerprint on a network you don't trust. The games drive is exFAT, where replacing a file isn't

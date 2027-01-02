@@ -1,6 +1,0 @@
-Package {
-    name: "pw"
-    version: "0.1.0"
-    entry: "pw.main"
-    deps: [Dep { name: "verify", source: .Blood }]
-}

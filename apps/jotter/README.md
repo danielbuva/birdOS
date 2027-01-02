@@ -41,7 +41,7 @@ Both ways of drawing gave the same picture in all 1,126 filmed frames.
 
 The early program is 240 KB packed (gzip -9); xmbird's is 302 KB and ours is 220 KB plus a
 388 KB wallpaper that a theme start leaves out. So a start with Jotter should load about 370 KB
-less, about 15 ms sooner at the [measured rate](../../docs/BOOT_STAGES.md#the-initramfs).
+less, about 15 ms sooner at the measured rate.
 An estimate: no unit has run it.
 
 ## Battery

@@ -60,7 +60,7 @@ RetroArch binds them without reading a file, and only files went by our rules fo
 ## Power mode
 
 POWER MODE, in every game: Balanced, Performance, or Saver where Saver does something (the light cores of RetroArch).
-Left, right or A changes it, for this game from now on: the processor at once, the graphics as the game goes on. What the modes do: [gaming stack](GAMING_STACK.md#modes).
+Left, right or A changes it, for this game from now on: the processor at once, the graphics as the game goes on. What the modes do: gaming stack.
 The row is the menu program's own, so no emulator was changed for it; the program that starts a game says in
 `BIRD_PERF_CHOICE` which mode was chosen for it. Host tests only, on no handheld yet.
 
@@ -231,7 +231,7 @@ before, and games on RetroArch and DS keep their pace. Not tried: opening the li
 | The real RetroArch on a PC, a small test core, memory in place of the plane | Freeze and go on, save, load, undo, three slots, restart, all settings and back, guide, power off with the menu open and with a hung menu, a killed menu, 60 times in a row, threaded video. Repeated by hand, no test in the repo |
 | PSP, DS and ports | `test-kiosk-menu.py`: the kiosk's own lines with a real stopped process, rows, picks, power off, killed game. `test-drastic-menu.py`: All settings, fast forward and Menu with R2, R1 and L1 against a loop that takes every event first, as DraStic does |
 | The real RetroArch on a PC with pretended pads, a mouse and a keyboard | [`check-input.py --order`](../tools/system/check-input.py): each hotkey's button held before Menu, pressed again with it, and pressed together with it |
-| The real PPSSPP on a PC with a pretended pad | [`check-psp-buttons.py`](../tools/cloud/check-psp-buttons.py): Menu + R2 speeds a game up and back, Menu + R1 and L1 save and load, R2 alone does nothing, a player's own buttons stay |
+| The real PPSSPP on a PC with a pretended pad | `check-psp-buttons.py`: Menu + R2 speeds a game up and back, Menu + R1 and L1 save and load, R2 alone does nothing, a player's own buttons stay |
 | C | The rest of this page |
 
 ## On C with build 20
@@ -279,7 +279,7 @@ What a port finds around it is the same both ways but for a few names nobody ask
 ## On a handheld
 
 On C with 21. On 20, `touch /run/bird/game-menu` first.
-[visits.py and late.py](../tools/a53/gaming-trial/README.md#what-each-one-does) do GM1 to GM3, GM6 and GM8 without hands.
+visits.py and late.py do GM1 to GM3, GM6 and GM8 without hands.
 
 - **GM1** Tap Menu in a GB, GBA, SNES, PS1 and N64 game: the menu is in the middle, whole, with the still game around it. Film it: time from the press to the menu.
 - **GM2** Close it with Menu and with B: the game goes on without a jump, a stuck button or a noise. Ten times.

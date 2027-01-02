@@ -1,7 +1,7 @@
 # Who writes a player's files
 
 Every program of birdOS that writes, renames or deletes a save, a state, a list or the playtime, read in the source on 2026-12-26.
-Add a line here with a new one. How a cut is survived is tried in [tools/save-model](../tools/save-model/README.md).
+Add a line here with a new one. How a cut is survived is tried in tools/save-model.
 
 "Beside" means: a new file, synced, then renamed over the old one, so the old or the new one is there after a cut.
 
@@ -17,8 +17,8 @@ The [retry after a refused write](DATA_V1.md) also covers loading a slot and und
 | Small player, [play-saves.h](../apps/player/play-saves.h) (off) | the same files | beside | the same |
 | DraStic, [drastic-save.c](../tools/system/drastic-save.c) | states. The game's own save is a `.dsv` beside the game | beside | |
 | PPSSPP, [bird-psp.h](../tools/system/bird-psp.h) | states, and a game's save of several files | beside, with a note that holds the whole save. A damaged note is renamed to `.bird-save-lost`, `.bird-save-lost-2` and so on, which needs no room | the note of a save that was cut |
-| DOS, ScummVM, EasyRPG, OpenBOR | their saves | beside, or behind the old end with a note | [details](../tools/save-model/README.md#dos-scummvm-and-rpg-maker) |
-| Sega CD, Neo Geo CD and Pocket, Famicom disks, arcade, Cave Story, Doom, Quake, second PlayStation card, Dreamcast, Saturn | their saves | **in place**, synced about a second after the game | [the table](../tools/save-model/README.md#games-that-write-their-own-saves) |
+| DOS, ScummVM, EasyRPG, OpenBOR | their saves | beside, or behind the old end with a note | details |
+| Sega CD, Neo Geo CD and Pocket, Famicom disks, arcade, Cave Story, Doom, Quake, second PlayStation card, Dreamcast, Saturn | their saves | **in place**, synced about a second after the game | the table |
 | Ports | their own files under `ROMS/Ports` | **as each one does it** | nothing |
 | After an update, [bird-adopt.h](../tools/system/bird-adopt.h) | brings over saves of an older emulator folder. An old one becomes `.bird-N` | copies beside | the lock, and no game open |
 | Another emulator, [bird-carry.c](../tools/system/bird-carry.c) | carries a save over, and removes a state that no longer fits after keeping a copy | copies beside | the lock |

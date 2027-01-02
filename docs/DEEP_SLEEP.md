@@ -8,7 +8,7 @@ build makes one. `bird-standby` knows how to use deep sleep, but does nothing
 new on today's loader, which does not offer it.
 
 **Saved for a later cycle:** it needs the owner at B, and the trial of the
-[faster loader start](LOADER_START.md) comes first.
+faster loader start comes first.
 
 The owner decides whether it stays, by [what it adds to latency](#latency).
 
@@ -19,7 +19,7 @@ and there is no file to approve yet.
 
 | | |
 | --- | --- |
-| Order | After the trial of the [faster loader start](LOADER_START.md), `direct`. Deep sleep is then built on top of `direct`, or on today's `fe50103b` if `direct` was not kept |
+| Order | After the trial of the faster loader start, `direct`. Deep sleep is then built on top of `direct`, or on today's `fe50103b` if `direct` was not kept |
 | Digest | To be filled in after two identical builds of `sleep` on that base |
 | What changes against the base | Only BL31, 41,065 to 65,641 bytes. First stage and U-Boot proper stay equal |
 | Earlier candidate | `a17a664a9a01923b8674853cf97f1a474921a3fd3324dd329e2e10e210c6aa2d` on `fe50103b`, built twice alike. The file was not kept and is not for a trial |
@@ -121,7 +121,7 @@ Every "with deep sleep" figure is an **estimate, not a measurement**.
 | Going to sleep: lid to dark screen | 23 ms (C) | 23 ms. Deep sleep starts 15 minutes later, unseen | 0 |
 | Opening the lid within 15 minutes, to a lit screen | 262 ms (C) | 262 ms, the same code | 0 |
 | Opening the lid after 15 minutes | Cold boot: 1311.6 ms to the menu, then loading the game | 0.6 to 0.8 s to the same game | About 0.5 to 0.7 s **less** |
-| Power button to a usable menu | 1311.6 ms | 1316 to 1320 ms as built. With the [faster loader start](LOADER_START.md) about 1 ms more than the same loader without deep sleep | [4 to 8 ms, or about 1](#what-the-larger-loader-costs-at-every-start) |
+| Power button to a usable menu | 1311.6 ms | 1316 to 1320 ms as built. With the faster loader start about 1 ms more than the same loader without deep sleep | [4 to 8 ms, or about 1](#what-the-larger-loader-costs-at-every-start) |
 
 Today's figures are from standby on C,
 in software and not by camera, and the [boot contract](BOOT_CONTRACT.md),
@@ -154,7 +154,7 @@ page said about 1 ms, which counted only the card read. There are two parts:
 
 BL31's own check of the RAM type is a few register reads.
 
-The same copy already costs every start today. [A separate change](LOADER_START.md)
+The same copy already costs every start today. A separate change
 removes it, with or without deep sleep. With it, only the 1.0 ms of reading is
 left of the cost of deep sleep.
 
@@ -273,7 +273,7 @@ lid open and the battery between 20% and 60%.
    Then build the loader `sleep` in a separate `OUT`, with the item list from the
    [loader page](../kernel/uboot-fast/README.md#build), `sleep` added after
    `package`, and `SLEEP_BL31=OUT/bl31.bin`. Add `fit-direct` as well, unless its
-   [trial](LOADER_START.md#trial-on-b) failed or the owner did not take it. Keep
+   trial failed or the owner did not take it. Keep
    `kernel/work/loader/loader.bin` as it is.
 2. **Check the files:** `sleep-stub.py` on this build, `fel-image.py` and
    `spl-read.py`, which takes the current loader first and the new one second.

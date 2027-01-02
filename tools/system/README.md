@@ -104,16 +104,16 @@ every OpenGL ES process, the kiosk and its client both.
 [on the GPU](../../docs/EMULATORS.md#why-soulcalibur-and-f-zero-x-show-few-pictures).
 [mesa-order.patch](mesa-order.patch) puts what a start runs at the front of the
 driver, after the list in [mesa-start.txt](mesa-start.txt). See
-[laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
+laid out by use.
 [mesa-mapped-bo.patch](mesa-mapped-bo.patch) keeps a buffer mapped while it waits to be used again
-([measured on A](../../docs/UPSTREAM_FIXES.md#measure-before-deciding)).
+(measured on A).
 [mesa-upload.patch](mesa-upload.patch) comes with the next set: a program's picture goes to the GPU
-[without a copy](../../docs/MESA_UPLOAD.md).
+without a copy.
 [mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch), [mesa-index.patch](mesa-index.patch) and `mesa-counts.tar.xz` are on for build 24:
-the driver [built from counts of real drawing](../../docs/MESA_COUNTED.md), `mesa_counted` in compose.sh.
+the driver built from counts of real drawing, `mesa_counted` in compose.sh.
 [mesa-few-builtins.patch](mesa-few-builtins.patch), [mesa-few-configs.patch](mesa-few-configs.patch) and [mesa-few-steps.patch](mesa-few-steps.patch) are on too:
-less work before [the first new shader and the first window](../../docs/MESA_FIRST.md), `mesa_few` in compose.sh.
-[mesa-ready.patch](mesa-ready.patch) is on too: the driver can read programs that were [compiled with the build](../../docs/MESA_FIRST.md#compiled-with-the-build),
+less work before the first new shader and the first window, `mesa_few` in compose.sh.
+[mesa-ready.patch](mesa-ready.patch) is on too: the driver can read programs that were compiled with the build,
 `mesa_ready` in compose.sh. [n64-programs](n64-programs) lists those of Nintendo 64 games.
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
@@ -168,9 +168,9 @@ second thread translates it, and the new code has to run each time
 ([evidence](../../docs/EMULATORS.md#playstation-two-faults-of-the-translator)).
 Snes9x runs [check-snes9x.py](check-snes9x.py): authored files with wrong headers and odd sizes may
 not end it, and interleaved ones must play
-([evidence](../../docs/RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program)).
+(evidence).
 [check-runahead.py](check-runahead.py) asks seven cores the harder question: whether a state
-restored on every frame changes anything ([results](../../docs/RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames)).
+restored on every frame changes anything (results).
 The core build runs it on each core that [bird-exact.patch](bird-exact.patch) lets run ahead.
 
 After the frontend, Gambatte and PUAE are built, run `tools/system/build.sh saves`.
@@ -327,7 +327,7 @@ Bluetooth and shared configuration blobs and their license.
 
 ### START, the loader's part of a build
 
-In build 22 and later (`START = 1` in card.py), host-tested. `build.sh start` compiles [START](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts) in seconds, without
+In build 22 and later (`START = 1` in card.py), host-tested. `build.sh start` compiles START in seconds, without
 the network. With `START = 1` a build and a trial put it beside KERNEL and add `bird.start=1` to the selector, from which the second selector is made too.
 A damaged file stops the build. Since build 26 it knows only a kernel in [two halves](../../kernel/bird-boot/README.md#two-halves-on-two-cores) (`halves=1` in start.sh, `held_core=1` in kernel.sh, both or none).
 kernel.sh writes that file to `linux/names/KERNEL`. `Image.zst` beside it is for comparison. `bird.unfinished=1`
@@ -466,7 +466,7 @@ a cell. So on SIGTERM, which every shutdown sends, `bird-powerstate` lowers
 | 100 | 4.2 V, unchanged | 100% |
 
 The percentages are a general Li-ion figure, not measured on this cell. Our
-gauge's 70% has [read 4.10 V](../../docs/UPSTREAM_FIXES.md) with charging
+gauge's 70% has read 4.10 V with charging
 paused. If that holds, 4.0 V stops well below what the gauge calls 70, which
 is safe but not the number set. B31 and B38
 settle it. A flat battery still charges, up to that voltage. A cell already above it
@@ -662,7 +662,7 @@ The mux uses raw address bits in order 0, 2, 1, 3. The buttons use
 [logical levels](https://docs.kernel.org/driver-api/gpio/consumer.html).
 Presses report on their first edge and only releases wait 5 ms. Linux
 input-core owns the stick interval, including pause at zero. The reasons,
-guest timings and device checks are in [input latency](../../docs/INPUT_LATENCY.md).
+guest timings and device checks are in input latency.
 Keep the memless FF callback atomic. The worker alone starts PWM.
 Block new effects before canceling work and never pass the managed
 pad as private storage to FF, which frees that argument on teardown.
@@ -772,7 +772,7 @@ font and optional output data. Keep the full base for compatibility work.
 These clients use the source loader, libc, Mesa and audio libraries. C
 still supplied the kernel, seatd, PipeWire server, udev, settings and
 session supervision. The executable mapping audit is described in the
-[optimizer guide](../a53/README.md#isolated-application-dependencies).
+optimizer guide.
 
 ## Read-only system and guest
 
@@ -854,7 +854,7 @@ cores where they are large. Linked from the pinned sources with Ubuntu's GCC
 | genesis_plus_gx | 12.4 to 8.5 MB | 0.92 to 0.76 MB |
 
 stella is included on the same grounds and was not linked in this trial. The
-[earlier linkage control](../a53/README.md#direct-linkage-control) rejected a
+earlier linkage control rejected a
 global RELR flag: from a RAM root FBNeo's load went from 137 to 127 ms and
 the others stayed within their spread. It did not include card reads, where
 these files are now 19, 10 and 4 MB shorter to unpack. Needs a unit: cold
@@ -916,7 +916,7 @@ PHY, which has no AXP717 setter. The limiter checks the live PMIC
 ceiling on its powered tick. It bounds a configured 500 mA birdlink
 even with a DCP label or a later increase. It defers restoration during
 enumeration or suspension. See the
-[lab policy](../../DEV_WORKFLOW.md#screen-off-charging).
+lab policy.
 
 Every USB supply event starts a fresh look at the input limit, even when
 it still says online. A quick replug can arrive as one such event, and
@@ -937,7 +937,7 @@ Neither has been observed on a handheld.
 | Lid, power and volume keys, brightness | `bird-fixed-controls` | Lid and power only |
 | Panel power, mute, stick polling, online CPUs | Their normal defaults | `bird-standby`, from a RAM record |
 | CPU and GPU governor | `bird-ready` at startup, with the saved setting (the start-up scripts when it hands over), then the supervisor and the content runner | `bird-standby` |
-| CPU ceiling and GPU hold of a [power mode](../../docs/GAMING_STACK.md#modes-in-the-launch-owner) | `bird-scope run` during a game, restored from `/run/bird/perf.state` on exit or by `bird-scope recover` | Left in place; standby changes only governors |
+| CPU ceiling and GPU hold of a power mode | `bird-scope run` during a game, restored from `/run/bird/perf.state` on exit or by `bird-scope recover` | Left in place; standby changes only governors |
 | Timed shutdown, or [deep sleep](../../docs/DEEP_SLEEP.md) in its place | None | `bird-standby` |
 
 The lid switch reports only changes. So that a start with the lid already shut
@@ -1010,7 +1010,7 @@ This is scheduling work, not a measured battery saving.
 - The menu polls the sticks at 100 Hz but ignores them. Pausing the poll
   removed about 300 ADC interrupts/s on C, but not reading them showed no
   battery difference on B. A kernel pause that needs no restore was
-  [guest-tested and not merged](../../docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged).
+  guest-tested and not merged.
 - Linux has no registered CPU idle driver and no qualified deep sleep.
   Both need a [trial loader](../../docs/DEEP_SLEEP.md).
 
@@ -1122,7 +1122,7 @@ headset has not been tried with the split.
 Neither sound server loads the portal, JACK detection, profiler, X11 bell or
 device factory modules, and neither asks for a bus. The main WirePlumber
 instance has no bus either. At boot there is none to find. In a QEMU guest this
-took 0.8 MB off the three processes ([idle memory](../../docs/IDLE_MEMORY.md)).
+took 0.8 MB off the three processes (idle memory).
 `pw-top` needs the profiler and shows nothing without it. Composition fails if
 upstream renames one of these blocks.
 
@@ -1254,15 +1254,15 @@ a kill. The Dreamcast exits took 4.24 to 4.41 seconds, past the old limit.
 Six kills sent by the test in the middle of a save each left a complete state
 that loaded. They also left unfinished `.bird-save-*` files of up to 9 MB,
 which nothing removes yet. The fix is installed as part of v6.23-ic1f945a, with
-[saving behind the menu](../../docs/RETURN_PATH.md#saving-behind-the-menu).
+saving behind the menu.
 The emergency chord keeps its own shorter limit.
 
-A claim with a `job` file belongs to the [background
-writer](../../docs/RETURN_PATH.md#saving-behind-the-menu). The timer and menu
+A claim with a `job` file belongs to the background
+writer. The timer and menu
 wait for it, with the screen already dark, before they power off.
 
 The timer and menu refuse ordinary shutdown while any other claim remains.
-[Recover over USB](../../DEV_WORKFLOW.md#recovering-a-failed-game-save).
+Recover over USB.
 An emergency cutoff, loss of power, exhausted RAM or a kill before
 capture can still lose progress. A hold alone proves no bytes survived.
 The host checks inject failed cartridge, state and combined writes,
@@ -1381,7 +1381,7 @@ path. `gptokeyb` turns the pad into keys. After Select+Start it sleeps for 3 s
 before it ends, so the owner kills it once nothing else is left in the scope.
 With build 21 the menu waited 3.06 of 3.20 s for the scope to empty, twice (C, 2026-12-26). It
 and `gptokeyb2` can't end the game themselves
-([who is asked](../../docs/RETURN_PATH.md#who-is-asked)).
+(who is asked).
 
 Every port sources PortMaster's `control.txt`.
 [portmaster-control.txt](portmaster-control.txt) replaces ROCKNIX's copy. It
@@ -1442,7 +1442,7 @@ Observe UnitRemoved and recheck. Queries return 0 for active, 1 for
 confirmed gone and 2 for unknown, including mismatched identity. Only
 confirmed absence releases ownership. Allow over four seconds after TERM
 before escalating a still-active invocation. An exit needs no lock to
-read an active record, and a live owner [removes its own](../../docs/RETURN_PATH.md).
+read an active record, and a live owner removes its own.
 A pending record remains locked through final revalidation. A rejected bootstrap before the
 second permission has no application children. Reap it and retire its
 own pending record without adopting an existing same-name scope.
@@ -1826,7 +1826,7 @@ on boot, new processes at idle or changes to installed trust.
   RetroArch passes user_language to RETRO_ENVIRONMENT_GET_LANGUAGE.
   Trace these consumers before separating UI defaults from emulated state.
 
-See the [reader measurements](../a53/README.md#prepared-language-catalogs).
+See the reader measurements.
 
 Optional offline host reproduction, with the four existing SHA-pinned
 archives `providers/{ko.tgz,koreader-translations.tgz,ppsspp-2.0.2.tar.xz,reader-luajit.tar}`
@@ -2067,7 +2067,7 @@ and coordinate schema or ownership changes here before changing a reader.
   8 MiB window, no dictionary, SHA prefix `b294a64c6351`. Decompression
   matched the Image byte for byte. This is a packaging comparison.
   The kernel stage now writes both, and the card gets `Image.zst`
-  ([state](../../docs/BOOT_STAGES.md#next-boot-work)). `Image.lz4` stays for the
+  (state). `Image.lz4` stays for the
   guest's test firmware.
 
 The signed selection round trip passed with real SquashFS on arm64
@@ -2196,7 +2196,7 @@ rules, unusual values and user profile overrides. Pass exact removal
 expressions directly to sed. This preserves unrelated netplay and shader
 keys and removes the temporary program. A failed edit stops generation.
 Retain the cache, the distinct exceptional launch path and upstream
-platform policy. See [settings comparisons](../a53/README.md#retroarch-settings).
+platform policy. See settings comparisons.
 
 Automatic buttons belong to the attached pad. The independent generator
 passes only the automatic/manual choice. Direct sessions use that same
@@ -2237,8 +2237,8 @@ declarations via h700-pad.py. The udev driver must identify H700 Gamepad
 and a readable empty user directory on every connect. Any other case keeps
 upstream scoring. Keep the shipped file for manual, accessory and shell
 hotkey consumers. The callback resets previous bindings before applying
-defaults and reloading user remaps. See the [one-file control and compiled
-comparison](../a53/README.md#compiled-controller-bindings).
+defaults and reloading user remaps. See the one-file control and compiled
+comparison.
 
 The service fixture carries SYSTEM inside initramfs. For the 1 GiB
 guest use ramfs for that transport. With the original archive still
@@ -2332,6 +2332,6 @@ apps step adds the reference AAC, LDAC and aptX choices to the server
 using the same pinned PipeWire source. Both client ABIs share it. Keep
 codec headers out of the general sysroot and FFmpeg. Preserve notices
 in /work/apps/licenses. Distribution and license review remain open.
-The [offline probe](../a53/README.md#bluetooth-encoder-control) checks
+The offline probe checks
 the stripped plugins and the guest loads them from the final image.
 This does not prove codec negotiation on a real Bluetooth link.

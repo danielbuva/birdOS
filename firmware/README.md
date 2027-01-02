@@ -3,7 +3,7 @@
 Host tools for the launcher artwork, themes, card identity and checks. The
 stock ROCKNIX card updater and loader installers were retired on 2026-12-20
 (last source at commit `fc41e3c`). Contracts are in
-[ACTIVE_PATH.md](../ACTIVE_PATH.md) and [DEV_WORKFLOW.md](../DEV_WORKFLOW.md).
+[ACTIVE_PATH.md](../ACTIVE_PATH.md) and DEV_WORKFLOW.md.
 
 | Tool | Purpose |
 | --- | --- |

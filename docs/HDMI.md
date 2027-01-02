@@ -86,7 +86,7 @@ decided 2026-12-22):
 - An output the user chose stays chosen while it is available.
 - A TV that refuses the sound keeps it, silent, until it is unplugged. The speaker does not step in meanwhile.
 
-[audio_guest.py](../tools/cloud/audio_guest.py) checks this with a stand-in card. The [sound model](../tools/sound-model/README.md) covers every order of
+[audio_guest.py](../tools/cloud/audio_guest.py) checks this with a stand-in card. The sound model covers every order of
 cable, a TV in standby, lost events, and the sound service dying.
 
 ## Lid and standby
@@ -95,7 +95,7 @@ With the picture on a TV, closing the lid or a press of the power button does no
 handheld can lie closed beside the TV. Holding the button still switches off ([bird-standby.c](../tools/system/bird-standby.c) reads
 `/sys/module/bird_tv/parameters/picture`). Unplugging the TV behind a shut lid puts it to
 sleep: [bird-dev](../tools/system/bird-dev.c) says that the lid is still shut. The
-[sleep model](../tools/power-model/README.md) covers every order of lid, plug and button.
+sleep model covers every order of lid, plug and button.
 
 ## Checked in the emulated handheld
 

@@ -21,20 +21,20 @@ upscaling, variable-resolution and content-defined engines require the
 actual output geometry rather than a guessed platform default.
 
 The source evidence for numeric examples is:
-- GB/GBC/GBA: [repository accuracy references](../tools/cloud/core-accuracy/README.md),
-  [measured GBA workload](../tools/cloud/emulator-workloads/BATCH2.md)
-  and [native-size examples](PLANE_DISPLAY.md).
+- GB/GBC/GBA: repository accuracy references,
+  measured GBA workload
+  and native-size examples.
 - NGP: [locked Beetle source](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/libretro.c).
   WS: [locked Beetle source](https://github.com/libretro/beetle-wswan-libretro/blob/2aeb47d3a58bf0360c686f842d9bb5bd201306fe/libretro.c).
   Lynx: [locked Handy source](https://github.com/libretro/libretro-handy/blob/fca239207e9c111da3e85d2faf0b1b9d7524e498/libretro/libretro.cpp)
-  and [authored diagnostic](../tools/a53/frame-roms/FrameLynx.c).
+  and authored diagnostic.
   Supervision: [repository callback check](../tools/system/check-potator.c).
 - Native Arduboy: [maker's specifications](https://old.arduboy.com/index2.html);
   GG/MS/SG1000: [Gearsystem mode/geometry documentation](https://docs.libretro.com/library/gearsystem/);
   Pokémon Mini: [core documentation](https://docs.libretro.com/library/pokemini/).
-- FC/SNES/MD: [source-review examples](PLANE_DISPLAY.md); MD256 from
-  [host workload](../tools/cloud/emulator-workloads/BATCH2.md).
-- PSP: [original workload SDK geometry](../tools/cloud/emulator-workload-builds/psp/README.md).
+- FC/SNES/MD: source-review examples; MD256 from
+  host workload.
+- PSP: original workload SDK geometry.
   DS: [original diagnostics](../tools/dsperate/programs/README.md).
 - PICO-8: [creator's normal display specification](https://www.lexaloffle.com/pico-8.php);
   TIC-80: [creator documentation](https://tic80.com/learn);

@@ -53,7 +53,7 @@ fetches and sends.
   `Bird/sync/kept/unfinished/DATE`; if it is gone, only the old folder of a PSP save does. We never delete those, and nothing puts them back by itself.
   The next of these apps that is opened says so once and names the folder.
 - Never beside a running game, and not before its save is on the card. A game started while a save is being put in place
-  waits for that one save, a moment. Checked over every order with a [model](../tools/save-model/README.md).
+  waits for that one save, a moment. Checked over every order with a model.
 - A game goes on from the save that was brought in. A resume point that belongs to another save moves to a slot.
 
 What syncs: the battery save of every RetroArch system (`.srm`, `.flash`, `.eep`, `.eeprom`), with its clock, and

@@ -53,7 +53,7 @@ are ready. Both ways are to be measured; the owner decides. xmbird is a [look](.
 
 No time, battery or memory figure of xmbird is measured on a handheld yet. On a computer (gzip -9 of the early
 program, 2026-12-24) it is 302 KB against our menu's 217 KB, and ours also reads a 388 KB wallpaper that xmbird
-does not need. So its early archive is about 300 KB smaller, which by the [measured rate](../../docs/BOOT_STAGES.md#the-initramfs)
+does not need. So its early archive is about 300 KB smaller, which by the measured rate
 would start it about 13 ms sooner (estimate, not counting what drawing costs).
 
 **Start times** (A or B, no hands, the card untouched): [`tools/look/trial.py`](../../tools/look/trial.py) starts our

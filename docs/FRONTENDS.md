@@ -64,7 +64,7 @@ if one big frontend becomes the main one.
 
 ### Size is the start time
 
-Every 100 KB in the early archive costs about 4.2 ms ([measured rate](BOOT_STAGES.md#the-initramfs), C's card).
+Every 100 KB in the early archive costs about 4.2 ms (measured rate, C's card).
 Program and pictures of each frontend, gzip -9, built from `3e409c9b` (host). Times are estimates against ours.
 
 | Frontend | Program | Pictures | Together | Start |
@@ -99,7 +99,7 @@ games and rebuild its pictures. **Its start time and memory on this handheld are
 ## Without an early archive
 
 The owner asked on 2026-12-23 whether to drop the archive, wait for the card and show a richer menu. Nothing here
-is built. **Estimate** from C's build 13 log ([marks](../kernel/boot-logs/README.md#linux-from-its-own-time-0)), with everything counted in favour of that way.
+is built. **Estimate** from C's build 13 log (marks), with everything counted in favour of that way.
 The start on A is 690 ms on the counter, 140 of them in Linux, so Linux starts near 550.
 
 | | With the archive | Menu from the card |
@@ -109,7 +109,7 @@ The start on A is 690 ms on the counter, 140 of them in Linux, so Linux starts n
 | Mount BIRD, read the program, start it | not needed | about 3 + 6 + 2.5 ms |
 | Usable menu, kernel time | 140 ms (measured) | about 169 ms |
 | **Usable menu, counter** | **690 ms** (measured, A) | **about 685 ms**, about 700 with today's wallpaper |
-| The same with the [small archive](BOOT_STAGES.md#next-boot-work), 15 to 28 ms less | 662 to 675 ms | 685 ms |
+| The same with the small archive, 15 to 28 ms less | 662 to 675 ms | 685 ms |
 
 * **It is about level, not slower.** The 431 ms at which storage is ready on A is the wrong comparison: that includes the checks and all mounts, and a menu needs neither.
 * **If Linux found the card sooner,** the card's way would gain up to about 20 ms more. Its controller is ready at 97 ms and the card at 155. Nobody has looked into those 58 ms. Below 135 it stops helping, because the buttons come then.
@@ -420,7 +420,7 @@ handheld not measured).
 
 ## What must stay open in the boot work
 
-For [roadmap](BOOT_STAGES.md#next-boot-work) steps 7 and 8. The branch `dot/early-init` (at `7b045290`) keeps all of this
+For roadmap steps 7 and 8. The branch `dot/early-init` (at `7b045290`) keeps all of this
 possible: it starts `/opt/bird/bird-launcher` as its own process and falls back when that fails.
 
 1. **The menu stays its own program at that path.** Do not make it `/init` itself. That saves 2 to 3 ms (estimate), but then a frontend's crash is a kernel panic. A native `/init` that starts it gets nearly all of it.
@@ -462,7 +462,7 @@ open("th4.cpio.gz", "wb").write(themes.with_theme(whole, {"menu": menu}))
 open("th5.cpio.gz", "wb").write(themes.with_theme(whole, {"menu": menu, "noise": os.urandom(1 << 20)}))' ARCHIVE menu
 ```
 
-[`check-themes-guest.py`](../tools/cloud/check-themes-guest.py) runs TH2, TH4 and TH6 without their times in an emulated machine, [`check-rescue-guest.py`](../tools/cloud/check-rescue-guest.py) TH7.
+`check-themes-guest.py` runs TH2, TH4 and TH6 without their times in an emulated machine, [`check-rescue-guest.py`](../tools/cloud/check-rescue-guest.py) TH7.
 
 ## What is left
 

@@ -55,7 +55,7 @@ Say so wherever a result is recorded.
 
 ## Does a core start a game
 
-[core-try.py](core-try.py) loads one libretro core built on the PC with one file and saves a picture. On
+core-try.py loads one libretro core built on the PC with one file and saves a picture. On
 2026-12-24 it showed ScummVM, EasyRPG, Atari ST (EmuTOS), Atari 8-bit, Quake, ZX81, Uzebox, Arduboy,
 CHIP-8, WASM-4 and Doom drawing. Not shown drawing: X68000, Odyssey 2 and Channel F (no free BIOS), Cave
 Story, SuperGrafx, Sega Pico and Mega Duck (no free test content fetched), Vircon32 (needs the GPU).
@@ -164,7 +164,7 @@ The script defaults to `aarch64-linux-gnu-gcc` and
 guest root and invocation for an untrimmed kernel and any trim
 candidates. The test creates its own initramfs, uses no virtual disks
 or networking, and releases its temporary files on exit. The
-[supervisor guest notes](../../docs/CLOUD_SUPERVISOR_GUEST.md) describe
+supervisor guest notes describe
 the fixture and what it does not verify.
 
 To include the native `bird-scope` client in the same check, set
@@ -339,13 +339,13 @@ python3 -B tools/cloud/check-update-writes.py \
     IMAGE PYTHON_ROOT BUSYBOX
 ```
 
-[check-system-place.py](check-system-place.py) `IMAGE PYTHON_ROOT BUSYBOX [ROUNDS]` installs on
+check-system-place.py `IMAGE PYTHON_ROOT BUSYBOX [ROUNDS]` installs on
 exFAT cards full of holes and counts the pieces SYSTEM ends up in: with a save written meanwhile,
 with little room, with no hole that fits, and after power cuts.
 
 IMAGE is Linux 7.0.11 from allnoconfig with [grow-guest.config](grow-guest.config) and
 [update-guest.config](update-guest.config), everything built in. It also serves the two guests
-above. BOARD_IMAGE adds [board-guest.config](board-guest.config). QEMU and UBOOT_DIRECTORY are
+above. BOARD_IMAGE adds board-guest.config. QEMU and UBOOT_DIRECTORY are
 those of the [boot order guest](#boot-order-guest). `--only NAME` checks some of the runs,
 `--keep DIR` leaves the cards and logs. `--shuffle` is another check: the guest gets a card with a
 write cache, and the host builds the cards with one or two writes since the last flush missing, or
@@ -354,7 +354,7 @@ one there too early. It takes hours for all cases, so name them with `--only`. `
 build the updater and rescue tool of COMMIT, and adds what it does by itself.
 
 The `try-` cases have a loader that gives a new build one try and an updater that knows it
-([LOADER_SAFETY](../../docs/LOADER_SAFETY.md)). The clock chip's word is a file there.
+(LOADER_SAFETY). The clock chip's word is a file there.
 [check-trial-guest.py](check-trial-guest.py) looks at the other half: when does the new build count as
 running? The emulated board has the real watchdog, word and card, and bird-init, supervisor.sh and the updater are
 the real ones:
@@ -380,10 +380,10 @@ to 15 fails: its updater and its rescue tool have the
 
 ## First press
 
-[check-hang-guard.py](check-hang-guard.py) hangs a core on purpose in 22 ways and looks whether the handheld restarts when it
+check-hang-guard.py hangs a core on purpose in 22 ways and looks whether the handheld restarts when it
 should and only then ([HANG_GUARD](../../docs/HANG_GUARD.md)).
 
-[check-card-pulled.py](check-card-pulled.py) starts a finished build on the same handheld, chooses Quit > Shutdown and takes
+check-card-pulled.py starts a finished build on the same handheld, chooses Quit > Shutdown and takes
 the card away meanwhile: it has to end in off ([why](../../docs/POWER_OFF.md#a-card-pulled-after-the-dark)).
 
 [check-first-press.py](check-first-press.py) starts a finished build on the emulated handheld and opens Recent and presses A
@@ -397,7 +397,7 @@ tools/cloud/first-press-docker.sh BUILD STORAGE
 ```
 
 BUILD is the signed folder, STORAGE the Docker volume it was built in. The build's files are only read:
-[early-press.c](../bench/early-press.c) and the check's other files go behind the early archive in the emulator's
+early-press.c and the check's other files go behind the early archive in the emulator's
 memory. [The observer](press-begin.c) starts beside the real `/init`, binds its stand-ins when SYSTEM
 appears and follows `/run` into the new root. It works with either continuation. The first menu request
 comes from the early launcher's log. A supervisor log printed earlier can describe the second game.
@@ -412,8 +412,8 @@ and SYSTEM and main's programs, with `bird/` as a folder and packed, also inside
 file and a save that is not written each gave `FAIL`. Passed again on 2026-12-25 with PSP as a part and Recent opened from Home,
 since the Menu button opens the quick panel after build 20. No run on a Mac or with build 20 yet.
 
-[check-emulator-ahead.py](check-emulator-ahead.py) uses the same board and card for an
-[emulator read ahead](../../docs/APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen), with a build that has PSP as a part. The arguments are the same. Passed on
+check-emulator-ahead.py uses the same board and card for an
+emulator read ahead, with a build that has PSP as a part. The arguments are the same. Passed on
 2026-12-25 with build 18's Linux and SYSTEM, main's programs and PPSSPP moved into a part.
 
 ## A build through one loader file
@@ -451,7 +451,7 @@ its Linux. With a damaged PSP part it gave `FAIL`. No run in Docker or on a Mac 
 ## Play trace guest
 
 [check-play-trace-guest.sh](check-play-trace-guest.sh) runs
-[play-trace](../a53/README.md#play-trace-isolated-lab-only) on four emulated A53
+play-trace on four emulated A53
 cores against a load with known answers: a spinning thread, a 200 Hz one, a pair
 that wake each other, and pictures with every tenth held too long. It needs an
 AArch64 `Image` with `PERF_EVENTS`, `ARM_PMUV3`, `DRM_VKMS`, PL011 and devtmpfs
@@ -466,7 +466,7 @@ QEMU counts cycles while a core sleeps, so its counters and costs mean nothing.
 ## Idle cores guest
 
 [check-cpu-idle-guest.sh](check-cpu-idle-guest.sh) checks who uses the
-[idle power-down state](../../docs/IDLE_POWER.md#idle-cores-that-power-down) and
+idle power-down state and
 counts what a sleep and a wake cost. It needs the default kernel with
 [h700-cpu-idle.patch](../system/h700-cpu-idle.patch) and
 `SERIAL_AMBA_PL011_CONSOLE`, `dtc` and `fdtoverlay`, and takes a few seconds:
@@ -525,7 +525,7 @@ rank two kernels. They are not device latency.
 For the quicker pieces of Linux's start (`start_code` in kernel.sh) a second script compares
 memory, `/sys` and events. RECORDS_IMAGE is the new kernel's tree built once more with
 [page-records-check.patch](page-records-check.patch), or
-[early-records-check.patch](early-records-check.patch) if it has `early_records=1`, with [less-early-check.patch](less-early-check.patch)
+[early-records-check.patch](early-records-check.patch) if it has `early_records=1`, with less-early-check.patch
 over it if it has `less_early=1`, and checks every page record:
 
 ```sh
@@ -534,8 +534,8 @@ python3 tools/cloud/check-start-code.py QEMU DTB OLD_IMAGE NEW_IMAGE [RECORDS_IM
 
 `python3 tools/cloud/check-tree-walk.py KERNEL_TREE TREE.dtb...` compares the unpacked device trees of `tree_once=1` on this computer, in three seconds.
 
-For the memory card at 1.8 V ([CARD_1V8](../../docs/CARD_1V8.md)) the QEMU source takes
-[h700-card-1v8.patch](h700-card-1v8.patch) after `h700-qemu.patch`. The variable `H700_1V8` turns it on and names the faults to
+For the memory card at 1.8 V (CARD_1V8) the QEMU source takes
+h700-card-1v8.patch after `h700-qemu.patch`. The variable `H700_1V8` turns it on and names the faults to
 plant. The list stands at the top of `hw/sd/h700-1v8.c`. Without the variable the board is as before.
 
 The board also has the panel, an NV3052C on its GPIO bus. For any change to the
@@ -576,7 +576,7 @@ the power chip.
 
 `H700_CARD=onn` (or `kioxia`, `sdu1`) gives the board's card the waits measured on our three cards, and
 `H700_CARD_BAD=stop@SECTOR` a fault. Both are off by default
-([what is in it, how far off it is](../../docs/EMULATED_CARD.md)). After a change to the card in the patch:
+(what is in it, how far off it is). After a change to the card in the patch:
 
 ```sh
 python3 tools/cloud/check-card.py QEMU
@@ -585,7 +585,7 @@ python3 tools/cloud/check-card.py QEMU
 ### The boot card during the split start
 
 Use the two-kernel setup of [check-bird-boot.py](check-bird-boot.py) with
-[the extra QEMU patch](../../docs/EMULATED_CARD.md#the-switch-on-the-boot-slot).
+the extra QEMU patch.
 Use the two **panel-only** DTBs produced by
 [`make-hdmi-off-dtb.py`](../../kernel/rocknix/trim/make-hdmi-off-dtb.py).
 The raw display tree can start HDMI probes before the intended card sample.
@@ -595,10 +595,10 @@ The generator exits with `written`. Append that archive to the output of
 `usr/gen_init_cpio usr/default_cpio_list` and link the whole Image with
 `CONFIG_INITRAMFS_SOURCE` set to the combined file. An ordinary fixture
 lacks the selector read required after a restart. Build a **test** split kernel
-from the same source. After the usual patches apply [late-card-test.patch](late-card-test.patch)
+from the same source. After the usual patches apply late-card-test.patch
 in the Linux tree and pass both `CFLAGS_bird-late.o=-DBIRD_LATE_TEST` and
 `CFLAGS_sunxi-mmc.o=-DBIRD_LATE_TEST` to make. In a scratch copy of the
-repo append [late-card-cases.txt](late-card-cases.txt) to
+repo append late-card-cases.txt to
 `tools/kernel-split/handheld-cases.txt` before linking `timed` with
 `order.py --middle=0`. The test's own mounts and serial output can otherwise
 reach a block before the requested fault. Leave that list out of a regular build.
@@ -701,7 +701,7 @@ menu and the application contract need a separate start.
 ### User instructions before PID 1 takes over
 
 [The init counter](count-init.c) measures
-[the interval between the two init programs](../../docs/APPS_READY_PATH.md#from-the-first-init-to-the-final-one).
+the interval between the two init programs.
 Build it on a little-endian Linux host with the same QEMU 8.2 headers
 as the card counter. Give it the **uncompressed executable files**
 from the guest, `/init` in the first archive and `/usr/lib/systemd/systemd`
@@ -777,8 +777,8 @@ APT signature verification remains enabled. No guest network device is needed.
 [check-frame-path-guest.sh](check-frame-path-guest.sh) shows what becomes of a
 program's pictures under a bird-kiosk: which GPU jobs the kiosk adds, and why a
 buffer could not go to the panel. The results are in
-[FRAME_PATH](../../docs/FRAME_PATH.md). `mesa-cost` in place of a game counts
-the instructions one Mesa needs ([MESA](../../docs/MESA.md)). Its pieces are in
+FRAME_PATH. `mesa-cost` in place of a game counts
+the instructions one Mesa needs (MESA). Its pieces are in
 [frame-path](frame-path):
 
 | File | What it is |
@@ -825,7 +825,7 @@ used. The worst cards go on in the guest with three more saves. About a minute. 
 | Driver | Cards | No save of the name | Two of them | On blocks marked free | A new file on such blocks | Later saves, then an older one is read |
 | --- | --- | --- | --- | --- | --- | --- |
 | Builds up to 18 | 3,135 | 39 (8) | 38 (1) | 90 (2) | 102 (49) | 0 of 24 |
-| One flush before the old name goes ([proposal](../save-model/README.md#power-cuts)) | 3,116 | 0 | 204 (101) | 75 (1) | not looked at | 18 of 24 |
+| One flush before the old name goes (proposal) | 3,116 | 0 | 204 (101) | 75 (1) | not looked at | 18 of 24 |
 | [exfat-replace.patch](../system/exfat-replace.patch), builds 19 and 20 | 3,026 | 0 | 0 | 0 | 108 (51) | none to try |
 | The same with [exfat-new-file.patch](../system/exfat-new-file.patch), after build 20 | [below](#exfat-replace-check) | 0 | 0 | 0 | 0 | none to try |
 
@@ -931,7 +931,7 @@ Nothing of this was seen on a handheld.
 `check-exfat-pieces.py [--ahead-only] OLD NEW [ROUNDS]` compares two Linux images, without and with [exfat-chain-ahead.patch](../system/exfat-chain-ahead.patch) and
 [exfat-one-piece.patch](../system/exfat-one-piece.patch): files in many pieces have to be read right with no more reads than before, a file whose length is given at once has to lie in
 one piece when the volume has room for that, and a damaged table has to give the same bytes and errors with both. 16 rounds take three minutes.
-Results: [SD_CARD.md](../../docs/SD_CARD.md#a-large-file-in-many-pieces).
+Results: SD_CARD.md.
 
 ## exFAT rename check
 
@@ -944,7 +944,7 @@ create/reopen, rename/move/delete, a well-formed UTF-8 name, multiple
 directory entries, and bounded full-space refusal followed by retry while
 retaining previous and unrelated bytes. The ordinary case unmounts
 normally; it adds no interruption points. See
-[the prior guest evidence](../../docs/CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22).
+the prior guest evidence.
 
 The host test `test-exfat-rename-host.py` checks the terminal marker rules
 and exercises the small ordinary operations in a temporary host
@@ -1019,7 +1019,7 @@ picture as one action game does. A game that fits into its time must reach full 
 
 `no-gpu.c` and `start-list.py` record the functions of a RetroArch start on Panfrost, without
 a GPU, for the layout of both programs:
-[Programs laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
+Programs laid out by use.
 
 ## Carrying a save to another emulator
 

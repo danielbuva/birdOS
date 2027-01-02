@@ -142,7 +142,7 @@ the application, running CTS or testing the GPU.
   at 0 when the picture had layers or depth. With patch 53 none of 342 runs did that, and 480 Khronos cases with
   layers, cubes and 3D pictures had no failure and no fault.
 - The whole app with all 50 patches: the page at 60 pictures a second, and its own checks all passed.
-- Khronos' [Vulkan tests](../../tools/cloud/vulkan-cts/README.md): 3,000 cases with patches 1 to 29 gave 1,652 passed,
+- Khronos' Vulkan tests: 3,000 cases with patches 1 to 29 gave 1,652 passed,
   1,344 that asked for something the driver doesn't offer, 4 failed and no crash. The four ask for 712 texel buffers in
   one list. The chip's table holds 256, and the chip was restarted each time, with patch 30 too. With patch 52 they pass
   without a fault, and so do the other 114 cases about such lists. A test build that reads every texel buffer that

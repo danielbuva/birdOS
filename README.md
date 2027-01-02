@@ -10,8 +10,7 @@ product and optimizes latency first, then memory, battery and storage.
 
 birdOS is not a general-purpose system. It is built for one chip, the H700,
 and it controls the whole stack, so any inherited part can be redesigned
-when that makes the handheld better. [The vision](DEV_PLAN.md#the-vision)
-says how.
+when that makes the handheld better.
 
 ## Install
 
@@ -29,8 +28,6 @@ the display and input to RetroArch, or to mpv, KOReader and ports under the
 bird-kiosk compositor. Leaving returns to the same row. Saves, settings and
 media live outside the system image.
 
-The [ownership map](ROCKNIX_AUDIT.md#stage-1-ownership-map) shows the whole system.
-
 ## What exists today
 
 There is one build: birdOS's own Linux, launcher, services and apps, built
@@ -39,8 +36,7 @@ from pinned source with Buildroot. A small birdOS program,
 in place of systemd. Our RG34XX-SP development handhelds start with a loader of
 our own that is still experimental. There is no public image yet. The [roadmap](ROADMAP.md) says which
 features have run on a handheld, which are built but untried, and which are
-still coming. The
-[dev plan](DEV_PLAN.md) has the vision and the engineering rules.
+still coming.
 
 Where a page names handhelds A, B and C, they are our three test units.
 
@@ -56,7 +52,7 @@ For a fresh checkout, read [source composition](tools/system/README.md) and
 does not fetch inputs or build SYSTEM.
 
 Read the
-[development workflow](DEV_WORKFLOW.md) before touching a device. A failed
+[build guide](docs/BUILDING.md) before touching a device. A failed
 release verification stops and the card goes back to the host for repair.
 A split kernel has a whole fallback in the same build, and an update that is
 not yet accepted can return to the previous one
@@ -69,18 +65,15 @@ not yet accepted can return to the previous one
 | Rules for agents and contributors | [CLAUDE.md](CLAUDE.md) |
 | Installing birdOS | [INSTALL](docs/INSTALL.md) |
 | Public roadmap | [ROADMAP.md](ROADMAP.md) |
-| Development plan for agents | [DEV_PLAN.md](DEV_PLAN.md) |
 | Device contract and behavior to protect | [DEVICE_PROFILE.md](DEVICE_PROFILE.md) · [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |
 | Launcher, kernel, loader, firmware tools | [launcher](launcher/README.md) · [kernel](kernel/README.md) · [loader](kernel/uboot-fast/README.md) · [firmware](firmware/README.md) |
 | Startup, services and device events | [SUPERVISOR](docs/SUPERVISOR.md) · [CRASH_LOG](docs/CRASH_LOG.md) |
-| Games, sound and memory | [GAMING_STACK](docs/GAMING_STACK.md) · [EMULATORS](docs/EMULATORS.md) · [AUDIO_SESSION](docs/AUDIO_SESSION.md) · [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
-| What still comes from ROCKNIX | [ROCKNIX_AUDIT.md](ROCKNIX_AUDIT.md) |
+| Games, sound and memory | [EMULATORS](docs/EMULATORS.md) · [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
 | Saves and user data | [DATA_V1](docs/DATA_V1.md) · [STORAGE](docs/STORAGE.md) · [LIBRARY_INDEX](docs/LIBRARY_INDEX.md) |
 | Packs and choices | [COMPONENTS](docs/COMPONENTS.md) · [configurator](configurator/README.md) · [themes](themes/README.md) |
 | Updates, cards and recovery | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md) · [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md) · [PROVISIONING](docs/PROVISIONING.md) |
-| RetroArch and Cortex-A53 tuning | [tools/retroarch](tools/retroarch/README.md) · [tools/a53](tools/a53/README.md) |
+| RetroArch and Cortex-A53 tuning | [tools/retroarch](tools/retroarch/README.md) |
 | Lessons from retired stages | [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md#lessons-from-retired-stages) |
-| Engineering research and validation | [RESEARCH_INDEX](docs/RESEARCH_INDEX.md) |
 
 ## License
 

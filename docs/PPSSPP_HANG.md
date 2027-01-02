@@ -103,7 +103,7 @@ the first A/B: it changes too many independent variables.
 
 ## Original headless replay
 
-**Host only, experimental.** The [fixture](../tools/cloud/ppsspp-psmf-smoke/)
+**Host only, experimental.** The fixture
 uses the upstream PPSSPP Headless runner and the
 [pspautotests PSMF ABI](https://github.com/hrydgard/pspautotests/tree/49ed32cd5890d3817d18d253fa7ea95b7faa8279/tests/video/psmfplayer),
 not its sample files. The generator encodes 60 original H.264 frames

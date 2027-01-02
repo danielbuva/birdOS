@@ -16,7 +16,7 @@ The test supplies the battery readings and substitutes for the game, exit script
 It checks that the game ends, the save finishes and the resume note survives. A guest cannot
 establish how much time the battery has left under load.
 
-The thresholds in the header are provisional. [battery_end.py](../tools/a53/battery_end.py)
+The thresholds in the header are provisional. battery_end.py
 calculates candidate levels from a discharge trace.
 
 ## Today
@@ -24,7 +24,7 @@ calculates candidate levels from a discharge trace.
 | | In play | Lid closed |
 | --- | --- | --- |
 | Warning | The light turns red at 35% (Settings > Battery > BATTERY LIGHT) and "Battery low. Plug in." shows once. The menu shows the percent | None |
-| Saving | RetroArch writes changed battery saves [every 10 s](IDLE_MEMORY.md) | The game is frozen. After AUTO SHUTDOWN (15 minutes) it is saved and the handheld is off |
+| Saving | RetroArch writes changed battery saves every 10 s | The game is frozen. After AUTO SHUTDOWN (15 minutes) it is saved and the handheld is off |
 | At the end | The power goes, as if the battery were pulled | The same, if it comes before AUTO SHUTDOWN ends |
 
 What the cut costs: the play since the last in-game save (at most about 10 s more for one RetroArch had not written),
@@ -69,7 +69,7 @@ save and copying at their limits take 196 s (26, 100 and 70), and each time a ca
 costs one more reading; after that call one reading is enough. A first guess is 5%.
 
 **Is that early enough?** The slowest save measured was a Dreamcast state, safe after 4.4 s (worst 5.9), 2.8 s (3.9)
-with [the save written behind the menu](RETURN_PATH.md). The limit for a live save is 21 s. Switch-off to really off has
+with the save written behind the menu. The limit for a live save is 21 s. Switch-off to really off has
 never been timed. The 5 minutes above cover the limits, not these usual times.
 
 **A second warning** goes to RetroArch after two low readings at P + 5 (at least 10%) or two empty readings.

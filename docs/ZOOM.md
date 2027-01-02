@@ -21,7 +21,7 @@ unmeasured.
 
 The display hardware could not do it here: no display plane scales in the
 build's kernel, and RetroArch's picture changes with a plain page flip that
-takes no source rectangle ([PLANE_DISPLAY](PLANE_DISPLAY.md)).
+takes no source rectangle (PLANE_DISPLAY).
 
 A frame or screen effect is hidden while zoomed. RetroArch's own menu keeps its
 usual size.
