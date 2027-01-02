@@ -13,6 +13,7 @@ not necessarily in the current build or installed on a handheld. See the
 
 - [H700 public facts and limits](reference/h700-public-facts.md)
 - [Public H700 silicon and 12 handheld specifications](reference/bd-be-public-h700.md)
+- [External multilingual screen audit](reference/bf-screen-audit.md)
 
 - [Emulator diagnostic source and license inventory](reference/emulator-diagnostics.md)
 - [Source-built native Jaxe raster witness](reference/emulator-diagnostics-native.md)
