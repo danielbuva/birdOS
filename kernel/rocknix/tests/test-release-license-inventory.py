@@ -70,7 +70,15 @@ assert additional["providers/box86.tgz"]["restriction"] == "unknown"
 assert additional["providers/PortMaster.zip"]["restriction"] == "unknown"
 assert additional["providers/crengine.tgz"]["restriction"] == "unknown"
 assert len(additional["boot/musl-1.2.6.tar.gz"]["patches"]) == 7
-assert len(ppsspp["patches"]) == 10
+# Compare the ordered patch list with the actual PSP recipe. The final
+# inventory entry records edits and headers copied beside those patches.
+recipe = (RECIPE/"providers.sh").read_text().split("    cd ppsspp\n", 1)[1].split("\n)", 1)[0]
+psp_patches = [line.strip().removeprefix("git apply ").strip('"')
+               .replace("/recipe/", "tools/system/").replace("$CHEEVOS/", "apps/achievements/")
+               for line in recipe.splitlines() if line.strip().startswith("git apply ")]
+assert len(psp_patches) == 12
+assert ppsspp["patches"][:-1] == psp_patches
+assert ppsspp["patches"][-1].startswith("tools/system/providers.sh:")
 rows = {r["file"]: r for r in audit(merged)["locked_inputs"]}
 final_assets = json.loads((RECIPE/"final-asset-source-review.json").read_text())
 assert set(final_assets) == {"providers/reader-mupdf.tar", "providers/koreader.zip"}
