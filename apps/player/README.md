@@ -64,7 +64,7 @@ builds and the test use zlib.
 - **A pad, a headset or a TV that comes during a game** does the same without the menu. The kernel's own messages say so: one look
   a picture that finds nothing. A size chosen under PERFORMANCE goes there too, because the display counts what RetroArch does.
 - **The panel** reads complete pictures from display memory. The processor converts each source line once
-  and reuses it for every matching screen line. [Horizontal placement](play-row.h) follows the same pixel centres
+  and reuses it for every matching screen line. [Horizontal placement](play-row.h) follows the same pixel centers
   after zoom or clipping. On ARM64 it repeats whole pixels in groups or gathers eight at once using NEON.
   The scalar path handles shrinking and partial groups. The [row test](../../kernel/rocknix/tests/test-player-row.py)
   compares the resulting pixels with the geometric rule.
