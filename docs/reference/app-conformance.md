@@ -51,6 +51,13 @@ a future replacement renderer too.
 
 Additional built-in or in-game views:
 
+- [Shared input mapping](../../kernel/rocknix/tests/conformance/kit-input/README.md):
+  original valid controller and keyboard event transport through both
+  device contracts; 8,640 controller and 386 keyboard events passed.
+  [Text-dialog equivalence](../../kernel/rocknix/tests/conformance/kit-ask/README.md)
+  compares 12 actual standalone command invocations, six matched full
+  rasters and exact answers. Actual USB/Bluetooth discovery, hotplug,
+  mouse input and per-app keyboard navigation remain held.
 - [Guide](../../kernel/rocknix/tests/test-conformance-guide-text.py):
   original text, reversible line/page/text-size controls and same
   saved place after reopen. PDF/EPUB, search/download and return to a
