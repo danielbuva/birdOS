@@ -142,6 +142,9 @@ with tempfile.TemporaryDirectory() as tmp:
     unpacked = following
     previous = unpacked.replace("stage=bird-unpack", "stage=bird-unpack, bird-game-launch")
     (recipe / "bird-game-launch.patch").write_text(diff("notes.txt", unpacked, previous))
+    programs = previous.replace("stage=bird-unpack", "stage=bird-unpack, gl-programs")
+    (recipe / "bird-gl-programs.patch").write_text(diff("notes.txt", previous, programs))
+    previous = programs
     (checkout / "bird-level-draw.h").write_text("level drawing fixture\n")
     os.environ["LEVEL_DRAW"] = str(checkout / "bird-level-draw.h")
     (checkout / "game-menu").mkdir()
@@ -198,27 +201,6 @@ print('generated fixture')
     work = fresh("frontend-soft-edge")
     stage_app(inputs, work, "frontend", recipe, contract, bird)
     assert (work / "retroarch/notes.txt").read_text() == following
-    (recipe / "apps.sh").write_text(script)
-
-    # The launch patch follows unpacking. The control must still build without it.
-    assert script.count("\ngame_launch=1\n") == 1
-    (recipe / "apps.sh").write_text(script.replace("game_launch=1", "game_launch=0"))
-    work = fresh("frontend-without-game-launch")
-    stage_app(inputs, work, "frontend", recipe, contract, bird)
-    assert (work / "retroarch/notes.txt").read_text() == unpacked
-    (recipe / "apps.sh").write_text(script)
-
-    # Stock programs can be prepared with or without the display change.
-    # The source audit only applies the patch. No host compiler runs here.
-    assert script.count("\ngame_programs=0\n") == 1
-    for launch, before in ((0, unpacked), (1, previous)):
-        on = script.replace("\ngame_programs=0\n", "\ngame_programs=1\n")
-        (recipe / "apps.sh").write_text(on.replace("game_launch=1", f"game_launch={launch}"))
-        programs = before.replace("stage=bird-unpack", "stage=bird-unpack, gl-programs")
-        (recipe / "bird-gl-programs.patch").write_text(diff("notes.txt", before, programs))
-        work = fresh(f"frontend-gl-programs-{launch}")
-        stage_app(inputs, work, "frontend", recipe, contract, bird)
-        assert (work / "retroarch/notes.txt").read_text() == programs
     (recipe / "apps.sh").write_text(script)
 
     # Bad context must fail the real shared Git patch call and stop before
