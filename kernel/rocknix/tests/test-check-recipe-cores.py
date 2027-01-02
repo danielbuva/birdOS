@@ -124,6 +124,7 @@ with tempfile.TemporaryDirectory() as tmp:
                      "api/NstApiCartridge.cpp", "api/NstApiCartridge.hpp", "board/NstBoardNamcot163.cpp")}, revision)
     board = "source/core/board/NstBoardNamcot163.cpp"
     after_clock = before.replace("stage=raw", "stage=clock")
+    (recipe / "nestopia-ram.patch").write_text(diff("source/core/NstCartridgeInes.cpp", before, after_options))
     (recipe / "nestopia-n163-rate.patch").write_text(diff(board, before, after_clock))
     (recipe / "core-options.sh").write_text('#!/bin/bash\nset -eu\n[[ $1 == nestopia ]]\nsed -i s/stage=raw/stage=options/ source/core/NstApu.cpp\n')
     (recipe / "nestopia-state.patch").write_text(diff("source/core/NstApu.cpp", after_options, after_state))
@@ -139,8 +140,8 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "fbneo-names.py").write_text(
         "import sys\nfrom pathlib import Path\nlist = Path(sys.argv[1])\n"
         "list.write_text(list.read_text().replace('stage=patched', 'stage=numbered'))\n")
-    stages = [before.replace("stage=raw", f"stage={stage}") for stage in ("raw", "start", "z80", "pan", "sh2", "cv1k", "patched")]
-    for name, old, new in zip(("start", "z80", "pan", "sh2", "cv1k", "vram"), stages, stages[1:]):
+    stages = [before.replace("stage=raw", f"stage={stage}") for stage in ("raw", "start", "z80", "pan", "sh2", "psikyo", "cv1k", "patched")]
+    for name, old, new in zip(("start", "z80", "pan", "sh2", "psikyo", "cv1k", "vram"), stages, stages[1:]):
         (recipe / f"fbneo-{name}.patch").write_text(diff("src/dep/generated/driverlist.h", old, new))
     GLIDEN = "mupen64plus-video-gliden64/src/"
     GL_FUNCTIONS = GLIDEN + "Graphics/OpenGLContext/GLFunctions.h"
@@ -300,6 +301,7 @@ with tempfile.TemporaryDirectory() as tmp:
     stage_core(inputs, work, vendor, "nestopia", recipe)
     assert (work / "source/core/NstApu.cpp").read_bytes() == after_state.encode()
     assert (work / board).read_bytes() == after_clock.encode()
+    assert (work / "source/core/NstCartridgeInes.cpp").read_bytes() == after_options.encode()
     assert not (work / "disc-fast").exists()
     assert (work / "source/core/NstVideoFilterNone.cpp").read_bytes() == after_options.encode()
     work = fresh("fbneo")
