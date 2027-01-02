@@ -27,10 +27,10 @@ class AV(C.Structure):
     _fields_ = [("geometry", Geometry), ("timing", Timing)]
 
 
-def run(core, rom):
+def run(core, rom, suffix=".nes", warmup_frames=24, sample_frames=120):
     with tempfile.TemporaryDirectory(prefix="nes-audio-") as tmp:
         directory = tmp.encode()
-        name = str(Path(tmp) / "generated.nes").encode()
+        name = str(Path(tmp) / ("generated" + suffix)).encode()
         Path(name.decode()).write_bytes(rom)
         lib = C.CDLL(str(core.resolve()))
         samples = []
@@ -69,10 +69,10 @@ def run(core, rom):
             assert loaded, "core rejected original audio ROM"
             av = AV()
             lib.retro_get_system_av_info(C.byref(av))
-            for _ in range(24):
+            for _ in range(warmup_frames):
                 lib.retro_run()
             samples.clear()
-            for _ in range(120):
+            for _ in range(sample_frames):
                 lib.retro_run()
             return av.timing.sample_rate, av.timing.fps, samples
         finally:
