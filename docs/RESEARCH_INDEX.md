@@ -8,6 +8,8 @@ not necessarily in the current build or installed on a handheld. See the
 ## Durable external contracts
 
 - [Conformance references and card-file ownership](reference/README.md)
+- [App conformance coverage](reference/app-conformance.md)
+- [Supported game-system references](reference/systems/README.md)
 
 ## Build, delivery and startup
 
