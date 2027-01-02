@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""CF2: repeat actual clock zone, date text and file routing generation."""
+"""CF2: repeat actual clock zone, locale, date text and file routing generation."""
 import argparse,hashlib,json,os,shutil,subprocess,sys,tempfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[3]
@@ -41,10 +41,31 @@ def date_repeatability():
         compare('checked-in date text.generated.h',left[0],(ROOT/'launcher/date-text.generated.h').read_bytes())
         print('mode',oct(left[1]),'ten date locales; no theme inputs')
 
+def generate_languages(dest,seed,epoch,reverse=False):
+    names=['generate-launcher-menu.py','launcher/menu.tsv']
+    for folder in ('launcher/menu-text','launcher/screen-text'):
+        names.extend(str(path.relative_to(ROOT)) for path in (ROOT/folder).iterdir() if path.is_file())
+    for name in sorted(names,reverse=reverse):
+        p=dest/name;p.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(ROOT/name,p);os.utime(p,(epoch,epoch))
+    env=dict(os.environ,PYTHONHASHSEED=str(seed),SOURCE_DATE_EPOCH=str(epoch),LC_ALL='C',TZ='UTC')
+    subprocess.run([sys.executable,'-B','generate-launcher-menu.py','--languages','language-out'],cwd=dest,env=env,check=True,timeout=30)
+    return {p.name:(p.read_bytes(),p.stat().st_mode&0o777) for p in (dest/'language-out').iterdir()}
+
+def language_repeatability():
+    with tempfile.TemporaryDirectory(prefix='bird-locale-a-') as a,tempfile.TemporaryDirectory(prefix='bird-locale-other-b-') as b:
+        left=generate_languages(Path(a),17,946684800);right=generate_languages(Path(b),393,1577836800,reverse=True)
+        expected={name+'.birdlang' for name in ('de','es','fr','it','ja','ko','pt','ru','zh')}
+        assert left.keys()==right.keys()==expected
+        for name in sorted(left):
+            compare(name,left[name][0],right[name][0]);assert left[name][1]==right[name][1]
+        print('language files',len(left),'total bytes',sum(len(data) for data,_ in left.values()),'no theme inputs')
+
 def main():
-    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--zone-table',type=Path,default=Path('/usr/share/zoneinfo/zone1970.tab'));ap.add_argument('--zone-sha256',default=PIN);ap.add_argument('--date-only',action='store_true');ns=ap.parse_args()
-    date_repeatability()
+    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--zone-table',type=Path,default=Path('/usr/share/zoneinfo/zone1970.tab'));ap.add_argument('--zone-sha256',default=PIN);only=ap.add_mutually_exclusive_group();only.add_argument('--date-only',action='store_true');only.add_argument('--languages-only',action='store_true');ns=ap.parse_args()
+    if not ns.languages_only:date_repeatability()
     if ns.date_only:return 0
+    language_repeatability()
+    if ns.languages_only:return 0
     if not ns.zone_table.is_file():print('SKIP: pinned zone table unavailable');return 77
     zone=ns.zone_table.read_bytes();actual=hashlib.sha256(zone).hexdigest()
     if actual!=ns.zone_sha256:print('SKIP: input differs from explicit pin',actual);return 77
