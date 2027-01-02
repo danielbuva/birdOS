@@ -1,0 +1,69 @@
+tls: check the server certificate and its host name by default (OpenSSL)
+
+For the FFmpeg 6.1 base package. birdOS, GPL-2.0-or-later (this file keeps FFmpeg's LGPL-2.1-or-later).
+
+--- a/libavformat/tls.h	2026-12-27 22:28:05.346077665 +0000
++++ b/libavformat/tls.h	2026-12-27 22:28:05.347851555 +0000
+@@ -46,7 +46,7 @@
+ #define TLS_COMMON_OPTIONS(pstruct, options_field) \
+     {"ca_file",    "Certificate Authority database file", offsetof(pstruct, options_field . ca_file),   AV_OPT_TYPE_STRING, .flags = TLS_OPTFL }, \
+     {"cafile",     "Certificate Authority database file", offsetof(pstruct, options_field . ca_file),   AV_OPT_TYPE_STRING, .flags = TLS_OPTFL }, \
+-    {"tls_verify", "Verify the peer certificate",         offsetof(pstruct, options_field . verify),    AV_OPT_TYPE_INT, { .i64 = 0 }, 0, 1, .flags = TLS_OPTFL }, \
++    {"tls_verify", "Verify the peer certificate",         offsetof(pstruct, options_field . verify),    AV_OPT_TYPE_INT, { .i64 = 1 }, 0, 1, .flags = TLS_OPTFL }, \
+     {"cert_file",  "Certificate file",                    offsetof(pstruct, options_field . cert_file), AV_OPT_TYPE_STRING, .flags = TLS_OPTFL }, \
+     {"key_file",   "Private key file",                    offsetof(pstruct, options_field . key_file),  AV_OPT_TYPE_STRING, .flags = TLS_OPTFL }, \
+     {"listen",     "Listen for incoming connections",     offsetof(pstruct, options_field . listen),    AV_OPT_TYPE_INT, { .i64 = 0 }, 0, 1, .flags = TLS_OPTFL }, \
+--- a/libavformat/tls_openssl.c	2026-12-27 22:28:05.349540247 +0000
++++ b/libavformat/tls_openssl.c	2026-12-27 22:28:05.351073452 +0000
+@@ -34,6 +34,10 @@
+ #include <openssl/bio.h>
+ #include <openssl/ssl.h>
+ #include <openssl/err.h>
++#include <openssl/x509v3.h>
++
++/* The system's list of authorities, used when the caller names none. */
++#define TLS_DEFAULT_CA_FILE "/etc/ssl/certs/ca-certificates.crt"
+ 
+ static int openssl_init;
+ 
+@@ -273,6 +277,11 @@
+         goto fail;
+     }
+     SSL_CTX_set_options(p->ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3);
++    if (c->verify && !c->ca_file &&
++        !SSL_CTX_load_verify_locations(p->ctx, TLS_DEFAULT_CA_FILE, NULL)) {
++        ERR_clear_error();
++        SSL_CTX_set_default_verify_paths(p->ctx);
++    }
+     if (c->ca_file) {
+         if (!SSL_CTX_load_verify_locations(p->ctx, c->ca_file, NULL))
+             av_log(h, AV_LOG_ERROR, "SSL_CTX_load_verify_locations %s\n", ERR_error_string(ERR_get_error(), NULL));
+@@ -289,8 +298,6 @@
+         ret = AVERROR(EIO);
+         goto fail;
+     }
+-    // Note, this doesn't check that the peer certificate actually matches
+-    // the requested hostname.
+     if (c->verify)
+         SSL_CTX_set_verify(p->ctx, SSL_VERIFY_PEER|SSL_VERIFY_FAIL_IF_NO_PEER_CERT, NULL);
+     p->ssl = SSL_new(p->ctx);
+@@ -316,7 +323,19 @@
+     SSL_set_bio(p->ssl, bio, bio);
+     if (!c->listen && !c->numerichost)
+         SSL_set_tlsext_host_name(p->ssl, c->host);
++    /* A good certificate for another name is no good: match the host asked for. */
++    if (!c->listen && c->verify &&
++        !(c->numerichost ? X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(p->ssl), c->host)
++                         : SSL_set1_host(p->ssl, c->host))) {
++        av_log(h, AV_LOG_ERROR, "TLS certificate check failed: cannot check this host name\n");
++        ret = AVERROR(EIO);
++        goto fail;
++    }
+     ret = c->listen ? SSL_accept(p->ssl) : SSL_connect(p->ssl);
++    if (ret <= 0 && !c->listen && c->verify &&
++        SSL_get_verify_result(p->ssl) != X509_V_OK)
++        av_log(h, AV_LOG_ERROR, "TLS certificate check failed: %s\n",
++               X509_verify_cert_error_string(SSL_get_verify_result(p->ssl)));
+     if (ret == 0) {
+         av_log(h, AV_LOG_ERROR, "Unable to negotiate TLS/SSL session\n");
+         ret = AVERROR(EIO);
