@@ -31,3 +31,13 @@ that one passing separately on Clang. The selected tests exercise synthetic
 pictures, text, idle polling and documentation only. No device, release,
 whole host suite, network, update or failure-mode validation is claimed.
 The fresh checkout and its temporary logs were discarded after the run.
+
+## CI3 unused-code review (analysis)
+
+A bounded source-reference review of 40 C/header files in 11 ordinary apps
+considered 468 candidate static definitions; none had a single name
+occurrence. A textual occurrence is not proof of runtime reachability.
+Further checks found real callers and serialized-value contracts among the
+apparent candidates; shared kit APIs cannot be classified as unused from
+this limited scope. No deletion was justified. This does not cover all
+apps, compiler analysis or external consumers.
