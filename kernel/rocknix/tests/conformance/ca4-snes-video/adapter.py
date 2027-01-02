@@ -16,6 +16,18 @@ class SystemInfo(c.Structure):
                 ('block_extract', c.c_bool)]
 
 
+class Geometry(c.Structure):
+    _fields_ = [(name, c.c_uint) for name in ('base_width','base_height','max_width','max_height')] + [('aspect_ratio', c.c_float)]
+
+
+class Timing(c.Structure):
+    _fields_ = [('fps', c.c_double), ('sample_rate', c.c_double)]
+
+
+class AVInfo(c.Structure):
+    _fields_ = [('geometry', Geometry), ('timing', Timing)]
+
+
 def normalize(data, width, height, pitch, mode):
     if width != 256 or height != 224:
         raise ValueError(f"expected 256x224, observed {width}x{height}")
@@ -42,7 +54,7 @@ def normalize(data, width, height, pitch, mode):
     return bytes(rgb)
 
 
-def run(core, pin, rom_path, expected):
+def run(core, pin, rom_path, expected, inputs=None, checkpoints=None, frames=120):
     if hashlib.sha256(Path(core).read_bytes()).hexdigest() != pin:
         raise ValueError("core SHA256 does not match supplied pin")
     library = c.CDLL(str(Path(core).resolve()))
@@ -58,6 +70,8 @@ def run(core, pin, rom_path, expected):
     last = None
     observed = None
     callbacks = 0
+    active = set()
+    selected = []
 
     @ENV
     def env(cmd, data):
@@ -98,7 +112,7 @@ def run(core, pin, rom_path, expected):
 
     @INPUT
     def input_state(port, device, index, ident):
-        return 0
+        return int(port == 0 and device == 1 and index == 0 and ident in active)
 
     for name, fn, kind in (
         ('environment', env, ENV), ('video_refresh', video, VIDEO),
@@ -125,10 +139,23 @@ def run(core, pin, rom_path, expected):
         if not library.retro_load_game(c.byref(game)):
             raise RuntimeError("core declined original cartridge")
         loaded = True
-        for n in range(120):
+        # Required frontend AV query: this core negotiates pixel format here.
+        library.retro_get_system_av_info.argtypes = [c.POINTER(AVInfo)]
+        library.retro_get_system_av_info.restype = None
+        av = AVInfo()
+        library.retro_get_system_av_info(c.byref(av))
+        if inputs is not None:
+            library.retro_set_controller_port_device.argtypes = [c.c_uint, c.c_uint]
+            library.retro_set_controller_port_device(0, 1)
+        for n in range(frames):
+            active = set(inputs(n)) if inputs is not None else set()
             before = callbacks
             library.retro_run()
-            if n >= 116:
+            if checkpoints is not None and n in checkpoints:
+                if callbacks == before or last is None:
+                    raise RuntimeError(f"missing full image at frame {n+1}; geometry {observed}")
+                selected.append(normalize(*last))
+            if expected is not None and n >= frames-4:
                 if callbacks == before:
                     raise RuntimeError("missing video callback")
                 if last is None:
@@ -138,6 +165,8 @@ def run(core, pin, rom_path, expected):
                     different = sum(got[i:i+3] != expected[i:i+3]
                                     for i in range(0, len(expected), 3))
                     raise AssertionError(f"frame {n+1}: {different} wrong pixels")
+        if checkpoints is not None:
+            return selected
         return info.library_name.decode(errors='replace'), 4
     finally:
         if loaded:

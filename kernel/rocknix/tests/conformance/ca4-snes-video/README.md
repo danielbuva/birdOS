@@ -81,3 +81,21 @@ frame 117 (50,517 pixels differed). The source-only artifact test still passes.
 The cause is not resolved: check the test cartridge/PPU setup, palette and
 capture contract independently before attributing the difference to an
 emulator. No emulator build or implementation change; no hardware claim.
+
+### Native comparison follow-up (2027-01-02)
+
+The initial 50,517-pixel disagreement was resolved as a host adapter
+omission. Raw frames were 256×224 with line pitch 1024 and 4-byte pixels,
+but no pixel-format negotiation occurred because the frontend omitted
+`retro_get_system_av_info` after loading. In the [upstream bsnes mercury
+libretro implementation](https://github.com/libretro/bsnes-mercury/blob/master/target-libretro/libretro.cpp),
+that standard API call negotiates XRGB8888 (or a supported fallback).
+The adapter now performs it before running frames.
+
+The exact original cartridge and strict expected image from above are
+unchanged. Rerunning the same SHA-pinned Debian native stand-in passed
+**229,376 exact RGB pixels over four stable 256×224 frames**.
+This closes the reported adapter-related comparison difference; it does
+not establish birdOS-pinned emulator or physical device correctness.
+The new [CA4c input witness](../ca4-snes-input/README.md) uses the same
+adapter and independently checks twelve standard controller buttons.
