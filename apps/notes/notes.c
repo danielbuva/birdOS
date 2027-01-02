@@ -398,9 +398,7 @@ static bool read_note(int i)
 #if KIT_NARROW
         int width = KIT_W - 60, scale = strlen(notes.text[i]) > 240 ? 2 : 3;
         /* Keep the whole note above both rows of controls. */
-        while (scale > 1 && kit_text_height(width, scale, notes.text[i]) > KIT_H - 54 - 80)
-            scale--;
-        kit_text_wrap(30, 80, width, scale, KIT_TEXT, notes.text[i]);
+        kit_text_wrap_fit(30, 80, width, scale, KIT_H - 54 - 80, KIT_TEXT, notes.text[i]);
 #else
         kit_text_wrap(50, 80, KIT_W - 100, strlen(notes.text[i]) > 240 ? 2 : 3, KIT_TEXT, notes.text[i]);
 #endif

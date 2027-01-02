@@ -18,6 +18,9 @@ int kit_text_height(int w, int scale, const char *text);
 #endif
 
 #if KIT_NARROW
+/* Choose the same fitting scale as measuring then wrapping; use the accepted
+ * line breaks for drawing. Height is the vertical room on this panel. */
+void kit_text_wrap_fit(int x, int y, int w, int scale, int height, uint32_t color, const char *text);
 void kit_status_margin(const char *text, int margin); /* app-owned wider status */
 #endif
 #endif

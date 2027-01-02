@@ -1941,6 +1941,42 @@ int kit_text_height(int w, int scale, const char *text)
 }
 #endif
 
+#if KIT_NARROW
+void kit_text_wrap_fit(int x, int y, int w, int scale, int height, uint32_t color, const char *text)
+{
+    /* Keep the existing page representation and unusual caller contracts. */
+    if (paged || height > KIT_H) {
+        while (scale > 1 && kit_text_height(w, scale, text) > height)
+            scale--;
+        kit_text_wrap(x, y, w, scale, color, text);
+        return;
+    }
+    const char *words = words_of(text);
+    /* At scale >= 2 every fitting line takes at least 22 pixels. */
+    struct { int bytes, shown; } lines[KIT_H / 22 + 1];
+    for (; scale > 1; scale--) {
+        const char *at = words;
+        int n = 0, room = (w + scale) / (6 * scale), limit = height / (11 * scale);
+        if (room < 2)
+            room = 2;
+        while (*at && n < limit) {
+            lines[n].bytes = line_end(at, room, &lines[n].shown);
+            at += lines[n++].bytes;
+        }
+        if (*at)
+            continue;
+        at = words;
+        for (int i = 0; i < n; i++) {
+            draw_letters(x, y, scale, color, at, lines[i].shown);
+            at += lines[i].bytes;
+            y += 11 * scale;
+        }
+        return;
+    }
+    kit_text_wrap(x, y, w, scale, color, text);
+}
+#endif
+
 static bool box_ask(const char *title, const char *text, const char *yes, const char *no)
 {
     char line[128];
