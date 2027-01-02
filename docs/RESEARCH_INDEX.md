@@ -13,6 +13,8 @@ not necessarily in the current build or installed on a handheld. See the
 
 - [H700 public facts and limits](reference/h700-public-facts.md)
 
+- [Emulator diagnostic source and license inventory](reference/emulator-diagnostics.md)
+
 ## Build, delivery and startup
 
 - [Host suite scheduling](CLOUD_HOST_RUNNER.md)
