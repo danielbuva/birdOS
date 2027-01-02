@@ -11,6 +11,8 @@ not necessarily in the current build or installed on a handheld. See the
 - [App conformance coverage](reference/app-conformance.md)
 - [Supported game-system references](reference/systems/README.md)
 
+- [H700 public facts and limits](reference/h700-public-facts.md)
+
 ## Build, delivery and startup
 
 - [Host suite scheduling](CLOUD_HOST_RUNNER.md)
