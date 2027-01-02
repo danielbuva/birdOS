@@ -229,3 +229,16 @@ sync-dav.py frame-power.py ahead-screen.py scraper.py desktop-migration.py insta
 update-path.py source-system.sh save-adoption.py menu-first.py a53-kept.py app-kit.py
 update-selected-step.py bird-boot.py selection.py
 """.split()]
+
+# Ordinary external app navigation: private temporary panel, input, home and
+# read-only original fixtures. No download, active timer or service starts.
+PARALLEL.update({
+    "test-conformance-calculator.py",
+    "test-conformance-clock-navigation.py",
+    "test-conformance-free-games-navigation.py",
+    "test-conformance-licenses.py",
+})
+# Measured host fixture lengths in descending order, append without
+# disturbing the existing long-test order.
+LONG += ["test-conformance-calculator.py", "test-conformance-clock-navigation.py",
+         "test-conformance-free-games-navigation.py", "test-conformance-licenses.py"]
