@@ -43,12 +43,14 @@ def convert(raw, fmt, width, height, pitch):
     return bytes(out)
 
 
-def capture(core_path, rom_path, frames, options, geometry=(160,144)):
+def capture(core_path, rom_path, frames, options, geometry=(160,144), inputs=None, checkpoints=None):
     """Fresh process per run, native host, isolated caller-provided working directory."""
     core=C.CDLL(str(core_path))
     format_=0
     pictures=[]
     failures=[]
+    active=set()
+    selected=[]
     option_bytes={k.encode():v.encode() for k,v in options.items()}
 
     @ENV
@@ -96,7 +98,7 @@ def capture(core_path, rom_path, frames, options, geometry=(160,144)):
 
     @INPUT
     def input_state(port,dev,index,ident):
-        return 0
+        return int(port==0 and dev==1 and index==0 and ident in active)
 
     callbacks=[("retro_set_environment",ENV,environment),("retro_set_video_refresh",VIDEO,video),
                ("retro_set_audio_sample",AUDIO,audio),("retro_set_audio_sample_batch",BATCH,batch),
@@ -122,14 +124,18 @@ def capture(core_path, rom_path, frames, options, geometry=(160,144)):
         core.retro_deinit()
         raise RuntimeError("core refused the original cartridge")
     try:
-        for _ in range(frames):
+        for frame in range(frames):
+            active=set(inputs(frame)) if inputs is not None else set()
             core.retro_run()
+            if checkpoints is not None and frame in checkpoints:
+                if not pictures: raise RuntimeError("no picture for requested checkpoint")
+                selected.append(pictures[-1])
     finally:
         core.retro_unload_game()
         core.retro_deinit()
     if failures or len(pictures)<8:
         raise RuntimeError(f"unexpected frontend output: {failures[:3]}, {len(pictures)} pictures")
-    return pictures[-8:]
+    return selected if checkpoints is not None else pictures[-8:]
 
 
 def canonical_dmg(rgb):
