@@ -27,14 +27,15 @@ class Variable(C.Structure):
     _fields_ = [("key", C.c_char_p), ("value", C.c_char_p)]
 
 
-def run(core, rom, options, frames=24):
+def run(core, rom, options, frames=24, inputs=None, checkpoints=None):
     with tempfile.TemporaryDirectory(prefix="nes-video-") as tmp:
-        return _run(core, rom, options, frames, Path(tmp))
+        return _run(core, rom, options, frames, Path(tmp), inputs, checkpoints)
 
 
-def _run(core, rom, options, frames, tmp):
+def _run(core, rom, options, frames, tmp, inputs=None, checkpoints=None):
     library = C.CDLL(str(core.resolve()))
     pixel_format, captured = [0], []
+    active=set(); selected=[]
     directory = str(tmp).encode()
     values = {key.encode(): value.encode() for key, value in options.items()}
 
@@ -80,7 +81,7 @@ def _run(core, rom, options, frames, tmp):
 
     callbacks = (ENV(environment), VIDEO(video), AUDIO(lambda l, r: None),
                  BATCH(lambda samples, count: count), POLL(lambda: None),
-                 INPUT(lambda port, device, index, key: 0))
+                 INPUT(lambda port, device, index, key: int(port==0 and device==1 and index==0 and key in active)))
     for name, callback in zip(("environment", "video_refresh", "audio_sample",
                                "audio_sample_batch", "input_poll", "input_state"), callbacks):
         setter = getattr(library, "retro_set_" + name)
@@ -105,14 +106,18 @@ def _run(core, rom, options, frames, tmp):
         loaded = library.retro_load_game(C.byref(game))
         if not loaded:
             raise RuntimeError("core rejected original NROM")
-        for _ in range(frames):
+        for n in range(frames):
+            active=set(inputs(n)) if inputs is not None else set()
             library.retro_run()
+            if checkpoints is not None and n in checkpoints:
+                if not captured or captured[-1][2] is None: raise RuntimeError("missing full frame at checkpoint")
+                selected.append(captured[-1][2])
         if not captured:
             raise RuntimeError("core produced no video frame")
         last = captured[-1]
         if last[2] is None:
             raise RuntimeError(f"core produced {last[0]}x{last[1]}; require uncropped 256x240")
-        return last[2]
+        return selected if checkpoints is not None else last[2]
     finally:
         if loaded:
             library.retro_unload_game()
