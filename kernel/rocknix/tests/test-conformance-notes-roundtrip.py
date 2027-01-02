@@ -2,13 +2,21 @@
 """BA3: ordinary previous/current Notes writer and reader crossings."""
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
 FIXTURES = Path(__file__).resolve().parent / "conformance/notes"
 sys.path.insert(0, str(FIXTURES))
 from adapter import Notes
-from history import build_previous
+from history import ROOT, REVISION, build_previous
+
+# A shallow checkout may not contain the independently pinned earlier
+# writer. Never substitute the current build or fetch implicitly in a test.
+if subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", REVISION + "^{commit}"],
+                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+    print("SKIP: pinned historical Notes revision unavailable")
+    sys.exit(77)
 
 meaning = json.loads((FIXTURES / "meaning.json").read_text())
 game = meaning["game"]
