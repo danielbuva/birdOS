@@ -726,8 +726,8 @@ Real-time priority 1 changed nothing at rest and was worse at 15 ms under load
 volume bar moving at 12 ms of drawing it lost 0 and 8, against 0 and 0.
 
 **In real games it gains too little to ship.** Same race, accelerator held, 40
-presses a launch, on A, 2026-12-23. Press is the button until the first picture
-handed over after it is on the panel, by the presentation time the kiosk reports.
+presses a launch, on A, 2026-12-23. Press is the button to the first picture handed
+over after it.
 
 | Launch | Press, median | Slowest tenth from | Worst | Pictures in 30 s | Shown for 1 / 2 / 3 / 4 refreshes |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -745,20 +745,6 @@ slowest presses are no better. WipEout gains nothing. A game that gains needs a
 steady drawing time under one refresh, which neither has. So the wait is off, and
 the next try is a port that draws a steady 60 a second, then the camera check
 above. The menu came back after every launch.
-
-**Only a program that waits for the panel can gain** (model, 2027-01-02, the kiosk's own
-[pace code](../kernel/rocknix/stock-root/bird-kiosk-pace.h) against made-up programs, two minutes each):
-
-| Program | Hand-over to scanout, lead 0 | Adaptive |
-| --- | ---: | ---: |
-| Waits for the panel, draws 4 ms | 28.5 ms | 11.9 ms |
-| Waits for the panel, draws 11 ms | 22.0 ms | 5.4 ms |
-| Own clock, 59.94 pictures a second | 9.5 ms | 9.5 ms, never waits |
-| Own clock, 29.97 pictures a second | 9.6 ms | 9.6 ms, never waits |
-
-A program with its own clock slower than the panel's 60.0006 Hz finds no flip pending for most pictures, so they
-already go out at once. And 30 pictures a second never make the 60 in a row that the wait asks for. PPSSPP is such
-a program, so the wait can help it only after its clock follows the panel.
 
 **Two bigger problems showed up.** WipEout Pulse draws about 15 pictures a second in
 this race, and Mario Kart DS 40 to 55 with the CPU about 75% idle. Both cost more
