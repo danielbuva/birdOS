@@ -27,12 +27,22 @@ class Variable(C.Structure):
     _fields_ = [("key", C.c_char_p), ("value", C.c_char_p)]
 
 
-def run(core, rom, options, frames=24, inputs=None, checkpoints=None):
+class Geometry(C.Structure):
+    _fields_ = [(name,C.c_uint) for name in ('base_width','base_height','max_width','max_height')] + [('aspect_ratio',C.c_float)]
+
+class Timing(C.Structure):
+    _fields_ = [('fps',C.c_double),('sample_rate',C.c_double)]
+
+class AV(C.Structure):
+    _fields_ = [('geometry',Geometry),('timing',Timing)]
+
+
+def run(core, rom, options, frames=24, inputs=None, checkpoints=None, with_av=False):
     with tempfile.TemporaryDirectory(prefix="nes-video-") as tmp:
-        return _run(core, rom, options, frames, Path(tmp), inputs, checkpoints)
+        return _run(core, rom, options, frames, Path(tmp), inputs, checkpoints, with_av)
 
 
-def _run(core, rom, options, frames, tmp, inputs=None, checkpoints=None):
+def _run(core, rom, options, frames, tmp, inputs=None, checkpoints=None, with_av=False):
     library = C.CDLL(str(core.resolve()))
     pixel_format, captured = [0], []
     active=set(); selected=[]
@@ -106,6 +116,9 @@ def _run(core, rom, options, frames, tmp, inputs=None, checkpoints=None):
         loaded = library.retro_load_game(C.byref(game))
         if not loaded:
             raise RuntimeError("core rejected original NROM")
+        if with_av:
+            av=AV();library.retro_get_system_av_info.argtypes=[C.POINTER(AV)]
+            library.retro_get_system_av_info.restype=None;library.retro_get_system_av_info(C.byref(av))
         for n in range(frames):
             active=set(inputs(n)) if inputs is not None else set()
             library.retro_run()
@@ -117,7 +130,8 @@ def _run(core, rom, options, frames, tmp, inputs=None, checkpoints=None):
         last = captured[-1]
         if last[2] is None:
             raise RuntimeError(f"core produced {last[0]}x{last[1]}; require uncropped 256x240")
-        return selected if checkpoints is not None else last[2]
+        observed=selected if checkpoints is not None else last[2]
+        return (observed,av.timing.fps) if with_av else observed
     finally:
         if loaded:
             library.retro_unload_game()

@@ -8,7 +8,7 @@ module=importlib.util.module_from_spec(spec);sys.modules[spec.name]=module;spec.
 Code=module.Code
 
 
-def build():
+def build(timing=False):
     c=Code();em,addr=c.emit,c.instruction_addr
     def store(a,v):em(0xa9,v);addr(0x8d,a)
     def ppu(a):store(0x2006,a>>8);store(0x2006,a&255)
@@ -22,12 +22,25 @@ def build():
     em(0x88);c.reference(0xd0,'clear',True)
     # Universal color 0 = white, color 1 = black; one invariant black tile.
     ppu(0x3f00);store(0x2007,0x30);store(0x2007,0x0f);store(0x2007,0x10);store(0x2007,0x20)
-    ppu(0x2009);store(0x2007,1)
+    ppu(0x2011 if timing else 0x2009);store(0x2007,1)
     addr(0x2c,0x2002);wait('ready');store(0x2005,0);store(0x2005,0);store(0x2000,0);store(0x2001,0x0a)
-    wait('frame');store(0x4016,1);store(0x4016,0)
-    ppu(0x2000);em(0xa2,8)
-    c.mark('read');addr(0xad,0x4016);em(0x29,1);addr(0x8d,0x2007);em(0xca);c.reference(0xd0,'read',True)
-    store(0x2005,0);store(0x2005,0);store(0x2000,0);c.reference(0x4c,'frame')
-    c.mark('nmi');em(0x40);c.mark('irq');em(0x40)
+    if timing:
+        store(0x0000,0);store(0x0001,0);store(0x2000,0x80)
+        c.mark('idle');c.reference(0x4c,'idle')
+        c.mark('nmi');em(0x48,0xE6,0)  # PHA; INC low count
+        c.reference(0xD0,'no_carry',True);em(0xE6,1);c.mark('no_carry')
+        addr(0x2c,0x2002);ppu(0x2000)
+        for i in range(16):
+            em(0xA5,i//8,0x29,1<<(i%8))
+            for _ in range(i%8):em(0x4A)
+            addr(0x8D,0x2007)
+        store(0x2005,0);store(0x2005,0);store(0x2000,0x80);em(0x68,0x40)
+    else:
+        wait('frame');store(0x4016,1);store(0x4016,0)
+        ppu(0x2000);em(0xa2,8)
+        c.mark('read');addr(0xad,0x4016);em(0x29,1);addr(0x8d,0x2007);em(0xca);c.reference(0xd0,'read',True)
+        store(0x2005,0);store(0x2005,0);store(0x2000,0);c.reference(0x4c,'frame')
+        c.mark('nmi');em(0x40)
+    c.mark('irq');em(0x40)
     chr=bytearray(8192);chr[16:24]=bytes([255])*8
     return b'NES\x1a'+bytes((1,1,1,0))+bytes(8)+c.finish()+chr
