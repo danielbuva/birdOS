@@ -272,3 +272,16 @@ LONG += [
     "test-kit-hint-ordinary.py",
     "test-clock-fields-ordinary.py",
 ]
+
+# Ordinary display helper and native text-only states. Private in-memory
+# outputs; no app main, network, device, media decode or jobs are invoked.
+PARALLEL.update({
+    "test-browser-display-ordinary.py",
+    "test-media-text-audit.py",
+    "test-ordinary-empty-text-audit.py",
+})
+LONG += [
+    "test-media-text-audit.py",
+    "test-ordinary-empty-text-audit.py",
+    "test-browser-display-ordinary.py",
+]
