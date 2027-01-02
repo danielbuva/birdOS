@@ -3,6 +3,10 @@
 Internet radio, as an optional [app](../../docs/APPS.md). The RG34XX-SP has no FM receiver that
 we know of, so stations come over Wi-Fi.
 
+Radio and [background playback](../../docs/MUSIC.md) check the server
+certificate on HTTPS streams using the system trust store. Plain HTTP
+stations still work without server authentication.
+
 State: the [app recipe](build.sh) builds Radio, and the
 [app store build list](../../tools/apps/list.tsv) includes it. That list alone
 does not establish a published or installed package. [Native display tests](../../kernel/rocknix/tests/test-radio-screen-size.py)

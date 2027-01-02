@@ -49,7 +49,7 @@ the display-on command from the end of the backlight wait.
 ## A card build
 
 `BIRD_DEVICE=rg35xxsp` goes to the `kernel`, `apps`, `dsperate`, `providers` (or
-`native-apps` for `system-native`), system image (such as
+`native-apps` for `system-native`), `saves`, system image (such as
 `system-full`) and `boot-test` steps of `tools/system/build.sh`
 and to the `start` step and the signing of the card files. Use it for the
 [Welcome start program](../apps/welcome/start/build.sh) too. Build the menu hosts

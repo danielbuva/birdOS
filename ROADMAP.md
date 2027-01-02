@@ -14,7 +14,9 @@ in use have independent identities.
   the development configuration described here. The RG35XX H, CubeXX
   and RG28XX remain incomplete ports.
 - [Boot](ACTIVE_PATH.md) starts the menu before all of Linux has arrived.
-  A split kernel has a whole fallback in the same build.
+  The [native continuation](docs/NATIVE_EARLY_INIT.md) takes ordinary
+  split boots from the menu to PID 1. A split kernel has a whole fallback
+  in the same build. The setup and recovery script stays available.
   [Update recovery](docs/ONE_BUILD_UPDATE.md) can also return to the
   previous build. Those are separate ways back.
 - [Menus](docs/FRONTENDS.md) share the catalog, settings, game list
@@ -29,14 +31,12 @@ in use have independent identities.
 
 ## Active engineering objectives
 
-1. **Native startup and whole-system scheduling.** The native early entry
-   runs today. The shell continuation is interim. The
-   [native continuation](docs/NATIVE_EARLY_INIT.md) removed substantial
-   userspace work in emulation and then met kernel code still in transit.
-   Revisit kernel block order, storage, core utilization, driver deadlines,
-   file preparation, launcher ownership and PID 1 together. Measure the
-   first useful action as well as the readiness file. Preserve the script
-   recovery path, protected initialization windows and every refusal test.
+1. **Native startup and whole-system scheduling.** Track the first
+   useful button action through to the program it opens. Measure storage,
+   application readiness and supervisor adoption separately. Keep the
+   kernel blocks needed for input and handoff available in time. Check
+   the script fallback, protected initialization windows and refusal
+   paths whenever the schedule changes.
 2. **Application and emulator lifecycle.** Trace the first playable
    picture, sound, input, restore and return. Evaluate setup by its first
    consumer. Keep [timing trials](tools/a53/press/README.md) isolated.

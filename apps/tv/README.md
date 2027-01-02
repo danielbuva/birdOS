@@ -90,7 +90,8 @@ and to mpv through its socket (never on a command line), and written to no log. 
 file on the card with the channel's address in it, like the list it came from. A list is
 untrusted: only `http` and `https` addresses are ever opened.
 
-A list and a guide fetched over HTTPS are taken only from a server whose certificate is good.
+For HTTPS, the list, guide and video players check the server certificate.
+The media player uses the system trust store. Plain HTTP offers no server authentication.
 
 ## Parts
 
