@@ -11,7 +11,8 @@ import sys
 import tempfile
 import time
 
-APPS = ('calculator', 'picture', 'battery', 'shortcuts', 'clock', 'playtime', 'files', 'radio', 'tv')
+APPS = ('calculator', 'picture', 'battery', 'shortcuts', 'clock', 'playtime', 'files', 'radio', 'tv', 'terminal')
+TERMINAL_PIN = '28a3d6e7752fb99b1c91f73aa46a6ef67ae7ab531e45df9e8f983b3be19c5e9a'
 
 
 def inventory(folder):
@@ -19,7 +20,20 @@ def inventory(folder):
             for p in sorted(folder.rglob('*')) if p.is_file()}
 
 
-def build(repo, parent, app, compiler, stamp):
+def terminal_files(folder):
+    trees = [p for n in ('libvterm/src','libvterm/include') for p in (folder/n).rglob('*') if p.is_file()]
+    return sorted(trees + [folder/n for n in ('libvterm/tbl2inc_c.pl','libvterm/LICENSE',
+                  'spleen/spleen-8x16.bdf','spleen/spleen-12x24.bdf','spleen/LICENSE')],key=lambda p:p.relative_to(folder).as_posix())
+
+
+def terminal_digest(folder):
+    digest = hashlib.sha256()
+    for path in terminal_files(folder):
+        digest.update(path.relative_to(folder).as_posix().encode()+b'\0'+hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def build(repo, parent, app, compiler, stamp, terminal_inputs=None):
     source = parent / 'source'
     (source / 'apps').mkdir(parents=True)
     shutil.copy2(repo / 'LICENSE', source / 'LICENSE')
@@ -44,14 +58,23 @@ def build(repo, parent, app, compiler, stamp):
     (source / 'launcher').mkdir()
     for header in ('bird-device-contract', 'bird-dpad-mode', 'bird-hint', 'bird-label', 'bird-menu-dim', 'bird-page-out', 'bird-words', 'bird-layout', 'bird-page-radio'):
         shutil.copy2(repo / 'launcher' / (header + '.h'), source / 'launcher' / (header + '.h'))
-    for path in source.rglob('*'):
+    cwd=source
+    if app=='terminal':
+        cwd=parent/'build';cwd.mkdir()
+        for path in terminal_files(terminal_inputs):
+            dest=cwd/path.relative_to(terminal_inputs);dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(path,dest)
+    for path in parent.rglob('*'):
         if path.is_file():
             os.utime(path, (stamp, stamp))
     out = parent / 'package'
     env = dict(os.environ, CC=compiler, CC_STATIC=compiler, CPU='-mcpu=cortex-a53', LC_ALL='C', TZ='UTC', SOURCE_DATE_EPOCH=str(stamp))
     subprocess.run(['bash', str(source / 'apps' / app / 'build.sh'), str(out)],
-                   check=True, env=env, cwd=source, timeout=180)
-    return inventory(out)
+                   check=True, env=env, cwd=cwd, timeout=180)
+    result=inventory(out)
+    if app=='terminal':
+        font=subprocess.check_output([sys.executable,'-B',str(source/'apps/terminal/font.py'),str(cwd/'spleen')],env=env,timeout=30)
+        result['@generated/font.h']=(0o644,font)
+    return result
 
 
 def first_difference(left, right):
@@ -66,7 +89,15 @@ def main():
     parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[3])
     parser.add_argument('--compiler', default=os.environ.get('BIRD_REPRO_CC', 'aarch64-linux-gnu-gcc'))
     parser.add_argument('--app', choices=APPS, action='append')
+    parser.add_argument('--terminal-inputs',type=Path,help='explicit pinned extracted libvterm and Spleen source directory')
+    parser.add_argument('--terminal-inputs-sha256',default=TERMINAL_PIN)
     args = parser.parse_args()
+    chosen=args.app or APPS[:-1]
+    if 'terminal' in chosen:
+        if args.terminal_inputs is None or not args.terminal_inputs.is_dir():
+            print('SKIP: terminal requires separately available pinned sources');return 77
+        if terminal_digest(args.terminal_inputs)!=args.terminal_inputs_sha256:
+            print('SKIP: terminal source bytes differ from explicit pin');return 77
     compiler = shutil.which(args.compiler)
     if not compiler:
         print('SKIP: AArch64 compiler unavailable')
@@ -76,12 +107,12 @@ def main():
     if not target.startswith('aarch64'):
         raise SystemExit(f'expected AArch64 compiler, got {target}')
     print('COMPILER', subprocess.check_output([compiler, '--version'], text=True).splitlines()[0])
-    for app in args.app or APPS:
+    for app in chosen:
         with tempfile.TemporaryDirectory(prefix='bird-repro-a-') as a, tempfile.TemporaryDirectory(prefix='bird-repro-other-b-') as b:
             start = time.time_ns()
-            left = build(args.repo.resolve(), Path(a), app, compiler, 946684800)
+            left = build(args.repo.resolve(), Path(a), app, compiler, 946684800, args.terminal_inputs)
             second = time.time_ns()
-            right = build(args.repo.resolve(), Path(b), app, compiler, 1577836800)
+            right = build(args.repo.resolve(), Path(b), app, compiler, 1577836800, args.terminal_inputs)
             assert left and left.keys() == right.keys(), (app, left.keys(), right.keys())
             for name, (mode, data) in left.items():
                 other_mode, other_data = right[name]

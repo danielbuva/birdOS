@@ -67,3 +67,30 @@ root and the same `-ffile-prefix-map` as Radio. Both independent package
 builds now match, 3 files and 155,928 bytes total; program 136,600 bytes
 (unchanged size). Build ID is naturally deterministic after the path fix;
 no output normalization. Nine app recipes now have repeat witnesses.
+
+## CF1e / CF2b: Terminal package and Spleen-generated font
+
+Opt-in independent-source repeat using Terminal's declared libvterm v0.3.3
+(commit `9d6d2112335080312ef8c36667fa717ded4f7daf`) and Spleen 2.2.0
+(commit `0493c34e22791824767c618fed42c434b477662c`). Use their exact extracted
+source directories under a disposable input folder. The check pins the 24
+actual source files consumed by this recipe (libvterm `src/`, `include/`,
+`tbl2inc_c.pl`, license, Spleen 8x16 and 12x24 BDFs and license): sorted relative
+UTF-8 path + NUL + SHA256 digest, aggregate
+`28a3d6e7752fb99b1c91f73aa46a6ef67ae7ab531e45df9e8f983b3be19c5e9a`.
+The original cloud extraction had been obtained from the pinned public source;
+no network acquisition, no terminal execution or shell access in this run.
+
+```
+python3 -B kernel/rocknix/tests/test-conformance-app-reproducibility.py --compiler /path/to/aarch64-linux-gnu-gcc --app terminal --terminal-inputs /path/to/pinned-extracted-source
+```
+
+Jan 2 2027 AArch64 GCC14.2.0-19: two true independent package builds
+matched all five output files (221,931 bytes; executable 200,192), plus
+independently generated font.h 147,343 bytes,
+SHA-256 `c8e2159cec60080b28dbf9003d5bebadd9da7199d4332832ee9e4c962b4990c2`.
+All file modes and bytes identical; no first differing byte. The retained
+source hash is checked before any build. Missing or different explicitly
+pinned inputs skip77. No recipe change or output normalization needed;
+Current measured scope is ten app build recipes and one additional standalone
+font generator, not a reproducible full SYSTEM. No physical or shell activity.
