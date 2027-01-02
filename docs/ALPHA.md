@@ -6,7 +6,7 @@ to download. When there is, install it with
 
 ## Known problems
 
-They also hold for 0.1.0-dev.1, a development build for a few people before the alpha.
+They also hold for the development builds that a few people are trying before the alpha.
 
 - **A console with the newer screen may stay black.** birdOS has only run on the first
   screen type. If yours stays black, put your original card back and tell us.
@@ -22,8 +22,8 @@ They also hold for 0.1.0-dev.1, a development build for a few people before the 
 - **Joining Wi-Fi is barely tested**, on very few networks. PortMaster needs it to
   download games.
 - **The console may restart by itself.** We saw it once and do not know why.
-- **DraStic is not included.** Nintendo DS games open with DSperate, which is new and few games were tried in it. You can
-  [add your own copy of DraStic](INSTALL.md#add-your-games).
+- **DraStic is not included.** For Nintendo DS games, add DSperate when you set up your card. It is new and only a few
+  games have been tried in it. You can also [add your own copy of DraStic](INSTALL.md#add-your-games).
 - **There is no TV output yet.**
 - **Many game systems were never tried on a console with this version.** Tell us
   which ones work.

@@ -222,15 +222,14 @@ static const struct service services[] = {
     { .name = "bird-parts", .kind = ONESHOT, .after = "rocknix-autostart", .ignore_failure = true,
       .wait_ms = 4000, .argv = ARGV("/usr/bin/bird-scope", "parts") },
 #endif
-    /* A game chosen before the shell (essway) is there (bird-first.h): a start
-     * straight into the last game, whose menu has ended by now and left this
-     * file. On B 0.1 s to the game's picture with /init's quick hand-over
-     * (docs/APPS_READY_PATH.md). The same if somebody chose a game before PID 1
-     * comes to this line. In any other start the file isn't there yet,
-     * no program runs for it, and the shell starts the game. */
+    /* The menu opens its game request before publishing action 10. Look
+     * for the request, not the action common to every early tool. This is
+     * only a hint. bird-first.h waits for that launcher to leave and checks
+     * the final request and action again before racing the shell to claim it.
+     * A choice after this check goes through the supervisor as usual. */
     { .name = "bird-first-game", .kind = ONESHOT, .after = "rocknix-automount seatd", .ignore_failure = true,
       /* Shorter than essway's, whose shell waits for a stuck one to be killed. */
-      .if_exists = "/run/bird/bird-launch-action", .stop_ms = 18000,
+      .if_exists = "/run/bird/bird-launch-request", .stop_ms = 18000,
       .argv = ARGV("/usr/bin/bird-scope", "first") },
     /* A game may start now, and would wait at about 200 places for the card
      * and the unpacking. Bring RetroArch, its libraries and the driver into

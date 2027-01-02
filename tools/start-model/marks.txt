@@ -1,3 +1,5 @@
+0eec9c3da44f0c54  tools/system/bird-init.h:.if_exists
+eb710405a008ad76  tools/system/bird-init.h:.unless_exists
 a9c9ef5b2616414f  tools/system/bird-init.c:settled
 4fa7efa4acc61599  tools/system/bird-init.c:pull
 d5f5c50eabdeb4aa  tools/system/bird-init.c:not_failed

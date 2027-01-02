@@ -222,6 +222,24 @@ NOT_STORED, STORED = "The card didn't store this game's save", "This game's save
 UNDO = "CHECK_UNDO" in os.environ
 
 
+def paused_snapshot(game):
+    if game.clock:
+        return
+    # This cartridge finishes its save before we hold the game. No
+    # further frame can confirm the last sector or trigger a flush.
+    prior = bytes(range(256)) * 32
+    game.rom.write_bytes(cartridge(finite=True))
+    game.put({"Pair.srm": prior})
+    game.run(commands="25 PAUSE_TOGGLE;35 PAUSE_THEN_CUT", interval=1, frames=88, status=-signal.SIGKILL)
+    after = plain(game.srm)
+    assert counters(after) == (counters(prior)[0] + 4096, 4096), counters(after)
+    assert after[7:] == prior[7:]
+    assert [plain(p) for p in game.save.glob("Pair.srm.before-*")] == [prior]
+    game.rom.write_bytes(cartridge())
+    game.put({})
+    print("PASS a paused game and its earlier cartridge save survive a cut", flush=True)
+
+
 def retry_sync(game):
     if game.clock or "CHECK_DISPOSABLE_RUN" not in os.environ:
         return
@@ -231,7 +249,9 @@ def retry_sync(game):
     for mode, status in (("once", 0), ("always", 74)):
         game.put({})
         owner = os.urandom(16).hex()
-        log = game.run(owner=owner, interval=1, frames=88, battery_sync=mode, status=status)
+        # Even at a one-second interval the writer needs 45 more
+        # frames to confirm a quiet save. Stop before the next retry.
+        log = game.run(owner=owner, interval=1, frames=132, battery_sync=mode, status=status)
         assert log.count("Failing battery directory sync") == (2 if status else 1), log[-1800:]
         assert "Autosave failed" in log
         pending = Path("/run/bird/unsaved-" + owner)
@@ -298,6 +318,7 @@ def failed_close(game):
 
 
 def check(game):
+    paused_snapshot(game)
     retry_sync(game)
     failed_close(game)
     # One coherent session after another.
@@ -459,7 +480,7 @@ def check(game):
     # A periodic writer must start with the selected slot's bytes as its
     # comparison point. Restoring them isn't an in-game save.
     saved = game.files()
-    assert RESUMED in game.run(interval=1, frames=88)
+    assert RESUMED in game.run(interval=1, frames=132)
     assert game.srm.read_bytes() == newer, (total, game.count())
     assert counters(battery(plain(game.auto))) == (4096, 4096)
 
@@ -548,16 +569,18 @@ def check(game):
     print("PASS", len(steps), "stops in a first session", flush=True)
 
     # Periodic battery writes during play, with a power cut after each one. This game
-    # never stops writing, so its first one is due after 1.8 seconds and the next after 2.8.
+    # never stops writing. Even with a one-second interval, each of
+    # eight rechecks takes at least 45 frames (about 0.8 s here).
+    # Leave time for all eight, then end during the following round.
     game.put(first)
-    game.run(interval=1, frames=138)
+    game.run(interval=1, frames=510)
     game.coherent()
     steps = game.steps.read_text().splitlines()
     # One publication during play and a later one at exit.
     assert sum(line.endswith("/Pair.srm") and " rename " in line for line in steps) == 2, steps
     for n in range(1, len(steps) + 1, 2):
         game.put(first)
-        game.run(interval=1, frames=138, stop=n)
+        game.run(interval=1, frames=510, stop=n)
         saved = counters(plain(game.srm))[0]
         assert saved >= one[0]
         game.run()

@@ -756,6 +756,18 @@ its C library and the card's repair program, 377 of 537 KB packed (M) or 16 ms o
   source test's. Two things had to change: a check's stand-in for the menu now waits for the start's deadline, which the small `/init` sets after the menu, and
   [check-first-press.py](../tools/cloud/check-first-press.py), which starts the signed build, no longer begins with a shell script. Tried in the emulator with one part and with two: a whole start up to SYSTEM, two games and back.
   With two parts also a start with a person's own Home and one with a theme (Dunnock). A whole release.sh with the switch on is owed.
+- **Recovery across builds.** On the RG34XX-SP H700 guest, add
+  `OLDER=/path/to/previous/boot` to the two-kernel check with `SPLIT`,
+  `WHOLE`, `IN_TWO=1` and `CARD18=150`. Leave `SPLIT_CARD` and
+  `KERNEL_FIRST` unset. Run the ordinary suite separately. Both builds
+  must use the same hardware and loader contract. The seven cases boot
+  each previous kernel as a control and check the previous build after
+  damage to a trial, a hang, a failed second attempt, a bad START and
+  failure of both current kernels. The fixture uses the previous tree,
+  START, kernels, middle and late code and small `/init`. It substitutes
+  observers in a disposable archive after checking that FAST belongs with
+  its late part. This tests selection and arrival in userspace. The
+  updater tests separately cover signature checks and interrupted writes.
 
 ### Start code late too
 

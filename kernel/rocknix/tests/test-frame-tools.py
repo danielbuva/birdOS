@@ -204,13 +204,16 @@ class Runahead(unittest.TestCase):
         self.assertEqual(set(rows), set(runahead.MODES))
         return status, {m: {k for k in runahead.KINDS if r[k]["different"]} for m, r in rows.items()}
 
-    def test_repair_with_a_switch(self):
-        recipe = (ROOT / "tools/system/cores.sh").read_text()
-        for core in runahead.MENDED:
-            # The row for the switch lists less than the one without, and is what the build asks for.
-            self.assertLess(set(runahead.MENDED[core][2]), set(runahead.CORES[core][2]))
-            self.assertIn(f"\n{core}_rest=", recipe)
-        self.assertIn('check-runahead.py --mended --frames 1000 "$dest/mgba_libretro.so"', recipe)
+    def test_gba_restore_is_checked_without_permitting_run_ahead(self):
+        system = ROOT / "tools/system"
+        recipe = (system / "cores.sh").read_text()
+        self.assertEqual(runahead.differences("mgba", "ahead"), ("battery",))
+        for mode in ("plain", "restore", "preempt"):
+            self.assertEqual(runahead.differences("mgba", mode), ())
+        self.assertIn('recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0', recipe)
+        self.assertIn('if [[ $core = mgba ]] || grep', recipe)
+        self.assertIn('check-runahead.py --frames 1000 "$dest/${core}_libretro.so"', recipe)
+        self.assertNotIn('"mgba"', (system / "bird-exact.patch").read_text())
 
     def test_allocator_observer_preserves_ordinary_replay(self):
         libc, version = platform.libc_ver()

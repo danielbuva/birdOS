@@ -94,6 +94,9 @@ def walk(root):
 def mark(p):
     st = os.lstat(p)
     return [st.st_size, st.st_mtime_ns] + ([os.readlink(p)] if stat.S_ISLNK(st.st_mode) else [])
+# The library scanner may replace this derived index after the menu
+# reopens. Check even a same-size, same-second replacement by content.
+MARKS = D+'/Bird/library/address-marks.json'
 def sheet():   # every file of the card, small ones with their sum
     o = {}; m = {w for _, _, w in mounts()}
     for top in (D, '/storage'):
@@ -103,7 +106,12 @@ def sheet():   # every file of the card, small ones with their sum
             for x in ds: o[d+'/'+x+'/'] = 0
             for f in fs:
                 p = d+'/'+f; st = os.lstat(p); s = ['link', os.readlink(p)] if stat.S_ISLNK(st.st_mode) else None
-                if stat.S_ISREG(st.st_mode) and st.st_size <= 16*MB and (save(p) or '/state/' in p):
+                if p == MARKS and stat.S_ISREG(st.st_mode) and st.st_size <= 16*MB:
+                    with open(p, 'rb') as h:
+                        digest = hashlib.sha256()
+                        while b := h.read(MB): digest.update(b)
+                        s = digest.hexdigest()
+                elif stat.S_ISREG(st.st_mode) and st.st_size <= 16*MB and (save(p) or '/state/' in p):
                     h = os.open(p, os.O_RDONLY); s = hashlib.sha256()
                     while b := os.read(h, MB): s.update(b)
                     os.posix_fadvise(h, 0, 0, os.POSIX_FADV_DONTNEED); os.close(h); s = s.hexdigest()[:16]
@@ -180,6 +188,10 @@ def off():
     menu()
     for how, p in c: say(f'in memory only, {how}: {p}')
     a, b = json.load(open(S+'/before')), sheet(); d = [p for p in sorted(set(a) | set(b)) if a.get(p) != b.get(p)]
+    if (MARKS in d and MARKS in a and MARKS in b and a[MARKS][0] == b[MARKS][0] and
+            isinstance(a[MARKS][2], str) and a[MARKS][2] == b[MARKS][2]):
+        say('library index timestamp changed, content identical')
+        d.remove(MARKS)
     own = lambda p: 'radios' if any(inside(p, x) for x in LIVE) else 'logs' if inside(p, D+'/Bird/log') else 'image of /storage' if p == D+'/Bird/runtime/storage.ext4' else None
     for w in ('radios', 'logs'):   # written by programs that ran before the trial. No names: they hold addresses
         n = sum(own(p) == w for p in d)

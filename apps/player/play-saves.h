@@ -233,7 +233,7 @@ static struct {
         void *data;
         size_t size;
         const char *path;
-        bool changed, write, bad;
+        bool changed, write, bad, protect;
         unsigned looks;
         struct bird_ram_watch watch;
     } part[2];
@@ -250,8 +250,11 @@ static void *battery_write(void *unused)
 {
     (void)unused;
     for (int i = 0; i < 2; i++)
-        if (battery.part[i].write)
-            battery.part[i].bad = !bird_ram_write(battery.part[i].path, battery.part[i].data, battery.part[i].size, false, NULL);
+        if (battery.part[i].write) {
+            battery.part[i].bad = !bird_ram_write(battery.part[i].path, battery.part[i].data,
+                battery.part[i].size, false, NULL, battery.part[i].protect);
+            battery.part[i].protect &= battery.part[i].bad;
+        }
     atomic_store(&battery.done, true);
     return NULL;
 }
@@ -279,7 +282,7 @@ static void battery_join(void)
 
 /* Copy between pictures so the writer needs no lock on the core. A part
  * is ready when quiet or when it keeps changing the same bytes. */
-static bool battery_copy(void)
+static bool battery_copy(bool paused)
 {
     bool any = false;
     for (unsigned i = 0; i < task_save_files->size; i++) {
@@ -306,7 +309,9 @@ static bool battery_copy(void)
             battery.part[i].path = ram.path;
             battery.part[i].changed = moved = true;
         }
-        battery.part[i].write = (battery.part[i].changed || battery.part[i].bad) && (!moved || repeats);
+        battery.part[i].write = (battery.part[i].changed || battery.part[i].bad) && (paused || !moved || repeats);
+        if (paused && battery.part[i].write)
+            battery.part[i].protect = true;
         battery.part[i].changed &= !battery.part[i].write;
         if (battery.part[i].changed)
             battery.part[i].looks++;
@@ -317,16 +322,34 @@ static bool battery_copy(void)
     return any;
 }
 
+static bool battery_ready(void)
+{
+    if (!autosave_state.list)
+        return false;
+    if (battery.running) {
+        if (!atomic_load(&battery.done))
+            return false;
+        battery_join();
+    }
+    return true;
+}
+
+static void battery_start(bool paused)
+{
+    const bool any = battery_copy(paused);
+    battery.pictures = battery.part[0].changed || battery.part[1].changed ? BATTERY_PICTURES : 0;
+    atomic_store(&battery.done, false);
+    if (any && !(battery.running = !pthread_create(&battery.thread, NULL, battery_write, NULL))) {
+        battery_write(NULL);
+        battery_tell();
+    }
+}
+
 /* Between two pictures. */
 static void battery_step(void)
 {
-    if (!autosave_state.list)
+    if (!battery_ready())
         return;
-    if (battery.running) {
-        if (!atomic_load(&battery.done))
-            return;
-        battery_join();
-    }
     if (battery.pictures) {
         if (--battery.pictures)
             return;
@@ -336,14 +359,24 @@ static void battery_step(void)
             return;
         battery.next = now + BATTERY_SECONDS;
     }
-    const bool any = battery_copy();
-    if (battery.part[0].changed || battery.part[1].changed)
-        battery.pictures = BATTERY_PICTURES;
-    atomic_store(&battery.done, false);
-    if (any && !(battery.running = !pthread_create(&battery.thread, NULL, battery_write, NULL))) {
-        battery_write(NULL);
-        battery_tell();
-    }
+    battery_start(false);
+}
+
+/* We own the menu loop and know when the game stops. Its normal poll
+ * supplies the clock. No extra timer or checks on the playing path. */
+enum { BATTERY_PAUSE = 8 };
+struct battery_pause { int64_t due; bool tried; };
+
+static void battery_menu(struct battery_pause *pause, int64_t now)
+{
+    if (!battery_ready() || now < pause->due)
+        return;
+    if (pause->tried && !battery.part[0].bad && !battery.part[1].bad)
+        return;
+    battery_start(true);
+    battery.next = seconds() + BATTERY_SECONDS;
+    pause->tried = true;
+    pause->due = now + BATTERY_SECONDS * 1000000000LL;
 }
 
 static void autosave_stop(bool last)
@@ -359,10 +392,10 @@ static void command_event(int what, void *data)
     /* From here on only what the game changes is written. After an older state was loaded
      * the card has the newer battery file, and keeps it until the game saves. */
     battery.pictures = 0;
-    battery_copy();
+    battery_copy(false);
     for (unsigned i = 0; i < 2; i++) {
         battery.part[i].looks = 0;
-        battery.part[i].changed = false;
+        battery.part[i].changed = battery.part[i].protect = false;
         battery.part[i].bad = i < task_save_files->size && battery.part[i].size &&
             bird_ram_retry(i, battery.part[i].data, battery.part[i].size);
     }
