@@ -332,11 +332,13 @@ def core_rows(built: dict, by_id: dict) -> list:
     """A row for each emulator that is a part of its own, by the systems it plays."""
     sizes = {line.split("\t")[0]: int(line.split("\t")[1])
              for line in DOWNLOADS.read_text().splitlines() if line and not line.startswith("#")}
+    consumers = {part: [] for part in built if part.startswith("core-")}
+    for option in by_id.values():
+        for part in dict.fromkeys(option["packs"]):
+            if part in consumers:
+                consumers[part].append(option)
     rows = []
-    for part in built:
-        if not part.startswith("core-"):
-            continue
-        users = [o for o in by_id.values() if part in o["packs"]]
+    for part, users in consumers.items():
         if not users:
             raise SystemExit(f"offer: no system uses the part {part}")
         rows.append({"id": part, "part": part, "bytes": sizes[part], "name": listed([o["name"] for o in users]),
