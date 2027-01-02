@@ -119,6 +119,15 @@ cores_prepare_source() {
         a5200)
             recipe_patch "$recipe/a5200-analog-response.patch" -p1 --fuzz=0
             recipe_patch "$recipe/a5200-rgb565.patch" -p1 --fuzz=0 ;;
+        freeintv)
+            sed -i 's/\r$//' src/cart.c src/memory.[ch]
+            recipe_patch "$recipe/freeintv-method4-ram.patch" -p1 --fuzz=0 ;;
+        o2em)
+            sed -i 's/\r$//' src/vdc.c
+            recipe_patch "$recipe/o2em-quad-height.patch" -p1 --fuzz=0 ;;
+        prosystem)
+            sed -i 's/\r$//' core/Cartridge.c
+            recipe_patch "$recipe/prosystem-mapper-bits.patch" -p1 --fuzz=0 ;;
         arq_gba)
             recipe_patch "$recipe/arqgba-crc.patch" -p1 --fuzz=0
             recipe_patch "$recipe/arqgba-arrive.patch" -p1 --fuzz=0

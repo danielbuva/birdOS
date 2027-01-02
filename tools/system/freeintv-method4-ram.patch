@@ -1,0 +1,71 @@
+Adapted from libretro/FreeIntv 0e0e58503386304c5e7ac860c135583bc52e2e49 (GPL-2.0-or-later).
+Normalize the three exact pinned CRLF source files to LF before applying.
+
+--- a/src/cart.c
++++ b/src/cart.c
+@@ -209,7 +209,7 @@
+ void load4()
+ {
+ 	loadRange(0x5000, 0x6FFF);
+-	// [memattr] $D000 - $D3FF = RAM 8 // automatic 
++	d000_ram = 1; /* $D000-$D3FF = RAM 8 */
+ }
+ 
+ void load5()
+--- a/src/memory.c
++++ b/src/memory.c
+@@ -24,6 +24,8 @@
+ #include "ivoice.h"
+ 
+ unsigned int Memory[0x10000];
++
++int d000_ram = 0; /* 1 = $D000-$D3FF is 8-bit RAM */
+ 
+ int stic_and[64] = {
+     0x07ff, 0x07ff, 0x07ff, 0x07ff, 0x07ff, 0x07ff, 0x07ff, 0x07ff,
+@@ -55,6 +57,10 @@
+     // Ignore writes to protected ROM spaces
+     // Note: B17 Bomber manages to write on EXEC ROM (it will crash if unprotected)
+     switch (adr >> 11) {
++        case 0x1a:  /* D000-D7FF */
++            if (d000_ram && adr <= 0xD3FF)
++                Memory[adr] = val & 0xFF; /* RAM 8 */
++            return;
+         case 0x02:  /* Exec ROM */
+         case 0x03:
+         case 0x06:  /* GROM */
+@@ -65,7 +71,6 @@
+         case 0x14:  /* A000-A7FF */
+         case 0x15:  /* A800-AFFF */
+         case 0x16:  /* B000-B7FF */
+-        case 0x1a:  /* D000-D7FF */
+         case 0x1b:  /* D800-DFFF */
+         case 0x1c:  /* E000-E7FF */
+         case 0x1d:  /* E800-EFFF */
+@@ -146,12 +151,15 @@
+ 		val = val & 0xFF;
+ 	}
+ 
++	if (adr >= 0xD000 && adr <= 0xD3FF && d000_ram)
++		val &= 0xFF; /* RAM 8 */
+ 	return val;
+ }
+ 
+ void MemoryInit()
+ {
+ 	int i;
++	d000_ram = 0; /* reset per-cart flags before loading new cart */
+ 	for(i=0x0000; i<=0x0007; i++) { Memory[i] = 0x3800; } // STIC Registers
+ 	for(i=0x0008; i<=0x000F; i++) { Memory[i] = 0x3000; }
+ 	for(i=0x0010; i<=0x0017; i++) { Memory[i] = 0x0000; }
+--- a/src/memory.h
++++ b/src/memory.h
+@@ -20,6 +20,8 @@
+ 
+ extern unsigned int Memory[0x10000];
+ 
++extern int d000_ram; /* 1 = $D000-$D3FF is 8-bit RAM */
++
+ void MemoryInit(void);
+ 
+ int readMem(int adr);

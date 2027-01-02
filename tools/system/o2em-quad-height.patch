@@ -1,0 +1,13 @@
+From libretro/libretro-o2em 1c625bbbe4b21891450d3e93cbc1dca391902f33 (Artistic-2.0).
+
+--- a/src/vdc.c
++++ b/src/vdc.c
+@@ -216,7 +216,7 @@
+ 	/* quad height is set by the 4th character and depends on the quad
+ 	 * Y position exactly like single characters (MAME i8244); the
+ 	 * previous formula omitted the Y term entirely */
+-	lines = 7 - (((ypos >> 1) + chp[3]) & 7);
++	lines = 7 - (chp[3] & 7); /* chp[] already includes ypos >> 1 */
+ 	if (lines == 0)
+ 		lines = 8;
+ 	/* abort drawing if completely over the top clip */
