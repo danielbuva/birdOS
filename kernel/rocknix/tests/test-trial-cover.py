@@ -212,6 +212,37 @@ assert "ON THE CARD, new: /storage/bird-data/ROMS/savestates/x" in said, said
 (R / "savestates").rmdir()
 cover("drop")
 
+# An existing descriptor can see the real derived index while covered.
+# A new timestamp with identical contents is harmless. A same-size change
+# with the original timestamp, a symlink or a missing file must trip.
+index = D / "Bird/library/address-marks.json"
+put(index, "index")
+with index.open("r+b") as held:
+    cover("on")
+    when = os.fstat(held.fileno()).st_mtime_ns + 2_000_000_000
+    os.utime(held.fileno(), ns=(when, when))
+    assert "timestamp changed, content identical" in cover("off")
+    cover("drop")
+    cover("on")
+    held.write(b"other")
+    held.flush()
+    os.utime(held.fileno(), ns=(when, when))
+    assert f"ON THE CARD, changed: {index}" in cover("off", code=3)
+    cover("drop")
+directory = os.open(index.parent, os.O_DIRECTORY | os.O_RDONLY)
+try:
+    cover("on")
+    os.unlink(index.name, dir_fd=directory)
+    os.symlink("other", index.name, dir_fd=directory)
+    assert f"ON THE CARD, changed: {index}" in cover("off", code=3)
+    cover("drop")
+    cover("on")
+    os.unlink(index.name, dir_fd=directory)
+    assert f"ON THE CARD, gone: {index}" in cover("off", code=3)
+    cover("drop")
+finally:
+    os.close(directory)
+
 # A card with players of its own is left alone.
 (D / "Bird/players").mkdir()
 assert "players" in cover("on", code=1)

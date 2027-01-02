@@ -58,7 +58,7 @@ release-license-inventory release-pack-assets release-verify relocate retention 
 retroarch-local-commands return-row rom-facts saturn-sound save-adoption save-carry save-count
 save-guest-contract save-queue save-room scope-collect scraper scraper-library scraper-title-table
 screen-name screen-words second-card-saves selection shell-asserts shutdown-open-game sleep-trial
-small-tree smaller-kernel song-launch sound-late source-archives source-bundle source-offer-plan
+small-fix small-tree smaller-kernel song-launch sound-late source-archives source-bundle source-offer-plan
 source-release-inventory start-code start-cost start-order start-part start-picture state-formats
 state-slots stock-root-compat-log-prune stock-root-storage-policy storage-seed sum-check
 sunxi-mmc-deferred-wifi-transform sync-cards sync-dav sync-engine sync-screens syncthing-app

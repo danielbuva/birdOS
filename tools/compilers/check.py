@@ -12,6 +12,7 @@ Not covered: linking against the SDK; the SDK's own library versions; bird-kiosk
 the mpv and Bluetooth codec plugins, RetroArch's and PPSSPP's patches, the
 kernel, apps that are built with the SDK. The headers are this host's copies."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import re
@@ -148,20 +149,27 @@ def main():
     cc = shutil.which(args.cc or ("clang" if clang else "aarch64-linux-gnu-gcc-14"))
     if not cc:
         raise SystemExit("no such compiler")
-    failed, count = [], 0
+    failed, jobs = [], []
     extra_warnings = (["-Wformat=2", "-Wno-format-nonliteral", "-Wstrict-prototypes"]
                       if args.extra_warnings else [])
 
     def run(label, command, **more):
-        nonlocal count
-        count += 1
-        done = subprocess.run(command, capture_output=True, text=True, **more)
-        # A size limit holds for the compiler that ships the program, not every one.
-        if done.returncode and done.stderr.strip().endswith("exceeded its binary budget"):
-            print(f"note: {label}: over its size budget with this compiler", flush=True)
-        elif done.returncode:
-            failed.append(label)
-            print(f"FAIL {label}\n{done.stderr[-4000:]}", flush=True)
+        jobs.append((label, command, more))
+
+    def compiled(job):
+        label, command, more = job
+        return label, subprocess.run(command, capture_output=True, text=True, **more)
+
+    def finish():
+        """One compiler for each processor. What they say comes in the order of the recipes."""
+        with ThreadPoolExecutor(os.cpu_count()) as pool:
+            for label, done in pool.map(compiled, jobs):
+                # A size limit holds for the compiler that ships the program, not every one.
+                if done.returncode and done.stderr.strip().endswith("exceeded its binary budget"):
+                    print(f"note: {label}: over its size budget with this compiler", flush=True)
+                elif done.returncode:
+                    failed.append(label)
+                    print(f"FAIL {label}\n{done.stderr[-4000:]}", flush=True)
 
     print(subprocess.check_output([cc, "--version"], text=True).splitlines()[0])
     with tempfile.TemporaryDirectory(prefix="bird-compilers.") as tmp:
@@ -194,8 +202,8 @@ def main():
                 out = work / "looks" / look
                 run(f"look: {look}", ["sh", ROOT / "tools/look/build.sh", look, out],
                     env={**os.environ, "CC": cc})
-                shutil.rmtree(out, ignore_errors=True)
-    print(f"{count} compiled, {len(failed)} failed" + (": " + ", ".join(failed) if failed else ""))
+        finish()
+    print(f"{len(jobs)} compiled, {len(failed)} failed" + (": " + ", ".join(failed) if failed else ""))
     return 1 if failed else 0
 
 

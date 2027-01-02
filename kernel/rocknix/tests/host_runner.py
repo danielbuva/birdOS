@@ -135,8 +135,9 @@ def main(words):
     deadline = os.environ.get("BIRD_TEST_DEADLINE_SECONDS") or "21600"
     if jobs not in ("1", "2", "3", "4"):
         return error("BIRD_TEST_JOBS must be 1, 2, 3 or 4")
-    if part not in ("1/1", "1/2", "2/2", "1/4", "2/4", "3/4", "4/4"):
-        return error("BIRD_TEST_PART must be a half (1/2, 2/2) or a quarter (1/4 to 4/4)")
+    which, total = map(int, part.split("/")) if re.fullmatch("[0-9]{1,2}/[0-9]{1,2}", part) else (0, 0)
+    if not 1 <= which <= total <= 20:
+        return error("BIRD_TEST_PART must be one of up to 20 parts, such as 1/2 or 14/14")
     if not re.fullmatch("[0-9]{1,9}", deadline) or not int(deadline):
         return error("BIRD_TEST_DEADLINE_SECONDS must be a positive integer")
 
@@ -145,8 +146,6 @@ def main(words):
         return error("NOTHING WAS TESTED: no test has a name with: " + " ".join(words))
     if len({t.name for t in tests}) != len(tests):
         return error("Each test needs a unique file name for its log.")
-    # Preserve the existing halves and quarters, including after a name filter.
-    which, total = map(int, part.split("/"))
     tests = [test for i, test in enumerate(tests, 1) if i // 2 % total + 1 == which]
 
     dest = os.environ.get("BIRD_TEST_LOGS")

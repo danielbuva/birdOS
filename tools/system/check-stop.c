@@ -123,6 +123,16 @@ ssize_t read(int fd, void *data, size_t size)
    if (sscanf(next, "%d %n", &due, &length) < 1 || frame < due)
       return 0;
    next += length;
+   /* After PAUSE_TOGGLE, input polling runs outside the core lock.
+    * Holding an ordinary input read inside a frame would block the writer.
+    * Give the periodic writer three one-second intervals and cut power
+    * without letting either the game or the closing flush run again. */
+   if (!strcmp(next, "PAUSE_THEN_CUT"))
+   {
+      struct timespec left = { 3, 0 };
+      while (nanosleep(&left, &left) && errno == EINTR) { }
+      kill(getpid(), SIGKILL);
+   }
    length = strcspn(next, ";");
    if ((size_t)length + 1 > size)
       return 0;

@@ -4,8 +4,9 @@ What goes with a birdOS download: the source of what is in it, the license
 texts on the console. DraStic is in no download. Nothing here publishes or
 uploads anything, and none of it is a lawyer's ruling.
 
-State, December 24: integrated on `main`, host-tested. **No system build, no
-full bundle from a real build and no handheld has run it yet.**
+State, January 2, 2027: on `main`. Source archives made from real builds are on
+the [releases page](https://github.com/danielbuva/birdOS/releases) for the
+development builds. No public download exists yet.
 
 ## The source bundle
 

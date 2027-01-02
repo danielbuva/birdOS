@@ -297,6 +297,19 @@ the guest are still waited for. The run ends with the checks' verdict, and a fai
 update file to `.failed`, so a build is installed only once the run has ended well. A release build
 waits as before.
 
+**A small change.** For a text, a font or a color, [small-fix.py](small-fix.py) takes the newest commit
+on `main` to a signed update file with one command, in the volume pair of the last whole build:
+
+```sh
+BIRD_SOURCE_VOLUME=PAIR tools/system/small-fix.py --plan
+BIRD_SOURCE_VOLUME=PAIR tools/system/small-fix.py OUT NUMBER FOLLOWS KEYS
+```
+
+It starts the host tests on GitHub and builds beside them, only the steps that `changed-steps.py`
+names and then `system` and `sign` with all their checks. The file is called `.untested` until the
+tests of that commit have passed, and stays so if they fail. A changed base is refused. It publishes
+nothing, and the checks on a handheld come after it.
+
 **Ahead of a release.** [prebuild.sh](prebuild.sh) builds changed emulators on the Mac while it
 is quiet, one at a time, into the volume pair named with `prebuild.sh use`. It stops when the Mac
 is used, and `release.sh` ends it at once and takes over. `install VOLUME` starts it every 15

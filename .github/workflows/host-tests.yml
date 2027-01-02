@@ -50,12 +50,14 @@ jobs:
     # Pinned: ubuntu-latest became 26.04 on 2026-12-24, whose clang 21 and
     # multi-call coreutils fail tests that pass everywhere else.
     runs-on: ubuntu-24.04
-    # The longest part takes 28 on a slow machine.
-    timeout-minutes: 45
+    # The longest part takes about 8.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        # Many machines with one test at a time each: some tests measure time and fail beside
+        # others. 17 jobs in all, of the 20 that GitHub runs at once.
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -74,7 +76,7 @@ jobs:
           platforms: arm64
       - name: Run host tests
         run: |
-          BIRD_TEST_PART=${{ matrix.part }}/4 BIRD_TEST_LOGS="$RUNNER_TEMP/test-logs" ./run-host-tests.sh
+          BIRD_TEST_PART=${{ matrix.part }}/${{ strategy.job-total }} BIRD_TEST_LOGS="$RUNNER_TEMP/test-logs" ./run-host-tests.sh
           # These suites have no device or externally supplied fixtures.
           # Missing dependencies must not turn distribution CI green.
           for suite in test_chooser.py test-data-preservation.py test-delivery.py test-retention.py; do

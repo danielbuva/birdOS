@@ -5,7 +5,10 @@
 `./run-host-tests.sh` runs the tests in file name order. Set
 `BIRD_TEST_JOBS=4` to overlap tests. The runner accepts one to
 four workers. `BIRD_TEST_PART=1/4` selects a quarter of the suite. The other
-three quarters still need to run.
+three quarters still need to run. Up to 20 parts are possible.
+
+GitHub runs 14 parts on 14 machines, one test at a time on each. Overlapping them there
+made tests that measure time fail (2027-01-02, 2 of about 740).
 
 With two or more workers, the longer tests and those that mostly wait start
 first. The report and the time table stay in file name order. The lists in

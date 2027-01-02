@@ -62,7 +62,15 @@ twice. Without the limit the drivers never load.
 
 ### The first game beside the supervisor (`bird-first-game`)
 
-A game chosen before `supervisor.sh` is there may be started by `bird-scope first`. Every order of both, with up to two crashes or killed
+PID 1 starts `bird-scope first` only when the launcher has begun a game
+request. Opening a tool also leaves a numbered action, so acting on the
+presence of the action alone would start another process for those tools.
+The request is a scheduling hint. The helper must still wait for the menu
+to leave, check the completed request and action 10, and claim it before
+the shell. The PID 1 fixture runs both choices through the service table.
+The replay varies the presence of each conditional file.
+
+Every order of the helper and the shell, with up to two crashes or killed
 owners and a power off at any moment (613 states):
 
 - **Never both, and not neither.** One file name decides. Only when something died in between can the choice be lost, as today, and the menu comes back.
