@@ -624,6 +624,14 @@ alone cannot tell them apart.
 unanswered reads at the first and last pieces in each order. The
 same kernel must finish, without using the restart.
 
+Use `ONLY='TF1 Linux'` for the emulated power transitions. With both
+kernels present, the test driver must announce that the wake and final
+notifiers are installed while code remains on the card. The guest then
+requests a freeze or a shutdown. Fourteen timeouts on the last piece
+must prevent the freeze, leave the disk readable and let Linux finish.
+If the test never arms, the guest reports a failure without freezing
+or powering off. These tests use the emulated board only.
+
 The first line for TF1 counts the payload in 512-byte sectors. The
 front file and the archive prefix each round up. Linux starts each
 block at the containing sector, so a shared sector can be read again.
