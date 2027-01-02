@@ -669,16 +669,21 @@ static const char *section_name(void *data, int row)
     const struct text *t = data;
     struct line l = t->line[t->head[row]];
     int n = l.length > 6 ? l.length - 6 : l.length;
-    snprintf(name, sizeof(name), "%.*s", n > 90 ? 90 : n, t->data + l.at + 3);
+    const char *text = t->data + l.at + 3;
+    size_t length = strnlen(text, (size_t)(n > 90 ? 90 : n));
+    memcpy(name, text, length);
+    name[length] = 0;
     return name;
 }
 
 static const char *percent_name(void *data, int row)
 {
-    static char name[16];
+    static const char *const names[] = {
+        "0%", "10%", "20%", "30%", "40%", "50%",
+        "60%", "70%", "80%", "90%", "100%"
+    };
     (void)data;
-    snprintf(name, sizeof(name), "%d%%", row * 10);
-    return name;
+    return names[row];
 }
 
 /* A list over the whole screen. -1: B. */
