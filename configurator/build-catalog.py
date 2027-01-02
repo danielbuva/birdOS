@@ -117,7 +117,7 @@ MENU_KEEP = {"manage.system.updates", "quit.shutdown"}
 
 
 def dispatcher_tuples() -> dict[str, tuple[str, str, str]]:
-    text = RUN_CONTENT.read_text()
+    text = RUN_CONTENT.read_text(encoding="utf-8")
     body = text[text.index("rocknix_tuple() {"):]
     body = body[: body.index("\n}\n")]
     found = re.findall(
@@ -129,7 +129,7 @@ def dispatcher_tuples() -> dict[str, tuple[str, str, str]]:
 
 
 def display_names() -> dict[str, str]:
-    text = LAUNCHER_CATALOG.read_text()
+    text = LAUNCHER_CATALOG.read_text(encoding="utf-8")
     return dict(re.findall(r'System\("([^"]+)", "([^"]+)"', text))
 
 
@@ -188,7 +188,7 @@ def expand_presets(raw_presets, options, by_id, ids, opt_in):
 
 
 def build_model() -> dict:
-    src = json.loads(OPTIONS.read_text())
+    src = json.loads(OPTIONS.read_text(encoding="utf-8"))
     tuples = dispatcher_tuples()
     names = display_names()
     packs: dict[str, list[str]] = dict(src["packs"])
@@ -271,7 +271,7 @@ def build_model() -> dict:
 def offer(model: dict) -> dict:
     """What the page may show now. The rest of the catalog stays complete, so
     turning a part back on is one line in options.json."""
-    src = json.loads(OPTIONS.read_text())["offer"]
+    src = json.loads(OPTIONS.read_text(encoding="utf-8"))["offer"]
     by_id = {o["id"]: o for o in model["options"]}
     parts, hidden, tried, download = src["parts"], src["hidden"], src["tried"], src["download"]
     if set(parts) != PARTS or any(type(on) is not bool for on in parts.values()):
@@ -337,7 +337,7 @@ def listed(names: list) -> str:
 def core_rows(built: dict, by_id: dict) -> list:
     """A row for each emulator that is a part of its own, by the systems it plays."""
     sizes = {line.split("\t")[0]: int(line.split("\t")[1])
-             for line in DOWNLOADS.read_text().splitlines() if line and not line.startswith("#")}
+             for line in DOWNLOADS.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")}
     consumers = {part: [] for part in built if part.startswith("core-")}
     for option in by_id.values():
         for part in dict.fromkeys(option["packs"]):
@@ -401,7 +401,7 @@ def matches(path: str, prefix: str) -> bool:
 
 def measure(model: dict, inventory: pathlib.Path) -> None:
     files: list[tuple[str, int]] = []
-    with inventory.open() as fh:
+    with inventory.open(encoding="utf-8") as fh:
         header = fh.readline().rstrip("\n").split("\t")
         ip, it, isz = header.index("path"), header.index("type"), header.index("size")
         for line in fh:
@@ -424,7 +424,7 @@ def measure(model: dict, inventory: pathlib.Path) -> None:
     dropped = [(p, s) for p, s in files if p not in claimed and is_pruned(p)]
     claimed.update(p for p, _ in dropped)
     base = total - sum(s for p, s in files if p in claimed)
-    with SIZES.open("w") as out:
+    with SIZES.open("w", encoding="utf-8") as out:
         out.write("# pack\tbytes\tfiles  (uncompressed; measured from " + inventory.parent.name + "/" + inventory.name + ")\n")
         out.write(f"@system-total\t{total}\t{len(files)}\n")
         out.write(f"@never-shipped\t{sum(s for _, s in dropped)}\t{len(dropped)}\n")
@@ -436,7 +436,7 @@ def measure(model: dict, inventory: pathlib.Path) -> None:
 
 def load_sizes() -> dict[str, int]:
     sizes = {}
-    for line in SIZES.read_text().splitlines():
+    for line in SIZES.read_text(encoding="utf-8").splitlines():
         if line.startswith("#") or not line.strip():
             continue
         name, size, _count = line.split("\t")
@@ -446,7 +446,7 @@ def load_sizes() -> dict[str, int]:
 
 def measure_packs(manifest: pathlib.Path, model: dict) -> None:
     """Record sizes only. A local build must never advertise downloadable assets."""
-    data = json.loads(manifest.read_text())
+    data = json.loads(manifest.read_text(encoding="utf-8"))
     if data.get("schema") != 1 or not data.get("packs"):
         raise SystemExit("expected a nonempty v1 pack manifest")
     lines = ["# pack\tdownload_bytes\texpanded_bytes  (first-use data in addition to the pack)"]
@@ -456,12 +456,12 @@ def measure_packs(manifest: pathlib.Path, model: dict) -> None:
                 type(expanded) is not int or expanded < 0):
             raise SystemExit(f"invalid pack or sizes for {pid}")
         lines.append(f"{pid}\t{size}\t{expanded}")
-    DOWNLOADS.write_text("\n".join(lines) + "\n")
+    DOWNLOADS.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def pack_catalog(model: dict, sizes: dict) -> dict:
     packs = {pid: {"bytes": sizes[pid]} for pid in sorted(model["packs"])}
-    for line in DOWNLOADS.read_text().splitlines():
+    for line in DOWNLOADS.read_text(encoding="utf-8").splitlines():
         if line.startswith("#") or not line:
             continue
         pid, download, expanded = line.split("\t")
@@ -477,7 +477,7 @@ def menu(offered: dict) -> dict:
     tool = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = tool
     spec.loader.exec_module(tool)
-    tree, settings = tool.parse(tool.SOURCE.read_text())[:2]
+    tree, settings = tool.parse(tool.SOURCE.read_text(encoding="utf-8"))[:2]
     nodes = tool.live(tree, settings)[1:]
     if not MENU_KEEP <= {n.id for n in nodes}:
         raise SystemExit("menu: a row that must stay is gone")
@@ -565,11 +565,11 @@ def main() -> int:
     }
     text = json.dumps(catalog, indent=1, sort_keys=False) + "\n"
     if args.check:
-        if not OUTPUT.exists() or OUTPUT.read_text() != text:
+        if not OUTPUT.exists() or OUTPUT.read_text(encoding="utf-8") != text:
             print("site/catalog.json is stale; run configurator/build-catalog.py", file=sys.stderr)
             return 1
         return 0
-    OUTPUT.write_text(text)
+    OUTPUT.write_text(text, encoding="utf-8")
     print(f"wrote {OUTPUT}: {len(model['options'])} options, {len(model['packs'])} packs, {len(model['presets'])} presets")
     return 0
 
