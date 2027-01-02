@@ -158,6 +158,35 @@ def core_pack(core: str) -> str:
     return "core-" + core.replace("_", "-")
 
 
+def expand_presets(raw_presets, options, by_id, ids, opt_in):
+    """Expand preset choices in catalogue order, with dependencies exactly once."""
+    presets = []
+    for p in raw_presets:
+        chosen: list[str] = []
+        for item in p["options"]:
+            if item == "@all":
+                chosen += [o["id"] for o in options if o["status"] in SELECTABLE and not o.get("by_hand")]
+            elif item.startswith("@"):
+                chosen += [o["id"] for o in options if o["group"] == item[1:] and o["status"] in SELECTABLE
+                           and not opt_in & set(o["packs"])]
+            else:
+                if item not in by_id:
+                    raise SystemExit(f"preset {p['id']}: unknown option {item}")
+                chosen.append(item)
+        closed: set[str] = set()
+        def add(oid: str) -> None:
+            if oid in closed:
+                return
+            for r in by_id[oid]["requires"]:
+                add(r)
+            closed.add(oid)
+        for oid in chosen:
+            add(oid)
+        presets.append({**p, "options": [i for i in ids if i in closed]})
+
+    return presets
+
+
 def build_model() -> dict:
     src = json.loads(OPTIONS.read_text())
     tuples = dispatcher_tuples()
@@ -234,30 +263,7 @@ def build_model() -> dict:
     # picked: a named group leaves it out, "@all" takes it. An option marked "by_hand" is in no
     # preset, "@all" included: only the person adds it.
     opt_in = runpy.run_path(str(ALPHA_PARTS))["CHOSEN"]
-    presets = []
-    for p in src["presets"]:
-        chosen: list[str] = []
-        for item in p["options"]:
-            if item == "@all":
-                chosen += [o["id"] for o in options if o["status"] in SELECTABLE and not o.get("by_hand")]
-            elif item.startswith("@"):
-                chosen += [o["id"] for o in options if o["group"] == item[1:] and o["status"] in SELECTABLE
-                           and not opt_in & set(o["packs"])]
-            else:
-                if item not in by_id:
-                    raise SystemExit(f"preset {p['id']}: unknown option {item}")
-                chosen.append(item)
-        closed: list[str] = []
-        def add(oid: str) -> None:
-            if oid in closed:
-                return
-            for r in by_id[oid]["requires"]:
-                add(r)
-            closed.append(oid)
-        for oid in chosen:
-            add(oid)
-        presets.append({**p, "options": [i for i in ids if i in closed]})
-
+    presets = expand_presets(src["presets"], options, by_id, ids, opt_in)
     return {"groups": src["groups"], "options": options, "packs": packs, "presets": presets,
             "external": src.get("external_pack_bytes", {})}
 
