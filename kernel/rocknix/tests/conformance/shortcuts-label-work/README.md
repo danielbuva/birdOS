@@ -1,5 +1,7 @@
 # CB Shortcuts — indexed labels for accepted button codes
 
+**Historical experiment, superseded by CG1:** the macro-based table hid the literal button names from the existing source reader. The original literal table and lookup were restored; the measurements below do not describe current production. The source-reader contract and screen-size gate pass after restoration.
+
 The existing ordered button declaration is now the single source for the
 small code→label index table. Only the three label lookups in the read-only
 value renderer use it. Existing choices come from the fixed defaults or
