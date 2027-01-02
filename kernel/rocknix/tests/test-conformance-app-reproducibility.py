@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-APPS = ('calculator', 'picture', 'battery', 'shortcuts', 'clock', 'playtime', 'files', 'radio', 'tv', 'screen', 'terminal')
+APPS = ('calculator', 'picture', 'battery', 'shortcuts', 'clock', 'playtime', 'files', 'radio', 'tv', 'screen', 'games', 'terminal')
 TERMINAL_PIN = '28a3d6e7752fb99b1c91f73aa46a6ef67ae7ab531e45df9e8f983b3be19c5e9a'
 
 
@@ -42,7 +42,7 @@ def build(repo, parent, app, compiler, stamp, terminal_inputs=None):
     if app == 'playtime':
         (source / 'apps' / 'scraper').mkdir()
         shutil.copy2(repo / 'apps' / 'scraper' / 'bird-art.h', source / 'apps' / 'scraper' / 'bird-art.h')
-    if app in ('files','radio','tv'):
+    if app in ('files','radio','tv','games'):
         (source / 'tools/phone').mkdir(parents=True)
         for name in ('bird-files.h','bird-online.h','bird-wifi-ask.h'):
             shutil.copy2(repo/'tools/phone'/name,source/'tools/phone'/name)
@@ -74,6 +74,9 @@ def build(repo, parent, app, compiler, stamp, terminal_inputs=None):
     if app=='terminal':
         font=subprocess.check_output([sys.executable,'-B',str(source/'apps/terminal/font.py'),str(cwd/'spleen')],env=env,timeout=30)
         result['@generated/font.h']=(0o644,font)
+    if app=='games':
+        header=subprocess.check_output([sys.executable,'-B',str(source/'apps/games/pack.py'),str(source/'apps/games/catalog.tsv')],env=env,timeout=30)
+        result['@generated/games-catalog.h']=(0o644,header)
     return result
 
 

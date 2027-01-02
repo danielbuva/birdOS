@@ -9,6 +9,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 python3 -B "$here/pack.py" "$here/catalog.tsv" >"$work/games-catalog.h"
 "${CC:-aarch64-birdos-linux-gnu-gcc}" -mcpu=cortex-a53 -Os -std=gnu11 -s -Wall -Wextra -Werror \
+	-ffile-prefix-map="$(cd "$root" && pwd)"=. \
 	-I"$work" -I"$root/apps/kit" -I"$root/launcher" -o "$out/bin/games" \
 	"$here/games.c" "$root/apps/kit/bird-kit.c" "$root/apps/kit/qrcodegen.c"
 cp "$root/LICENSE" "$out/LICENSES/GPL-2.0.txt"
