@@ -62,13 +62,16 @@ def convert(raw, fmt, width, height, pitch):
     return bytes(out)
 
 
-def capture(core_path, rom_path, frames, options, geometry=(160,144), inputs=None, checkpoints=None, directories=None, fullpath_contract=False, expected_format=None):
+def capture(core_path, rom_path, frames, options, geometry=(160,144), inputs=None, checkpoints=None, directories=None, fullpath_contract=False, expected_format=None, timing=None):
     """Native host, isolated caller-provided working directory.
 
     directories explicitly opts into isolated system/assets/save directory
     callbacks. fullpath_contract opts into system-info, AV negotiation and
     explicit joypad device selection on cores needing them.
-    The existing default callback path is unchanged.
+    timing optionally records nominal AV rates and cumulative stereo audio
+    callback frame counts at the supplied video checkpoints. No audio
+    sample contents are read or retained. The existing default callback path
+    is unchanged.
     """
     core=C.CDLL(str(core_path))
     format_=0
@@ -76,6 +79,7 @@ def capture(core_path, rom_path, frames, options, geometry=(160,144), inputs=Non
     failures=[]
     active=set()
     selected=[]
+    audio_count=0
     directory=str(Path(directories).resolve()).encode() if directories is not None else None
     option_bytes={k.encode():v.encode() for k,v in options.items()}
 
@@ -120,10 +124,13 @@ def capture(core_path, rom_path, frames, options, geometry=(160,144), inputs=Non
 
     @AUDIO
     def audio(left,right):
-        pass
+        nonlocal audio_count
+        if timing is not None:audio_count+=1
 
     @BATCH
     def batch(ptr,count):
+        nonlocal audio_count
+        if timing is not None:audio_count+=count
         return count
 
     @POLL
@@ -166,11 +173,14 @@ def capture(core_path, rom_path, frames, options, geometry=(160,144), inputs=Non
         core.retro_deinit()
         raise RuntimeError("core refused the original cartridge")
     try:
-        if fullpath_contract:
+        if fullpath_contract or timing is not None:
             av=AV()
             core.retro_get_system_av_info.argtypes=[C.POINTER(AV)]
             core.retro_get_system_av_info.restype=None
             core.retro_get_system_av_info(C.byref(av))
+            if timing is not None:
+                timing.update(fps=av.timing.fps,sample_rate=av.timing.sample_rate,audio_counts=[])
+        if fullpath_contract:
             core.retro_set_controller_port_device.argtypes=[C.c_uint,C.c_uint]
             core.retro_set_controller_port_device.restype=None
             core.retro_set_controller_port_device(0,1)
@@ -180,6 +190,7 @@ def capture(core_path, rom_path, frames, options, geometry=(160,144), inputs=Non
             if checkpoints is not None and frame in checkpoints:
                 if not pictures: raise RuntimeError(f"no picture for requested checkpoint: {failures[:8]}")
                 selected.append(pictures[-1])
+                if timing is not None:timing["audio_counts"].append(audio_count)
     finally:
         core.retro_unload_game()
         core.retro_deinit()
