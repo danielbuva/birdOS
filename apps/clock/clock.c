@@ -149,7 +149,11 @@ static void digits_draw(struct digits *d, const char *text, uint32_t color)
             kit_text(x + i * step, d->y, d->scale, color, one);
 #endif
         }
-    snprintf(d->shown, sizeof(d->shown), "%s", text);
+    /* The drawing loop already knows the text length. Keep the same
+     * bounded cache without a formatted copy on every clock tick. */
+    size_t copied = length < (int)sizeof(d->shown) ? (size_t)length : sizeof(d->shown) - 1;
+    memcpy(d->shown, text, copied);
+    d->shown[copied] = 0;
 }
 
 /* ---- Setting numbers: left and right choose, up and down change ---- */
