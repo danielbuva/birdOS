@@ -1,0 +1,27 @@
+{
+  "clock": {"timezone": "UTC", "epoch": 1798761700, "boot": "ffffffff", "uptime": 0},
+  "source": "../library-state/playtime-ordinary/play-log",
+  "player": "1",
+  "expected": {
+    "root": "PLAYTIME GAMES",
+    "detail": "GAME EXAMPLE ONE",
+    "systems": "PLAYTIME SYSTEMS",
+    "history": "PLAYTIME HISTORY",
+    "one_day": "PLAYED SCREEN",
+    "year": "SAVE PICTURE",
+    "export": "Photos/My year/My 2027.png",
+    "export_pixels": [1440, 960]
+  },
+  "script": [
+    {"observe": "root"},
+    {"press": "a", "observe": "detail"},
+    {"press": "b", "same_as": "root"},
+    {"press": "r1", "observe": "systems"},
+    {"press": "r1", "observe": "history"},
+    {"press": "a", "observe": "one_day"},
+    {"press": "x", "different_from": "one_day", "observe": "same_day_systems"},
+    {"press": "x", "same_as": "one_day"},
+    {"press": "b", "same_as": "history"},
+    {"press": "r1", "observe": "year"}
+  ]
+}
