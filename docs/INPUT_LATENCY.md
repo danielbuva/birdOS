@@ -15,7 +15,7 @@ since 2026-12-21 (v6.23-i19f7bd7).
 | Driver, release | 5 ms after the last bounce (guest 5.4 ms) | Kept on purpose |
 | Driver, sticks | Asked for 10 ms, really scanned every 13.65 (guest). Now 6.72 | Changed |
 | evdev to reader | One wakeup, or nothing for a game that reads each frame | Nothing to win when idle |
-| Menu wakeup while other programs run | Waited for their time slice. The menu now runs at real-time priority 1 ([guest numbers](../launcher/README.md#after-a-move)) | Changed |
+| Menu wakeup while other programs run | Waited for their time slice. The menu requests real-time priority 1 on entering the event loop at boot and on entry for later starts ([guest numbers](../launcher/README.md#after-a-move)) | Changed |
 | RetroArch or SDL read | Waits for the next frame's read, 0 to 16.7 ms at 60 Hz | [When the game reads](#when-the-game-reads) |
 | Game, buffers, display | About 2.5 frames in the [Game Boy probe](GAMING_STACK.md#inherited-settings) | Gaming thread |
 

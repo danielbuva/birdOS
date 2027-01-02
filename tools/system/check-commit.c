@@ -330,17 +330,17 @@ static void short_battery(void)
    assert(bird_save_buffer(game, "old", 3, false));
    assert(bird_save_copy(game, kept, NULL));
    refuse = 1;
-   assert(!bird_ram_write(game, "later", 5, false, NULL));
+   assert(!bird_ram_write(game, "later", 5, false, NULL, false));
    assert(!refuse && bird_save_same(game, kept));
    refuse_folder = true;
-   assert(!bird_ram_write(game, "later", 5, false, NULL));
+   assert(!bird_ram_write(game, "later", 5, false, NULL, false));
    refuse_folder = false;
    assert(bird_save_same(game, kept));
    assert(!unlink(kept));
    refuse = 1;
-   assert(!bird_ram_write(game, "later", 5, false, NULL));
+   assert(!bird_ram_write(game, "later", 5, false, NULL, false));
    assert(!refuse && bird_absent(kept));
-   assert(bird_ram_write(game, "later", 5, false, NULL));
+   assert(bird_ram_write(game, "later", 5, false, NULL, false));
    void *data;
    int64_t size;
    assert(read_whole(kept, &data, &size) && size == 3 && !memcmp(data, "old", 3));
@@ -348,7 +348,35 @@ static void short_battery(void)
    assert(read_whole(game, &data, &size) && size == 5 && !memcmp(data, "later", 5));
    free(data);
    assert(!unlink(game) && !mkdir(game, 0700));
-   assert(!bird_ram_write(game, "later", 5, false, NULL) && !rmdir(game));
+   assert(!bird_ram_write(game, "later", 5, false, NULL, false) && !rmdir(game));
+}
+
+/* A pause can catch a save between sectors. Even a recent ordinary copy
+ * or a visible but unsynced earlier file cannot authorize replacement. */
+static void paused_battery(void)
+{
+   const char *before = "card/game.state.auto.before-1";
+   void *data;
+   int64_t size;
+   assert(bird_save_buffer(game, "first", 5, false));
+   bird_hurry = true;     /* suppress all optional copies */
+   refuse_folder = true;
+   assert(!bird_ram_write(game, "later", 5, false, NULL, true));
+   assert(bird_save_same(game, before));
+   /* The earlier copy is visible now. It still needs its directory sync. */
+   assert(!bird_ram_write(game, "later", 5, false, NULL, true));
+   assert(bird_save_same(game, before));
+   refuse_folder = false;
+   refuse = 1;
+   assert(!bird_ram_write(game, "later", 5, false, NULL, true));
+   assert(!refuse && bird_save_same(game, before));
+   assert(bird_ram_write(game, "later", 5, false, NULL, true));
+   assert(read_whole(before, &data, &size) && size == 5 && !memcmp(data, "first", 5));
+   free(data);
+   assert(read_whole(game, &data, &size) && size == 5 && !memcmp(data, "later", 5));
+   free(data);
+   assert(bird_absent("card/game.state.auto.before-2"));
+   bird_hurry = false;
 }
 
 int main(void)
@@ -362,6 +390,8 @@ int main(void)
 
    fresh();
    short_battery();
+   fresh();
+   paused_battery();
 
    /* "Keep" with nothing on the card yet. */
    fresh();

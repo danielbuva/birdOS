@@ -23,6 +23,7 @@ CONTROLS = "kernel/rocknix/stock-root/bird-fixed-controls.c"
 # file: kind of piece, names. f C function, s shell function, p Python function, g Go function, h heading of a page, a the whole file.
 MODELS = {
     "tools/save-model": {
+        SYSTEM + "bird-pair.patch": ("a", ""),
         SYSTEM + "bird-pair.h": ("f", """bird_ram_read bird_ram_write bird_ram_held bird_ram_retry bird_autosave_restart
             bird_record_capture bird_record_publish bird_state_slot
             bird_keep_slot bird_record_commit bird_pair_check bird_pair_loaded bird_slot_begin bird_slot_end bird_held_take
@@ -39,7 +40,7 @@ MODELS = {
         "tools/apps/sync/sync_spare.py": ("p", "older know"),
         "tools/apps/sync/sync_engine.py": ("p", """decide earlier older agree playing replace place settle finish unfinished begun
             set_aside alike note_newer cd_memory fetch send answer"""),
-        "apps/player/play-saves.h": ("f", "battery_copy battery_step command_event resume_begin state_load saves_close"),
+        "apps/player/play-saves.h": ("f", "battery_copy battery_write battery_start battery_step battery_menu command_event resume_begin state_load saves_close"),
         SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue requeue_failed any_refused nobody_plays drain_saves"),
         SYSTEM + "bird-save.h": ("f", "bird_ram_repeats bird_save_room bird_save_begin bird_save_chunk"),
         SYSTEM + "bird-room.h": ("a", ""),

@@ -90,7 +90,7 @@ def closing(text, start):
     raise AssertionError("the table's brackets don't match")
 
 
-def stand_ins(text):
+def stand_ins(text, *, keep_conditions=False):
     """The real table with each program replaced by the stand-in, and the services' ready files."""
     text = re.sub(r'("(?:\\.|[^"\\])*")|/\*.*?\*/', lambda m: m[1] or "", text, flags=re.S)
     begin = text.index("static const struct service services[] = {")
@@ -104,7 +104,8 @@ def stand_ins(text):
         for field in ("argv", "binds", "post"):
             while (found := re.search(rf"\.{field} = ARGV(?=\()", fields)):
                 fields = fields[:found.start()] + fields[closing(fields, found.end()):].lstrip(",")
-        fields = re.sub(r'\.if_exists = "[^"]*",?', "", fields)
+        if not keep_conditions and name != "bird-first-game":
+            fields = re.sub(r'\.if_exists = "[^"]*",?', "", fields)
         if (path := re.search(r'\.ready_path = "([^"]*)"', fields)):
             ready[name] = path[1]
         names.append(name)
@@ -143,6 +144,12 @@ def check_order(cc, tmp):
         root = tmp / f"late-{late}"
         for folder in ("made", "run", "tmp", "var", "storage", "sys/fs/cgroup"):
             (root / folder).mkdir(parents=True)
+        # A tool also leaves an action. It has no game for bird-scope to own.
+        bird = root / "run/bird"
+        bird.mkdir()
+        (bird / "bird-launch-action").write_text("15\n" if late == "nothing" else "10\n")
+        if late != "nothing":
+            (bird / "bird-launch-request").write_text("1\nx\nG\n/storage/roms/GB/a.gb\n")
         binary = tmp / f"init-{late}"
         script = ['made() { [ -e "$T/made/$1" ] || echo "$name before $1" >>"$T/early"; }',
                   f"T='{root}' name=$1",
@@ -173,6 +180,11 @@ def check_order(cc, tmp):
             made = root / "made"
             for name in ("bird-readahead", "bird-picture", "bird-crashlog", "bird-second-card", "bird-bluetooth", "powerstate", "pipewire"):
                 wait_for(lambda: (made / name).exists(), f"{name} with {late} late")
+            if late == "nothing":
+                assert not (made / "bird-first-game").exists(), "tool started the game helper"
+                assert "bird-first-game skipped" in (root / "run/bird/log/init").read_text()
+            else:
+                wait_for(lambda: (made / "bird-first-game").exists(), "game request with " + late + " late")
             client = root / "systemctl"
             client.symlink_to(binary)
             for name in ("bluetooth", "iwd", "NetworkManager"):  # as bird-network.sh asks

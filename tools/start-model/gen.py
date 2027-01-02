@@ -32,6 +32,9 @@ GAME_NEEDS = {
 # The code that the four models copy by hand. A change means: read the
 # change, put it into the model, then update the mark with `gen.py --marks`.
 COPIED = {
+    # The replay chooses which files are present. A different condition can
+    # change which services take part without changing a dependency.
+    "tools/system/bird-init.h:.if_exists": "l", "tools/system/bird-init.h:.unless_exists": "l",
     f"{INIT}:settled": "f", f"{INIT}:pull": "f", f"{INIT}:not_failed": "f", f"{INIT}:start": "f",
     f"{INIT}:schedule": "f", f"{INIT}:stop": "f", f"{INIT}:exited": "f", f"{INIT}:timer": "f",
     f"{INIT}:begin_shutdown": "f", f"{INIT}:finish_shutdown": "f", f"{INIT}:control": "f",

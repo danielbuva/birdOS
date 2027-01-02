@@ -11224,6 +11224,17 @@ static int service_post_input_work(
 #include "bird-goodbye.h"
 #endif
 
+#if !defined(BIRD_HOST_TEST) && !defined(BIRD_GOODBYE)
+/* Boot, the library index and other background work share four cores with
+ * the menu. Real-time priority lets a press run at once instead of waiting
+ * for a slice. The launcher sleeps between events and starts no children.
+ * Audio threads stay far above it. A refusal leaves the normal policy. */
+static void menu_priority(void) {
+    static const int priority = 1;
+    (void)syscall6(119, 0, SCHED_FIFO, (long)&priority, 0, 0, 0);
+}
+#endif
+
 /* The loop's own code is compiled small (ACTIVE_PATH.md, the launcher's size):
  * it waits, then calls drawing and navigation, which are compiled for speed. */
 __attribute__((minsize)) static int application(void) {
@@ -11363,6 +11374,11 @@ __attribute__((minsize)) static int application(void) {
     /* Black with a game to come is not a drawn menu: its own mark. */
     if (STRAIGHT_BEGAN) { STRAIGHT(straight_mark_black();) }
     else mark_first_frame();
+#if defined(HANDOFF_ACTION_PATH) && !defined(BIRD_HOST_TEST) && !defined(BIRD_GOODBYE)
+    /* At boot the first card completion can need this CPU. Do not
+     * outrank its worker while drawing the first frame. */
+    menu_priority();
+#endif
 
 service_events:
     while (exit_action == ACTION_NONE) {
@@ -11668,10 +11684,6 @@ service_events:
 }
 
 #if !defined(BIRD_HOST_TEST) && !defined(BIRD_GOODBYE)
-/* Boot, the library index and other background work share four cores with
- * the menu. Real-time priority lets a press run at once instead of waiting
- * for a slice. The launcher sleeps between events and starts no children.
- * Audio threads stay far above it. A refusal leaves the normal policy. */
 #ifdef HANDOFF_ACTION_PATH
 __attribute__((noreturn, visibility("default"))) void _start(void) {
 #else
@@ -11684,9 +11696,8 @@ void bird_start(const u64 *stack) {
     if (stack[0] == 3U && string_equal((const char *)stack[2], "--try")) sys_exit(look_try((const char *)stack[3]));
 #endif
     if (stack[0] > 1U) switched_path = (const char *)stack[2];
+    menu_priority();
 #endif
-    static const int priority = 1;
-    (void)syscall6(119, 0, SCHED_FIFO, (long)&priority, 0, 0, 0);
     sys_exit(application());
 }
 #endif

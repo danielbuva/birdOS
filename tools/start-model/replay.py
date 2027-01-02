@@ -53,9 +53,8 @@ def build(tmp):
     spec = importlib.util.spec_from_file_location("test_bird_init", gen.ROOT / "kernel/rocknix/tests/test-bird-init.py")
     test = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(test)
-    # Conditions on files stay: the two blanks hide them from stand_ins.
-    source = gen.text("tools/system/bird-init.h").replace('.if_exists = "', '.if_exists  = "')
-    text, _names, ready = test.stand_ins(source)
+    source = gen.text("tools/system/bird-init.h")
+    text, _names, ready = test.stand_ins(source, keep_conditions=True)
     text = re.sub(r"\.wait_ms = (\d+)", lambda m: f".wait_ms = {int(m[1]) // 20}", text)
     (tmp / "table.h").write_text(text)
     subprocess.run(["cc", "-std=gnu11", "-O1", "-Wno-missing-field-initializers", f'-DBIRD_INIT_TABLE="{tmp}/table.h"',

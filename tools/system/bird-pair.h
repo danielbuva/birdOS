@@ -216,7 +216,8 @@ static bool bird_ram_confirm(const char *path)
 /* ---- Earlier in-game saves (bird-kept.h) ----
  *
  * A write that replaces the file keeps what was in it. After a loaded state, a rewind or a
- * chosen save that copy is `before`, and it is on the card first. In ordinary
+ * chosen save, or a pause that may interrupt a save, that copy is
+ * `before`, and it is on the card first. In ordinary
  * play it is `was`: the save a session began with, then at most one in ten minutes, since
  * many games write their save memory all the time and nothing tells when the player saved.
  * A session takes two places of each kind at most: its first copy stays, its later ones
@@ -297,8 +298,10 @@ static bool bird_keep_save(const char *path, const void *data, size_t size, bool
          same = bird_ram_read(name, &held, &length) && length == size && !memcmp(held, data, size);
          free(held);
       }
+      /* A previous attempt may have renamed successfully and failed
+       * to sync the directory. Confirm that name before relying on it. */
       if (same)
-         return true;
+         return !before || bird_save_sync(bird_save_parent(name));
    }
    place = bird_places[before].again;
    if (!place)
@@ -335,19 +338,19 @@ static bool bird_keep_save(const char *path, const void *data, size_t size, bool
 }
 
 /* Before the file gets other bytes. False: not now. */
-static bool bird_keep_replaced(const char *path, const void *data, size_t size, bool compress)
+static bool bird_keep_replaced(const char *path, const void *data, size_t size, bool compress, bool protect)
 {
    size_t n = strlen(path);
    struct timespec now;
    struct stat st;
    bool ok = true;
-   if ((n > 4 && !strcmp(path + n - 4, ".rtc")) || bird_blank(data, size))
-      return true;     /* a clock alone, or an unused cartridge */
+   if ((n > 4 && !strcmp(path + n - 4, ".rtc")) || (!protect && bird_blank(data, size)))
+      return true;     /* a clock alone, or an unused cartridge in ordinary play */
    pthread_mutex_lock(&bird_kept_lock);
    clock_gettime(CLOCK_BOOTTIME, &now);
    if (stat(path, &st))
-      ok = !bird_replaced;
-   else if (bird_replaced)
+      ok = !bird_replaced && !protect;
+   else if (bird_replaced || protect)
    {
       if ((ok = bird_keep_save(path, data, size, compress, &st.st_mtim, true)))
          bird_replaced = false;
@@ -363,7 +366,7 @@ static bool bird_keep_replaced(const char *path, const void *data, size_t size, 
  * can't be read, which holds more than this core would write back, or less:
  * that one was cut, or is of another size, and the core got only this part. */
 static bool bird_ram_write(const char *path, const void *data, size_t size,
-      bool compress, char *old)
+      bool compress, char *old, bool protect)
 {
    char aside[PATH_MAX_LENGTH];
    void *disk = NULL;
@@ -376,7 +379,7 @@ static bool bird_ram_write(const char *path, const void *data, size_t size,
    if (old && !same && readable)
       bird_sha256(old, (const uint8_t*)(disk ? disk : ""), length);
    /* What `keep` stands for is put aside whole, below. */
-   if (!same && !keep && disk && !bird_keep_replaced(path, disk, length, compress))
+   if (!same && !keep && disk && !bird_keep_replaced(path, disk, length, compress, protect))
    {
       free(disk);
       return false;
@@ -783,7 +786,7 @@ bool bird_record_publish(struct bird_record *record, bool closing)
             bird_sha256(part->old, (const uint8_t*)(disk ? disk : ""), size);
          free(disk);
       }
-      else if (!bird_ram_write(path, part->data, part->size, record->compress, part->old))
+      else if (!bird_ram_write(path, part->data, part->size, record->compress, part->old, false))
       {
          RARCH_ERR("[SRAM] %s \"%s\".\n", msg_hash_to_str(MSG_FAILED_TO_SAVE_SRAM), path);
          /* A recovery copy is useful, but a load must not proceed until

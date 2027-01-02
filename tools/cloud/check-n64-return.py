@@ -6,13 +6,27 @@ it, without clearing. A position is saved in the middle, a new process loads it,
 the same pictures as the one that went on without a break. A position without a picture in it, as
 an older core wrote it, must still load.
 
-  check-n64-return.py CORE HOST TREE [RENDERER ...]
+  check-n64-return.py CORE HOST TREE [RENDERER ...] [--previous CORE]
 
-CORE: an x86 build of the core. HOST: tools/lrhost_gl of the core's own tree (TREE), built with
-LRHOST_GL. RENDERER: gln64 and glide64 (default), gliden64."""
-import os, struct, subprocess, sys, tempfile
+Use the matching lrhost_gl built in TREE. For GLES, choose gln64 explicitly.
+With --previous, also load each core's file in the other and check that
+the new reader can still use a position saved before the picture was added."""
+import argparse
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
 
-core, host, tree = sys.argv[1:4]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("core")
+parser.add_argument("host")
+parser.add_argument("tree")
+parser.add_argument("renderers", nargs="*")
+parser.add_argument("--previous")
+args = parser.parse_args()
+core, host, tree = args.core, args.host, args.tree
 sys.path.insert(0, tree + "/tools/ci")
 import gliden64_hle_dl as at  # noqa: E402
 
@@ -48,12 +62,12 @@ main = words([0xE7000000, 0, 0xBC000006, 0, 0xED000000, 320 << 14 | 240 << 2,
 CALL = at.DL + 13 * 4
 
 
-def run(work, renderer, count, **more):
+def run(work, renderer, count, image=core, **more):
     rom, log = work + "/r.z64", work + "/log"
     at.cartridge(rom, False, "BIRD RETURN", areas={at.DL: main, LISTS: lists}, step=(CALL, STRIDE))
     if os.path.exists(log):
         os.unlink(log)
-    done = subprocess.run([host, core, rom, str(count)] + at.OPTIONS + [
+    done = subprocess.run([host, image, rom, str(count)] + at.OPTIONS + [
         "parallel-n64-gliden64-API=opengl", "parallel-n64-glide64-API=opengl",
         "parallel-n64-gfxplugin=" + renderer],
         env=dict(os.environ, EGL_PLATFORM="surfaceless", LRHOST_SYSTEM_DIR=work, LRHOST_HASHLOG=log, **more),
@@ -68,7 +82,7 @@ def run(work, renderer, count, **more):
 
 
 failed = 0
-for renderer in sys.argv[4:] or ["gln64", "glide64"]:
+for renderer in args.renderers or ["gln64", "glide64"]:
     with tempfile.TemporaryDirectory() as work:
         state = work + "/state"
         whole = run(work, renderer, RUNS, LRHOST_SAVE=state, LRHOST_SAVE_AT=str(SAVED))
@@ -79,10 +93,26 @@ for renderer in sys.argv[4:] or ["gln64", "glide64"]:
         lost = [p for p in back[2:] if p not in whole]
         good = len(pictures) >= 8 and not lost and \
             whole[whole.index(pictures[0]):][:len(pictures)] == pictures
-        data = open(state, "rb").read()
-        with open(state, "wb") as out:
-            out.write(data[:len(data) - PICTURE])
-        old = run(work, renderer, 20, LRHOST_STATE=state)
+        # Never subtract the size of the extension from a legacy position.
+        # That would cut into the emulated machine, not remove a picture.
+        current = Path(state).read_bytes()
+        assert current[-PICTURE:][:8] == b"BIRDPIC1", "the writer did not include a page"
+        legacy = work + "/previous"
+        if args.previous:
+            before = run(work, renderer, RUNS, args.previous, LRHOST_SAVE=legacy, LRHOST_SAVE_AT=str(SAVED))
+            assert before == whole, "saving the picture changed ordinary play"
+            length = os.path.getsize(legacy)
+            assert (length + 7) & ~7 == len(current) - PICTURE
+            # The old reader has no way to show the page. It must still
+            # recover the same game with and without the trailer.
+            expected = run(work, renderer, 20, args.previous, LRHOST_STATE=legacy)
+            actual = run(work, renderer, 20, args.previous, LRHOST_STATE=state)
+            assert len(expected) >= 8 and actual == expected, "different play after rollback"
+        else:
+            Path(legacy).write_bytes(current[:-PICTURE])
+        old = run(work, renderer, 20, LRHOST_STATE=legacy)
+        if args.previous:
+            assert old == expected, "different play when opening an older position"
         failed += not good
         print(f"{'ok  ' if good else 'FAIL'} {renderer}: {len(pictures)} of {len(back)} pictures after coming back are "
               f"those of the game that went on; without a picture in the position {sum(p in whole for p in old)} of {len(old)}")

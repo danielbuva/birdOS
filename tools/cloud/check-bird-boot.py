@@ -35,6 +35,7 @@ With CARD18=1 START can take the card to 1.8 V before it reads the kernel (faste
 h700-card-1v8.patch too, IMAGE card-1v8.patch and card-1v8-tuning.patch.
 With a build of two kernels CARD18=unasked is one that can and whose selector doesn't ask. CARD18=left the same, after one that did.
 With SPLIT_CARD=1, WHOLE and IN_TWO, check every late read with h700-late.patch and late-card-test.patch.
+With OLDER=/path/to/boot, run just the cross-build recovery cases. See docs/KERNEL_SPLIT.md.
 With KERNEL_FIRST=1 every start has the word with which START reads the kernel before the tree.
 Needs aarch64-linux-gnu-gcc, cpio, zstd, lz4, dosfstools, mtools and sfdisk.
 """
@@ -82,6 +83,10 @@ if TWO:     # a build with a START has a Linux that says when it runs, and may w
 # that has both kernels are tried (README.md, "Both kernels in one build").
 WHOLE = os.environ.get('WHOLE')
 SPLIT_CARD = os.environ.get('SPLIT_CARD') == '1'
+OLDER = os.environ.get('OLDER')
+if OLDER and (SPLIT_CARD or not WHOLE or not os.environ.get('SPLIT') or not os.environ.get('IN_TWO')
+              or os.environ.get('CARD18') != '150' or os.environ.get('KERNEL_FIRST')):
+    sys.exit('OLDER needs WHOLE, SPLIT, IN_TWO, CARD18=150 and neither SPLIT_CARD nor KERNEL_FIRST')
 if SPLIT_CARD:
     if not WHOLE or not os.environ.get('IN_TWO') or not os.environ.get('SPLIT'):
         sys.exit('SPLIT_CARD needs WHOLE, SPLIT and IN_TWO')
@@ -347,6 +352,41 @@ def form_word(form, name='v0.0.0-check'):
     return total & ~255 | form
 
 
+def recovery_build(folder, work):
+    """Use the previous build's two kernels with their own late code and first program.
+
+    Replace its early userspace with the check's observer, outside the signed
+    build directory. This exercises kernel selection and startup, not signatures.
+    """
+    names = ('START', 'FAST', 'KERNEL', 'dtb.img', 'bird-initramfs.cpio.gz')
+    files = {name: (folder / name).read_bytes() for name in names}
+    archive = files['bird-initramfs.cpio.gz']
+    sys.path.insert(0, str(BOOT.parent / 'rocknix/provision'))
+    import offline
+    front, late = offline.apart(archive)
+    fast = files['FAST']
+    if not late or not offline.belong(fast, hashlib.sha256(fast).hexdigest(), late):
+        raise ValueError('recovery FAST and late code do not match')
+    before = offline.middle(fast)
+    split = HERE.parent / 'kernel-split'
+    cpio = runpy.run_path(str(split / 'second.py'))
+    init, = cpio['names'](cpio['plain'](front[before:]))['init']
+    directory, program, link = 0o40755, 0o100755, 0o120777
+    sleep = (work / 'sleep').read_bytes()
+    first = newc({
+        **{name: (directory, b'') for name in ('dev', 'proc', 'sys', 'run', 'opt', 'opt/bird')},
+        'init': (program, init[2]),
+        'opt/bird/bird-launcher': (link, b'/sleep'),
+        'bird-init-shell': (link, b'/check-init'),
+        'check-init': (program, (work / 'init').read_bytes()),
+        'sleep': (program, sleep), 'bird-early.sh': (link, b'/sleep'),
+    })
+    # The gzip extra fields before the CPIO are code, even though
+    # unpacking them as a filesystem produces no regular files.
+    files['bird-initramfs.cpio.gz'] = offline.together(front[:before] + gzip.compress(first, 1), late)
+    return files
+
+
 def beside(files, work, start, revised):
     """A build with both kernels: the selector names the whole one, and START takes FAST beside it, as the clock chip's word says.
     files: of a good start of the split kernel."""
@@ -417,6 +457,33 @@ def beside(files, work, start, revised):
     trial = {'trial': ARMED, 'after': FAILED}
     tried = {'trial': ARMED, 'after': TRIED, 'new': True}
     half = spoiled('KERNEL', len(files['KERNEL']) // 2)['KERNEL']
+    if OLDER:
+        previous = recovery_build(Path(OLDER), work)
+        if all(previous[name] == files[name] for name in ('FAST', 'KERNEL', 'START')):
+            raise ValueError('expected a distinct recovery build')
+        prefix = RELEASE.encode() + b'/'
+        second = newer.replace(prefix + b'bird-initramfs', prefix + b'new/bird-initramfs').replace(
+            prefix + b'dtb.img', prefix + b'new/dtb.img')
+        armed = {**files, **previous, 'second': second, **{'new/' + k: files[k] for k in previous}}
+        fallback = {**files, 'spare': second.replace(b'APPEND ', b'APPEND bird.spare=1 '),
+                    **{'new/' + k: v for k, v in previous.items()}}
+        return (
+            row('previous fast control', 'fast', None, None, {**files, **previous}),
+            row('previous whole control', 'whole', 0x10, 0x11, {**files, **previous}),
+            # A retry after FAST inherits a card already at 1.8 V. The two
+            # marks for resuming it replace the seven for a fresh switch.
+            row('previous fast after a damaged trial', 'fast', None, None,
+                {**armed, 'new/FAST': fast_spoiled}, 1, marks=2, **trial),
+            row('previous fast after a trial hangs', 'fast', None, None,
+                {**armed, 'new/FAST': fast_hangs}, 1, marks=2, **trial),
+            row('previous whole after a damaged second try', 'whole', 0x15, 0x16,
+                {**armed, 'new/KERNEL': half}, 1, **trial),
+            row('previous whole after START damage', 'whole', None, None,
+                {**fallback, 'START': start[:-1] + b'?'}, count=0x42534604, new=True),
+            row('previous whole after both kernels fail', 'whole', None, None,
+                {**fallback, 'FAST': fast[:-5000], 'KERNEL': files['KERNEL'][:-5000]}, 3, count=0x42534604, new=True,
+                without=(), note=1),
+        )
     spared = {**{key: data for key, data in update.items() if key != 'second'}, 'spare': newer.replace(b'APPEND ', b'APPEND bird.spare=1 ')}
     blocks = archive[late + 64:]
     strange = {**files, 'bird-initramfs.cpio.gz': archive[:late + 64] + blocks[8192:] + blocks[:8192]}      # late code of another build: as long, and no block in its place
@@ -1248,7 +1315,7 @@ def main():
                 ('from memory, START hangs', {'START': signed(good['START'], at=struct.unpack_from('<Q', good['START'], 16)[0] - 0x4a100000, instruction=0x14000000)},
                  {'lab': 'way back'}, theirs, 1)) + two_parts(good['START'], bytes(damaged), (work / 'unchecked').read_bytes(), update, hanging(work, image, True))
         if WHOLE:
-            cases = beside(session[0], work, good['START'], revised)
+            cases = beside({**good, **session[0]} if OLDER else session[0], work, good['START'], revised)
         elif os.environ.get('CARD18') and split:
             cases = code_at_18(rest_of_code(late_files, late_place, session[1]), cases)
         elif os.environ.get('CARD18'):

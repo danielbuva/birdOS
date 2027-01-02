@@ -595,6 +595,19 @@ int main(void)
         self.assertEqual(self.play("run 1 0x100\nrun 23\ntick\nrun 6\n", BIRD_PROVIDER_DIR=str(card)).returncode, 0)
         self.assertEqual(set(file.read_bytes()[8192:16384]), {2, 3})
 
+    def test_menu_preserves_both_sides_of_a_battery_save(self):
+        file = pathlib.Path(self.args[1], "Game.srm")
+        self.assertEqual(self.play("run 20\n").returncode, 0)
+        before = file.read_bytes()
+        for script, count in (("run 10\npause 7", 20), ("run 10\ntick\nrun 1\npause 8", 31),
+                              ("run 10\npause 29", 30)):
+            with self.subTest(script=script):
+                file.write_bytes(before)
+                self.assertEqual(self.play(script + "\ncut\n").returncode, 9)
+                self.assertEqual(self.battery(), count)
+                self.assertEqual([f.read_bytes() for f in file.parent.glob("Game.srm.before-*")],
+                                 [before] if count != 20 else [])
+
     def test_a_slow_save_with_a_running_clock(self):
         """The clock changes on every picture. Its writes cannot rush a different file."""
         card = self.root / "slow-card"
