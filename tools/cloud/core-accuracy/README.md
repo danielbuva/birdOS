@@ -183,3 +183,22 @@ video-only operation, oversized state rejection even with both callbacks,
 restore-size rejection and the unchanged default oracle behavior.
 See [DS workload follow-up](../emulator-workloads/BATCH3.md#approved-video-only-follow-up-host)
 for actual licensed host-input evidence and its blank-output limitation.
+
+## Checks for individual fixes
+
+Give each `check-*.py` here the path to the **unpatched** source directory,
+extracted from the matching archive in the build inputs. Each verifies the
+source files it will use and runs the affected code in a temporary directory.
+Use GNU patch and the native C and C++ compilers on Linux. For example, with
+the source directory for A5200 in `$source`, run both checks.
+
+```sh
+python3 -B tools/cloud/core-accuracy/check-a5200-analog.py "$source"
+python3 -B tools/cloud/core-accuracy/check-a5200-rgb565.py "$source"
+```
+
+The other prefixes are freeintv, gearsystem, mgba, nestopia, o2em, prosystem
+and mpv. See [the emulator table](../../../docs/EMULATORS.md#cartridge-behavior-and-sound)
+for the core checks. The MPV test compares 96 chroma offset calculations on
+rotated and flipped video, with 46 mismatches before the fix and zero after.
+These fixtures do not measure performance, actual audio or the physical display.

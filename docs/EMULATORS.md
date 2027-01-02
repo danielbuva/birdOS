@@ -200,6 +200,29 @@ The results are for those builds, not for every later patch. Several cores that 
 patches of ours in the same days. Unless a patch's own section says so, states from before and after were not
 compared. A format number in `state-formats.tsv` that didn't change is no proof either.
 
+## Cartridge behavior and sound
+
+The source recipes apply the following corrections before compiling the cores.
+The [isolated checks](../tools/cloud/core-accuracy/README.md#checks-for-individual-fixes)
+use the pinned inputs, including the functions that the ARM builds use.
+
+| Core | Behavior | Regression check |
+| --- | --- | --- |
+| A5200 | The quadratic stick setting takes effect. RGB565 uses all six green bits in the palette, ghosting and on-screen keys. | Switch linear to quadratic and back. Pure green packs to 07e0, white to ffff. |
+| FreeIntv | Method 4 maps 8-bit RAM at D000–D3FF. Loading a different map clears that choice. Voice states leave process addresses blank in the existing fields. | Write all 1,024 addresses, check adjacent memory, restore the previous representation into a different buffer. |
+| ProSystem | An A78 header with bit 4 and optional POKEY and bank switching selects the fixed ROM bank. Unrecognized combinations retain their existing mapping. | All 256 low flag bytes must select cartridge RAM in exactly the same cases. The state reader depends on that choice. |
+| O2EM | The quad character pointer already includes the vertical offset. Apply it once. | Compare every pixel for 64 combinations of row and height. |
+| Nestopia | N163 expansion audio uses the console clock for PAL and Dendy as well as NTSC. | Compare three rates in each region. |
+| Gearsystem | Disabling FM leaves PSG output at full gain. Both state readers reapply the current setting and cartridge support after loading the chip. | Check both readers and the mixer with every combination of enable, support, force, PSG and saved FM state. |
+| mGBA | Release logging filters suppressed messages before formatting them. | For 20,000 requests, 10,000 formatting calls instead of 20,000, with the same 10,000 messages. Debug output is unchanged. |
+
+For two sets of compiled cores, use `tools/system/check-player.py` with
+`--cores CURRENT --previous-cores PREVIOUS` and the usual RetroArch, compiler
+and runner arguments. The counting cartridges cross between current bird-play
+and RetroArch using the old core. This covers automatic resume and battery
+saves in both directions, with and without the separate writer. Use numbered
+slot and real-content tests too when assessing an update.
+
 ## Arcade games: names, files and graphics
 
 In every build since 20. From loading FBNeo to its first picture, before and now,
