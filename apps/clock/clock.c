@@ -903,7 +903,15 @@ static void month_draw(int month, const struct tm *today)
         bool now = day == today->tm_mday && first.tm_mon == today->tm_mon && first.tm_year == today->tm_year;
         if (now)
             kit_fill(x + (cell_w - 62) / 2, y, 62, 38, KIT_ACTIVE);
-        snprintf(text, sizeof(text), "%d", day);
+        /* Days have only one or two decimal digits. Avoid formatting each cell. */
+        if (day < 10) {
+            text[0] = '0' + day;
+            text[1] = '\0';
+        } else {
+            text[0] = '0' + day / 10;
+            text[1] = '0' + day % 10;
+            text[2] = '\0';
+        }
         kit_text(x + cell_w / 2 - kit_text_width(text, 3) / 2, y + 6, 3, now ? KIT_BACK : KIT_TEXT, text);
     }
     kit_help("DPADV YEAR   DPADH MONTH   A TODAY   Y WEEK   B BACK");
