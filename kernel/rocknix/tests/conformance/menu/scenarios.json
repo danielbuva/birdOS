@@ -1,0 +1,777 @@
+{
+  "panel": {
+    "width": 720,
+    "height": 480,
+    "look": "plain"
+  },
+  "cards": {
+    "empty": {
+      "system": "GBA",
+      "games": [],
+      "favorites": [],
+      "recent": []
+    },
+    "small": {
+      "system": "GBA",
+      "games": [
+        "Apple",
+        "Banana",
+        "Cherry"
+      ],
+      "favorites": [],
+      "recent": []
+    },
+    "large": {
+      "system": "GBA",
+      "games": [
+        "Example 01",
+        "Example 02",
+        "Example 03",
+        "Example 04",
+        "Example 05",
+        "Example 06",
+        "Example 07",
+        "Example 08",
+        "Example 09",
+        "Example 10",
+        "Example 11",
+        "Example 12",
+        "Example 13",
+        "Example 14",
+        "Example 15",
+        "Example 16",
+        "Example 17",
+        "Example 18",
+        "Example 19"
+      ],
+      "favorites": [],
+      "recent": []
+    },
+    "listed": {
+      "system": "GBA",
+      "games": [
+        "Apple",
+        "Banana",
+        "Cherry"
+      ],
+      "favorites": [
+        "Cherry",
+        "Apple"
+      ],
+      "recent": [
+        "Banana",
+        "Apple",
+        "Banana"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "id": "home-roots-empty",
+      "card": "empty",
+      "initial": {
+        "trail": [
+          "HOME"
+        ],
+        "selected": "PLAY"
+      },
+      "steps": [
+        {
+          "observe": {
+            "roots": [
+              "PLAY",
+              "LISTEN",
+              "READ",
+              "WATCH",
+              "RECENT",
+              "SETTINGS",
+              "QUIT"
+            ],
+            "quiet": [
+              "LISTEN",
+              "READ",
+              "WATCH",
+              "RECENT"
+            ]
+          }
+        },
+        {
+          "press": "B",
+          "expect": {
+            "trail": [
+              "HOME"
+            ],
+            "selected": "PLAY",
+            "menu_remains": true
+          }
+        }
+      ],
+      "coverage": "requires-per-step-observer"
+    },
+    {
+      "id": "open-first",
+      "card": "small",
+      "initial": {
+        "trail": [
+          "HOME"
+        ],
+        "selected": "PLAY"
+      },
+      "steps": [
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY"
+            ],
+            "selected": "SYSTEMS"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS"
+            ],
+            "selected": "GBA"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS",
+              "GBA"
+            ],
+            "selected": "APPLE",
+            "rows": [
+              "APPLE",
+              "BANANA",
+              "CHERRY"
+            ]
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "exit": 10,
+            "request_path": "/storage/roms/GBA/Apple.gba"
+          }
+        },
+        {
+          "return_without_running_content": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS",
+              "GBA"
+            ],
+            "selected": "APPLE"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "exit": 10,
+            "request_path": "/storage/roms/GBA/Apple.gba"
+          }
+        }
+      ],
+      "existing_checker": {
+        "keys": "aaaa",
+        "path": "/storage/roms/GBA/Apple.gba",
+        "exit": 10
+      },
+      "coverage": "existing-checker-terminal-requests"
+    },
+    {
+      "id": "wrap-to-last",
+      "card": "small",
+      "initial": {
+        "trail": [
+          "HOME"
+        ],
+        "selected": "PLAY"
+      },
+      "steps": [
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY"
+            ],
+            "selected": "SYSTEMS"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS"
+            ],
+            "selected": "GBA"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS",
+              "GBA"
+            ],
+            "selected": "APPLE"
+          }
+        },
+        {
+          "press": "UP",
+          "expect": {
+            "selected": "CHERRY"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "exit": 10,
+            "request_path": "/storage/roms/GBA/Cherry.gba"
+          }
+        },
+        {
+          "return_without_running_content": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS",
+              "GBA"
+            ],
+            "selected": "CHERRY"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "exit": 10,
+            "request_path": "/storage/roms/GBA/Cherry.gba"
+          }
+        }
+      ],
+      "existing_checker": {
+        "keys": "aaaua",
+        "path": "/storage/roms/GBA/Cherry.gba",
+        "exit": 10
+      },
+      "coverage": "existing-checker-terminal-requests"
+    },
+    {
+      "id": "back-and-middle",
+      "card": "small",
+      "initial": {
+        "trail": [
+          "HOME"
+        ],
+        "selected": "PLAY"
+      },
+      "steps": [
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY"
+            ],
+            "selected": "SYSTEMS"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS"
+            ],
+            "selected": "GBA"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS",
+              "GBA"
+            ],
+            "selected": "APPLE"
+          }
+        },
+        {
+          "press": "B",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS"
+            ],
+            "selected": "GBA"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS",
+              "GBA"
+            ],
+            "selected": "APPLE"
+          }
+        },
+        {
+          "press": "DOWN",
+          "expect": {
+            "selected": "BANANA"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "exit": 10,
+            "request_path": "/storage/roms/GBA/Banana.gba"
+          }
+        },
+        {
+          "return_without_running_content": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS",
+              "GBA"
+            ],
+            "selected": "BANANA"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "exit": 10,
+            "request_path": "/storage/roms/GBA/Banana.gba"
+          }
+        }
+      ],
+      "existing_checker": {
+        "keys": "aaabada",
+        "path": "/storage/roms/GBA/Banana.gba",
+        "exit": 10
+      },
+      "coverage": "existing-checker-terminal-requests"
+    },
+    {
+      "id": "back-to-home",
+      "card": "small",
+      "initial": {
+        "trail": [
+          "HOME"
+        ],
+        "selected": "PLAY"
+      },
+      "steps": [
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY"
+            ],
+            "selected": "SYSTEMS"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS"
+            ],
+            "selected": "GBA"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS",
+              "GBA"
+            ],
+            "selected": "APPLE"
+          }
+        },
+        {
+          "press": "B",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS"
+            ],
+            "selected": "GBA"
+          }
+        },
+        {
+          "press": "B",
+          "expect": {
+            "trail": [
+              "PLAY"
+            ],
+            "selected": "SYSTEMS"
+          }
+        },
+        {
+          "press": "B",
+          "expect": {
+            "trail": [
+              "HOME"
+            ],
+            "selected": "PLAY"
+          }
+        },
+        {
+          "press": "B",
+          "expect": {
+            "trail": [
+              "HOME"
+            ],
+            "selected": "PLAY",
+            "menu_remains": true
+          }
+        }
+      ],
+      "coverage": "requires-per-step-observer"
+    },
+    {
+      "id": "page-large",
+      "card": "large",
+      "initial": {
+        "trail": [
+          "HOME"
+        ],
+        "selected": "PLAY"
+      },
+      "steps": [
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY"
+            ],
+            "selected": "SYSTEMS"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS"
+            ],
+            "selected": "GBA"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS",
+              "GBA"
+            ],
+            "selected": "EXAMPLE 01",
+            "rows": [
+              "EXAMPLE 01",
+              "EXAMPLE 02",
+              "EXAMPLE 03",
+              "EXAMPLE 04",
+              "EXAMPLE 05",
+              "EXAMPLE 06",
+              "EXAMPLE 07",
+              "EXAMPLE 08",
+              "EXAMPLE 09"
+            ]
+          }
+        },
+        {
+          "press": "R1",
+          "expect": {
+            "selected": "EXAMPLE 10",
+            "rows": [
+              "EXAMPLE 10",
+              "EXAMPLE 11",
+              "EXAMPLE 12",
+              "EXAMPLE 13",
+              "EXAMPLE 14",
+              "EXAMPLE 15",
+              "EXAMPLE 16",
+              "EXAMPLE 17",
+              "EXAMPLE 18"
+            ]
+          }
+        },
+        {
+          "press": "R1",
+          "expect": {
+            "selected": "EXAMPLE 19",
+            "rows": [
+              "EXAMPLE 19"
+            ]
+          }
+        },
+        {
+          "press": "L1",
+          "expect": {
+            "selected": "EXAMPLE 10"
+          }
+        },
+        {
+          "press": "L1",
+          "expect": {
+            "selected": "EXAMPLE 01"
+          }
+        },
+        {
+          "press": "UP",
+          "expect": {
+            "selected": "EXAMPLE 19"
+          }
+        },
+        {
+          "press": "DOWN",
+          "expect": {
+            "selected": "EXAMPLE 01"
+          }
+        }
+      ],
+      "coverage": "requires-per-step-observer"
+    },
+    {
+      "id": "favorites-add-and-read",
+      "card": "small",
+      "initial": {
+        "trail": [
+          "HOME"
+        ],
+        "selected": "PLAY"
+      },
+      "steps": [
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY"
+            ],
+            "selected": "SYSTEMS"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS"
+            ],
+            "selected": "GBA"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS",
+              "GBA"
+            ],
+            "selected": "APPLE"
+          }
+        },
+        {
+          "press": "DOWN",
+          "expect": {
+            "selected": "BANANA"
+          }
+        },
+        {
+          "press": "Y",
+          "expect": {
+            "page": "ADD TO",
+            "selected": "NEW COLLECTION"
+          }
+        },
+        {
+          "press": "DOWN",
+          "expect": {
+            "selected": "FAVORITES"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS",
+              "GBA"
+            ],
+            "selected": "BANANA",
+            "favorite_addresses": [
+              "/storage/roms/GBA/Banana.gba"
+            ]
+          }
+        }
+      ],
+      "coverage": "requires-per-step-observer"
+    },
+    {
+      "id": "favorites-read-order",
+      "card": "listed",
+      "initial": {
+        "trail": [
+          "PLAY"
+        ],
+        "selected": "FAVORITES",
+        "setup": "open Play from Home and navigate to the visible FAVORITES row by its label"
+      },
+      "steps": [
+        {
+          "press": "A",
+          "expect": {
+            "page": "FAVORITES",
+            "selected": "APPLE",
+            "rows": [
+              "APPLE",
+              "CHERRY"
+            ]
+          }
+        },
+        {
+          "press": "DOWN",
+          "expect": {
+            "selected": "CHERRY"
+          }
+        },
+        {
+          "press": "B",
+          "expect": {
+            "trail": [
+              "PLAY"
+            ],
+            "selected": "FAVORITES"
+          }
+        }
+      ],
+      "coverage": "requires-per-step-observer"
+    },
+    {
+      "id": "recent-wrap",
+      "card": "listed",
+      "initial": {
+        "trail": [
+          "HOME"
+        ],
+        "selected": "RECENT",
+        "setup": "navigate to RECENT by the visible root label"
+      },
+      "steps": [
+        {
+          "press": "A",
+          "expect": {
+            "page": "RECENT",
+            "rows": [
+              "BANANA",
+              "APPLE"
+            ],
+            "selected": "BANANA"
+          }
+        },
+        {
+          "press": "UP",
+          "expect": {
+            "selected": "APPLE"
+          }
+        },
+        {
+          "press": "DOWN",
+          "expect": {
+            "selected": "BANANA"
+          }
+        },
+        {
+          "press": "B",
+          "expect": {
+            "trail": [
+              "HOME"
+            ],
+            "selected": "RECENT"
+          }
+        }
+      ],
+      "coverage": "requires-per-step-observer"
+    },
+    {
+      "id": "queued-ordinary-selection",
+      "card": "small",
+      "initial": {
+        "trail": [
+          "HOME"
+        ],
+        "selected": "PLAY",
+        "setup": "start with the actual small early catalogue available, but without storage readiness"
+      },
+      "steps": [
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY"
+            ],
+            "selected": "SYSTEMS"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS"
+            ],
+            "selected": "GBA"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "trail": [
+              "PLAY",
+              "SYSTEMS",
+              "GBA"
+            ],
+            "selected": "APPLE"
+          }
+        },
+        {
+          "press": "DOWN",
+          "expect": {
+            "selected": "BANANA"
+          }
+        },
+        {
+          "press": "A",
+          "expect": {
+            "queued_identity": "/storage/roms/GBA/Banana.gba",
+            "menu_remains": true
+          }
+        },
+        {
+          "signal": "storage-ready-and-application-ready",
+          "expect": {
+            "exit": 10,
+            "request_path": "/storage/roms/GBA/Banana.gba"
+          }
+        }
+      ],
+      "coverage": "requires-pre-ready-script-observer"
+    }
+  ]
+}
