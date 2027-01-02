@@ -22,6 +22,9 @@ DSperate, a second Nintendo DS emulator, by beebono (GPL 3 or later), with
 our own changes. https://github.com/beebono/DSperate
 Its part for DSi sound: Code from FAAD2 is copyright (c) Nero AG, www.nero.com
 KOReader, PPSSPP, OpenBOR, mpv, Box64 and Box86 by ptitSeb, PortMaster.
+PSP cheats: libretro-database by its contributors, converted to PPSSPP's format
+(CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/).
+https://github.com/libretro/libretro-database
 QR codes: QR Code generator by Project Nayuki (MIT).
 Coloring the menu from your picture is an idea of end-4's dots-hyprland
 (GPL-3.0), https://github.com/end-4/dots-hyprland. The code is our own.
