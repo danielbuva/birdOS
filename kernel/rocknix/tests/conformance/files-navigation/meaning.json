@@ -1,0 +1,15 @@
+{
+  "folders": [
+    "ROMS/Alpha",
+    "ROMS/Beta",
+    "ROMS/Empty",
+    "MEDIA",
+    "Saves",
+    "Downloads"
+  ],
+  "files": {
+    "ROMS/Alpha/Aurora.txt": "Fictional Aurora notes.\n",
+    "ROMS/Beta/Beacon.txt": "Fictional Beacon notes.\n",
+    "ROMS/Fable.txt": "Fictional Fable notes.\n"
+  }
+}
