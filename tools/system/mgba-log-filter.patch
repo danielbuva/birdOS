@@ -1,0 +1,30 @@
+From b15f88d9933644bd06743c89fd69606fbfb94f2b
+From: XenuIsWatching
+Subject: libretro: Format a log message only once it will be passed on
+
+Upstream: https://github.com/mgba-emu/mgba/commit/b15f88d9933644bd06743c89fd69606fbfb94f2b
+Source pin: 0756cfb071bf1031b60777cfa02efa360a015c32
+License: original mGBA source license retained (MPL-2.0).
+
+diff --git a/src/platform/libretro/libretro.c b/src/platform/libretro/libretro.c
+--- a/src/platform/libretro/libretro.c
++++ b/src/platform/libretro/libretro.c
+@@ -1197,9 +1197,6 @@ void GBARetroLog(struct mLogger* logger, int category, enum mLogLevel level, con
+ 		return;
+ 	}
+ 
+-	char message[128];
+-	vsnprintf(message, sizeof(message), format, args);
+-
+ 	enum retro_log_level retroLevel = RETRO_LOG_INFO;
+ 	switch (level) {
+ 	case mLOG_ERROR:
+@@ -1234,6 +1231,8 @@ void GBARetroLog(struct mLogger* logger, int category, enum mLogLevel level, con
+ 		return;
+ 	}
+ #endif
++	char message[128];
++	vsnprintf(message, sizeof(message), format, args);
+ 	logCallback(retroLevel, "%s: %s\n", mLogCategoryName(category), message);
+ }
+ 

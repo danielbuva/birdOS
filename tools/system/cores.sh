@@ -136,6 +136,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/arqgba-tilt.patch" -p1 --fuzz=0 ;;
         beetle_ngp) recipe_patch "$recipe/ngp-flash.patch" -p1 --fuzz=0; recipe_patch "$recipe/ngp-lineage.patch" -p1 --fuzz=0 ;;
         mgba)
+            recipe_patch "$recipe/mgba-log-filter.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0
             light mgba-objects
             recipe_patch "$recipe/mgba-settle.patch" -p1 --fuzz=0
