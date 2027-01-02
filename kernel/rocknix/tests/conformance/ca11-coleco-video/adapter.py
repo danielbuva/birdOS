@@ -63,7 +63,20 @@ def decode(reg, vram):
     return width, 192, bytes(image)
 
 
-def run(rom, library):
+def run(rom, library, platform='coleco'):
+    # The two platforms share the VDP protocol, but Carts/CPU ports differ.
+    if platform == 'coleco':
+        base, entry, ram_base, ram_end, ram_size = 0x8000, 10, 0x6000, 0x8000, 1024
+        read_data = write_data = 0xbe
+        metadata = {}
+    elif platform == 'msx':
+        base, entry, ram_base, ram_end, ram_size = 0x4000, 2, 0xe000, 0x10000, 8192
+        read_data = write_data = 0x98
+        # Documented MSX MAIN-ROM port descriptor values, not firmware.
+        metadata = {6: read_data, 7: write_data}
+    else:
+        raise ValueError(platform)
+    assert len(rom) == (0x8000 if platform == 'coleco' else 0x4000)
     cpu_t, word, byte = C.c_void_p, C.c_uint16, C.c_uint8
     mr = C.CFUNCTYPE(byte, cpu_t, word, C.c_int, C.c_void_p)
     mw = C.CFUNCTYPE(None, cpu_t, word, byte, C.c_void_p)
@@ -81,32 +94,36 @@ def run(rom, library):
     lib.z80ex_doing_halt.restype = C.c_int
     lib.z80ex_destroy.argtypes = [cpu_t]
     lib.z80ex_destroy.restype = None
-    ram = bytearray(1024)
+    ram = bytearray(ram_size)
     vram = bytearray([0x9d])*0x4000
     reg = bytearray(8)
     latch, address, count = None, 0, 0
     errors = []
+    metadata_reads = set()
 
     @mr
     def read(cpu, addr, m1, unused):
-        if addr >= 0x8000:
-            return rom[addr-0x8000]
-        if 0x6000 <= addr < 0x8000:
-            return ram[addr & 0x3ff]
+        if base <= addr < base + len(rom):
+            return rom[addr-base]
+        if addr in metadata:
+            metadata_reads.add(addr)
+            return metadata[addr]
+        if ram_base <= addr < ram_end:
+            return ram[(addr-ram_base) % ram_size]
         errors.append(('outside cartridge/RAM read',addr))
         return 0
 
     @mw
     def write(cpu, addr, value, unused):
-        if 0x6000 <= addr < 0x8000:
-            ram[addr & 0x3ff] = value
+        if ram_base <= addr < ram_end:
+            ram[(addr-ram_base) % ram_size] = value
         else:
             errors.append(('outside RAM write',addr))
 
     @pr
     def portread(cpu, port, unused):
         nonlocal latch
-        if port & 255 == 0xbf:
+        if port & 255 == read_data + 1:
             latch = None
         else:
             errors.append(('unexpected port read',port))
@@ -116,7 +133,7 @@ def run(rom, library):
     def portwrite(cpu, port, value, unused):
         nonlocal latch, address, count
         port &= 255
-        if port == 0xbf:
+        if port == write_data + 1:
             if latch is None:
                 latch = value
             else:
@@ -127,7 +144,7 @@ def run(rom, library):
                 else:
                     errors.append(('unexpected VRAM read command',value))
                 latch = None
-        elif port == 0xbe:
+        elif port == write_data:
             vram[address] = value
             address = (address+1)&0x3fff
             count += 1
@@ -143,7 +160,7 @@ def run(rom, library):
     assert cpu
     try:
         # Explicit cartridge entry, not commercial startup firmware execution.
-        lib.z80ex_set_reg(cpu, 10, struct.unpack_from('<H',rom,10)[0])
+        lib.z80ex_set_reg(cpu, 10, struct.unpack_from('<H',rom,entry)[0])
         for _ in range(1_000_000):
             lib.z80ex_step(cpu)
             assert not errors, errors[:3]
@@ -154,4 +171,5 @@ def run(rom, library):
     finally:
         lib.z80ex_destroy(cpu)
     assert latch is None and count > 0
+    assert metadata_reads == set(metadata)
     return bytes(reg), bytes(vram), count
