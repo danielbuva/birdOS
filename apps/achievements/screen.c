@@ -551,14 +551,25 @@ static const char *home_label(void *data, int row)
 static const char *home_value(void *data, int row)
 {
     static char text[32];
+    char *end = text + sizeof(text) - 1;
+    size_t count;
     (void)data;
-    if (rows[row] == SYNC_ROW && me.waiting)
-        snprintf(text, sizeof(text), "%zu waiting", me.waiting);
-    else if (rows[row] == GAMES_ROW)
-        snprintf(text, sizeof(text), "%d", game_count);
-    else
+    if (rows[row] == SYNC_ROW && me.waiting) {
+        end -= sizeof(" waiting") - 1;
+        memcpy(end, " waiting", sizeof(" waiting"));
+        count = me.waiting;
+    } else if (rows[row] == GAMES_ROW) {
+        *end = 0;
+        count = (size_t)game_count;      /* nonnegative local list length */
+    } else
         return NULL;
-    return text;
+    /* At most 20 decimal digits and the waiting suffix, even on 64-bit.
+     * Emit them directly instead of formatting the number on every move. */
+    do {
+        *--end = (char)('0' + count % 10);
+        count /= 10;
+    } while (count);
+    return end;
 }
 
 /* Draw the local summary without opening the panel or starting any work. */
