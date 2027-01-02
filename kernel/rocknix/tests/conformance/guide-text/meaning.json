@@ -1,0 +1,15 @@
+{
+  "game": "Original Guide.sfc",
+  "text": "original-guide.txt",
+  "visible_words": ["ROUTE", "LANTERN"],
+  "script": [
+    {"observe": "start"},
+    {"press": "down", "different_from": "start"},
+    {"press": "up", "same_as": "start"},
+    {"press": "right", "different_from": "start"},
+    {"press": "left", "same_as": "start"},
+    {"press": "l1", "different_from": "start"},
+    {"press": "r1", "same_as": "start"},
+    {"press": "right", "observe": "saved_place"}
+  ]
+}
