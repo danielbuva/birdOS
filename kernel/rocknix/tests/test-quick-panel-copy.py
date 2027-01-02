@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix="bird-quick-copy-") as tmp:
         name, flags = case
         exe = Path(tmp) / name.replace(" ", "-")
         subprocess.run([cc, "-std=gnu11", "-O1", "-w", *flags, "-I", ROOT / "apps/kit",
-                        HERE / "quick-panel-copy-host.c", "-o", exe], check=True)
+                        HERE / "quick-panel-copy-host.c", "-o", exe, "-lm"], check=True)
         got = subprocess.run([exe, card], capture_output=True, text=True, timeout=120)
         exe.unlink()
         return name, got
