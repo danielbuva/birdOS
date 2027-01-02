@@ -19,6 +19,7 @@
 #include <sys/resource.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -69,6 +70,15 @@ static int sim_futimens(int fd, const struct timespec at[2])
    return futimens(fd, t);
 }
 static int sim_usleep(unsigned us) { (void)us; return 0; }   /* nobody else gets a turn */
+static bool one_block;
+static int sim_fstatvfs(int fd, struct statvfs *fs)
+{
+   int ret = fstatvfs(fd, fs);
+   if (!ret && one_block)
+      fs->f_bavail = 1;
+   return ret;
+}
+#define fstatvfs sim_fstatvfs
 #define write sim_write
 #define rename sim_rename
 #define unlink sim_unlink
@@ -355,28 +365,93 @@ static void short_battery(void)
  * or a visible but unsynced earlier file cannot authorize replacement. */
 static void paused_battery(void)
 {
-   const char *before = "card/game.state.auto.before-1";
+   const char *paused = "card/game.state.auto.paused-1";
    void *data;
    int64_t size;
    assert(bird_save_buffer(game, "first", 5, false));
    bird_hurry = true;     /* suppress all optional copies */
+   one_block = true;
+   assert(!bird_ram_write(game, "later", 5, false, NULL, true));
+   assert(bird_absent(paused));
+   assert(read_whole(game, &data, &size) && size == 5 && !memcmp(data, "first", 5));
+   free(data);
+   one_block = false;
    refuse_folder = true;
    assert(!bird_ram_write(game, "later", 5, false, NULL, true));
-   assert(bird_save_same(game, before));
+   assert(bird_save_same(game, paused));
    /* The earlier copy is visible now. It still needs its directory sync. */
    assert(!bird_ram_write(game, "later", 5, false, NULL, true));
-   assert(bird_save_same(game, before));
+   assert(bird_save_same(game, paused));
    refuse_folder = false;
    refuse = 1;
    assert(!bird_ram_write(game, "later", 5, false, NULL, true));
-   assert(!refuse && bird_save_same(game, before));
+   assert(!refuse && bird_save_same(game, paused));
    assert(bird_ram_write(game, "later", 5, false, NULL, true));
-   assert(read_whole(before, &data, &size) && size == 5 && !memcmp(data, "first", 5));
+   assert(read_whole(paused, &data, &size) && size == 5 && !memcmp(data, "first", 5));
    free(data);
    assert(read_whole(game, &data, &size) && size == 5 && !memcmp(data, "later", 5));
    free(data);
-   assert(bird_absent("card/game.state.auto.before-2"));
+   assert(bird_absent("card/game.state.auto.paused-2"));
    bird_hurry = false;
+
+   /* Exercise the actual load worker, including its session bookkeeping. */
+   strcpy(battery, "card/Game.srm");
+   files.size = 1;
+   files.elems[0].data = battery;
+   has_battery = true;
+   for (int once = 0; once < 2; once++)
+   {
+      const char *saved = "card/Game.srm.before-1";
+      uint8_t mark[RAM_SIZE], newest[RAM_SIZE];
+      struct bird_game_save list[BIRD_GAME_SAVES];
+      int count;
+      fresh();
+      bird_pair_reset();
+      fill(mark, sizeof(mark), 'A');
+      assert(bird_ram_write(battery, mark, sizeof(mark), false, NULL, false));
+      if (once)
+      {
+         fill(mark, sizeof(mark), 'B');
+         assert(bird_ram_write(battery, mark, sizeof(mark), false, NULL, true));
+         assert(bird_absent(saved));
+      }
+      fill(newest, sizeof(newest), 'N');
+      assert(bird_ram_write(battery, newest, sizeof(newest), false, NULL, false));
+      bird_replaces();
+      bird_unload_wait();
+      assert(bird_save_same(battery, saved));
+      fill(mark, sizeof(mark), 'o');
+      assert(bird_ram_write(battery, mark, sizeof(mark), false, NULL, false));
+      for (int session = 0; session < (once ? 1 : 4); session++)
+      {
+         if (!once)
+            bird_pair_reset();
+         for (int i = 0; i < 3; i++)
+         {
+            fill(mark, sizeof(mark), 'p' + 3 * session + i);
+            assert(bird_ram_write(battery, mark, sizeof(mark), false, NULL, true));
+            assert(read_whole(saved, &data, &size) && size == RAM_SIZE && !memcmp(data, newest, RAM_SIZE));
+            free(data);
+            assert(bird_absent("card/Game.srm.before-2"));
+         }
+      }
+      assert(bird_absent("card/Game.srm.paused-3"));
+      count = bird_game_saves(list);
+      int seen = 0;
+      for (int i = 0; i < count; i++)
+         if (list[i].place > BIRD_BEFORE + BIRD_WAS)
+         {
+            assert(list[i].place < BIRD_GAME_SAVES);
+            assert(bird_game_save_apply(list[i].place));
+            seen++;
+         }
+      assert(seen == 2 && bird_game_save_apply(1) && !memcmp(ram, newest, RAM_SIZE));
+   }
+   bird_pair_reset();
+   has_battery = false;
+   files.size = 0;
+   files.elems[0].data = NULL;
+   battery[0] = 0;
 }
 
 int main(void)

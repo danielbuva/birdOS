@@ -12,7 +12,7 @@ The [retry after a refused write](DATA_V1.md) also covers loading a slot and und
 
 | Program | What it does | How | What it waits for |
 | --- | --- | --- | --- |
-| RetroArch, [bird-save.h](../tools/system/bird-save.h) and [bird-pair.h](../tools/system/bird-pair.h) | the game's save, its states and [what it keeps to go back to](DATA_V1.md#what-a-game-keeps-to-go-back-to) | beside. A routine copy isn't synced | an earlier writer of the same game |
+| RetroArch, [bird-save.h](../tools/system/bird-save.h) and [bird-pair.h](../tools/system/bird-pair.h) | the game's save, its states and [what it keeps to go back to](DATA_V1.md#what-a-game-keeps-to-go-back-to) | beside. Load and pause copies have separate places and must sync first. An ordinary play copy is optional | an earlier writer of the same game |
 | The writer behind the menu, [bird-save-queue.h](../tools/system/bird-save-queue.h) | what a closing game left in memory | beside, one after the other | the one before. A refused save stays in memory and is tried again |
 | Small player, [play-saves.h](../apps/player/play-saves.h) (off) | the same files | beside | the same |
 | DraStic, [drastic-save.c](../tools/system/drastic-save.c) | states. The game's own save is a `.dsv` beside the game | beside | |

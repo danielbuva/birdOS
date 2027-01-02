@@ -234,7 +234,8 @@ def paused_snapshot(game):
     after = plain(game.srm)
     assert counters(after) == (counters(prior)[0] + 4096, 4096), counters(after)
     assert after[7:] == prior[7:]
-    assert [plain(p) for p in game.save.glob("Pair.srm.before-*")] == [prior]
+    assert [plain(p) for p in game.save.glob("Pair.srm.paused-*")] == [prior]
+    assert not list(game.save.glob("Pair.srm.before-*"))
     game.rom.write_bytes(cartridge())
     game.put({})
     print("PASS a paused game and its earlier cartridge save survive a cut", flush=True)

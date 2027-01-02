@@ -200,7 +200,8 @@ def check_beside(make, old, new):
     card.play(old, 120)
     battery = card.srm.read_bytes()
     state = card.auto.read_bytes()
-    extra = {".srm.before-1": battery, ".srm.was-1": battery, ".state.unload": state, ".state.left": state}
+    extra = {".srm.before-1": battery, ".srm.was-1": battery, ".srm.paused-1": battery,
+             ".srm.paused-2": battery, ".state.unload": state, ".state.left": state}
     for name, data in extra.items():
         (card.saves if name.startswith(".srm") else card.states).joinpath(card.game.stem + name).write_bytes(data)
     for build in (old, new, old):

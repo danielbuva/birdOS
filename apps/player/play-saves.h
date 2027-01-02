@@ -277,6 +277,10 @@ static void battery_join(void)
         return;
     pthread_join(battery.thread, NULL);
     battery.running = false;
+    /* If a paused copy was refused, require a full confirmation
+     * interval in the game before trying an ordinary write. */
+    if (battery.part[0].protect || battery.part[1].protect)
+        battery.pictures = BATTERY_PICTURES;
     battery_tell();
 }
 
@@ -310,8 +314,8 @@ static bool battery_copy(bool paused)
             battery.part[i].changed = moved = true;
         }
         battery.part[i].write = (battery.part[i].changed || battery.part[i].bad) && (paused || !moved || repeats);
-        if (paused && battery.part[i].write)
-            battery.part[i].protect = true;
+        if (battery.part[i].write)
+            battery.part[i].protect = paused;
         battery.part[i].changed &= !battery.part[i].write;
         if (battery.part[i].changed)
             battery.part[i].looks++;
@@ -341,6 +345,8 @@ static void battery_start(bool paused)
     atomic_store(&battery.done, false);
     if (any && !(battery.running = !pthread_create(&battery.thread, NULL, battery_write, NULL))) {
         battery_write(NULL);
+        if (battery.part[0].protect || battery.part[1].protect)
+            battery.pictures = BATTERY_PICTURES;
         battery_tell();
     }
 }

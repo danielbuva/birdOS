@@ -90,7 +90,8 @@ slots: 1,000 runs with 136,000 steps agree (2026-12-28). Left out: a slot loaded
 `Period` represents a completed writer cycle. A menu can suspend a core indefinitely, so completion cannot depend on more frames.
 [test-autosave.py](../../kernel/rocknix/tests/test-autosave.py) drives the actual RetroArch writer through the frame threshold,
 eight checks without progress, short pauses, slow sectors, a refused write and loss of power without an exit flush.
-[check-commit.c](../system/check-commit.c) verifies the earlier file and injects failure between its rename and directory sync.
+[check-commit.c](../system/check-commit.c) covers separate load, pause and ordinary places, repeated pauses across sessions, insufficient space for two files
+and failure between rename and directory sync. The two pause places can rotate independently of the six places used by a load.
 The slot model treats the battery change as one step. Only these implementation tests distinguish the sector and sync boundaries.
 
 If the card refuses a save before a slot load, the game stays where it is.

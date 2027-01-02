@@ -1,4 +1,5 @@
-24b5a17973047c76  tools/system/bird-pair.patch
+470c11c5969fd26e  tools/system/bird-pair.patch
+491ed05100ca11dd  tools/system/bird-kept.h
 ce8d9ba77d1b6499  tools/system/bird-pair.h:bird_ram_read
 099b8aa8c2aefefd  tools/system/bird-pair.h:bird_ram_write
 99d7d28cf27428c5  tools/system/bird-pair.h:bird_ram_held
@@ -14,10 +15,14 @@ bc688b10f99de5a2  tools/system/bird-pair.h:bird_pair_check
 355141c85a3e898d  tools/system/bird-pair.h:bird_slot_begin
 213a13a05172de52  tools/system/bird-pair.h:bird_slot_end
 ee5a86640976b9ea  tools/system/bird-pair.h:bird_held_take
-171bb598e42af3ad  tools/system/bird-pair.h:bird_keep_save
-2a55b69cb230853f  tools/system/bird-pair.h:bird_keep_replaced
+ea20e6b369a5fac1  tools/system/bird-pair.h:bird_place_name
+d17b887ac238d667  tools/system/bird-pair.h:bird_pause_room
+6873cd0ae4e1ac17  tools/system/bird-pair.h:bird_keep_save
+3298d1336421cf87  tools/system/bird-pair.h:bird_keep_replaced
+58bb7cd03f75b012  tools/system/bird-pair.h:bird_game_saves
+0b1306187b923e7f  tools/system/bird-pair.h:bird_game_save_apply
 cd2c8d944e731b4f  tools/system/bird-pair.h:bird_replaces
-298769534e1c5956  tools/system/bird-pair.h:bird_keeper_copy
+3ce231fb9777b952  tools/system/bird-pair.h:bird_keeper_copy
 9d4d384c7feab7dd  tools/system/bird-pair.h:bird_slot_restored
 578a73da5abcbba9  tools/system/bird-pair.h:bird_slot_was_held
 3bb9165d63fcc842  tools/system/bird-close.h:bird_save_start
@@ -83,9 +88,10 @@ be34fdbff613ab75  tools/apps/sync/sync_engine.py:cd_memory
 6d9bbdac15109e37  tools/apps/sync/sync_engine.py:fetch
 76f15f6c64154487  tools/apps/sync/sync_engine.py:send
 180e43714958b3bd  tools/apps/sync/sync_engine.py:answer
-aabd385e5ce5fd01  apps/player/play-saves.h:battery_copy
+6738cd0aa5bd849e  apps/player/play-saves.h:battery_copy
 11241ea74f97834b  apps/player/play-saves.h:battery_write
-200cd30874bc489c  apps/player/play-saves.h:battery_start
+737d810200c22c6f  apps/player/play-saves.h:battery_join
+b2435946c0469e2f  apps/player/play-saves.h:battery_start
 628f29512c4c001e  apps/player/play-saves.h:battery_step
 c2264a14b1e8d835  apps/player/play-saves.h:battery_menu
 ec2c31608ba4160d  apps/player/play-saves.h:command_event
