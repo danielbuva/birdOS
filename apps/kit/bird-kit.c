@@ -511,10 +511,20 @@ void kit_text_cut(int x, int y, int w, int scale, uint32_t color, const char *te
     }
 }
 
-void kit_text_right(int right, int y, int scale, uint32_t color, const char *text)
+/* A list value also reserves this measured width for its label. Keep
+ * the translated text and column count from the right-aligned draw. */
+static inline __attribute__((always_inline)) int text_right_width(int right, int y, int scale,
+                                                                    uint32_t color, const char *text)
 {
     text = words_of(text);
-    draw_letters(right - letters(text) * 6 * scale + scale, y, scale, color, text, KIT_W);
+    int width = letters(text) * 6 * scale;
+    draw_letters(right - width + scale, y, scale, color, text, KIT_W);
+    return width;
+}
+
+void kit_text_right(int right, int y, int scale, uint32_t color, const char *text)
+{
+    (void)text_right_width(right, y, scale, color, text);
 }
 
 void kit_text_center(int y, int scale, uint32_t color, const char *text)
@@ -1663,8 +1673,8 @@ void kit_list_row(struct kit_list *l, int row)
             return;
         }
 #endif
-        kit_text_right(KIT_W - margin - 12, text_y, l->scale, on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy);
-        room -= kit_text_width(copy, l->scale) + 6 * l->scale;
+        room -= text_right_width(KIT_W - margin - 12, text_y, l->scale,
+                                 on ? KIT_ACTIVE_TEXT : KIT_QUIET, copy) + 6 * l->scale;
     }
     kit_text_cut(margin + 12, text_y, room, l->scale, on ? KIT_ACTIVE_TEXT : KIT_TEXT, l->label(l->data, row));
 }
