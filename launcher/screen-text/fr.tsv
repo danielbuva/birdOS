@@ -1015,6 +1015,7 @@ Open the game once from Play, then come back. It works with Game Boy, Game Boy C
 SAVE LAST 30 SECONDS	GARDER LES 30 DERNIÈRES SEC.
 SAVES A VIDEO TO WATCH	EN FILM DANS REGARDER
 GUIDE	GUIDE
+Guide	GUIDE
 DOWNLOAD GUIDE	TÉLÉCHARGER LE GUIDE
 PRESS MENU + Y TO OPEN IT IN GAME	MENU + Y L'OUVRE EN JEU
 PRESS M + Y TO OPEN IT IN GAME	M + Y L'OUVRE EN JEU
@@ -1359,3 +1360,5 @@ CHECKING...	VÉRIFICATION...
 For ports that need Vulkan. They find it from build 22 on.	Pour les ports qui ont besoin de Vulkan. Disponible dès le build 22.
 This is an experiment. Some games will not start, or draw wrong pictures.	C'est un essai. Certains jeux ne se lanceront pas ou afficheront des images incorrectes.
 D-PAD AS STICK	CROIX EN STICK
+SEARCH	CHERCHER
+Search	CHERCHER
