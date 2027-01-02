@@ -136,15 +136,20 @@ static inline struct play *history_game(struct history *h, const char *boot, lon
     /* An earlier point in this boot cannot match a later start or another boot.
      * Keep a session that ended before this point. It may match the next one. */
     while (*end) {
-        const struct play *p = &h->plays[*end - 1];
-        if (p->from <= up && !strcmp(p->boot, boot))
-            break;
+        struct play *p = &h->plays[*end - 1];
+        if (p->from <= up && !strcmp(p->boot, boot)) {
+            if (p->to < 0 || up <= p->to)
+                return p;
+            /* Keep the newest candidate's index for the next interval,
+             * but only older plays can match this one. */
+            for (size_t i = *end - 1; i--;) {
+                p = &h->plays[i];
+                if (p->from <= up && (p->to < 0 || up <= p->to) && !strcmp(p->boot, boot))
+                    return p;
+            }
+            return NULL;
+        }
         (*end)--;
-    }
-    for (size_t i = *end; i--;) {
-        struct play *p = &h->plays[i];
-        if (p->from <= up && (p->to < 0 || up <= p->to) && !strcmp(p->boot, boot))
-            return p;
     }
     return NULL;
 }

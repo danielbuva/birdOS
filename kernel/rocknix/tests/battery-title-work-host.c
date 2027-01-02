@@ -7,12 +7,13 @@
 #include <string.h>
 #include <time.h>
 #include "../../../apps/kit/bird-kit.h"
-static unsigned long title_compares;
+static unsigned long title_compares, boot_compares;
 
 #ifndef NO_COUNT
 static int counted_compare(const char *a,const char *b)
 {
     if(a[0]=='/' && b[0]=='/')title_compares++;
+    else if(strlen(a)==8 && strlen(b)==8)boot_compares++;
     return strcmp(a,b);
 }
 #define strcmp counted_compare
@@ -41,7 +42,7 @@ static void run(unsigned sessions,unsigned names,unsigned steps)
             m->up=(long)j*300;m->epoch=1760000000LL+(long long)i*86400+m->up;
         }
     }
-    unsigned long prior=title_compares;
+    unsigned long prior=title_compares, prior_boot=boot_compares;
 #ifdef TIME_SUM
     struct timespec start,finish;
     clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&start);
@@ -52,7 +53,7 @@ static void run(unsigned sessions,unsigned names,unsigned steps)
     long ns=(finish.tv_sec-start.tv_sec)*1000000000L+finish.tv_nsec-start.tv_nsec;
     printf("sum_ns=%ld ",ns);
 #endif
-    unsigned long compares=title_compares-prior;
+    unsigned long compares=title_compares-prior, boots=boot_compares-prior_boot;
     unsigned expected_titles=names<MAX_TITLES?names:MAX_TITLES;
     assert(h.title_count==(int)expected_titles && h.play_count==0 && !h.plays);
     assert(!h.menu.seconds && !h.asleep.seconds);
@@ -68,11 +69,46 @@ static void run(unsigned sessions,unsigned names,unsigned steps)
         free((void*)h.titles[t].path);
     }
     free(h.marks);
-    printf("%u sessions/%u titles/%u steps: %lu title comparisons, exact totals\n",sessions,names,steps,compares);
+    printf("%u sessions/%u titles/%u steps: %lu title comparisons, %lu boot comparisons, exact totals\n",sessions,names,steps,compares,boots);
 #ifndef REPORT_ONLY
     /* At most one scan per ordinary play, not every battery interval. */
     assert(compares<=(unsigned long)sessions*expected_titles);
     if(names==64)assert(compares==2016);
+    assert(boots <= (unsigned long)sessions*steps*3+sessions*(sessions+1)/2);
 #endif
 }
-int main(void){run(64,64,16);run(64,16,16);run(140,140,4);return 0;}
+/* Normal starts, stops, menu gaps and an active game across two boots.
+ * The reverse cursor must retain the ended session until its interval. */
+static void run_gaps(void)
+{
+    struct play plays[]={
+        {.boot="00000001",.from=100,.to=400},
+        {.boot="00000001",.from=500,.to=800},
+        {.boot="00000001",.from=900,.to=1100},
+        {.boot="00000002",.from=100,.to=300},
+        {.boot="00000002",.from=400,.to=600},
+        {.boot="00000002",.from=800,.to=-1},
+    };
+    struct history h={.plays=plays,.play_count=6};
+    size_t end=h.play_count;
+    unsigned long prior=boot_compares;
+    unsigned count=0;
+    for(int boot=1;boot>=0;boot--){
+        end=h.play_count;
+        for(long up=1300;up>=0;up-=10){
+            int expected=-1;
+            for(int p=boot*3;p<boot*3+3;p++)
+                if(plays[p].from<=up && (plays[p].to<0 || up<=plays[p].to))
+                    expected=p;
+            struct play *found=history_game(&h,plays[boot*3].boot,up,&end);
+            assert(found==(expected<0?NULL:plays+expected));
+            count++;
+        }
+    }
+    unsigned long boots=boot_compares-prior;
+    printf("%u game/menu points: %lu boot comparisons, exact matches\n",count,boots);
+#ifndef REPORT_ONLY
+    assert(boots <= 282);
+#endif
+}
+int main(void){run(64,64,16);run(64,16,16);run(140,140,4);run_gaps();return 0;}
