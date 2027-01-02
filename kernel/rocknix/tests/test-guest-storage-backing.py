@@ -3,7 +3,11 @@
 from pathlib import Path
 import os, subprocess, tempfile, shutil, hashlib, re, lzma
 
-t = Path(os.environ["BIRD_STORAGE_TOOLS"]).resolve()
+storage_tools = os.environ.get("BIRD_STORAGE_TOOLS")
+if not storage_tools:
+    print("SKIP: pinned storage tools require BIRD_STORAGE_TOOLS")
+    raise SystemExit(77)
+t = Path(storage_tools).resolve()
 modules = {
     "virtio_mmio": ("drivers/virtio", "15987e9be92b5a5c2135eb9ae2c054d26599ed65066b077cc221eb1bd7f703ed"),
     "virtio_blk": ("drivers/block", "58b268f86b37bdd8a7745c5e3fbe8d3422b8d990f15aeff26551d73d47440935"),
