@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""External libretro video adapter; only the public callback ABI is used."""
+import ctypes as C
+import sys
+
+
+class Game(C.Structure):
+    _fields_ = [("path", C.c_char_p), ("data", C.c_void_p),
+                ("size", C.c_size_t), ("meta", C.c_char_p)]
+
+
+class Variable(C.Structure):
+    _fields_ = [("key", C.c_char_p), ("value", C.c_char_p)]
+
+
+ENV=C.CFUNCTYPE(C.c_bool,C.c_uint,C.c_void_p)
+VIDEO=C.CFUNCTYPE(None,C.c_void_p,C.c_uint,C.c_uint,C.c_size_t)
+AUDIO=C.CFUNCTYPE(None,C.c_int16,C.c_int16)
+BATCH=C.CFUNCTYPE(C.c_size_t,C.c_void_p,C.c_size_t)
+POLL=C.CFUNCTYPE(None)
+INPUT=C.CFUNCTYPE(C.c_int16,C.c_uint,C.c_uint,C.c_uint,C.c_uint)
+
+
+def convert(raw, fmt, width, height, pitch):
+    out=bytearray()
+    for y in range(height):
+        at=y*pitch
+        for x in range(width):
+            if fmt==1:
+                px=int.from_bytes(raw[at:at+4],sys.byteorder)
+                out.extend(((px>>16)&255,(px>>8)&255,px&255))
+                at+=4
+            else:
+                px=int.from_bytes(raw[at:at+2],sys.byteorder)
+                at+=2
+                if fmt==2:
+                    vals=((px>>11)&31,(px>>5)&63,px&31)
+                    maxs=(31,63,31)
+                else:
+                    vals=((px>>10)&31,(px>>5)&31,px&31)
+                    maxs=(31,31,31)
+                out.extend((v*255+m//2)//m for v,m in zip(vals,maxs))
+    return bytes(out)
+
+
+def capture(core_path, rom_path, frames, options):
+    """Fresh process per run, native host, isolated caller-provided working directory."""
+    core=C.CDLL(str(core_path))
+    format_=0
+    pictures=[]
+    failures=[]
+    option_bytes={k.encode():v.encode() for k,v in options.items()}
+
+    @ENV
+    def environment(cmd,arg):
+        nonlocal format_
+        if cmd==10:  # SET_PIXEL_FORMAT
+            format_=C.cast(arg,C.POINTER(C.c_int))[0]
+            return format_ in (0,1,2)
+        if cmd==15:  # GET_VARIABLE (only caller-approved display options)
+            variable=C.cast(arg,C.POINTER(Variable)).contents
+            variable.value=option_bytes.get(variable.key)
+            return variable.value is not None
+        if cmd==17:  # GET_VARIABLE_UPDATE
+            C.cast(arg,C.POINTER(C.c_bool))[0]=False
+            return True
+        if cmd==3:  # GET_CAN_DUPE
+            C.cast(arg,C.POINTER(C.c_bool))[0]=True
+            return True
+        return False
+
+    @VIDEO
+    def video(data,width,height,pitch):
+        if data is None:
+            if not pictures:
+                failures.append("duplicate frame before initial picture")
+            else:
+                pictures.append(pictures[-1])
+            return
+        if width!=160 or height!=144 or pitch<width*(4 if format_==1 else 2):
+            failures.append(f"unexpected video geometry {width}x{height}, pitch {pitch}")
+            return
+        pictures.append(convert(C.string_at(data,pitch*height),format_,width,height,pitch))
+
+    @AUDIO
+    def audio(left,right):
+        pass
+
+    @BATCH
+    def batch(ptr,count):
+        return count
+
+    @POLL
+    def poll():
+        pass
+
+    @INPUT
+    def input_state(port,dev,index,ident):
+        return 0
+
+    callbacks=[("retro_set_environment",ENV,environment),("retro_set_video_refresh",VIDEO,video),
+               ("retro_set_audio_sample",AUDIO,audio),("retro_set_audio_sample_batch",BATCH,batch),
+               ("retro_set_input_poll",POLL,poll),("retro_set_input_state",INPUT,input_state)]
+    for name,kind,func in callbacks:
+        method=getattr(core,name)
+        method.argtypes=[kind]
+        method.restype=None
+        method(func)
+    core.retro_api_version.restype=C.c_uint
+    if core.retro_api_version()!=1:
+        raise RuntimeError("libretro ABI version must be 1")
+    for method in (core.retro_init,core.retro_deinit,core.retro_run,core.retro_unload_game):
+        method.argtypes=[]
+        method.restype=None
+    core.retro_load_game.argtypes=[C.POINTER(Game)]
+    core.retro_load_game.restype=C.c_bool
+    core.retro_init()
+    rom=rom_path.read_bytes()
+    block=C.create_string_buffer(rom)
+    info=Game(str(rom_path).encode(),C.cast(block,C.c_void_p),len(rom),None)
+    if not core.retro_load_game(C.byref(info)):
+        core.retro_deinit()
+        raise RuntimeError("core refused the original cartridge")
+    try:
+        for _ in range(frames):
+            core.retro_run()
+    finally:
+        core.retro_unload_game()
+        core.retro_deinit()
+    if failures or len(pictures)<8:
+        raise RuntimeError(f"unexpected frontend output: {failures[:3]}, {len(pictures)} pictures")
+    return pictures[-8:]
+
+
+def canonical_dmg(rgb):
+    # DMG hardware returns shade indices, not sRGB; rank exactly four
+    # colors by luminance. A palette can be tinted but must remain ordered.
+    colors=set(zip(rgb[::3],rgb[1::3],rgb[2::3]))
+    if len(colors)!=4:
+        raise RuntimeError(f"expected four rendered DMG shades, got {len(colors)}")
+    ranked=sorted(colors,key=lambda c:299*c[0]+587*c[1]+114*c[2])
+    lumas=[299*c[0]+587*c[1]+114*c[2] for c in ranked]
+    if len(set(lumas))!=4:
+        raise RuntimeError("DMG output palette has ambiguous shade ordering")
+    lut={color:bytes((i*85,)*3) for i,color in enumerate(ranked)}
+    return b"".join(lut[c] for c in zip(rgb[::3],rgb[1::3],rgb[2::3]))
