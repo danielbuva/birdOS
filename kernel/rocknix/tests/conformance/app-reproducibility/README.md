@@ -94,3 +94,30 @@ source hash is checked before any build. Missing or different explicitly
 pinned inputs skip77. No recipe change or output normalization needed;
 Current measured scope is ten app build recipes and one additional standalone
 font generator, not a reproducible full SYSTEM. No physical or shell activity.
+
+## Cumulative scope, Jan 2
+
+Sixteen actual standalone recipes have now been independently rebuilt:
+Calculator, Picture, Battery, Shortcuts, Clock, Playtime, Files, Radio,
+TV, Terminal, Photos, Screen Colors, Free Games, File Transfer,
+Achievements, and Warbler Deck. Each individual witness lists its compiler
+and exact input/output constraints; these are independent build roots, not
+independent toolchain provenance or a complete SYSTEM build.
+
+Additional witnesses: [Photos](../photos-package-reproducibility/README.md),
+[Screen Colors](../screen-package-reproducibility/README.md),
+[Free Games](../games-package-reproducibility/README.md),
+[File Transfer](../file-transfer-package-reproducibility/README.md),
+[Achievements](../achievements-package-reproducibility/README.md),
+and [Warbler Deck](../warbler-deck-package-reproducibility/README.md).
+The path fixes preserve assertion metadata and are build-only; no music,
+game, service, account or hardware operations.
+
+Remaining independent work held in this cloud environment: Guide lacks
+its pinned MuPDF source; Scraper lacks its pinned mbedtls/curl/certifi
+inputs, musl build environment and prepared picture index; Notes is an
+integrated rather than a standalone recipe. Browser/Moonlight external
+build inputs and Patches' pinned database were not established.
+Backup/save-restore, external services, emulator/driver build owners,
+startup and updater are outside this lane. No substitute inputs or new
+release workflow are used merely to claim success.
