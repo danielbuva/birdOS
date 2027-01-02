@@ -5,6 +5,10 @@ Their own dates, evidence labels and dispositions apply; an experiment is
 not necessarily in the current build or installed on a handheld. See the
 [roadmap](../ROADMAP.md) for the current product state.
 
+## Durable external contracts
+
+- [Conformance references and card-file ownership](reference/README.md)
+
 ## Build, delivery and startup
 
 - [Host suite scheduling](CLOUD_HOST_RUNNER.md)
