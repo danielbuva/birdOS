@@ -1015,6 +1015,7 @@ Open the game once from Play, then come back. It works with Game Boy, Game Boy C
 SAVE LAST 30 SECONDS	直前30秒を保存
 SAVES A VIDEO TO WATCH	「観る」に動画として
 GUIDE	攻略
+Guide	攻略
 DOWNLOAD GUIDE	攻略をダウンロード
 PRESS MENU + Y TO OPEN IT IN GAME	ゲーム中MENU + Yで開く
 PRESS M + Y TO OPEN IT IN GAME	ゲーム中M + Yで開く
@@ -1359,3 +1360,5 @@ CHECKING...	確認中...
 For ports that need Vulkan. They find it from build 22 on.	Vulkanが必要な移植ゲーム向け。ビルド22から利用できます。
 This is an experiment. Some games will not start, or draw wrong pictures.	テスト中の機能です。一部のゲームは起動しないか、画像が正しく表示されません。
 D-PAD AS STICK	十字をスティック
+SEARCH	検索
+Search	検索
