@@ -787,7 +787,6 @@ the instructions one Mesa needs ([MESA](../../docs/MESA.md)). Its pieces are in
 | `panfrost-stub.c` | A pretend Mali-G31 that takes jobs and draws nothing. Copy it into `drivers/gpu/drm/vkms` |
 | `guest.config` | The kernel's defconfig |
 | `game.c`, `mesa-cost.c` | The programs it runs |
-| `kiosk-scanout.patch` | The proposed kiosk change. Not in the build |
 | `mesa-builtins-26.3.3.patch` | Our start-up patch for a newer Mesa. Not in the build |
 
 ROOT is an unpacked arm64 Ubuntu with wlroots 0.19, seatd, Xwayland, xkb-data,

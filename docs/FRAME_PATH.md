@@ -63,7 +63,7 @@ shipped, 21 with `--profile=fast`, all at the start.
 
 | | Step | Saves each picture (model) | How | State |
 | --- | --- | --- | --- | --- |
-| 1 | The kiosk's redraw | 2.76 MB over memory (1,382,400 bytes read, the same written; 166 MB/s at 60 Hz), 0.3 to 0.6 ms of GPU at 600 MHz, and a wait on that job | [kiosk-scanout.patch](../tools/cloud/frame-path/kiosk-scanout.patch) | Guest. Check B14 |
+| 1 | The kiosk's redraw | 2.76 MB over memory (1,382,400 bytes read, the same written; 166 MB/s at 60 Hz), 0.3 to 0.6 ms of GPU at 600 MHz, and a wait on that job | `offer_scanout()` in [bird-kiosk.c](../kernel/rocknix/stock-root/bird-kiosk.c) | Written. Guest in December, no handheld yet. Check B14 |
 | 2 | MPV's filters | About five GPU passes over a film picture. Time unknown | `profile=fast` in birdOS's MPV defaults. It changes how a scaled film looks, so it needs eyes | Guest count. Check B15 |
 | 3 | MPV's 10-bit picture | Nothing alone, but it blocks 1 for films | In the same kiosk patch | Guest |
 | 4 | Part of the kiosk's 3 ms wait | Up to about 1 ms for a game that finishes late | Without a redraw the wait only covers the wakeup and the commit. Measure again after 1 | Unknown |
@@ -108,5 +108,8 @@ reallocate 30 pictures in, and again after each bar), a Mesa patch that makes
 Panfrost allocate contiguous memory (same result, larger patch), and the H616's
 IOMMU for the display (a device tree change that touches the boot picture).
 
-It belongs with whoever changes the kiosk next. A unit check for the patch is
-in HANDHELD_CHECKS B14, for films B15.
+**Checks.** [check-kiosk-scanout.c](../kernel/rocknix/tests/check-kiosk-scanout.c) runs with the kiosk's
+host test: what programs are offered, in which order and from which device. Whether the panel then shows
+their picture takes the guest above or a handheld:
+[scanout.py](../tools/a53/gaming-trial/scanout.py) plays each game both ways and says what fails. The steps
+for a handheld are in HANDHELD_CHECKS B14, for films B15.

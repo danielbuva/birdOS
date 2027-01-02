@@ -41,8 +41,11 @@ python3 - "$SOURCE" <<'PY'
 import sys
 s = open(sys.argv[1]).read()
 main = s[s.index("int main(void)"):]
-assert main.index("wlr_backend_start") < main.index("listen_display(") \
+assert main.index("wlr_backend_start") < main.index("offer_scanout(") \
+    < main.index("listen_display(") \
     < main.index("publish_ready(&kiosk)")
+# wlroots' own offer would name the graphics chip's device beside ours.
+assert "wlr_renderer_init_wl_display" not in s
 for listener, owner in (
         ("new_toplevel", "wl_display_destroy("), ("new_popup", "wl_display_destroy("),
         ("new_input", "wlr_backend_destroy"), ("new_output", "wlr_backend_destroy")):
@@ -109,8 +112,15 @@ if [ -n "$HOST_CC" ] && [ -d "$PSR" ]; then
 		-isystem "$INC/wlroots-0.19" -isystem "$INC/pixman-1" \
 		"$ROOT/kernel/rocknix/tests/check-kiosk-pointer.c" -o "$TMP/check-kiosk-pointer"
 	"$TMP/check-kiosk-pointer"
+	# What programs are offered for buffers (docs/FRAME_PATH.md#the-kiosk-change).
+	sed -n '/^\/\* ---- client buffers /,/^\/\* ---- main /p' "$SOURCE" >"$TMP/scanout.h"
+	grep -Fq 'static bool offer_scanout(' "$TMP/scanout.h"
+	"$HOST_CC" -std=gnu11 -O1 -Wall -Wextra -Werror -DSCANOUT_SOURCE="\"$TMP/scanout.h\"" \
+		-isystem "$TMP/headers" -isystem "$INC/wlroots-0.19" -isystem "$INC/pixman-1" \
+		"$ROOT/kernel/rocknix/tests/check-kiosk-scanout.c" -o "$TMP/check-kiosk-scanout"
+	"$TMP/check-kiosk-scanout"
 else
-	printf '%s\n' 'skip - kiosk pointer: host compiler or kiosk sysroot absent'
+	printf '%s\n' 'skip - kiosk pointer and buffers: host compiler or kiosk sysroot absent'
 fi
 if [ -n "$PROBE_CLANG" ] && [ -d "$PSR" ]; then
 	"$PROBE_CLANG" --target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -std=c11 \
