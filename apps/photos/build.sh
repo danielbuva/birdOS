@@ -44,6 +44,8 @@ add heif libheif -DENABLE_PLUGIN_LOADING=OFF -DWITH_LIBDE265=ON -DWITH_X265=OFF 
 	-DWITH_HEADER_COMPRESSION=OFF
 
 read -ra flags <<<"$small -O2 -std=gnu11 -Wall -Wextra -Werror -I$lib/include -I$PWD/stb"
+# Preserve assertions, but do not embed the enclosing checkout or source workspace in them.
+flags+=("-ffile-prefix-map=$(cd "$here/../.." && pwd)=." "-ffile-prefix-map=$PWD=.")
 objects=()
 for file in photos decode scale heic ../kit/bird-kit ../kit/qrcodegen; do
 	object=$work/$(basename "$file").o
