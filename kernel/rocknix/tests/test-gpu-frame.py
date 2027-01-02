@@ -34,6 +34,11 @@ with tempfile.TemporaryDirectory() as d:
         assert got["threads"]["worst"] == 1 and got["wait_ms"]["worst"] < 5 and got["ms"]["median"] > 0, got
         assert "busy" in got, got          # /dev/null has no counters, and the summary says so
         out.unlink()
+    # A program that hands over nothing leaves a record that is already there alone (seen on a handheld: a helper emptied a game's file).
+    (d / "out.gf").write_bytes(b"kept")
+    subprocess.run(["/bin/true"], env=dict(os.environ, LD_PRELOAD=str(d / "gpu-frame.so"), BIRD_GPU_FRAME=str(d / "out.gf")), check=True)
+    assert (d / "out.gf").read_bytes() == b"kept"
+    (d / "out.gf").unlink()
     # Without the variable it records nothing and writes nothing.
     subprocess.run([str(d / "host"), "flip"], env=dict(os.environ, LD_PRELOAD=str(d / "gpu-frame.so")), check=True)
     assert not (d / "out.gf").exists()

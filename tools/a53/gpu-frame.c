@@ -54,7 +54,8 @@ static void note(enum kind kind, uint64_t at, uint64_t took, unsigned source)
 
 static void write_out(void)
 {
-    if (!path || __atomic_exchange_n(&written, 1, __ATOMIC_RELAXED)) return;
+    /* A helper program that inherits the variables and hands the chip nothing must not empty the game's file. */
+    if (!path || !used || __atomic_exchange_n(&written, 1, __ATOMIC_RELAXED)) return;
     int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd < 0) return;
     unsigned n = used > EVENTS ? EVENTS : used;
