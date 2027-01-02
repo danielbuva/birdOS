@@ -18,12 +18,12 @@ e259844cb4f70f615fd96530380a602bf52dca64c9ce3447879439b4069f0fce  etc/profile.d/
 EOF
 }
 console_prepare_scripts() {
-    local recipe=$1 runner=$2
-    if [[ -f /contract/panel.h ]]; then
-        printf "%s\n" "export QUIRK_DEVICE='Anbernic RG35XX SP'" >etc/profile.d/002-autostart
-    else
-        printf "%s\n" "export QUIRK_DEVICE='Anbernic RG34XX-SP'" >etc/profile.d/002-autostart
+    local recipe=$1 runner=$2 panel=${3:-/contract/panel.h} model='Anbernic RG34XX-SP'
+    if [[ -f $panel ]]; then
+        model=$(sed -n 's/^#define BIRD_DEVICE_MODEL "\(Anbernic [A-Za-z0-9 -]*\)"$/\1/p' "$panel")
+        [[ -n $model && $model != *$'\n'* ]] || return 1
     fi
+    printf "export QUIRK_DEVICE='%s'\n" "$model" >etc/profile.d/002-autostart
     sed -i -e '/^function wait_lock()/,/^}/d' -e '/^function del_setting()/,/^}/d' \
         -e '/^function sort_settings()/,/^}/d' -e '/^function set_setting()/,/^}/d' etc/profile.d/001-functions
     # In the upstream title-aware lookup substitute only the bare key. Title,
