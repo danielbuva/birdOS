@@ -1015,6 +1015,7 @@ Open the game once from Play, then come back. It works with Game Boy, Game Boy C
 SAVE LAST 30 SECONDS	지난 30초 저장
 SAVES A VIDEO TO WATCH	보기의 영상으로
 GUIDE	공략
+Guide	공략
 DOWNLOAD GUIDE	공략 다운로드
 PRESS MENU + Y TO OPEN IT IN GAME	게임 중 MENU + Y로 열기
 PRESS M + Y TO OPEN IT IN GAME	게임 중 M + Y로 열기
@@ -1359,3 +1360,5 @@ CHECKING...	확인 중...
 For ports that need Vulkan. They find it from build 22 on.	Vulkan이 필요한 포트용입니다. Build 22부터 사용할 수 있습니다.
 This is an experiment. Some games will not start, or draw wrong pictures.	실험 기능입니다. 일부 게임은 시작되지 않거나 화면이 잘못 표시됩니다.
 D-PAD AS STICK	방향키 스틱화
+SEARCH	검색
+Search	검색
