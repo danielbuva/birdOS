@@ -146,7 +146,7 @@ allocation guarantees, migration and first-use latency measurement.
 The latter already partly exists in the current default/source split;
 measure a full real source build and its first-use copies before
 considering moving more. An ordinary disk-backed image may show more
-reclaimable cache than RAM backing (see [guest backing experiment](IDLE_MEMORY.md)),
+reclaimable cache than RAM backing (see [guest backing experiment](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/docs/IDLE_MEMORY.md)),
 so capacity accounting alone cannot justify a different format.
 No fresh source seed, current card contents or reserve change is
 claimed here. Do not implement a smaller image or a new layout from

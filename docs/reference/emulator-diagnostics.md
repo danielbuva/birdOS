@@ -1,5 +1,8 @@
 # Emulator diagnostic inputs and oracle map
 
+Historical links to revision `42b42f23` are evidence only; the files
+were removed from current main and are not current commands or inputs.
+
 **BC3 / analysis, 2027-01-02 UTC.** Reviewed the merged tree at
 `6b8994a2`. This is an input and coverage reference, not an accuracy
 certification, a firmware acquisition guide, or a product-content list.
@@ -8,9 +11,9 @@ acquired. No hardware or account was used.
 
 ## What already runs in birdOS research
 
-The [core accuracy runner](../../tools/cloud/core-accuracy/README.md),
-[wide suite](../../tools/cloud/core-accuracy/WIDE.md) and
-[hash locks](../../tools/cloud/core-accuracy/inputs.py) already define
+The [core accuracy runner](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/tools/cloud/core-accuracy/README.md),
+[wide suite](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/tools/cloud/core-accuracy/WIDE.md) and
+[hash locks](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/tools/cloud/core-accuracy/inputs.py) already define
 19 separately observable author diagnostic cases. Those documents contain
 the precise build identities, source grants, asset hashes, and terminal
 oracles, and retain negative results. Reuse their implementation instead
@@ -31,7 +34,7 @@ The source links and exact case mappings above are retained from the
 earlier verified audit, not claimed to be newly executed or individually
 downloaded in BC3. The pinned DMG author README was independently reopened
 and confirms that it checks rendering behavior rather than T-cycle timing.
-The first [accuracy comparison](../../tools/cloud/core-accuracy/README.md#verified-host-result-december-26-2026)
+The first [accuracy comparison](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/tools/cloud/core-accuracy/README.md#verified-host-result-december-26-2026)
 reported four passes and five failures on each of two matched builds,
 with identical repeated results, while the wide suite retained a timer
 discrepancy. Later reports in that directory distinguish source fixes
@@ -77,17 +80,17 @@ Other author leads are deliberately not ready as executable inputs:
 
 ## Original birdOS inputs and their separate roles
 
-- [Ten-system original diagnostics](../../tools/cloud/core-tests/README.md):
+- [Ten-system original diagnostics](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/tools/cloud/core-tests/README.md):
   VIC-20, Plus/4, C128, PET, PC-88, Sharp X1, PC-98, SAM Coupé, J2ME,
   ONScripter. Their generator and paired A/control observer distinguish
   meaningful input and PCM output from bare loading. C128 invalid stride,
   PC-98 host adaptation, SAM BIOS-only result and ONS teardown limitations
   are explicit; preserve them.
-- [Source-built workloads](../../tools/cloud/emulator-workload-builds/README.md):
+- [Source-built workloads](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/tools/cloud/emulator-workload-builds/README.md):
   six platforms, only PS1 with a qualified moving host witness; N64
   reproduced bytes but runtime held, four more SDK-held. These are not
   conformance or gaming performance certifications.
-- [Existing workload catalog](../../tools/cloud/emulator-workloads/README.md):
+- [Existing workload catalog](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/tools/cloud/emulator-workloads/README.md):
   freely licensed original demos and their replay traces measure actual
   motion/behavior, not full hardware agreement. Reuse only granted
   original graphics and silent or original generated audio.
@@ -98,7 +101,7 @@ Other author leads are deliberately not ready as executable inputs:
   generated disposable profiles; do not run the runner's fault variants,
   real game route or user save data in this investigation. This is
   application ownership/progress evidence, not CPU or renderer accuracy.
-- [Provider coverage matrix](../../tools/cloud/core-accuracy/LL_CORES.tsv)
+- [Provider coverage matrix](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/tools/cloud/core-accuracy/LL_CORES.tsv)
   accounts for distinct locked destinations, including alternatives.
   Its zero author-case rows should not be mistaken for lack of all
   functional evidence or a core failure. For unsupported/unverified

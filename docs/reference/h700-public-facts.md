@@ -1,5 +1,8 @@
 # H700 public facts and limits
 
+Historical links to revision `42b42f23` are evidence only; the files
+were removed from current main and are not current commands or inputs.
+
 **Analysis / source-verified, not a new device measurement.** Review baseline
 `bf32a6b2`; external sources checked 2027-01-02 UTC. Scope: RG34XX SP
 first, H700 family where the evidence establishes a shared SoC property.
@@ -73,9 +76,9 @@ requirement, and a measurement of a particular handheld are different facts.
   These omit pitch, blanking, compression, extra buffers, rendering, reads
   and writes. They are not DRAM bandwidth estimates or recommendations to
   change the display mode.
-- **Earlier project record:** [display refresh research](../DISPLAY_REFRESH_PROPOSAL.md)
+- **Earlier project record:** [display refresh research](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/docs/DISPLAY_REFRESH_PROPOSAL.md)
   distinguishes B's advertised 120 Hz mode from a measured physical refresh.
-  [Plane display research](../PLANE_DISPLAY.md) documents the project-specific
+  [Plane display research](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/docs/PLANE_DISPLAY.md) documents the project-specific
   direct-plane experiments. An advertised mode or API flag cannot establish
   visible timing, input-to-photon latency, or support on all panel revisions.
 
@@ -100,7 +103,7 @@ requirement, and a measurement of a particular handheld are different facts.
 - **Inferred:** a tight 1920 × 1080 8-bit NV12 frame occupies 3,110,400 B;
   24 such frames/s carry 74.65 MB/s before reference surfaces, stride,
   copies and display conversion. Hardware decode does not make these
-  costs disappear. The [existing video decode work](../VIDEO_DECODE.md)
+  costs disappear. The [existing video decode work](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/docs/VIDEO_DECODE.md)
   separates guest negotiation from real decoded pictures. An app's
   userspace decode path, picture equivalence, memory peak, frame deadlines
   and actual energy still need evidence.
@@ -136,7 +139,7 @@ requirement, and a measurement of a particular handheld are different facts.
   Linux v7.3's
   [battery driver](https://github.com/torvalds/linux/blob/v7.3/drivers/power/supply/axp20x_battery.c)
   maps the AXP717 battery current channel to charging, not a separate
-  discharge measurement. The [earlier birdOS idle power record](../IDLE_POWER.md)
+  discharge measurement. The [earlier birdOS idle power record](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/docs/IDLE_POWER.md)
   independently reports B's nearly unchanged current reading (447–450 mA)
   between menu and game. That prior recorder's physical observation is
   not a new trial and does not establish consumption. Do not derive load

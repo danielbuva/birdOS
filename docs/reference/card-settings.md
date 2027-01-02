@@ -1,5 +1,8 @@
 # Card settings: shared preferences and compatibility (BA1)
 
+Historical links to revision `42b42f23` are evidence only; the files
+were removed from current main and are not current commands or inputs.
+
 **Source-verified** against integrated main `3fbd0da5` (2027-01-02 UTC),
 not measured hardware behavior. This is a file-format reference, not an
 instruction to edit an installed card. Only disposable fictional profiles
@@ -39,7 +42,7 @@ All writes are by the menu unless another owner is named.
 | File under `state/` | Stored alternatives | Meaning / consumer |
 | --- | --- | --- |
 | `recent-games` | decimal 0 through 36 | Recent list length, absent 9, 0 off. Menu choices 9/18/36/0; accepts one or two decimal digits and optional single LF, clamps at 36; keep exact supported intermediate counts. |
-| `menu-dim` | `D11` / `D10` | On / off. Dimming state is distinct from saved brightness; see [Idle power](../IDLE_POWER.md#menu-dimming). |
+| `menu-dim` | `D11` / `D10` | On / off. Dimming state is distinct from saved brightness; see [Idle power](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/docs/IDLE_POWER.md#menu-dimming). |
 | `brightness-step` | absent / `10` / `2` | 5 / 10 / 2 percent per press. |
 | `volume-step` | absent / `10` / `2` | 5 / 10 / 2 percent per press; read by [volume owner](../../kernel/rocknix/stock-root/bird-volume.sh). |
 | `power-mode` | absent / `performance` / `saver` | Balanced / performance / saver; [game performance owner](../../tools/system/bird-perf.h). Game/system override separate below. |

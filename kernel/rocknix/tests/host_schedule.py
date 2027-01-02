@@ -14,7 +14,7 @@ waxbill waxwing weaver wheelbird xmbird
 """.split())
 
 # List names, not patterns. Keep new tests alone until their files, sockets
-# and child processes have been checked. See docs/CLOUD_HOST_RUNNER.md.
+# and child processes have been checked. See the scheduling notes in kernel/rocknix/tests/conformance/host-scheduling/README.md.
 PARALLEL = {"test_chooser.py", "test_configurator.py", "test_selection.py"}
 PARALLEL.update(f"test-{name}.py" for name in """
 a53 a53-core-model a53-cycles a53-gpu-reads a53-kept a53-variants achievements ahead-rule ahead-screen

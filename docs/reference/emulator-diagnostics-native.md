@@ -1,5 +1,8 @@
 # Native Jaxe ordinary raster witness
 
+Historical links to revision `42b42f23` are evidence only; the files
+were removed from current main and are not current commands or inputs.
+
 **BC3 / verified host, 2027-01-02 UTC.** Follow-up to the
 [diagnostic input catalog](emulator-diagnostics.md). This is actual native
 libretro execution of original code, not an internal-symbol unit test,
@@ -9,7 +12,7 @@ commercial game benchmark, guest or device result.
 
 The checkout revision was
 `906a7e2d9f47c544a8516b91730f9354afef01da`. The existing
-[locked source fetch and recipe helper](../../tools/cloud/core-accuracy/build.py)
+[locked source fetch and recipe helper](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/tools/cloud/core-accuracy/build.py)
 downloaded and verified these official source archives from the existing
 [core lock](../../tools/system/cores.lock) and [vendor lock](../../tools/system/sources):
 
