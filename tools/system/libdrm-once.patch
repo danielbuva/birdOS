@@ -1,0 +1,100 @@
+From birdOS: read what the device tree says about a graphics device once per program.
+
+Mesa asks libdrm which device it has at each step of a start, and every answer read the same files of sysfs again, one
+open for each line. The text is kept after the first read, for devices with a device tree name only.
+
+libdrm 2.4.124. License: MIT, like the file.
+
+---
+--- a/xf86drm.c
++++ b/xf86drm.c
+@@ -43,6 +43,7 @@
+ #include <fcntl.h>
+ #include <errno.h>
+ #include <limits.h>
++#include <pthread.h>
+ #include <signal.h>
+ #include <time.h>
+ #include <sys/types.h>
+@@ -3525,6 +3526,63 @@
+ }
+ 
+ #ifdef __linux__
++/* What the device tree says about a device never changes, and Mesa asks for it
++ * again at each of its steps. Keep each file's text once per program. */
++static char *of_uevent_get(const char *path, const char *key, bool *known)
++{
++    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++    static struct {
++        char path[48];
++        char *text;
++    } kept[8];
++    const size_t len = strlen(key);
++    char *value = NULL;
++    unsigned i;
++
++    *known = false;
++    if (strlen(path) >= sizeof(kept[0].path))
++        return NULL;
++
++    pthread_mutex_lock(&lock);
++    for (i = 0; i < ARRAY_SIZE(kept) && kept[i].text; i++)
++        if (strcmp(kept[i].path, path) == 0)
++            break;
++    if (i < ARRAY_SIZE(kept) && !kept[i].text) {
++        char filename[64], text[4097];
++        ssize_t size = -1;
++        int fd;
++
++        snprintf(filename, sizeof(filename), "%s/uevent", path);
++        fd = open(filename, O_RDONLY | O_CLOEXEC);
++        if (fd >= 0) {
++            /* One read returns the whole of a sysfs file, a page at most. */
++            size = read(fd, text, sizeof(text) - 1);
++            close(fd);
++        }
++        if (size > 0 && size < (ssize_t)sizeof(text) - 1) {
++            text[size] = '\0';
++            if (strstr(text, "\nOF_FULLNAME=")) {
++                strcpy(kept[i].path, path);
++                kept[i].text = strdup(text);
++            }
++        }
++    }
++    if (i < ARRAY_SIZE(kept) && kept[i].text) {
++        *known = true;
++        for (const char *line = kept[i].text; *line; ) {
++            const size_t size = strcspn(line, "\n");
++
++            if (size > len && strncmp(line, key, len) == 0 && line[len] == '=') {
++                value = strndup(line + len + 1, size - len - 1);
++                break;
++            }
++            line += size + (line[size] == '\n');
++        }
++    }
++    pthread_mutex_unlock(&lock);
++    return value;
++}
++
+ static char * DRM_PRINTFLIKE(2, 3)
+ sysfs_uevent_get(const char *path, const char *fmt, ...)
+ {
+@@ -3538,7 +3596,17 @@
+     num = vasprintf(&key, fmt, ap);
+     va_end(ap);
+     len = num;
++
++    if (num > 3 && strncmp(key, "OF_", 3) == 0) {
++        bool known;
+ 
++        value = of_uevent_get(path, key, &known);
++        if (known) {
++            free(key);
++            return value;
++        }
++    }
++
+     snprintf(filename, sizeof(filename), "%s/uevent", path);
+ 
+     fp = fopen(filename, "r");
