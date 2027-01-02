@@ -1,0 +1,35 @@
+[
+  {"name": "precedence", "steps": [
+    {"buttons": ["down", "down", "right", "a", "down", "right", "right", "a", "up", "left", "a", "up", "right", "a", "right", "right", "a", "y", "up"], "visible_result": "14", "literal_reference_buttons": ["down", "down", "a", "up", "a", "up"]}
+  ]},
+  {"name": "brackets", "steps": [
+    {"buttons": ["left", "a", "down", "down", "right", "right", "a", "down", "right", "right", "a", "up", "left", "a", "up", "right", "right", "a", "left", "a", "right", "right", "a", "y", "up"], "visible_result": "20", "literal_reference_buttons": ["down", "down", "right", "a", "down", "left", "a", "down"]}
+  ]},
+  {"name": "implicit multiplication", "steps": [
+    {"buttons": ["down", "down", "right", "a", "down", "down", "left", "left", "a", "down", "down", "left", "left", "a", "down", "right", "a", "down", "down", "right", "right", "a", "left", "a", "y", "up", "right"], "visible_result": "14", "literal_reference_buttons": ["down", "down", "a", "up", "a", "up"]}
+  ]},
+  {"name": "unclosed bracket", "steps": [
+    {"buttons": ["left", "a", "down", "down", "right", "a", "down", "a", "left", "left", "a", "up", "left", "a", "y", "down", "down", "left", "left"], "visible_result": "13", "literal_reference_buttons": ["down", "down", "a", "right", "right", "a", "down", "down", "left", "left"]}
+  ]},
+  {"name": "percent addition", "steps": [
+    {"buttons": ["down", "down", "right", "a", "down", "left", "a", "a", "left", "left", "a", "up", "right", "right", "a", "down", "a", "up", "left", "a", "y", "down", "down", "right"], "visible_result": "220", "literal_reference_buttons": ["down", "down", "right", "a", "a", "down", "left", "a", "down"]}
+  ]},
+  {"name": "percent alone", "steps": [
+    {"buttons": ["down", "down", "right", "a", "up", "a", "down", "down", "left", "a", "up", "left", "a", "y", "down", "down", "right"], "visible_result": "2.5", "literal_reference_buttons": ["down", "down", "right", "a", "down", "a", "down", "down", "a", "up", "left"]}
+  ]},
+  {"name": "division decimal", "steps": [
+    {"buttons": ["a", "left", "left", "a", "down", "down", "left", "left", "a", "y", "down", "down", "left"], "visible_result": "3.5", "literal_reference_buttons": ["down", "down", "right", "right", "a", "down", "left", "a", "down", "down", "a", "up", "left"]}
+  ]},
+  {"name": "continue result then new number", "steps": [
+    {"buttons": ["down", "down", "a", "right", "a", "down", "right", "right", "a", "up", "left", "a", "y", "down", "down", "left", "left"], "visible_result": "15", "literal_reference_buttons": ["down", "down", "a", "up", "right", "a", "up", "left"]},
+    {"buttons": ["down", "left", "left", "a", "right", "right", "a", "y", "up"], "visible_result": "60", "literal_reference_buttons": ["down", "right", "right", "a", "down", "down", "left", "left", "a", "down"]},
+    {"buttons": ["right", "right", "a", "a", "left", "left"], "visible_result": "99", "literal_reference_buttons": ["right", "right", "a", "a", "left", "left"]}
+  ]},
+  {"name": "delete and clear", "steps": [
+    {"buttons": ["down", "down", "a", "right", "a", "right", "a", "x", "up", "right", "a", "right", "right", "a", "y", "up"], "visible_result": "48", "literal_reference_buttons": ["down", "a", "up", "right", "a", "left"]},
+    {"buttons": ["select", "down", "down", "right", "right", "a", "up", "right", "a", "up", "right", "right", "a", "y"], "visible_result": "21", "literal_reference_buttons": ["down", "down", "right", "a", "left", "a", "down", "down"]}
+  ]},
+  {"name": "START equals", "steps": [
+    {"buttons": ["down", "down", "a", "down", "down", "a", "up", "left", "left", "a", "down", "left", "left", "a", "start", "left"], "visible_result": "25", "literal_reference_buttons": ["down", "down", "right", "a", "up", "a", "up", "left"]}
+  ]}
+]
