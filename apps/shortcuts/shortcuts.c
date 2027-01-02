@@ -28,13 +28,27 @@ static const struct { const char *word, *label; int usual; } action[] = {
 };
 #define ACTIONS (int)(sizeof(action) / sizeof(*action))
 /* START always ends a game, and Menu belongs to brightness. */
+#define SHORTCUT_BUTTONS(X) \
+    X("select", "SELECT", KIT_SELECT) X("l1", "L1", KIT_L1) X("r1", "R1", KIT_R1) \
+    X("l2", "L2", KIT_L2) X("r2", "R2", KIT_R2) X("l3", "L3", KIT_L3) X("r3", "R3", KIT_R3) \
+    X("a", "A", KIT_A) X("b", "B", KIT_B) X("x", "X", KIT_X) X("y", "Y", KIT_Y) \
+    X("up", "UP", KIT_UP) X("down", "DOWN", KIT_DOWN) X("left", "LEFT", KIT_LEFT) X("right", "RIGHT", KIT_RIGHT)
+#define SHORTCUT_BUTTON(word, label, code) {word, label, code},
 static const struct { const char *word, *label; int code; } button[] = {
-    {"select", "SELECT", KIT_SELECT}, {"l1", "L1", KIT_L1}, {"r1", "R1", KIT_R1},
-    {"l2", "L2", KIT_L2}, {"r2", "R2", KIT_R2}, {"l3", "L3", KIT_L3}, {"r3", "R3", KIT_R3},
-    {"a", "A", KIT_A}, {"b", "B", KIT_B}, {"x", "X", KIT_X}, {"y", "Y", KIT_Y},
-    {"up", "UP", KIT_UP}, {"down", "DOWN", KIT_DOWN}, {"left", "LEFT", KIT_LEFT},
-    {"right", "RIGHT", KIT_RIGHT},
+    SHORTCUT_BUTTONS(SHORTCUT_BUTTON)
 };
+#undef SHORTCUT_BUTTON
+/* Rendering has only codes from the accepted button table. Index those
+ * directly; the persisted list and its ordering remain unchanged. */
+#define SHORTCUT_BUTTON(word, label, code) PAD_##code,
+enum { SHORTCUT_BUTTONS(SHORTCUT_BUTTON) };
+#undef SHORTCUT_BUTTON
+#define SHORTCUT_BUTTON(word, label, code) [code] = PAD_##code,
+static const unsigned char label_pad[KIT_BUTTONS] = {
+    SHORTCUT_BUTTONS(SHORTCUT_BUTTON)
+};
+#undef SHORTCUT_BUTTON
+#undef SHORTCUT_BUTTONS
 #define PADS (int)(sizeof(button) / sizeof(*button))
 
 static int chosen[ACTIONS]; /* a kit_button, 0: none */
@@ -153,9 +167,9 @@ static const char *value(void *data, int row)
     if (!chosen[row])
         return "NONE";
     if (!row)
-        return button[pad_of(chosen[0])].label;
-    const char *hold = button[pad_of(chosen[0])].label;
-    const char *pad = button[pad_of(chosen[row])].label;
+        return button[label_pad[chosen[0]]].label;
+    const char *hold = button[label_pad[chosen[0]]].label;
+    const char *pad = button[label_pad[chosen[row]]].label;
     size_t left = strlen(hold), right = strlen(pad);
     /* Fixed button labels fit comfortably. Keep the prior truncation
      * if a future label does not, without formatting every usual row. */
