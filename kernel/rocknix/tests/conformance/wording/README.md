@@ -78,3 +78,10 @@ key checks across Spanish and the other eight locales passed, as did
 `test-screen-words.py` with the original glyph requirements. The remaining
 terms and nominal widths still need context and rendered review; no
 native-speaker or physical-screen claim is made.
+
+The next-program follow-up (3bc21487) reuses the existing translated `NEXT `
+prefix in each of nine languages for the TV format `NEXT: %s`. The original
+prefix, placeholder and a fictional title are checked through the generated
+language package. All nine checks and the original glyph test passed, leaving
+135 direct fallback candidates (15 per language). Those remaining phrases
+need context-specific translation, not substitution from unrelated words.
