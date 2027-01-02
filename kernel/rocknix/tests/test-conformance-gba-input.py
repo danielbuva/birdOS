@@ -19,8 +19,8 @@ def classify(rgb):
     return bytes(result)
 
 
-def build(clang,lld,folder):
-    shutil.copyfile(FIX/'input.c',folder/'scene.c')
+def build(clang,lld,folder,source=FIX/'input.c'):
+    shutil.copyfile(source,folder/'scene.c')
     for name in ('start.S','rom.ld'):shutil.copyfile(FIX.parent/'gba-video'/name,folder/name)
     flags=['--target=armv4t-none-eabi','-mcpu=arm7tdmi','-marm']
     def run(args):subprocess.run(args,cwd=folder,check=True,timeout=30)
