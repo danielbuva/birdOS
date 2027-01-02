@@ -24,7 +24,7 @@ body:
       label: How did this version get on your console?
       options:
         - I wrote a new card
-        - Settings > System > Software update
+        - Settings > System > Updater
         - Not sure
   - type: dropdown
     id: area
