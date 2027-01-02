@@ -7,6 +7,11 @@ uses its 640 × 480 panel, a 1 GiB handoff and the pad without sticks.
 A shared component receives its target at compile time. The default
 binary never needs to enumerate models or load another panel's artwork.
 
+The shell profile and native launcher use the same model name.
+The builder writes `QUIRK_DEVICE` from the selected contract's
+`BIRD_DEVICE_MODEL`. The [profile check](../kernel/rocknix/tests/test-console-device-model.py)
+covers all five contracts. Matching these exports alone cannot qualify a port.
+
 A folder describes differences from the base. Check its state before using it.
 The existence of a contract or a compiling menu alone does not qualify a port.
 

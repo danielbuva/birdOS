@@ -57,12 +57,15 @@ def recipes(folder, env, width):
     control = folder / "control.txt"
     shutil.copyfile(SYSTEM / "portmaster-control.txt", control)
     (folder / "etc/profile.d").mkdir(parents=True, exist_ok=True)
-    for name in ("providers.sh", "install-providers.sh", "console.sh"):
+    for name in ("providers.sh", "install-providers.sh"):
         source = (SYSTEM / name).read_text()
         indent = "" if name == "install-providers.sh" else "    "
         block = between(source, "if [[ -f /contract/panel.h ]]; then", "\n" + indent + "fi\n")
         block = block.replace("/contract/panel.h", "panel.h").replace("sed -i ", "sed -i.bak ")
         subprocess.run(["bash", "-euc", "pm=.\n" + block + "\nfi"], cwd=folder, env=env, check=True)
+    contract = PANEL if width == 640 else ROOT / "launcher/bird-device-contract.h"
+    subprocess.run(["bash", "-euc", 'source "$1"; console_quirk_device "$2"',
+                    "fixture", SYSTEM / "console.sh", contract], cwd=folder, env=env, check=True)
     assert psp.read_text().strip() == f"g_DesktopWidth = {width};"
     model = "RG35XX SP" if width == 640 else "RG34XX-SP"
     assert (folder / "etc/profile.d/002-autostart").read_text() == f"export QUIRK_DEVICE='Anbernic {model}'\n"

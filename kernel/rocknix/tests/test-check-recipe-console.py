@@ -92,7 +92,7 @@ assert Path('etc/profile.d/001-functions').read_text() == 'function lookup() {\\
 target.write_text('#!/bin/bash\\necho wrapped\\n')
 """)
 
-    def run(case, panel=""):
+    def run(case):
         folder = work / case
         folder.mkdir()
         target = STAGE(work, folder, os.environ)
@@ -105,7 +105,7 @@ target.write_text('#!/bin/bash\\necho wrapped\\n')
         assert not (folder / "vendor/rocknix/sources/scripts/not-used").exists()
         out = subprocess.run(["bash", "-euo", "pipefail", "-c",
                               'source "$1"; console_prepare_scripts "$2" "$3" "$4"',
-                              "fixture", HELPER, recipe, runner, panel],
+                              "fixture", HELPER, recipe, runner, ROOT / "launcher/bird-device-contract.h"],
                              cwd=target, text=True, capture_output=True, timeout=15)
         return out, target
 
@@ -115,13 +115,6 @@ target.write_text('#!/bin/bash\\necho wrapped\\n')
     assert (target / "etc/profile.d/002-autostart").read_text() == "export QUIRK_DEVICE='Anbernic RG34XX-SP'\n"
     assert out.stderr.index("netplay.patch") < out.stderr.index("settings.patch"), out.stderr
     assert runner.read_text() == "read-only fixture\n"
-
-    for device, model in (("rg35xxsp", "RG35XX SP"), ("rg35xxh", "RG35XX H"),
-                          ("rgcubexx", "RG CubeXX"), ("rg28xx", "RG28XX")):
-        panel = ROOT / "devices" / device / "bird-device-contract.h"
-        out, target = run(device, panel)
-        assert out.returncode == 0, (out.stdout, out.stderr)
-        assert (target / "etc/profile.d/002-autostart").read_text() == f"export QUIRK_DEVICE='Anbernic {model}'\n"
 
     netplay_path.write_text(netplay.replace(" function lookup()", " function absent()"))
     out, target = run("wrong-context")
