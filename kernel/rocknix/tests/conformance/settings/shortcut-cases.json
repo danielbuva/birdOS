@@ -1,0 +1,107 @@
+[
+  {
+    "name": "default-absent",
+    "file": null,
+    "before": {
+      "hold": "select",
+      "save": "r1",
+      "load": "l1",
+      "menu": "x",
+      "fps": "y",
+      "fast": "r2",
+      "rewind": "l2"
+    },
+    "buttons": [
+      "down",
+      "a",
+      "a"
+    ],
+    "after": {
+      "hold": "select",
+      "save": "a",
+      "load": "l1",
+      "menu": "x",
+      "fps": "y",
+      "fast": "r2",
+      "rewind": "l2"
+    }
+  },
+  {
+    "name": "hold-only",
+    "file": "shortcuts-minimum.txt",
+    "before": {
+      "hold": "select"
+    },
+    "buttons": [
+      "down",
+      "a",
+      "left"
+    ],
+    "after": {
+      "hold": "select",
+      "save": "left"
+    }
+  },
+  {
+    "name": "all-actions",
+    "file": "shortcuts-maximum.txt",
+    "before": {
+      "hold": "select",
+      "save": "a",
+      "load": "x",
+      "menu": "y",
+      "fps": "b",
+      "fast": "r1",
+      "fast-held": "l1",
+      "rewind": "r2",
+      "picture": "l2",
+      "next-slot": "up",
+      "last-slot": "down"
+    },
+    "buttons": [
+      "down",
+      "a",
+      "x"
+    ],
+    "after": {
+      "hold": "select",
+      "save": "x",
+      "load": "a",
+      "menu": "y",
+      "fps": "b",
+      "fast": "r1",
+      "fast-held": "l1",
+      "rewind": "r2",
+      "picture": "l2",
+      "next-slot": "up",
+      "last-slot": "down"
+    }
+  },
+  {
+    "name": "historical-927bb4fd",
+    "file": "shortcuts-history-927bb4fd.txt",
+    "before": {
+      "hold": "select",
+      "save": "a",
+      "load": "l1",
+      "menu": "x",
+      "fps": "y",
+      "fast": "r2",
+      "rewind": "l2"
+    },
+    "buttons": [
+      "down",
+      "a",
+      "l1"
+    ],
+    "after": {
+      "hold": "select",
+      "save": "l1",
+      "load": "a",
+      "menu": "x",
+      "fps": "y",
+      "fast": "r2",
+      "rewind": "l2"
+    }
+  }
+]

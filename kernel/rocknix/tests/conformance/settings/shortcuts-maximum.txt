@@ -1,0 +1,11 @@
+hold select
+save a
+load x
+menu y
+fps b
+fast r1
+fast-held l1
+rewind r2
+picture l2
+next-slot up
+last-slot down

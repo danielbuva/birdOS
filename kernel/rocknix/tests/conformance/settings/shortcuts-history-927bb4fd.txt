@@ -1,0 +1,7 @@
+hold select
+save a
+load l1
+menu x
+fps y
+fast r2
+rewind l2
