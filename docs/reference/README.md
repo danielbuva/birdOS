@@ -39,6 +39,7 @@ counts are part of the user contract.
 - [Application conformance](app-conformance.md) and [menu terminology](menu-terminology.md).
 - [Screen fit audit](bf-screen-audit.md): original ordinary cases and bounded host findings.
 - [Fresh-checkout host evidence](fresh-host-checkout.md): scoped reproducible checks and compiler limits.
+- [Application license declarations](app-license-declarations.md): source and notice inventory, with unresolved release gaps.
 - [Public H700 hardware reference](bd-be-public-h700.md) and [earlier public facts](h700-public-facts.md).
 - [System reference index](systems/README.md).
 - [Diagnostic input catalog](emulator-diagnostics.md) and [native raster witness](emulator-diagnostics-native.md).
