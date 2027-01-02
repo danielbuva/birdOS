@@ -593,11 +593,17 @@ def relay(at):
             time.sleep(0.02)
         return False
 
+    def refused(code, message, **more):
+        guest = start("guest", code, **more)
+        # The marker precedes exit. The next guest needs the same two
+        # listeners, which are still open during sanitizer teardown.
+        check(process_wait(started[-1], "refused guest exit") == 1
+              and (guest/"refused").exists(), message)
+
     hosting = start("host", "4821")
     check(await_file(hosting/"up"), "the host did not listen")
     for _ in range(4):
-        wrong = start("guest", "0000")
-        check(await_file(wrong/"refused"), "a wrong code got in")
+        refused("0000", "a wrong code got in")
     check(not (hosting/"locked").exists(), "four tries closed the host")
     # One that leaves, or is lost, before its game came may come again.
     leaving = start("guest", "4821")
@@ -671,7 +677,7 @@ def relay(at):
     closed = start("host", "1111")
     check(await_file(closed/"up"), "the second host")
     for _ in range(5):
-        check(await_file(start("guest", "2222")/"refused"), "refusal")
+        refused("2222", "refusal")
     check(await_file(closed/"locked") and started[-6].wait(5) == 0, "five wrong codes left the host open")
 
     # Two pairs in one room: the other pair's host is asked once, however often it is heard.
@@ -685,7 +691,7 @@ def relay(at):
     started[-1].terminate()
     started[-1].wait(5)
     for _ in range(3):
-        check(await_file(start("guest", "0000", **search)/"refused"), "a wrong code beside two hosts")
+        refused("0000", "a wrong code beside two hosts", **search)
     check(not (hosts[0]/"locked").exists(), "one search cost a host more than one try")
     # Stopped in the middle of a search, it leaves nothing behind that searches on.
     program(air, "echo $$ >\"$0.pid\"\nexec sleep 20\n")
