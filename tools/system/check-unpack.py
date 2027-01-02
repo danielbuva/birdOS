@@ -178,7 +178,9 @@ def check_writing(one, many, work, rng, fast=False):
                         # With only one, the owner completes each chunk alone.
                         assert streams[0] != streams[1]
                         for mode, expected in zip(("none", "owner"), streams):
-                            assert pack(-1, mode)[0] == "written" and out.read_bytes() == expected
+                            assert pack(len(expected) - 1, mode)[0] == "failed"
+                            failed += 1
+                            assert pack(len(expected), mode)[0] == "written" and out.read_bytes() == expected
                             done += 1
             wide = size > 8 * CHUNK and (not step or step > 8 * CHUNK)
             if wide:
