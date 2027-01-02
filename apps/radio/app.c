@@ -85,6 +85,9 @@ static void status(void)
                  player_failed ? "Couldn't open it." : "");
     else if (player.state == RADIO_PLAYING)
         snprintf(line, sizeof(line), "%s%s%s", what, *player.title ? " - " : "", player.title);
+    else if (player.state != RADIO_PAUSED && player.untrusted)
+        snprintf(line, sizeof(line), "%s: %s", what,
+                 player.untrusted == 2 ? "certificate out of date, check the date" : "certificate isn't valid");
     else
         snprintf(line, sizeof(line), "%s: %s", what,
                  player.state == RADIO_PAUSED ? "stopped, X to play" :

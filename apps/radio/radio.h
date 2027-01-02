@@ -69,6 +69,7 @@ struct radio_player {
     const char *before;         /* IPC lines sent ahead of each load */
     long stall_ms;              /* no picture or sound this long: open again. 0 is 6 s */
     bool shared_lease;          /* the lock is shared: stay on, but a lid still sleeps */
+    int untrusted;              /* refused for its certificate: 0 no, 1 not valid, 2 out of date */
     bool ends;                  /* this one has an end (a film): don't open it again */
     void (*heard)(struct radio_player *, const char *line); /* every line from mpv */
     const char *keeper;         /* bird-music, when sound may go on after the app */

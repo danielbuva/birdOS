@@ -563,10 +563,11 @@ static bool start_player(void)
         "--cache-pause-initial=no", "--cache-pause-wait=1", "--demuxer-max-bytes=2MiB",
         "--demuxer-max-back-bytes=0", "--network-timeout=8", "--user-agent=birdOS-radio/1",
         "--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_delay_max=2",
+        "--tls-verify=yes", "--tls-ca-file=/etc/ssl/certs/ca-certificates.crt",
         "--input-ipc-server=" BIRD_MUSIC_PLAYER,
     };
-    args[19] = BIRD_MUSIC_POSITIONS;
-    args[20] = NULL;
+    args[21] = BIRD_MUSIC_POSITIONS;
+    args[22] = NULL;
     if (posix_spawn(&k.player, BIRD_MUSIC_MPV, NULL, &child, (char *const *)args, environ))
         return false;
     for (int i = 0; i < 600; i++) {
