@@ -94,8 +94,12 @@ static void draw_cell(uint32_t *out, struct cell c, bool turned)
         unsigned bits = small ? (unsigned)glyph_8x16[at][line] << 8 : glyph_12x24[at][line];
         if ((c.ink & UNDER && line == cell_h - 2) || (c.ink & STRIKE && line == cell_h / 2))
             bits = 0xffff;
-        for (int i = 0; i < cell_w; i++, bits <<= 1)
+        /* Both font widths (8 and 12) are even. Paint adjacent pixels
+         * together, advancing the bitmap once per pair. */
+        for (int i = 0; i < cell_w; i += 2, bits <<= 2) {
             out[i] = bits & 0x8000 ? ink : paper;
+            out[i + 1] = bits & 0x4000 ? ink : paper;
+        }
     }
 }
 

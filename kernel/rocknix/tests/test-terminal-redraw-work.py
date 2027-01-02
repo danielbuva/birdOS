@@ -21,6 +21,10 @@ if not cc:
     sys.exit(77)
 scenarios=tuple((f"{size}-{change}",True)
                 for size in ("large","small") for change in ("char","line","cursor"))
+# Ordinary dense and decorated output plus scrollback; keep the established
+# guest budget entrypoints unchanged.
+native_scenarios=scenarios+tuple((f"{size}-{change}",None)
+                for size in ("large","small") for change in ("dense","decorated","scroll"))
 with tempfile.TemporaryDirectory(prefix="bird-terminal-redraw-") as temp:
     work=Path(temp)
     sources=helpers["prepare"](work,d)
@@ -36,10 +40,10 @@ with tempfile.TemporaryDirectory(prefix="bird-terminal-redraw-") as temp:
         size=([f'-DBIRD_CONTRACT_HEADER="{ROOT/"devices"/device/"bird-device-contract.h"}"'] if device else [])
         exe=work/f"host-{width}x{height}"
         subprocess.run([cc,*flags,*size,*source,"-o",exe],check=True)
-        for kind,_ in scenarios:
+        for kind,_ in native_scenarios:
             old,new=work/"old.raw",work/"new.raw"
             for mode,out in (("old",old),("new",new)):
                 subprocess.run([exe,kind,mode,out],env=env,check=True,timeout=30)
             assert new.stat().st_size==width*height*4 and old.read_bytes()==new.read_bytes(),(width,height,kind)
-    print("PASS 18 ordinary native full-vs-dirty-row raster comparisons, no shell",flush=True)
+    print("PASS 36 ordinary native full-vs-dirty-row raster comparisons, no shell",flush=True)
     check_guest(work,flags,source,env,scenarios,HERE/"terminal-redraw-budgets.tsv")
