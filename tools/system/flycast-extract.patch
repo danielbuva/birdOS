@@ -1,0 +1,38 @@
+The ARM64 translator must take both halves from the original registers.
+When constant propagation removes a source register, materialize the value
+in a scratch register. EXTR also handles a destination shared with either
+source, including xtrct r1,r1. The reference is i0010_nnnn_mmmm_1101 in
+core/hw/sh4/interpr/sh4_opcodes.cpp.
+
+--- a/core/rec-ARM64/rec_arm64.cpp
++++ b/core/rec-ARM64/rec_arm64.cpp
+@@ -861,21 +861,15 @@
+ 
+ 			case shop_xtrct:
+ 				{
++					// XTRCT takes the middle 32 bits of rs2:rs1, even for XTRCT Rn,Rn.
+ 					const Register rd = regalloc.MapRegister(op.rd);
+-					const Register rs1 = regalloc.MapRegister(op.rs1);
+-					const Register rs2 = regalloc.MapRegister(op.rs2);
+-					if (op.rs1._reg == op.rd._reg)
+-					{
+-						verify(op.rs2._reg != op.rd._reg);
+-						Lsr(rd, rs1, 16);
+-						Lsl(w0, rs2, 16);
+-					}
+-					else
+-					{
+-						Lsl(rd, rs2, 16);
+-						Lsr(w0, rs1, 16);
+-					}
+-					Orr(rd, rd, w0);
++					const Register lo = op.rs1.is_imm() ? w1 : regalloc.MapRegister(op.rs1);
++					const Register hi = op.rs2.is_imm() ? w2 : regalloc.MapRegister(op.rs2);
++					if (op.rs1.is_imm())
++						Mov(lo, op.rs1._imm);
++					if (op.rs2.is_imm())
++						Mov(hi, op.rs2._imm);
++					Extr(rd, hi, lo, 16);
+ 				}
+ 				break;
+ 

@@ -20,7 +20,7 @@ dosbox_pure	1	dosbox-saves.patch,dosbox-midi.patch	e389a87b1bb6fb5ebb838280368d6
 easyrpg	1	easyrpg-saves.patch,easyrpg-beside.patch	3ca8bb66a447a68ab9ed500b63341a37585639cfb4dd8000a01a6214726ef060
 fake08	1	-	1340e03d8c09d252ec18962efbad41a044fa61cb39fa64c9748a80d1b302aae8
 fbneo	1	fbneo-start.patch,fbneo-z80.patch,fbneo-pan.patch,fbneo-sh2.patch,fbneo-cv1k.patch,fbneo-vram.patch	f3fff20095c1dc47b262844f592faadf52826f73f64ea99b9de9f78539d91b81
-flycast2021	1	flycast-lock.patch,flycast-range.patch,flycast-ahead.patch,flycast-language.patch,flycast-voices.patch,flycast-lists.patch,flycast-state-size.patch,flycast-pause.patch	93c37f69deba83a96c4ab98116fcf50b7c29dda7d80fa2072f5f8652a93a2dbb
+flycast2021	1	flycast-lock.patch,flycast-range.patch,flycast-ahead.patch,flycast-language.patch,flycast-voices.patch,flycast-lists.patch,flycast-state-size.patch,flycast-pause.patch,flycast-extract.patch	15f23970862fa882c396392ca74875ea59eedf89752f31ba58ea081556c5ee3f
 fmsx	1	-	604695a92a77d27dd914efc194e038e86b14962b65e5e67c96961d70c70cfd97
 freechaf	1	-	b27d652244ba3a3d04298db0f4b12e2272c1fe579ef8e96f90b68bae58dae32d
 freeintv	1	freeintv-method4-ram.patch,freeintv-voice-state.patch	8afa057f00c26af61b8b50170f5ab4dc023dbcaa3d74b4581facfa3434fb0386

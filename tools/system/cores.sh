@@ -284,7 +284,8 @@ cores_prepare_source() {
             recipe_patch "$recipe/flycast-voices.patch" -p1 --fuzz=0
             recipe_patch "$recipe/flycast-lists.patch" -p1 --fuzz=0
             recipe_patch "$recipe/flycast-state-size.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/flycast-pause.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/flycast-pause.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/flycast-extract.patch" -p1 --fuzz=0 ;;
         # ParaLLEl N64. It keeps the name of the core before it, which every card's
         # catalogue and saves use. Without Angrylion, which has no license file, and
         # without paraLLEl, which needs Vulkan. GLideN64 wants two files of its folder.

@@ -422,6 +422,19 @@ work is in the graphics driver and in RetroArch, and every core has it:
 Together they brought Super Mario 64 from half to full speed (A, 60 s of play: 1,409 breaks of sound a minute became none) and
 Mario Kart 64 from 56 to 99 %. F-Zero X stayed at 56 % until ParaLLEl N64 (97 %).
 
+### Dreamcast instruction translation
+
+The ARM64 translator implements SH4 XTRCT with a single EXTR after loading any
+constant sources. A constant can have no host register at all. If both inputs
+refer to the same register, shifting one in place destroys the other half.
+[The translator check](../tools/cloud/check-flycast-translator.py) exercises
+both cases against known answers. For two cores built before and after a change,
+use the same generated discs with `--exchange` to check both readers against both
+writers. Use `--no-xtrct` only for comparisons to an older core lacking the fix.
+The check compares registers, interrupts, audio and state, excluding five process
+address ranges from comparison. Readers receive the original bytes. The graphics
+callbacks are stubs, so a game still needs a separate rendering check.
+
 ### Soulcalibur
 
 **Pictures.** Flycast starts a new picture before the drawing thread is done and drops the old
