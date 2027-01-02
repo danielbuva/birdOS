@@ -30,6 +30,14 @@ with tempfile.TemporaryDirectory(prefix="bird-album-work-") as tmp:
                 (album / "Original.png").touch()
         subprocess.run([exe, folder, str(n), str(count)], check=True, timeout=20)
 
+    # Actual discovery, with all supported image kinds and ordinary sidecars.
+    folder = temp / "mixed"
+    folder.mkdir()
+    for n, suffix in enumerate((".JPG", ".jpeg", ".PnG", ".HEIC", ".hEiF", ".WEBP", ".gif", ".BmP",
+                                ".txt", ".pdf", ".webm", ".json", ".zip", ".mp3", ".mp4")):
+        (folder / f"Original album image {n:02}{suffix}").touch()
+    subprocess.run([exe, folder, "1", "8"], check=True, timeout=10)
+
     # Legal path near this app's existing 1024-byte display/path limit;
     # one ordinary filename fits and one is longer than the app supports.
     folder = temp / "long"

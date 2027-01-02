@@ -30,8 +30,37 @@ static struct dirent *observed_readdir(DIR *dir){
 #undef realloc
 #undef snprintf
 
+/* All supported suffixes and ordinary sidecars, including every ASCII
+ * case combination. The viewer recognizes only the final extension. */
+static void ordinary_names(void)
+{
+    const char *const names[]={
+        ".jpg",".jpeg",".png",".heic",".heif",".webp",".gif",".bmp",
+        ".txt",".pdf",".webm",".json",".zip",".mp3",".mp4"
+    };
+    unsigned checked=0;
+    for(size_t i=0;i<sizeof(names)/sizeof(*names);i++) {
+        size_t letters=strlen(names[i])-1;
+        for(unsigned mask=0;mask<(1u<<letters);mask++) {
+            char name[96]="Original album. 日本語";
+            char *suffix=name+strlen(name);
+            strcpy(suffix,names[i]);
+            for(size_t j=0;j<letters;j++)
+                if(mask&(1u<<j) && suffix[j+1]>='a' && suffix[j+1]<='z')
+                    suffix[j+1]-=32;
+            assert(picture_name(name)==(i<8));
+            checked++;
+        }
+    }
+    assert(!picture_name("Original album notes"));
+    assert(!picture_name("Original album.jpg.txt"));
+    assert(!picture_name(".Original metadata.jpg"));
+    printf("PASS %u mixed-case ordinary picture/sidecar names\n",checked+3);
+}
+
 int main(int argc,char **argv){
     assert(argc==4);
+    ordinary_names();
     int expected=atoi(argv[2]), pictures=atoi(argv[3]);
     assert(!find_albums(argv[1],"Original",3));
     assert(album_count==expected);

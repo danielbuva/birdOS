@@ -55,14 +55,39 @@ static bool quit;
 
 static bool picture_name(const char *name)
 {
-    static const char *const kinds[] = { ".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif", ".bmp" };
-    const char *dot = strrchr(name, '.');
+    const unsigned char *dot = (const unsigned char *)strrchr(name, '.');
     if (*name == '.' || !dot)           /* also what macOS leaves beside a file */
         return false;
-    for (size_t i = 0; i < sizeof(kinds) / sizeof(*kinds); i++)
-        if (!strcasecmp(dot, kinds[i]))
+    /* All eight supported suffixes are three or four ASCII letters. Read
+     * each once and compare the folded suffix, rather than restarting a
+     * string comparison for each candidate. */
+    const unsigned char *s = dot + 1;
+    if (!s[0] || !s[1] || !s[2])
+        return false;
+    unsigned suffix = ((unsigned)(s[0] | 32) << 16) |
+                      ((unsigned)(s[1] | 32) << 8) | (s[2] | 32);
+    if (!s[3]) {
+        switch (suffix) {
+        case 'j' << 16 | 'p' << 8 | 'g':
+        case 'p' << 16 | 'n' << 8 | 'g':
+        case 'g' << 16 | 'i' << 8 | 'f':
+        case 'b' << 16 | 'm' << 8 | 'p':
             return true;
-    return false;
+        default:
+            return false;
+        }
+    }
+    if (s[4])
+        return false;
+    switch ((suffix << 8) | (s[3] | 32)) {
+    case 'j' << 24 | 'p' << 16 | 'e' << 8 | 'g':
+    case 'h' << 24 | 'e' << 16 | 'i' << 8 | 'c':
+    case 'h' << 24 | 'e' << 16 | 'i' << 8 | 'f':
+    case 'w' << 24 | 'e' << 16 | 'b' << 8 | 'p':
+        return true;
+    default:
+        return false;
+    }
 }
 
 static int by_title(const void *a, const void *b)
