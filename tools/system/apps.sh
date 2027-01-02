@@ -259,9 +259,9 @@ frontend() (
         --disable-sdl --disable-neon --enable-opengles --enable-opengles3 --enable-opengles3_1 \
         --disable-opengl --disable-opengl1 --disable-vulkan
     grep -qx "HAVE_BUILTINZLIB = 0" config.mk
-    # Only the final frontend takes the archive. start.ld passes LDFLAGS
-    # to a C source probe and the media module never opens a save.
-    printf 'CFLAGS += -DBIRD_LIBDEFLATE -I%s/libdeflate/build\nretroarch: LIBS += %s/libdeflate/build/libdeflate.a\n' \
+    # Both frontend links use the same save objects. Keep the archive out
+    # of the start.ld source probe and the separate media module.
+    printf 'CFLAGS += -DBIRD_LIBDEFLATE -I%s/libdeflate/build\nretroarch check-load: LIBS += %s/libdeflate/build/libdeflate.a\n' \
         "$work" "$work" >Makefile.local
     for flag in KMS UDEV PIPEWIRE DYNAMIC OVERLAY OPENGLES3_1 FFMPEG SSA WAYLAND XKBCOMMON; do
         grep -qx "HAVE_$flag = 1" config.mk || { echo "Missing $flag"; exit 1; }
