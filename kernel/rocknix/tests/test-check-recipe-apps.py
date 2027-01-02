@@ -238,7 +238,9 @@ print('generated fixture')
 
     lua = "#include <lua.h>\n#include <lualib.h>\n#include <lauxlib.h>\n#include <other.h>\nold fixture\n"
     patched = lua.replace("old fixture", "new fixture")
-    archive(inputs / "mpv.tgz", {"mpv-test/player/lua.c": lua})
+    video = "video/out/gpu/video.c"
+    archive(inputs / "mpv.tgz", {"mpv-test/player/lua.c": lua, "mpv-test/" + video: "old chroma\n"})
+    (recipe / "mpv-chroma-rotation.patch").write_text(diff(video, "old chroma\n", "rotated chroma\n"))
     (recipe / "bird-mpv.patch").write_text(diff("player/lua.c", lua, patched))
     (recipe / "bird-mpv.h").write_text("player header fixture\n")
     (bird / "bird-position.h").write_text("position fixture\n")
@@ -252,10 +254,12 @@ print('generated fixture')
                     "fixture", recipe, inputs, bird], cwd=work, check=True,
                    env=private_source_env(work))
     assert (work / "mpv/player/lua.c").read_text() == patched
+    assert (work / "mpv" / video).read_text() == "rotated chroma\n"
     assert (work / "mpv/player/bird-mpv.h").read_bytes() == (recipe / "bird-mpv.h").read_bytes()
     assert (work / "mpv/player/bird-position.h").read_bytes() == (bird / "bird-position.h").read_bytes()
     work = fresh("mpv-complete")
     stage_app(inputs, work, "mpv", recipe, contract, bird)
+    assert (work / "mpv" / video).read_text() == "rotated chroma\n"
     assert (work / "mpv/player/lua.c").read_text() == patched.replace(
         "<lua.h>", "<luajit-2.1/lua.h>").replace(
         "<lualib.h>", "<luajit-2.1/lualib.h>").replace("<lauxlib.h>", "<luajit-2.1/lauxlib.h>")
