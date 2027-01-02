@@ -67,3 +67,17 @@ Verified host results:
   tile/memory/register layout, color and sprite conventions.
 - [Public libretro header](https://github.com/libretro/libretro-common/blob/master/include/libretro.h),
   callback ABI and pixel formats. No code extracted from an emulator.
+
+## Native stand-in comparison, 2027-01-02
+
+The official Debian [bsnes-mercury-balanced package](https://packages.debian.org/trixie/amd64/libretro-bsnes-mercury-balanced/download)
+`094+git20220807-8+b2`, downloaded at the verified Debian package-index SHA-256
+`f991340b56eec4568f3328064a3bf5590e2d6c4969a1d123ac2b01640165013b`, is a
+native x86_64 stand-in, **not birdOS's pinned core**. Its extracted core SHA-256
+is `746e8a6c223161cef5b060d3a173094144a20032fe4048e6b92085718d9c2b05`.
+Running the optional `--core` and `--core-sha256` path loaded the original
+cartridge and produced video, but failed the strict picture comparison at
+frame 117 (50,517 pixels differed). The source-only artifact test still passes.
+The cause is not resolved: check the test cartridge/PPU setup, palette and
+capture contract independently before attributing the difference to an
+emulator. No emulator build or implementation change; no hardware claim.
