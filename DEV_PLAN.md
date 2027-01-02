@@ -42,6 +42,27 @@ it would be if birdOS were designed today with the kernel, drivers, sound, displ
 all open to change. "It came that way" is no reason to keep a design. A better one still
 has to prove itself against the current one, and saves come first.
 
+### What this asks of the work
+
+Added by the owner, January 2027.
+
+- **birdOS is not general purpose, and that is its advantage.** The chip is known at build time,
+  one game runs at a time, and we know what it is. Code written to serve any computer or any
+  program is a thing to question.
+- **Years of work on a part are no reason to keep it.** Everything birdOS came from had years
+  of work behind it. Keep an inherited part for a concrete reason that can be named: behavior
+  that games or programs need, security fixes that must stay easy to take in, the safety of saves,
+  or a measurement in which it beats the alternative. "It is proven" alone is not one.
+- **Full speed is not the finish.** The aim is the most the hardware can give, by wasting less
+  and not by drawing more power. A system that already runs at full speed can still answer a
+  button sooner, use less memory and last longer on the battery.
+- **The parts are connected, so design them together.** The kernel, the graphics driver, the
+  compiler, sound, display and the emulators work on the same frame. A fix inside one of them may
+  belong in another, or in the way they hand work to each other.
+- **Experiment.** Build a prototype and measure it. A study that only plans is not finished.
+  Experiments leave the installed build and saves alone, and what has not run on a handheld is
+  written as unproven.
+
 ## Reuse the implementation. Reconsider the architecture.
 
 Treat firmware, Linux, services, applications and cores as parts of one

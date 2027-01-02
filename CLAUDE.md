@@ -264,7 +264,10 @@ warrants.
 
 **Reuse the implementation. Reconsider the architecture.** Both sides of an
 interface can change. Eliminate, simplify, integrate, relocate or retain
-work deliberately. Before accepting "required", name the user outcome, the
+work deliberately. birdOS is not general purpose: how long a part has been worked
+on is no reason to keep it, full speed is not where optimizing stops, and
+layers that share a frame are designed together and tried by experiment
+([what the vision asks](DEV_PLAN.md#what-this-asks-of-the-work)). Before accepting "required", name the user outcome, the
 first consumer, the earliest safe start and the latest safe finish, and
 compare one design outside the current function, process or boot phase. See
 [challenging the design](DEV_PLAN.md#challenge-the-current-design). Do not
