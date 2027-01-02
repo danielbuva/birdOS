@@ -34,6 +34,7 @@ Every [player](../../docs/PLAYERS.md) is backed up, also the guest and those tak
   first backup says who can come back. The first player's saves return by themselves, as before.
 - With several players every save is shown with its name, as in `SARA: Game`, and OLDER SAVES asks whose.
 - Every player's saves are copied before the first save state, so a full card costs states, not saves.
+- When two save states have the same size and date, Backup checks their contents before skipping the copy.
 - If a card cannot list its save states, copying stops. Try again after the card can be read.
   Bringing a state back also checks that its name is still free before writing it.
 

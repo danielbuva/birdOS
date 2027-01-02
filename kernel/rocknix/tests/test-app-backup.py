@@ -344,6 +344,49 @@ class Rules(T.Emulators, T.Base):
             self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (0, 1))
         self.assertEqual((self.sd/"birdOS/states"/STATE.removeprefix("States/")).read_bytes(), b"new")
 
+    def test_same_date_and_size_are_not_the_same_state(self):
+        quiet = lambda *args: None  # noqa: E731
+        copy = self.sd/"birdOS/states"/STATE.removeprefix("States/")
+        # A clock set back, exFAT's hundredths and FAT's even seconds.
+        start, prefix = 1700000000, bytes(65536)
+        for delta in (0, .01, 1.5):
+            with self.subTest(delta=delta):
+                self.state(self.one, STATE, prefix + b"old", start)
+                spare.back_up_states(self.one.data, self.sd, quiet)
+                self.assertEqual(copy.read_bytes(), prefix + b"old")
+                self.state(self.one, STATE, prefix + b"new", start + delta)
+                self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (1, 0))
+                self.assertEqual(copy.read_bytes(), prefix + b"new")
+                self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (0, 0))
+
+    def test_same_date_state_on_full_card_or_failed_comparison(self):
+        quiet = lambda *args: None  # noqa: E731
+        backup = self.sd/"birdOS/states"/STATE.removeprefix("States/")
+        local = self.state(self.one, STATE, b"old")
+        self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (1, 0))
+        self.state(self.one, STATE, b"new")
+        with mock.patch.object(spare.shutil, "disk_usage", return_value=mock.Mock(free=spare.ROOM)):
+            self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (0, 1))
+        self.assertEqual(backup.read_bytes(), b"old")
+        actual = os.open
+
+        def fail(path, flags, *args, **kwargs):
+            if Path(path) == unreadable:
+                raise OSError(errno.EIO, "cannot compare")
+            return actual(path, flags, *args, **kwargs)
+
+        for unreadable in (backup, local):
+            bad = []
+            with self.subTest(path=unreadable), mock.patch.object(os, "open", side_effect=fail):
+                self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet, bad=bad), (0, 0))
+                self.assertEqual(bad, [STATE.removeprefix("States/")])
+                with self.assertRaises(OSError):
+                    spare.back_up_states(self.one.data, self.sd, quiet)
+            self.assertEqual(backup.read_bytes(), b"old")
+            self.assertEqual(local.read_bytes(), b"new")
+        self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (1, 0))
+        self.assertEqual(backup.read_bytes(), b"new")
+
     def test_state_lookup_failure_is_not_an_empty_slot(self):
         quiet = lambda *a: None  # noqa: E731
         name = STATE.removeprefix("States/")
