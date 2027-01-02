@@ -1,0 +1,8 @@
+{
+  "empty-stations.csv": "A well-formed local CSV response containing its ordinary header and zero stations; offline Radio parse shows no records.",
+  "empty.m3u": "A valid playlist header and comment but no channel; offline TV list declines it with no entries.",
+  "sidecar.txt": "Ordinary text with an unsupported game suffix, remains present but is not a game catalogue address.",
+  "ordinary_name": "Original invented name with spaces and Unicode, preserved as an exact recognized address.",
+  "empty_zip": "Valid zero-member ZIP generated in temporary workspace; no extraction, game loading or archive parser claim.",
+  "scope": "Benign well-formed empty or unsupported selections only; no malformed, adversarial, oversized, exploit, fault-injection or network request."
+}
