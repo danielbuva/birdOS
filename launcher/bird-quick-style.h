@@ -59,6 +59,12 @@ struct quick_view {
 
 struct quick_rect { int x0, y0, x1, y1; };
 
+/* What the last drawing of the panel may have changed: its box, or the whole
+ * screen for the editor. A panel drawn out of sight needs no more than this copied
+ * when it is shown: nothing else reaches the screen while Menu is down. The menu
+ * draws to saver_hold, a bar cancels the panel and a message waits. */
+static struct quick_rect quick_area;
+
 /* A look that shows volume and brightness with something of its own, a knob
  * that turns, defines LOOK_LEVEL in its look.h and, in its code:
  *
@@ -91,6 +97,7 @@ static __attribute__((noinline, minsize)) void quick_swap(u32 *art, struct quick
 #if defined LOOK_PANEL_DRAWS
 static __attribute__((noinline, minsize, unused)) void quick_art3(const u32 *art, int width,
                                                                  struct quick_rect at) {
+    quick_area = (struct quick_rect){at.x0 * 3, at.y0 * 3, at.x1 * 3, at.y1 * 3};
     for (int y = at.y0 * 3; y < at.y1 * 3; y++)
         for (int x = at.x0 * 3; x < at.x1 * 3; x++)
             ((volatile u32 *)saver_display)[y * (int)RG34XX_FB_WIDTH + x] =

@@ -112,6 +112,7 @@ static void quick_edit_draw(void) {
     struct launcher_palette p;
     load_launcher_palette(&p);
     p.primary=0xd9d9d9U; p.ink=0x111111U;
+    quick_area=(struct quick_rect){0,0,(int)RG34XX_FB_WIDTH,(int)RG34XX_FB_HEIGHT};
     fb=saver_display;
     if (quick_editing) {
         rectangle(0,0,SCREEN_W,480,0x0a0e14U);

@@ -120,6 +120,14 @@ static __attribute__((noinline, minsize)) void quick_level_text(char *out, u32 w
 
 static int quick_is_level(u32 what) { return what == QUICK_BRIGHTNESS; }
 
+static __attribute__((noinline, minsize)) void quick_copy_area(volatile u32 *to,
+                                                               const volatile u32 *from) {
+    for (int y = quick_area.y0; y < quick_area.y1; y++) {
+        int at = y * (int)RG34XX_FB_WIDTH + quick_area.x0;
+        copy_pixels(to + at, from + at, (u32)(quick_area.x1 - quick_area.x0));
+    }
+}
+
 #if BIRD_EDITABLE_QUICK_PANEL
 #include "bird-quick-edit.h"
 #endif
@@ -141,10 +149,8 @@ static __attribute__((noinline, minsize)) int level_of_row(u32 link, char *value
 #ifdef LOOK_PANEL_DRAWS
 /* Only the panel's rectangle goes from the page to the screen. */
 static __attribute__((noinline, minsize)) void quick_show(struct quick_rect at) {
-    for (int y = at.y0; y < at.y1; y++)
-        for (int x = at.x0; x < at.x1; x++)
-            ((volatile u32 *)saver_display)[y * (int)RG34XX_FB_WIDTH + x] =
-                quick_page[y * (int)RG34XX_FB_WIDTH + x];
+    if (at.x1 > at.x0) quick_area = at; /* else quick_art3 has shown it */
+    quick_copy_area((volatile u32 *)saver_display, quick_page);
     framebuffer_barrier();
 }
 
@@ -343,6 +349,9 @@ static __attribute__((noinline, minsize)) void quick_draw(int whole) {
     left = ((int)RG34XX_FB_WIDTH - s.width) / 2;
     inner = s.width - 16;
     rows_y = top + 14 + s.title_h;
+    quick_area = (struct quick_rect){left, top, left + s.width, top + height};
+    /* Round corners leave some of the screen behind them as it was. */
+    if (quick_screen) quick_copy_area((volatile u32 *)saver_display, saver_hold);
     fb = saver_display;
     if (whole) {
         quick_box(left, top, s.width, height, s.radius, s.edge_px ? s.edge : s.back, 0);
@@ -517,7 +526,6 @@ again:
     saver_display = fb;
     if (hidden) {
         quick_screen = fb;
-        copy_screen(quick_ready, saver_hold);
         saver_display = (volatile u8 *)quick_ready;
     }
     fb = (volatile u8 *)saver_hold;
@@ -554,7 +562,7 @@ static void quick_level_told(int volume, u32 percent) {
 static __attribute__((noinline, minsize)) void quick_present(void) {
     saver_display = quick_screen;
     quick_screen = 0;
-    copy_screen((volatile u32 *)saver_display, quick_ready);
+    quick_copy_area((volatile u32 *)saver_display, quick_ready);
     framebuffer_barrier();
     discard_pages(quick_ready, sizeof(quick_ready));
 }
