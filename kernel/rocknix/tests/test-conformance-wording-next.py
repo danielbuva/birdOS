@@ -10,7 +10,7 @@ menu = tool["menu_module"](ROOT)
 home, settings, words = menu.parse(menu.SOURCE.read_text(encoding="utf-8"))
 order = menu.live(home, settings)
 key = menu.keys(menu.slots(order, settings, words), menu.texts(order, settings, words))
-LANGUAGES = ('de', 'es', 'fr', 'it', 'ja', 'ko', 'pt')
+LANGUAGES = ('de', 'es', 'fr', 'it', 'ja', 'ko', 'pt', 'ru')
 for code in LANGUAGES:
     own = menu.translated(code, (menu.TEXTS/f"{code}.tsv").read_text(encoding="utf-8"),
                          order, settings, words)
