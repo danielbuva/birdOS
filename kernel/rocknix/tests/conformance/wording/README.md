@@ -67,3 +67,14 @@ deterministic generation, all nine catalog pairings, location/count
 consistency and a documented policy pair. It does not test a malformed
 file, write language packs, change stored keys or judge translations.
 Native review and rendered-screen fit remain separate work.
+
+## Follow-up: exact Guide/Search labels (a8343597)
+
+Nine language-specific commits reuse existing catalog/menu vocabulary for
+ordinary `Guide`, `Search` and (where absent) `SEARCH` keys. No previous
+translation was replaced. The exact-key fallback total fell from 169 to
+144: 16 per reviewed non-English language. All 36 generated title/search
+key checks across Spanish and the other eight locales passed, as did
+`test-screen-words.py` with the original glyph requirements. The remaining
+terms and nominal widths still need context and rendered review; no
+native-speaker or physical-screen claim is made.
