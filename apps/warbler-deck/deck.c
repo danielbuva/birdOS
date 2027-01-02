@@ -7,6 +7,7 @@
  * The equalizer is a filter of the first. Nothing runs after the app is left. */
 #define _GNU_SOURCE
 #include "bird-kit.h"
+#include "../../launcher/bird-device-contract.h"
 #include "bird-read.h"
 #include "bird-write.h"
 #include "../radio/player-start.h"
@@ -902,7 +903,7 @@ static void tick(void)
 static int dark(void)
 {
     const char *path = getenv("BIRD_WARBLER_LIGHT") ? getenv("BIRD_WARBLER_LIGHT")
-                                                    : "/sys/class/backlight/backlight/brightness";
+                                                    : BIRD_DEVICE_BACKLIGHT_DIRECTORY "/brightness";
     char value = 0;
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0)

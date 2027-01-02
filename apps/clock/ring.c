@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "ring.h"
 #include "../kit/bird-kit.h"
+#include "../../launcher/bird-device-contract.h"
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -22,7 +23,7 @@
 #include <unistd.h>
 
 #define RATE 48000
-#define PAD "/dev/input/event4"         /* H700 Gamepad, it also has the motor */
+#define PAD BIRD_DEVICE_INPUT_NODE     /* internal pad also has the motor */
 #define VOLUME "/dev/input/event2"      /* gpio-keys-volume */
 #define PULSE "unix:/run/0-runtime-dir/pulse/native"
 
