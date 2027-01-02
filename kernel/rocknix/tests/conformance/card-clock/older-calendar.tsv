@@ -1,0 +1,6 @@
+bird-clock 1
+zone	UTC
+hours	24
+sound	0
+length	300
+week	1
