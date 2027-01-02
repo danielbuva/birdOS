@@ -77,7 +77,7 @@ class Emit:
         self.branch(10, loop)  # BNE
 
 
-def cartridge():
+def cartridge(program=None):
     e = Emit()
     # Normal initialization: wait for RAM readiness, no interrupts enabled.
     e.const(3, 12000)
@@ -97,7 +97,10 @@ def cartridge():
                         (0x5f82a, 0), (0x5f82e, 0)):
         e.set_half(addr, value)
     e.set_half(0x5f822, 0x0302)  # enable DP, refresh and sync
-    e.branch(5, len(e.code))  # BR to self, stationary image
+    if program is None:
+        e.branch(5, len(e.code))  # BR to self, stationary image
+    else:
+        program(e)
     rom = bytearray(ROM_BYTES)
     assert len(e.code) < DATA[0]
     rom[:len(e.code)] = e.code

@@ -17,14 +17,15 @@ POLL = C.CFUNCTYPE(None)
 INPUT = C.CFUNCTYPE(C.c_int16, C.c_uint, C.c_uint, C.c_uint, C.c_uint)
 
 
-def run(core, rom, frames=24, audio_frames=0):
+def run(core, rom, frames=24, audio_frames=0, input_schedule=()):
     with tempfile.TemporaryDirectory(prefix='bird-vb-replay-') as td:
-        return _replay(core, rom, frames, Path(td), audio_frames)
+        return _replay(core, rom, frames, Path(td), audio_frames, input_schedule)
 
 
-def _replay(core, rom, frames, work, audio_frames=0):
+def _replay(core, rom, frames, work, audio_frames=0, input_schedule=()):
     lib = C.CDLL(str(core.resolve()))
     captured = []
+    held = set()
     samples = []
     pixel = [0]
     options = {b'vb_color_mode': b'black & red', b'vb_anaglyph_preset': b'red & blue'}
@@ -65,7 +66,7 @@ def _replay(core, rom, frames, work, audio_frames=0):
     def batch(data, n):
         if audio_frames: samples.extend(C.cast(data, C.POINTER(C.c_int16))[:2*n])
         return n
-    callbacks = (ENV(env), VIDEO(video), AUDIO(audio), BATCH(batch), POLL(lambda:None), INPUT(lambda a,b,c,d:0))
+    callbacks = (ENV(env), VIDEO(video), AUDIO(audio), BATCH(batch), POLL(lambda:None), INPUT(lambda port,device,index,button: int(port == 0 and device == 1 and index == 0 and button in held)))
     for name, cb in zip(('environment','video_refresh','audio_sample','audio_sample_batch','input_poll','input_state'), callbacks):
         setter = getattr(lib,'retro_set_'+name)
         setter.argtypes = [type(cb)]
@@ -88,6 +89,18 @@ def _replay(core, rom, frames, work, audio_frames=0):
         assert loaded, 'core rejected original VB cartridge'
         for _ in range(frames):
             lib.retro_run()
+        if input_schedule:
+            assert not audio_frames
+            results = []
+            for buttons, duration in input_schedule:
+                held.clear()
+                held.update(buttons)
+                captured.clear()
+                for _ in range(duration):
+                    lib.retro_run()
+                assert captured and captured[0][2] is not None
+                results.append(captured[0][2:])
+            return results
         if audio_frames:
             samples.clear()
             class Geometry(C.Structure):
