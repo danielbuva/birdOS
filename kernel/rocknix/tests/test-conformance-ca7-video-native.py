@@ -17,17 +17,36 @@ fixture=Path(os.environ.get("BIRD_CA7_VIDEO_SOURCE",Path(__file__).resolve().par
 sys.path.insert(0,str(fixture))
 from build import SCENES,build
 from oracle import W,H,samples,ppm
+from check import decode
+
+
+def active_scanlines(data):
+    # Exact pinned Mednafen 1.32.1 VCE/VDC coordinate contract (see
+    # native-mednafen.md). The source's crop origin is scanline 14.
+    # VSW is N+1 lines, VDS N+2; VCE's scanline zero occurs after
+    # the three-line VSYNC interval. No observed-picture fitting.
+    regs, _, _ = decode(data)
+    assert regs[10] == 0x0202 and regs[11] == 0x041f
+    assert regs[12] == 0x1702 and regs[13]+1 == H
+    vsw = (regs[12] & 31) + 1
+    vds = (regs[12] >> 8) + 2
+    start = vsw + vds - 3 - 14
+    end = start + H - 1
+    assert (start,end) == (11,234)
+    return start,end
 
 
 def capture(exe,decoder,probe,work,name,seconds):
-    rom=work/"original.pce";rom.write_bytes(build(name))
+    data=build(name)
+    rom=work/"original.pce";rom.write_bytes(data)
+    start,end=active_scanlines(data)
     home=work/"home";home.mkdir()
     mov=work/"capture.mov"
     env=dict(os.environ,HOME=str(home),MEDNAFEN_HOME=str(home),
              SDL_VIDEODRIVER="dummy",SDL_AUDIODRIVER="dummy",LC_ALL="C")
-    # Explicit rendered scanlines 0..223 and no horizontal overscan.
+    # Explicit source-derived active scanlines and no horizontal overscan.
     cmd=[str(exe),"-video.driver","softfb","-sound.driver","dummy",
-         "-pce.slstart","0","-pce.slend","223","-pce.h_overscan","0",
+         "-pce.slstart",str(start),"-pce.slend",str(end),"-pce.h_overscan","0",
          "-qtrecord.w_double_threshold","0","-qtrecord.h_double_threshold","0",
          "-qtrecord.vcodec","png","-qtrecord",str(mov),str(rom)]
     with (work/"capture.log").open("wb") as log:

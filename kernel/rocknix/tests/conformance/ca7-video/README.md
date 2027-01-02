@@ -1,6 +1,6 @@
 # CA7a — original PC Engine active-picture witnesses
 
-**Host / fixture evidence only.** No emulator, physical console, birdOS image,
+**Initial host / fixture evidence.** The fixture-only gate uses no emulator, physical console, birdOS image,
 CD system card, commercial game or firmware was used. The source-local Python
 emitter is CC0; every ROM byte and pixel is generated. The 32 KiB HuCards are
 headerless, start in bank zero, use MPR0 for I/O and MPR1 for work RAM, set up
@@ -47,8 +47,11 @@ capture directory, then use `--captures DIR`. The comparison does not
 rescale, autocrop, match tolerances or claim analog RGB equivalence. The
 caller must record the approved capture tool, game-core version/hash, and
 how the active region was obtained. No such approved native-code capture
-facility was present in this run; default returns explicit skip 77 after
-the host checks.
+facility was present in the initial run; default returns explicit skip 77 after
+the host checks. The [separate native host replay](native-mednafen.md)
+now verifies the original scenes through a source-derived active window and
+strict digital-color classes on an exact Debian stand-in (not a native-color
+PGM capture or birdOS-matched build).
 
 ## Observed 2027-01-02 cloud host
 
