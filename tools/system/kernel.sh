@@ -250,6 +250,11 @@ map_later=1
 # unlinked file behind. Use Linux's rule for retaining the warning.
 # No extra check at mount or on the ordinary shutdown path.
 recipe_patch "$recipe/exfat-review-remount-dirty.patch" -p1 --fuzz=0
+recipe_patch "$recipe/exfat-vendor.patch" -p1 --fuzz=0
+recipe_patch "$recipe/exfat-grow-dir.patch" -p1 --fuzz=0
+recipe_patch "$recipe/exfat-grow-file.patch" -p1 --fuzz=0
+recipe_patch "$recipe/exfat-cluster-count.patch" -p1 --fuzz=0
+recipe_patch "$recipe/exfat-inode-hash.patch" -p1 --fuzz=0
 # /storage opens without reading ext4's list of deleted open files, when it was closed
 # cleanly and the list is empty: docs/STORAGE.md#storage-without-orphan_file.
 closed_list=1
