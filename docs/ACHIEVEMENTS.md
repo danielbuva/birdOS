@@ -105,6 +105,31 @@ Counted for ARM with RetroArch's rcheevos (12.3.0) and made-up lists. **Times ar
 The cost per frame is rcheevos' own and the same online, in any emulator. A game that already misses frames gets slower with a very large
 list, so N64, Dreamcast and PSP are measured first.
 
+## Why games freeze at the start elsewhere
+
+Players report games that stand still for up to 15 seconds at the start with achievements on, such as Final Fantasy VI and
+Pokemon Unbound. Read in the sources and measured with made-up lists on a PC on 2027-01-02. We haven't seen those two
+games' own lists, so that they are of this kind is a guess.
+
+- RetroArch downloads the list on another thread but reads it on the game's own. The game stands still that long.
+- An achievement that counts a collection adds up hundreds of values. rcheevos 12.0 and 12.1 compared each part with every
+  earlier one, and each time walked back through the whole sum. RetroArch 1.22.0 to 1.22.2 have 12.1. Version 12.2 ended the
+  walk, not the comparing.
+- Turning badges off changes neither.
+
+| Time to read a list, on a PC | rcheevos 12.1 | 12.2 to 12.5 | With our index |
+| --- | --- | --- | --- |
+| 80 ordinary achievements | 1 ms | 1 ms | 1 ms |
+| 150, of which 30 count 250 things each | 27 s | 0.25 s | 0.012 s |
+| 200, of which 60 count 500 things each | over 55 s | 3.8 s | 0.07 s |
+
+In birdOS the list is read beside the game. With the largest list the longest wait in a frame was under 2 ms, with and without the
+index. But **leaving** waits until the list is read: 3.7 s on a PC when left at once, 0.02 s with the index. So both
+emulator patches add one to rcheevos: a table that finds an earlier part without looking at all of them, used from 64 parts on.
+
+Checked: rcheevos' own tests pass with it (12.3.0, 12.5.0 and the version in PPSSPP), and 502 random lists gave
+exactly the same parts in the same order as without it.
+
 ## What the emulators need
 
 Both patches come last in the recipe's order. Compared on 2026-12-23 as whole programs, each built with and without its
@@ -136,6 +161,7 @@ untouched. The first build with our SDK still has to repeat its own checks.
 | R5 | Turn Wi-Fi on for something else | It is handed in, with the right time on the site |
 | R6 | One game for each console with a list | The first easy achievement comes. Otherwise the folder leaves the table |
 | R7 | Rewind, resume points and fast-forward with it on | As before |
+| R8 | A game with a very long list, such as Final Fantasy VI: start it, and leave it within two seconds | No standstill at the start, and the menu is back as fast as without the app |
 
 ## Building and testing
 
