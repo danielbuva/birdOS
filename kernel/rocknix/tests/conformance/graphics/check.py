@@ -107,7 +107,7 @@ def run(backend):
         tmp = Path(t)
         if backend in ("gles", "gles-second-pass"):
             cmd = [sys.executable, "-B", str(HERE / "gles.py")]
-        elif backend == "vulkan":
+        elif backend in ("vulkan", "vulkan-second-pass"):
             cmd = compile_vulkan(tmp, env)
             if cmd is None:
                 return 77
@@ -116,13 +116,13 @@ def run(backend):
         digests = []
         for i in range(2):
             output = tmp / f"cold-{i}.rgba"
-            args = ["--second-pass"] if backend == "gles-second-pass" else []
+            args = ["--second-pass"] if backend.endswith("-second-pass") else []
             got = subprocess.run([*cmd, str(output), *args], timeout=90, env=env)
             if got.returncode == 77 and i == 0:
                 return 77
             got.check_returncode()
             raw = output.read_bytes()
-            check_raster(raw, SECOND_PASS_ROWS if backend == "gles-second-pass" else ROWS)
+            check_raster(raw, SECOND_PASS_ROWS if backend.endswith("-second-pass") else ROWS)
             digests.append(sha256(raw).hexdigest())
         # The independently calculated per-pixel result is the oracle, not
         # matching two potentially wrong backends. Both cold starts passed it.

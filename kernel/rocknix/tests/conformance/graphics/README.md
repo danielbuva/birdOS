@@ -70,12 +70,12 @@ compiled shader is in Git.
 
 This is a narrow cloud software diagnostic, not Vulkan CTS, PanVK or Mali-G31
 conformance, a physical panel/readout check, or a latency/energy measurement.
-The initial scene alone checks ordinary draws, not second-pass sampling of
-the render target, all formats, advanced filtering, presentation, driver performance, or a
-hardware renderer's correctness. Run the same oracle against a matching
+The initial scene alone checks ordinary draws, not second-pass sampling.
+Neither scene checks all formats, advanced filtering, presentation, driver
+performance, or a hardware renderer's correctness. Run the same oracle against a matching
 handheld backend later; keep its observed results separate.
 
-## GLES second-pass render-target sampling — host
+## GLES and Vulkan second-pass render-target sampling — host
 
 `LIBGL_ALWAYS_SOFTWARE=1 python3 -B kernel/rocknix/tests/test-conformance-graphics-gles-second-pass.py`
 uses the same original scene as pass one. Without a readback or intermediate
@@ -95,6 +95,17 @@ ES 3.2 implementing the ES2 API) passed all 128 output-pixel checks
 with SHA-256
 `1c6038c4cafc172481dcd659efd9964543a4bad2faf822228b7cc685b715a6ba`.
 The original GLES diagnostic still passed with its unchanged digest.
+The Vulkan counterpart,
+`python3 -B kernel/rocknix/tests/test-conformance-graphics-vulkan-second-pass.py`,
+uses the same pixel oracle: the first colour attachment transitions from
+colour-write to shader-read with a pipeline barrier, then the second
+render pass samples it using nearest and linear samplers. Separate
+colour and depth attachments are used for the two framebuffers. The
+second colour attachment alone is copied to host memory. Two cold
+lavapipe runs using the same pinned SDK and verified Debian Mesa driver
+above passed all 128 checks with the same second-pass digest. The
+original Vulkan diagnostic also passed with its unchanged digest.
+
 This adds an ordinary multi-pass dependency and render-target filtering
-check, not a driver timing or physical graphics result. Vulkan second-pass
-sampling and the physical Mali backend remain unverified.
+check, not a driver timing or physical graphics result. The physical
+Mali backend remains unverified.

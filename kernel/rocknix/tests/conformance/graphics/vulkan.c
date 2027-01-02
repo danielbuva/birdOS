@@ -1,5 +1,5 @@
 /* Original offscreen test of ordinary Vulkan 1.0 draw and copy commands.
- * Arguments: vertex SPIR-V, fragment SPIR-V, RGBA output (row zero first).
+ * Arguments: vertex SPIR-V, fragment SPIR-V, RGBA output (row zero first), optionally --second-pass.
  * Availability is detected before any scene operations; API errors during the
  * scene fail, rather than being interpreted as skips.
  */
@@ -17,7 +17,7 @@ static VkDevice dev;
 static VkQueue queue;
 static VkCommandBuffer cmd;
 static VkPipelineLayout layout;
-static VkDescriptorSet sets[2];
+static VkDescriptorSet sets[4];
 
 struct Image { VkImage handle; VkDeviceMemory mem; VkImageView view; };
 struct Buffer { VkBuffer handle; VkDeviceMemory mem; };
@@ -152,7 +152,8 @@ static void bind_tile(unsigned index) {
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &sets[index], 0, NULL);
 }
 int main(int argc, char **argv) {
-    if (argc != 4) return 2;
+    if (argc != 4 && (argc != 5 || strcmp(argv[4], "--second-pass"))) return 2;
+    int second_pass = argc == 5;
     VkApplicationInfo ai = {.sType=VK_STRUCTURE_TYPE_APPLICATION_INFO,
         .pApplicationName="Original offscreen graphics diagnostic",.apiVersion=VK_API_VERSION_1_0};
     VkInstanceCreateInfo ii = {.sType=VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,.pApplicationInfo=&ai};
@@ -199,7 +200,8 @@ int main(int argc, char **argv) {
     vkGetDeviceQueue(dev,family,0,&queue);
 
     const VkFormat fmt=VK_FORMAT_R8G8B8A8_UNORM, depthfmt=VK_FORMAT_D16_UNORM;
-    struct Image color=image(8,8,fmt,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT,VK_IMAGE_ASPECT_COLOR_BIT);
+    struct Image color=image(8,8,fmt,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT
+        |(second_pass ? VK_IMAGE_USAGE_SAMPLED_BIT : 0),VK_IMAGE_ASPECT_COLOR_BIT);
     struct Image depth=image(8,8,depthfmt,VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,VK_IMAGE_ASPECT_DEPTH_BIT);
     struct Image tile=image(2,2,fmt,VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT,VK_IMAGE_ASPECT_COLOR_BIT);
     struct Buffer upload=buffer(16,VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
@@ -229,6 +231,15 @@ int main(int argc, char **argv) {
         .attachmentCount=2,.pAttachments=views,.width=8,.height=8,.layers=1};
     VkFramebuffer fb;
     VKCHECK(vkCreateFramebuffer(dev,&fi,NULL,&fb));
+    struct Image target={0}, target_depth={0};
+    VkFramebuffer second_fb=VK_NULL_HANDLE;
+    if (second_pass) {
+        target=image(8,8,fmt,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT,VK_IMAGE_ASPECT_COLOR_BIT);
+        target_depth=image(8,8,depthfmt,VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,VK_IMAGE_ASPECT_DEPTH_BIT);
+        VkImageView final_views[]={target.view,target_depth.view};
+        fi.pAttachments=final_views;
+        VKCHECK(vkCreateFramebuffer(dev,&fi,NULL,&second_fb));
+    }
     VkDescriptorSetLayoutBinding binding={.binding=0,.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
         .descriptorCount=1,.stageFlags=VK_SHADER_STAGE_FRAGMENT_BIT};
     VkDescriptorSetLayoutCreateInfo sli={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
@@ -239,14 +250,15 @@ int main(int argc, char **argv) {
     VkPipelineLayoutCreateInfo li={.sType=VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .setLayoutCount=1,.pSetLayouts=&sl,.pushConstantRangeCount=1,.pPushConstantRanges=&pr};
     VKCHECK(vkCreatePipelineLayout(dev,&li,NULL,&layout));
-    VkDescriptorPoolSize size={VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,2};
+    uint32_t set_count=second_pass?4:2;
+    VkDescriptorPoolSize size={VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,set_count};
     VkDescriptorPoolCreateInfo dpi={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-        .maxSets=2,.poolSizeCount=1,.pPoolSizes=&size};
+        .maxSets=set_count,.poolSizeCount=1,.pPoolSizes=&size};
     VkDescriptorPool pool;
     VKCHECK(vkCreateDescriptorPool(dev,&dpi,NULL,&pool));
-    VkDescriptorSetLayout sls[2]={sl,sl};
+    VkDescriptorSetLayout sls[4]={sl,sl,sl,sl};
     VkDescriptorSetAllocateInfo sai={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-        .descriptorPool=pool,.descriptorSetCount=2,.pSetLayouts=sls};
+        .descriptorPool=pool,.descriptorSetCount=set_count,.pSetLayouts=sls};
     VKCHECK(vkAllocateDescriptorSets(dev,&sai,sets));
     VkSampler samplers[2];
     for (unsigned i=0;i<2;i++) {
@@ -255,7 +267,9 @@ int main(int argc, char **argv) {
             .mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST,.addressModeU=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
             .addressModeV=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE};
         VKCHECK(vkCreateSampler(dev,&si,NULL,&samplers[i]));
-        VkDescriptorImageInfo img={samplers[i],tile.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    }
+    for (uint32_t i=0;i<set_count;i++) {
+        VkDescriptorImageInfo img={samplers[i%2],i<2?tile.view:color.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         VkWriteDescriptorSet wr={.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,.dstSet=sets[i],
             .descriptorCount=1,.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,.pImageInfo=&img};
         vkUpdateDescriptorSets(dev,1,&wr,0,NULL);
@@ -301,11 +315,28 @@ int main(int argc, char **argv) {
     bind_tile(1);
     paint(6,4,2,4,(struct Paint){.uv={.5,.5},.sampled=1});
     vkCmdEndRenderPass(cmd);
-    image_barrier(color.handle,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT,
+    VkImage read_image=color.handle;
+    if (second_pass) {
+        // Order the first colour attachment's writes before second-pass
+        // sampling, with the source no longer bound as an attachment.
+        image_barrier(color.handle,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_SHADER_READ_BIT,
+            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+        ri.framebuffer=second_fb;
+        vkCmdBeginRenderPass(cmd,&ri,VK_SUBPASS_CONTENTS_INLINE);
+        vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,plain);
+        bind_tile(2);
+        paint(0,0,8,8,(struct Paint){.sampled=2});
+        bind_tile(3);
+        paint(0,0,1,1,(struct Paint){.uv={.125,.25},.sampled=1});
+        vkCmdEndRenderPass(cmd);
+        read_image=target.handle;
+    }
+    image_barrier(read_image,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT,
         VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT);
     region.imageExtent=(VkExtent3D){8,8,1};
-    vkCmdCopyImageToBuffer(cmd,color.handle,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,readback.handle,1,&region);
+    vkCmdCopyImageToBuffer(cmd,read_image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,readback.handle,1,&region);
     VkBufferMemoryBarrier ready={.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
         .srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT,.dstAccessMask=VK_ACCESS_HOST_READ_BIT,
         .srcQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,
@@ -330,6 +361,10 @@ int main(int argc, char **argv) {
     for (unsigned i=0;i<2;i++) vkDestroySampler(dev,samplers[i],NULL);
     vkDestroyPipelineLayout(dev,layout,NULL);
     vkDestroyDescriptorSetLayout(dev,sl,NULL);
+    if (second_pass) {
+        vkDestroyFramebuffer(dev,second_fb,NULL);
+        destroy_image(target); destroy_image(target_depth);
+    }
     vkDestroyFramebuffer(dev,fb,NULL);
     vkDestroyRenderPass(dev,pass,NULL);
     destroy_image(color); destroy_image(depth); destroy_image(tile);
