@@ -376,6 +376,9 @@ static void paused_battery(void)
    assert(read_whole(game, &data, &size) && size == 5 && !memcmp(data, "first", 5));
    free(data);
    one_block = false;
+   /* A later copy must keep the original 10 ms exFAT timestamp even
+    * if the folder sync after publication fails. */
+   nanosleep(&(struct timespec){ 0, 20000000 }, NULL);
    refuse_folder = true;
    assert(!bird_ram_write(game, "later", 5, false, NULL, true));
    assert(bird_save_same(game, paused));
@@ -457,7 +460,7 @@ static void paused_battery(void)
 int main(void)
 {
    int at, status = 77, killed = 0;
-   assert((cut = mmap(NULL, sizeof(*cut), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0)) != MAP_FAILED);
+   assert((cut = mmap(NULL, 2 * sizeof(*cut), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0)) != MAP_FAILED);
    signal(SIGXFSZ, SIG_IGN);
    assert(getcwd(folder, sizeof(folder)));
    strcpy(game, folder);

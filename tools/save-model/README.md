@@ -91,7 +91,9 @@ slots: 1,000 runs with 136,000 steps agree (2026-12-28). Left out: a slot loaded
 [test-autosave.py](../../kernel/rocknix/tests/test-autosave.py) drives the actual RetroArch writer through the frame threshold,
 eight checks without progress, short pauses, slow sectors, a refused write and loss of power without an exit flush.
 [check-commit.c](../system/check-commit.c) covers separate load, pause and ordinary places, repeated pauses across sessions, insufficient space for two files
-and failure between rename and directory sync. The two pause places can rotate independently of the six places used by a load.
+and failure between rename and directory sync. A later retry must find the earlier copy with its original date.
+[check-pairs.py](../system/check-pairs.py) checks the date and contents with the actual raw and compressed writers.
+The two pause places can rotate independently of the six places used by a load.
 The slot model treats the battery change as one step. Only these implementation tests distinguish the sector and sync boundaries.
 
 If the card refuses a save before a slot load, the game stays where it is.

@@ -99,6 +99,7 @@ The rules are in [bird-pair.h](../tools/system/bird-pair.h), what others may ask
 - **The menu can stop a game between sectors.** RetroArch normally checks changed save memory again after at least 45 game frames.
   With the default ten-second interval, it checks once a second while a change is pending. Eight consecutive checks without a frame
   trigger a snapshot of the latest bytes, even if the menu stays open. The prior file goes to a synced `.paused-N` first.
+  The earlier copy keeps the time the game saved. Its writer closes the encoder and sets the time before publishing the name.
   A pending load still requires its own `.before-N` protection. A pause alone never rotates the six load copies.
   A failed copy leaves the original in place and the writer retries.
   After play resumes, the ordinary confirmation interval can establish that a copy is no longer needed.

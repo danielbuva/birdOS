@@ -143,6 +143,23 @@ static bool bird_save_sync(int dir)
 
 enum bird_publication { BIRD_UNCHANGED, BIRD_VISIBLE, BIRD_COMMITTED };
 
+/* Closing the encoder can write the final bytes. A dated copy finishes
+ * the stream before setting its time, while the staging file is open. */
+static inline bool bird_save_finish_stream(struct bird_save *out)
+{
+#ifndef BIRD_SAVE_RAW
+   if (out->zip)
+   {
+      rzipstream_t *zip = out->zip;
+      out->zip = NULL;
+      return rzipstream_close(zip) == 0;
+   }
+#else
+   (void)out;
+#endif
+   return true;
+}
+
 /* undo gets the file that was replaced, also when only BIRD_VISIBLE came of it. */
 static enum bird_publication bird_save_publish(struct bird_save *out, bool complete,
       struct bird_previous *undo)
@@ -153,10 +170,8 @@ static enum bird_publication bird_save_publish(struct bird_save *out, bool compl
    bool ok = false;
    if (!out)
       return BIRD_UNCHANGED;
-#ifndef BIRD_SAVE_RAW
-   if (out->zip && rzipstream_close(out->zip) != 0)
+   if (!bird_save_finish_stream(out))
       complete = false;
-#endif
    own = !fstat(out->fd, &file) && !lstat(out->stage, &entry) &&
          file.st_dev == entry.st_dev && file.st_ino == entry.st_ino;
    valid_size = own && file.st_size > 0;

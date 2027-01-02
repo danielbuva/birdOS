@@ -284,6 +284,10 @@ static bool bird_place_write(const char *name, const void *data, size_t size, bo
    const struct timespec times[2] = { *written, *written };
    struct bird_save *out = bird_save_begin(name, compress);
    bool ok = bird_save_chunk(out, data, size);
+   /* A renamed file may be found on retry even when its folder sync
+    * failed. Give it the game's date before it can become visible. */
+   if (ok)
+      ok = bird_save_finish_stream(out) && !futimens(out->fd, times);
    if (sure || !ok || compress)
       ok = bird_save_end(out, ok, NULL);
    else
@@ -294,9 +298,6 @@ static bool bird_place_write(const char *name, const void *data, size_t size, bo
       free(out->resolved);
       free(out);
    }
-   /* A person picks a save by the time the game wrote it. */
-   if (ok)
-      utimensat(AT_FDCWD, name, times, 0);
    return ok;
 }
 

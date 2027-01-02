@@ -16,6 +16,7 @@ bc688b10f99de5a2  tools/system/bird-pair.h:bird_pair_check
 213a13a05172de52  tools/system/bird-pair.h:bird_slot_end
 ee5a86640976b9ea  tools/system/bird-pair.h:bird_held_take
 ea20e6b369a5fac1  tools/system/bird-pair.h:bird_place_name
+43d2bf46c92f22ed  tools/system/bird-pair.h:bird_place_write
 d17b887ac238d667  tools/system/bird-pair.h:bird_pause_room
 6873cd0ae4e1ac17  tools/system/bird-pair.h:bird_keep_save
 3298d1336421cf87  tools/system/bird-pair.h:bird_keep_replaced
@@ -112,6 +113,8 @@ b2034a780a184935  tools/system/bird-save-queue.h:write_save
 8ad4808174c96819  tools/system/bird-save.h:bird_save_room
 b0256078e9846c7f  tools/system/bird-save.h:bird_save_begin
 b5e5965fd8bf8ce8  tools/system/bird-save.h:bird_save_chunk
+3e4ff6af8d14bda7  tools/system/bird-save.h:bird_save_finish_stream
+e6950512557d6a16  tools/system/bird-save.h:bird_save_publish
 57df596d638f901c  tools/system/bird-room.h
 7fd8c1380cbefcfe  tools/system/exfat-deleted-name.patch
 8f53465b9f48b4d6  tools/system/bird-handover.patch
