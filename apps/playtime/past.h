@@ -83,30 +83,62 @@ static struct past *past_of(int start)
     return NULL;
 }
 
+/* The completed list is sorted newest first, so a screen-only day can
+ * find its period without walking the entire history. */
+static struct past *sorted_past_of(int start)
+{
+    size_t lo = 0, hi = past.n;
+    if (hi == 2) {
+        if (past.at[1].start == start)
+            return &past.at[1];
+        return past.at[0].start == start ? past.at : NULL;
+    }
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        int date = past.at[mid].start;
+        if (date == start)
+            return &past.at[mid];
+        if (date > start)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return NULL;
+}
+
 static void build_past(enum by by)
 {
     past.n = 0;
+    int last_date = 0, newest = 0;
+    struct past *p = NULL;
     for (size_t i = 0; i < totals.title_days.n; i++) {
         const struct title_day *d = &totals.title_days.at[i];
         if (!mine(d->path))
             continue;
-        int start = period_start(d->date, by);
-        struct past *p = past_of(start);
-        if (!p) {
-            PUSH(past, ((struct past){ start, 0, 0 }));
-            p = &past.at[past.n - 1];
+        /* Adjacent games on the same day share both conversion and lookup.
+         * The cached pointer is used only before a new row can move it. */
+        if (!p || d->date != last_date) {
+            last_date = d->date;
+            int start = period_start(d->date, by);
+            p = start > newest ? NULL : past_of(start);
+            if (!p) {
+                PUSH(past, ((struct past){ start, 0, 0 }));
+                p = &past.at[past.n - 1];
+                if (start > newest)
+                    newest = start;
+            }
         }
         p->play += d->seconds;
     }
+    if (past.n)
+        qsort(past.at, past.n, sizeof(*past.at), newest_first);
     /* The screen is the handheld's, whoever held it. */
     for (size_t i = 0; i < totals.days.n; i++) {
         const struct day *d = &totals.days.at[i];
-        struct past *p = d->date ? past_of(period_start(d->date, by)) : NULL;
+        struct past *p = d->date ? sorted_past_of(period_start(d->date, by)) : NULL;
         if (p)
             p->screen += d->screen;
     }
-    if (past.n)
-        qsort(past.at, past.n, sizeof(*past.at), newest_first);
 }
 
 /* ---- The games of a range of dates, the longest played first ---- */

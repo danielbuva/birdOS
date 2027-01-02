@@ -74,6 +74,83 @@ static void ordinary_weekdays(void)
     printf("PASS %u ordinary weekday/date/label comparisons with no redundant conversion\n",checked);
 }
 
+/* The old aggregation, including independent screen-only accounting.
+ * Count real UTC conversions; exact period rows are compared for both profiles
+ * with chronological and mixed (clock-adjusted) original date sequences. */
+static void reference_past(enum by by)
+{
+    past.n=0;
+    for(size_t i=0;i<totals.title_days.n;i++) {
+        const struct title_day *d=&totals.title_days.at[i];
+        if(!mine(d->path))continue;
+        int start=period_start(d->date,by);
+        struct past *p=past_of(start);
+        if(!p) {
+            PUSH(past,((struct past){start,0,0}));
+            p=&past.at[past.n-1];
+        }
+        p->play+=d->seconds;
+    }
+    for(size_t i=0;i<totals.days.n;i++) {
+        const struct day *d=&totals.days.at[i];
+        struct past *p=d->date?past_of(period_start(d->date,by)):NULL;
+        if(p)p->screen+=d->screen;
+    }
+    if(past.n)qsort(past.at,past.n,sizeof(*past.at),newest_first);
+}
+
+static void long_history(void)
+{
+    enum { DAYS=366, GAMES=4, COUNT=DAYS*GAMES };
+    struct title_day records[COUNT];
+    struct day screen[DAYS];
+    struct past expected[DAYS];
+    char *paths[]={a,b,c,e};
+    long start=day_number(20280101);
+    unsigned checked=0;
+    for(int mixed_dates=0;mixed_dates<2;mixed_dates++) {
+        size_t n=0;
+        for(int i=0;i<DAYS;i++) {
+            int offset=mixed_dates?(i%2?DAYS-1-i/2:i/2):i;
+            int date=number_date(start+offset);
+            screen[i]=(struct day){date,3600L+i,0};
+            if(i%7==0)continue; /* screen use without games */
+            for(int j=0;j<GAMES;j++)
+                records[n++]=(struct title_day){date,60+j*31,paths[j]};
+        }
+        totals.title_days.at=records; totals.title_days.n=n;
+        totals.days.at=screen; totals.days.n=DAYS;
+        for(int profile=0;profile<2;profile++) {
+            strcpy(person,profile?"demo":"");
+            for(enum by by=BY_DAY;by<BYS;by++) {
+                calendar_conversions=0;
+                reference_past(by);
+                unsigned before=calendar_conversions;
+                size_t count=past.n;
+                assert(count<=DAYS);
+                memcpy(expected,past.at,count*sizeof(*expected));
+                calendar_conversions=0;
+                build_past(by);
+                assert(past.n==count);
+                for(size_t i=0;i<count;i++) {
+                    assert(past.at[i].start==expected[i].start);
+                    assert(past.at[i].play==expected[i].play);
+                    assert(past.at[i].screen==expected[i].screen);
+                }
+                assert(calendar_conversions<=before);
+                if(!profile&&by==BY_WEEK) {
+                    assert(calendar_conversions<before);
+                    printf("PASS %s weekly history UTC conversions %u -> %u\n",
+                           mixed_dates?"mixed":"chronological",before,calendar_conversions);
+                }
+                checked+=count;
+            }
+        }
+    }
+    printf("PASS %u exact long-history period rows across two profiles and two date orders\n",checked);
+    fixture_totals();person[0]=0;
+}
+
 int main(void)
 {
     ordinary_weekdays();
@@ -88,6 +165,7 @@ int main(void)
     const struct past weeks[]={{20270104,60,6000},{20261228,600,14000},{20261221,200,1000}};
     periods(BY_MONTH,months,2);periods(BY_WEEK,weeks,3);
     person[0]=0;first_person();
+    long_history();
     free(rows.at);free(past.at);free(played.at);
     puts("Playtime rows: exact sorted game, system, week and month aggregates across two fictional people");
     return 0;
