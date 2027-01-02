@@ -1,0 +1,8 @@
+{
+  "album": "Aurora",
+  "pictures": [
+    {"name": "01-sun.png", "color": [221, 47, 17]},
+    {"name": "02-moon.bmp", "color": [31, 185, 93]},
+    {"name": "03-star.png", "color": [37, 71, 211]}
+  ]
+}
