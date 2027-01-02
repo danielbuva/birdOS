@@ -125,6 +125,7 @@ only what the task needs:
 | Every program that writes, renames or deletes a save, a list or the playtime | [SAVE_WRITERS](docs/SAVE_WRITERS.md) |
 | Can a save be lost: model, exFAT power-cut test, all-night run on a handheld | [tools/save-model](tools/save-model/README.md) |
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
+| Use a handheld like a player, by itself: every page, setting, program, games, sleep, long mixes | [walk](tools/walk/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
 | Independent system recipes | [tools/system](tools/system/README.md) |
 | Building on another computer, signing with your own key, installing that build | [BUILDING](docs/BUILDING.md) |
