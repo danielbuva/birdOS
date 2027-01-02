@@ -121,7 +121,10 @@ with tempfile.TemporaryDirectory() as tmp:
                  {f"source/core/{name}": before.replace("\n", "\r\n") for name in (
                      "NstApu.cpp", "NstVideoFilterNone.cpp", "NstCartridge.cpp", "NstCartridgeInes.cpp",
                      "NstCrc32.cpp", "NstImageDatabase.cpp", "NstImageDatabase.hpp", "NstPpu.cpp", "NstPpu.hpp",
-                     "api/NstApiCartridge.cpp", "api/NstApiCartridge.hpp")}, revision)
+                     "api/NstApiCartridge.cpp", "api/NstApiCartridge.hpp", "board/NstBoardNamcot163.cpp")}, revision)
+    board = "source/core/board/NstBoardNamcot163.cpp"
+    after_clock = before.replace("stage=raw", "stage=clock")
+    (recipe / "nestopia-n163-rate.patch").write_text(diff(board, before, after_clock))
     (recipe / "core-options.sh").write_text('#!/bin/bash\nset -eu\n[[ $1 == nestopia ]]\nsed -i s/stage=raw/stage=options/ source/core/NstApu.cpp\n')
     (recipe / "nestopia-state.patch").write_text(diff("source/core/NstApu.cpp", after_options, after_state))
     (recipe / "nestopia-sprites.patch").write_text(diff("source/core/NstPpu.cpp", before, after_options))
@@ -296,6 +299,7 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("nestopia")
     stage_core(inputs, work, vendor, "nestopia", recipe)
     assert (work / "source/core/NstApu.cpp").read_bytes() == after_state.encode()
+    assert (work / board).read_bytes() == after_clock.encode()
     assert not (work / "disc-fast").exists()
     assert (work / "source/core/NstVideoFilterNone.cpp").read_bytes() == after_options.encode()
     work = fresh("fbneo")

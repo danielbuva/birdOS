@@ -86,16 +86,20 @@ def draw(code, ux, uy, pen):
     pad = int(pen) + 1
     above, below = int(uy * 2) + pad, int(uy * 1.4) + pad
     width, height = int(ux * 4) + 2 * pad, above + int(uy * 6 + .99) + below
-    image = Image.new("L", (width * SS, height * SS), 0)
+    # Pillow interpolates the edges of the thick strokes in binary32.
+    # Translate into one exponent interval so that rounding a half-pixel
+    # crossing gives the same coverage with and without a fused multiply-add.
+    offset = 1 << (width * SS).bit_length()
+    image = Image.new("L", (offset + width * SS, height * SS), 0)
     d = ImageDraw.Draw(image)
     r = pen * SS / 2
     for line in lines_of(code):
-        points = [((pad + x * ux) * SS, (above + y * uy) * SS) for x, y in line]
+        points = [(offset + (pad + x * ux) * SS, (above + y * uy) * SS) for x, y in line]
         if len(points) > 1:
             d.line(points, fill=255, width=round(pen * SS), joint="curve")
         for x, y in (points[0], points[-1]):
             d.ellipse((x - r, y - r, x + r, y + r), fill=255)
-    small = image.resize((width, height), Image.BOX)
+    small = image.crop((offset, 0, image.width, image.height)).resize((width, height), Image.BOX)
     box = small.point(lambda v: 255 if v > 8 else 0).getbbox()
     if not box:
         return None

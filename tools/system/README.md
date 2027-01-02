@@ -1665,6 +1665,13 @@ itself, played sound and drew 60 pictures a second (2026-12-23, n=1). The three
 binaries came from a separate build with these options. The `port-libs` step
 itself has not run with them yet; they took about 75 s at three CPUs.
 
+The 32-bit compatibility pack provides its own `libopenal.so.1` and
+`libbz2.so.1.0` under `usr/lib32`. GameMaker ports may require both before
+the first picture. The two ABIs share [the OpenAL build](port-openal.sh)
+and the same input archive. Both use PipeWire. [The armhf step](armhf.sh)
+also builds the bzip2 library and checks both runtime names and dynamic
+tags. None of this runs during startup.
+
 Still missing, each for four ports or fewer: libGL, libXxf86vm, libXcursor,
 7z, rsync, bc, patch, file and perl.
 

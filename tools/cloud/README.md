@@ -398,7 +398,13 @@ tools/cloud/first-press-docker.sh BUILD STORAGE
 
 BUILD is the signed folder, STORAGE the Docker volume it was built in. The build's files are only read:
 [early-press.c](../bench/early-press.c) and the check's other files go behind the early archive in the emulator's
-memory. Every case prints a line `PASS` or `FAIL`, and the last line is the result. The board has no GPU, so a small
+memory. [The observer](press-begin.c) starts beside the real `/init`, binds its stand-ins when SYSTEM
+appears and follows `/run` into the new root. It works with either continuation. The first menu request
+comes from the early launcher's log. A supervisor log printed earlier can describe the second game.
+The `tester` case sends the first key as soon as the menu publishes its frame. It opens
+Input Tester from the standard Settings layout, waits for its connection and opening guard,
+holds B and checks the return to an interactive menu. This uses the real application.
+Run it on its own with `ONLY=tester`. Every case prints a line `PASS` or `FAIL`, and the last line is the result. The board has no GPU, so a small
 stand-in takes RetroArch's place and counts how often its game was played. Its clock counts instructions of all
 four cores, so times show the order and not the handheld's speed. About ten minutes on a cloud machine with four
 cores, half of them for filling the card once. The five cases passed there on 2026-12-24 with build 18's Linux
@@ -617,6 +623,14 @@ alone cannot tell them apart.
 `ONLY='TF1 last retries '` combines three negative samples and six
 unanswered reads at the first and last pieces in each order. The
 same kernel must finish, without using the restart.
+
+Use `ONLY='TF1 Linux'` for the emulated power transitions. With both
+kernels present, the test driver must announce that the wake and final
+notifiers are installed while code remains on the card. The guest then
+requests a freeze or a shutdown. Fourteen timeouts on the last piece
+must prevent the freeze, leave the disk readable and let Linux finish.
+If the test never arms, the guest reports a failure without freezing
+or powering off. These tests use the emulated board only.
 
 The first line for TF1 counts the payload in 512-byte sectors. The
 front file and the archive prefix each round up. Linux starts each

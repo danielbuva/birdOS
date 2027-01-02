@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory(prefix="bird-stage-license-") as tmp:
     for stage, copies in (
         ("birdOS apps stage", {
             "LuaJIT": "luajit.tgz", "libplacebo": "placebo.tgz", "glad": "glad.tgz",
-            "Vulkan-Headers": "vulkan-headers.tgz", "RetroArch": "source.tgz",
+            "Vulkan-Headers": "vulkan-headers.tgz", "RetroArch": "source.tgz", "libdeflate": "libdeflate.tgz",
             "ldacBT": "ldacbt.tgz", "libldac": "libldac.tgz",
             "libldac.NOTICE": "libldac.tgz", "libfreeaptx": "freeaptx.tgz",
             "fdk-aac": "fdk-aac.tgz", "LICENSE.GPL": "mpv.tgz",

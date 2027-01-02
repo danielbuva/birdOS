@@ -85,6 +85,37 @@ static int other(void)
     return 1;
 }
 
+/* Only while opening the core. The save claim is still empty and there
+ * is no game to save. Start with a fresh process image before waiting for
+ * sound or using stdio. A fault may have interrupted a library lock. */
+static void on_failure(int number)
+{
+    char **a = play.args;
+    char *args[] = { a[0], "--bird-fallback", a[2], a[3], a[4], a[5], a[6], NULL };
+    sigset_t none;
+    if (*bird_pending && rmdir(bird_pending))
+        _exit(74);
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, NULL);
+    if (!ended)
+        execv("/proc/self/exe", args);
+    _exit(128 + number);
+}
+
+static void catch_start_faults(bool enable)
+{
+    static const int failures[] = { SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGFPE, SIGABRT };
+    struct sigaction action = { .sa_handler = enable ? on_failure : SIG_DFL, .sa_flags = SA_RESETHAND };
+    for (unsigned i = 0; i < sizeof(failures) / sizeof(*failures); i++) {
+        struct sigaction current;
+        /* Leave a handler installed by the core alone, including one it
+         * installed during retro_init. */
+        if (!sigaction(failures[i], NULL, &current) &&
+            current.sa_handler == (enable ? SIG_DFL : on_failure))
+            sigaction(failures[i], &action, NULL);
+    }
+}
+
 /* ---- What the core calls ---- */
 
 static void video(const void *data, unsigned w, unsigned h, size_t pitch)
@@ -347,6 +378,18 @@ static void menu_pick(const char *id)
         leave();
 }
 
+/* Commands still arrive while a game is paused. In particular an alarm
+ * or standby can need the sound chip while the guide is open. */
+static bool menu_input(int fd)
+{
+    struct pollfd p[] = { { fd, POLLIN, 0 }, { play.socket, POLLIN, 0 } };
+    if (poll(p, 2, 500) <= 0)
+        return false;
+    if (p[1].revents & POLLIN)
+        commands();
+    return p[0].revents != 0;
+}
+
 static bool menu_run(bool guide)
 {
     struct menu_host m;
@@ -370,10 +413,9 @@ static bool menu_run(bool guide)
         menu_send(&m, "guide");
     menu_rows(&m);
     while (!ended) {
-        struct pollfd p = { m.socket, POLLIN, 0 };
         int part[4];
         /* The limit is for a signal that comes just before the wait. */
-        if (poll(&p, 1, 500) <= 0)
+        if (!menu_input(m.socket))
             continue;
         if (!menu_hear(&m, text, sizeof(text), &id))
             break;
@@ -546,6 +588,11 @@ int main(int argc, char **argv)
     char *word;
     int64_t size;
     play.args = argv;
+    if (argc == 7 && !strcmp(argv[1], "--bird-fallback")) {
+        fprintf(stderr, "bird-play: the emulator failed at the game's start, RetroArch plays this\n");
+        argv[1] = (char *)"--bird-session";
+        return other();
+    }
     /* In a trial this program lies over RetroArch, whose other jobs stay its own. */
     if (argc != 7 || (!ask && strcmp(argv[1], "--bird-session"))) {
         execv(PLAY_OTHER, argv);
@@ -568,7 +615,14 @@ int main(int argc, char **argv)
     core.saves = argv[5];
     core.language = fit_language();
     snprintf(path, sizeof(path), "%s/%s_libretro.so", dir && *dir ? dir : "/usr/lib/libretro", argv[3]);
-    if (!core_open(path)) {
+    /* A library constructor or the core's first two queries can fail before
+     * retro_init. A --fit probe must never start another program. */
+    if (!ask)
+        catch_start_faults(true);
+    bool opened = core_open(path);
+    if (!ask)
+        catch_start_faults(false);
+    if (!opened) {
         nothing("the core");
         goto unfit;
     }
@@ -605,6 +659,7 @@ int main(int argc, char **argv)
     if (!bird_save_start())
         return 1;
     options_find(fit.config, folder, stem);
+    catch_start_faults(true);
     core.set_environment(environment);
     core.set_video_refresh(video);
     core.set_audio_sample(audio);
@@ -620,16 +675,19 @@ int main(int argc, char **argv)
     }
     core.get_system_av_info(&core.av);
     core.set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    catch_start_faults(false);
     core.shape_changed = false;
     play_settings.bools.savestate_auto_index = fit.keep;
     play_settings.uints.savestate_max_keep = (unsigned)fit.most_kept;
     if (!saves_open(argv[4], argv[5], argv[6]))
         return bird_save_finish() ? 1 : 74;
+    /* The game is ours. Let the service release the codec while we
+     * read the cartridge save and set up the command sockets. */
+    sound_start();
     rates();
     battery_load();
     commands_open();
     news_open();
-    sound_start();
     warm_up();
     /* The cartridge as the state left it, or as the card has it. */
     bird_autosave_resume();

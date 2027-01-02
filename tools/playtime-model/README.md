@@ -31,7 +31,7 @@ None for the behavior described here.
 
 ## Run the examples
 
-From this folder with Blood 0.0.29, run `blood test --show-output`.
+From this folder with Blood 0.0.30, run `blood test --show-output`.
 The examples run the model on the host. They do not run birdOS.
 
 `python3 -B replay.py --runs 300 --seed 1` makes random journals and gives

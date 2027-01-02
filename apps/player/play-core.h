@@ -163,14 +163,39 @@ __attribute__((format(printf, 2, 3))) static void core_log(enum retro_log_level 
 
 static bool environment(unsigned command, void *data)
 {
+    /* Capability probes and withdrawals may have no payload. In
+     * particular, Genesis Plus GX unsets its disc interface. Never
+     * promise an output structure or an interface we do not supply. */
+    if (!data) {
+        switch (command) {
+        case RETRO_ENVIRONMENT_SHUTDOWN:
+            core.closed = true;
+            return true;
+        case RETRO_ENVIRONMENT_GET_CAN_DUPE:
+        case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
+        case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE:
+        case RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT:
+        case RETRO_ENVIRONMENT_SET_VARIABLE:
+        case RETRO_ENVIRONMENT_SET_VARIABLES:
+        case RETRO_ENVIRONMENT_SET_CORE_OPTIONS:
+        case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2:
+        case RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE:
+        case RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO:
+        case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
+        case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:
+        case RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS:
+            return true;
+        default:
+            return false;
+        }
+    }
     switch (command) {
     case RETRO_ENVIRONMENT_GET_OVERSCAN:            /* video_crop_overscan */
         *(bool *)data = false;
         return true;
     case RETRO_ENVIRONMENT_GET_CAN_DUPE:
     case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
-        if (data)
-            *(bool *)data = true;
+        *(bool *)data = true;
         return true;
     case RETRO_ENVIRONMENT_SET_MESSAGE:
         play_say(((struct retro_message *)data)->msg, ((struct retro_message *)data)->frames * 1000 / 60);
@@ -220,12 +245,12 @@ static bool environment(unsigned command, void *data)
         *(unsigned *)data = 2;
         return true;
     case RETRO_ENVIRONMENT_SET_VARIABLES:
-        for (const struct retro_variable *v = data; v && v->key; v++)
+        for (const struct retro_variable *v = data; v->key; v++)
             option_offer_old(v);
         return true;
     case RETRO_ENVIRONMENT_SET_VARIABLE: {
         const struct retro_variable *v = data;
-        if (v && v->key && v->value) {
+        if (v->key && v->value) {
             if (!option_get(&core.now, v->key))
                 return false;
             option_set(&core.now, v->key, v->value);
@@ -270,19 +295,16 @@ static bool environment(unsigned command, void *data)
         *(unsigned *)data = core.language;
         return true;
     case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE:
-        if (data)
-            *(int *)data = 3;       /* both wanted, no shortcut in a state */
+        *(int *)data = 3;       /* both wanted, no shortcut in a state */
         return true;
     case RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT:
-        if (data)
-            *(int *)data = 0;
+        *(int *)data = 0;
         return true;
     case RETRO_ENVIRONMENT_GET_FASTFORWARDING:
         *(bool *)data = core.fast;
         return true;
     case RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE:
-        if (data)
-            core.kinds = data;
+        core.kinds = data;
         return true;
     case RETRO_ENVIRONMENT_GET_GAME_INFO_EXT:
         if (!core.ext.full_path)

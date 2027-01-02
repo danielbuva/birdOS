@@ -166,6 +166,21 @@ def source_facts(patch) -> tuple[int, int] | None:
     return beat_number(patch, 4)[0], footer(patch)[0]
 
 
+def repeat_target(out, start: int, dest: int, count: int) -> None:
+    """A large BPS or VCDIFF copy can read the bytes it just wrote.
+    Grow the available span by doubling. Every copy is disjoint, and
+    the only buffer is the destination, a mapped file or a window.
+    """
+    if not 0 <= start < dest:
+        raise Refused(DAMAGED)
+    with memoryview(out) as written:
+        while count:
+            amount = min(dest - start, count)
+            written[dest:dest + amount] = written[start:start + amount]
+            dest += amount
+            count -= amount
+
+
 def bps(patch, source, file, pause) -> bool:
     if patch[:4] != b"BPS1":
         raise Refused(DAMAGED)
@@ -215,16 +230,7 @@ def bps(patch, source, file, pause) -> bool:
                         out[done:done + length] = piece
                         del piece
                     else:
-                        # Reuse bytes already written. Each copy is disjoint,
-                        # and a repeated span can grow by doubling.
-                        with memoryview(out) as written:
-                            copied = 0
-                            available = done - read_target
-                            while copied < length:
-                                amount = min(available, length - copied)
-                                written[done + copied:done + copied + amount] = written[read_target:read_target + amount]
-                                copied += amount
-                                available += amount
+                        repeat_target(out, read_target, done, length)
                     read_target += length
             if action in (0, 2):
                 if source_at + length > len(view):
@@ -440,7 +446,11 @@ def vcdiff(patch, source, file, pause) -> bool:
                 if what == 1:
                     window[filled:filled + count] = adds.take(count)
                 elif what == 2:
-                    window[filled:filled + count] = adds.take(1) * count
+                    if count > STEP:
+                        window[filled] = adds.byte()
+                        repeat_target(window, filled, filled + 1, count - 1)
+                    else:
+                        window[filled:filled + count] = adds.take(1) * count
                 else:
                     here = len(segment) + filled
                     if mode == 0:
@@ -461,10 +471,16 @@ def vcdiff(patch, source, file, pause) -> bool:
                     rest = count - taken
                     if rest:
                         start = address + taken - len(segment)
-                        piece = bytes(window[start:min(filled + taken, start + rest)])
-                        if not piece:
-                            raise Refused(DAMAGED)
-                        window[filled + taken:filled + count] = (piece * (rest // len(piece) + 1))[:rest]
+                        if rest > STEP:
+                            repeat_target(window, start, filled + taken, rest)
+                        else:
+                            piece = window[start:min(filled + taken, start + rest)]
+                            if not piece:
+                                raise Refused(DAMAGED)
+                            if len(piece) < rest:
+                                piece = (piece * (rest // len(piece) + 1))[:rest]
+                            window[filled + taken:filled + count] = piece
+                            del piece
                 filled += count
         if filled != size:
             raise Refused(DAMAGED)

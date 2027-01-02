@@ -47,6 +47,7 @@ CASES = {
     S+"cores.sh": {"cores", "apps"}, S+"parallel-renderer.patch": {"cores", "apps"}, S+"cores.lock": {"cores", "apps"},
     S+"bird-gl-programs.patch": {"apps"}, S+"game-programs.py": {"apps"}, S+"check-game-programs.cpp": {"apps"},
     S+"apps.sh": {"apps"}, S+"bird-pipewire.patch": {"apps"}, S+"armhf.sources": {"apps"},
+    S+"port-openal.sh": {"apps", "providers"},
     S+"check-handover.py": {"apps"}, "kernel/rocknix/stock-root/bird-kiosk.c": {"apps"},
     S+"reader.patch": {"providers"}, S+"reader.sources": {"providers"}, S+"ppsspp.patch": {"providers"},
     S+"dsperate.sources": {"dsperate"}, "tools/dsperate/spans.patch": {"dsperate"}, "tools/dsperate/lab/build.sh": set(),
@@ -176,6 +177,7 @@ with tempfile.TemporaryDirectory(prefix="bird-steps.") as tmp:
     assert parts_after(S+"reader.sh") == {"reader"}
     assert parts_after(S+"reader.sources") == {"reader"}
     assert parts_after(S+"port-libs.sh") == {"port-libs"}
+    assert parts_after(S+"port-openal.sh") == {"port-libs"}
     assert parts_after(S+"providers.sh") == {"providers"}
     assert parts_after(S+"compat.lock") == {"port-libs"}
     assert parts_after(S+"providers.sources") == {"providers", "port-libs"}

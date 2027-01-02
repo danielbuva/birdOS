@@ -45,23 +45,32 @@ static void *store_read(const char *name, size_t *size)
 {
     struct stat s;
     void *data = NULL;
-    int fd = open(name, O_RDONLY | O_CLOEXEC), error = 0;
+    int fd = open(name, O_RDONLY | O_CLOEXEC | O_NONBLOCK), error = 0;
     *size = 0;
     if (fd < 0)
         return NULL;
-    if (!fstat(fd, &s) && s.st_size > 0 && s.st_size < 64 << 20 && (data = malloc((size_t)s.st_size + 1))) {
+    if (fstat(fd, &s))
+        error = errno;
+    else if (!S_ISREG(s.st_mode) || s.st_size < 0 || s.st_size >= 64 << 20)
+        error = EINVAL;
+    else if (s.st_size && !(data = malloc((size_t)s.st_size + 1)))
+        error = ENOMEM;
+    else if (data) {
         while (*size < (size_t)s.st_size) {
             ssize_t n = read(fd, (char *)data + *size, (size_t)s.st_size - *size);
-            if (n < 0)
-                error = errno;
-            if (n <= 0)
+            if (n < 0 && errno == EINTR)
+                continue;
+            if (n <= 0) {
+                error = n ? errno : EIO;
                 break;
+            }
             *size += (size_t)n;
         }
         ((char *)data)[*size] = 0;
     }
     close(fd);
     if (error) {
+        *size = 0;
         free(data);
         data = NULL;
     }

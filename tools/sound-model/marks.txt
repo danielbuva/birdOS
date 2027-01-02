@@ -34,5 +34,11 @@ b14b38594e868054  tools/system/bird-gain.c:main
 b8d13e18b232e624  tools/system/bird-standby.c:mute
 ecbb1073aa1b392e  tools/system/bird-standby.c:unmute
 0a07f10ba93a6480  tools/system/bird-standby.c:restore
+803ac000acdbdd1b  tools/system/bird-standby.c:sound_away
+dda67b412ace6240  tools/system/bird-standby.c:pause_app
+07a7983334eac54d  apps/player/play-sound.h:sound_hold
+0b9a4e104dc6d528  apps/player/play-sound.h:sound_let_go
+8dadde5c0601646e  apps/player/bird-play.c:menu_input
+7aeea053bd75f117  apps/player/bird-play.c:commands
 6e6b917c7ae815ba  tools/system/bird-amp.h:amp_off
 8b38ed08f225f307  tools/system/bird-amp.h:amp_back

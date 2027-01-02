@@ -1,0 +1,20 @@
+From b7828e81da66a3b264a5cc5001b7af1076673b73
+From: msheehan79
+Subject: Fix broken Quadratic input due to mismatched variable value (#41)
+
+Upstream: https://github.com/libretro/a5200/commit/b7828e81da66a3b264a5cc5001b7af1076673b73
+Source pin: 526404072821bb2021fab16f8c5dbbca300512c8
+License: upstream GPL-2.0-or-later (License.txt).
+
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -820,7 +820,7 @@ static void check_variables(void)
+ 
+    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) &&
+        !string_is_empty(var.value) &&
+-       string_is_equal(var.value, "enabled"))
++       string_is_equal(var.value, "quadratic"))
+       input_analog_quadratic = true;
+ 
+    /* Analog Joystick Deadzone */

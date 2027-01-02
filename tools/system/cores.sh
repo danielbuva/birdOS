@@ -116,6 +116,19 @@ cores_prepare_source() {
     # docs/CORTEX_A53.md. The others mend what a core loses.
     # Preserve cartridge flash through reopening, snapshots and remaps.
     case "$core" in
+        a5200)
+            recipe_patch "$recipe/a5200-analog-response.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/a5200-rgb565.patch" -p1 --fuzz=0 ;;
+        freeintv)
+            sed -i 's/\r$//' src/cart.c src/memory.[ch] src/ivoice.c
+            recipe_patch "$recipe/freeintv-voice-state.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/freeintv-method4-ram.patch" -p1 --fuzz=0 ;;
+        o2em)
+            sed -i 's/\r$//' src/vdc.c
+            recipe_patch "$recipe/o2em-quad-height.patch" -p1 --fuzz=0 ;;
+        prosystem)
+            sed -i 's/\r$//' core/Cartridge.c
+            recipe_patch "$recipe/prosystem-mapper-bits.patch" -p1 --fuzz=0 ;;
         arq_gba)
             recipe_patch "$recipe/arqgba-crc.patch" -p1 --fuzz=0
             recipe_patch "$recipe/arqgba-arrive.patch" -p1 --fuzz=0
@@ -124,6 +137,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/arqgba-tilt.patch" -p1 --fuzz=0 ;;
         beetle_ngp) recipe_patch "$recipe/ngp-flash.patch" -p1 --fuzz=0; recipe_patch "$recipe/ngp-lineage.patch" -p1 --fuzz=0 ;;
         mgba)
+            recipe_patch "$recipe/mgba-log-filter.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0
             light mgba-objects
             recipe_patch "$recipe/mgba-settle.patch" -p1 --fuzz=0
@@ -214,6 +228,8 @@ cores_prepare_source() {
             sed -i 's/\r$//' source/core/NstApu.cpp source/core/NstVideoFilterNone.cpp \
                 source/core/Nst{Cartridge,CartridgeInes,Crc32,ImageDatabase}.cpp source/core/NstImageDatabase.hpp \
                 source/core/api/NstApiCartridge.[ch]pp
+            sed -i 's/\r$//' source/core/board/NstBoardNamcot163.cpp
+            recipe_patch "$recipe/nestopia-n163-rate.patch" -p1 --fuzz=0
             recipe_patch "$recipe/nestopia-state.patch" -p1 --fuzz=0
             light nestopia-sprites
             recipe_patch "$recipe/nestopia-pixels.patch" -p1 --fuzz=0
@@ -268,7 +284,8 @@ cores_prepare_source() {
             recipe_patch "$recipe/flycast-voices.patch" -p1 --fuzz=0
             recipe_patch "$recipe/flycast-lists.patch" -p1 --fuzz=0
             recipe_patch "$recipe/flycast-state-size.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/flycast-pause.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/flycast-pause.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/flycast-extract.patch" -p1 --fuzz=0 ;;
         # ParaLLEl N64. It keeps the name of the core before it, which every card's
         # catalogue and saves use. Without Angrylion, which has no license file, and
         # without paraLLEl, which needs Vulkan. GLideN64 wants two files of its folder.
@@ -358,6 +375,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/$core-state.patch" -p1 --fuzz=0
             # Registers as they are after switching on must not lead outside the picture memory.
             if [[ $core = gearsystem ]]; then
+                recipe_patch "$recipe/gearsystem-fm-output.patch" -p1 --fuzz=0
                 recipe_patch "$recipe/gearsystem-start.patch" -p1 --fuzz=0
                 recipe_patch "$recipe/gearsystem-old-modes.patch" -p1 --fuzz=0
             fi

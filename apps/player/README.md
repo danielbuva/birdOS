@@ -29,14 +29,33 @@ buttons as late as the core allows (`bird-pace.h`), `log` writes every message, 
 | `play-pad.h` | The built-in buttons, sticks and motor |
 | `play-libretro.h` | The part of libretro.h it uses (MIT). `check-libretro.c` compares it with the whole one |
 
+For a game inside a ZIP, the handheld build uses the same static libdeflate library as RetroArch's
+state reader. The player checks the game's size and CRC, including for an uncompressed entry.
+On a host, set `BIRD_LIBDEFLATE` to the directory holding `libdeflate.h` and `libdeflate.a` to
+build with it and run `./run-host-tests.sh player-archive` with both readers. Without it, host
+builds and the test use zlib.
+
 - **The exit chord, sleep, volume, profiles and play time** work outside the player, as before. Volume is the sound chip's own.
 - **The sound chip has one user at a time.** The player starts without waiting for PipeWire. Once that has set the volume,
   `bird-gain release` makes it let go, and the player opens the chip. The next program that plays gets it back. An alarm and
-  a sleep tell the player to let go first (`BIRD_SOUND_AWAY`), or the alarm would be silent.
-  A sound service that starts again during a game waits until the player lets go (a lock on `/run/bird-player.sound`).
-- **A battery save** goes to the card while the game runs: every ten seconds the player looks whether it changed, and writes it once the game has left it alone
-  for 60 pictures, so a save that takes the game a second or more arrives whole. A game that never stops writing is saved after eight such looks, every ten
-  seconds as well. RetroArch's autosave does the same by time. If the card refuses it, the player says so once, tries again, and says when it is stored.
+  a sleep tell the player to let go first (`BIRD_SOUND_AWAY`), even in the menu or guide.
+  The player needs an exclusive lock on `/run/bird-player.sound`. A sound service that restarts
+  waits for that lock. Standby holds a shared lock until the freeze request finishes. The player
+  checks the freeze record too, in case its sound thread still gets a turn before it stops.
+- **The first sound.** The codec thread builds the filter before it makes the open descriptor visible.
+  While it waits, the converter's existing input space holds up to two thirds of the hardware buffer.
+  Those samples replace the usual leading silence. One full period must be queued before playback can
+  start. A late service cannot leave an accumulating delay. Pausing, stopping and changing sample rate
+  clear the old input. The log's first sound time marks the codec opening. To test actual output,
+  [the sample test](../../tools/system/check-player-sound.c) checks both channels after conversion,
+  including a short write, a dry buffer and a slow handoff.
+- **A battery save** goes to the card while the game runs. Every ten seconds the player checks for changes. Once it sees one, it checks again
+  after 60 pictures and writes when the game has left the save alone. RetroArch checks a second later and waits for at least 45 frames of play.
+  A pause can delay the write until play resumes or the game closes. The clock and the game save are checked separately.
+  A game can keep changing a counter forever. From the sixth extra check, the writer tracks which areas changed in a 128-byte table.
+  From the eighth, it can write when all changes are in areas already seen. A slow save moving through new sectors gets more time.
+  A core gives no general signal that a save is finished, so this cannot catch every partial write.
+  If the card refuses a save, the player says so once, tries again, and says when it is stored.
   A slot load stops the writer. If the card refuses the current save, the load stops too. The writer tries again without waiting for the game to change it.
 - **ALL SETTINGS** in the in-game menu saves this moment, starts RetroArch and goes on there, with its menu open
   (`BIRD_ALL_SETTINGS`, [`bird-menu.h`](../../tools/system/bird-menu.h)).
@@ -44,6 +63,11 @@ buttons as late as the core allows (`bird-pace.h`), `log` writes every message, 
   player and says so.
 - **A pad, a headset or a TV that comes during a game** does the same without the menu. The kernel's own messages say so: one look
   a picture that finds nothing. A size chosen under PERFORMANCE goes there too, because the display counts what RetroArch does.
+- **The panel** reads complete pictures from display memory. The processor converts each source line once
+  and reuses it for every matching screen line. [Horizontal placement](play-row.h) follows the same pixel centers
+  after zoom or clipping. On ARM64 it repeats whole pixels in groups or gathers eight at once using NEON.
+  The scalar path handles shrinking and partial groups. The [row test](../../kernel/rocknix/tests/test-player-row.py)
+  compares the resulting pixels with the geometric rule.
 - **A bezel** is drawn once into the black around the picture, by the drawing half of [`bird-frame.h`](../../tools/system/bird-frame.h).
   After the first two pictures it costs nothing, and it needs no plane of the display engine. **Zoom** draws a part of the picture larger.
 - What somebody chose for one game (a bezel, the performance display) counts for that game, read by the same code as in RetroArch.
@@ -56,6 +80,8 @@ These start RetroArch instead, by themselves:
 - achievements, clips, netplay, kept songs, the performance display, the last-time film
 - a TV, Bluetooth, USB sound, a second pad, own shortcuts or button settings
 - settings or buttons of its own for this game, folder or core, `.7z` files, a `.zip` with several games
+- a core that faults while opening its library, reporting its version or loading the game. The player hands over
+  before it opens the saves. A fault during play never starts a second session
 
 These are missing or different in play:
 

@@ -54,7 +54,7 @@ are right. When a new request falls on a run of the list that hasn't begun, the 
 
 ## Run it
 
-With Blood 0.0.29, in a copy of this folder, about a minute and 10 GB of memory:
+With Blood 0.0.30, in a copy of this folder, about a minute and 10 GB of memory:
 
 ```sh
 blood pkg fetch && blood test --show-output --timeout=580

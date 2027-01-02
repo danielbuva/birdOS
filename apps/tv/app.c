@@ -7,6 +7,7 @@
 #include "bird-read.h"
 #include "bird-write.h"
 #include "radio.h"
+#include "player-start.h"
 #include "tv.h"
 
 #include <dirent.h>
@@ -15,7 +16,6 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
-#include <sys/syscall.h>
 #include <sys/timerfd.h>
 #include <time.h>
 #include <unistd.h>
@@ -32,6 +32,7 @@ enum { W_PLAYER, W_TIMER, W_LIST, W_GUIDE, W_PROBE, W_WIFI, WATCHED };
 enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI, NET_OFF };
 
 static struct radio_player player;
+static bool player_failed;
 static struct pollfd watched[WATCHED];
 static enum net net = NET_JOINING;
 static struct online wifi;
@@ -48,14 +49,12 @@ static bool best;            /* quality */
 struct source { char key[TV_URL]; char name[64]; bool typed; };
 static struct source sources[SOURCES];
 static int source_count, current = -1;
+static bool possible_favorite;
 
 /* The list in use. */
 static struct tv_list list;
 static bool have_list, list_newer;
 static struct tv_guide *guide;
-/* What A plays and L1/R1 walk through: channels of one list. */
-static uint32_t *view;
-static int view_count, view_room;
 
 static uint64_t name_hash(const char *s)
 {
@@ -101,26 +100,34 @@ static void read_sources(void)
 {
     char path[900], url[TV_URL], name[64];
     source_count = 0;
+    possible_favorite = false;
     DIR *d = opendir(folder);
     struct dirent *e;
-    while (d && (e = readdir(d))) {
+    while (d && source_count < SOURCES && (e = readdir(d))) {
         const char *dot = strrchr(e->d_name, '.');
         if (e->d_name[0] == '.' || !dot)
             continue;
+        bool link = !strcasecmp(dot, ".txt") || !strcasecmp(dot, ".url");
+        if (!link && strcasecmp(dot, ".m3u") && strcasecmp(dot, ".m3u8"))
+            continue;
         snprintf(path, sizeof(path), "%s/%s", folder, e->d_name);
         snprintf(name, sizeof(name), "%.*s", (int)(dot - e->d_name), e->d_name);
-        if (!strcasecmp(dot, ".txt") || !strcasecmp(dot, ".url")) {
+        if (link) {
             if (tv_link_read(path, url, sizeof(url)))
                 add_source(url, name, false);
-        } else if ((!strcasecmp(dot, ".m3u") || !strcasecmp(dot, ".m3u8")) && tv_is_list(path))
+        } else if (tv_is_list(path))
             add_source(path, name, false);
+        else if (!strcasecmp(dot, ".m3u"))
+            possible_favorite = true;
     }
     if (d)
         closedir(d);
     qsort(sources, (size_t)source_count, sizeof(*sources), by_key);
+    if (source_count == SOURCES)
+        return;
     snprintf(path, sizeof(path), "%s/links", home);
-    FILE *f = fopen(path, "re");
-    for (int n = 1; f && fgets(url, sizeof(url), f); n++) {
+    FILE *f = bird_read(path);
+    for (int n = 1; f && source_count < SOURCES && fgets(url, sizeof(url), f); n++) {
         url[strcspn(url, "\r\n")] = 0;
         if (tv_web(url)) {
             snprintf(name, sizeof(name), "Link %d", n);
@@ -149,7 +156,7 @@ static void read_line(const char *file, char *out, size_t size)
 {
     char path[600];
     snprintf(path, sizeof(path), "%s/%s", home, file);
-    FILE *f = fopen(path, "re");
+    FILE *f = bird_read(path);
     *out = 0;
     if (f) {
         if (fgets(out, (int)size, f))
@@ -163,11 +170,6 @@ static void read_line(const char *file, char *out, size_t size)
 
 struct job { pid_t pid; int fd, out; char path[700]; bool failed, stopped, group; };
 static struct job listing = { .fd = -1, .out = -1 }, guiding = { .fd = -1, .out = -1 }, probe = { .fd = -1, .out = -1 };
-
-static int pidfd(pid_t pid)
-{
-    return pid > 0 ? (int)syscall(SYS_pidfd_open, pid, 0) : -1;
-}
 
 static void quoted(FILE *f, const char *key, const char *value)
 {
@@ -218,13 +220,16 @@ static void job_end(struct job *j, int watch, bool force)
 {
     if (j->pid > 0) {
         if (force) {
-            kill(j->group ? -j->pid : j->pid, SIGKILL);
+            if (kill(j->group ? -j->pid : j->pid, SIGKILL) && j->group)
+                kill(j->pid, SIGKILL);
             kill(j->group ? -j->pid : j->pid, SIGCONT);
         }
         int status;
-        while (waitpid(j->pid, &status, 0) < 0 && errno == EINTR)
-            ;
-        j->failed = force || !WIFEXITED(status) || WEXITSTATUS(status);
+        pid_t done;
+        do
+            done = waitpid(j->pid, &status, 0);
+        while (done < 0 && errno == EINTR);
+        j->failed = force || done != j->pid || !WIFEXITED(status) || WEXITSTATUS(status);
         j->pid = 0;
     }
     if (j->fd >= 0)
@@ -234,6 +239,19 @@ static void job_end(struct job *j, int watch, bool force)
     j->fd = j->out = -1;
     watched[watch].fd = -1;
     j->stopped = false;
+}
+
+static void job_watch(struct job *j, int watch)
+{
+    j->fd = j->pid > 0 ? player_pidfd(j->pid) : -1;
+    watched[watch].fd = j->fd;
+    if (j->fd < 0) {
+        /* No reply can wake the page. Stop the child and finish here. */
+        job_end(j, watch, true);
+        j->failed = true;
+        if (watch == W_LIST)
+            kit_post();
+    }
 }
 
 /* Downloads wait while a channel opens: its first picture comes first. */
@@ -259,8 +277,7 @@ static void list_fetch(void)
     snprintf(tmp, sizeof(tmp), "%s.new", listing.path);
     listing.failed = false;
     listing.pid = curl_start(sources[current].key, tmp, -1, NULL, NULL, "90", "67108864");
-    listing.fd = pidfd(listing.pid);
-    watched[W_LIST].fd = listing.fd;
+    job_watch(&listing, W_LIST);
 }
 
 static void guide_path(char *out, size_t size)
@@ -331,8 +348,7 @@ static void guide_fetch(void)
     if (guiding.pid > 0)
         setpgid(guiding.pid, guiding.pid);
     guiding.group = true;
-    guiding.fd = pidfd(guiding.pid);
-    watched[W_GUIDE].fd = guiding.fd;
+    job_watch(&guiding, W_GUIDE);
 }
 
 static void guide_load(void)
@@ -348,27 +364,13 @@ static void guide_load(void)
 
 /* ---- The list in use ---- */
 
-static void view_all(int group, const char *word)
-{
-    view_count = 0;
-    if (list.channels > view_room) {
-        uint32_t *more = realloc(view, (size_t)list.channels * sizeof(*view));
-        if (!more)
-            return;
-        view = more;
-        view_room = list.channels;
-    }
-    for (int i = 0; i < list.channels; i++)
-        if ((group < 0 || list.channel[i].group == group) && (!word || tv_match(&list, &list.channel[i], word)))
-            view[view_count++] = (uint32_t)i;
-}
-
 static void list_close(void)
 {
     if (have_list)
         tv_list_close(&list);
     have_list = false;
-    view_count = 0;
+    tv_guide_close(guide);
+    guide = NULL;
 }
 
 static void list_load(void)
@@ -402,7 +404,7 @@ static void use_source(int i)
     write_line("source", sources[i].key);
     list_load();
     list_path(path, sizeof(path));
-    listing.failed = false;
+    listing.failed = !have_list && !tv_web(sources[i].key);
     if (tv_web(sources[i].key) && (stat(path, &st) || !have_list || time(NULL) - st.st_mtime > FRESH_LIST))
         list_fetch();
     guide_fetch();
@@ -419,14 +421,20 @@ static struct tv_list *playing;
 static const uint32_t *order;
 static int order_count, position, before = -1;
 static struct tv_list single;    /* the last one, or a file opened from the menu */
-static const uint32_t first_only;
 static char name[160], id[128], address[TV_URL], opened[TV_URL];
 static bool unsaved, shown_picture;
 static long banner_until, settled_at, open_at;
 
+/* Only a group or search needs an index. All other lists already have
+ * their channels in the order shown on screen. */
+static const struct tv_channel *row_channel(const struct tv_list *from, const uint32_t *index, int row)
+{
+    return &from->channel[index ? index[row] : (uint32_t)row];
+}
+
 static const struct tv_channel *channel(void)
 {
-    return &playing->channel[order[position]];
+    return row_channel(playing, order, position);
 }
 
 static const char *variant_of(const char *url)
@@ -653,6 +661,10 @@ static void settings(const struct tv_channel *c)
     FILE *f = fmemopen(lines, sizeof(lines), "w");
     if (!f)
         return;
+    /* A failed warm start could not receive the request for a window.
+     * Give it to the replacement player with the rest of this channel. */
+    if (player_failed)
+        fputs("{\"command\":[\"set_property\",\"force-window\",true]}\n", f);
     fputs("{\"command\":[\"set_property\",\"user-agent\",\"", f);
     json(f, *agent ? agent : AGENT);
     fputs("\"]}\n{\"command\":[\"set_property\",\"referrer\",\"", f);
@@ -680,8 +692,7 @@ static void probe_start(void)
     probe.pid = curl_start(address, probe.path, out[1], agent, referrer, "10", "262144");
     close(out[1]);
     probe.out = out[0];
-    probe.fd = pidfd(probe.pid);
-    watched[W_PROBE].fd = probe.fd;
+    job_watch(&probe, W_PROBE);
 }
 
 static void probed(void)
@@ -690,7 +701,7 @@ static void probed(void)
     ssize_t n = read(probe.out, base, sizeof(base) - 1);
     base[n > 0 ? n : 0] = 0;
     job_end(&probe, W_PROBE, false);
-    FILE *f = probe.failed ? NULL : fopen(probe.path, "re");
+    FILE *f = probe.failed ? NULL : bird_read(probe.path);
     size_t size = f ? fread(master, 1, sizeof(master) - 1, f) : 0;
     if (f)
         fclose(f);
@@ -836,6 +847,19 @@ static void rearm(void)
     watched[W_PLAYER].fd = radio_player_fd(&player);
 }
 
+/* With no list, last channel or favorite, leave the player out until a
+ * list is added. A favorite can also arrive while the app is open. */
+static void prepare_player(void)
+{
+    static bool started;
+    if (!started) {
+        started = true;
+        radio_warm(&player);
+        player_failed = radio_player_fd(&player) < 0;
+        rearm();
+    }
+}
+
 static void network_is(enum net now)
 {
     net = now;
@@ -890,12 +914,14 @@ static void list_fetched(void)
     struct tv_list trial;
     if (!listing.failed && tv_list_open(&trial, tmp) && (trial.stream || trial.channels)) {
         tv_list_close(&trial);
-        rename(tmp, listing.path);
-        list_newer = true;
-    } else {
+        if (!rename(tmp, listing.path))
+            list_newer = true;
+        else
+            listing.failed = true;
+    } else
         listing.failed = true;
+    if (listing.failed)
         unlink(tmp);
-    }
     kit_post();
 }
 
@@ -928,6 +954,8 @@ static void ready(void *data)
     }
     bool picture = shown_picture;
     radio_player_step(&player);
+    if (radio_player_fd(&player) >= 0)
+        player_failed = false;
     if (watched[W_PROBE].revents)
         probed();
     long now = kit_now();
@@ -1019,6 +1047,7 @@ static void watch_picture(const char *title)
 static bool watch(struct tv_list *from, const uint32_t *channels, int count, int at)
 {
     bool stay = true;
+    prepare_player();
     playing = from;
     order = channels;
     order_count = count;
@@ -1031,6 +1060,8 @@ static bool watch(struct tv_list *from, const uint32_t *channels, int count, int
     player_command("{\"command\":[\"set_property\",\"force-window\",true]}\n");
     show_channel();
     watch_picture(name);
+    if (player_failed)
+        kit_status("Couldn't open it.");
     kit_show();
     if (meter.out) {
         radio_warm(&player);
@@ -1148,14 +1179,12 @@ static const char *empty_text(void)
 static const char *channel_label(void *data, int row)
 {
     static char text[160];
-    (void)data;
-    return tv_copy(&list, list.channel[view[row]].name, text, sizeof(text));
+    return tv_copy(&list, row_channel(&list, data, row)->name, text, sizeof(text));
 }
 
 static const char *channel_value(void *data, int row)
 {
-    (void)data;
-    return tv_is_favorite(favorites_dir, &list, &list.channel[view[row]]) ? "*" : NULL;
+    return tv_is_favorite(favorites_dir, &list, row_channel(&list, data, row)) ? "*" : NULL;
 }
 
 static void now_on(const struct tv_channel *c)
@@ -1167,96 +1196,126 @@ static void now_on(const struct tv_channel *c)
     kit_status(on);
 }
 
-/* The rows of view[]. */
-static bool channel_list(const char *title)
+static bool select_rows(struct kit_list *rows, int group, const char *word)
+{
+    if (group < 0 && !word) {
+        rows->count = list.channels;
+        return true;
+    }
+    int room = group > 0 ? list.group[group].channels : list.channels;
+    uint32_t *index = malloc((size_t)room * sizeof(*index));
+    if (!index && room)
+        return false;
+    rows->data = index;
+    for (int i = 0; i < list.channels; i++)
+        if ((group < 0 || list.channel[i].group == group) && (!word || tv_match(&list, &list.channel[i], word)))
+            index[rows->count++] = (uint32_t)i;
+    return true;
+}
+
+static bool channel_list(const char *title, int group, const char *word)
 {
     struct kit_list rows = { .label = channel_label, .value = channel_value };
-    bool redraw = true;
-    for (;;) {
+    if (!select_rows(&rows, group, word)) {
+        kit_message(title, "Couldn't load your list");
+        return true;
+    }
+    bool redraw = true, stay = true;
+    while (stay) {
         if (redraw) {
             kit_page(title);
-            rows.count = view_count;
-            if (rows.selected >= view_count)
-                rows.selected = view_count ? view_count - 1 : 0;
-            if (view_count)
+            if (rows.count)
                 kit_list_draw(&rows);
             else
                 kit_text_center(220, 2, KIT_QUIET, "No channels here");
             kit_help("A WATCH   Y FAVORITE   B BACK");
             redraw = false;
         }
-        if (view_count)
-            now_on(&list.channel[view[rows.selected]]);
+        if (rows.count)
+            now_on(row_channel(&list, rows.data, rows.selected));
         struct kit_event e = kit_wait_press(-1);
-        if (e.type == KIT_QUIT)
-            return false;
+        if (e.type == KIT_QUIT) {
+            stay = false;
+            break;
+        }
         if (e.type == KIT_PRESS && e.code == KIT_B)
-            return true;
+            break;
         if (e.type != KIT_PRESS && e.type != KIT_REPEAT)
             continue;
-        if (kit_list_event(&rows, e) || !view_count || e.type != KIT_PRESS)
+        if (kit_list_event(&rows, e) || !rows.count || e.type != KIT_PRESS)
             continue;
         if (e.code == KIT_A) {
-            if (!watch(&list, view, view_count, rows.selected))
-                return false;
+            stay = watch(&list, rows.data, rows.count, rows.selected);
             rows.selected = position;
             redraw = true;
         } else if (e.code == KIT_Y) {
-            bool keep = !tv_is_favorite(favorites_dir, &list, &list.channel[view[rows.selected]]);
-            tv_favorite(favorites_dir, &list, &list.channel[view[rows.selected]], keep);
+            const struct tv_channel *c = row_channel(&list, rows.data, rows.selected);
+            bool keep = !tv_is_favorite(favorites_dir, &list, c);
+            tv_favorite(favorites_dir, &list, c, keep);
             kit_list_row(&rows, rows.selected);
         }
     }
+    free(rows.data);
+    return stay;
 }
 
 /* Every one-channel list in the folder, as one list. */
 static struct tv_list favorites;
-static uint32_t *favorite_order;
 static int by_favorite_name(const void *a, const void *b)
 {
     return strcasecmp(*(const char *const *)a, *(const char *const *)b);
 }
 
-static void read_favorites(void)
+static bool read_favorites(void)
 {
     static char *names[1000];
     tv_list_close(&favorites);
     int n = 0;
     DIR *d = opendir(favorites_dir);
+    bool ok = d || errno == ENOENT;
     struct dirent *e;
     while (d && n < 1000 && (e = readdir(d))) {
         size_t len = strlen(e->d_name);
-        if (e->d_name[0] != '.' && len > 4 && !strcasecmp(e->d_name + len - 4, ".m3u"))
-            names[n++] = strdup(e->d_name);
+        if (e->d_name[0] != '.' && len > 4 && !strcasecmp(e->d_name + len - 4, ".m3u")) {
+            if (!(names[n] = strdup(e->d_name))) {
+                ok = false;
+                break;
+            }
+            n++;
+        }
     }
     if (d)
         closedir(d);
     qsort(names, (size_t)n, sizeof(*names), by_favorite_name);
     char *text = NULL;
     size_t size = 0;
+    if (!n)
+        return ok;
     FILE *all = open_memstream(&text, &size);
-    for (int i = 0; all && i < n; i++) {
+    for (int i = 0; i < n; i++) {
         char path[900], block[8192];
         snprintf(path, sizeof(path), "%s/%s", favorites_dir, names[i]);
-        FILE *f = tv_is_list(path) ? NULL : fopen(path, "re");
-        if (f) {
-            size_t got = fread(block, 1, sizeof(block), f);
-            fwrite(block, 1, got, all);
-            fputc('\n', all);
-            fclose(f);
+        if (all && !tv_is_list(path)) {
+            FILE *f = bird_read(path);
+            if (f) {
+                size_t got = fread(block, 1, sizeof(block), f);
+                if (ferror(f) || fwrite(block, 1, got, all) != got || fputc('\n', all) == EOF)
+                    ok = false;
+                fclose(f);
+            } else
+                ok = false;
         }
         free(names[i]);
     }
-    if (all)
-        fclose(all);
+    if (!all || fclose(all))
+        ok = false;
     if (text && tv_list_parse(&favorites, text, size))
         favorites.owned = true;
-    else
+    else {
+        tv_list_close(&favorites);
         free(text);
-    free(favorite_order);
-    favorite_order = calloc((size_t)favorites.channels + 1, sizeof(*favorite_order));
-    for (int i = 0; favorite_order && i < favorites.channels; i++)
-        favorite_order[i] = (uint32_t)i;
+    }
+    return ok;
 }
 
 static const char *favorite_label(void *data, int row)
@@ -1270,7 +1329,7 @@ static bool favorite_list(void)
 {
     struct kit_list rows = { .label = favorite_label };
     bool redraw = true;
-    read_favorites();
+    bool loaded = read_favorites();
     for (;;) {
         if (redraw) {
             kit_page("TV / FAVORITES");
@@ -1281,6 +1340,8 @@ static bool favorite_list(void)
                 kit_list_draw(&rows);
             else
                 kit_text_center(220, 2, KIT_QUIET, "Press Y on a channel to keep it here");
+            if (!loaded)
+                kit_status("Couldn't load your list");
             kit_help("A WATCH   Y REMOVE   B BACK");
             redraw = false;
         }
@@ -1292,14 +1353,14 @@ static bool favorite_list(void)
         if (kit_list_event(&rows, e) || e.type != KIT_PRESS || !rows.count)
             continue;
         if (e.code == KIT_A) {
-            if (!watch(&favorites, favorite_order, favorites.channels, rows.selected))
+            if (!watch(&favorites, NULL, favorites.channels, rows.selected))
                 return false;
             rows.selected = position;
-            read_favorites();
+            loaded = read_favorites();
             redraw = true;
         } else if (e.code == KIT_Y) {
             tv_favorite(favorites_dir, &favorites, &favorites.channel[rows.selected], false);
-            read_favorites();
+            loaded = read_favorites();
             redraw = true;
         }
     }
@@ -1341,8 +1402,7 @@ static bool group_list(void)
             continue;
         char title[120];
         snprintf(title, sizeof(title), "TV / %s", group_label(NULL, rows.selected));
-        view_all(rows.selected + 1, NULL);
-        if (!channel_list(title))
+        if (!channel_list(title, rows.selected + 1, NULL))
             return false;
         redraw = true;
     }
@@ -1365,8 +1425,10 @@ static void save_link(const char *url)
     }
     read_sources();
     for (int i = 0; i < source_count; i++)
-        if (!strcmp(sources[i].key, url))
+        if (!strcmp(sources[i].key, url)) {
             use_source(i);
+            prepare_player();
+        }
 }
 
 /* The phone's form draws its own screen. A login in a link is sent encrypted. */
@@ -1520,8 +1582,12 @@ static void read_last(void)
     snprintf(path, sizeof(path), "%s/last.m3u", home);
     tv_list_close(&last);
     last_name[0] = 0;
-    if (tv_list_open(&last, path) && last.channels == 1)
-        tv_copy(&last, last.channel[0].name, last_name, sizeof(last_name));
+    if (tv_list_open(&last, path)) {
+        if (last.channels == 1)
+            tv_copy(&last, last.channel[0].name, last_name, sizeof(last_name));
+        else
+            tv_list_close(&last);
+    }
 }
 
 /* The last channel, inside its list when it is there, so L1 and R1 work. */
@@ -1529,12 +1595,11 @@ static bool watch_last(void)
 {
     char want[TV_URL], url[TV_URL];
     if (have_list && tv_url(&last, &last.channel[0], want, sizeof(want))) {
-        view_all(-1, NULL);
-        for (int i = 0; i < view_count; i++)
-            if (tv_url(&list, &list.channel[view[i]], url, sizeof(url)) && !strcmp(url, want))
-                return watch(&list, view, view_count, i);
+        for (int i = 0; i < list.channels; i++)
+            if (tv_url(&list, &list.channel[i], url, sizeof(url)) && !strcmp(url, want))
+                return watch(&list, NULL, list.channels, i);
     }
-    return watch(&last, &first_only, 1, 0);
+    return watch(&last, NULL, 1, 0);
 }
 
 static int home_rows(int *rows)
@@ -1620,15 +1685,22 @@ static void player_options(void)
     player.options = options;
 }
 
-int main(int argc, char **argv)
+static bool start_services(void)
 {
-    const char *h = getenv("BIRD_HOME"), *media = getenv("BIRD_MEDIA"), *r = getenv("BIRD_TV_RUN"),
-               *keep = getenv("BIRD_FILES");
-    static char home_dir[512], ipc[300], lease[300], quality[16];
-    snprintf(home_dir, sizeof(home_dir), "%s", h ? h : ".");
-    snprintf(home, sizeof(home), "%s", home_dir);
-    snprintf(files, sizeof(files), "%s", keep ? keep : home_dir);
-    snprintf(folder, sizeof(folder), "%s/WATCH/TV", media ? media : "/storage/media");
+    for (int i = 0; i < WATCHED; i++)
+        watched[i] = (struct pollfd){ .fd = -1, .events = POLLIN };
+    watched[W_TIMER].fd = timerfd_create(CLOCK_BOOTTIME, TFD_NONBLOCK | TFD_CLOEXEC);
+    if (watched[W_TIMER].fd < 0)
+        return false;
+    kit_watch(watched, WATCHED, ready, NULL);
+    if (online_start(&wifi))
+        watched[W_WIFI].fd = wifi.out;
+    else
+        net = NET_NO_WIFI;
+
+    const char *r = getenv("BIRD_TV_RUN"), *keep = getenv("BIRD_FILES");
+    static char ipc[300], lease[300];
+    snprintf(files, sizeof(files), "%s", keep ? keep : home);
     snprintf(favorites_dir, sizeof(favorites_dir), "%s", folder);
     snprintf(run, sizeof(run), "%s", r ? r : "/run/bird");
     snprintf(curl, sizeof(curl), "%s", getenv("BIRD_TV_CURL") ? getenv("BIRD_TV_CURL") : "/usr/bin/curl");
@@ -1640,11 +1712,9 @@ int main(int argc, char **argv)
     player.stall_ms = 10000;
     player.heard = heard;
     player_options();
-    read_line("quality", quality, sizeof(quality));
-    best = !strcmp(quality, "best");
     char measure[600], seconds[16] = "";
     snprintf(measure, sizeof(measure), "%s/measure", files);
-    FILE *asked = fopen(measure, "re");
+    FILE *asked = bird_read(measure);
     if (asked) {
         if (fgets(seconds, sizeof(seconds), asked))
             meter.tour_ms = atoi(seconds) * 1000;
@@ -1653,22 +1723,36 @@ int main(int argc, char **argv)
         meter.out = fopen(measure, "ae");
     }
 
+    return true;
+}
+
+/* A list opened from the menu arrives as a full path (docs/APPS.md, "opens"). */
+static bool one_channel(const char *path)
+{
+    for (int i = 0; i < source_count; i++)
+        if (!strcmp(sources[i].key, path))
+            return false;  /* already identified as a list */
+    if (tv_is_list(path) || !tv_list_open(&single, path))
+        return false;
+    if (single.channels == 1)
+        return true;
+    tv_list_close(&single);
+    return false;
+}
+
+int main(int argc, char **argv)
+{
+    const char *h = getenv("BIRD_HOME"), *media = getenv("BIRD_MEDIA");
+    char quality[16];
+    snprintf(home, sizeof(home), "%s", h ? h : ".");
+    snprintf(folder, sizeof(folder), "%s/WATCH/TV", media ? media : "/storage/media");
+    read_line("quality", quality, sizeof(quality));
+    best = !strcmp(quality, "best");
     if (!kit_open(0))
         return 1;
-    for (int i = 0; i < WATCHED; i++)
-        watched[i] = (struct pollfd){ .fd = -1, .events = POLLIN };
-    watched[W_TIMER].fd = timerfd_create(CLOCK_BOOTTIME, TFD_NONBLOCK | TFD_CLOEXEC);
-    kit_watch(watched, WATCHED, ready, NULL);
     wifi_ask_on("TV");
-    if (online_start(&wifi))
-        watched[W_WIFI].fd = wifi.out;
-    else
-        net = NET_NO_WIFI;
     read_sources();
     read_last();
-    /* A list opened from the menu arrives as a full path (docs/APPS.md, "opens"). */
-    const char *from_menu = argc > 1 && argv[1][0] == '/' ? argv[1] : NULL;
-    bool direct = from_menu && !tv_is_list(from_menu) && tv_list_open(&single, from_menu) && single.channels == 1;
 
     struct kit_list rows = { .label = home_label, .value = home_value };
     bool redraw = true, warm = false, stay = true;
@@ -1691,15 +1775,24 @@ int main(int argc, char **argv)
             if (current < 0)
                 kit_text_wrap(24, 300, KIT_W - 48, 2, KIT_QUIET,
                               "Add a link, or copy your channel list (.m3u) to MEDIA/WATCH/TV on the card.");
-            kit_status(note ? note : current >= 0 && !have_list ? empty_text() : "");
+            kit_status(note ? note : current >= 0 && !have_list ? empty_text() :
+                       player_failed ? "Couldn't open it." : "");
             kit_help("A OPEN   B EXIT");
             redraw = false;
         }
         if (!warm) {
-            /* Behind the first picture, so neither is waited for. */
             kit_show();
-            radio_warm(&player);
-            rearm();
+            if (!start_services()) {
+                kit_message("TV", "Couldn't load your list");
+                kit_close();
+                return 1;
+            }
+            const char *from_menu = argc > 1 && argv[1][0] == '/' ? argv[1] : NULL;
+            bool direct = from_menu && one_channel(from_menu);
+            if (source_count || *last_name || possible_favorite || from_menu)
+                prepare_player();
+            if (player_failed)
+                redraw = true;
             warm = true;
             char saved[TV_URL];
             read_line("source", saved, sizeof(saved));
@@ -1718,13 +1811,14 @@ int main(int argc, char **argv)
                 use_source(use);
                 redraw = true;
             }
-            if (direct)
-                stay = watch(&single, &first_only, 1, 0);
+            if (direct) {
+                stay = watch(&single, NULL, 1, 0);
+                tv_list_close(&single);
+            }
             continue;
         }
         if (meter.tour_ms && have_list && net == NET_UP && list.channels) {
-            view_all(-1, NULL);
-            stay = watch(&list, view, view_count, 0);
+            stay = watch(&list, NULL, list.channels, 0);
             read_last();
             redraw = true;
             continue;
@@ -1747,20 +1841,18 @@ int main(int argc, char **argv)
             break;
         case R_FAVORITES:
             stay = favorite_list();
+            tv_list_close(&favorites);
             break;
         case R_ALL:
-            view_all(-1, NULL);
-            stay = channel_list("TV / ALL CHANNELS");
+            stay = channel_list("TV / ALL CHANNELS", -1, NULL);
             break;
         case R_GROUPS:
             stay = group_list();
             break;
         case R_SEARCH: {
             static char word[64];
-            if (kit_ask("SEARCH", "Part of the channel's name", word, sizeof(word), 0) && *word) {
-                view_all(-1, word);
-                stay = channel_list("TV / SEARCH");
-            }
+            if (kit_ask("SEARCH", "Part of the channel's name", word, sizeof(word), 0) && *word)
+                stay = channel_list("TV / SEARCH", -1, word);
             break;
         }
         case R_LISTS:

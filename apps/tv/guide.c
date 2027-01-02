@@ -221,8 +221,8 @@ static int in_order(const void *a, const void *b)
 struct tv_guide *tv_guide_open(const char *path)
 {
     struct stat st;
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0 || fstat(fd, &st) || st.st_size <= 0 || st.st_size > 32 << 20) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > 32 << 20) {
         if (fd >= 0)
             close(fd);
         return NULL;

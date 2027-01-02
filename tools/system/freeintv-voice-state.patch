@@ -1,0 +1,35 @@
+FreeIntv. Leave the runtime pointers out of saved speech state.
+Same terms as the changed source, GPL-2.0-or-later.
+
+--- a/src/ivoice.c
++++ b/src/ivoice.c
+@@ -58,6 +58,7 @@
+ #define FIFO_ADDR    (0x1800 << 3)      /* SP0256 address of speech FIFO.   */
+ 
+ #include <assert.h>
++#include <stddef.h>
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -75,7 +76,11 @@
+ 
+ void ivoiceSerialize(struct ivoiceSerialized *data)
+ {
+-    memcpy(&data->main, &intellivoice, sizeof(intellivoice));
++    /* Only the fields before cur_buf belong to the saved machine. Keep
++     * the space used in older states, without storing process addresses. */
++    const size_t saved = offsetof(ivoice_t, cur_buf);
++    memcpy(&data->main, &intellivoice, saved);
++    memset((unsigned char *)&data->main + saved, 0, sizeof(data->main) - saved);
+     data->ivoiceBufferSize = ivoiceBufferSize;
+     memcpy(data->ivoiceBuffer, ivoiceBuffer, sizeof(ivoiceBuffer));
+ }
+@@ -83,7 +88,7 @@
+ void ivoiceUnserialize(const struct ivoiceSerialized *data)
+ {
+     // Copies everything except the pointers
+-    memcpy(&intellivoice, &data->main, (unsigned char *) &intellivoice.cur_buf - (unsigned char *) &intellivoice);
++    memcpy(&intellivoice, &data->main, offsetof(ivoice_t, cur_buf));
+     ivoiceBufferSize = data->ivoiceBufferSize;
+     memcpy(ivoiceBuffer, data->ivoiceBuffer, sizeof(ivoiceBuffer));
+ }

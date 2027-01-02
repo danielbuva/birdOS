@@ -1,0 +1,17 @@
+Adapted from libretro/prosystem-libretro 79145790d2f8b68f37e0fc4efec045a73d819467 (GPL-2.0-or-later).
+Keep the set of mappings that read or write extra save RAM unchanged.
+
+--- a/core/Cartridge.c
++++ b/core/Cartridge.c
+@@ -191,7 +191,10 @@
+          cartridge_type = CARTRIDGE_TYPE_SUPERCART;
+       else if(header[54] == 4 || header[54] == 5 || header[54] == 6 || header[54] == 7)
+          cartridge_type = CARTRIDGE_TYPE_SUPERCART_RAM;
+-      else if(header[54] == 8 || header[54] == 9 || header[54] == 10 || header[54] == 11)
++      /* Some A78 headers mark ROM bank 6 with bit 4. POKEY (bit 0)
++       * and bank switching (bit 1) are independent of this choice.
++       * Keep the original mapping for mixed or unknown extensions. */
++      else if((header[54] & 0xfc) == 8 || (header[54] & 0xfc) == 16)
+          cartridge_type = CARTRIDGE_TYPE_SUPERCART_ROM;
+       else
+          cartridge_type = CARTRIDGE_TYPE_NORMAL;

@@ -41,7 +41,7 @@ MODELS = {
             set_aside alike note_newer cd_memory fetch send answer"""),
         "apps/player/play-saves.h": ("f", "battery_copy battery_step command_event resume_begin state_load saves_close"),
         SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue requeue_failed any_refused nobody_plays drain_saves"),
-        SYSTEM + "bird-save.h": ("f", "bird_save_room bird_save_begin bird_save_chunk"),
+        SYSTEM + "bird-save.h": ("f", "bird_ram_repeats bird_save_room bird_save_begin bird_save_chunk"),
         SYSTEM + "bird-room.h": ("a", ""),
         SYSTEM + "exfat-deleted-name.patch": ("a", ""),
         SYSTEM + "bird-handover.patch": ("a", ""),
@@ -56,7 +56,7 @@ MODELS = {
         "tools/system/check-claims-psp.cpp": ("a", ""),
     },
     "tools/power-model": {
-        SYSTEM + "bird-standby.c": ("f", """hdmi hear waking held play_on stay_awake stay_on protected saves_complete poweroff standby
+        SYSTEM + "bird-standby.c": ("f", """hdmi hear waking held play_on stay_awake stay_on protected saves_complete poweroff standby sound_away pause_app resume_app
             restore resume main charging forget_asked unsaid keep_saves"""),
         SYSTEM + "bird-deep.h": ("f", "deep_allowed deep_unwatched deep_sleep"),
         SYSTEM + "bird-dev.c": ("f", "picture_moved"),
@@ -93,7 +93,9 @@ MODELS = {
         SYSTEM + "bird-audio.c": ("f", "choose_profile level_routes codec_done wait_for_codec find_cards tv_check hdmi_event hdmi_watch place_stream node_available"),
         SYSTEM + "h700-tv.patch": ("a", ""),
         SYSTEM + "bird-gain.c": ("f", "current allowed apply main"),
-        SYSTEM + "bird-standby.c": ("f", "mute unmute restore"),
+        SYSTEM + "bird-standby.c": ("f", "mute unmute restore sound_away pause_app"),
+        "apps/player/play-sound.h": ("f", "sound_hold sound_let_go"),
+        "apps/player/bird-play.c": ("f", "menu_input commands"),
         SYSTEM + "bird-amp.h": ("f", "amp_off amp_back"),
     },
     "tools/game-model": {

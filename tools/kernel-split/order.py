@@ -330,12 +330,19 @@ def first_part(early, waiter, patched, moment, following, later=()):
     return front
 
 
-def longer(ahead, late, sizes, room):
+def longer(ahead, late, sizes, room, trailing=()):
     """The middle part with what comes next, up to ROOM bytes in all, and the rest."""
     room -= sum(sizes[name] for name in ahead)
     for n, name in enumerate(late):
         room -= sizes[name]
         if room < 0:
+            # The patcher compares an address with bird_middle_end. Keep
+            # that boundary on ordinary code so that a table or cold
+            # fragment cannot alias the address in the linked reader audit.
+            # Leave the last function with its trailing data. Keep every
+            # relative order and never grow the middle past the limit.
+            while n and late[n] in trailing:
+                n -= 1
             return ahead + late[:n], late[n:]
     return ahead + late, []
 
@@ -551,7 +558,8 @@ def fronts(tree, obj, middle=None, tables_in_middle=False, onward=False):
             print(f'middle data: {len(added)} sections, {sum(sections[i]["sh_size"] for i in added)} bytes')
         first = [key[i] for i in parts]
         if first and middle:
-            first, order = longer(first, order, {key[i]: s['sh_size'] for i, s in enumerate(sections) if i in key}, middle)
+            trailing = {key[i] for i in placed if i in objects or i in cold}
+            first, order = longer(first, order, {key[i]: sections[i]['sh_size'] for i in key}, middle, trailing)
         return ([key[i] for i in sorted((plain - some - set(apart_too[name])) & patched)],
                 [key[i] for i in sorted(plain - some - set(apart_too[name]) - patched)], order, soon_end, driven, files, first)
     return {name: lists(name, some) for name, some in late.items()}

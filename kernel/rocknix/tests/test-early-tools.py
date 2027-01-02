@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The early archive's smaller BusyBox (small_tools in early.sh) lacks nothing that a script run from that archive calls."""
+"""The early archive's smaller BusyBox lacks nothing that a script run from that archive calls."""
 from pathlib import Path
 import re
 
@@ -8,7 +8,10 @@ STOCK = ROOT / "kernel/rocknix/stock-root"
 recipe = (ROOT / "tools/system/early.sh").read_text()
 listed = re.sub(r"#.*", "", (ROOT / "tools/system/early-tools-off.txt").read_text()).split()
 assert len(listed) == len(set(listed))
-assert re.findall(r"^small_tools=(.*)$", recipe, re.M) == ["0"], "on only after a complete guest start and a card repair"
+assert recipe.count(" /recipe/early-tools-off.txt)") == 1
+assert 'grep -qx "CONFIG_$option=y" src/.config' in recipe
+assert 'ln -s busybox usr/bin/bc' not in recipe
+assert 'echo "$applets  ../applets" | sha256sum -c -' in recipe
 
 NAMES = {"FLASH_ERASEALL": "flash_eraseall", "NBDCLIENT": "nbd-client", "ETHER_WAKE": "ether-wake"}
 gone = {NAMES.get(option, option.lower()) for option in listed

@@ -51,6 +51,9 @@ change.
 - A wake releases the output that standby muted, even when a headset has taken over by then. The
   [sound model](../tools/sound-model/README.md) checks who holds the codec and who muted what.
 - A stream that starts before any card waits for one.
+- The optional [small player](../apps/player/README.md) gives up the sound chip for alarms
+  even in the game menu or guide. Standby checks that the player released its lock before
+  freezing it. If the request was lost, standby tries again while the screen is off.
 - A stream that asked not to be moved stays silent if its output disappears.
 - Local clients get full access. There are no sandboxed clients to restrict.
 

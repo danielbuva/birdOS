@@ -1,4 +1,4 @@
-# What small_tools=1 in early.sh leaves out of the early archive's BusyBox.
+# What early.sh leaves out of the early archive's BusyBox.
 # No script that runs from the archive names one of these, except the pinned
 # /init for a start over the network, which this device doesn't have.
 # test-early-tools.py checks both. SYSTEM's BusyBox keeps them all.

@@ -31,5 +31,5 @@ dabefe36b3bfbb8a  tools/music/bird-music.c:message
 1ea355f256b019ca  tools/music/bird-music.c:keep
 bd01cb32dc26cc5c  tools/music/bird-music.c:keep_awake
 0c149ae87ed9d799  tools/system/bird-standby.c:play_on
-866e6f52e39087a2  tools/system/bird-standby.c:standby
+30e0fa663717cdad  tools/system/bird-standby.c:standby
 0a07f10ba93a6480  tools/system/bird-standby.c:restore

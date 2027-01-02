@@ -56,11 +56,11 @@ def archive(files, compression=zipfile.ZIP_DEFLATED):
     return out.getvalue()
 
 
-def converted(data, folder):
+def converted(data, folder, app=APP):
     (folder / "in.wsz").write_bytes(data)
     out = folder / "skin.bin"
     out.unlink(missing_ok=True)
-    result = subprocess.run([sys.executable, "-I", "-B", APP / "skin.py", out, folder / "in.wsz"],
+    result = subprocess.run([sys.executable, "-I", "-B", app / "skin.py", out, folder / "in.wsz"],
                             capture_output=True, text=True, timeout=60)
     assert result.returncode in (0, 1), result.stderr
     assert "Traceback" not in result.stderr, result.stderr
@@ -70,11 +70,64 @@ def converted(data, folder):
 def skins(folder):
     own = skin.block(skin.load())
     assert len(own) == 4 * (2 + 24 + 4 + sum(w * h for _, w, h in skin.SHEETS))
-    (folder / "size.c").write_text(
-        '#include <stdint.h>\n#include <stdio.h>\ntypedef uint8_t u8;typedef uint32_t u32;typedef uint64_t u64;\n'
-        '#include "skin.h"\nint main(void){printf("%zu",sizeof(struct wb_skin));return 0;}\n')
-    subprocess.run(["gcc", "-I", APP, "-o", folder / "size", folder / "size.c", "-w"], check=True)
-    assert int(subprocess.run([folder / "size"], capture_output=True, check=True).stdout) == len(own)
+    # A broken replacement must never disturb the skin the player is drawing.
+    (folder / "check.c").write_text(r"""
+#define main player_main
+#include "deck.c"
+#undef main
+#include <assert.h>
+int main(void)
+{
+    assert(read_skin("own"));
+    assert(!read_skin("short") && !read_skin("long") && !read_skin("bad"));
+    assert(wb_whole(skin, sizeof(*skin)) && skin->text != 0x102030);
+    assert(read_skin("other") && skin->text == 0x102030);
+    strcpy(home, ".");
+    strcpy(app, ".");
+    char chosen[PATH_SIZE];
+    assert(!mkfifo("state", 0600));
+    assert(!read_state(chosen, sizeof(chosen)) && !read_skin("state"));
+    assert(!convert_skin("state") && !song_file("state"));
+    assert(!unlink("state"));
+    strcpy(chosen_skin, "good.wsz");
+    strcpy(skins[1], "missing.wsz");
+    skin_count = 2;
+    skin_cursor = 0;
+    setenv("BIRD_PYTHON", "/bin/false", 1);
+    next_skin();
+    assert(!strcmp(chosen_skin, "good.wsz") && skin->text == 0x102030);
+    next_skin();
+    assert(!strcmp(chosen_skin, "warbler") && skin->text != 0x102030);
+    assert(said_until);
+    said_until = 0;  /* the skin name has disappeared */
+    assert(next_frame(1) == -1 && next_frame(0) == -1);
+    idle = 0;
+    assert(next_frame(1) == TICK_MS);
+    helping = 1;
+    now.bar[0] = 5;
+    assert(next_frame(1) == -1 && next_frame(0) == -1);
+    helping = 0;
+    paused = 1;
+    assert(next_frame(1) == TICK_MS);
+    now.bar[0] = 0;
+    assert(next_frame(1) == -1);
+    say("IN ORDER");
+    set_now();
+    assert(next_frame(1) > TICK_MS);
+    said_until = clock_ms() - 1;
+    assert(next_frame(1) == 0);
+    tick();
+    assert(!said_until && next_frame(1) == -1);
+    setenv("BIRD_WARBLER_MPV", "/bin/false", 1);
+    strcpy(ipc, "check.ipc");
+    assert(!start_mpv(0) && !mpv && sock < 0);
+    assert(waitpid(-1, NULL, WNOHANG) < 0 && errno == ECHILD);
+    free(skin);
+}
+""")
+    kit = ROOT / "apps/kit"
+    subprocess.run(["gcc", "-I", APP, "-I", kit, "-o", folder / "check", folder / "check.c",
+                    kit / "bird-kit.c", kit / "qrcodegen.c", "-lm"], check=True)
 
     # A skin made of our own sheets in another tone comes back as that.
     drawn = skin.load()
@@ -89,6 +142,11 @@ def skins(folder):
     assert got and len(got) == len(want) and got != want
     header = struct.unpack_from("<30I", got)
     assert header[2] == 0x010203 and header[26:30] == (0x102030, 0x405060, 0, 0xFFFFFF)
+    for name, data in (("own", own), ("other", got), ("short", got[:-1]),
+                       ("long", got + b"x"), ("bad", bytes(4) + got[4:])):
+        (folder / name).write_bytes(data)
+    (folder / "own.skin").write_bytes(own)
+    subprocess.run([folder / "check"], cwd=folder, check=True, timeout=5)
     first = struct.unpack_from("<I", got, 120)[0]
     assert first == drawn["sheets"]["MAIN"][0] ^ 0x202020
 
@@ -98,8 +156,22 @@ def skins(folder):
     assert time.monotonic() - start < 20
 
     # Only one picture: the rest stays ours.
-    got = converted(archive({"main.bmp": files["Some Folder/MAIN.BMP"]}), folder)
+    partial = archive({"main.bmp": files["Some Folder/MAIN.BMP"], "pledit.txt": files["pledit.txt"],
+                       "viscolor.txt": files["viscolor.txt"]})
+    got = converted(partial, folder)
     assert got[-400:] == want[-400:] and got[120:124] != want[120:124]
+    # The installed block can supply the other windows without the generator.
+    built = folder / "built"
+    built.mkdir()
+    for name in ("skin.py", "skin.h"):
+        shutil.copy(APP / name, built)
+    (built / "own.skin").write_bytes(own)
+    if sys.byteorder == "little":
+        assert converted(partial, folder, built) == got
+        assert (built / "own.skin").read_bytes() == own
+    shutil.copy(APP / "own_skin.py", built)
+    (built / "own.skin").write_bytes(own[:-1])
+    assert converted(partial, folder, built) == got
 
     # Refused, with nothing written.
     for bad in (b"not a zip", archive({}), archive({"readme.txt": "x"}),
@@ -138,9 +210,6 @@ def skins(folder):
 
 
 def player(folder):
-    if not shutil.which("mpv") or not shutil.which("ffmpeg"):
-        print("skip - no mpv or ffmpeg, the player did not run")
-        return
     from try_app import App
     kit = ROOT / "apps" / "kit"
     subprocess.run(["gcc", "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-U_FORTIFY_SOURCE",
@@ -152,12 +221,59 @@ def player(folder):
     for name in ("skin.py", "own_skin.py", "skin.h"):
         shutil.copy(APP / name, app)
     (app / "own.skin").write_bytes(skin.block(skin.load()))
+    env = dict(BIRD_HOME=str(home), BIRD_APP=str(app), BIRD_MEDIA=str(media), BIRD_WARBLER_RUN=str(run),
+               BIRD_WARBLER_AO="--ao=null", BIRD_WARBLER_LIGHT=str(folder / "none"),
+               BIRD_PYTHON=sys.executable)
+    empty = folder / "empty"
+    empty.mkdir()
+    marker = folder / "unexpected-player"
+    marker.write_text('#!/bin/sh\ntouch "$BIRD_HOME/started"\nexit 1\n')
+    marker.chmod(0o755)
+    deck = App([str(folder / "deck")], env={**env, "BIRD_HOME": str(empty), "BIRD_WARBLER_MPV": str(marker)})
+    for button in ("a", "a", "r1", "r2", "y", "up", "b", "b"):
+        deck.press(button)
+    assert deck.end() == 0
+    assert not (empty / "started").exists()
+    assert "volume 85" in (empty / "state").read_text() and "eq 1" in (empty / "state").read_text()
+
+    # This player cannot finish starting until A has closed the help card.
+    warm = folder / "warm"
+    warm.mkdir()
+    (warm / "item.wav").touch()
+    (warm / "last").write_text(str(warm / "item.wav"))
+    slow = warm / "player"
+    slow.write_text(f"""#!{sys.executable}
+import os, time
+from pathlib import Path
+home = Path(os.environ['BIRD_HOME'])
+(home / 'starting').touch()
+end = time.monotonic() + 4
+while time.monotonic() < end:
+    if (home / 'help-seen').exists():
+        (home / 'closed').touch()
+        break
+    time.sleep(0.01)
+raise SystemExit(1)
+""")
+    slow.chmod(0o755)
+    deck = App([str(folder / "deck")], env={**env, "BIRD_HOME": str(warm), "BIRD_WARBLER_MPV": str(slow)})
+    try:
+        for name, key in (("starting", "a"), ("closed", "b")):
+            end = time.monotonic() + 5
+            while not (warm / name).exists():
+                assert time.monotonic() < end and deck.process.poll() is None
+                time.sleep(0.01)
+            deck.press(key)
+    finally:
+        code = deck.end()
+    assert code == 1  # the player failed, and B dismissed its error
+    if not shutil.which("mpv") or not shutil.which("ffmpeg"):
+        print("skip - no mpv or ffmpeg, playback did not run")
+        return
+    env["BIRD_WARBLER_MPV"] = shutil.which("mpv")
     for i, tone in ((1, 220), (2, 2000)):
         subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", f"sine=f={tone}:d=20",
                         "-metadata", f"title=Tone {i}", media / f"LISTEN/Album/0{i}.mp3"], check=True)
-    env = dict(BIRD_HOME=str(home), BIRD_APP=str(app), BIRD_MEDIA=str(media), BIRD_WARBLER_RUN=str(run),
-               BIRD_WARBLER_AO="--ao=null", BIRD_WARBLER_LIGHT=str(folder / "none"),
-               BIRD_WARBLER_MPV=shutil.which("mpv"), BIRD_PYTHON=sys.executable)
     deck = App([str(folder / "deck"), str(media / "LISTEN/Album/01.mp3")], env=env)
 
     def lit_bars():

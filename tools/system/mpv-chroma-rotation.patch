@@ -1,0 +1,44 @@
+From ca7aeb71ee30f73b516a2cfc1b7afca9c10d75c5
+From: na-na-hi
+Subject: video/out/gpu/video: fix chroma offset rotation matrix calculation
+
+Upstream: https://github.com/mpv-player/mpv/commit/ca7aeb71ee30f73b516a2cfc1b7afca9c10d75c5
+Source pin: 02254b92dd237f03aa0a151c2a68778c4ea848f9
+Backport: normalize the reversed angle modulo 360 for v0.38 get_transform.
+License: upstream LGPL-2.1-or-later source notices retained.
+
+diff --git a/video/out/gpu/video.c b/video/out/gpu/video.c
+--- a/video/out/gpu/video.c
++++ b/video/out/gpu/video.c
+@@ -898,7 +898,10 @@ static void pass_get_images(struct gl_video *p, struct video_image *vimg,
+ 
+         if (type == PLANE_CHROMA) {
+             struct gl_transform rot;
+-            get_transform(0, 0, p->image_params.rotate, true, &rot);
++            // Reverse the rotation direction here because the different
++            // coordinate system of chroma offset results in rotation
++            // in the opposite direction.
++            get_transform(0, 0, (360 - p->image_params.rotate) % 360, t->flipped, &rot);
+ 
+             struct gl_transform tr = chroma;
+             gl_transform_vec(rot, &tr.t[0], &tr.t[1]);
+@@ -908,15 +911,13 @@ static void pass_get_images(struct gl_video *p, struct video_image *vimg,
+ 
+             // Adjust the chroma offset if the real chroma size is fractional
+             // due image sizes not aligned to chroma subsampling.
+-            struct gl_transform rot2;
+-            get_transform(0, 0, p->image_params.rotate, t->flipped, &rot2);
+-            if (rot2.m[0][0] < 0)
++            if (rot.m[0][0] < 0)
+                 tr.t[0] += dx;
+-            if (rot2.m[1][0] < 0)
++            if (rot.m[1][0] < 0)
+                 tr.t[0] += dy;
+-            if (rot2.m[0][1] < 0)
++            if (rot.m[0][1] < 0)
+                 tr.t[1] += dx;
+-            if (rot2.m[1][1] < 0)
++            if (rot.m[1][1] < 0)
+                 tr.t[1] += dy;
+ 
+             off[n] = tr;

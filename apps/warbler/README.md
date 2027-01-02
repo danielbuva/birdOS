@@ -41,6 +41,12 @@ One mpv plays. While the panel is lit a second one decodes the same file into a 
 of the first, and the app measures 19 bands of that. The sound that is heard goes through
 nothing for it.
 
+The Deck help page draws before it needs a skin or a song list. Its buttons
+stay live while it waits for the player. With no animation in view, input or
+a player event wakes the page. A skin change reads and validates the new
+block before giving up the old one. The drawing uses that block directly.
+If the change fails the current skin and choice survive.
+
 ## Your own skin
 
 Copy a classic skin file (`.wsz`) into `MEDIA/LISTEN/Warbler/` on the card. One skin is used by

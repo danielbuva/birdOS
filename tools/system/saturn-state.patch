@@ -150,7 +150,14 @@ index dec1db1..2322655 100644
  int YabSaveStateStream(FILE *fp)
  {
     u32 i;
-@@ -1618,6 +1706,7 @@ int YabSaveStateStream(FILE *fp)
+@@ -1596,4 +1684,5 @@ int YabSaveStateStream(FILE *fp)
+-   if ((buf = (u8 *)malloc(totalsize)) == NULL)
++   // The core can leave the whole preview blank. Never serialize old heap bytes.
++   if ((buf = (u8 *)calloc(1, totalsize)) == NULL)
+    {
+       return -2;
+    }
+@@ -1618,6 +1707,7 @@ int YabSaveStateStream(FILE *fp)
     SaveMovieInState(fp, check);
  
     i += StateFinishHeader(fp, offset);
@@ -158,7 +165,7 @@ index dec1db1..2322655 100644
  
     // Go back and update size
     fseek(fp, 8, SEEK_SET);
-@@ -1691,6 +1780,7 @@ int YabLoadStateStream(FILE *fp)
+@@ -1691,6 +1781,7 @@ int YabLoadStateStream(FILE *fp)
     int curroutputheight;
     int movieposition;
     int temp;
@@ -166,7 +173,7 @@ index dec1db1..2322655 100644
     u32 temp32;
  	int test_endian;
  
-@@ -1769,6 +1859,9 @@ int YabLoadStateStream(FILE *fp)
+@@ -1769,6 +1860,9 @@ int YabLoadStateStream(FILE *fp)
        return -3;
     }
     Cs2LoadState(fp, version, chunksize);

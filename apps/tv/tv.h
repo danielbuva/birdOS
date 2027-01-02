@@ -53,7 +53,7 @@ bool tv_favorite(const char *dir, const struct tv_list *l, const struct tv_chann
 bool tv_is_favorite(const char *dir, const struct tv_list *l, const struct tv_channel *c);
 /* Writes one channel to path, whole or not at all. */
 bool tv_channel_write(const char *path, const struct tv_list *l, const struct tv_channel *c);
-/* More than one channel: a list. Reads only the start of a big file. */
+/* More than one channel, or a file of at least 64 KiB: a list. */
 bool tv_is_list(const char *path);
 
 /* master: the text at base. 1: out is the variant to play instead. 0: not a

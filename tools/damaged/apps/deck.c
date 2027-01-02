@@ -20,13 +20,12 @@ static void folders(void)
 
 static int keeping(void *data)
 {
-    char chosen[PATH_SIZE];
     folders();
-    read_state(chosen, sizeof(chosen));
+    read_state(chosen_skin, sizeof(chosen_skin));
     find_skins();
     for (int i = 0; i < skin_count; i++)
-        if (!strcmp(chosen, skins[i]))
-            skin_now = i;
+        if (!strcmp(chosen_skin, skins[i]))
+            skin_cursor = i;
     if (data)
         volume = 50;
     save_state();
@@ -74,8 +73,7 @@ static int playing_it(void *data)
     folders();
     if (!own_skin())
         return 3;
-    char chosen[PATH_SIZE];
-    read_state(chosen, sizeof(chosen));
+    read_state(chosen_skin, sizeof(chosen_skin));
     find_skins();
     kit_open(0);
     cursor = gather("/storage/media/LISTEN/Set/Song 2.mp3");

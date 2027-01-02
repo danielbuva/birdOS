@@ -58,7 +58,7 @@
 #define PERF_RECORD RUN "/perf.state" /* a game's power mode, while it has changed something (bird-perf.h) */
 #define AWAKE RUN "/stay-awake"
 #define AWAKE_JOBS RUN "/stay-awake-jobs" /* a download (bird-jobs.h) */
-#define SMALL_PLAYER "/storage/bird-data/Bird/dev/small-player"
+#define PLAYER_SOUND "/run/bird-player.sound" /* locked while the small player has the sound chip */
 #define SCOPE "/usr/bin/bird-scope"
 #define GAIN "/usr/bin/bird-gain"
 #define SYSTEMCTL "/usr/bin/systemctl"
@@ -110,7 +110,7 @@ static const char *online[] = { CPU "/cpu1/online", CPU "/cpu2/online", CPU "/cp
 static volatile sig_atomic_t wake = -1;
 static int events = -1, inputs = -1, sessions = -1;
 static int grabs[64], pad_index = -1;
-static bool paused, pad_only;
+static bool paused, pad_only, sound_busy;
 static bool off; /* the power button is held, or the battery is empty: switch off now */
 /* "power empty" (docs/LOW_BATTERY.md): what the pipe said so far. Once the
  * switch-off for an empty battery is under way nothing on it cancels. */
@@ -444,25 +444,48 @@ static int command(int ms, bool cancel, char *out, char *const args[])
 
 #define run(ms, cancel, ...) command(ms, cancel, NULL, (char *const[]){ __VA_ARGS__, NULL })
 
-/* The small player (apps/player) plays straight to the sound chip. Paused with it open, an
- * alarm would stay silent. It takes it back by itself once it goes on. */
-static void sound_away(void)
+/* A player frozen with the sound chip open can silence an alarm. Keep its
+ * lock through the freeze, even if its sound thread has yet to start. */
+static int sound_away(void)
 {
     struct sockaddr_in to = { .sin_family = AF_INET, .sin_port = htons(55355), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
-    struct timespec turns = { 0, 40000000 };
-    int fd = exists(SMALL_PLAYER) ? socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0) : -1;
-    if (fd < 0)
-        return;
-    if (sendto(fd, "BIRD_SOUND_AWAY", 15, MSG_DONTWAIT, (struct sockaddr *)&to, sizeof(to)) == 15)
-        nanosleep(&turns, NULL);
-    close(fd);
+    int held = open(PLAYER_SOUND, O_RDONLY | O_CREAT | O_CLOEXEC, 0600);
+    if (held < 0)
+        return -1;
+    if (!flock(held, LOCK_SH | LOCK_NB))
+        return held;
+    /* Only a conflicting lock means we have to wait. The player can't
+     * open the chip without one, even when /run is full. */
+    if (errno != EWOULDBLOCK) {
+        close(held);
+        return -1;
+    }
+    int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (fd >= 0) {
+        sendto(fd, "BIRD_SOUND_AWAY", 15, MSG_DONTWAIT, (struct sockaddr *)&to, sizeof(to));
+        close(fd);
+        int64_t end = now() + 500;
+        while (remaining(end) && !waking()) {
+            if (!flock(held, LOCK_SH | LOCK_NB))
+                return held;
+            usleep(5000);
+        }
+    }
+    close(held);
+    sound_busy = true;
+    return -1;
 }
 
 static void pause_app(void)
 {
+    sound_busy = false;
     if (exists(SESSION) && !waking()) {
-        sound_away();
+        int held = sound_away();
+        if (sound_busy)
+            return;
         int result = run(2000, true, SCOPE, "pause");
+        if (held >= 0)
+            close(held);
         paused = result == 0;
         if (result == 2)
             fputs("bird-standby: foreground identity or freezer unavailable\n", stderr);
@@ -1405,10 +1428,14 @@ static bool standby(enum policy policy, struct settings s)
         }
         struct pollfd p[] = { { wake, POLLIN, 0 }, { events, POLLIN, 0 } };
         int wait = s.timed ? remaining(end) : -1;
+        if (sound_busy && (wait < 0 || wait > 1000))
+            wait = 1000;
         if (by_cable && (unplugged || wait < 0 || wait > CABLE_GONE / 2))
             wait = CABLE_GONE / 2;
         if (poll(p, 2, wait) < 0 || p[0].revents)
             break;
+        if (sound_busy && !p[1].revents)
+            pause_app();
         if (p[1].revents & POLLIN)
             changes();
     }

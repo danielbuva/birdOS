@@ -150,15 +150,12 @@ def main():
     put(added/"check/report", REPORT)
     put(work/"pull.c", PULL)
     run("aarch64-linux-gnu-gcc", "-O2", "-static", "-Wall", "-Werror", work/"pull.c", "-o", added/"check/pull")
-    last, more = (added/"opt/bird/bird-hand-over").read_text(), "$B cp /check/pull /run/bird/check/\n"
+    bench.check_files["pull"] = ""
     for item in options.other:
         name, file = item.split("=", 1)
+        bench.check_files[name] = PLACES[name]
         # As the build writes its own name into the supervisor.
         put(added/"check"/name, Path(file).read_bytes().replace(b"RELEASE_ID=v0.0.0-unbuilt", b"RELEASE_ID="+bench.release.encode()), 0o755)
-        more += f"$B cp /check/{name} /run/bird/check/ && $B mount --bind /run/bird/check/{name} /sysroot{PLACES[name]} || echo 'CHECK FAIL no {name}' >/dev/ttyS0\n"
-    mark = "$B mount --bind /run/bird/check/game"
-    assert last.count(mark) == 1
-    put(added/"opt/bird/bird-hand-over", last.replace(mark, more+mark), 0o755)
     if not (work/"card-ready").exists():
         # The card's first start makes its lists and more. The one after it is an ordinary one.
         text = bench.start("first", bench.copy("new", "ready"), "whole", limit=600)

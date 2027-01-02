@@ -11,8 +11,8 @@ HERE=Path(__file__).resolve().parent
 ROOT=HERE.parents[2]
 KIT=ROOT/"apps/kit"
 cc=shutil.which("cc")
-if not cc:
-    print("SKIP: native compiler required")
+if not cc or sys.platform != "linux":
+    print("SKIP: app kit redraw requires a C compiler, Linux input headers and ELF section collection")
     sys.exit(77)
 scenarios=(("move",None),)
 with tempfile.TemporaryDirectory(prefix="bird-games-redraw-") as tmp:

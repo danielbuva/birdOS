@@ -1,0 +1,64 @@
+From 7c2368d0af154c1a0461d5e9c37943ddeacc2756
+From: libretroadmin
+Subject: Fix RGB565 green channel packing
+
+Upstream: https://github.com/libretro/a5200/commit/7c2368d0af154c1a0461d5e9c37943ddeacc2756
+Source pin: 526404072821bb2021fab16f8c5dbbca300512c8
+License: upstream GPL-2.0-or-later (License.txt).
+
+diff --git a/libretro/a5200_osk.c b/libretro/a5200_osk.c
+--- a/libretro/a5200_osk.c
++++ b/libretro/a5200_osk.c
+@@ -6,13 +6,13 @@
+ 
+ /* Colours taken from the Atari 5200 controller:
+  * > Yellow: #FFF133 */
+-#define OSK_TEXT_COLOUR   ((0xFF >> 3) << 11 | (0xF1 >> 3) << 6 | (0x33 >> 3))
++#define OSK_TEXT_COLOUR   ((0xFF >> 3) << 11 | (0xF1 >> 2) << 5 | (0x33 >> 3))
+ /* > Button black: #494949 */
+-#define OSK_BUTTON_COLOUR ((0x49 >> 3) << 11 | (0x49 >> 3) << 6 | (0x49 >> 3))
++#define OSK_BUTTON_COLOUR ((0x49 >> 3) << 11 | (0x49 >> 2) << 5 | (0x49 >> 3))
+ /* > Casing black:  #2D2D2B */
+-#define OSK_FRAME_COLOUR  ((0x2D >> 3) << 11 | (0x2D >> 3) << 6 | (0x2B >> 3))
++#define OSK_FRAME_COLOUR  ((0x2D >> 3) << 11 | (0x2D >> 2) << 5 | (0x2B >> 3))
+ /* > Logo silver: #F3F3F3 */
+-#define OSK_CURSOR_COLOUR ((0xF3 >> 3) << 11 | (0xF3 >> 3) << 6 | (0xF3 >> 3))
++#define OSK_CURSOR_COLOUR ((0xF3 >> 3) << 11 | (0xF3 >> 2) << 5 | (0xF3 >> 3))
+ /* > Background is pure black */
+ #define OSK_BG_COLOUR     0
+ 
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -269,11 +269,11 @@ enum frame_blend_method
+                                                                                                       \
+          /* Unpack colours */                                                                         \
+          uint16_t r_curr     = (color_curr >> 11) & 0x1F;                                             \
+-         uint16_t g_curr     = (color_curr >>  6) & 0x1F;                                             \
++         uint16_t g_curr     = (color_curr >>  5) & 0x3F;                                             \
+          uint16_t b_curr     = (color_curr      ) & 0x1F;                                             \
+                                                                                                       \
+          uint16_t r_prev     = (color_prev >> 11) & 0x1F;                                             \
+-         uint16_t g_prev     = (color_prev >>  6) & 0x1F;                                             \
++         uint16_t g_prev     = (color_prev >>  5) & 0x3F;                                             \
+          uint16_t b_prev     = (color_prev      ) & 0x1F;                                             \
+                                                                                                       \
+          /* Mix colors */                                                                             \
+@@ -286,7 +286,7 @@ enum frame_blend_method
+          uint16_t r_out      = (r_mix > r_curr) ? r_mix : r_curr;                                     \
+          uint16_t g_out      = (g_mix > g_curr) ? g_mix : g_curr;                                     \
+          uint16_t b_out      = (b_mix > b_curr) ? b_mix : b_curr;                                     \
+-         uint16_t color_out  = r_out << 11 | g_out << 6 | b_out;                                      \
++         uint16_t color_out  = r_out << 11 | g_out << 5 | b_out;                                      \
+                                                                                                       \
+          /* Assign colour and store for next frame */                                                 \
+          *(prev++)           = color_out;                                                             \
+@@ -510,7 +510,7 @@ static void initialise_palette(void)
+       g = (uint8_t)((a5200_palette_ntsc[i] & 0x00FF00) >>  8);
+       b = (uint8_t)((a5200_palette_ntsc[i] & 0x0000FF)      );
+ 
+-      a5200_palette_rgb565[i] = (r >> 3) << 11 | (g >> 3) << 6 | (b >> 3);
++      a5200_palette_rgb565[i] = (r >> 3) << 11 | (g >> 2) << 5 | (b >> 3);
+    }
+ }
+ 

@@ -82,9 +82,9 @@ be34fdbff613ab75  tools/apps/sync/sync_engine.py:cd_memory
 6d9bbdac15109e37  tools/apps/sync/sync_engine.py:fetch
 76f15f6c64154487  tools/apps/sync/sync_engine.py:send
 180e43714958b3bd  tools/apps/sync/sync_engine.py:answer
-94cc202dc101ba5d  apps/player/play-saves.h:battery_copy
-7b54c77057f24987  apps/player/play-saves.h:battery_step
-170d3d1036973dfe  apps/player/play-saves.h:command_event
+52fed96399fffed5  apps/player/play-saves.h:battery_copy
+9c469d0f85f7a09f  apps/player/play-saves.h:battery_step
+5f1dbe80e4d9ac51  apps/player/play-saves.h:command_event
 f235b82bc73eee0a  apps/player/play-saves.h:resume_begin
 fe68d3c0791c3a0f  apps/player/play-saves.h:state_load
 d33c4f7f43efec01  apps/player/play-saves.h:saves_close
@@ -98,6 +98,7 @@ b2034a780a184935  tools/system/bird-save-queue.h:write_save
 08107999592164f2  tools/system/bird-save-queue.h:any_refused
 26dcbb23ccaac0cc  tools/system/bird-save-queue.h:nobody_plays
 0cd13febe612a960  tools/system/bird-save-queue.h:drain_saves
+5928a2fa1a581bad  tools/system/bird-save.h:bird_ram_repeats
 8ad4808174c96819  tools/system/bird-save.h:bird_save_room
 b0256078e9846c7f  tools/system/bird-save.h:bird_save_begin
 b5e5965fd8bf8ce8  tools/system/bird-save.h:bird_save_chunk

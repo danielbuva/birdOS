@@ -34,6 +34,14 @@ Search, Lists. A list with a program guide (`url-tvg`, XMLTV, also gzipped) show
 A film or episode in a list (`.mp4`, `.mkv` and so on) pauses with A and winds with left and right.
 The sleep timer and **Picture** (Auto or Best) are on the first page.
 
+## Opening a list
+
+Home can draw before the channel list is opened. A plain list uses the order
+of the file. Only a search or a group needs an index. Favorites are read once
+each, so an unreadable one need not hide the others. With no channels yet, TV
+waits for a list before starting the player. A failed player start leaves a
+message and the next channel can start a new player.
+
 ## Speed
 
 A stream often comes in several sizes, named in a "master" playlist. Given that playlist, the

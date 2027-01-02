@@ -234,7 +234,7 @@ def compile_plan(plan):
             "source_graph": source_graph,
             "recipe": {n: digest(HERE/n) for n in (
                 "boot.sources", "armhf.sources", "armhf.sh", "armhf_defconfig", "armhf.mk",
-                "assets.sh", "build.sh", "compose.sh", "providers.sh", "port-libs.sh", "ports.sha256",
+                "assets.sh", "build.sh", "compose.sh", "providers.sh", "port-libs.sh", "port-openal.sh", "ports.sha256",
                 "packs.py", "release_inputs.py", "portmaster-tools.sh", "sdl-resolution.c")},
             "routing": {n: digest(components.HERE/n) for n in (
                 "components.py", "selection.py", "split.py", "pack-mount.sh")},

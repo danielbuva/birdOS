@@ -29,6 +29,8 @@ typedef uint8_t u8;
 typedef uint32_t u32;
 enum { SCREEN_MOST = 1024, SAY_W = MENU_PANEL_WIDTH, SAY_H = 48 };
 
+#include "play-row.h"
+
 struct picture { uint32_t handle, fb; uint8_t *map; size_t bytes; unsigned shape; };
 static struct {
     int fd;
@@ -46,7 +48,7 @@ static struct {
     float aspect;
     int x, y, vw, vh;                   /* zoomed it can be larger than the panel */
     int left, top, right, bottom;       /* the part of that which is on it */
-    uint16_t column[SCREEN_MOST];
+    struct play_row row;
     struct bird_zoom zoom;
     int zoomed;                         /* what the numbers above were made for: level, right, up */
     uint32_t *around;                   /* a bezel, the size of the panel. Made once for a place */
@@ -304,8 +306,8 @@ static void shape(unsigned w, unsigned h)
     screen.top = y > 0 ? y : 0;
     screen.right = x + vw < (int)screen.width ? x + vw : (int)screen.width;
     screen.bottom = y + vh < (int)screen.height ? y + vh : (int)screen.height;
-    for (int i = screen.left; i < screen.right; i++)
-        screen.column[i] = (uint16_t)((2 * (i - x) + 1) * (uint64_t)w / (2 * (unsigned)vw));
+    if (screen.right > screen.left)
+        play_row_plan(&screen.row, w, (unsigned)vw, screen.left - x, screen.right - screen.left);
 }
 
 static void row_pixels(uint32_t *to, const uint8_t *from, unsigned w, enum retro_pixel_format format)
@@ -329,9 +331,9 @@ static void row_pixels(uint32_t *to, const uint8_t *from, unsigned w, enum retro
  * picture's own memory is slow to read and quick to write in one go. */
 static void draw(struct picture *p, const uint8_t *frame, unsigned w, unsigned h, size_t pitch, enum retro_pixel_format format)
 {
-    static uint32_t line[4096], row[SCREEN_MOST];
+    static uint32_t line[4096 + 3], row[SCREEN_MOST];
     unsigned last = UINT32_MAX;
-    if (w > 4096)
+    if (!w || !h || w > 4096)
         return;
     shape(w, h);
     if (p->shape != screen.shape) {
@@ -344,16 +346,17 @@ static void draw(struct picture *p, const uint8_t *frame, unsigned w, unsigned h
             memset(p->map, 0, p->bytes);
         p->shape = screen.shape;
     }
+    if (screen.right <= screen.left || screen.bottom <= screen.top)
+        return;
     uint8_t *to = p->map + (size_t)screen.top * screen.pitch + screen.left * 4;
     for (int y = screen.top; y < screen.bottom; y++, to += screen.pitch) {
         unsigned from = (unsigned)((2 * (y - screen.y) + 1) * (uint64_t)h / (2 * (unsigned)screen.vh));
         if (from != last) {
             row_pixels(line, frame + from * pitch, w, format);
-            for (int x = screen.left; x < screen.right; x++)
-                row[x] = line[screen.column[x]];
+            play_row_copy(&screen.row, row, line, screen.right - screen.left);
             last = from;
         }
-        memcpy(to, row + screen.left, (size_t)(screen.right - screen.left) * 4);
+        memcpy(to, row, (size_t)(screen.right - screen.left) * 4);
     }
     if (screen.say_until) {
         if (now_ns(CLOCK_MONOTONIC) > screen.say_until)

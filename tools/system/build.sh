@@ -59,6 +59,7 @@ PY
             [[ -f $prefix && ! -L $prefix && ! -e $output && ! -L $output ]] || exit 2
             set -- "$cmd"
         elif [[ $# != 1 ]]; then exit 2; fi ;;
+    fetch-armhf) [[ $# = 1 ]] || exit 2; mkdir -p "$inputs/providers" ;;
     select-packs) [[ $# -ge 2 ]] || exit 2 ;;
     cores|fetch-cores)
         for core in "${@:2}"; do

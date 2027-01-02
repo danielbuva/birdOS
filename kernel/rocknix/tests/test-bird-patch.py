@@ -208,6 +208,55 @@ class UpsMemory(unittest.TestCase):
         self.assertLess(peak, 3 * size, f"UPS XOR record heap peak: {peak} bytes")
 
 
+class VcdiffMemory(unittest.TestCase):
+    def test_large_target_copy_has_bounded_heap(self):
+        # Original, uncompressed VCDIFF windows; not an xdelta3 oracle.
+        def number(value):
+            parts = [value & 127]
+            value >>= 7
+            while value:
+                parts.append((value & 127) | 128)
+                value >>= 7
+            return bytes(reversed(parts))
+
+        def delta(expected, data, instructions, addresses, source_length=0):
+            kind = 5 if source_length else 4       # source window and Adler32
+            segment = number(source_length) + number(0) if source_length else b""
+            body = (number(len(expected)) + b"\0" + number(len(data))
+                    + number(len(instructions)) + number(len(addresses))
+                    + struct.pack(">I", zlib.adler32(expected)) + data + instructions + addresses)
+            return b"\xd6\xc3\xc4\0\0" + bytes([kind]) + segment + number(len(body)) + body
+
+        size = 16 << 20
+        seed = bytes(range(251))
+        original_hash = hashlib.sha256(seed).digest()
+        repeated = (seed * (size // len(seed) + 1))[:size]
+        half = repeated[:size // 2]
+        for name, expected, data, instructions, source_length, limit in (
+                ("run", b"a" * size, b"a", b"\0" + number(size), 0, 3 * size // 2),
+                ("repeat", repeated, seed,
+                 b"\x01" + number(len(seed)) + b"\x13" + number(size - len(seed)),
+                 0, 3 * size // 2),
+                ("source-crossing", repeated, b"", b"\x13" + number(size),
+                 len(seed), 3 * size // 2),
+                ("nonoverlap", half + half, half,
+                 b"\x01" + number(len(half)) + b"\x13" + number(len(half)),
+                 0, 5 * size // 2)):
+            with self.subTest(name=name):
+                patch = delta(expected, data, instructions, b"" if name == "run" else number(0), source_length)
+                with tempfile.NamedTemporaryFile() as out:
+                    tracemalloc.start()
+                    try:
+                        self.assertTrue(PATCH.vcdiff(patch, seed, out, PATCH.nothing))
+                        peak = tracemalloc.get_traced_memory()[1]
+                    finally:
+                        tracemalloc.stop()
+                    out.seek(0)
+                    self.assertEqual(hashlib.sha256(out.read()).digest(), hashlib.sha256(expected).digest())
+                self.assertEqual(hashlib.sha256(seed).digest(), original_hash)
+                self.assertLess(peak, limit, f"VCDIFF target-copy heap peak: {peak} bytes")
+
+
 class Formats(unittest.TestCase):
     def setUp(self):
         self.work = pathlib.Path(tempfile.mkdtemp(prefix="bird-patch-"))
@@ -274,6 +323,20 @@ class Formats(unittest.TestCase):
         with zipfile.ZipFile(packed, "w") as archive:
             archive.writestr("Quest.sfc", ORIGINAL)
         self.assertEqual(self.apply("Quest.bps", bps(), packed), (True, CHANGED))
+
+    @unittest.skipUnless(XDELTA, "xdelta3 is not installed")
+    def test_large_reference_target_copy(self):
+        # Original, highly repetitive input; no commercial ROM or disc data.
+        seed = bytes(range(251))
+        original = (seed * 100) + b"original source"
+        expected = (seed * ((16 << 20) // len(seed) + 1))[:16 << 20]
+        self.game.write_bytes(original)
+        target = self.work / "target"
+        target.write_bytes(expected)
+        made = self.work / "reference"
+        subprocess.run([XDELTA, "-e", "-f", "-S", "none", "-s", self.game, target, made], check=True)
+        self.assertEqual(self.apply("Quest.xdelta", made.read_bytes()), (True, expected))
+        self.assertEqual(self.game.read_bytes(), original)
 
     def test_disc_patch_checks_the_disc(self):
         disc = self.work / "Disc.bin"

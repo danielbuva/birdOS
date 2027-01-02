@@ -22,6 +22,10 @@ int main(int argc, char **argv)
 {
     struct tv_list l;
     char a[TV_URL], b[256], c[300], d[TV_URL], e[96];
+    if (argc == 3 && !strcmp(argv[1], "is-list")) {
+        printf("%d\n", tv_is_list(argv[2]));
+        return 0;
+    }
     if (argc > 2 && !strcmp(argv[1], "list")) {
         if (!tv_list_open(&l, argv[2]))
             return 1;

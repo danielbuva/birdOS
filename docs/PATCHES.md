@@ -29,6 +29,11 @@ is listed again is looked at). **The price is storage**, a second copy of each p
 
 ### A copy against patching in memory at each launch
 
+For large BPS and VCDIFF copies that repeat earlier output, `bird-patch.py` doubles
+the written span in place. The same operation fills a long VCDIFF run from its
+first byte. The mapped BPS destination or the existing VCDIFF window holds
+the result. The decoder still checks the bounds, output size and any checksum.
+
 RetroArch can patch IPS, BPS and UPS in memory. **The handheld figures are estimates:** RetroArch's own appliers
 (pinned source) were timed on a 2.3 GHz PC and taken 5 to 8 times slower; the card reads 23.8 MB/s
 ([SD_CARD](SD_CARD.md)).

@@ -1,18 +1,21 @@
 --- a/libretro-common/streams/rzip_stream.c
 +++ b/libretro-common/streams/rzip_stream.c
-@@ -28,6 +28,11 @@
+@@ -28,6 +28,14 @@
  
  #include <streams/rzip_stream.h>
  
 +#ifdef HAVE_THREADS
 +#include <rthreads/rthreads.h>
++#ifdef BIRD_LIBDEFLATE
++#include <libdeflate.h>
++#endif
 +#include <sys/resource.h>
 +#endif
 +
  /* Current RZIP file format version */
  #define RZIP_VERSION 1
  
-@@ -544,6 +549,99 @@
+@@ -544,6 +552,120 @@
     return true;
  }
  
@@ -35,16 +38,25 @@
 +static void rzipstream_wide_worker(void *arg)
 +{
 +   struct rzip_wide *wide = (struct rzip_wide*)arg;
++#ifdef BIRD_LIBDEFLATE
++   struct libdeflate_decompressor *inflate = libdeflate_alloc_decompressor();
++#else
 +   const struct trans_stream_backend *backend = wide->stream->inflate_backend;
++   void *inflate = backend->stream_new();
++#endif
 +   uint32_t chunk         = wide->stream->chunk_size;
 +   uint8_t *in            = (uint8_t*)malloc(chunk * 2);
-+   void *inflate          = backend->stream_new();
 +   bool ok                = in && inflate;
 +
 +   for (;;)
 +   {
 +      uint8_t head[RZIP_CHUNK_HEADER_SIZE], *out;
-+      uint32_t got = 0, put = 0, packed = 0, want;
++      uint32_t packed = 0, want;
++#ifdef BIRD_LIBDEFLATE
++      size_t got = 0;
++#else
++      uint32_t got = 0, put = 0;
++#endif
 +
 +      slock_lock(wide->lock);
 +      wide->failed |= !ok;
@@ -66,13 +78,25 @@
 +      if (!want)
 +         break;
 +
++#ifdef BIRD_LIBDEFLATE
++      /* Every chunk is a complete zlib stream. Require its exact output size
++       * and the full input, including the checksum. On failure the regular
++       * reader retries the whole read from its starting position. */
++      ok = libdeflate_zlib_decompress_ex(inflate, in, packed, out, want,
++            &got, NULL) == LIBDEFLATE_SUCCESS && got == packed;
++#else
 +      backend->set_in(inflate, in, packed);
 +      backend->set_out(inflate, out, want);
 +      ok = backend->trans(inflate, true, &got, &put, NULL) && got == packed && put == want;
++#endif
 +   }
 +
++#ifdef BIRD_LIBDEFLATE
++   libdeflate_free_decompressor(inflate);
++#else
 +   if (inflate)
 +      backend->stream_free(inflate);
++#endif
 +   free(in);
 +}
 +
@@ -112,7 +136,7 @@
  /* Reads (a maximum of) 'len' bytes from an RZIP file.
   * Returns actual number of bytes read, or -1 in
   * the event of an error */
-@@ -561,6 +659,25 @@
+@@ -561,6 +683,25 @@
     if (!stream->is_compressed)
        return filestream_read(stream->file, data, len);
  
@@ -138,7 +162,7 @@
     /* Process input data */
     while (_len > 0)
     {
-@@ -805,6 +922,143 @@
+@@ -805,6 +946,143 @@
     return true;
  }
  
@@ -282,7 +306,7 @@
  /* Writes 'len' bytes to an RZIP file.
   * Returns actual number of bytes written, or -1
   * in the event of an error */
-@@ -816,6 +1070,21 @@
+@@ -816,6 +1094,21 @@
     if (!stream || !stream->is_writing || !data)
        return -1;
  

@@ -118,6 +118,13 @@ for line in closed.splitlines():
     assert card.check(options, closed.replace(line, ''), [absent, present], {})
 late = closed.replace('card test: DATA closed\n', '') + 'card test: DATA closed\n'
 assert card.check(options, late, [absent, present], {})
+# A direct UART write from the kernel once overtook the queued tty line.
+# Keep the assertion strict even though the restarted disk can look clean.
+reason = "the card can't be read in the background\n"
+done = "card test: DATA closed\n"
+assert card.check(options, closed.replace(done + reason, reason + done), [absent, present], {})
+assert card.CLOSE_DATA.index('!umount("/data")') < card.CLOSE_DATA.index(done.strip()) < \
+    card.CLOSE_DATA.index('tcdrain(') < card.CLOSE_DATA.index('reboot(')
 print('ok - require the last close on the start that lost the card read')
 
 # Each command has to be reachable by itself and on both sides of
@@ -128,7 +135,7 @@ def rows(sizes):
     struct.pack_into('<Q2I', fast, 48, left + 1024, left, 0)
 
     def row(name, path, word, moved, change, **options):
-        return name, path, options
+        return name, path, dict(options, args=change)
 
     return list(card.cases(row, str, front, table, fast, archive, {}))
 
@@ -165,7 +172,14 @@ assert card.payload_sectors(image, bytes(1280 + 80000 + 90000), plan) == (2, 3, 
 for sizes in ((10000,), (40000,), (40000, 60123, 65000)):
     trials = rows(sizes)
     plan = trials[0][2]['plan']
-    assert len(trials) == len({name for name, _, _ in trials}) == 9 * len(plan) + (21 if len(plan) > 1 else 15)
+    assert len(trials) == len({name for name, _, _ in trials}) == 9 * len(plan) + (24 if len(plan) > 1 else 18)
+    power = {name: t for name, path, t in trials if path == 'fast' and 'bird.late_wait=' in t['args']}
+    assert set(power) == {'TF1 Linux sleeps', 'TF1 Linux refuses sleep', 'TF1 Linux switches off'}
+    assert all('test: code stays on the card' in t['lines'] for t in power.values())
+    assert power['TF1 Linux refuses sleep']['spoiled'][2:] == (plan[-1][0] * 512, 14)
+    assert 'slept=-1' in power['TF1 Linux refuses sleep']['lines']
+    assert 'slept=6' in power['TF1 Linux sleeps']['lines']
+    assert 'reboot: Power down' in power['TF1 Linux switches off']['lines']
     data = [(path, t) for _, path, t in trials if t.get('close_data')]
     assert len(data) == 1 and data[0][0] == 'U-Boot'
     assert data[0][1]['spoiled'][2:] == (plan[-1][0] * 512, 16)

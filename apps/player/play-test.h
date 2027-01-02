@@ -22,6 +22,20 @@ static void test_play(void)
                 pictures += play.drew;
             }
             pad.buttons = 0;
+        } else if (!strcmp(word, "alarm")) {
+            int sockets[2], old = play.socket;
+            sound_end();
+            if (!sound_hold())
+                puts("chip unavailable");
+            else if (!socketpair(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK, 0, sockets)) {
+                play.socket = sockets[0];
+                if (send(sockets[1], "BIRD_SOUND_AWAY", 15, 0) == 15 && !menu_input(-1) &&
+                    sound.lock < 0 && sound.away)
+                    puts("alarm in menu");
+                close(sockets[0]);
+                close(sockets[1]);
+                play.socket = old;
+            }
         } else if (!strcmp(word, "save"))
             slot_save(play_settings.ints.state_slot);
         else if (!strcmp(word, "load"))
@@ -48,6 +62,8 @@ static void test_play(void)
             leave();
         else if (!strcmp(word, "over"))         /* as after a pad has come */
             go_on_there("no");
+        else if (!strcmp(word, "written"))
+            battery_join();
         else if (!strcmp(word, "tick")) {       /* the ten seconds are over, and the writer is through */
             battery_join();
             battery.next = 0;
@@ -55,7 +71,8 @@ static void test_play(void)
         } else if (!strcmp(word, "battery")) {  /* and a second later nothing has changed */
             for (int i = 0; i < 2; i++) {
                 battery.next = 0;
-                battery.pictures = 1;
+                if (battery.pictures)
+                    battery.pictures = 1;
                 battery_step();
                 battery_join();
             }

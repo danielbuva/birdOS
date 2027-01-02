@@ -539,14 +539,20 @@ Anything that isn't an ordinary whole file, such as a damaged, cut or oddly pack
 which alone decides whether to refuse it.
 
 This is for every position RetroArch opens, at a start and in a game. Small ones stay with one thread.
+In the [apps recipe](../tools/system/apps.sh) each worker has its own
+[libdeflate](https://github.com/ebiggers/libdeflate) decoder. It checks the zlib header and checksum,
+the bytes consumed and the exact size of the result. A short read, a failed check or a failed allocation
+leaves the ordinary zlib reader in charge. The library is linked into the program. It has no service to start.
 
 Host: 27 MB, 8 MB packed, 25.2 ms before and 9.1 after (middle of 21). [check-unpack.py](../tools/system/check-unpack.py)
-reads 129 whole, damaged and unusual files in four step sizes with and without the threads: the same bytes and
-the same refusals, also under the thread and address sanitizers.
+reads whole, damaged and unusual files in four step sizes with and without the threads. It compares the
+bytes and the refusals. Give it the patched RetroArch tree and `--libdeflate DIR` with the host's
+`libdeflate.a` and `libdeflate.h` in that directory to check the new reader. Without that argument it
+checks the threaded zlib reader.
 
 On C, positions of real games in memory, unpacked by a test program with the same code (ms, middle of 33): Dreamcast, 28 MB, 290 with one
 thread, 150 with two, 105 with three, 83 with four. Saturn, 9 MB: 79, 42, 30 and 24. With nothing in memory the Dreamcast one takes 331 and 185,
-because then the card sets the pace. A library that unpacks faster (libdeflate) brings three threads to 63 and 19. It isn't in birdOS.
+because then the card sets the pace. With libdeflate the three threads took 63 and 19 in that test.
 
 **Writing** goes the same way for a position of more than 1 MB. On B a Dreamcast position was on the card 2.8 s after leaving, 2.5 of
 them behind the menu, almost all of it zlib on one core. Until then a power off waits and the next start reads the copy in RAM.

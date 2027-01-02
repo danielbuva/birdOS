@@ -688,15 +688,31 @@ MORE = r"""    property("loader", T "chosen/bird,boot-loader");
     printf("word=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x10c / 4]);
     printf("cleared=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);
     /* With code still on the card, sleep or switch off. */
-    klogctl(3, log, sizeof log - 1);
+    int used = klogctl(3, log, sizeof log - 1);
+    log[used > 0 ? used : 0] = 0;
     if (strstr(log, "check.restart=1") && rtc != MAP_FAILED && !rtc[0x100 / 4]) {      /* once */
         rtc[0x100 / 4] = 1;
         reboot(RB_AUTOBOOT);
     }
-    if (strstr(log, "bird.late_wait=") && !strstr(log, "bird.late_wait=3")) {
-        for (int i = 0; i < 1000 && !strstr(log, "test: code stays"); i++) usleep(10000), klogctl(3, log, sizeof log - 1);
+    /* Only test_wait_end installs the wake hook and final notifier. On a
+     * slow host the loader may already have read everything. In that case
+     * a freeze would wait forever and power-off would test nothing. */
+    int sleep_test = strstr(log, "bird.late_wait=1") != NULL;
+    int off_test = strstr(log, "bird.late_wait=2") != NULL;
+    int wait_for_load = !off_test;
+    if (sleep_test || off_test) {
+        const char marker[] = "test: code stays on the card";
+        for (int i = 0; i < 1000 && !strstr(log, marker); i++) {
+            usleep(10000);
+            used = klogctl(3, log, sizeof log - 1);
+            log[used > 0 ? used : 0] = 0;
+        }
+        if (!strstr(log, marker)) {
+            puts("late test not armed");
+            wait_for_load = sleep_test = off_test = 0;
+        }
     }
-    if (strstr(log, "bird.late_wait=1")) {
+    if (sleep_test) {
         int f = open("/sys/power/state", O_WRONLY);
         printf("slept=%d\n", (int)write(f, "freeze", 6));
         f = open("/dev/mmcblk0", O_RDONLY);
@@ -704,9 +720,14 @@ MORE = r"""    property("loader", T "chosen/bird,boot-loader");
         printf("then=%d\n", (int)read(f, log, 1 << 19));
     }
     /* Linux reads the rest of its code when it likes. */
-    for (int i = 0; i < 6000 && klogctl(3, log, sizeof log - 1) > 0 && strstr(log, "bird.late_") && !strstr(log, "bird.late_wait=2") && !strstr(log, "bird-late: all"); i++) usleep(10000);
+    for (int i = 0; wait_for_load && i < 6000; i++) {
+        used = klogctl(3, log, sizeof log - 1);
+        log[used > 0 ? used : 0] = 0;
+        if (!(strstr(log, "bird.late_")) || strstr(log, "bird-late: all")) break;
+        usleep(10000);
+    }
 """
-THEN = r"""    if (strstr(log, "bird.late_wait=2")) klogctl(8, 0, 8), reboot(RB_POWER_OFF);
+THEN = r"""    if (off_test) klogctl(8, 0, 8), reboot(RB_POWER_OFF);
 """
 
 
@@ -1046,7 +1067,7 @@ def main():
         if SPLIT_CARD:
             wait = '    /* Linux reads the rest of its code when it likes. */'
             assert source.count(wait) == 1
-            source = '#define _GNU_SOURCE\n#include <signal.h>\n#include <sys/signalfd.h>\n' + source
+            source = '#define _GNU_SOURCE\n#include <signal.h>\n#include <sys/signalfd.h>\n#include <termios.h>\n' + source
             source = source.replace(wait, split_card.RECLEAR + split_card.CLOSE_DATA + wait)
             source = source.replace('    int n = klog', split_card.READ_CARD + '    int n = klog')
         (work / 'init.c').write_text(source)
@@ -1418,6 +1439,8 @@ def main():
                 bad.append('restarted by the loader\'s watchdog')
             for line in re.findall(r'bird-late: (?:all|test).*', text) if options.get('split') else ():
                 print('   ' + line)
+            if 'late test not armed' in text:
+                bad.append('kernel did not arm the late-code power test')
             bad += [f'no line {line!r}' for line in options.get('lines', ()) if not re.search(line, text)]
             bad += [f'a line {line!r}' for line in options.get('never', ()) if re.search(line, text)]
             if options.get('reset') is not None:      # Linux's first command to a card that it takes over is 13

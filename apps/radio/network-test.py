@@ -116,6 +116,19 @@ fi
 printf '%s\\n' failed >>"$TEST_CURL_CALLS"
 exit 22
 """)
+    # Exercise a working local player independently from Wi-Fi. A failed
+    # launch has its own status line and a separate retry test.
+    (tools / "mpv").write_text(f"""#!{sys.executable}
+import socket, sys
+path, = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--input-ipc-server=")]
+with socket.socket(socket.AF_UNIX) as listener:
+    listener.bind(path)
+    listener.listen()
+    connection, _ = listener.accept()
+    with connection:
+        while connection.recv(4096):
+            pass
+""")
     for tool in tools.iterdir():
         tool.chmod(0o755)
     return tools
@@ -129,7 +142,7 @@ def environment(folder, tools, language, status):
     env = {"PATH": f"{tools}:{os.environ['PATH']}",
            "BIRD_HOME": str(folder / "home"), "BIRD_MEDIA": str(folder / "media"),
            "BIRD_RADIO_RUN": str(folder / "run"), "BIRD_RADIO_CURL": str(tools / "curl"),
-           "BIRD_RADIO_MPV": "/bin/false", "BIRD_RADIO_KEEPER": "/nonexistent",
+           "BIRD_RADIO_MPV": str(tools / "mpv"), "BIRD_RADIO_KEEPER": "/nonexistent",
            "BIRD_RADIO_LID_SETTING": str(folder / "lid"),
            "TEST_WIFI": status, "TEST_CURL_CALLS": str(calls),
            "TEST_LOST": str(folder / "lost"), "TEST_REJOIN": str(folder / "rejoin"),

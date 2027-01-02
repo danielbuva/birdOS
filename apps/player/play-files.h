@@ -15,6 +15,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <zlib.h>
+#ifdef BIRD_LIBDEFLATE
+#include <libdeflate.h>
+#endif
 
 #define PLAY_FILE_MOST (512LL << 20)
 enum { RZIP_HEAD = 20, RZIP_PIECE = 131072, RZIP_PIECE_MOST = 64 << 20 };
@@ -217,6 +220,33 @@ static const char *ending_of(const char *path)
     return dot ? dot + 1 : "";
 }
 
+/* Stored and deflated entries both have a CRC. A deflated one is a raw
+ * stream, with no zlib header. The result must fill the given size exactly. */
+static bool zip_contents(unsigned method, const uint8_t *in, uint32_t packed, uint8_t *out, uint32_t whole, uint32_t crc)
+{
+    if (method) {
+#ifdef BIRD_LIBDEFLATE
+        struct libdeflate_decompressor *d = libdeflate_alloc_decompressor();
+        bool ok = d && libdeflate_deflate_decompress(d, in, packed, out, whole, NULL) == LIBDEFLATE_SUCCESS;
+        libdeflate_free_decompressor(d);
+#else
+        z_stream z = { .next_in = (Bytef *)in, .avail_in = packed, .next_out = out, .avail_out = whole };
+        if (inflateInit2(&z, -MAX_WBITS) != Z_OK)
+            return false;
+        bool ok = inflate(&z, Z_FINISH) == Z_STREAM_END && z.total_out == whole;
+        inflateEnd(&z);
+#endif
+        if (!ok)
+            return false;
+    } else
+        memcpy(out, in, whole);
+#ifdef BIRD_LIBDEFLATE
+    return libdeflate_crc32(0, out, whole) == crc;
+#else
+    return crc32_z(0, out, whole) == crc;
+#endif
+}
+
 /* The only file in a .zip that this core plays. More than one, or anything rare
  * (encrypted, over 4 GB, another method): NULL, and RetroArch gets the game. */
 static uint8_t *unzip_game(const uint8_t *zip, int64_t size, const char *endings, char *name, size_t room, size_t *length)
@@ -259,15 +289,7 @@ static uint8_t *unzip_game(const uint8_t *zip, int64_t size, const char *endings
     uint8_t *out = body + packed <= size && (method || packed == whole) ? malloc(whole + 1) : NULL;
     if (!out)
         return NULL;
-    bool ok = true;
-    if (method) {
-        z_stream z = { .next_in = (Bytef *)zip + body, .avail_in = packed, .next_out = out, .avail_out = whole };
-        ok = inflateInit2(&z, -MAX_WBITS) == Z_OK;
-        ok = ok && inflate(&z, Z_FINISH) == Z_STREAM_END && z.total_out == whole;
-        inflateEnd(&z);
-    } else
-        memcpy(out, zip + body, whole);
-    if (!ok || crc32_z(0, out, whole) != crc) {
+    if (!zip_contents(method, zip + body, packed, out, whole, crc)) {
         free(out);
         return NULL;
     }

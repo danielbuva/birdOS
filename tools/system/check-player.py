@@ -3,7 +3,7 @@
 """The small player against RetroArch, on a computer: the same cores, games and saves.
 
 usage: check-player.py --retroarch FILE --cores FOLDER [--run "qemu-aarch64 -L ..."]
-                       [--cc "cc FLAGS"] [CORE...]
+                       [--cc "cc FLAGS"] [--previous-cores FOLDER] [CORE...]
 
 FILE is birdOS's RetroArch with its null drivers (for snes9x its null video driver must
 say that it draws, RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, or that run never ends), FOLDER holds *_libretro.so for the
@@ -11,6 +11,8 @@ same machine. The games are those of save-count/rom.py: each picture changes bat
 memory in a way that only the count explains, so a file alone says how far a game got
 and whether any of it is old or torn. Every check goes both ways: what one program
 leaves, the other goes on from, through the claim that the card's writer takes over.
+With --previous-cores, also run RetroArch on the older binaries in that folder
+and the player on the current ones, checking the battery and resume in both directions.
 """
 import argparse
 import os
@@ -126,10 +128,13 @@ class Card:
         assert p.returncode == status, (self.core, p.returncode, self.log[-3000:])
         return self.settle(env, writer)
 
-    def retroarch(self, frames, writer=True, extra=()):
+    def retroarch(self, frames, writer=True, extra=(), *, cores=None):
         env = self.start(writer)
+        if cores is None:
+            cores = self.ask.cores
+        env["BIRD_PROVIDER_DIR"] = str(cores)
         p = subprocess.run([*self.ask.run, self.ask.retroarch, "-v", f"--max-frames={frames}", "--config",
-                            self.tmp / "ra.cfg", *extra, "-L", self.ask.cores / f"{self.core}_libretro.so", self.game],
+                            self.tmp / "ra.cfg", *extra, "-L", cores / f"{self.core}_libretro.so", self.game],
                            env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
         self.log = p.stdout + p.stderr
         assert p.returncode == 0, (self.core, p.returncode, self.log[-3000:])
@@ -177,7 +182,7 @@ def check_same(make):
     good(f"240 pictures: battery file and state are RetroArch's, byte for byte ({len(mine[b'MEM '])} bytes)")
 
 
-def check_ways(make):
+def check_ways(make, previous=None):
     """Through the claim in RAM and its writer, and without one."""
     for writer in (True, False):
         card = make()
@@ -185,7 +190,7 @@ def check_ways(make):
         assert bool(card.claim) == writer, card.claim
         n = card.count()[0]
         for i in range(2):
-            card.retroarch(120, writer=writer)
+            card.retroarch(120, writer=writer, cores=previous)
             assert "Resume applied" in card.log, card.log[-2000:]
             m, starts = card.count()
             assert starts == 1 and n < m <= n + 120, (n, m, starts)
@@ -193,7 +198,10 @@ def check_ways(make):
             assert "resume 0" in card.log
             n, starts = card.count()
             assert starts == 1 and m < n <= m + 121, (m, n, starts)
-    good("goes on where RetroArch was left, and RetroArch where it was left, four times each way")
+    if previous:
+        good("both core versions resume each other's state and battery file four times each way")
+    else:
+        good("goes on where RetroArch was left, and RetroArch where it was left, four times each way")
 
 
 def check_slots(make):
@@ -274,10 +282,13 @@ def check_harm(make):
     good("a torn state: the game starts from its battery file, the state is kept")
 
     card.auto.unlink()
-    card.srm.write_bytes(b"#RZIPv\1#" + bytes(40))
+    damaged = b"#RZIPv\1#" + bytes(40)
+    card.srm.write_bytes(damaged)
+    before = set(card.saves.iterdir())
     card.player("run 30", "sum")
-    kept = [p.name for p in card.saves.iterdir() if p != card.srm]
-    assert kept and (card.saves / kept[0]).stat().st_size == 48, kept
+    # Normal .was history can already be present in any directory order.
+    kept = [p for p in card.saves.iterdir() if p not in before and p.is_file() and p.read_bytes() == damaged]
+    assert len(kept) == 1, list(card.saves.iterdir())
     card.srm.write_bytes(data)
     good("a battery file that can't be read is put aside, not written over")
 
@@ -338,6 +349,7 @@ def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument("--retroarch", type=Path, required=True)
     ask.add_argument("--cores", type=Path, required=True)
+    ask.add_argument("--previous-cores", type=Path)
     ask.add_argument("--run", type=shlex.split, default=[])
     ask.add_argument("--cc", type=shlex.split, default=["cc", "-O1", "-g", "-fsanitize=address,undefined"])
     ask.add_argument("--keep", type=Path)
@@ -367,6 +379,12 @@ def main():
                 return Card(tmp, ask, core, zipped)
             for check in CHECKS:
                 check(make)
+            if ask.previous_cores:
+                name = f"{core}_libretro.so"
+                previous = ask.previous_cores.resolve()
+                if (previous / name).samefile(ask.cores / name):
+                    raise ValueError(f"{name} is the same file in both sets")
+                check_ways(make, previous)
     finally:
         if not ask.keep:
             shutil.rmtree(tmp)

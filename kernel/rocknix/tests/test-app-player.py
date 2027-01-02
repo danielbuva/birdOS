@@ -33,6 +33,11 @@ static struct { unsigned char battery[8192]; unsigned count; } m;
 #ifdef CARD     /* A saves as a PlayStation does: 64 pieces of 128 bytes of a card that no state holds, one a picture */
 static unsigned char card[128 * 1024], save;
 static unsigned piece = 64;
+#ifdef SLOW_CARD
+#define WRITE_PIECE (m.count % 15 == 1)
+#else
+#define WRITE_PIECE 1
+#endif
 static retro_input_state_t button;
 #else
 #define card m.battery
@@ -40,7 +45,22 @@ static retro_input_state_t button;
 static retro_video_refresh_t video; static retro_audio_sample_batch_t batch; static retro_input_poll_t look;
 static unsigned short picture[160 * 144]; static short sound[1600];
 unsigned retro_api_version(void) { return RETRO_API_VERSION; }
+#ifdef ASK
+#include <assert.h>
+void retro_set_environment(retro_environment_t f)
+{
+    /* Caps can be queried without data. An output pointer is different. */
+    assert(f(RETRO_ENVIRONMENT_GET_INPUT_BITMASKS, NULL));
+    assert(f(RETRO_ENVIRONMENT_SET_VARIABLE, NULL));
+    assert(!f(RETRO_ENVIRONMENT_GET_LANGUAGE, NULL));
+    for (unsigned i = 0; i < 100; i++) {
+        if (i != RETRO_ENVIRONMENT_SHUTDOWN) f(i, NULL);
+        f(i | 0x10000, NULL);
+    }
+}
+#else
 void retro_set_environment(retro_environment_t f) { (void)f; }
+#endif
 void retro_set_video_refresh(retro_video_refresh_t f) { video = f; }
 void retro_set_audio_sample(retro_audio_sample_t f) { (void)f; }
 void retro_set_audio_sample_batch(retro_audio_sample_batch_t f) { batch = f; }
@@ -50,26 +70,43 @@ void retro_set_input_state(retro_input_state_t f) { button = f; }
 #else
 void retro_set_input_state(retro_input_state_t f) { (void)f; }
 #endif
+#ifdef FAIL_OPEN
+__attribute__((constructor)) static void fail_open(void) { __builtin_trap(); }
+#endif
 void retro_init(void) {} void retro_deinit(void) {}
 void retro_get_system_info(struct retro_system_info *i)
-{ memset(i, 0, sizeof *i); i->library_name = "Fake"; i->library_version = "1"; i->valid_extensions = "gb"; }
+{
+#ifdef FAIL_INFO
+    __builtin_trap();
+#endif
+    memset(i, 0, sizeof *i); i->library_name = "Fake"; i->library_version = "1"; i->valid_extensions = "gb";
+}
 void retro_get_system_av_info(struct retro_system_av_info *a)
 { memset(a, 0, sizeof *a); a->geometry.base_width = a->geometry.max_width = 160; a->geometry.base_height = a->geometry.max_height = 144;
   a->timing.fps = 60; a->timing.sample_rate = 48000; }
 void retro_set_controller_port_device(unsigned p, unsigned d) { (void)p; (void)d; }
 void retro_reset(void) { m.count = 0; }
+#ifdef FAILS
+#include <signal.h>
+bool retro_load_game(const struct retro_game_info *g)
+{ sigset_t held; (void)g; sigemptyset(&held); sigaddset(&held, SIGTERM); sigprocmask(SIG_BLOCK, &held, NULL); FAILS; return true; }
+#else
 bool retro_load_game(const struct retro_game_info *g) { return g && g->size == 4; }
+#endif
 void retro_unload_game(void) {}
 unsigned retro_get_region(void) { return 0; }
 void retro_run(void)
 {
+#ifdef CHECK_HANDLER
+    raise(SIGILL);
+#endif
     look();
     m.count++;
     memcpy(m.battery, "BIRD", 4);
     memcpy(m.battery + 8, &m.count, 4);
 #ifdef CARD
     if (piece == 64 && button(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A)) piece = 0, save = card[8192] + 1;
-    if (piece < 64) memset(card + 8192 + 128 * piece++, save, 128);
+    if (piece < 64 && WRITE_PIECE) memset(card + 8192 + 128 * piece++, save, 128);
 #endif
     for (int i = 1; i < 160 * 144 && !picture[160 * 144 - 1]; i++) picture[i] = (unsigned short)(i * 40503u >> 3 & 0x7fff) | 1;
     picture[0] = (unsigned short)m.count;
@@ -79,8 +116,18 @@ void retro_run(void)
 size_t retro_serialize_size(void) { return sizeof m; }
 bool retro_serialize(void *p, size_t n) { if (n < sizeof m) return false; memcpy(p, &m, sizeof m); return true; }
 bool retro_unserialize(const void *p, size_t n) { if (n < sizeof m) return false; memcpy(&m, p, sizeof m); return true; }
-void *retro_get_memory_data(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? card : NULL; }
-size_t retro_get_memory_size(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? sizeof card : 0; }
+void *retro_get_memory_data(unsigned id) {
+#ifdef SLOW_CARD
+    if (id == RETRO_MEMORY_RTC) return &m.count;
+#endif
+    return id == RETRO_MEMORY_SAVE_RAM ? card : NULL;
+}
+size_t retro_get_memory_size(unsigned id) {
+#ifdef SLOW_CARD
+    if (id == RETRO_MEMORY_RTC) return sizeof m.count;
+#endif
+    return id == RETRO_MEMORY_SAVE_RAM ? sizeof card : 0;
+}
 void retro_cheat_reset(void) {} void retro_cheat_set(unsigned i, bool e, const char *c) { (void)i; (void)e; (void)c; }
 """
 
@@ -138,6 +185,7 @@ class Player(unittest.TestCase):
         (self.tmp / "run").mkdir()
         self.config = self.root / "storage/.config"
         self.state = self.root / "storage/bird-data/Bird/state"
+        (self.root / "run").mkdir(parents=True)
         self.args = [str(self.tmp / "card" / p) for p in ("roms/GB/Game.gb", "Saves", "States")]
         for folder in (self.config / "system/configs", self.config / "retroarch/config/Fake", self.state,
                        self.root / "storage/remappings/Fake", self.tmp / "card/roms/GB", *self.args[1:]):
@@ -207,11 +255,42 @@ class Player(unittest.TestCase):
             (self.state / name).write_text(text)
             self.assertEqual(self.fit(), name)
             (self.state / name).unlink()
+        beside = self.root / "run/bird"     # these sound through the service, beside the game
+        beside.mkdir(parents=True)
+        for name, why in (("music.now", "music that plays on"), ("pip", "a video window")):
+            (beside / name).write_text("paused\n")
+            self.assertEqual(self.fit(), why)
+            (beside / name).unlink()
+        for header, name in (("bird-music.h", '"/music.now"'), ("bird-pip.h", '"/run/bird/pip"')):
+            self.assertIn(name, (ROOT / "tools/system" / header).read_text())
         tv = self.root / "sys/module/bird_tv/parameters/sound"
         tv.parent.mkdir(parents=True)
         for text, why in (("1\n", "a TV"), ("0\n", "bird-play plays this")):
             tv.write_text(text)
             self.assertEqual(self.fit(), why)
+
+    def test_a_core_that_fails_at_the_start_leaves_the_game_to_retroarch(self):
+        for flag in ("-DFAIL_OPEN", "-DFAIL_INFO", "-DFAILS=*(volatile int *)16 = 1", "-DFAILS=__builtin_trap()",
+                     "-DFAILS=extern void abort(void); abort()"):
+            p = self.play("", **self.core(flag))
+            self.assertEqual((p.returncode, p.stdout),
+                             (0, f"RetroArch --bird-session gb gambatte {' '.join(self.args)}\nsettings \n"), p.stderr)
+            self.assertIn("the emulator failed at the game's start", p.stderr)
+            self.assertFalse([f for d in self.args[1:] for f in pathlib.Path(d).iterdir()])
+            self.assertFalse(list((self.tmp / "run").glob("unsaved-*")))
+
+    def test_core_keeps_its_handler(self):
+        # A core may handle a signal for its own use after the first frame.
+        p = self.play("run 3", **self.core("-DFAILS=signal(SIGILL, SIG_IGN)", "-DCHECK_HANDLER"))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("pictures 3 of 3", p.stdout)
+
+    def test_a_start_failure_with_no_log(self):
+        def full_log():
+            os.dup2(os.open("/dev/full", os.O_WRONLY), 2)
+        p = self.play("", before=full_log, **self.core("-DFAILS=raise(SIGSEGV)"))
+        self.assertIn("RetroArch --bird-session", p.stdout)
+        self.assertFalse(list((self.tmp / "run").glob("unsaved-*")))
 
     def test_a_choice_counts_for_its_game(self):
         """What somebody chose for one game must not send every game to RetroArch."""
@@ -323,6 +402,18 @@ class Player(unittest.TestCase):
         return subprocess.run([self.tmp / tool, "--bird-session", "gb", "gambatte", *self.args], env=env,
                               cwd=self.tmp, capture_output=True, text=True, timeout=60, preexec_fn=before)
 
+    def core(self, *flags):
+        cores = self.root / "cores"
+        cores.mkdir(exist_ok=True)
+        subprocess.run([CC, "-shared", "-fPIC", *flags, "-I", PLAYER, self.tmp / "core.c",
+                        "-o", cores / "gambatte_libretro.so"], check=True)
+        return {"BIRD_PROVIDER_DIR": str(cores)}
+
+    def test_empty_environment_requests(self):
+        p = self.play("run 3\n", **self.core("-DASK"))
+        self.assertEqual((p.returncode, self.battery()), (0, 3), p.stderr)
+        self.assertNotIn("RetroArch", p.stdout + p.stderr)
+
     def test_menu_comes_first(self):
         """A button that was held when Menu went down is the game's (docs/GAME_MENU.md#buttons-in-a-game)."""
         source = self.tmp / "order.c"
@@ -358,11 +449,33 @@ int main(void)
         pad.pressed = 0;
         assert(!press(codes[i], 0) && !press(316, 0));
     }
+    /* The left stick is a second D-pad until a game reads it as a stick (docs/TILT.md). */
+    pad.stick = true;
+    pad.low[0] = -100, pad.high[0] = 100, pad.axis[0] = 90;
+    assert(pad_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT));
+    assert(pad_input(0, RETRO_DEVICE_ANALOG, 0, 0) > 20000);
+    assert(!pad_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT));
     puts("ok");
 }
 """)
         subprocess.run([CC, "-O1", "-D_GNU_SOURCE", f"-I{PLAYER}", source, "-o", self.tmp / "order"], check=True)
         self.assertEqual(subprocess.check_output([self.tmp / "order"], text=True), "ok\n")
+
+    def test_sound_during_standby_and_the_menu(self):
+        def alarm(message):
+            p = self.play("alarm\n")
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn(message, p.stdout)
+        alarm("alarm in menu")
+        lease = self.root / "run/bird/standby.scope"
+        lease.parent.mkdir(exist_ok=True)
+        lease.touch()
+        alarm("chip unavailable")
+        lease.unlink()
+        lock = self.root / "run/bird-player.sound"
+        lock.unlink()
+        lock.mkdir()
+        alarm("chip unavailable")
 
     def test_sound_service(self):
         """A fallback sees the same ready socket as PID 1, including a late start."""
@@ -481,6 +594,25 @@ int main(void)
         # Left in the middle of it: this moment, as always.
         self.assertEqual(self.play("run 1 0x100\nrun 23\ntick\nrun 6\n", BIRD_PROVIDER_DIR=str(card)).returncode, 0)
         self.assertEqual(set(file.read_bytes()[8192:16384]), {2, 3})
+
+    def test_a_slow_save_with_a_running_clock(self):
+        """The clock changes on every picture. Its writes cannot rush a different file."""
+        card = self.root / "slow-card"
+        card.mkdir()
+        subprocess.run([CC, "-shared", "-fPIC", "-DCARD", "-DSLOW_CARD", "-I", PLAYER, self.tmp / "core.c",
+                        "-o", card / "gambatte_libretro.so"], check=True)
+        save = pathlib.Path(self.args[1], "Game.srm")
+        clock = save.with_suffix(".rtc")
+        for pictures, expected in ((480, 1), (800, 1), (1080, 2)):
+            with self.subTest(pictures=pictures):
+                save.write_bytes(b"\1" * (128 * 1024))
+                clock.unlink(missing_ok=True)
+                # This core can run hundreds of pictures before the writer gets its first turn.
+                result = self.play(f"run 1 0x100\ntick\nrun 480\nwritten\nrun {pictures - 480}\ncut\n",
+                                   BIRD_PROVIDER_DIR=str(card))
+                self.assertEqual(result.returncode, 9, result.stderr)
+                self.assertEqual(set(save.read_bytes()[8192:16384]), {expected})
+                self.assertEqual(int.from_bytes(clock.read_bytes(), "little"), 481 if pictures < 1020 else 1021)
 
     def test_a_game_that_never_stops_writing_is_saved(self):
         """This core counts in its battery file. Nothing is written by leaving here: the power goes."""

@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #include "tv.h"
 #include "radio.h"
+#include "../kit/bird-read.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -157,7 +158,10 @@ static bool add(struct tv_list *l, const struct tv_channel *c)
     if (l->channels >= CHANNELS_MAX)
         return false;
     if (l->channels == l->room) {
-        int room = l->room ? l->room * 2 : 256;
+        /* A saved favorite or last channel rarely needs a whole page of
+         * slots. Even the shortest address occupies seven bytes. */
+        int first = l->size < 256 * 7 ? (int)(l->size / 7) + 1 : 256;
+        int room = l->room ? l->room * 2 : first;
         struct tv_channel *more = realloc(l->channel, (size_t)room * sizeof(*more));
         if (!more)
             return false;
@@ -256,15 +260,22 @@ bool tv_list_parse(struct tv_list *l, const char *text, size_t size)
     return l->channels > 0;
 }
 
-bool tv_list_open(struct tv_list *l, const char *path)
+static bool read_list(struct tv_list *l, const char *path, bool probe)
 {
     struct stat st;
     memset(l, 0, sizeof(*l));
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
-    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > LIST_MAX) {
+    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
+        (!probe && st.st_size > LIST_MAX)) {
         if (fd >= 0)
             close(fd);
         return false;
+    }
+    /* The old 64 KiB probe treated a full buffer as a list. The size alone
+     * gives the same answer, even for a file too big to open. */
+    if (probe && st.st_size >= 65536) {
+        close(fd);
+        return true;
     }
     /* A copy would cost the list's size again. Updates replace the file by name,
      * so what is mapped never changes under us. */
@@ -280,9 +291,19 @@ bool tv_list_open(struct tv_list *l, const char *path)
     }
     bool ok = tv_list_parse(l, map, (size_t)st.st_size);
     l->mapped = true;
+    if (probe) {
+        bool many = ok && l->channels > 1;
+        tv_list_close(l);
+        return many;
+    }
     if (!ok && !l->stream)
         tv_list_close(l);
     return ok || l->stream;
+}
+
+bool tv_list_open(struct tv_list *l, const char *path)
+{
+    return read_list(l, path, false);
 }
 
 void tv_list_close(struct tv_list *l)
@@ -339,7 +360,7 @@ bool tv_is_file(const char *url)
 bool tv_link_read(const char *path, char *out, size_t size)
 {
     char line[TV_URL];
-    FILE *f = fopen(path, "re");
+    FILE *f = bird_read(path);
     bool found = false;
     for (int i = 0; f && !found && i < 20 && fgets(line, sizeof(line), f); i++) {
         char *s = line;
@@ -360,18 +381,8 @@ bool tv_link_read(const char *path, char *out, size_t size)
 
 bool tv_is_list(const char *path)
 {
-    char head[65536];
-    FILE *f = fopen(path, "re");
-    if (!f)
-        return false;
-    size_t n = fread(head, 1, sizeof(head), f);
-    fclose(f);
-    if (n == sizeof(head))
-        return true;
     struct tv_list l;
-    bool many = tv_list_parse(&l, head, n) && l.channels > 1;
-    tv_list_close(&l);
-    return many;
+    return read_list(&l, path, true);
 }
 
 /* One value of a line: quotes and control characters would end it early. */

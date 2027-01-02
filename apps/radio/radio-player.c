@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #define _GNU_SOURCE
 #include "radio.h"
+#include "player-start.h"
+#include "../kit/bird-read.h"
 #include "../../tools/system/bird-music.h"
 
 #include <errno.h>
@@ -62,8 +64,7 @@ static void lease(struct radio_player *p, bool hold)
 
 static void send_line(struct radio_player *p, const char *line)
 {
-    size_t n = strlen(line);
-    if (p->fd >= 0 && send(p->fd, line, n, MSG_NOSIGNAL | MSG_DONTWAIT) != (ssize_t)n) {
+    if (p->fd >= 0 && !player_send(p->fd, line)) {
         /* A stuck player is a lost player. */
         close(p->fd);
         p->fd = -1;
@@ -91,14 +92,7 @@ static void quit_player(struct radio_player *p)
     }
     if (p->pid > 0) {
         kill(p->pid, SIGTERM);
-        int status;
-        struct timespec step = { 0, 10000000 };
-        int i = 0;
-        while (waitpid(p->pid, &status, WNOHANG) == 0) {
-            if (++i == 100)
-                kill(p->pid, SIGKILL);
-            nanosleep(&step, NULL);
-        }
+        player_finish(p->pid, 1000);
         p->pid = 0;
     }
     p->used = 0;
@@ -108,15 +102,10 @@ static void quit_player(struct radio_player *p)
 }
 
 /* Connects and asks for what the screen follows. */
-static bool follow(struct radio_player *p, const struct sockaddr_un *addr)
+static bool follow(struct radio_player *p, int fd)
 {
-    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (fd < 0 || connect(fd, (const struct sockaddr *)addr, sizeof(*addr))) {
-        if (fd >= 0)
-            close(fd);
+    if (fd < 0)
         return false;
-    }
-    fcntl(fd, F_SETFL, O_NONBLOCK);
     p->fd = fd;
     send_line(p, "{\"command\":[\"observe_property\",1,\"core-idle\"]}\n"
                  "{\"command\":[\"observe_property\",2,\"media-title\"]}\n");
@@ -135,14 +124,13 @@ static bool join_keeper(struct radio_player *p)
         execl(p->keeper, p->keeper, "tell", "up", (char *)NULL);
         _exit(127);
     }
-    int status;
-    if (pid < 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status) || WEXITSTATUS(status))
+    if (player_finish(pid, 3000))
         return false;
     char word[64];
     snprintf(word, sizeof(word), "attach %d radio", (int)getpid());
     if (!bird_music_tell(word))
         return false;
-    return follow(p, &addr);
+    return follow(p, player_connect(&addr));
 }
 
 static bool start_player(struct radio_player *p)
@@ -183,18 +171,10 @@ static bool start_player(struct radio_player *p)
         p->pid = 0;
         return false;
     }
-    /* mpv makes its socket a moment after it starts. */
-    struct timespec step = { 0, 5000000 };
-    for (int i = 0; i < 600; i++) {
-        if (follow(p, &addr))
-            return true;
-        int status;
-        if (waitpid(p->pid, &status, WNOHANG) == p->pid) {
-            p->pid = 0;
-            break;
-        }
-        nanosleep(&step, NULL);
-    }
+    if (follow(p, player_socket(&p->pid, &addr)))
+        return true;
+    player_finish(p->pid, 0);
+    p->pid = 0;
     quit_player(p);
     return false;
 }
@@ -332,7 +312,7 @@ bool radio_leave(struct radio_player *p, const char *title)
 
 void radio_rejoin(struct radio_player *p, const char *url, const char *now)
 {
-    FILE *f = fopen(now, "r");
+    FILE *f = bird_read(now);
     char state[16], title[256], volume[8], games[16], playing[sizeof(p->url)];
     if (!f)
         return;

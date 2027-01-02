@@ -11,8 +11,9 @@ HERE=Path(__file__).resolve().parent
 ROOT=HERE.parents[2]
 KIT=ROOT/"apps/kit"
 cc=shutil.which("cc")
-if not cc:
-    print("SKIP: native compiler required");sys.exit(77)
+if not cc or sys.platform != "linux":
+    print("SKIP: app kit redraw requires a C compiler, Linux input headers and ELF section collection")
+    sys.exit(77)
 scenarios=tuple((kind,None) for kind in ("next","back","all-next","all-back"))
 with tempfile.TemporaryDirectory(prefix="bird-replay-redraw-") as tmp:
     at=Path(tmp);words=at/"words"

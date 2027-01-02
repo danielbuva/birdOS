@@ -191,7 +191,8 @@ static void game_saved(void)
    for (int i = 0; i < 2; i++)
    {
       battery.next = 0;
-      battery.pictures = 1;
+      if (battery.pictures)
+         battery.pictures = 1;
       battery_step();
       battery_join();
    }

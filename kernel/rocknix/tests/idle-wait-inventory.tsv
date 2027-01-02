@@ -47,5 +47,6 @@ apps/shortcuts/shortcuts.c	e = kit_wait(WAIT_MS);
 apps/tv/app.c	struct kit_event e = kit_wait(left > 0 ? (int)left : 0);
 apps/tv/app.c	timerfd_settime(watched[W_TIMER].fd, 0, &t, NULL);
 apps/tv/app.c	watched[W_TIMER].fd = timerfd_create(CLOCK_BOOTTIME, TFD_NONBLOCK | TFD_CLOEXEC);
-apps/warbler-deck/deck.c	struct kit_event event = kit_wait(limit);
+apps/warbler-deck/deck.c	event = kit_wait(next_frame(lit_panel));
+apps/warbler-deck/deck.c	struct kit_event event = kit_wait(ms);
 apps/welcome/welcome.c	struct kit_event e = kit_wait_press(wait);

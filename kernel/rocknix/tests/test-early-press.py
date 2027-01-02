@@ -40,6 +40,11 @@ with tempfile.TemporaryDirectory() as directory:
     # A chord goes down in one report and comes up in one.
     assert press("device", 1, "314+315") == (0, [(1, 314, 1), (1, 315, 1), (0, 0, 0), (1, 314, 0), (1, 315, 0), (0, 0, 0)])
     assert "early-press code=314+315 at_us=" in (tmp / "notes").read_text()
+    start = time.monotonic()
+    assert press("device", "1:80", 304) == (0, [(1, 304, 1), (0, 0, 0), (1, 304, 0), (0, 0, 0)])
+    assert time.monotonic() - start >= 0.08
+    for at in ("1:", "1:0", "1:10001", "1:2:3", "1:30x"):
+        assert press("device", 1, 305, at, 304) == (1, [])
     # It waits for the device until the first press is due.
     (tmp / "device").unlink()
     soon = int(time.clock_gettime(time.CLOCK_BOOTTIME) * 1000) + 400

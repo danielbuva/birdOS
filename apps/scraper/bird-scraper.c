@@ -40,6 +40,7 @@
 #include "auto-words.h"
 #include "bird-kit.h"
 #include "bird-write.h"
+#include "bird-lock.h"
 #include "bird-online.h"
 #include "match.h"
 #include "picture.h"
@@ -100,7 +101,9 @@ static struct job **jobs;               /* to fetch, in order */
 static struct job *ready, **ready_tail = &ready;  /* fetched or on the card */
 static int job_count, job_room, job_next, ready_count, open_jobs, network_jobs, network_done;
 static int have, none, given_up;
-static _Atomic bool stop, made;         /* leave; and nothing more will be added */
+static _Atomic bool stop;
+static bool made;                      /* the last writer has finished */
+static pthread_cond_t keeper_wake;
 static bool planned, online, lost, full, waiting, broken_clock;
 static int current_system = -1;
 static struct cell wall[WALL_COLUMNS * WALL_ROWS];
@@ -142,20 +145,21 @@ static void tell_screen(void)
  * fetched by itself until somebody was. The welcome writes it too. */
 enum { UNASKED, OFF, ON };
 
-static const char *home_file(const char *name)
+/* The screen, planner and asker can all read settings at once. Each call
+ * supplies its own path, which lives until the caller leaves the block. */
+enum { HOME_PATH = 512 };
+#define home_file(name) home_path((char[HOME_PATH]){ 0 }, (name))
+
+static const char *home_path(char *path, const char *name)
 {
-    static char path[2][512];
-    static int turn;
-    turn ^= 1;
-    snprintf(path[turn], sizeof(path[turn]), "%s/%s",
-             env("HOME", "/storage/.config/bird-apps/scraper"), name);
-    return path[turn];
+    snprintf(path, HOME_PATH, "%s/%s", env("HOME", "/storage/.config/bird-apps/scraper"), name);
+    return path;
 }
 
 static int setting(void)
 {
     char text[4] = "";
-    int fd = open(home_file("auto"), O_RDONLY | O_CLOEXEC);
+    int fd = open(home_file("auto"), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0)
         return UNASKED;
     ssize_t n = read(fd, text, sizeof(text) - 1);
@@ -181,7 +185,7 @@ static bool home_write(const char *name, const char *text)
 static bool shots_wanted(void)
 {
     char text[4] = "";
-    int fd = open(home_file("shots"), O_RDONLY | O_CLOEXEC);
+    int fd = open(home_file("shots"), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0)
         return false;
     ssize_t n = read(fd, text, sizeof(text) - 1);
@@ -296,6 +300,7 @@ static void hand_over(void)
 static char every[64][40];              /* all of the card's, for the settings */
 static int every_count;
 static struct {
+    unsigned char *data;
     const uint16_t *order;
     const uint32_t *paths;
     const char *pool;
@@ -331,6 +336,7 @@ static bool read_catalog(void)
     pool = h[2] - h[7];
     if (order + 2 * h[4] > pool || data[size - 1])
         return free(data), false;
+    catalog.data = data;
     catalog.order = (const void *)(data + order);
     catalog.paths = (const void *)(data + paths);
     catalog.pool = (const char *)data + pool;
@@ -338,7 +344,7 @@ static bool read_catalog(void)
 #define WORD(at) (*(const uint32_t *)(const void *)(data + (at)))
     systems = calloc(h[3] + 1, sizeof(*systems));
     if (!systems)
-        return false;
+        return free(data), false;
     /* Only the first usable path gives the system its name. Keep each range
      * intact until we know whether the chosen system is still on the card. */
     int selected = -1;
@@ -705,7 +711,7 @@ static void find_port_pictures(struct locals *l, const char *directory)
 
 /* ---- a game's checksum, when its name says nothing ---- */
 
-struct rom { const char *path; bool nintendo64; };
+struct rom { const char *path; bool nintendo64, unreadable; };
 
 static uint32_t little(const uint8_t *p, int n)
 {
@@ -743,7 +749,7 @@ static bool zip_crc(int fd, off_t size, uint32_t *crc)
 static bool rom_crc(void *context, uint32_t *crc)
 {
     static uint8_t block[1 << 18];      /* only the planner reads games */
-    const struct rom *rom = context;
+    struct rom *rom = context;
     char name[1024];
     struct stat s;
     off_t at = 0;
@@ -752,8 +758,12 @@ static bool rom_crc(void *context, uint32_t *crc)
     int swap = 0;
     real_path(name, sizeof(name), rom->path);
     const char *dot = strrchr(name, '.');
-    int fd = open(name, O_RDONLY | O_CLOEXEC);
-    if (fd < 0 || fstat(fd, &s) || s.st_size < 64)
+    int fd = open(name, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0 || fstat(fd, &s) || !S_ISREG(s.st_mode)) {
+        rom->unreadable = true;
+        goto out;
+    }
+    if (s.st_size < 64)
         goto out;
     if (dot && !strcasecmp(dot, ".zip")) {
         good = zip_crc(fd, s.st_size, crc);
@@ -761,8 +771,10 @@ static bool rom_crc(void *context, uint32_t *crc)
     }
     if (s.st_size > (off_t)ROM_MOST || (dot && (!strcasecmp(dot, ".chd") || !strcasecmp(dot, ".7z") || !strcasecmp(dot, ".m3u"))))
         goto out;
-    if (pread(fd, block, 16, 0) != 16)
+    if (pread(fd, block, 16, 0) != 16) {
+        rom->unreadable = true;
         goto out;
+    }
     /* Headers that dumpers added and the published checksums leave out. */
     if (!memcmp(block, "NES\x1a", 4) || !memcmp(block, "FDS\x1a", 4))
         at = 16;
@@ -788,7 +800,8 @@ static bool rom_crc(void *context, uint32_t *crc)
         at += n;
     }
     *crc = (uint32_t)sum;
-    good = n == 0;
+    good = n == 0 && at >= s.st_size;
+    rom->unreadable = !good;
 out:
     if (fd >= 0)
         close(fd);
@@ -800,10 +813,11 @@ out:
 static bool push(struct job ***queue, int *count, int *room, struct job *j)
 {
     if (*count == *room) {
-        struct job **more = realloc(*queue, (size_t)(*room + 1024) * sizeof(*more));
+        int capacity = !*room ? 32 : *room < 1024 ? *room * 2 : *room + 1024;
+        struct job **more = realloc(*queue, (size_t)capacity * sizeof(*more));
         if (!more)
             return false;
-        *queue = more, *room += 1024;
+        *queue = more, *room = capacity;
     }
     (*queue)[(*count)++] = j;
     j->retained = true;
@@ -1058,12 +1072,20 @@ static bool plan_game(int g, struct locals *l, bool deep, int *seen)
     }
     struct art_entry old = { 0 };
     bool known = store_get(&systems[j.system].store, games[g].hash, &old);
-    struct rom rom = { path, !strcmp(systems[j.system].directory, "N64") };
+    struct rom rom = { path, !strcmp(systems[j.system].directory, "N64"), false };
     if (deep && known && !old.width && old.picture == list_id) {
         elsewhere(g, false);            /* read before, and unknown to this list */
         return true;
     }
     struct match_answer a = match_game(&list, systems[j.system].match, stem, deep ? rom_crc : NULL, &rom);
+    if (rom.unreadable) {
+        /* Try again next time. A failed read is not a match or a miss. */
+        pthread_mutex_lock(&lock);
+        games[g].settled = true;
+        given_up++;
+        pthread_mutex_unlock(&lock);
+        return true;
+    }
     if (a.how) {
         snprintf(file, sizeof(file), "%s/%c/%s", list.sets[a.set].name, match_kind(&list, a.picture),
                  index_real_name(a.picture));
@@ -1309,17 +1331,27 @@ static void *maker(void *unused)
 static void *keeper(void *unused)
 {
     (void)unused;
-    for (int turn = 1;; turn++) {
-        bool last = made;
-        if (turn % 20 == 0 || last)
-            for (int s = 0; s < store_count(); s++)
-                if (systems[s].open && !store_keep(&systems[s].store)) {
-                    write_failed();
-                    tell_screen();
-                }
-        if (last)
+    for (;;) {
+        struct timespec end;
+        clock_gettime(CLOCK_MONOTONIC, &end);
+        end.tv_sec += 2;
+        pthread_mutex_lock(&lock);
+        while (!made && !pthread_cond_timedwait(&keeper_wake, &lock, &end))
+            ;
+        bool last = made, done = planned && !open_jobs;
+        pthread_mutex_unlock(&lock);
+        bool kept = true;
+        for (int s = 0; s < store_count(); s++)
+            if (systems[s].open && !store_keep(&systems[s].store))
+                kept = false;
+        if (!kept) {
+            write_failed();
+            tell_screen();
+        }
+        /* The completed screen may stay open as long as the person wants.
+         * Nothing can make the tables dirty again once all jobs have ended. */
+        if (last || (done && kept))
             return NULL;
-        usleep(100000);
     }
 }
 
@@ -1937,6 +1969,107 @@ static int as_job(void)
     }
 }
 
+/* Join only threads that started. The keeper gets the last turn after all
+ * the writers are done, including when a later thread could not start. */
+static struct {
+    pthread_t keep, thread[MAKERS + 4];  /* plan, network, asker, clips */
+    int count;
+    bool keeping, curl;
+} workers;
+
+static bool start_thread(void *(*work)(void *))
+{
+    if (pthread_create(&workers.thread[workers.count], NULL, work, NULL))
+        return false;
+    workers.count++;
+    return true;
+}
+
+static bool start_workers(bool automatic)
+{
+    if (!game_count) {
+        planned = clips_planned = true;
+        return true;
+    }
+    if (shots && !add_shots()) {
+        shots = false;
+        return false;
+    }
+    if (curl_global_init(CURL_GLOBAL_DEFAULT))
+        return false;
+    workers.curl = true;
+    multi = curl_multi_init();
+    if (!multi || curl_multi_setopt(multi, CURLMOPT_MAX_HOST_CONNECTIONS, (long)TRANSFERS))
+        return false;
+    wake_screen = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    if (wake_screen < 0)
+        return false;
+    watched[0] = (struct pollfd){ wake_screen, POLLIN, 0 };
+    watched[1] = (struct pollfd){ -1, POLLIN, 0 };
+    kit_watch(watched, 2, on_ready, NULL);
+    pthread_condattr_t attr;
+    if (pthread_condattr_init(&attr))
+        return false;
+    bool ok = !pthread_condattr_setclock(&attr, CLOCK_MONOTONIC) && !pthread_cond_init(&keeper_wake, &attr);
+    pthread_condattr_destroy(&attr);
+    if (!ok)
+        return false;
+    if (pthread_create(&workers.keep, NULL, keeper, NULL)) {
+        pthread_cond_destroy(&keeper_wake);
+        return false;
+    }
+    workers.keeping = true;
+    if (!start_thread(plan) || !start_thread(network) || !start_thread(asker) ||
+        (!automatic && !start_thread(clipper)))
+        return false;
+    for (int i = 0; i < MAKERS; i++)
+        if (!start_thread(maker))
+            return false;
+    return true;
+}
+
+static void join_workers(void)
+{
+    stop_clip_player();
+    for (int i = 0; i < workers.count; i++)
+        pthread_join(workers.thread[i], NULL);
+    if (workers.keeping) {
+        pthread_mutex_lock(&lock);
+        made = true;
+        pthread_cond_signal(&keeper_wake);
+        pthread_mutex_unlock(&lock);
+        pthread_join(workers.keep, NULL);
+        pthread_cond_destroy(&keeper_wake);
+    }
+    kit_watch(NULL, 0, NULL, NULL);
+    if (wake_screen >= 0)
+        close(wake_screen);
+    if (multi)
+        curl_multi_cleanup(multi);
+    if (workers.curl)
+        curl_global_cleanup();
+    /* The linked queue borrows retained jobs. A local path is part of
+     * its job allocation. Only a job outside jobs[] belongs to the queue. */
+    while (ready) {
+        struct job *j = take_ready();
+        if (!j->retained) {
+            free(j->data);
+            free(j);
+        }
+    }
+    for (int i = 0; i < job_count; i++) {
+        free(jobs[i]->data);
+        free(jobs[i]);
+    }
+    while (wishes) {
+        struct wish *one = wishes;
+        wishes = one->next;
+        free(one->libretro);
+        free(one);
+    }
+    free(jobs);
+}
+
 int main(int argc, char **argv)
 {
     bool job = argc > 1 && !strcmp(argv[1], "--job"), again = false;
@@ -1944,7 +2077,6 @@ int main(int argc, char **argv)
     int result = 0;
     char name[512], stamp[80] = "";
     size_t size;
-    pthread_t planner, net, ask_thread, keep, clips, make[MAKERS];
     roms = env("BIRD_ROMS", "/storage/roms");
     files = env("BIRD_FILES", "/storage/bird-data/Bird/app-files/scraper");
     state = env("BIRD_STATE", "/storage/bird-data/Bird/state");
@@ -1976,9 +2108,11 @@ int main(int argc, char **argv)
         kit_show();
     }
     snprintf(name, sizeof(name), "%s", env("BIRD_PICTURE_INDEX", "picture-index.bin"));
-    int fd = open(name, O_RDONLY | O_CLOEXEC);
+    int fd = open(name, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     struct stat st;
     void *data = fd < 0 || fstat(fd, &st) ? MAP_FAILED : mmap(NULL, size = (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+    if (fd >= 0)
+        close(fd);
     if (data == MAP_FAILED || !match_open(&list, data, size)) {
         if (automatic)
             return 1;
@@ -1986,10 +2120,6 @@ int main(int argc, char **argv)
         kit_close();
         return 1;
     }
-    list_id = 14695981039346656037ULL;
-    for (unsigned i = 0; i < list.head->sets; i++)
-        for (int k = 0; k < 40; k++)
-            list_id = (list_id ^ (art_u8)list.sets[i].commit[k]) * 1099511628211ULL;
     settings_load();
     match_home = chosen.region == 1 ? R_EUROPE | R_WORLD : chosen.region == 2 ? R_JAPAN : R_USA | R_WORLD;
     if (!read_catalog()) {
@@ -1999,37 +2129,42 @@ int main(int argc, char **argv)
         kit_close();
         return 0;
     }
-    shots = shots_wanted();
-    missed_load();
-    if (shots && !add_shots())
-        shots = false;
+    if (game_count) {
+        list_id = 14695981039346656037ULL;
+        for (unsigned i = 0; i < list.head->sets; i++)
+            for (int k = 0; k < 40; k++)
+                list_id = (list_id ^ (art_u8)list.sets[i].commit[k]) * 1099511628211ULL;
+        shots = shots_wanted();
+        missed_load();
+    } else if (!automatic) {
+        match_close(&list);
+        munmap(data, size);
+        data = MAP_FAILED;
+        free(catalog.data);
+        catalog.data = NULL;
+    }
     mkdir(files, 0755);
     /* One at a time in the store. The screen waits the moment it takes the one
      * without a screen to see that it is open, and end. */
     snprintf(name, sizeof(name), "%s/lock", files);
     int alone = open(name, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-    if (alone >= 0 && flock(alone, automatic ? LOCK_EX | LOCK_NB : LOCK_EX) && automatic)
-        return job ? 75 : 0;
-    if (!automatic)
+    if (automatic) {
+        if (alone < 0 || flock(alone, LOCK_EX | LOCK_NB))
+            return job ? 75 : 0;
+    } else if (!kit_lock(alone, "SCRAPER")) {
+        if (alone >= 0)
+            close(alone);
+        kit_close();
+        return 0;
+    }
+    bool started = start_workers(automatic);
+    if (started && !automatic)
         unlink(job_file());             /* the screen does it from here */
-    curl_global_init(CURL_GLOBAL_DEFAULT);
-    multi = curl_multi_init();
-    curl_multi_setopt(multi, CURLMOPT_MAX_HOST_CONNECTIONS, (long)TRANSFERS);
-    wake_screen = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
-    watched[0] = (struct pollfd){ wake_screen, POLLIN, 0 };
-    watched[1] = (struct pollfd){ -1, POLLIN, 0 };
-    kit_watch(watched, 2, on_ready, NULL);
-    pthread_create(&planner, NULL, plan, NULL);
-    pthread_create(&net, NULL, network, NULL);
-    pthread_create(&ask_thread, NULL, asker, NULL);
-    pthread_create(&keep, NULL, keeper, NULL);
-    if (!automatic)
-        pthread_create(&clips, NULL, clipper, NULL);
-    for (int i = 0; i < MAKERS; i++)
-        pthread_create(&make[i], NULL, maker, NULL);
     int left = 0;
-    if (job) {
-        result = as_job();
+    if (!started) {
+        result = 1;
+    } else if (job) {
+        result = game_count ? as_job() : 0;
     } else if (automatic) {
         quiet();
     } else {
@@ -2046,20 +2181,28 @@ int main(int argc, char **argv)
     pthread_cond_broadcast(&makers_wake);
     pthread_cond_broadcast(&network_wake);
     pthread_cond_broadcast(&asker_wake);
-    curl_multi_wakeup(multi);
+    if (multi)
+        curl_multi_wakeup(multi);
     pthread_mutex_unlock(&lock);
-    if (!automatic) {
-        stop_clip_player();
-        pthread_join(clips, NULL);
-    }
-    pthread_join(planner, NULL);
-    pthread_join(net, NULL);
-    pthread_join(ask_thread, NULL);
-    for (int i = 0; i < MAKERS; i++)
-        pthread_join(make[i], NULL);
-    made = true;
-    pthread_join(keep, NULL);
+    join_workers();
     phone_end();
+    for (int i = 0; i < store_count(); i++)
+        if (systems[i].open)
+            store_close(&systems[i].store);
+    free(systems);
+    free(games);
+    free(catalog.data);
+    free(missed);
+    if (data != MAP_FAILED) {
+        match_close(&list);
+        munmap(data, size);
+    }
+    if (!started) {
+        if (!automatic)
+            kit_message("SCRAPER", "Couldn't open it.");
+        kit_close();
+        return result;
+    }
     /* The last table can fail after all pictures were made. */
     if (full) {
         complete = false;

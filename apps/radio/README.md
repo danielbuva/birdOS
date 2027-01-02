@@ -37,13 +37,20 @@ No code of either is used.
 - **A favorite is a file**, `MEDIA/LISTEN/Radio/<name>.m3u`. The menu already lists it under
   Listen, Recent and Favorites with no change, and a playlist someone copies there by hand is a
   station too. Opened from the menu it starts Radio, which turns Wi-Fi on and plays it (`opens` in
-  `app.tsv`; birdOS's half is the app store's work and in no build).
+  `app.tsv`).
 - **The directory is [Radio Browser](https://api.radio-browser.info)**: free, no account or key,
   station data in the public domain. birdOS asks for CSV over HTTPS and names itself
   `birdOS-radio/1`, nothing else. The server still sees the address it is asked from.
 - **Lost sound comes back by itself**: mpv reconnects a dropped stream; after 6 s without sound, or
   if the player dies, the stream is opened again with growing waits up to 8 s, until stopped.
 - **A closed lid keeps playing** through the app format's stay-awake lock. Pausing lets go of it.
+
+Radio draws Home from the last station and the exit setting. It reads the
+directory when it is needed. On return to a playing station, Radio attaches to
+the player without opening the stream again. [The socket helper](player-start.h)
+watches the parent directory and the child together. It retries briefly when
+the socket exists before the player is listening, and limits the wait if a
+watch fails. A failed start leaves the next station free to try again.
 
 ## Parts
 
@@ -61,8 +68,6 @@ Test: `./run-host-tests.sh radio`. The player and screen parts need mpv and ffmp
 
 ## Open
 
-- The store, a signing key and the menu's app rows, all other threads' work.
-- Wi-Fi through `bird-phone online`, once it exists.
 - On a handheld: time from A to sound, battery drain with the lid closed, memory of the player,
   HTTPS and HLS stations with the system's mpv.
 - Stations have not been played from the real internet: only the directory's host is reachable

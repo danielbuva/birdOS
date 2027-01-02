@@ -874,7 +874,7 @@ index c34ff32..897260c 100644
 
  void core_run(void)
 diff --git a/save.c b/save.c
-index dffc2c8..d1ce02c 100644
+index dffc2c8..973c0ed 100644
 --- a/save.c
 +++ b/save.c
 @@ -38,6 +38,7 @@
@@ -885,9 +885,12 @@ index dffc2c8..d1ce02c 100644
  #include "runloop.h"
  #include "verbosity.h"
  #ifdef HAVE_CHEATS
-@@ -75,7 +76,9 @@ struct autosave
+@@ -73,9 +74,11 @@ struct autosave
+    sthread_t *thread;
+    size_t bufsize;
     unsigned interval;
-    bool dirty;      /* buffer lock */
+-   bool dirty;      /* buffer lock */
++   uint8_t dirty;   /* frames under the buffer lock, capped at 45 */
     bool quit;       /* condition lock */
 -   bool compress;   /* immutable */
 +   bool discard;    /* condition lock. The caller owns the final write. */
@@ -896,7 +899,7 @@ index dffc2c8..d1ce02c 100644
  };
  
  static struct autosave_st autosave_state;
-@@ -97,98 +100,137 @@ static struct autosave_st autosave_state;
+@@ -97,98 +100,151 @@ static struct autosave_st autosave_state;
   *  - The file write happens entirely outside the lock,
   *    so the core is never stalled on disk I/O.
   **/
@@ -918,25 +921,36 @@ index dffc2c8..d1ce02c 100644
 +         ? MESSAGE_QUEUE_CATEGORY_ERROR : MESSAGE_QUEUE_CATEGORY_INFO);
 +}
 +
-+/* A game may take seconds for one save: a PlayStation sends its memory card 128 bytes at
-+ * a time. What changed is written once the game has run for a tenth of the interval
-+ * without touching it. A game that never stops gets the last look written, and the next
-+ * interval still begins when it would have. */
-+#define BIRD_AUTOSAVE_LOOKS 8
++/* If the menu opens a frame after a check, another second on the
++ * clock tells us very little. Count frames under the existing lock.
++ * Leave a little room for games below 60 Hz and timer jitter. */
++enum { BIRD_SAVE_FRAMES = 45 };
 +
++static inline void bird_autosave_tick(autosave_t *save)
++{
++   if (save->dirty < BIRD_SAVE_FRAMES)
++      save->dirty++;
++}
++
++/* Give an in-progress save another look. Only time in the game tells
++ * us whether a write has finished. The writer sleeps through the usual
++ * interval when nothing ran, even with the menu open indefinitely. */
  static void autosave_thread(void *data)
  {
     autosave_t *save = (autosave_t*)data;
 -   bool retry = false;
 +   bool retry = save->retry, told = false;
++   struct bird_ram_watch watch;
++   unsigned idle = 0;
 +   bool changed = false;               /* and not written yet */
 +   unsigned looks = 0, tenths = 10;    /* looks after the first, and the next wait */
 
     for (;;)
     {
 -      bool differ = false;
-+      bool differ = false, last, ran;
-+
++      bool differ = false, repeats = false, last, ran;
+
+-      slock_lock(save->lock);
 +      /* The initial copy is already current. Starting with a comparison
 +       * races the first frame and can write during launch. A final flush
 +       * must still run if shutdown wins the race with thread creation. */
@@ -952,14 +966,14 @@ index dffc2c8..d1ce02c 100644
 +      }
 +      slock_unlock(save->cond_lock);
 
-       slock_lock(save->lock);
-+      ran = save->dirty;
-
-       /* Fast path: if the core hasn't signalled a write
-        * since our last check, skip the expensive memcmp.
-        * Falls back to full comparison if the dirty flag
-        * was never set (conservative default). */
-       if (save->dirty)
+-      /* Fast path: if the core hasn't signalled a write
+-       * since our last check, skip the expensive memcmp.
+-       * Falls back to full comparison if the dirty flag
+-       * was never set (conservative default). */
+-      if (save->dirty)
++      slock_lock(save->lock);
++      ran = save->dirty && (last || !changed || save->dirty >= BIRD_SAVE_FRAMES);
++      if (ran)
        {
           const size_t word_size = sizeof(size_t);
           const size_t aligned   = save->bufsize / word_size;
@@ -998,25 +1012,36 @@ index dffc2c8..d1ce02c 100644
 
           /* Only copy from first difference onward */
           if (differ)
++         {
++            repeats = bird_ram_repeats(save->buffer, save->retro_buffer,
++                  save->bufsize, looks, &watch);
              memcpy((unsigned char*)save->buffer + offset,
                     (const unsigned char*)save->retro_buffer + offset,
                     save->bufsize - offset);
++         }
 
-          /* Clear dirty flag regardless — we've checked */
-          save->dirty = false;
+-         /* Clear dirty flag regardless — we've checked */
+-         save->dirty = false;
++         save->dirty = 0;
        }
 
        slock_unlock(save->lock);
 
 +      changed |= differ;
-+      if (changed && !last && (differ || !ran) && looks < BIRD_AUTOSAVE_LOOKS)
++      if (changed && !last && (!ran || (differ && !repeats)))
 +      {
-+         looks++;
-+         tenths = 1;
++         if (ran)
++         {
++            looks++;
++            idle = 0;
++         }
++         else if (idle < 8)
++            idle++;
++         tenths = idle < 8 ? 1 : 10;
 +         continue;
 +      }
-+      tenths = 10 - looks;
-+      looks  = 0;
++      tenths = 10 - (looks + idle) % 10;
++      looks  = idle = 0;
 +
        /* The snapshot already contains the changed bytes. Retry a failed
         * publication even when there is no new difference next interval. */
@@ -1056,7 +1081,7 @@ index dffc2c8..d1ce02c 100644
     }
  }
 
-@@ -206,7 +248,7 @@ static void autosave_thread(void *data)
+@@ -206,7 +262,7 @@ static void autosave_thread(void *data)
   **/
  static autosave_t *autosave_new(const char *path,
        const void *data, size_t len,
@@ -1065,7 +1090,7 @@ index dffc2c8..d1ce02c 100644
  {
     void       *buf               = NULL;
     autosave_t *handle            = (autosave_t*)malloc(sizeof(*handle));
-@@ -215,6 +257,8 @@ static autosave_t *autosave_new(const char *path,
+@@ -215,6 +271,8 @@ static autosave_t *autosave_new(const char *path,
  
     handle->dirty                 = !bird_resume_waiting();
     handle->quit                  = false;
@@ -1074,7 +1099,7 @@ index dffc2c8..d1ce02c 100644
     handle->compress              = compress;
     handle->bufsize               = len;
     handle->interval              = interval;
-@@ -291,10 +335,11 @@ static autosave_t *autosave_new(const char *path,
+@@ -291,10 +349,11 @@ static autosave_t *autosave_new(const char *path,
   *
   * Frees autosave object and all associated resources.
   **/
@@ -1087,7 +1112,7 @@ index dffc2c8..d1ce02c 100644
     slock_unlock(handle->cond_lock);
     scond_signal(handle->cond);
     sthread_join(handle->thread);
-@@ -341,14 +386,15 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
+@@ -341,14 +400,15 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
 
        core_get_memory(&mem_info);
 
@@ -1105,7 +1130,7 @@ index dffc2c8..d1ce02c 100644
        {
           RARCH_WARN("[SRAM] %s\n", msg_hash_to_str(MSG_AUTOSAVE_FAILED));
           continue;
-@@ -360,7 +406,7 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
+@@ -360,7 +420,7 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
     return true;
  }
  
@@ -1114,7 +1139,7 @@ index dffc2c8..d1ce02c 100644
  {
     unsigned i;
  
-@@ -368,7 +414,7 @@ void autosave_deinit(void)
+@@ -368,7 +428,7 @@ void autosave_deinit(void)
     {
        autosave_t *handle = autosave_state.list[i];
        if (handle)
@@ -1123,7 +1148,7 @@ index dffc2c8..d1ce02c 100644
        autosave_state.list[i] = NULL;
     }
  
-@@ -378,6 +424,11 @@ void autosave_deinit(void)
+@@ -378,6 +438,11 @@ void autosave_deinit(void)
     autosave_state.num      = 0;
  }
  
@@ -1135,7 +1160,25 @@ index dffc2c8..d1ce02c 100644
  /**
   * autosave_lock:
   *
-@@ -458,6 +509,9 @@ static bool content_get_memory(retro_ctx_memory_info_t *mem_info,
+@@ -412,7 +477,7 @@ void autosave_unlock(void)
+       if (handle)
+       {
+          if (!bird_resume_waiting())
+-            handle->dirty = true;
++            bird_autosave_tick(handle);
+          slock_unlock(handle->lock);
+       }
+    }
+@@ -436,7 +501,7 @@ void autosave_mark_dirty(void)
+       if (handle)
+       {
+          slock_lock(handle->lock);
+-         handle->dirty = true;
++         bird_autosave_tick(handle);
+          slock_unlock(handle->lock);
+       }
+    }
+@@ -458,6 +523,9 @@ static bool content_get_memory(retro_ctx_memory_info_t *mem_info,
     return true;
  }
  
@@ -1145,7 +1188,7 @@ index dffc2c8..d1ce02c 100644
  /**
   * content_load_ram_file:
   * @slot             : index into task_save_files
-@@ -480,7 +534,7 @@ static bool content_load_ram_file(unsigned slot)
+@@ -480,7 +548,7 @@ static bool content_load_ram_file(unsigned slot)
      * that we should check before attempting to
      * invoke the relevant read_file() function */
     if (    (!ram.path || !*ram.path)
@@ -1154,7 +1197,7 @@ index dffc2c8..d1ce02c 100644
        return false;
  
  #if defined(HAVE_ZLIB)
-@@ -491,7 +545,24 @@ static bool content_load_ram_file(unsigned slot)
+@@ -491,7 +559,24 @@ static bool content_load_ram_file(unsigned slot)
  #else
     if (!filestream_read_file(ram.path, &buf, &rc))
  #endif
@@ -1179,7 +1222,7 @@ index dffc2c8..d1ce02c 100644
  
     if (rc > 0)
     {
-@@ -563,94 +634,24 @@ static bool dump_to_file_desperate(const void *data,
+@@ -563,94 +648,24 @@ static bool dump_to_file_desperate(const void *data,
     return false;
  }
  
@@ -1284,7 +1327,7 @@ index dffc2c8..d1ce02c 100644
  }
  
  bool event_load_save_files(bool is_sram_load_disabled)
-@@ -676,7 +677,9 @@ void path_init_savefile_rtc(const char *savefile_path)
+@@ -676,7 +691,9 @@ void path_init_savefile_rtc(const char *savefile_path)
     char savefile_name_rtc[PATH_MAX_LENGTH];
  
     attr.i = RETRO_MEMORY_SAVE_RAM;
@@ -1295,7 +1338,7 @@ index dffc2c8..d1ce02c 100644
  
     /* Infer .rtc save path from save RAM path. */
     attr.i = RETRO_MEMORY_RTC;
-@@ -695,6 +698,7 @@ void path_deinit_savefile(void)
+@@ -695,6 +712,7 @@ void path_deinit_savefile(void)
  
  void path_init_savefile_new(void)
  {

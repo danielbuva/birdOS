@@ -77,9 +77,13 @@ CLOSE_DATA = r'''    if (strstr(log, "check.close=1") && !access(T "chosen/bird,
                 fflush(stdout);
                 if (read(sig, &info, sizeof info) == sizeof info && info.ssi_signo == SIGINT
                         && !close(fd) && !umount("/data")) {
-                    puts("card test: DATA closed");
-                    fflush(stdout);
-                    reboot(RB_AUTOBOOT);
+                    /* The restart notifier writes directly to the UART.
+                     * Drain the tty first so its bytes cannot be overtaken.
+                     * This measures the order, never delays the actual close. */
+                    if (puts("card test: DATA closed") >= 0 && !fflush(stdout)
+                            && !tcdrain(STDOUT_FILENO))
+                        reboot(RB_AUTOBOOT);
+                    perror("card test: report or restart");
                 }
             }
         }
@@ -207,6 +211,18 @@ def cases(row, words, front, table, fast, archive, layout):
     block = reads[index][0]
     # With this link the final piece holds no code that a normal start uses.
     # Check that a thread with no waiting core also has a way out.
+    # Only the test kernel installs the immediate wake hook. While a
+    # background read is pending, sleep must finish the read or refuse.
+    # Fourteen delayed retries exceed the five-second suspend deadline
+    # but stay below the sixteen attempts that trigger full recovery.
+    armed = 'test: code stays on the card'
+    complete = 'test: all code is there before 3'
+    yield one('Linux sleeps', args='bird.late_wait=1 ', slow=16,
+              lines=(armed, complete, 'slept=6', 'then=524288', 'bird-late: all'))
+    yield one('Linux refuses sleep', 0, 14, index, 'after', args='bird.late_wait=1 ', slow=16,
+              lines=(armed, 'slept=-1', 'then=524288', 'Linux read on.* 14 errors', 'bird-late: all'))
+    yield one('Linux switches off', args='bird.late_wait=2 ', slow=16,
+              lines=(armed, complete, 'reboot: Power down'))
     yield one('fifteen in the background', 1, 15, index, 'after', args='bird.late_after=1 ')
     yield one('exhausted in the background', 1, 16, index, 'after', reason="the card can't be read in the background",
               args='bird.late_after=1 ')
