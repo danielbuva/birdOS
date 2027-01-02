@@ -14,6 +14,7 @@ not necessarily in the current build or installed on a handheld. See the
 - [H700 public facts and limits](reference/h700-public-facts.md)
 
 - [Emulator diagnostic source and license inventory](reference/emulator-diagnostics.md)
+- [Source-built native Jaxe raster witness](reference/emulator-diagnostics-native.md)
 
 - [Nine-language menu terminology evidence](reference/menu-terminology.md)
 

@@ -1,0 +1,41 @@
+{
+  "program_words": [
+    "00E0",
+    "6005",
+    "6107",
+    "A212",
+    "D015",
+    "601E",
+    "610C",
+    "D015",
+    "1210"
+  ],
+  "sprite_bytes": [
+    128,
+    64,
+    32,
+    16,
+    8
+  ],
+  "diagonals": [
+    [
+      5,
+      7
+    ],
+    [
+      30,
+      12
+    ]
+  ],
+  "diagonal_pixels": 5,
+  "scale": 2,
+  "output_size": [
+    128,
+    64
+  ],
+  "lit_pixels": 40,
+  "frames": 120,
+  "runs": 2,
+  "native_av_line": "bird-loaded 1 60.00000000 44100.00000000 0",
+  "original_program_sha256": "f8d54640e64e55666f5ea8c234a98d9b2988f0ef75afb6b6cf7f1f7cc6e4bbc7"
+}
