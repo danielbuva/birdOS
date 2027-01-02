@@ -1,0 +1,6 @@
+g 89abcdef 5 1798848005 /storage/roms/SNES/Example One.sfc
+e 89abcdef 25 1798848025 0
+u 89abcdef 30 1798848030 2
+g 89abcdef 30 1798848030 /storage/roms/SNES/桜.sfc
+e 89abcdef 60 1798848060 0
+q 89abcdef 75 1798848075

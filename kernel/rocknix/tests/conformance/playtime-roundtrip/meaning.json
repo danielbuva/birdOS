@@ -1,0 +1,33 @@
+{
+  "prior_revision": "fbad8220adc54f65e3c86fc00beac6ea9eda2464",
+  "next_clock": {
+    "epoch": 1798848075,
+    "uptime": 0,
+    "boot": "ffffffff",
+    "timezone": "UTC"
+  },
+  "next_reports": {
+    "1": {
+      "days": {"20270101": [100, 70], "20270102": [75, 50]},
+      "games": {"/storage/roms/SNES/Example One.sfc": [50, 20, 50, 2, 1798848005, "SNES"]}
+    },
+    "2": {
+      "days": {"20270101": [100, 70], "20270102": [75, 50]},
+      "games": {"/storage/roms/SNES/桜.sfc": [70, 30, 70, 2, 1798848030, "SNES"]}
+    }
+  },
+  "final_totals_records": [
+    "b 0123abcd",
+    "b 89abcdef",
+    "d 20270101 100 70",
+    "d 20270102 75 50",
+    "t 50 2 1798848005 /storage/roms/SNES/Example One.sfc",
+    "f 1798761610 /storage/roms/SNES/Example One.sfc",
+    "t 70 2 1798848030 @2 /storage/roms/SNES/桜.sfc",
+    "f 1798761650 @2 /storage/roms/SNES/桜.sfc",
+    "p 20270101 30 /storage/roms/SNES/Example One.sfc",
+    "p 20270101 40 @2 /storage/roms/SNES/桜.sfc",
+    "p 20270102 20 /storage/roms/SNES/Example One.sfc",
+    "p 20270102 30 @2 /storage/roms/SNES/桜.sfc"
+  ]
+}
