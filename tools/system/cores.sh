@@ -226,6 +226,8 @@ cores_prepare_source() {
             sed -i 's/\r$//' source/core/NstApu.cpp source/core/NstVideoFilterNone.cpp \
                 source/core/Nst{Cartridge,CartridgeInes,Crc32,ImageDatabase}.cpp source/core/NstImageDatabase.hpp \
                 source/core/api/NstApiCartridge.[ch]pp
+            sed -i 's/\r$//' source/core/board/NstBoardNamcot163.cpp
+            recipe_patch "$recipe/nestopia-n163-rate.patch" -p1 --fuzz=0
             recipe_patch "$recipe/nestopia-state.patch" -p1 --fuzz=0
             light nestopia-sprites
             recipe_patch "$recipe/nestopia-pixels.patch" -p1 --fuzz=0
@@ -370,6 +372,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/$core-state.patch" -p1 --fuzz=0
             # Registers as they are after switching on must not lead outside the picture memory.
             if [[ $core = gearsystem ]]; then
+                recipe_patch "$recipe/gearsystem-fm-output.patch" -p1 --fuzz=0
                 recipe_patch "$recipe/gearsystem-start.patch" -p1 --fuzz=0
                 recipe_patch "$recipe/gearsystem-old-modes.patch" -p1 --fuzz=0
             fi
