@@ -404,6 +404,8 @@ def vcdiff(patch, source, file, pause) -> bool:
                     raise Refused(OTHER_VERSION)
                 segment = memoryview(source)[position:position + length]
             else:
+                if length > WINDOW_LIMIT:       # a small patch can have made gigabytes by now
+                    raise Refused("This xdelta patch needs more memory than birdOS has for it.")
                 segment = out.read(position, length)
         head.number()
         size = head.number()
