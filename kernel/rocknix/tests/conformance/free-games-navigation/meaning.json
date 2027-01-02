@@ -1,0 +1,17 @@
+{
+  "systems": [
+    {"id": "GB", "games": [
+      {"file": "Aurora.gb", "title": "AURORA", "author": "Original A", "license": "CC0-1.0"},
+      {"file": "Beacon.gb", "title": "BEACON", "author": "Original B", "license": "MIT"}
+    ]},
+    {"id": "GBC", "games": [
+      {"file": "Cedar.gbc", "title": "CEDAR", "author": "Original C", "license": "CC0-1.0"},
+      {"file": "Drift.gbc", "title": "DRIFT", "author": "Original D", "license": "MIT"},
+      {"file": "Fable.gbc", "title": "FABLE", "author": "Original F", "license": "CC0-1.0"}
+    ]},
+    {"id": "CHIP8", "games": [
+      {"file": "Grove.ch8", "title": "GROVE", "author": "Original G", "license": "MIT"}
+    ]}
+  ],
+  "present": "GBC/Drift.gbc"
+}
