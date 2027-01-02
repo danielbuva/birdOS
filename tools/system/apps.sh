@@ -83,7 +83,11 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-arrive.patch"
     recipe_git_apply "$recipe/bird-lean.patch"
     recipe_git_apply "$recipe/bird-order.patch"
-    recipe_git_apply "$cheevos/emulator/retroarch.patch"
+    recipe_git_apply "$recipe/retroarch-ips.patch"
+    recipe_git_apply "$recipe/retroarch-patch-numbers.patch"
+    recipe_git_apply "$recipe/retroarch-jpeg.patch"
+    recipe_git_apply "$recipe/retroarch-axes.patch"
+    recipe_git_apply "$recipe/retroarch-progress.patch"
     # A frame and a screen effect on a display plane (docs/PICTURE_FRAMES.md).
     recipe_git_apply "$recipe/bird-frame.patch"
     # The performance display on a plane of its own (docs/PERFORMANCE_DISPLAY.md).
@@ -111,6 +115,7 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-game-launch.patch"
     recipe_git_apply "$recipe/bird-gl-programs.patch"
     if (( soft_edge )); then recipe_git_apply "$recipe/sound-soft-edge.patch"; fi
+    recipe_git_apply "$cheevos/emulator/retroarch.patch"
     cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" "$recipe/bird-player.h" .
     cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
     cp "$cheevos/emulator/bird-cheevos.h" .
