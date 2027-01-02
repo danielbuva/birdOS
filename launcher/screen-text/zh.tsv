@@ -1015,6 +1015,7 @@ Open the game once from Play, then come back. It works with Game Boy, Game Boy C
 SAVE LAST 30 SECONDS	保存最近30秒
 SAVES A VIDEO TO WATCH	成为“观看”里的短片
 GUIDE	攻略
+Guide	攻略
 DOWNLOAD GUIDE	下载攻略
 PRESS MENU + Y TO OPEN IT IN GAME	游戏中按 MENU + Y 打开
 PRESS M + Y TO OPEN IT IN GAME	游戏中按 M + Y 打开
@@ -1359,3 +1360,5 @@ CHECKING...	检查中...
 For ports that need Vulkan. They find it from build 22 on.	供需要 Vulkan 的移植游戏使用。从 Build 22 起可用。
 This is an experiment. Some games will not start, or draw wrong pictures.	这是测试中的功能。部分游戏无法启动，或画面显示不正确。
 D-PAD AS STICK	方向键当摇杆
+SEARCH	搜索
+Search	搜索

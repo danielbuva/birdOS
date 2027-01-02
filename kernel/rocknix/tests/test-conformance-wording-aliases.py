@@ -19,6 +19,7 @@ EXPECTED = {
     'ko': ('공략', '검색'),
     'pt': ('GUIA', 'BUSCAR'),
     'ru': ('ГАЙД', 'ПОИСК'),
+    'zh': ('攻略', '搜索'),
 }
 for code, (guide, search) in EXPECTED.items():
     own = menu.translated(code, (menu.TEXTS/f"{code}.tsv").read_text(encoding="utf-8"),
