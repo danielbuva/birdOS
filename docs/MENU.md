@@ -99,7 +99,8 @@ stays there as a plan; the app that fills it brings the real row.
 Host-tested and drawn on a computer, and in build 21 and later. The check on a handheld is still owed (M10). **Menu** opens a small box over the
 screen; Menu or B closes it (2026-12-24).
 **Menu acts when you let go, after a tap** (2026-12-26): held more than half a second, or used with another button or
-a volume key, it does nothing. The panel is drawn out of sight at the press, so it shows as soon as you let go. Code: `launcher/bird-quick.h`. It looks like the
+a volume key, it does nothing. The panel is drawn out of sight at the press, so it shows as soon as you let go. Only what the panel
+covers is copied to the screen then: with the plain panel 17 to 29% of a 720 × 480 screen. Code: `launcher/bird-quick.h`. It looks like the
 [menu in a game](GAME_MENU.md), so the button means one thing everywhere.
 
 A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md) in its place ([a double tap](GAME_SWITCH.md#a-double-tap), off).

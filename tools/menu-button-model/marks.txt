@@ -16,8 +16,8 @@ b4f452a2389cce25  kernel/rocknix/stock-root/bird-fixed-controls.c:handle_with_me
 edb594867d8bbe2d  kernel/rocknix/stock-root/bird-fixed-controls.c:handle_gamepad
 e4aaab40afdc6e80  kernel/rocknix/stock-root/bird-fixed-controls.c:menu_down
 e8ee7bcf75dedc85  kernel/rocknix/stock-root/bird-fixed-controls.c:handle_volume
-e5c744b521656bbe  launcher/bird-quick.h:quick_open
-b684a9b506a59c6a  launcher/bird-quick.h:quick_present
+688f49525f78cdbd  launcher/bird-quick.h:quick_open
+f32f51f56650b950  launcher/bird-quick.h:quick_present
 b7e9fe2549a4b981  launcher/bird-quick.h:quick_twice
 eda545f42ed26f97  launcher/bird-quick.h:quick_press
 2f3a84f868684f8a  launcher/bird-quick.h:menu_cancel
