@@ -116,6 +116,9 @@ cores_prepare_source() {
     # docs/CORTEX_A53.md. The others mend what a core loses.
     # Preserve cartridge flash through reopening, snapshots and remaps.
     case "$core" in
+        a5200)
+            recipe_patch "$recipe/a5200-analog-response.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/a5200-rgb565.patch" -p1 --fuzz=0 ;;
         arq_gba)
             recipe_patch "$recipe/arqgba-crc.patch" -p1 --fuzz=0
             recipe_patch "$recipe/arqgba-arrive.patch" -p1 --fuzz=0

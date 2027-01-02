@@ -6,7 +6,7 @@
 # archives equal their commits file for file, only the folder name inside differed). onscripter's
 # libretro-common moved to the commit its makers pin; it has no save states. None was in a card's build.
 81	1	-	e1c0eb176a2b22e5c6166e4643840951137d1242a6f1010cc27391da046af71d
-a5200	1	-	20b8a29e140a6610942d1e6adcbed8ddec3f4738859df53da7e910bb30d01fe7
+a5200	1	a5200-analog-response.patch,a5200-rgb565.patch	1e296c6bf66c062fbe061761f9442a41c25cbd03e5474b4f7f10374660db8490
 arq_gba	1	arqgba-crc.patch,arqgba-arrive.patch,arqgba-states.patch,arqgba-sound.patch,arqgba-tilt.patch	3ae2e989776e1a256fbc8939827c97bfd2e6ac0508bde31e27e53b78cbbacc03
 arduous	1	-	1bd22c0c288eb5aea751ba891d0eff57d82085afc3ce4ebb7b7a9669ec9f742a
 atari800	1	-	650d41ce3e552f89c3b6263fcfaa3da1a05641689c7a9336d696615feed04978
