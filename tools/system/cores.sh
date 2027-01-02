@@ -54,9 +54,6 @@ n64_translate=1
 # A rectangle's texture is no larger than what the rectangle reads: a game made 30 of 1,024 by 256 dots for one
 # picture (PARALLEL.md, "Textures larger than what is drawn"). On since build 25.
 n64_corner=1
-# A loaded Game Boy Advance state goes on just as it did when it was saved (docs/GO_BACK.md, "The repair alone").
-# For build 22, off until then. The build then checks it with check-runahead.py --mended.
-mgba_rest=0
 # Less work in the six light cores, the same pictures, sound and states bit for bit. Each name is a patch.
 # Timed on B with build 24 (tools/a53/light/RESULTS.md, "On a handheld").
 light_changes="gambatte-palette gambatte-steps nestopia-sprites genesis-envelopes genesis-planes \
@@ -148,7 +145,7 @@ cores_prepare_source() {
             light mgba-stall
             recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-lists.patch" -p1 --fuzz=0
-            if (( mgba_rest )); then recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0; fi
+            recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0
             light mgba-region
             recipe_patch "$recipe/mgba-tilt.patch" -p1 --fuzz=0
             # Black until a game shows its first line, not the white of a display that is still off.
@@ -856,15 +853,11 @@ one() (
     if [[ $core = stella || $core = fuse || $core = gearsystem || $core = genesis_plus_gx || $core = beetle_pce_fast || $core = gambatte ]]; then
         python3 -B /recipe/check-continuity.py "$core" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi
-    # A core that may run ahead must play on from a state as if nothing had happened.
-    if grep -q "\"$core\"" /recipe/bird-exact.patch; then
+    # mGBA must restore the original play exactly. Its battery can change
+    # during a speculative frame, so keep it out of the run-ahead list.
+    if [[ $core = mgba ]] || grep -q "\"$core\"" /recipe/bird-exact.patch; then
         "$CC" -O2 -rdynamic -I"$work" -I/tools/a53 /recipe/check-runahead.c -ldl -o "$work/check-runahead"
         python3 -B /recipe/check-runahead.py --frames 1000 "$dest/${core}_libretro.so" -- "${loader[@]}" "$work/check-runahead"
-    fi
-    # It may not run ahead, but a loaded state has to go on exactly.
-    if [[ $core = mgba ]] && (( mgba_rest )); then
-        "$CC" -O2 -rdynamic -I"$work" -I/tools/a53 /recipe/check-runahead.c -ldl -o "$work/check-runahead"
-        python3 -B /recipe/check-runahead.py --mended --frames 1000 "$dest/mgba_libretro.so" -- "${loader[@]}" "$work/check-runahead"
     fi
     sha256sum "$core"_libretro.*
     cd "$work"

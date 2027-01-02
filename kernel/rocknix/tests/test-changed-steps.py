@@ -136,9 +136,9 @@ with tempfile.TemporaryDirectory(prefix="bird-steps.") as tmp:
     assert rebuilt(flip("n64_corner", "n64_translate")) == {"mupen64plus_next"}
     assert rebuilt(flip("n64_first")) == {"mupen64plus_next"}
     assert rebuilt(flip("n64_map")) == {"mupen64plus_next"}
-    assert rebuilt(flip("mgba_rest")) == {"mgba"}
+    assert rebuilt(edit(S+"mgba-rest.patch")) == {"mgba"}
     assert rebuilt(flip("saturn_fast")) == {"yabasanshiro"}
-    assert rebuilt(flip("n64_corner", "mgba_rest")) == {"mupen64plus_next", "mgba"}
+    assert rebuilt(lambda: (flip("n64_corner")(), edit(S+"mgba-rest.patch")())) == {"mupen64plus_next", "mgba"}
     assert rebuilt(edit(S+"parallel-renderer.patch")) == {"mupen64plus_next"}
     assert rebuilt(edit(S+"snes9x-load.patch")) == {"snes9x"}
     assert rebuilt(edit(S+"cores.sh", "recipe_patch \"$recipe/mame-start.patch\" -p1 --fuzz=0",

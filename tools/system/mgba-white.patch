@@ -49,10 +49,10 @@ mgba: a start on plain white or gray is shown as black (bird-white.h, docs/EMULA
  	struct VFile* rom;
  
  	if (!game) {
-@@ -2202,6 +2215,11 @@
- 	struct VFile* vfm = VFileFromConstMemory(data, size);
- 	bool success = mCoreLoadStateNamed(core, vfm, SAVESTATE_RTC);
- 	vfm->close(vfm);
+@@ -2335,6 +2348,11 @@
+ 		_birdLoadRest((const uint8_t*) data + size - BIRD_REST_SIZE);
+ 	}
+ #endif
 +#if defined(COLOR_16_BIT) && defined(COLOR_5_6_5)
 +	if (success) {
 +		bird_white_loaded(environCallback);

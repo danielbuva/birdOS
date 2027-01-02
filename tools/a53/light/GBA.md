@@ -117,7 +117,7 @@ out the same with each switch alone and with all of them.
 | [check-gba-steps.py](check-gba-steps.py) | Every Thumb instruction and every kind of ARM instruction in the whole core, from chosen registers, regions, waits, processor modes and deadlines. Compares registers, flags, cycles, prefetch, open bus and all memory. | Same: 13.1 million short programs with all, 6.5 million with each alone, 3.9 million with all as AArch64 code |
 | The same with `--faults` | 35 mistakes, one at a time, in all nine changes. Two of them exist only in AArch64 code | All seen |
 | [gba-random.py](gba-random.py) | Whole random programs in every region with interrupts, waits and prefetch, compared after every picture | Same: 600 programs for 120 pictures with all, 100 for 20 with each alone as AArch64 code, 100 for 30 with all as AArch64 code |
-| The same with `mgba_rest=1` | 600 programs for 60 pictures with the state repair planned for build 22 | Same |
+| The same including `mgba-rest.patch` | 600 programs for 60 pictures with the state repair now applied by the recipe | Same |
 | Reload | 100 random programs that exchange saved states between the two cores | 83 the same. The core refuses its own state in the other 17, with or without switches |
 | [check.py](check.py) | The ten programs above for 3,600 pictures, and 600 as AArch64 code, with reloads on the first six | Same, and all planted faults seen |
 | [check-gba-switches.py](check-gba-switches.py) | Every selection of the 16 GBA switches | Each patches without fuzz or is refused |

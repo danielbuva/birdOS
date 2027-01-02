@@ -22,7 +22,7 @@ for line in lines.splitlines():
     if found := re.search(r'light (mgba-[\w-]+)', line):
         order.append((found[1], True))
     elif found := re.search(r'recipe_patch "\$recipe/([\w-]+)\.patch"', line):
-        order.append((found[1], "mgba_rest" in line))
+        order.append((found[1], False))
 parts, needs = {}, {}
 for name, _ in order:
     text = (recipe / f"{name}.patch").read_text()
