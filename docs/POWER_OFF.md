@@ -73,7 +73,7 @@ out for that long if the program could not be started at all. Without a request 
 The pull itself is like a power cut at that moment: what holds for a save then holds here
 too ([DATA_V1](DATA_V1.md)). What only the memory still had is gone.
 
-[check-card-pulled.py](../tools/cloud/check-card-pulled.py) starts a finished build whole in the emulator, chooses Quit >
+check-card-pulled.py starts a finished build whole in the emulator, chooses Quit >
 Shutdown with the buttons and takes the card away at different moments. A card pulled while the menu runs, with nobody
 switching off, is not covered by this.
 

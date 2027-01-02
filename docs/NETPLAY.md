@@ -153,7 +153,7 @@ no game has run over it on a radio.
 - Gambatte hangs up after two silent seconds and connects again. Bytes still in the air from before would
   put every later one a place too late, in a trade too. So the guest's relay numbers its connections and drops
   everything until the host has answered the last one.
-- Checked over every order of messages by the [model](../tools/game-model/README.md).
+- Checked over every order of messages by the model.
 - The host becomes findable only while it waits, named `birdOS-link`, and takes
   its own name back. The guest offers the code only to handhelds of that name,
   never to other people's devices. Five wrong codes close it, one guest ends the

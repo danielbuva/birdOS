@@ -33,7 +33,7 @@ build time.
 | Connect streams | Named target or default, moved when either changes |
 | Close idle devices | Five seconds after the last sound, as WirePlumber did |
 | Retry a busy output | Start after 10 ms and double the wait at each retry ([why](#when-the-player-still-has-the-speaker)) |
-| Hold its place in a busy game | The server's main thread runs at round-robin 5 while a Pulse program plays ([why](SCHEDULING.md#sound-under-load)) |
+| Hold its place in a busy game | The server's main thread runs at round-robin 5 while a Pulse program plays (why) |
 
 It works from events and has no periodic wakeup. Node names match
 WirePlumber's, so `bird-volume.sh`, `bird-gain` and `bird-standby` need no
@@ -49,7 +49,7 @@ change.
 - `bird-standby` still owns mute during standby. Because no mute is stored, the
   `state-routes.lua` patch in `audio.sh` has no job left.
 - A wake releases the output that standby muted, even when a headset has taken over by then. The
-  [sound model](../tools/sound-model/README.md) checks who holds the codec and who muted what.
+  sound model checks who holds the codec and who muted what.
 - A stream that starts before any card waits for one.
 - The optional [small player](../apps/player/README.md) gives up the sound chip for alarms
   even in the game menu or guide. Standby checks that the player released its lock before
@@ -59,7 +59,7 @@ change.
 
 Costs to accept: a crash in the Pulse server now restarts all audio, not only
 Pulse clients. The Pulse code also runs in the daemon, so its security fixes
-matter more. The [idle memory notes](IDLE_MEMORY.md) judged that move alone not
+matter more. The idle memory notes judged that move alone not
 worth its 0.6 MB. It is separable: drop `protocol-pulse` from `bird.conf` and
 keep `pipewire-pulse` running, and the WirePlumber saving stays. On A with build 20 a killed sound process was back after 1.07 s (once, December 26, 2026);
 up to build 26 one that is asked to end stays off, because the supervisor only brings back what crashed. On `main` it comes back too, except after
@@ -70,7 +70,7 @@ up to build 26 one that is asked to end stays off, because the supervisor only b
 [audio_guest.py](../tools/cloud/audio_guest.py) boots Ubuntu's arm64 PipeWire
 1.2.7 and WirePlumber 0.5.8 on an emulated Cortex-A53 with a dummy card
 carrying the codec's controls. SYSTEM had PipeWire 1.2.8 and WirePlumber
-0.5.5 then. The WirePlumber arm includes the day's [trim](IDLE_MEMORY.md). No D-Bus, warm page cache, December 21, 2026, n=3 boots, first sound
+0.5.5 then. The WirePlumber arm includes the day's trim. No D-Bus, warm page cache, December 21, 2026, n=3 boots, first sound
 n=15. Median and range. Emulated times show direction only.
 
 | | WirePlumber | birdOS |
@@ -231,7 +231,7 @@ The most it can save is those 390 ms, and less where RetroArch gets to its sound
 side by side also shares the card.
 
 **On A it does not pay (2026-12-25): closed, it stays off.** Starts from memory into the same Game Boy game, eight each in turn, the two programs of build 20
-with only this change, the panel's buffer read at every refresh ([game-start.c](../tools/bench/game-start.c)). In seconds after Linux begins, median:
+with only this change, the panel's buffer read at every refresh (game-start.c). In seconds after Linux begins, median:
 
 | | RetroArch starts | First picture of the game | Sound starts |
 | --- | --- | --- | --- |
@@ -449,7 +449,7 @@ fade at the very end, which "Fix sound cutting in" pointed out. From the signal 
 
 A pause shorter than one turn of the graph fills the ring to its half again, which matters with [48 ms](#review-of-the-smaller-buffers).
 
-[check-sound-edges.py](../tools/cloud/check-sound-edges.py) plays an even tone through a real RetroArch and sound
+check-sound-edges.py plays an even tone through a real RetroArch and sound
 server on a computer, with a late picture every 0.8 s, two pauses and an end in each of six games: **66 clicks
 before, none after**, the same 16 s of tone (again with `main` of 2026-12-25). `soft_edge=1` in
 [apps.sh](../tools/system/apps.sh) switches it on. Next: a build with it, heavy N64 and Dreamcast games on C, Crazy Taxi going on from a
@@ -458,7 +458,7 @@ position (B39, where two ways to begin meet), a person listening.
 **PSP, DS and ports** play through the PulseAudio server, so their edges are smoothed there, in
 [pipewire-soft-edge.patch](../tools/system/pipewire-soft-edge.patch), off as well: where a program is late, pauses, closes its sound or ends. The
 program is answered at once, as before. Its stream then fades out and rests or goes by itself, after 0.1 s at the latest.
-[check-server-edges.py](../tools/cloud/check-server-edges.py) runs eight programs against PipeWire 1.6.12 on a computer: **64 clicks before, none after**,
+check-server-edges.py runs eight programs against PipeWire 1.6.12 on a computer: **64 clicks before, none after**,
 and no stream stays awake in a pause. What it can't smooth is silence that a program writes into its own sound, as SDL does
 for `SDL_PauseAudioDevice`. Next: the same build, one PSP, one DS game and one port on C, left with the exit chord.
 
@@ -578,7 +578,7 @@ noted. The table above predates that fix.
 
 **48 ms needs no code of its own any more** (2026-12-24). `audio_latency` is already a setting for each
 system, so `gb.audiolatency=48`, or a core's override, is the whole change. It stays 64 everywhere until the trial on light
-systems (`late.py sound`, [how](FRAME_LATENCY.md#trial-on-a-unit-check-b6)) has passed.
+systems (`late.py sound`, how) has passed.
 
 **First run at 48 ms on C** (build 17, 2026-12-24, Kirby on Game Boy and Yoshi's Island on SNES, two starts each way, speaker muted, 1416 MHz):
 
@@ -625,7 +625,7 @@ needs its reading on the unit.
 
 ### Measuring it on a unit
 
-[press-sound.c](../tools/a53/press-sound.c) is lab only and never goes into
+press-sound.c is lab only and never goes into
 SYSTEM. One file makes three programs: the measuring tool, a RetroArch core and
 an SDL game. The games play a constant level that changes sign while a button is
 held, so there is no tone, only a faint click, and any missing sample shows.
@@ -668,7 +668,7 @@ On the unit, menu stopped as for a RetroArch trial, a disposable config, volume 
 
 ## PipeWire 1.6.12
 
-For [two security faults](UPSTREAM_SECURITY_REVIEW.md) PipeWire went from 1.2.8
+For two security faults PipeWire went from 1.2.8
 to 1.6.12 with four patches, and WirePlumber, which only serves Bluetooth
 headsets, from 0.5.5 to 0.5.14: 0.5.5 does not compile against it with GCC 14.
 bird-audio.c is the same for both. What

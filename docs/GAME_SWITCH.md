@@ -103,7 +103,7 @@ and the next one's own start.
 ## Saves
 
 - The next game starts only after the first has ended **and** its progress is on the card or
-  whole in its [claim](RETURN_PATH.md). A game that had to be killed, crashed, or left half a claim brings the menu instead.
+  whole in its claim. A game that had to be killed, crashed, or left half a claim brings the menu instead.
 - Compression and the write to the card go on behind the next game, as they do behind the menu.
 - Going back at once to a game whose save is still on its way goes on from the claim, as
   a second start from the menu does. The guest tries this.
@@ -114,7 +114,7 @@ and the next one's own start.
 
 The file is missing. An installed app is open. The game is one that `run-content.sh` runs itself. RECENT LIST
 is OFF. The menu is locked for kids (`Bird/state/lock`), who see no Recent.
-The newest thing in Recent is no game. There is no second game. [`quick-close`](RETURN_PATH.md) is on too:
+The newest thing in Recent is no game. There is no second game. `quick-close` is on too:
 the two trials have not been tried together, so try and turn on one at a time.
 
 ## Cost
@@ -133,7 +133,7 @@ Games that read the pad themselves see Menu and Select too, as with every chord.
 
 - [test-game-switch.py](../kernel/rocknix/tests/test-game-switch.py): the gesture, every reason to do nothing, and the owner's word.
 - `fixed-controls-host.c`, `test-stock-root-supervisor.sh`, `recent-games-host.c`: the chord, the way from game to game, and the menu's row.
-- [check-game-switch-guest.sh](../tools/cloud/check-game-switch-guest.sh): bird-init, supervisor, controls and owner with a pad the kernel
+- check-game-switch-guest.sh: bird-init, supervisor, controls and owner with a pad the kernel
   made, over five switches and exits, one in the middle of a power off. Games count how often they were played: none was lost.
 
 No RetroArch, graphics chip or real menu ran in the guest, and it says nothing about time.

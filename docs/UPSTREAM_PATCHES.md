@@ -1,6 +1,6 @@
 # Inherited patch decisions
 
-Newer fixes elsewhere that birdOS lacks: [UPSTREAM_FIXES](UPSTREAM_FIXES.md).
+Newer fixes elsewhere that birdOS lacks: UPSTREAM_FIXES.
 
 **Analysis**, exact source `13c42c0`, pinned ROCKNIX distribution
 `3e4ee5852e6ca5ea73a38369d2639fad2262648b`. The existing local

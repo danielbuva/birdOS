@@ -160,7 +160,7 @@ rows, but a link with `hide` still does, and "What's in it" can bring them back.
 
 ## Which choices belong here
 
-Follow the [feature policy](../DEV_PLAN.md#feature-policy). Use presets
+Follow the feature policy. Use presets
 and a few recognizable capabilities. HDMI is an existing untested option.
 A core or settings profile that changes compatibility or behavior is a
 candidate for a grouped choice. Keep individual tuning flags and routine

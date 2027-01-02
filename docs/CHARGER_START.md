@@ -158,7 +158,7 @@ nothing measured, no register written.
 - [Starts and power offs in the AArch64 guest](../tools/cloud/check-charger-start-guest.py), with the row on, off, and off with the empty battery's switch: real
   `bird-init`, `bird-powerstate`, `bird-suspend.sh` and `bird-standby`, with plain files for the chip, cable and panel.
   It is not the complete start: no menu, no full SYSTEM, no charger.
-- [The power model](../tools/power-model/README.md) has the charger start.
+- The power model has the charger start.
 - The early menu fits its size limit.
 
 ## What a trial writes to the power chip

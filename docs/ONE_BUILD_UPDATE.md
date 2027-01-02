@@ -41,7 +41,7 @@ release page, is the second copy.
 | Install, switch back, accept, repair | [offline.py](../kernel/rocknix/provision/offline.py) stages both trees, rereads them and replaces one selector last. Passed interrupted and repeated runs in [guests](OFFLINE_UPDATE.md#replaying-guest-cache-loss-without-a-card) and two transitions on a [disposable card](OFFLINE_UPDATE.md#device-rehearsal). | It accepts only named lab kernel, DTB and SYSTEM sets. One-build bundles also admit the current source build. The only loader is `fe50103b`. |
 | Identity | The manifest names the exact SYSTEM. Boot checks the boot files on BIRD and never hashes SYSTEM, KERNEL, DTB or the early archive. | C's SYSTEM was [replaced in place](SUPERVISOR.md#installed-test-build-on-c) under the old release name. The updater would refuse C as damaged. |
 | Signed unit | Each update is signed for one exact old and new pair. Repair needs that same pair, and a [ledger](OFFLINE_UPDATE.md#before-copying-a-signed-channel) keeps every supported pair available. | One build should need one bundle, whatever the card ran before. |
-| Rescue | L2+R2 exports the card over USB before the release is checked. | Layout A images [omit the developer BIRD writer](../kernel/rocknix/provision/payload.py) because it is unsigned. The connected computer would have to write BIRD, and [macOS must not](../DEV_WORKFLOW.md#fat-writer-requirement). |
+| Rescue | L2+R2 exports the card over USB before the release is checked. | Layout A images [omit the developer BIRD writer](../kernel/rocknix/provision/payload.py) because it is unsigned. The connected computer would have to write BIRD, and macOS must not. |
 | Same bytes on each card | The USB slot is card data (`Bird/dev/usb-slot`), so one build fits every unit. | |
 
 ## One build, one bundle
@@ -128,7 +128,7 @@ in order, so the file lands there. The data is written once, afterward.
   one piece, for an install, a repair, and after power cuts. Not yet on a handheld.
 
 **Placing SYSTEM.** A SYSTEM in many pieces costs time at every start
-([SD_CARD](SD_CARD.md)). `place_data()` in `offline.py` does the same on BIRD-DATA, with
+(SD_CARD). `place_data()` in `offline.py` does the same on BIRD-DATA, with
 two differences, because a save or a download may write there meanwhile:
 
 - It never takes all free clusters. It reads the card's own map of free clusters and
@@ -144,13 +144,13 @@ two differences, because a save or a download may write there meanwhile:
   name still claims.
 
 The updater reports `SYSTEM pieces: N`. The rescue tool doesn't place SYSTEM.
-[check-system-place.py](../tools/cloud/check-system-place.py) tries it on emulated cards.
+check-system-place.py tries it on emulated cards.
 
 **Accepting is always explicit.** Deleting the old build cannot be undone, and
 a menu frame alone proves too little. For development, accept after cold and
 warm starts, controls, one launch and return per provider, a save and reload,
 shutdown, SSH and L2+R2 all pass on C. Follow the
-[promotion counts](../DEV_PLAN.md#promotion-and-evidence) for boot changes.
+promotion counts for boot changes.
 Then install the same bundle on B.
 
 **Data must work with both builds until acceptance.** Switching back changes
@@ -168,7 +168,7 @@ one command; `/flash` and the running release's binds stay read-only. The
 signature check is Python, because the handheld has no `openssl` command. It
 stops below 20% battery, on a loader that is not [supported](#supported-loaders), and on an `accept`
 before the new build has run. It reports how many extents KERNEL has. On a loader with the
-[fallback](LOADER_SAFETY.md) the new build gets one try, as on the handheld.
+fallback the new build gets one try, as on the handheld.
 
 `install-skipping` is `install` for a card whose build is older than the one a new build follows. That number says
 which updaters can check the new build, and here its own does. Everything else is asked as always.
@@ -982,7 +982,7 @@ is not slower.
 
 ### Checking DATA after an interrupted write
 
-Recovering the [remaining kernel blocks](KERNEL_SPLIT.md#the-boot-card-while-code-is-missing)
+Recovering the remaining kernel blocks
 and recovering DATA are separate jobs. A working kernel can mount
 a volume left dirty by an interruption. Even a verified update
 cannot say whether every allocated cluster has an owner.
@@ -1004,10 +1004,10 @@ also too early to mark the volume clean.
 The [kernel recipe](../tools/system/kernel.sh) always applies the [reviewed Linux change](../tools/system/exfat-review-remount-dirty.patch)
 that lets an ordinary transition from writable to read-only clear
 this session's mark. It adds no check at the initial mount. It cannot
-recover a lost allocation. The separate [reset timing tool](../bird-reset-origin.py)
+recover a lost allocation. The separate reset timing tool
 refuses writable storage and no longer forces a remount.
 
-[Check the two kernels](../tools/cloud/check-exfat-remount.py) on
+Check the two kernels on
 the emulated H700 with a whole Image, the board tree and a static
 BusyBox. The test makes a fresh file for each disk. It checks both
 boot regions and all allocations after the operation, then starts
@@ -1108,7 +1108,7 @@ loader change is never part of a build bundle and needs its own recovery plan.
 
 ### An automatic way back
 
-**Replaced:** [the loader's one try for a new build](LOADER_SAFETY.md#a-new-build-that-hangs) does this in bird-boot. It is on from build 41. What follows is the earlier U-Boot design.
+**Replaced:** the loader's one try for a new build does this in bird-boot. It is on from build 41. What follows is the earlier U-Boot design.
 
 **Design only, nothing built (2026-12-25).** Today's rule is no automatic way back. The owner decides with a later loader file.
 
@@ -1194,7 +1194,7 @@ before any handheld gets it. `KERNEL` in the build must start with the bytes `28
      `.installing` folder, no `Bird/incoming/update`, and the update file is gone.
    - Saves and settings are the same as before, and `bird-bench.py boot` is no slower.
      Measure from the second start: the first one after an update checks all of BIRD
-     ([the FAT gate](BOOT_STAGES.md#next-boot-work)).
+     (the FAT gate).
 6. On C only, once: Settings > System > Software update, B, then A goes back to build 13. Check it started,
    copy the file again and install again.
 7. After all checks on a unit: Settings > System > Software update, A keeps the build and deletes the old one.

@@ -47,7 +47,7 @@ one has a layout written for 720x480, so it is the one followed.
 | With all 72 systems' art in the start | 1,018 KB | 441 KB more, about 19 ms later |
 | With the systems' art on the card | 369 KB | 208 KB less, about 9 ms sooner; the systems page waits for the card |
 
-The times are estimates at the [measured rate](../../docs/BOOT_STAGES.md#the-initramfs); no unit
+The times are estimates at the measured rate; no unit
 has run it. **What the first picture needs** is the program and `first.abn`. The systems' art is
 first needed on Play > Systems. Both places for it are built, to be measured on a handheld:
 `card`, and `card` with `-DLOOK_ANIMATE_AFTER_APPS`, which holds the read until applications

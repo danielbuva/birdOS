@@ -53,7 +53,7 @@ trial, off).
   file (temp, sync, rename, as `store_setting()` does). The menu reads it at its next
   start or after any tool, so it may offer every number, not only the row's four.
 - **It is not a configurator choice.** An everyday preference stays on the handheld
-  ([feature policy](../DEV_PLAN.md#feature-policy)), and there is nothing to leave
+  (feature policy), and there is nothing to leave
   out: the code is about 6 KB inside the menu, and hidden costs one small read a start.
 - Hiding stops the showing, not the log. Turned on again, the list is right at once.
 
@@ -204,7 +204,7 @@ Build 17 has the code but never uses it: PPSSPP's environment ends before `BIRD_
 nor opens a point. The fix is tested with the whole PPSSPP on a computer and comes with build 19.
 
 Leaving a PSP game, by the buttons or by Exit in its own menu, copies its state to RAM. The
-[writer behind the menu](RETURN_PATH.md#saving-behind-the-menu) compresses it to `<game>_resume.ppst` beside the slots.
+writer behind the menu compresses it to `<game>_resume.ppst` beside the slots.
 The next start opens it, from RAM if the card doesn't have it yet. Nothing is said about it on the screen.
 
 A point is used only when it fits, and one that doesn't is never deleted:
@@ -268,7 +268,7 @@ The code is [bird-psp-resume.h](../tools/system/bird-psp-resume.h) and [bird-psp
 
 - **PR1** Leave and start a small and a large PSP game ten times each, with this and with the build before, ABBA: seconds from the
   buttons to the menu, and from A to the game. Leaving must not get slower: the copy costs time, but PPSSPP no longer
-  [waits up to half a second](RETURN_PATH.md#what-a-psp-game-waited-for) at its end.
+  waits up to half a second at its end.
 - **PR2** Leave and start again at once: it goes on. Save in the game, leave, start: it goes on, and the save is in the game's list.
 - **PR3** Hold Power in a PSP game (H2). An old slot from before the update still opens. An hour of play after a resume: sound and speed as usual.
 - **PR4** With the achievements app on: a resumed game still earns one.

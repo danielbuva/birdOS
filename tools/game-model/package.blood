@@ -1,6 +1,0 @@
-Package {
-    name: "game"
-    version: "0.1.0"
-    entry: "game.main"
-    deps: [Dep { name: "verify", source: .Blood }]
-}

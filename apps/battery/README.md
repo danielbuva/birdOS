@@ -19,7 +19,7 @@ uses fictional gauge samples. None establishes device battery life or an install
 
 ## How honest it can be
 
-The power chip can't measure the current drawn from the battery ([idle power](../../docs/IDLE_POWER.md)). All there is are
+The power chip can't measure the current drawn from the battery (idle power). All there is are
 the gauge's whole percents and the clock. So:
 
 - What is left is a **range**: the last six hours of that kind of use, give or take two percent of gauge steps.

@@ -1,16 +1,16 @@
 # Emulators
 
 What birdOS changes in each emulator, why, and what it gave. How all of them share screen, sound, clocks and
-settings is in the [gaming stack](GAMING_STACK.md).
+settings is in the gaming stack.
 
 | System | Here | More |
 | --- | --- | --- |
-| Every RetroArch system | [What a start leaves out](#what-a-retroarch-start-leaves-out) | [RETROARCH_LATENCY](RETROARCH_LATENCY.md) |
+| Every RetroArch system | [What a start leaves out](#what-a-retroarch-start-leaves-out) | RETROARCH_LATENCY |
 | Game Boy Advance | [Version](#mgba-version), [starting while the file comes in](#starting-while-the-file-comes-in), [a start without a white flash](#a-start-without-a-white-flash), [tilt and turn games](TILT.md) | |
 | Arcade | [Names, files and graphics](#arcade-games-names-files-and-graphics) | |
 | PlayStation | [Two faults of the translator](#playstation-two-faults-of-the-translator), repaired. [The version of December 2026](#pcsx-rearmed-version) since build 27 | |
-| Nintendo 64 | [Pictures read back by the graphics chip](#why-soulcalibur-and-f-zero-x-show-few-pictures) | [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) |
-| Dreamcast | [Soulcalibur's pictures and sound](#soulcalibur) | [KEPT_CODE](KEPT_CODE.md) |
+| Nintendo 64 | [Pictures read back by the graphics chip](#why-soulcalibur-and-f-zero-x-show-few-pictures) | ParaLLEl N64 |
+| Dreamcast | [Soulcalibur's pictures and sound](#soulcalibur) | KEPT_CODE |
 | PSP | [PPSSPP 2.0.2](#wipeout-on-psp) | [PPSSPP_HANG](PPSSPP_HANG.md) |
 | Nintendo DS | [A start on black](#ds-games-start-on-black) | [DSPERATE](DSPERATE.md) |
 | Saturn | | [SATURN](SATURN.md) |
@@ -102,7 +102,7 @@ It builds and runs on the unit too.
 ### Starting while the file comes in
 
 In every build since 20. A GBA game waited until RetroArch had read all of
-its file (16 MB: 0.7 s from the card, [23.8 MB a second](SD_CARD.md)), unzipped it and summed it, and mGBA had
+its file (16 MB: 0.7 s from the card, 23.8 MB a second), unzipped it and summed it, and mGBA had
 copied it and summed it again. Now two patches and one header let it start at once:
 
 - [bird-arrive.h](../tools/system/bird-arrive.h) in RetroArch gives the core an address and fills it on a
@@ -113,7 +113,7 @@ copied it and summed it again. Now two patches and one header let it start at on
   [mgba-arrive.patch](../tools/system/mgba-arrive.patch) says so, and takes the sum from the zip or makes it on
   a thread. Games with a clock or rumble also lose a second copy of the cartridge.
 
-[check-arrive.py](../tools/cloud/check-arrive.py), x86 host, files arriving at the card's speed. The machine after 1
+check-arrive.py, x86 host, files arriving at the card's speed. The machine after 1
 and 90 pictures is the same byte for byte with the old and the new core in every row:
 
 | 16 MB cartridge of our own | First picture before | Now, plain file | Now, zip |
@@ -203,7 +203,7 @@ compared. A format number in `state-formats.tsv` that didn't change is no proof 
 ## Cartridge behavior and sound
 
 The source recipes apply the following corrections before compiling the cores.
-The [isolated checks](../tools/cloud/core-accuracy/README.md#checks-for-individual-fixes)
+The isolated checks
 use the pinned inputs, including the functions that the ARM builds use.
 
 | Core | Behavior | Regression check |
@@ -274,7 +274,7 @@ Mortal Kombat Trilogy, 33 instead of 11 in Wild Arms, 33 instead of 8 in Castlev
 
 **To find such a fault:** a freeze that comes in one of four starts can be made to repeat. A lab version of the emulator waited for the thread for a number of blocks drawn from a seed instead of for as long as
 the thread needed. One seed froze every time, and one run for each candidate was enough
-([lab patch](../tools/a53/gaming-trial/psx/README.md)). [playstation-random.py](../tools/cloud/core-tests/playstation-random.py) makes up programs and compares the translator with the interpreter.
+(lab patch). playstation-random.py makes up programs and compares the translator with the interpreter.
 Build 22's version goes wrong in 23 of 100, the repaired one in 20, December's in none of 240. Run it on every new version before a handheld gets it.
 
 ## PCSX-ReARMed version
@@ -396,12 +396,12 @@ build for each step from March to December 2026, on a card without BIOS files, s
   week before, every picture comes when it did with the old version.
 - The old version always had a second card in the console, full of zeros, although the setting said none. Now the second slot is empty (034a72c9, May 2, 2026).
 
-Owed: the [short queue test](GAMING_STACK.md#retroarch-frame-queue-on-b) again. PCSX kept the long queue only because it fell to 58.7 pictures a second, and it now has less to do before the flip.
+Owed: the short queue test again. PCSX kept the long queue only because it fell to 58.7 pictures a second, and it now has less to do before the flip.
 
 ## Why Soulcalibur and F-Zero X show few pictures
 
 B, 1416 MHz, balanced, 2026-12-22, with the old Nintendo 64 core, Mupen64Plus-Next. Builds up to 19 have it. In 20
-[ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) took its place, with every game's numbers. What stays from this
+ParaLLEl N64 took its place, with every game's numbers. What stays from this
 work is in the graphics driver and in RetroArch, and every core has it:
 
 - **[mesa-readpixels.patch](../tools/system/mesa-readpixels.patch): a picture is read back by the graphics chip.** The CPU
@@ -474,13 +474,13 @@ A, build 15, 1416 MHz, two runs or more each, same day. The build measured is th
   0.9 s sooner (pictures every half second). Game speed was 100% and the sound had no break in 20 s of play.
 - **Pictures:** 18 pairs by eye, no fault. **States** load both ways between the core before and this one.
 - **Not tried:** changing discs, sound while loading in the three games, WinCE games (they keep the old way).
-- [How it was measured, and what the thread does](../tools/a53/gaming-trial/README.md#soulcaliburs-intro-where-the-sound-stops).
+- How it was measured, and what the thread does.
 
 **What is left**
 
 - After a position is loaded every version breaks 9 to 15 times a minute for 20 s. The emulation
   thread is translating the game's code again. Keeping that code across a load is an idea, not tried:
-  [it depends on how many blocks a game translates again](../tools/cloud/flycast-translation-budget/README.md), not counted yet.
+  it depends on how many blocks a game translates again, not counted yet.
 - 68% of that thread is the game's own translated code. Only a better translator would make real room.
 - Threaded rendering off is the usual advice ([Flycast issue 1062](https://github.com/flyinghead/flycast/issues/1062)).
   It is much worse here (255 breaks a minute). Keeping the game off CPU 0 is worse too.
@@ -506,7 +506,7 @@ controllers, rumble or memory cards are plugged in than when it was saved (they 
 after loading. Both cores load each other's positions, so the state format keeps its number.
 
 A, build 27 with this core: the damaged file plays on and is whole after the next save, 10 of 10 closings 3 s after opening
-went on, and leaving takes 119 to 124 ms as before. [check-flycast-state-size.py](../tools/cloud/check-flycast-state-size.py) makes the worst moment
+went on, and leaving takes 119 to 124 ms as before. check-flycast-state-size.py makes the worst moment
 with a disc of its own: 8 bytes too many before, none now.
 
 ### A Dreamcast game behind the menu
@@ -542,13 +542,13 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
 - **Skipping can flash.** The owner filmed WipEout Pure's Load window flashing (2026-12-23). The game swaps its buffers
   between its own picture and the PSP's dialog, and PPSSPP decides about skipping at the swap. `ppsspp.patch` now
   draws every picture while a dialog is up. On A the old version flashed in about 30 of 120 looks, 2.0.2 in none.
-  [The check](../tools/cloud/check-psp-dialog.py) fails without the change.
+  The check fails without the change.
 - **A game that flips twice stood at 60%** because of PPSSPP's own speed limiter. An action game hands over each picture twice, the second time with no
   time in between. The limiter then forgot how late the game was, and waited a full step for the next picture. It now keeps that, and skips
   only when more than one refresh late. Its fight on A, trial programs (2026-12-26, OpenGL, not installed): without skipping 61 to 97%
   speed, with automatic skipping 13 to 30 pictures a second at full speed. Button to picture went from 99 to 67 ms. It costs half more processor time
   there. WipEout and Burnout Legends keep their speed. More short holes in the sound came with it, 14 to 21 before and 87 to 109 after in 50 s. The
-  sound server's threads at real-time priority close them to 0 or 1, so the two belong together. [The check](../tools/cloud/check-psp-limiter.py) fails without the change.
+  sound server's threads at real-time priority close them to 0 or 1, so the two belong together. The check fails without the change.
 - **Short presses were lost with OpenGL.** One thread draws and takes the buttons, and it did so only once for each picture. With pictures
   100 ms apart, a press could be over before the game looked: 34 to 46 of 140 presses of 60 ms in one action game on A, and 7 of 140 of 100 ms. It now looks every
   2 ms while there is nothing to draw, and none were lost (trial programs, 2026-12-26, not installed). That costs about 1 processor second in 50. Together with
@@ -564,12 +564,12 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
   every game, by 30 to 410 ms. A start takes about 45 ms longer (1,300 against 1,345). Nine of the 15 were still in a menu or at a question.
 - **Less work at the start, on C** (Ridge Racer, ten starts each by turns, everything in memory, build 20's PPSSPP against 19's): the first
   visible picture after **0.79 s instead of 1.34**, the sound card 35 ms sooner, the menu back after 0.26 s instead of 0.33.
-- **Holes in the sound of a heavy game** come from the way to the speaker, not from PPSSPP: [sound under load](SCHEDULING.md#sound-under-load), repaired for build 24.
+- **Holes in the sound of a heavy game** come from the way to the speaker, not from PPSSPP: sound under load, repaired for build 24.
 - **Tried and taken out: keeping just as much sound ready as the game needs.** PPSSPP 2 has two mixers and birdOS uses the newer one (`GranularMixer`), so our first version, in
   the older one, did nothing in builds up to 23. Moved to the newer one it was 8 to 29 ms sooner in a model. On A it was not (December 26, 2026, two runs of 50 s each): one action game held 66 to 72 ms instead of
   46 to 51, Burnout 62 in place of 48 and 63 with peaks of 175 ms. The mixer runs dry 0 or 1 time in 40 s with or without it.
 - [psp-speed.patch](../tools/system/psp-speed.patch) joins the 27 changes in the
-  [offline PPSSPP checks](../tools/psp-cpu/README.md). The checks reproduce the joined patch byte for byte.
+  offline PPSSPP checks. The checks reproduce the joined patch byte for byte.
   Translated code takes fewer jumps. Eligible vertices go straight into a mapped driver buffer.
   A failed map uses a local buffer. Limiter, sound, buttons and saves are untouched. Timed on C as a trial program (2026-12-28, not installed), processor
   time for each picture drawn, emulation and drawing thread: a race 8.8 and 13.5% less, a fight 6.1 and 16.4%, a car race 2.9 and 8.0%. With birdOS's

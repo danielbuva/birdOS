@@ -52,7 +52,7 @@ Tell us what felt slow, too. Speed is what birdOS is for.
 ## The loader in the alpha
 
 The loader is the first program that runs from the card, before birdOS itself. Decided 2026-12-26: the alpha carries the final candidate, and
-[the loader is locked](LOADER_LOCK.md#what-the-lock-then-means) after the alpha. So testers try it with cards and consoles we don't have.
+the loader is locked after the alpha. So testers try it with cards and consoles we don't have.
 
 - **Software update does not change it.** If the alpha finds a fault in it, a new version reaches testers as a new image, written to the card with a card reader. Back up BIRD-DATA first.
 - **Most useful to us:** starts with different brands and sizes of card, after a cold night, with a nearly empty battery, and on 1 GB or 512 MB consoles.
@@ -132,6 +132,6 @@ BIRD as `bird-grow`. Early start-up runs it before anything mounts BIRD-DATA and
 deletes it after success ([bird-grow.c](../launcher/bird-grow.c)). No file
 moves. The partition length is written last, so a power cut at any write is
 finished by the next start, also when one of the two boot regions was damaged
-([its model](../tools/grow-model/README.md)). A card that gives a read error in
+(its model). A card that gives a read error in
 either region never grows, and loses nothing. After growing, an ordinary start
 only checks that the file is absent.

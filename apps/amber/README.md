@@ -95,7 +95,7 @@ menu draws to the framebuffer only, and they can't turn a picture).
 
 The early program is 318 KB packed (gzip -9); xmbird's is 302 KB, and ours is 220 KB plus a 388 KB
 wallpaper that a theme start leaves out. So a start with Amber should load about 290 KB less, about
-12 ms sooner at the [measured rate](../../docs/BOOT_STAGES.md#the-initramfs), before what its first
+12 ms sooner at the measured rate, before what its first
 picture costs to draw. An estimate.
 
 ## Their themes: a reader later?

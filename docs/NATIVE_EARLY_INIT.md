@@ -2,7 +2,7 @@
 
 ## Current entry
 
-The [split archive](KERNEL_SPLIT.md#the-archive-in-two) starts with
+The split archive starts with
 [`bird-early-init.c`](../kernel/rocknix/stock-root/bird-early-init.c) as
 `/init`. It starts the menu and prepares the rest of the archive. Early
 failure here can precede the arrival of the shell. On an ordinary split boot the
@@ -36,8 +36,8 @@ Other layouts and older archives retain their existing entry contract.
 
 ## Verification
 
-The [startup model](../tools/start-model/README.md) checks ownership and
-ordering. The [sound model](../tools/sound-model/README.md) covers moves
+The startup model checks ownership and
+ordering. The sound model covers moves
 around both opens. Use [the H700 comparison](../tools/cloud/check-two-lines.py)
 for the script control and native continuation, ordinary and exceptional
 cases including clicks,damaged-with-clicks. A refused release must stay
@@ -46,7 +46,7 @@ output and panel response require a handheld.
 
 Measure the first usable menu, storage, readiness publication, supervisor
 adoption and a useful response from the launched application separately.
-[The timing study](APPS_READY_PATH.md) explains why getting to the next
+The timing study explains why getting to the next
 stage sooner can expose a new wait there.
 
 ## Historical single-archive prototype

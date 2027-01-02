@@ -382,7 +382,7 @@ The linked direct LZ4 decoder used 482,732,640 → 382,286,592 QEMU guest
 instructions. The inline variant used 60,886,208 → 48,419,024. Both
 experiments verified every output byte before starting Linux. They omit
 physical I/O and the installed bootloader's copy back to the entry address.
-Use [bird-bench](../../../DEV_WORKFLOW.md) to check the pre-Linux offset,
+Use bird-bench to check the pre-Linux offset,
 external overlay start and gap to PID 1 alongside usable menu time.
 
 ### Allocator diagnostics

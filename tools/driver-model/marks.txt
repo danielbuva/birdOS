@@ -1,5 +1,0 @@
-6bbf401e31511eb8  tools/system/boot-order.patch
-a7453278b63e710f  tools/system/uart-number.patch
-f13ee24e464ad8cb  tools/system/retry-early.patch
-0a633caaa0dc3ff2  tools/system/driver-bits.patch
-7ecaa0c86291b3c9  tools/system/quiet-retry.patch

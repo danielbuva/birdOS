@@ -26,7 +26,7 @@ L2 and R2 do what they do in the plain menu.
 **The panel cannot be panned sideways for us.** Our menu draws through `/dev/fb0`. The kernel's
 framebuffer there is exactly 720 pixels wide: `drm_fb_helper` refuses a wider one, and its
 over-allocation setting (100 in our kernel) adds lines only. Panning a wide picture is possible one
-level down, as a KMS plane with a source offset (the display engine does that; [PLANE_DISPLAY](../../docs/PLANE_DISPLAY.md)
+level down, as a KMS plane with a source offset (the display engine does that; PLANE_DISPLAY
 says what our planes take). That would need the menu to drive KMS itself, a contiguous buffer of about
 9 MB for the strip, a second plane for the parts that stand still and a hand-over to every program it
 starts. It was not built: it would save about a millisecond of processor time a frame, during a

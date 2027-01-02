@@ -6,7 +6,7 @@ can vary even within a model. [Detect it on every start](docs/BOOT_CONTRACT.md#r
 
 This document records the RG34XX-SP hardware and behavior contract.
 See `bird-device-contract.tsv` for machine-readable facts, [ACTIVE_PATH.md](ACTIVE_PATH.md)
-for the accepted binding and [the dev plan](DEV_PLAN.md#feature-policy) for
+for the accepted binding and the dev plan for
 the distinction between fixed requirements and optional user choices.
 
 ## Fixed hardware
@@ -27,7 +27,7 @@ the distinction between fixed requirements and optional user choices.
   `/storage/roms` and `/storage/media` directly; mutable Bird state lives under
   `/storage/bird-data/Bird`. No active launcher-time path translation remains.
 - Keep the existing partition layout and recovery paths. Use the
-  [deployment workflow](DEV_WORKFLOW.md) for release retention.
+  deployment workflow for release retention.
 - Offline boot uses the panel and built-in controls. Check optional
   accessory paths separately before removing dependencies.
 - Preserve HDMI and Bluetooth use cases. HDMI is a configurator choice
@@ -63,7 +63,7 @@ memory and idle energy of warm services before changing their lifetime.
   `stock-root-boot-state-latest.log`; remove the marker to disarm subsequent
   captures.
 - Upstream source: board patches, profiles and compatibility scripts come from
-  the pinned ROCKNIX 20260701 source. See [ROCKNIX_AUDIT](ROCKNIX_AUDIT.md).
+  the pinned ROCKNIX 20260701 source. See ROCKNIX_AUDIT.
 - Boot failure policy: retain no alternate kernel, selector, UI, retry counter,
   or automatic supervisor restart. Verification failures persist a reason and
   stop with the selected release unchanged. Return the card to the host, then
@@ -195,7 +195,7 @@ for measured hardware limits.
 
 ## Efficiency contract
 
-Follow the [active priorities](DEV_PLAN.md#performance-priorities) across
+Follow the active priorities across
 all interactions. Evaluate latency, memory use, battery consumption and
 storage use in that order. Preserve supported optional configurations.
 

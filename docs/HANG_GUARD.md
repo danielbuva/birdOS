@@ -80,8 +80,8 @@ A kernel with `hang_guard=1 hang_guard_test=1` has one more file that hangs core
 1. In a game, more than 15 s in, each of the three: it restarts, the menu comes back, and `last-restart.txt` says `kind hang` with the core, or `reset-without-notice` for all four.
 2. The same hang in the menu, in standby and right after leaving a game: no restart. A hang while the game goes on with pictures: no restart, a line in the kernel's log.
 3. An hour in a heavy game, standby in the middle, ten starts and exits: no restart and no line from `bird-hang`.
-4. The usual counts of [play](GAMING_STACK.md) with and without: late pictures, processor time. Ten starts for the menu's time.
+4. The usual counts of play with and without: late pictures, processor time. Ten starts for the menu's time.
 
-On the emulated board: [check-hang-guard.py](../tools/cloud/check-hang-guard.py), 27 cases, each a start with its own forced hang. In seven of them two saves lie in memory only, one in place and one a new file,
+On the emulated board: check-hang-guard.py, 27 cases, each a start with its own forced hang. In seven of them two saves lie in memory only, one in place and one a new file,
 and are read back from the card after the restart: hung with and without interrupts, on the core that serves the card, and while a game keeps all cores busy. The panic's record was
 read back after such a restart there. The display's own call that counts pictures is not reached there: a timer stands in for it.

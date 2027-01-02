@@ -94,7 +94,7 @@ The linked reader fetches
 [one header sector](https://github.com/u-boot/u-boot/blob/v2026.01/include/spl_load.h#L17-L27)
 and then [the whole FIT](https://github.com/u-boot/u-boot/blob/v2026.01/common/spl/spl_fit.c#L703-L739)
 including the first sector again. All three components are embedded.
-A [proposed loader](LOADER_START.md) puts them behind the FIT header instead.
+A proposed loader puts them behind the FIT header instead.
 
 | Loader | FIT bytes | Requests at LBA 96 | Temporary FIT bytes |
 |---|---:|---:|---:|
@@ -143,7 +143,7 @@ remain unchanged.
 ### Kernel representation and limits (Verified)
 
 * KERNEL is one LZ4 or zstd frame, and the loader reads both. Current builds
-  store zstd level 19 with a checksum ([why](BOOT_STAGES.md#next-boot-work)).
+  store zstd level 19 with a checksum (why).
   Builds up to 13 stored lz4 level 9 with
   4 MiB blocks (the "B7" frame, 10,209,151 bytes for
   the 17,637,384-byte Image).
@@ -308,7 +308,7 @@ only in increasing order between zero and proper's first reading at
 24 MHz. The intervals subdivide the time to that reading. The final
 interval also includes early code in proper.
 
-A first stage with [`spl:card-session`](BOOT_ROM.md#written-splcard-session)
+A first stage with `spl:card-session`
 (in no loader yet) also leaves nine 32-bit words at `0x200a0`, behind the
 marks and in the header's skipped bytes: a magic, the outcome, the ROM's
 OCR and RCA words as found, the card's CMD13 status and four of the ROM's
@@ -503,7 +503,7 @@ qualification. A cold start on B is covered above.
   source tools a forced retry added 62 FAT sectors, all at mount.
   Across the entire guest disk the increase was 6,622 sectors with
   B's tools and 374 with the source tools, including whole-disk reads.
-  The [collector](../DEV_WORKFLOW.md) now also retains the optional
+  The collector now also retains the optional
   disk announcement before the scan. The older captures cannot tell
   which side of that announcement accounted for the extra 30 ms.
   A separate [read-ahead experiment](../kernel/uboot-fast/jump/README.md#read-ahead-during-the-fat-check)

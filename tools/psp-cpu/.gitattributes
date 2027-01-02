@@ -1,4 +1,0 @@
-# A unified diff prefixes every context line (including blanks and tabs)
-# with one space. enable.sh checks whitespace on the actual C++ additions.
-*/*.patch whitespace=-blank-at-eol,-space-before-tab
-patches/combined/*.patch whitespace=-blank-at-eol,-space-before-tab

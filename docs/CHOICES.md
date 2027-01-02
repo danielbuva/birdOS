@@ -15,7 +15,7 @@ See [the checks for new options](#before-an-option-appears-on-the-page) before m
 
 ## SD card speed
 
-Since build 45, a build can offer [two signed start files](CARD_1V8.md#two-start-files).
+Since build 45, a build can offer two signed start files.
 A new card defaults to Standard. For Fast, [the page](../site/compose.js)
 uses the writes recorded for the selected theme or the default layout.
 If those writes are missing, the page reports the problem instead of
@@ -76,7 +76,7 @@ so its first game mounts it, and a mounted part holds memory (below). The handhe
     `-DBIRD_PARTS`) has the service.
   - Every other part, and a game pressed before this ran, mounts at the launch.
   - `bird-ahead`, off: the part of a console somebody rests on in the menu
-    ([how](APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen)).
+    (how).
   - Power off leaves parts attached. A read-only mount does not hold the card back: the
     remount read-only went through and cleared exFAT's dirty flag with a part attached
     (our kernel in an emulator, 2026-12-24).
@@ -289,7 +289,7 @@ Only 32-bit and x86 ports used the libraries. DraStic, PortMaster itself and the
 | 5 | No update file of this build on the card |
 
 **Adding before Keep.** What the older build has no part for, such as an emulator that is new in the update, can be added
-at once, and going back stays possible ([model](../tools/parts-model/README.md), rule 5).
+at once, and going back stays possible (model, rule 5).
 
 **Left-out emulators keep their file.** An install puts the file of every `extra` emulator that it left out under
 `Bird/parts-kept`, so adding one later needs neither the update file nor Wi-Fi. The next install renews the folder.

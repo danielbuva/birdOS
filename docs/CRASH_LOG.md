@@ -101,7 +101,7 @@ release.sh writes the folder beside each signed build. Keep it as long as anybod
 
 `Bird/log/session.txt` is one 128-byte line: state, boot ID, build. Readable crash records
 in RAM win over it. It is read back from the card itself: one that gives back something else has
-stopped storing, and the menu says so ([SD_CARD](SD_CARD.md#a-card-that-refuses-writes)).
+stopped storing, and the menu says so (SD_CARD).
 
 | When | Who | What |
 | --- | --- | --- |
@@ -197,7 +197,7 @@ the pinned command contract). `bird-crashlog` grows by about
 tester deletes them.
 
 Not a configurator choice: it has no dependency and no background cost, and
-it is how testers report problems ([feature policy](../DEV_PLAN.md#feature-policy)).
+it is how testers report problems (feature policy).
 The slot theme's launcher has no row yet, like Update and Bluetooth.
 
 ```sh
@@ -224,7 +224,7 @@ The address is valid on 512 MiB, 1 GiB and 2 GiB units. No loader, layout
 or boot record changes. The DTB digest moves from `f3a42739…` to
 `e6708e52…`. The [DRAM supply range](LPDDR3.md) then makes it `3a459d66…`
 the [UART1 pull-ups](BLUETOOTH.md#no-adapter) `31359745…` and the
-[CPU cooling maps](GAMING_THERMAL_PROPOSAL.md) `cd9d2648…`, which kernel.sh
+CPU cooling maps `cd9d2648…`, which kernel.sh
 checks.
 
 Alternatives considered: building ramoops in (a postcore initcall on the

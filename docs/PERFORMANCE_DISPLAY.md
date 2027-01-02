@@ -82,7 +82,7 @@ Not covered: PSP, DS, Dreamcast, heat and battery against another reading, the l
 On C with 21. On 20 the in-game menu that holds the row works only while
 `/run/bird/game-menu` exists: make that file first.
 
-[visits.py and late.py](../tools/a53/gaming-trial/README.md#what-each-one-does) do PD1, PD2, PD3 and PD5 without hands.
+visits.py and late.py do PD1, PD2, PD3 and PD5 without hands.
 
 - **PD1** A Game Boy game at each size, with and without the Shell frame. The
   panel is top right and above the frame, the frame is whole around it, and the log has no `no plane` line.

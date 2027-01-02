@@ -85,12 +85,12 @@ the plain decoder from source for the [guest check](test-direct.sh).
 [sleep/build.sh](sleep/build.sh) builds a BL31 that offers
 [deep sleep](../../docs/DEEP_SLEEP.md). The item `sleep` of `jump/build.sh`
 puts it into a loader. That is a proposal: the build above does not use it.
-[idle/build.sh](idle/build.sh) adds [idle cores that power down](../../docs/IDLE_POWER.md#the-firmware)
+[idle/build.sh](idle/build.sh) adds idle cores that power down
 to that BL31, at the same size, also as a proposal.
 
 The item `fit-direct` is a second proposal, independent of it: the first stage
 reads BL31 and U-Boot proper straight to their address instead of copying them
-byte by byte. See [a faster loader start](../../docs/LOADER_START.md).
+byte by byte. See a faster loader start.
 
 For first-stage experiments, use
 `spl:NAME` with `package` to apply `jump/patches/NAME.patch` to the SPL
@@ -118,7 +118,7 @@ above still requires the accepted SPL.
 python3 -B kernel/uboot-fast/check/spl-read.py --linked "$CANDIDATE"
 ```
 
-For the [A53 work comparison](../../tools/a53/README.md#split-u-boot-text)
+For the A53 work comparison
 keep both package directories until the report has run.
 
 For `spl:card-idma`, the linked check also decodes the actual MMC0
@@ -166,7 +166,7 @@ up to three bits.
 `spl:card-session` follows `spl:card-waits` in the current link. The boot ROM leaves its card
 selected; the first stage copies the ROM's two words about it before anything else, asks the card to
 confirm them and sets it up from there, without CMD0 or the power-up wait
-([why and what it saves](../../docs/BOOT_ROM.md#keep-the-roms-card-session)). The linked check then
+(why and what it saves). The linked check then
 [exercises hand-overs](check/spl_session.py) including the card as the ROM leaves it, every other state, and
 failures of each command. With `--status-retry`, only an isolated command CRC
 indication on an otherwise ready card earns a second status request. A second
@@ -194,7 +194,7 @@ with. Without such a copy it stops as before. **After a start that did not finis
 wrong bytes that the card called right cost one failed start, not every one. An ordinary start doesn't pay for that. The linked check
 reads each piece from a good, a missing, an unreadable and a damaged copy, and with wrong bytes at a first and at a later start.
 
-`spl:opening` follows `spl:stage-watchdog` and `spl:card-idma`. `program-bl31` follows `restart-bl31`. Both are [ways in for a build's own deep sleep](../../docs/LOADER_LOCK.md#deep-sleep-what-it-really-costs) and hold no sleep code.
+`spl:opening` follows `spl:stage-watchdog` and `spl:card-idma`. `program-bl31` follows `restart-bl31`. Both are ways in for a build's own deep sleep and hold no sleep code.
 [spl_opening.py](check/spl_opening.py) and [bl31_program.py](check/bl31_program.py) check them, the second also alone:
 `python3 -B kernel/uboot-fast/check/bl31_program.py bl31-reference.elf`.
 
@@ -258,7 +258,7 @@ Before a write on a unit:
    1.1 to 1.2 V. See [LPDDR3](../../docs/LPDDR3.md#before-writing-a-unit).
 3. Read the first 16 MiB twice, compare, and keep a copy off the card.
 4. Zero sector 16, then write what differs, read it back, and write sector 16 last. A power cut then
-   leaves no first stage with half written images ([why](../../tools/loader-model/README.md#writing-a-loader-file)).
+   leaves no first stage with half written images (why).
    Reread all 16 MiB before restarting.
 
 [bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh) writes and restores

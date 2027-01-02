@@ -1,9 +1,0 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
-namespace ks
-
-test "edits, all rules" { edits("edits, all rules", .{}, false) }
-// One rule less each.
-test "edits, no flag" { edits("edits, no flag", .{ flagged: false }, true) }
-test "edits, one look" { edits("edits, one look", .{ looks_again: false }, true) }
-test "edits, after the seal" { edits("edits, after the seal", .{ before_seal: false }, true) }
-test "edits, through the sealed map" { edits("edits, through the sealed map", .{ fixmap: false }, true) }

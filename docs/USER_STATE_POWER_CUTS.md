@@ -41,7 +41,7 @@ mutation boundaries. Record the exact writer/recipe commit, compiler,
 resolved pinned Linux config, filesystem format and mount options.
 
 For the launcher state publishers,
-[`launcher-state-cut.c`](../tools/cloud/launcher-state-cut.c) is a
+`launcher-state-cut.c` is a
 small guest-only entry point using the same production C and its
 existing `BIRD_HOST_TEST` syscall seam, forwarding AArch64 guest
 syscalls unchanged. It emits `STATE_STEP` before/after each selected

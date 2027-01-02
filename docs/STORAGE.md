@@ -32,7 +32,7 @@ tools/system/build.sh check-seed  # offline: Python 3, mke2fs, debugfs, e2fsck
 ```
 
 Where codeload.github.com is refused, as in some cloud sandboxes,
-[storage-seed.sh](../tools/cloud/storage-seed.sh) fetches the same bytes with Git
+storage-seed.sh fetches the same bytes with Git
 and prints both digests of a checkout, which is what a new pin needs.
 
 The check reads only the required files from the ROCKNIX board and hotkey
@@ -153,7 +153,7 @@ ext4 before 2021. What a power cut can cost is the same.
 **New cards** (on `main`, in no build yet): the seed is made without it.
 
 **Cards in use: way A is on for the build after 20 (`closed_list` in [kernel.sh](../tools/system/kernel.sh)), installed nowhere.** It touches how a file system
-with settings in it is opened, so it first passed the check of every recorded write below and eight clean starts [on A](SD_CARD.md#all-three-together-on-a).
+with settings in it is opened, so it first passed the check of every recorded write below and eight clean starts on A.
 
 | Way | What happens to the card | Judgment |
 | --- | --- | --- |
@@ -161,14 +161,14 @@ with settings in it is opened, so it first passed the check of every recorded wr
 | B. `tune2fs -O ^orphan_file` once | Several blocks of the file system change, while `/storage` is closed. A power cut in the middle needs an undo file and a repair at the next start. Can't run from the updater's screen, where `/storage` is open | Same gain, more that can go wrong |
 | C. Leave it | | 13 ms at every start |
 
-**Tried on 2026-12-24** with two test Linuxes ([check-ext4-orphans.py](../tools/cloud/check-ext4-orphans.py)): the mount reads 17 KB instead of 145. After 60 cuts
+**Tried on 2026-12-24** with two test Linuxes (check-ext4-orphans.py): the mount reads 17 KB instead of 145. After 60 cuts
 while open files were deleted, 15 of them with two more cuts during the next starts, the kernel with and the one without the change, in turn, opened the volume and freed those files. `e2fsck -fn` found
 nothing. The flag is set before the first write, so the first idea, to ask for it where the list is read, came too late: the
 mount itself has set it by then. These cuts keep all writes in order, which a card need not.
 
-**With writes missing, repairs, a full volume and errors** (2026-12-24, emulator, [check-storage-list.py](../tools/cloud/check-storage-list.py)): no file damaged and no space
+**With writes missing, repairs, a full volume and errors** (2026-12-24, emulator, check-storage-list.py): no file damaged and no space
 lost on 8,325 cards, each opened by both kernels, from 120 volumes that went through five sessions with either kernel. Up to three writes since the last flush were missing.
-A kernel that never reads the list, made for a control, was caught at once. A [model](../tools/save-model/list.blood) of the list goes through
+A kernel that never reads the list, made for a control, was caught at once. A model of the list goes through
 every order of these steps for two files, with either kernel at each start (2,724 states, three planted faults found). It holds for these reasons:
 
 - The mark is written and flushed before the first commit, and taken away after the last one. Both kernels do so, so going back is safe.
@@ -195,17 +195,17 @@ Whoever makes that first change waits for the card then, as the start does today
 
 - Only for a volume that was closed cleanly. After a power cut everything is as before.
 - ext4 also notes in the superblock where it was last mounted, at the first file that is opened. That note now waits for a real change.
-- Turning the volume from read-only back to writable writes the mark at once, as before. The [model](../tools/save-model/list.blood) found
+- Turning the volume from read-only back to writable writes the mark at once, as before. The model found
   that an error in the same moment could otherwise leave it without one.
 - **What it takes away:** a card that can still be read but fails every write no longer stops the start with the notice. Two
   seconds later the failed mark is reported as an error of the file system, and nothing is committed without it. So it is not to go on
-  without `write_errors`, with which [the menu tells the person](SD_CARD.md#a-card-that-refuses-writes). A card that says itself that it is read-only still stops the start.
+  without `write_errors`, with which the menu tells the person. A card that says itself that it is read-only still stops the start.
 
 | Check | Result |
 | --- | --- |
 | Complete emulated start with a real SYSTEM | No block is written between the menu and ready applications. The mark came 2.1 s after opening, by itself: nobody changes `/storage` earlier |
-| [check-storage-mark.py](../tools/cloud/check-storage-mark.py): the mark against four programs that change something at the same moment, freezes, read-only turns and closing | 0 faults in 600 openings, with the two seconds cut to 20 ms so that everything meets. A kernel that only claims to have written the mark is caught at once. With a disk that fails every write the volume opens, whoever waits at `errors_count` is woken, and a new file is refused |
-| [check-storage-list.py](../tools/cloud/check-storage-list.py): power cuts with writes missing, repairs, errors, kernels with and without the patch in turn | 0 faults: 60 volumes, 8,302 cut cards opened, 3,085 deleted or shortened files left to free |
+| check-storage-mark.py: the mark against four programs that change something at the same moment, freezes, read-only turns and closing | 0 faults in 600 openings, with the two seconds cut to 20 ms so that everything meets. A kernel that only claims to have written the mark is caught at once. With a disk that fails every write the volume opens, whoever waits at `errors_count` is woken, and a new file is refused |
+| check-storage-list.py: power cuts with writes missing, repairs, errors, kernels with and without the patch in turn | 0 faults: 60 volumes, 8,302 cut cards opened, 3,085 deleted or shortened files left to free |
 
 **On A** (2026-12-27, 12 starts with and 12 without, by turns, build 23 from memory): opening takes 10.3 to 10.6 ms instead of 12.9 to 13.2, and `/storage` is ready at 160.5
 instead of 163.0. No error, no recovery after a restart, the saves equal to their copy. The rare slow openings came in neither kind that day, so whether they are gone is open.

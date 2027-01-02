@@ -2,7 +2,7 @@
 
 How the menu finds the games, music, videos and books on any card without slowing down the start.
 
-The [large library tests](../tools/large-library/README.md) check the index,
+The large library tests check the index,
 menu and scraper on a computer with 100 to 30,000 generated games.
 
 Why it changed: the launcher's catalog used to be generated from one card on

@@ -26,7 +26,7 @@ measured per-port settings or an on-device latency result.
   [output initialization][output] picks the preferred mode of the named
   internal panel. Its [frame handler][frame] sends frame-done with a
   monotonic timestamp when a flip ends, and since 2026-12-22 commits the
-  scene just before the next refresh ([frame latency](FRAME_LATENCY.md)).
+  scene just before the next refresh (frame latency).
   The callback comes before that commit, so it is no proof that the frame
   reached scanout. Keep EGL submit, callback, KMS presentation and
   panel light distinct in any latency trace.

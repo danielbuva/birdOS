@@ -12,7 +12,7 @@ cores. In no build, on no unit. Turn it on with the word `on` in
 
 1. While you play, every 150th picture (2.5 s at 60 Hz) is made small, at most
    240x160, and put in a ring of 48 in memory.
-2. When you leave, the ring goes into the game's [claim](RETURN_PATH.md) by a rename.
+2. When you leave, the ring goes into the game's claim by a rename.
    Once the state is on the card the ring leaves the claim, and a program of its own, which nothing
    waits for, writes `<state>.auto.film` from it. That starts a second or more after the menu is back.
 3. At the next start, the frontend looks for a film only if the state file is seven or

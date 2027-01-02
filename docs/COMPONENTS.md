@@ -274,7 +274,7 @@ of them has changed the recipe or a default.
 No verdict is closed. "keep" and "part" say what happens today and why. A part kept for a
 reason that no longer holds, or that a measured replacement beats, gets a new verdict. That
 it is upstream code with years of work behind it is not a reason by itself
-([the vision](../DEV_PLAN.md#what-this-asks-of-the-work)).
+(the vision).
 
 **State: source and host.** The package list is resolved from the pinned Buildroot with
 our patch. Who loads what is read from the recipe, our scripts and the upstream sources.
@@ -303,7 +303,7 @@ an emulator. They show which files open and how much the loader relocates, not t
 **They overstate the gain.** Ubuntu links more into each program than our base does: on
 build 12 RetroArch already opens 35 files and not 66, `true` and `bash`
 6, and `kmod` 7. Judge the cuts against those numbers and the times beside them.
-[start-cost](../tools/a53/README.md#start-cost-isolated-lab-only) measures time on a unit.
+start-cost measures time on a unit.
 
 | | Cut | State | Host result |
 | ---: | --- | --- | --- |

@@ -33,7 +33,7 @@ Measured on a computer. Nothing is measured on a handheld.
 
 * The machine is in its own package, so `plumage`, which draws converted themes, pays nothing for it. Packed,
   the early menu program is 110 KB for `plumage` and 128 KB for `wren`: 18 KB more, about 1 ms of card read at
-  [42 ms a MB](BOOT_STAGES.md#the-initramfs), calculated and not timed.
+  42 ms a MB, calculated and not timed.
 * Three remakes against the looks they copy, over one walk of the menu:
 
 | | Instructions to draw, original / remake | Per drawn frame, remake | Start files packed, original / remake |

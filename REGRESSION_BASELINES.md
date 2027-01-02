@@ -85,7 +85,7 @@ b9ba081:docs/history/README.md`). These findings still bind current work:
   against the manifest, then switch the selector. A partly copied tree is
   never selectable.
 - **Sparse samples show non-regression only.** Small unpaired sets never
-  establish an improvement. See the [promotion rules](DEV_PLAN.md#promotion-and-evidence).
+  establish an improvement. See the promotion rules.
 
 ## Change discipline
 

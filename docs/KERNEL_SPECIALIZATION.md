@@ -72,7 +72,7 @@ only, not depmod metadata or an installed module load.
 PL011 console options, booted to the minimal archive's `/init`, ran
 unmodified AArch64 `bird-init` as PID 1, answered the control socket,
 and powered off in QEMU TCG. Setup and limitations:
-[Minimal AArch64 supervisor guest](CLOUD_SUPERVISOR_GUEST.md). This
+Minimal AArch64 supervisor guest. This
 `virt` machine does not emulate H700's controller; it does not prove
 enumeration or a successful EHCI module load.
 
@@ -149,8 +149,8 @@ H700 device nodes, offload, USB enumeration or full SYSTEM.
 **Analysis — bounds of the measured set:** The largest measured
 compressed kernel plus early base is **8,876,573 bytes**
 (8,925,753 including one H700 DTB). The smallest compressed kernel
-to reach the minimal guest gate so far is the [combined trim
-probe](CLOUD_SUPERVISOR_GUEST.md): **8,781,420 bytes** with the
+to reach the minimal guest gate so far is the combined trim
+probe: **8,781,420 bytes** with the
 early base, or 8,830,600 including the DTB. Neither is a BIRD
 partition recommendation; both omit release-overlay, loader/FIT
 framing and staging overhead. The smallest size that passes the
@@ -201,7 +201,7 @@ source-built 371,283-byte early base archive reproduced its digest.
 | Combined trim | Pass | Pass | Pass | Pass |
 
 For each QEMU `virt` guest, enable the same test-only PL011 console
-and use the [minimal root](CLOUD_SUPERVISOR_GUEST.md). The observer
+and use the minimal root. The observer
 confirms `/dev/null` is a char device, queries `bird-dev` over the real
 PID 1 socket, and moves a disposable child into its own cgroup. It
 writes `1` to that group's `cgroup.kill` and requires SIGKILL plus
@@ -268,7 +268,7 @@ guest result remains historical, not the proposed production layout.
 ## Kernel entry to /init
 
 On the 2026-12-21 build C reached `/init` 188.9 ms after the kernel clock started
-(`kernel/boot-logs/dmesg-C.txt` at 6526175). [Build 13](../kernel/boot-logs/README.md)
+(`kernel/boot-logs/dmesg-C.txt` at 6526175). Build 13
 reaches it at 135.6 ms, with the change below and later ones. Drivers are registered in link order, so the pin
 controller asked for its supplies before the power chip's bus existed. Nearly
 everything on the board hangs off the pins, so nearly everything was put off
@@ -302,7 +302,7 @@ runs. Both kernels were built with Ubuntu GCC 13.3 on top of
 [small-tables.patch](../tools/system/small-tables.patch).
 The uncompressed Image is the same size. The modules were not built.
 
-**With [`drivers_beside`](BOOT_TECHNIQUES.md#drivers-side-by-side), on for build 20,** the pin controller probes on another core and can appear halfway
+**With `drivers_beside`, on for build 20,** the pin controller probes on another core and can appear halfway
 through another driver's devices. What protects the numbers then is the wait before the input drivers: whoever hands out a number a program knows
 starts only when all earlier drivers and their retries are through.
 
@@ -410,7 +410,7 @@ or waits for the driver's second wait:
 | Today | about 160 ms | 280 | 280 to 400 |
 | Early wake | about 137 | 257 | 257 to 377 |
 | Early wake, shortest waits that could pass (5 and 0 ms) | about 137 | 142 | about 145 |
-| Wake in the loader ([proposal](BOOT_STAGES.md)) | before Linux | at the first mode switch, about 130 | about 140, with the menu |
+| Wake in the loader (proposal) | before Linux | at the first mode switch, about 130 | about 140, with the menu |
 
 The early wake alone is worth about 23 ms: the serial bus is three GPIO lines,
 so the panel cannot bind before the pin controller (79 ms) and in fact binds at
@@ -463,7 +463,7 @@ Exports that modules from outside need stay too. birdjump.ko, which starts trial
 What is lost: `/proc/PID/wchan` holds 0. Only two of our tests read it, `many.py` and `check-system.py`, both only to print it.
 Lab kernels for initcall reports should be built with names.
 
-**Packed in [two halves](BOOT_TECHNIQUES.md#brotli) (cloud, 2026-12-25)**, on top of `small_parts`: 4,724,010 to 4,179,143 bytes, **23 ms less reading** (E). It starts
+**Packed in two halves (cloud, 2026-12-25)**, on top of `small_parts`: 4,724,010 to 4,179,143 bytes, **23 ms less reading** (E). It starts
 in the emulator, but build 18's modules are refused: the kernel's record of a module has another size without names, so 1,417 of
 2,166 checksums changed. With `unused_calls_off` and `only_a53` too: **3,892,212 bytes, 35 ms less** (E), 4,545,588 as zstd. A trial from memory on an installed build is therefore not possible. It needs a whole build with its own modules.
 
@@ -478,7 +478,7 @@ drivers, sound, network, file systems and a few parts a game never calls. The pa
 sockets, squashfs, exFAT, ext4, FAT, overlays and the files behind open, read, poll and pipes. Modules, the scheduler, memory and `lib/` are not touched.
 
 Two more switches go with it, both on for build 23. `unused_calls_off=1` leaves out BPF_SYSCALL and io_uring. `only_a53=1` leaves out
-code for [newer processors](CORTEX_A53.md#a-kernel-for-this-processor-only). Counted on 2026-12-24 in the cloud with GCC 13.3 (the build uses 14.4), main's
+code for newer processors. Counted on 2026-12-24 in the cloud with GCC 13.3 (the build uses 14.4), main's
 recipe and patches, packed with `branch.py` and zstd 19. Card time at 23.8 MB/s:
 
 | Kernel | Packed bytes | Less | Card time | Boot core to the first program |
@@ -487,7 +487,7 @@ recipe and patches, packed with `branch.py` and zstd 19. Card time at 23.8 MB/s:
 | `small_parts=1` | 5,154,393 | 409,923 | **17 ms** | 37.6 |
 | and `unused_calls_off=1` and `only_a53=1` | 4,806,460 | 757,856 | **32 ms** | 36.5 |
 
-Every device keeps its number in three starts each. [play-calls.c](../tools/a53/play-calls.c) makes the calls a game makes and counts them in the emulator.
+Every device keeps its number in three starts each. play-calls.c makes the calls a game makes and counts them in the emulator.
 Instructions for each call:
 
 | | Today | `small_parts` | All three |
@@ -670,7 +670,7 @@ freedom, no 32-byte block twice. That is a sanity check, not a certification.
 
 **Both, on A** (medians in ms after Linux starts, eight starts each in turn, from memory, build 15's SYSTEM):
 
-| | Build 16's kernel | With both | With both and [bird-ready in one process](BOOT_STAGES.md) |
+| | Build 16's kernel | With both | With both and bird-ready in one process |
 | --- | ---: | ---: | ---: |
 | Usable menu | 128.5 | 129.5 | 130.5 |
 | Storage ready | 430 | 428 | 428 |
@@ -726,7 +726,7 @@ keeps the pointers to last-level tables, each of which covers 2 MB.
 | --- | ---: | ---: |
 | 4 KiB page, walk cache hit | 1 | 1 |
 | 4 KiB page, walk cache miss | 4 | 3 |
-| 2 MB block, so the kernel's [RAM map](IDLE_MEMORY.md#large-pages-for-the-ram-map) | 3 | 2 |
+| 2 MB block, so the kernel's RAM map | 3 | 2 |
 
 The walk cache reaches 128 MB, and our heaviest games hold under 190 MB in all, so
 most walks already need one read. The read that goes is the top one, which nearly
@@ -777,7 +777,7 @@ unqualified.
 
 Smallest new normal core comparison: the rootless ProSystem core
 (239,328 bytes, SHA-256 prefix `2eeedc398335`), the existing original
-`Test.scan.bin` from [replay-fixtures.py](../tools/a53/replay-fixtures.py),
+`Test.scan.bin` from replay-fixtures.py,
 and [core-observe](../tools/a53/core-observe.c). With the same matched
 loader/libc in both disposable guests, put those three files in the
 runner's extra directory and observe 120 warm and 240 measured calls
@@ -1123,7 +1123,7 @@ physical observation on C, not a timing comparison of these options.
 | cpufreq-dt enabled. Kernel default performance; available governors performance, powersave, userspace, ondemand, conservative and schedutil. | **Keep current defaults.** birdOS boot and native session can select performance; the [runtime restore](../kernel/rocknix/stock-root/bird-fixed-performance.sh#L63-L79) defaults to ondemand. This is not the same as the kernel default. Test schedutil first as a policy choice, not a new default. | Capture actual policy/governor and frequency for boot/menu/play/return; match title, cold/warm state and clocks. Compare p99 frame/audio and request latency before power. |
 | schedutil has one rate_limit_us tunable, not separate up/down values. | **Keep the stock calculation.** Initial value from cpufreq_policy_transition_delay_us: explicit driver delay, else transition latency plus half (in integer microseconds), else 1 ms. cpufreq-dt computes latency from OPP clock **plus** regulator estimates; H616 OPP's 244144 ns clock component alone is not a measured or exact rate_limit_us. See kernel/sched/cpufreq_schedutil.c, drivers/cpufreq/{cpufreq,cpufreq-dt}.c and drivers/opp/core.c. | While schedutil is selected, read policy0/cpuinfo_transition_latency and the active governor's rate_limit_us attribute; trace actual frequency transitions and deadline misses. Do not hard-code a clock-only number. |
 | SCHED_AUTOGROUP and FAIR_GROUP_SCHED on. Autogroup's boot default is enabled; it groups by session, and bird-init uses setsid. | **Compare disabled, but try the live sysctl first.** Group creation and fairness semantics may matter more than saved bytes. See init/Kconfig and kernel/sched/autogroup.c. Do not interpret existing process cgroups as a substitute without observing CPU-controller placement. | Alternate kernel.sched_autogroup_enabled under load before considering the compile-out. Include game + sound + index/writer, port child cleanup, relative nice priority, frame times and responsiveness. Retain default if no gain or new starvation. |
-| H700 ARMv8 architected timer, active physical cp15 counter 24 MHz in the [C boot log](../kernel/boot-logs/dmesg-C.txt#L48-L53). Resolved DT uses GIC-400 on-chip; timer PPIs 13/14/11/10 are per-core, level-high (secure/nonsecure/virtual/hyp) with no-tick-in-suspend. GIC has maintenance PPI 9; the always-on NMI controller cascades through SPI 103. | **Keep timer/IRQ wiring.** Evidence is the locked vendor sun50i-h616.dtsi timer/GIC/NMI nodes, resolved with H700 sources and birdOS overlays. Compiling other GIC variants does not mean the device uses them. IRQ numbers reported after mapping are not DT PPI/SPI indexes. | Check clocksource, timer IRQ counts per CPU, I/O/joypad IRQ affinity, lid/wake and audio under load. Don't retarget or coalesce IRQs from this size experiment. |
+| H700 ARMv8 architected timer, active physical cp15 counter 24 MHz in the C boot log. Resolved DT uses GIC-400 on-chip; timer PPIs 13/14/11/10 are per-core, level-high (secure/nonsecure/virtual/hyp) with no-tick-in-suspend. GIC has maintenance PPI 9; the always-on NMI controller cascades through SPI 103. | **Keep timer/IRQ wiring.** Evidence is the locked vendor sun50i-h616.dtsi timer/GIC/NMI nodes, resolved with H700 sources and birdOS overlays. Compiling other GIC variants does not mean the device uses them. IRQ numbers reported after mapping are not DT PPI/SPI indexes. | Check clocksource, timer IRQ counts per CPU, I/O/joypad IRQ affinity, lid/wake and audio under load. Don't retarget or coalesce IRQs from this size experiment. |
 
 The final DTB matched both recipe hashes (base and overlaid). Its
 decoded SPIs include LCD TCON 64, mmc0 35, mmc2 37, and the GPIO

@@ -11,7 +11,7 @@ opening. The ordinary kit has no timing code.
    `python3 -B tools/apps/timing/mark.py /path/to/copy/apps/kit/bird-kit.c`.
    Build the [app package](../app.py) from the copy.
 2. On a development handheld, check power and space and
-   [cover saves and settings](../../a53/gaming-trial/shadow.sh). Keep the
+   cover saves and settings. Keep the
    app packages, app files and any test media in temporary mounts in RAM.
    Use a menu with just the test rows. Make a FIFO named
    `/run/bird-lab/app-time` and copy `press.py` to the same folder.

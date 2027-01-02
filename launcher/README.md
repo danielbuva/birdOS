@@ -145,7 +145,7 @@ original font fingerprint and compares both orientations to cell rendering.
 Once startup work is done, only two footer strips are ever restored from the
 artwork. Both launchers copy those 51 KB and close the asset. The early copy
 lives in the initramfs, where the open file used to keep 833 KiB in RAM until
-the first game ([idle memory](../docs/IDLE_MEMORY.md#changed-in-source)). View
+the first game (idle memory). View
 changes never repaint the backdrop, so nothing needs the asset again.
 
 ## Solid backgrounds

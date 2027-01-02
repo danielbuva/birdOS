@@ -1,7 +1,7 @@
 # Saturn
 
 What birdOS changes in the Saturn emulator (YabaSanshiro), what each part gave, and what has to pass before the
-parts that are off go on. Upstream's own work is judged in [SATURN_UPSTREAM_REVIEW](SATURN_UPSTREAM_REVIEW.md).
+parts that are off go on. Upstream's own work is judged in SATURN_UPSTREAM_REVIEW.
 
 | Part | State |
 | --- | --- |
@@ -53,7 +53,7 @@ off. Memory use is the same.
 of 960 frames differ between its sound threads, 0 after a resume, and older states load
 (`check-saturn.py source`, on the host, nothing drawn). Against the core without them
 only one patch at a time was compared, with
-[equal states and frames](SATURN_UPSTREAM_REVIEW.md#independent-target-object-results-verified-arm64-qemu-user-only).
+equal states and frames.
 The pictures in the three games show no visible damage, also with the waiting loop.
 Saved positions and save files go both ways between today's core and the one with
 nuubOS's three patches: 24 of 24 starts on B, and all 12 save files come back unchanged.
@@ -69,7 +69,7 @@ the first 7,000 pictures of each game's own opening, two rounds by turns, both w
 | NiGHTS | 15.9 to 13.5 | 52 to 59, now 60 nearly everywhere | 261 to 143 |
 
 Translated code is now 2% of the thread in Sega Rally and 16 to 19% in the other two. The largest parts left are
-the graphics driver (15 to 29%, [MESA_UPLOAD](MESA_UPLOAD.md)), copies (6 to 13%) and the sprites and tiles below.
+the graphics driver (15 to 29%, MESA_UPLOAD), copies (6 to 13%) and the sprites and tiles below.
 
 What it does: it puts
 [our own SH-2 translator](../tools/system/saturn-sh2.patch) into the core. After the three
@@ -80,7 +80,7 @@ the next one. Ours keeps all sixteen registers in processor registers, also from
 block, reads and writes the work RAM directly, and jumps on by itself. What a block costs
 the game, where a time slice ends and what a saved position holds stay the same to the bit.
 
-[check-saturn-translator.py](../tools/cloud/check-saturn-translator.py) runs both side by
+check-saturn-translator.py runs both side by
 side in the emulator: random programs on both processors, all instructions covered, and the
 whole console with its test program and a saved position. 240 runs with
 109,000 translated blocks and four consoles: the same everywhere, emulated, no measure of speed.
@@ -95,11 +95,11 @@ into a picture's parts. In the recordings from B that is 18% of the game's threa
 8% in Virtua Fighter 2 and, with backgrounds that scroll line by line, 11% in Sega Rally. The core asks the same questions for every
 pixel; within one tile only the pixel's number changes, so ours asks once and turns eight or
 sixteen numbers into colors at a time. What hangs on the single pixel stays with the core.
-[check-saturn-drawing.py](../tools/cloud/check-saturn-drawing.py) compares both, byte by byte:
+check-saturn-drawing.py compares both, byte by byte:
 60,000 random tiles, bitmaps, sprites and scrolling maps, 0 different, and all three planted faults found
 (emulated, no measure of speed). Saved positions don't hold any of it.
 
-Measured on B on 2026-12-25 together with [the shorter upload in the graphics driver](MESA_UPLOAD.md), two rounds
+Measured on B on 2026-12-25 together with the shorter upload in the graphics driver, two rounds
 of the same scenes, the translator and the four before it in both. Time of the game's own thread for one picture:
 
 | Game | Old driver, old drawing | New driver, new drawing |
@@ -142,7 +142,7 @@ Processor time of the game's own thread for a picture, two rounds in turn:
 | Virtua Fighter 2 | 17.4 ms | 13.9 ms |
 | Sega Rally | 24.4 ms | 22.2 ms (38 to 44 pictures drawn a second) |
 
-Four small games of our own and one check for each kind of change: [tools/a53/saturn](../tools/a53/saturn/README.md).
+Four small games of our own and one check for each kind of change: tools/a53/saturn.
 Eleven more of Codex's changes are not taken. Ten of them brought at most 0.2 ms more, and with them NiGHTS lost a thin
 yellow line on its name screen. The eleventh brought nothing.
 
@@ -218,7 +218,7 @@ generated programs. No unit and no commercial game has run it.
 
 **Today.** The main thread runs both SH-2s and the drawing. The sound chip and its
 68000 run in a thread of their own, which spins until the main thread has moved on
-([why that costs a core](SCHEDULING.md#work-that-spins)). When the SH-2s read a sound
+(why that costs a core). When the SH-2s read a sound
 register they get whatever the thread has reached by then, so two runs of one game
 never match exactly.
 

@@ -74,7 +74,7 @@ Passed on 2026-12-24, all without a handheld:
   pair that differs in more than the tree. (`./run-host-tests.sh panel rescue offline themes`)
 - **Emulated card** (`ONLY=screens` in [check-rescue-guest.py](../tools/cloud/check-rescue-guest.py)): the shipped tools
   with real FAT32 and exFAT: first start in a revised unit, the start after it, a move to a unit with the original screen and back.
-- **Emulated board** ([check-other-units.py](../tools/cloud/check-other-units.py)): our U-Boot proper starts Linux from
+- **Emulated board** (check-other-units.py): our U-Boot proper starts Linux from
   either start file, with 2 GB, 1 GB and 512 MB, and Linux gets that tree, all of the RAM and an undamaged archive.
 - Both trees rebuilt from source: the bytes [kernel.sh](../tools/system/kernel.sh) pins.
 

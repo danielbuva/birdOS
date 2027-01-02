@@ -1,6 +1,6 @@
 # birdOS roadmap
 
-[One source implementation](DEV_PLAN.md#the-vision) produces a separate
+One source implementation produces a separate
 build for each handheld. Optimize latency first, then memory, battery and
 storage. Keep controls, accuracy, saves, verification and recovery dependable.
 An engineering build, a release available for download and a card already
@@ -23,10 +23,10 @@ in use have independent identities.
   and launch contract. [Apps](docs/APPS.md), [language packs](docs/LANGUAGES.md)
   and [configurator choices](docs/CHOICES.md) let owners select substantial
   capabilities while keeping accessories, offline use and accessibility viable.
-- [Game startup](docs/GAME_LAUNCH.md) can reuse the active display.
-  [Frame pacing](docs/FRAME_LATENCY.md) keeps fixed queues per core.
-  Save formats and the [return to the menu](docs/RETURN_PATH.md) are
-  part of the same lifecycle. Check [play, sound and input](docs/GAMING_STACK.md)
+- Game startup can reuse the active display.
+  Frame pacing keeps fixed queues per core.
+  Save formats and the return to the menu are
+  part of the same lifecycle. Check play, sound and input
   together.
 
 ## Active engineering objectives
@@ -39,14 +39,14 @@ in use have independent identities.
    paths whenever the schedule changes.
 2. **Application and emulator lifecycle.** Trace the first playable
    picture, sound, input, restore and return. Evaluate setup by its first
-   consumer. Keep [timing trials](tools/a53/press/README.md) isolated.
+   consumer. Keep timing trials isolated.
    A synthetic win alone cannot justify changing a game's queue.
 3. **Memory, power and storage.** Compare physical and reclaimable memory
-   on both targets. Check [idle activity](docs/IDLE_POWER.md) after each
+   on both targets. Check idle activity after each
    consumer exits. Account for installed packs, writable data, save reserve
    and update headroom before removing a dependency.
-4. **Regression coverage.** Keep the [optimizer](tools/a53/README.md),
-   [state models](tools/model-marks.py), guest fault injection and matched
+4. **Regression coverage.** Keep the optimizer,
+   state models, guest fault injection and matched
    ARM64 budgets aligned with the binaries. Repeat a device measurement
    when link layout, card, panel or settings change.
 
