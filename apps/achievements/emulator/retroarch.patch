@@ -93,3 +93,277 @@ index 1322b8d..c214b62 100644
     /* make sure the directory exists */
     fill_pathname_application_special(badge_fullpath, sizeof(badge_fullpath),
        APPLICATION_SPECIAL_DIRECTORY_THUMBNAILS_CHEEVOS_BADGES);
+diff --git a/deps/rcheevos/src/rcheevos/memref.c b/deps/rcheevos/src/rcheevos/memref.c
+index 9c8f160..0178312 100644
+--- a/deps/rcheevos/src/rcheevos/memref.c
++++ b/deps/rcheevos/src/rcheevos/memref.c
+@@ -6,9 +6,137 @@
+ 
+ #define MEMREF_PLACEHOLDER_ADDRESS 0xFFFFFFFF
+ 
++#define RC_MEMREF_INDEX_MINIMUM 64 /* fewer are found as fast by looking at each */
++
++static uint32_t rc_memref_index_mix(uint32_t hash, uint32_t value) {
++  hash = (hash ^ value) * 0x9E3779B1;
++  return hash ^ (hash >> 15);
++}
++
++static uint32_t rc_memref_hash(uint32_t address, uint8_t size) {
++  return rc_memref_index_mix(rc_memref_index_mix(0, address), size);
++}
++
++/* ASSERT: operands for which rc_operands_are_equal is true have the same hash */
++static uint32_t rc_memref_index_mix_operand(uint32_t hash, const rc_operand_t* operand) {
++  hash = rc_memref_index_mix(hash, operand->type);
++
++  switch (operand->type) {
++    case RC_OPERAND_CONST:
++      return rc_memref_index_mix(hash, operand->value.num);
++    case RC_OPERAND_FP: /* 0.0 and -0.0 are equal */
++    case RC_OPERAND_RECALL:
++      return hash;
++    default:
++      break;
++  }
++
++  hash = rc_memref_index_mix(hash, operand->size);
++  if (operand->value.memref->value.memref_type == RC_MEMREF_TYPE_MODIFIED_MEMREF) {
++    const rc_modified_memref_t* modified_memref = (const rc_modified_memref_t*)operand->value.memref;
++    hash = rc_memref_index_mix(hash, modified_memref->modifier_type);
++    hash = rc_memref_index_mix(hash, modified_memref->depth);
++    return (modified_memref->modifier.type == RC_OPERAND_FP) ? hash :
++        rc_memref_index_mix(hash, modified_memref->memref.address);
++  }
++
++  return rc_memref_index_mix(hash, operand->value.memref->address);
++}
++
++static uint32_t rc_modified_memref_hash(uint8_t size, const rc_operand_t* parent,
++                                        uint8_t modifier_type, const rc_operand_t* modifier) {
++  uint32_t hash = rc_memref_index_mix(0, ((uint32_t)modifier_type << 8) | size);
++  hash = rc_memref_index_mix_operand(hash, parent);
++  return rc_memref_index_mix_operand(hash, modifier);
++}
++
++static void rc_memref_index_put(rc_memref_index_t* index, uint32_t hash, void* item) {
++  while (index->slots[hash & (index->capacity - 1)])
++    ++hash;
++
++  index->slots[hash & (index->capacity - 1)] = item;
++}
++
++static void rc_memrefs_destroy_index(rc_memrefs_t* memrefs) {
++  if (memrefs->index) {
++    free(memrefs->index->memrefs.slots);
++    free(memrefs->index->modified_memrefs.slots);
++    free(memrefs->index);
++    memrefs->index = NULL;
++  }
++}
++
++/* makes room for more entries. returns zero if the pool has lost its index */
++static int rc_memref_index_grow(rc_memrefs_t* memrefs, rc_memref_index_t* index) {
++  const uint32_t capacity = index->capacity ? index->capacity * 2 : RC_MEMREF_INDEX_MINIMUM * 4;
++
++  free(index->slots);
++  index->capacity = 0;
++  index->slots = (void**)calloc(capacity, sizeof(void*));
++  if (!index->slots) {
++    /* without an index everything still works, only slower */
++    rc_memrefs_destroy_index(memrefs);
++    return 0;
++  }
++
++  index->capacity = capacity;
++  return 1;
++}
++
++static void rc_memrefs_index_memref(rc_memrefs_t* memrefs, rc_memref_t* memref) {
++  rc_memref_index_t* index = &memrefs->index->memrefs;
++  const rc_memref_list_t* memref_list;
++  uint32_t i;
++
++  if (++index->count < RC_MEMREF_INDEX_MINIMUM)
++    return;
++
++  if (index->count <= index->capacity / 2) {
++    rc_memref_index_put(index, rc_memref_hash(memref->address, memref->value.size), memref);
++    return;
++  }
++
++  if (!rc_memref_index_grow(memrefs, index))
++    return;
++
++  for (memref_list = &memrefs->memrefs; memref_list; memref_list = memref_list->next) {
++    for (i = 0; i < memref_list->count; ++i) {
++      memref = &memref_list->items[i];
++      rc_memref_index_put(index, rc_memref_hash(memref->address, memref->value.size), memref);
++    }
++  }
++}
++
++static void rc_memrefs_index_modified_memref(rc_memrefs_t* memrefs, rc_modified_memref_t* memref) {
++  rc_memref_index_t* index = &memrefs->index->modified_memrefs;
++  const rc_modified_memref_list_t* memref_list;
++  uint32_t i;
++
++  if (++index->count < RC_MEMREF_INDEX_MINIMUM)
++    return;
++
++  if (index->count <= index->capacity / 2) {
++    rc_memref_index_put(index, rc_modified_memref_hash(memref->memref.value.size,
++        &memref->parent, memref->modifier_type, &memref->modifier), memref);
++    return;
++  }
++
++  if (!rc_memref_index_grow(memrefs, index))
++    return;
++
++  for (memref_list = &memrefs->modified_memrefs; memref_list; memref_list = memref_list->next) {
++    for (i = 0; i < memref_list->count; ++i) {
++      memref = &memref_list->items[i];
++      rc_memref_index_put(index, rc_modified_memref_hash(memref->memref.value.size,
++          &memref->parent, memref->modifier_type, &memref->modifier), memref);
++    }
++  }
++}
++
+ rc_memref_t* rc_alloc_memref(rc_parse_state_t* parse, uint32_t address, uint8_t size) {
+   rc_memref_list_t* memref_list = NULL;
+   rc_memref_t* memref = NULL;
++  rc_memrefs_t* memrefs;
+   int i;
+ 
+   for (i = 0; i < 2; i++) {
+@@ -16,12 +144,25 @@ rc_memref_t* rc_alloc_memref(rc_parse_state_t* parse, uint32_t address, uint8_t
+       if (!parse->existing_memrefs)
+         continue;
+ 
+-      memref_list = &parse->existing_memrefs->memrefs;
++      memrefs = parse->existing_memrefs;
+     }
+     else {
+-      memref_list = &parse->memrefs->memrefs;
++      memrefs = parse->memrefs;
+     }
+ 
++    if (memrefs->index && memrefs->index->memrefs.capacity) {
++      const rc_memref_index_t* index = &memrefs->index->memrefs;
++      uint32_t slot = rc_memref_hash(address, size);
++      while ((memref = (rc_memref_t*)index->slots[slot & (index->capacity - 1)]) != NULL) {
++        if (memref->address == address && memref->value.size == size)
++          return memref;
++        ++slot;
++      }
++      continue;
++    }
++
++    memref_list = &memrefs->memrefs;
++
+     do
+     {
+       const rc_memref_t* memref_stop;
+@@ -76,6 +217,9 @@ rc_memref_t* rc_alloc_memref(rc_parse_state_t* parse, uint32_t address, uint8_t
+   memref->value.size = size;
+   memref->address = address;
+ 
++  if (parse->memrefs->index)
++    rc_memrefs_index_memref(parse->memrefs, memref);
++
+   return memref;
+ }
+ 
+@@ -83,6 +227,7 @@ rc_modified_memref_t* rc_alloc_modified_memref(rc_parse_state_t* parse, uint8_t
+                                                uint8_t modifier_type, const rc_operand_t* modifier) {
+   rc_modified_memref_list_t* modified_memref_list = NULL;
+   rc_modified_memref_t* modified_memref = NULL;
++  rc_memrefs_t* memrefs;
+   int i = 0;
+ 
+   for (i = 0; i < 2; i++) {
+@@ -90,12 +235,29 @@ rc_modified_memref_t* rc_alloc_modified_memref(rc_parse_state_t* parse, uint8_t
+       if (!parse->existing_memrefs)
+         continue;
+ 
+-      modified_memref_list = &parse->existing_memrefs->modified_memrefs;
++      memrefs = parse->existing_memrefs;
+     }
+     else {
+-      modified_memref_list = &parse->memrefs->modified_memrefs;
++      memrefs = parse->memrefs;
+     }
+ 
++    if (memrefs->index && memrefs->index->modified_memrefs.capacity) {
++      const rc_memref_index_t* index = &memrefs->index->modified_memrefs;
++      uint32_t slot = rc_modified_memref_hash(size, parent, modifier_type, modifier);
++      while ((modified_memref = (rc_modified_memref_t*)index->slots[slot & (index->capacity - 1)]) != NULL) {
++        if (modified_memref->memref.value.size == size &&
++            modified_memref->modifier_type == modifier_type &&
++            rc_operands_are_equal(&modified_memref->modifier, modifier) &&
++            rc_operands_are_equal(&modified_memref->parent, parent)) {
++          return modified_memref;
++        }
++        ++slot;
++      }
++      continue;
++    }
++
++    modified_memref_list = &memrefs->modified_memrefs;
++
+     do {
+       const rc_modified_memref_t* memref_stop;
+ 
+@@ -162,6 +324,9 @@ rc_modified_memref_t* rc_alloc_modified_memref(rc_parse_state_t* parse, uint8_t
+     modified_memref->depth = parent_modified_memref->depth + 1;
+   }
+ 
++  if (parse->memrefs->index)
++    rc_memrefs_index_modified_memref(parse->memrefs, modified_memref);
++
+   return modified_memref;
+ }
+ 
+@@ -178,6 +343,8 @@ void rc_memrefs_init(rc_memrefs_t* memrefs)
+   memrefs->modified_memrefs.items =
+     (rc_modified_memref_t*)malloc(memrefs->modified_memrefs.capacity * sizeof(rc_modified_memref_t));
+   memrefs->modified_memrefs.allocated = 1;
++
++  memrefs->index = (rc_memrefs_index_t*)calloc(1, sizeof(rc_memrefs_index_t));
+ }
+ 
+ void rc_memrefs_destroy(rc_memrefs_t* memrefs)
+@@ -211,6 +378,7 @@ void rc_memrefs_destroy(rc_memrefs_t* memrefs)
+     }
+   } while (modified_memref_list);
+ 
++  rc_memrefs_destroy_index(memrefs);
+   free(memrefs);
+ }
+ 
+diff --git a/deps/rcheevos/src/rcheevos/rc_internal.h b/deps/rcheevos/src/rcheevos/rc_internal.h
+index f5c3b19..a2f054a 100644
+--- a/deps/rcheevos/src/rcheevos/rc_internal.h
++++ b/deps/rcheevos/src/rcheevos/rc_internal.h
+@@ -38,9 +38,22 @@ typedef struct rc_modified_memref_list_t {
+   uint8_t allocated;
+ } rc_modified_memref_list_t;
+ 
++/* finds an entry of a large pool without looking at all of them */
++typedef struct rc_memref_index_t {
++  void** slots;                    /* open addressing, NULL while the pool is small */
++  uint32_t capacity;               /* a power of two */
++  uint32_t count;                  /* entries in the pool */
++} rc_memref_index_t;
++
++typedef struct rc_memrefs_index_t {
++  rc_memref_index_t memrefs;
++  rc_memref_index_t modified_memrefs;
++} rc_memrefs_index_t;
++
+ typedef struct rc_memrefs_t {
+   rc_memref_list_t memrefs;
+   rc_modified_memref_list_t modified_memrefs;
++  rc_memrefs_index_t* index;       /* only in pools that rc_memrefs_destroy frees */
+ } rc_memrefs_t;
+ 
+ typedef struct rc_trigger_with_memrefs_t {
