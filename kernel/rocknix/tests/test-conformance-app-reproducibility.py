@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-APPS = ('calculator', 'picture', 'battery', 'shortcuts', 'clock', 'playtime', 'files', 'radio')
+APPS = ('calculator', 'picture', 'battery', 'shortcuts', 'clock', 'playtime', 'files', 'radio', 'tv')
 
 
 def inventory(folder):

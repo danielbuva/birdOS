@@ -57,3 +57,13 @@ comparison output. Both Radio packages now match: 3 files, 153,632 bytes;
 program 134,304 bytes, unchanged from original size. Offline native
 Radio/TV panels (14, English 640×480) completed with unchanged simulated
 home/source. TV had the same path drift and remains separate.
+
+## CF1d: TV
+
+TV initially differed at the same zero-based byte 640, and the same
+qrcodegen absolute path in assertion text was the only substantive string
+difference in the two stripped programs. The TV recipe uses a canonical
+root and the same `-ffile-prefix-map` as Radio. Both independent package
+builds now match, 3 files and 155,928 bytes total; program 136,600 bytes
+(unchanged size). Build ID is naturally deterministic after the path fix;
+no output normalization. Nine app recipes now have repeat witnesses.
