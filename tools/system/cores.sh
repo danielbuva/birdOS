@@ -120,7 +120,8 @@ cores_prepare_source() {
             recipe_patch "$recipe/a5200-analog-response.patch" -p1 --fuzz=0
             recipe_patch "$recipe/a5200-rgb565.patch" -p1 --fuzz=0 ;;
         freeintv)
-            sed -i 's/\r$//' src/cart.c src/memory.[ch]
+            sed -i 's/\r$//' src/cart.c src/memory.[ch] src/ivoice.c
+            recipe_patch "$recipe/freeintv-voice-state.patch" -p1 --fuzz=0
             recipe_patch "$recipe/freeintv-method4-ram.patch" -p1 --fuzz=0 ;;
         o2em)
             sed -i 's/\r$//' src/vdc.c

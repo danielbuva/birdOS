@@ -23,7 +23,7 @@ fbneo	1	fbneo-start.patch,fbneo-z80.patch,fbneo-pan.patch,fbneo-sh2.patch,fbneo-
 flycast2021	1	flycast-lock.patch,flycast-range.patch,flycast-ahead.patch,flycast-language.patch,flycast-voices.patch,flycast-lists.patch,flycast-state-size.patch,flycast-pause.patch	93c37f69deba83a96c4ab98116fcf50b7c29dda7d80fa2072f5f8652a93a2dbb
 fmsx	1	-	604695a92a77d27dd914efc194e038e86b14962b65e5e67c96961d70c70cfd97
 freechaf	1	-	b27d652244ba3a3d04298db0f4b12e2272c1fe579ef8e96f90b68bae58dae32d
-freeintv	1	freeintv-method4-ram.patch	13f58818dfa37135584d1ed4438c9cee9e083182ab10ec4995eada09a5300145
+freeintv	1	freeintv-method4-ram.patch,freeintv-voice-state.patch	8afa057f00c26af61b8b50170f5ab4dc023dbcaa3d74b4581facfa3434fb0386
 fuse	1	fuse-state.patch	aab00267c614ca5864bbf41236f823729a463d3e74aaed44bb0b0db19df6b0c5
 gambatte	1	gambatte-refuse.patch,gambatte-state.patch,gambatte-clock.patch,gambatte-link.patch,gambatte-palette.patch,gambatte-steps.patch,gambatte-white.patch	38d43836e2dbaaafcfc5f65208730f222dbe0f829b173d01481a58df5f862e90
 gearcoleco	1	-	8e95290ee15e4551137c300a95e6eea52aa3a9122dadc33ca6b5614d17624d3d

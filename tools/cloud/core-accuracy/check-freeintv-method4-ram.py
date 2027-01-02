@@ -18,6 +18,8 @@ p.add_argument("--bench", action="store_true")
 args = p.parse_args()
 PATCH = Path(__file__).resolve().parents[3] / "tools/system/freeintv-method4-ram.patch"
 blobs = {
+    "ivoice.c": "1caeec58ae810feb6ff21f945619c93806d2e28d",
+    "ivoice.h": "7a1364f71f563b193f4db24964ca0d508b49f792",
     "cart.c": "70ae65885cbe7b15abd408a0fbf4c60d87f70d5d",
     "memory.c": "0b08118a59713951dd27ba30ef5515938b689027",
     "memory.h": "27e2c0854470fae5ad1b1197355a9579b8901538",
@@ -80,6 +82,58 @@ int main(int argc,char **argv){
     printf("%u %llu %lld\n",good,(unsigned long long)sum,(long long)(e.tv_sec-b.tv_sec)*1000000000LL+e.tv_nsec-b.tv_nsec);
 }
 """
+
+
+def check_voice(tree, enabled):
+    source = (tree / "src/ivoice.c").read_text()
+    pair = source[
+        source.index("ivoice_t intellivoice;") : source.index(
+            "/* ===", source.index("void ivoiceUnserialize(")
+        )
+    ]
+    probe = (
+        r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+#define AUDIO_FREQUENCY 44100
+#include "src/ivoice.h"
+"""
+        + pair
+        + r"""
+int main(void)
+{
+    struct ivoiceSerialized state;
+    int16_t original, current;
+    uint8_t page;
+    memset(&state, 0x88, sizeof state);
+    intellivoice.cur_buf = &original;
+    intellivoice.rom[5] = &page;
+    intellivoice.cur_len = 19;
+    ivoiceBuffer[1] = 7;
+    ivoiceSerialize(&state);
+    assert(state.main.cur_buf == (FIXED ? NULL : &original));
+    assert(state.main.rom[5] == (FIXED ? NULL : &page));
+    /* The legacy representation includes the old process's pointers. */
+    state.main.cur_buf = &original;
+    state.main.rom[5] = &page;
+    intellivoice.cur_len = ivoiceBuffer[1] = 0;
+    intellivoice.cur_buf = &current;
+    intellivoice.rom[5] = NULL;
+    ivoiceUnserialize(&state);
+    assert(intellivoice.cur_len == 19 && ivoiceBuffer[1] == 7);
+    assert(intellivoice.cur_buf == &current && intellivoice.rom[5] == NULL);
+}
+"""
+    )
+    (tree / "voice.c").write_text(probe)
+    subprocess.run(
+        [args.cc, "-std=c11", "-O2", f"-DFIXED={enabled}", "voice.c", "-o", "voice"], cwd=tree, check=True
+    )
+    subprocess.run([tree / "voice"], check=True)
+
+
 with tempfile.TemporaryDirectory(prefix="bird-freeintv-") as folder:
     work = Path(folder)
     exes = []
@@ -94,6 +148,12 @@ with tempfile.TemporaryDirectory(prefix="bird-freeintv-") as folder:
             subprocess.run(
                 ["patch", "-p1", "--fuzz=0", "--batch", "-i", str(PATCH.resolve())], cwd=tree, check=True
             )
+            subprocess.run(
+                ["patch", "-p1", "--fuzz=0", "--batch", "-i", PATCH.with_name("freeintv-voice-state.patch")],
+                cwd=tree,
+                check=True,
+            )
+        check_voice(tree, enabled)
         memory = (tree / "src/memory.c").read_text()
         memory = memory[memory.index("unsigned int Memory[0x10000];") :]
         cart = (tree / "src/cart.c").read_text()
