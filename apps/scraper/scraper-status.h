@@ -5,13 +5,10 @@
 #include <stdarg.h>
 #include <stdio.h>
 
-static void line(int y, int scale, uint32_t color, const char *format, ...)
+/* Complete fixed messages fit the old 160-byte buffer without formatting.
+ * Keep the shared paint inline for the ordinary formatted redraw path. */
+static inline __attribute__((always_inline)) void line_text(int y, int scale, uint32_t color, const char *text)
 {
-    char text[160];
-    va_list a;
-    va_start(a, format);
-    vsnprintf(text, sizeof(text), format, a);
-    va_end(a);
 #if KIT_NARROW
     if (y == 398) {
         /* Full two-line band; clear a previous second line on change. */
@@ -27,6 +24,16 @@ static void line(int y, int scale, uint32_t color, const char *format, ...)
 #endif
     kit_fill(50, y, KIT_W - 100, 9 * scale, KIT_BACK);
     kit_text_cut(50, y, KIT_W - 100, scale, color, text);
+}
+
+static void line(int y, int scale, uint32_t color, const char *format, ...)
+{
+    char text[160];
+    va_list a;
+    va_start(a, format);
+    vsnprintf(text, sizeof(text), format, a);
+    va_end(a);
+    line_text(y, scale, color, text);
 }
 
 static void scraper_progress(int done, int all)

@@ -1801,13 +1801,13 @@ static int screen(void)
             drawn = kit_now();
             scraper_progress(over ? 1 : settled, over ? 1 : game_count ? game_count : 1);
             if (over && !game_count)
-                line(364, 3, KIT_TEXT, "NO GAMES ON THIS CARD YET");
+                line_text(364, 3, KIT_TEXT, "NO GAMES ON THIS CARD YET");
             else if (over && !nothing && !bad && !is_full)
                 line(364, 3, KIT_GOOD, got == 1 ? "YOUR GAME HAS A PICTURE" : "ALL %s GAMES HAVE A PICTURE", number(got));
             else
                 line(364, 3, over ? KIT_GOOD : KIT_TEXT, "%s OF %s GAMES", number(got), number(game_count));
             if (is_full)
-                line(398, 2, KIT_BAD, "The card is full or can't be written to. Downloaded pictures are saved.");
+                line_text(398, 2, KIT_BAD, "The card is full or can't be written to. Downloaded pictures are saved.");
             else if (over && filming && videos)
                 line(398, 2, KIT_QUIET, "Making video clip %d of %d", filmed + 1, videos);
             else if (over)
@@ -1815,18 +1815,18 @@ static int screen(void)
                      "%s without one. X shows them." : setting() == ON ? AUTO_NEW_GAMES
                      : "For new games, open this again.", number(bad ? bad : nothing));
             else if (phone_answer == 78)
-                line(398, 2, KIT_ACTIVE, "Connect to Wi-Fi once, and it continues automatically.");
+                line_text(398, 2, KIT_ACTIVE, "Connect to Wi-Fi once, and it continues automatically.");
             else if (phone_answer == 69)
-                line(398, 2, KIT_BAD, "This card has no Wi-Fi.");
+                line_text(398, 2, KIT_BAD, "This card has no Wi-Fi.");
             else if (phone_answer > 0 || is_lost)
-                line(398, 2, KIT_ACTIVE, clock_wrong ? "The date is wrong, so the server can't be verified." :
+                line_text(398, 2, KIT_ACTIVE, clock_wrong ? "The date is wrong, so the server can't be verified." :
                      "No connection. Downloaded pictures are saved.");
             else if (is_waiting && is_online && fetch)
-                line(398, 2, KIT_QUIET, "The picture server is busy. Try again later.");
+                line_text(398, 2, KIT_QUIET, "The picture server is busy. Try again later.");
             else if (!is_online && fetch)
-                line(398, 2, KIT_QUIET, "Connecting to Wi-Fi");
+                line_text(398, 2, KIT_QUIET, "Connecting to Wi-Fi");
             else if (!all_planned && !fetch)
-                line(398, 2, KIT_QUIET, "Checking your games");
+                line_text(398, 2, KIT_QUIET, "Checking your games");
             else if (where >= 0) {
                 int64_t spent = kit_now() - began;
                 int done = fetched - done_before;
@@ -2170,7 +2170,7 @@ int main(int argc, char **argv)
     } else {
         left = screen();
         again = left == 1;
-        line(398, 2, KIT_QUIET, "One moment");
+        line_text(398, 2, KIT_QUIET, "One moment");
         kit_show();
     }
     pthread_mutex_lock(&lock);

@@ -20,7 +20,7 @@ int main(int argc, char **argv)
     kit_page("SCRAPER");
     scraper_progress(3,5);
     line(364,3,KIT_TEXT,"%s OF %s GAMES","3","5");
-    line(398,2,KIT_QUIET,"Checking your games");
+    line_text(398,2,KIT_QUIET,"Checking your games");
     kit_help("B BACK");
 #ifdef SCRAPER_REDRAW
     first_picture_begin(argv[1]);
