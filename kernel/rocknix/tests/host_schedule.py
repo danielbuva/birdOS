@@ -242,3 +242,14 @@ PARALLEL.update({
 # disturbing the existing long-test order.
 LONG += ["test-conformance-calculator.py", "test-conformance-clock-navigation.py",
          "test-conformance-free-games-navigation.py", "test-conformance-licenses.py"]
+
+# Ordinary read-only external app routes; original private card, notes,
+# journal, gauge and panel fixtures. Photos requires unavailable source
+# inputs and remains serial.
+PARALLEL.update({
+    "test-conformance-battery-view.py",
+    "test-conformance-files-navigation.py",
+    "test-conformance-notes-wrap-fit.py",
+})
+LONG += ["test-conformance-notes-wrap-fit.py", "test-conformance-battery-view.py",
+         "test-conformance-files-navigation.py"]
