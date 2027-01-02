@@ -177,7 +177,7 @@ cards as `vmu0/`; keep a copy on the host.
 | `clk.py` | The game's own clock, a second way to get speed |
 | `kiosk2.py`, `kiosksum.py`, `kgame.py`, `kgsum.py` | The kiosk with a test program, and DS or PSP through it |
 | `file-arms.sh` | `starts.py` with one file of the system against another, such as a library or RetroArch |
-| `scanout.py` | Whether the kiosk shows a program's own picture, and the graphics time, pictures and memory with and without it. `sum` says what fails |
+| `scanout.py` | Whether the kiosk shows a program's own picture, and the graphics time, pictures and memory with and without it. `PROBE=1` adds press to panel, `ARMS=control,control+3` compares the kiosk's wait. `sum` says what fails |
 | `heat2.py GAME SECONDS` | Clock, heat and pictures over 30 minutes |
 | `press-sound.py LATENCY` | Press to speaker, RetroArch and SDL |
 | `unplugged.py` | Battery comparison without the cable. Needs a person to pull it |
