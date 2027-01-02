@@ -2,6 +2,8 @@
 
 Besides your games and saves, birdOS keeps a small area of its own that programs can write to. This page says
 what a new card starts with there.
+For the externally observable file, settings and application contracts, see
+[conformance references](reference/README.md).
 
 The captured ROCKNIX filesystem supplied a configured desktop and all
 application defaults before birdOS had its own setup. Do not clone it into

@@ -234,7 +234,7 @@ two readonly disposable virtual disks and one tested backing at a
 time. It checks the existing baseline raster, logs first-picture PSS,
 RSS, anonymous/file/shmem and process-private memory, system cache
 and virtual block read counts. Cold and two warm runs remain separate.
-See [results and limitations](../../../docs/IDLE_MEMORY.md#aa6--ac4-distinguish-capacity-process-memory-and-storage).
+See historical [results and limitations](https://github.com/danielbuva/birdOS/blob/42b42f231ccb94d2b82f309e07a94623f7bdd33a/docs/IDLE_MEMORY.md#aa6--ac4-distinguish-capacity-process-memory-and-storage).
 
 ### Ordinary host CI after consolidation
 

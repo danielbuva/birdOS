@@ -33,3 +33,15 @@ original, fictional data. A fixture's expected meaning is independent
 of the adapter that invokes today's program. A new implementation
 replaces only its adapter; no private source symbols or instruction
 counts are part of the user contract.
+
+## Ordinary application and system evidence
+
+- [Application conformance](app-conformance.md) and [menu terminology](menu-terminology.md).
+- [Screen fit audit](bf-screen-audit.md): original ordinary cases and bounded host findings.
+- [Public H700 hardware reference](bd-be-public-h700.md) and [earlier public facts](h700-public-facts.md).
+- [System reference index](systems/README.md).
+- [Diagnostic input catalog](emulator-diagnostics.md) and [native raster witness](emulator-diagnostics-native.md).
+
+These retained references describe scoped evidence, not a new measurement
+tool or a guarantee of handheld behavior. Historical links marked as such
+are not current checkout inputs.
