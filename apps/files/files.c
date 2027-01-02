@@ -505,11 +505,11 @@ static const char *amount(unsigned long long n)
     return out;
 }
 
-static bool add_entry(int folder, const char *name, bool *unreadable)
+static bool add_entry(int folder, const char *name, size_t path_length, bool *unreadable)
 {
     struct stat info;
     /* A path cut short could name another file, so such a name isn't shown. */
-    if (strlen(here) + strlen(name) + 2 > FILES_PATH)
+    if (path_length + strlen(name) + 2 > FILES_PATH)
         return true;
     if (fstatat(folder, name, &info, AT_SYMLINK_NOFOLLOW)) {
         /* A top folder may be absent, or a file may have just gone away.
@@ -553,11 +553,12 @@ static void clear_entries(void)
 static void read_folder(const char *select)
 {
     bool unreadable = false;
+    size_t path_length = strlen(here);
     clear_entries();
     if (!*here) {
         entries = top;
         for (size_t i = 0; i < sizeof(files_tops) / sizeof(*files_tops); i++)
-            add_entry(root, files_tops[i], &unreadable);
+            add_entry(root, files_tops[i], path_length, &unreadable);
     } else {
         const char *leaf;
         int parent = files_folder(root, here, false, &leaf);
@@ -574,7 +575,7 @@ static void read_folder(const char *select)
                     failed = errno != 0;
                     break;
                 }
-                if (entry->d_name[0] != '.' && !add_entry(fd, entry->d_name, &unreadable)) {
+                if (entry->d_name[0] != '.' && !add_entry(fd, entry->d_name, path_length, &unreadable)) {
                     failed = true;
                     break;
                 }
@@ -728,9 +729,9 @@ static void trail(int width)
                 length += snprintf(text + length, sizeof(text) - length, ".. > ");
             for (int i = from; i < count - 1 && length < (int)sizeof(text); i++)
                 length += snprintf(text + length, sizeof(text) - length, "%s > ", part[i]);
-            if (kit_text_width(text, 2) <= room) {
+            int used = kit_text_width(text, 2);
+            if (used <= room) {
                 kit_text(66, 32, 2, KIT_TEXT, text);
-                int used = kit_text_width(text, 2);
                 kit_text_cut(66 + used, 26, width - used, 3, KIT_TEXT, last);
                 return;
             }
