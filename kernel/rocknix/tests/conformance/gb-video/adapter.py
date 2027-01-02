@@ -62,7 +62,7 @@ def convert(raw, fmt, width, height, pitch):
     return bytes(out)
 
 
-def capture(core_path, rom_path, frames, options, geometry=(160,144), inputs=None, checkpoints=None, directories=None, fullpath_contract=False):
+def capture(core_path, rom_path, frames, options, geometry=(160,144), inputs=None, checkpoints=None, directories=None, fullpath_contract=False, expected_format=None):
     """Native host, isolated caller-provided working directory.
 
     directories explicitly opts into isolated system/assets/save directory
@@ -109,6 +109,9 @@ def capture(core_path, rom_path, frames, options, geometry=(160,144), inputs=Non
                 failures.append("duplicate frame before initial picture")
             else:
                 pictures.append(pictures[-1])
+            return
+        if expected_format is not None and format_ != expected_format:
+            failures.append(f"unexpected negotiated pixel format {format_}, expected {expected_format}")
             return
         if (width,height)!=geometry or pitch<width*(4 if format_==1 else 2):
             failures.append(f"unexpected video geometry {width}x{height}, pitch {pitch}")
