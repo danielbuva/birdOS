@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "source": {
+    "generator": "tools/system/save-count/rom.py",
+    "generator_command": ["write"],
+    "generated_name": "ZZTEST-count.gb",
+    "sha256": "3e711363f43330dfbabccaa98f1a18f51b37b04a2f2773e673d546d933fd972d",
+    "size": 32768,
+    "core": "gambatte",
+    "state_epoch": 1,
+    "observables": "The original diagnostic cartridge counts its pictures and power-ons and writes a generation pattern to battery memory."
+  },
+  "cases": [
+    {
+      "id": "fresh-title-and-normal-resume",
+      "title": "GB/Shelf/ZZTEST-count.gb",
+      "battery": "Saves/gambatte_p2/GB/Shelf/ZZTEST-count.gb/ZZTEST-count.srm",
+      "auto_state": "States/gambatte_p2_s1/GB/Shelf/ZZTEST-count.gb/ZZTEST-count.state.auto",
+      "runs_frames": [240, 120],
+      "initial_progress": "absent",
+      "expected": ["produces nonempty battery and automatic point", "first run has one power-on and positive pictures", "second run continues with one power-on and more pictures", "source cartridge remains byte-identical"]
+    },
+    {
+      "id": "non-ascii-title-and-normal-resume",
+      "title": "GB/Étage/星.gb",
+      "battery": "Saves/gambatte_p2/GB/Étage/星.gb/星.srm",
+      "auto_state": "States/gambatte_p2_s1/GB/Étage/星.gb/星.state.auto",
+      "runs_frames": [240, 120],
+      "initial_progress": "absent",
+      "expected": ["produces nonempty battery and automatic point", "first run has one power-on and positive pictures", "second run continues with one power-on and more pictures", "source cartridge remains byte-identical"]
+    }
+  ]
+}
