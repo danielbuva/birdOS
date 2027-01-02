@@ -60,13 +60,17 @@ NOT_SOURCE = {
 # Box's repositories carry x86 programs without source; the image replaces them
 # (x86.tsv), and the bundle does not pass them on. ParaLLEl N64's archive holds
 # Angrylion, which has no license file; cores.sh builds without it. DSperate's
-# holds stick codes without a license; dsperate.sh removes them.
+# holds stick codes without a license; dsperate.sh removes them. The borders in
+# RetroArch's overlays are commercial game art; assets.sh leaves them out.
 BOX = r"/(tests/(box64-)?bash|x8[6]lib/lib(stdc\+\+|gcc_s)\.[^/]*|x64lib/lib(stdc\+\+|gcc_s)\.[^/]*)$"
 # AppleWin's repository carries Apple's and the clone makers' firmware and Apple's
 # system disks. applewin-roms.patch builds without them.
 APPLE = (r"/(resource/(?!Hddrvr|HDC-SmartPort)[^/]*\.(rom|ROM|bin)|resource/CHARSET[^/]*\.bmp"
          r"|firmware/(OS|BootSector)/[^/]*|bin/[^/]*\.(dsk|DSK|po)|docs/DiskII Formatter/[^/]*|docs/[^/]*\.pdf|ddraw_lib/.*)$")
+# Each is a whole-screen 16:9 picture with its .cfg. The animated borders stay.
+BORDERS = r"/borders/(img/|(gba?|nes-smb2|snes|tv)[^/]*\.cfg$)"
 STRIP = {"patches.tgz": r"/projects/ROCKNIX/packages/emulators/libretro/retroarch/sounds/",
+         "overlays.tgz": BORDERS,
          "providers/box64.tgz": BOX, "providers/box86.tgz": BOX, "box86.tgz": BOX,
          "core/mupen64plus_next.tgz": r"/mupen64plus-video-angrylion/",
          "core/applewin.tgz": APPLE,
