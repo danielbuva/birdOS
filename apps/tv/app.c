@@ -1210,6 +1210,20 @@ static bool select_rows(struct kit_list *rows, int group, const char *word)
     if (!index && room)
         return false;
     rows->data = index;
+    /* The parser counts every appended channel in its nonzero group.
+     * Once the last member has been found, the remainder of the list
+     * cannot contribute to this unfiltered group view. */
+    if (group > 0 && !word) {
+        int found = rows->count;
+        for (int i = 0; i < list.channels; i++)
+            if (list.channel[i].group == group) {
+                index[found++] = (uint32_t)i;
+                if (found == room)
+                    break;
+            }
+        rows->count = found;
+        return true;
+    }
     for (int i = 0; i < list.channels; i++)
         if ((group < 0 || list.channel[i].group == group) && (!word || tv_match(&list, &list.channel[i], word)))
             index[rows->count++] = (uint32_t)i;
