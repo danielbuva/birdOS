@@ -72,17 +72,16 @@ static int minutes;               /* the sleep timer, 0 is off */
 static void status(void)
 {
     char line[320];
-    const char *what = current.name;
+    const char *what = current.name, *text = line;
     if (note)
         snprintf(line, sizeof(line), "%s", note);
     else if (player.state == RADIO_STOPPED)
-        snprintf(line, sizeof(line), "%s",
-                 net == NET_JOINING ? "Joining Wi-Fi..." :
-                 net == NET_NONE_SAVED ? "Set up Wi-Fi in Settings > Network > Wi-Fi" :
-                 net == NET_FAILED ? "Couldn't join Wi-Fi" :
-                 net == NET_LOST ? "NO WI-FI" :
-                 net == NET_NO_WIFI ? "This system has no Wi-Fi" : net == NET_OFF ? "Wi-Fi is off" :
-                 player_failed ? "Couldn't open it." : "");
+        text = net == NET_JOINING ? "Joining Wi-Fi..." :
+               net == NET_NONE_SAVED ? "Set up Wi-Fi in Settings > Network > Wi-Fi" :
+               net == NET_FAILED ? "Couldn't join Wi-Fi" :
+               net == NET_LOST ? "NO WI-FI" :
+               net == NET_NO_WIFI ? "This system has no Wi-Fi" : net == NET_OFF ? "Wi-Fi is off" :
+               player_failed ? "Couldn't open it." : "";
     else if (player.state == RADIO_PLAYING)
         snprintf(line, sizeof(line), "%s%s%s", what, *player.title ? " - " : "", player.title);
     else if (player.state != RADIO_PAUSED && player.untrusted)
@@ -94,9 +93,9 @@ static void status(void)
                  net == NET_JOINING ? "joining Wi-Fi..." :
                  player.state == RADIO_CONNECTING ? "connecting..." : "reconnecting...");
 #if KIT_NARROW
-    kit_status_margin(line, 12);
+    kit_status_margin(text, 12);
 #else
-    kit_status(line);
+    kit_status(text);
 #endif
 }
 
