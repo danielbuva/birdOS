@@ -16,6 +16,7 @@ SETEXT = re.compile(r"^\s{0,3}(?:=+|-+)\s*$")
 INLINE = re.compile(r"(?<!\\)!?\[(?:\\.|[^\[\]\\]|\[[^\[\]\n]*\])*\]\(")
 REFERENCE = re.compile(r"^\s{0,3}\[[^\]\n]+\]:\s*(\S.*)$", re.M)
 HTML_LINK = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*(["'])(.*?)\1""", re.I)
+HTML_MEDIA = re.compile(r"""<(?:img|source|video|audio)\b[^>]*?\ssrc\s*=\s*(["'])(.*?)\1""", re.I)
 HTML_ANCHOR = re.compile(r"""<[a-z][^>]*?\b(?:id|name)\s*=\s*(["'])(.*?)\1""", re.I)
 CODE = re.compile(r"(?<!`)(`+)(?!`).*?\1(?!`)", re.S)
 
@@ -76,8 +77,9 @@ def links(text):
         yield text.count("\n", 0, m.start()) + 1, destination(text, m.end())
     for m in REFERENCE.finditer(text):
         yield text.count("\n", 0, m.start()) + 1, destination(text, m.start(1))
-    for m in HTML_LINK.finditer(text):
-        yield text.count("\n", 0, m.start()) + 1, m[2]
+    for regex in (HTML_LINK, HTML_MEDIA):
+        for m in regex.finditer(text):
+            yield text.count("\n", 0, m.start()) + 1, m[2]
 
 
 def slug(text):
@@ -95,7 +97,7 @@ def slug(text):
 # checked. Do not interpret shell variables, example logs or relative paths
 # whose working directory depends on an earlier cd, or run any commands.
 ROOT_SCRIPT = re.compile(
-    r"(?<![\w./$-])(?:\./)?((?:tools|kernel)/[\w./-]+\.(?:sh|py)|"
+    r"(?<![\w./$-])(?:\./)?((?:tools|kernel|apps|configurator)/[\w./-]+\.(?:sh|py)|"
     r"run-host-tests\.sh|generate-launcher-menu\.py)(?=$|[\s\x22\x27;])"
 )
 
@@ -164,7 +166,7 @@ def local_target(source, raw):
     return target, unquote(parsed.fragment)
 
 
-def resolve(root, source, raw, tracked, dirs, anchor_cache):
+def resolve(root, source, raw, tracked, dirs, anchor_cache, anchor_scope=None):
     try:
         local = local_target(source, raw)
     except ValueError:
@@ -182,6 +184,10 @@ def resolve(root, source, raw, tracked, dirs, anchor_cache):
         target = posixpath.join(target, "README.md")
     if target not in tracked:
         return f"missing anchor target: {target}"
+    if anchor_scope is not None and target not in anchor_scope:
+        # A scoped run still verifies the tracked target; it does not open
+        # out-of-scope files merely to look for headings or line anchors.
+        return None
     if target.lower().endswith(".md"):
         if target not in anchor_cache:
             anchor_cache[target] = anchors((root / target).read_text(encoding="utf-8"))
@@ -201,7 +207,7 @@ def resolve(root, source, raw, tracked, dirs, anchor_cache):
     return None
 
 
-def audit(root):
+def audit(root, include=(), *, stats=None):
     paths = subprocess.check_output(["git", "-C", str(root), "ls-files", "-z"]).decode().split("\0")
     tracked = {p for p in paths if p}
     dirs = {"."}
@@ -212,17 +218,22 @@ def audit(root):
             parent = posixpath.dirname(parent)
     cache = {}
     broken = []
-    files = sorted(p for p in tracked if p.lower().endswith(".md"))
-    count = 0
+    files = sorted(p for p in tracked if p.lower().endswith(".md")
+                   and (not include or any(p == scope or p.startswith(scope.rstrip("/") + "/")
+                                           for scope in include)))
+    anchor_scope = set(files) if include else None
+    count = shell_count = 0
     graph = {source: set() for source in files}
     for source in files:
         text = (root / source).read_text(encoding="utf-8")
-        if source == "README.md" or source.startswith("docs/"):
+        if source == "README.md" or source.startswith((
+                "docs/", "apps/", "configurator/", "kernel/rocknix/tests/conformance/")):
             for line, script in shell_paths(text):
+                shell_count += 1
                 if script not in tracked:
                     broken.append((source, line, script, "missing tracked shell-example script"))
         for line, raw in links(text):
-            why = resolve(root, source, raw, tracked, dirs, cache)
+            why = resolve(root, source, raw, tracked, dirs, cache, anchor_scope)
             try:
                 relative = raw and not raw.startswith("//") and not urlsplit(raw).scheme
             except ValueError:
@@ -250,10 +261,12 @@ def audit(root):
             continue
         seen.add(page)
         pending.extend(graph[page] - seen)
-    if "README.md" in graph:
+    if not include and "README.md" in graph:
         for page in sorted(set(files) - seen):
             if page.startswith("docs/"):
                 broken.append((page, 1, page, "unreachable from README.md"))
+    if stats is not None:
+        stats["shell_paths"] = shell_count
     return len(files), count, broken
 
 
@@ -319,15 +332,40 @@ A title!
         (root / "docs/second.md").write_text(
             "# Second\n[First](first.md)\n```sh\n./tools/current.sh\n```\n")
         assert not audit(root)[2]
+        # Other public readme families contain literal app/configurator
+        # commands and Markdown can embed ordinary HTML image sources.
+        for directory, name in (("apps/demo", "build.sh"), ("configurator", "compose.py")):
+            (root / directory).mkdir(parents=True)
+            (root / directory / name).write_text("# ordinary script\n")
+        (root / "apps/demo/icon.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+        (root / "apps/demo/README.md").write_text(
+            "# Demo\n<img src=\"icon.svg\">\n```sh\nsh apps/demo/build.sh\n"
+            "python3 configurator/compose.py\n```\n"
+            "[Other](../../other.md#other)\n")
+        subprocess.run(["git", "-C", folder, "add", "apps", "configurator"], check=True)
+        sample = (root / "apps/demo/README.md").read_text()
+        assert [raw for _, raw in links(sample)] == ["../../other.md#other", "icon.svg"]
+        assert list(shell_paths(sample)) == [(4, "apps/demo/build.sh"), (5, "configurator/compose.py")]
+        stats = {}
+        assert audit(root, ("apps",), stats=stats) == (1, 2, [])
+        assert stats == {"shell_paths": 2}
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--root", type=Path, default=ROOT)
+    cli.add_argument("--include", action="append", default=[], metavar="PATH",
+                     help="audit only these repository-relative Markdown paths/folders; repeat as needed")
     args = cli.parse_args()
     self_check()
-    files, count, broken = audit(args.root)
+    stats = {}
+    files, count, broken = audit(args.root, args.include, stats=stats)
+    if args.include:
+        if not files:
+            cli.error("no tracked Markdown sources in the selected scope")
+        print("Scoped audit: out-of-scope anchors and repository-wide reachability not checked")
     for src, line, raw, why in broken:
         print(f"{src}:{line}: {raw}: {why}")
-    print(f"Markdown: {files} files, {count} relative destinations, {len(broken)} link/reachability findings")
+    print(f"Markdown: {files} files, {count} relative destinations, "
+          f"{stats['shell_paths']} literal shell paths, {len(broken)} link/reachability findings")
     raise SystemExit(bool(broken))
