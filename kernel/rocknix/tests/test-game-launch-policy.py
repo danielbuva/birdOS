@@ -10,7 +10,13 @@ import tempfile
 
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parents[2]
-helpers=runpy.run_path(str(HERE/"test-game-launch.py"))
+# The owner removed the old launch helper on main c1e27952. Do not
+# reconstruct it or claim coverage from this now-held fixture.
+helper=HERE/"test-game-launch.py"
+if not helper.is_file():
+    print("SKIP: owner retired the launch-policy fixture dependency")
+    sys.exit(77)
+helpers=runpy.run_path(str(helper))
 cc=shutil.which("cc")
 if not cc or sys.platform!="linux":
     print("SKIP: Linux/native compiler required")
