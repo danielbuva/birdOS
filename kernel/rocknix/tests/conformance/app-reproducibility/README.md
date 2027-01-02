@@ -39,3 +39,21 @@ subfolder) resolved the standard linker scripts without changing build inputs.
 No recipe changes or output normalization were needed. This is not a comparison
 of independently acquired complete toolchains; packed data, remaining apps,
 full SYSTEM construction, and device execution are separate gates.
+
+## CF1c: Files and Radio
+
+The actual Files recipe builds five files (1,048,928 bytes; program
+991,400 bytes and generated tables.json 13,838 bytes) with the supplied
+static AArch64 glibc compiler; both folders match byte-for-byte. It only
+invokes the file-routing table generator. No real card data is accessed.
+
+Radio initially differed at **byte 640** (zero-based) in both clean
+builds. `strings` isolated an absolute host source path from qrcodegen's
+assertion `__FILE__` text; the ELF build ID also differed. The recipe
+now uses a canonical source root and `-ffile-prefix-map` to give source
+paths a stable diagnostic identity. Assertions, code sources, feature
+selection and runtime logic are unchanged; no stripping/normalizing of
+comparison output. Both Radio packages now match: 3 files, 153,632 bytes;
+program 134,304 bytes, unchanged from original size. Offline native
+Radio/TV panels (14, English 640×480) completed with unchanged simulated
+home/source. TV had the same path drift and remains separate.

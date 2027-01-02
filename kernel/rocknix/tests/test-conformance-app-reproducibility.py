@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-APPS = ('calculator', 'picture', 'battery', 'shortcuts', 'clock', 'playtime')
+APPS = ('calculator', 'picture', 'battery', 'shortcuts', 'clock', 'playtime', 'files', 'radio')
 
 
 def inventory(folder):
@@ -28,6 +28,19 @@ def build(repo, parent, app, compiler, stamp):
     if app == 'playtime':
         (source / 'apps' / 'scraper').mkdir()
         shutil.copy2(repo / 'apps' / 'scraper' / 'bird-art.h', source / 'apps' / 'scraper' / 'bird-art.h')
+    if app in ('files','radio','tv'):
+        (source / 'tools/phone').mkdir(parents=True)
+        for name in ('bird-files.h','bird-online.h','bird-wifi-ask.h'):
+            shutil.copy2(repo/'tools/phone'/name,source/'tools/phone'/name)
+    if app in ('radio','tv'):
+        (source/'tools/system').mkdir(parents=True)
+        shutil.copy2(repo/'tools/system/bird-music.h',source/'tools/system/bird-music.h')
+    if app == 'tv':
+        shutil.copytree(repo/'apps/radio',source/'apps/radio')
+    if app == 'files':
+        (source/'apps/file-transfer').mkdir();(source/'site').mkdir()
+        for path in ('apps/file-transfer/make-page.py','site/catalog.json','bird-library-index.py','generate-launcher-catalog.py'):
+            shutil.copy2(repo/path,source/path)
     (source / 'launcher').mkdir()
     for header in ('bird-device-contract', 'bird-dpad-mode', 'bird-hint', 'bird-label', 'bird-menu-dim', 'bird-page-out', 'bird-words', 'bird-layout', 'bird-page-radio'):
         shutil.copy2(repo / 'launcher' / (header + '.h'), source / 'launcher' / (header + '.h'))
