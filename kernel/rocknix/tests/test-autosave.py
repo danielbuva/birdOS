@@ -3,13 +3,12 @@
 through with it, one that never stops is written too, and leaving writes what is there.
 The thread's own function runs against a made-up game on a made-up clock. RetroArch itself is
 tried by tools/system/check-pairs.py in the build container."""
-from pathlib import Path
 import os
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 CC = os.environ.get("CC", "cc")
 if not shutil.which(CC):
@@ -51,9 +50,9 @@ static void slock_unlock(slock_t *l) { assert(*l); *l = 0; }
 /* The game: 60 pictures a second. From picture `from` on it writes its card, a sector a picture, as often as
  * `saves` says. `still`: pictures in which it stands, as behind the menu. `end`: when it is left. What is 0 never comes. */
 enum { SECTORS = 64, SIZE = SECTORS * 128 + 3 };
-static struct { unsigned from, saves, still_from, still_to, end, refused_to, slow, counters; bool discard, retry; } game;
-static unsigned picture, made, writes, tries, at[64];
-static unsigned char card[SIZE], file[SIZE];
+static struct { unsigned from, saves, still_from, still_to, end, refused_to, slow, counters, every; bool discard, retry; } game;
+static unsigned picture, made, writes, tries, protected, at[64];
+static unsigned char card[SIZE], file[SIZE], earlier[SIZE];
 static autosave_t save;
 
 static bool whole(const unsigned char *p)
@@ -63,14 +62,19 @@ static bool whole(const unsigned char *p)
          return false;
    return true;
 }
-static bool bird_ram_write(const char *path, const void *data, size_t size, bool compress, char *old)
+static bool bird_ram_write(const char *path, const void *data, size_t size, bool compress, char *old, bool protect)
 {
    assert(size == SIZE && data == save.buffer && !save.cond_lock[0] && !save.lock[0]);
    tries++;
    if (picture < game.refused_to)
       return false;
+   if (protect)
+   {
+      memcpy(earlier, file, size);
+      protected++;
+   }
    memcpy(file, data, size);
-   if (game.slow && !game.counters)
+   if (game.slow && !game.counters && !protect)
       assert(whole(file));
    if (game.counters)
       for (unsigned i = 2; i + 1 < SIZE; i++)
@@ -92,6 +96,8 @@ static bool scond_wait_timeout(scond_t *cond, slock_t *lock, int64_t us)
       if (game.still_from && picture >= game.still_from && picture < game.still_to)
          continue;
       unsigned frame = picture - (picture >= game.still_to ? game.still_to - game.still_from : 0);
+      if (game.every && frame > 600 && (frame - 600) % game.every)
+         continue;
       if (frame >= game.from && made < game.saves * SECTORS &&
             (!game.slow || (frame - game.from) % game.slow == 0))
       {
@@ -109,9 +115,9 @@ static bool scond_wait_timeout(scond_t *cond, slock_t *lock, int64_t us)
 static void run(void)
 {
    static slock_t locks[2]; static scond_t cond; static unsigned char copy[SIZE];
-   picture = made = writes = tries = 0;
+   picture = made = writes = tries = protected = 0;
    *told = 0;
-   memset(card, 0, SIZE); memset(file, 0, SIZE); memset(copy, 0, SIZE);
+   memset(earlier, 0xa5, SIZE); memset(card, 0, SIZE); memset(file, 0, SIZE); memset(copy, 0, SIZE);
    save = (autosave_t){ .buffer = copy, .retro_buffer = card, .lock = locks, .cond_lock = locks + 1, .cond = &cond,
                         .bufsize = SIZE, .interval = 10, .retry = game.retry };
    autosave_thread(&save);
@@ -148,18 +154,37 @@ int main(void)
    /* It stands behind the menu in the middle of a save. A short look there is waited out. */
    GAME(.from = 580, .saves = 1, .still_from = 610, .still_to = 910, .end = 2000, .discard = true);
    assert(writes == 1 && whole(file) && *file == 1 && at[0] <= 1080);
-   /* A stopped game cannot show that it has finished a write. Check every
-    * pause point around a save. The file must be whole even if power goes. */
+   assert(!protected);
+   /* A complete save, then the menu indefinitely. Power loss skips the
+    * closing flush. Seven checks are too early, eight are enough. */
+   GAME(.from = 500, .saves = 1, .still_from = 601, .still_to = 9999, .end = 1080, .discard = true);
+   assert(!tries);
+   GAME(.from = 500, .saves = 1, .still_from = 601, .still_to = 9999, .end = 3000, .discard = true);
+   assert(writes == 1 && whole(file) && *file == 1 && at[0] <= 1080);
+   assert(protected == 1 && at[0] == 1080 && whole(earlier) && !*earlier);
+   GAME(.from = 500, .saves = 1, .still_from = 601, .still_to = 9999, .end = 3000);
+   assert(writes == 1 && protected == 1 && at[0] == 1080);
+   /* The menu may already be open when the first comparison is due. */
+   GAME(.from = 500, .saves = 1, .still_from = 570, .still_to = 9999, .end = 1081, .discard = true);
+   assert(writes == 1 && protected == 1 && at[0] == 1080 && whole(file) && *file == 1);
+   /* A refused publication must keep requiring the earlier copy. */
+   GAME(.from = 500, .saves = 1, .still_from = 601, .still_to = 9999, .end = 3000,
+         .refused_to = 1200, .discard = true);
+   assert(tries == 2 && writes == 1 && protected == 1 && at[0] == 1680);
+   /* One frame each check is slow progress, even below the comparison threshold. */
+   GAME(.from = 580, .saves = 1, .every = 60, .end = 2000, .discard = true);
+   assert(!tries);
+   /* The last ten pictures may have finished the save or stopped part
+    * way through. Preserve the earlier file and take the latest bytes. */
    for (unsigned from = 538; from <= 600; from++)
    {
       GAME(.from = from, .saves = 1, .still_from = 611, .still_to = 2011, .end = 2000, .discard = true);
-      assert(whole(file));
+      assert(writes == 1 && at[0] == 1140 && !memcmp(file, card, SIZE));
+      assert(protected == 1 && whole(earlier) && !*earlier);
       GAME(.from = from, .saves = 1, .still_from = 611, .still_to = 2011, .end = 3200, .discard = true);
-      assert(writes == 1 && whole(file) && *file == 1);
+      assert(writes == 1 + (from + 63 > 610) && whole(file) && *file == 1);
+      assert(protected == 1 && whole(earlier) && !*earlier);
    }
-   /* No frame after a change, even a complete one. Leaving still flushes. */
-   GAME(.from = 500, .saves = 1, .still_from = 601, .still_to = 9999, .end = 3000);
-   assert(writes == 1 && whole(file) && *file == 1 && at[0] == 3000);
    /* Each sector takes up to half a second. The eighth look still finds
     * the game writing new sectors. No partial save, even for one interval. */
    for (unsigned step = 10; step <= 30; step++)
@@ -169,12 +194,14 @@ int main(void)
       GAME(.from = 580, .saves = 1, .slow = step, .end = 3333, .discard = true);
       assert(writes == 1 && whole(file) && *file == 1);
       /* A pause just after a look can leave only one frame before the
-       * next look. No write may get out while a sector is still due. */
+       * next look. A paused snapshot must retain the earlier save,
+       * and the game must finish saving after the menu closes. */
       for (unsigned halt = 601; halt <= 1170; halt += 3)
       {
          GAME(.from = 580, .saves = 1, .slow = step, .still_from = halt,
                .still_to = halt + 1411, .end = 6000, .discard = true);
-         assert(writes == 1 && *file == 1);
+         assert(writes == 1 + protected && whole(file) && *file == 1);
+         assert(!protected || (whole(earlier) && !*earlier));
       }
       /* A counter at either or both ends of the very same file. */
       for (unsigned mask = 1; mask <= 3; mask++)
@@ -197,4 +224,4 @@ with tempfile.TemporaryDirectory(prefix="bird-autosave-") as tmp:
     subprocess.run([CC, "-std=gnu11", "-O1", "-g", "-Wall", "-Werror", "-fsanitize=address,undefined",
                     "-fno-sanitize-recover=all", source, "-o", tool], check=True)
     assert subprocess.check_output([tool], text=True) == "ok\n"
-print("ok: whole saves, a game that never stops, leaving, the menu, a card that refuses")
+print("ok: whole saves, a game that never stops, leaving, a protected pause, a card that refuses")

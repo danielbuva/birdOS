@@ -412,8 +412,10 @@ static bool menu_run(bool guide)
     if (guide)
         menu_send(&m, "guide");
     menu_rows(&m);
+    struct battery_pause pause = { .due = now_ns(CLOCK_MONOTONIC) + BATTERY_PAUSE * 1000000000LL };
     while (!ended) {
         int part[4];
+        battery_menu(&pause, now_ns(CLOCK_MONOTONIC));
         /* The limit is for a signal that comes just before the wait. */
         if (!menu_input(m.socket))
             continue;

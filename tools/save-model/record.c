@@ -432,7 +432,7 @@ static void game_saved(void)
    if (!again && !memcmp(looked, ram, sizeof(ram)))
       return;
    memcpy(looked, ram, sizeof(ram));
-   again = !bird_ram_write(battery_file, ram, sizeof(ram), false, NULL);
+   again = !bird_ram_write(battery_file, ram, sizeof(ram), false, NULL, false);
 }
 static void writer_anew(bool retry)
 {

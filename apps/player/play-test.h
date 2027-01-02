@@ -64,7 +64,14 @@ static void test_play(void)
             go_on_there("no");
         else if (!strcmp(word, "written"))
             battery_join();
-        else if (!strcmp(word, "tick")) {       /* the ten seconds are over, and the writer is through */
+        else if (!strcmp(word, "pause")) {
+            struct battery_pause pause = { .due = BATTERY_PAUSE * 1000000000LL };
+            battery_join();
+            for (int i = 0; i <= a; i++) {
+                battery_menu(&pause, i * 1000000000LL);
+                battery_join();
+            }
+        } else if (!strcmp(word, "tick")) {       /* the ten seconds are over, and the writer is through */
             battery_join();
             battery.next = 0;
             battery_step();
