@@ -130,7 +130,7 @@ def decode_picture(memory, fgbg):
     return bytes(image)
 
 
-def native_capture(core, path, count=240, late=4):
+def native_capture(core, path, count=240, late=4, input_schedule=()):
     """Native libretro stand-in, public API only; no core internals/firmware."""
     import ctypes as C
     from pathlib import Path
@@ -148,6 +148,7 @@ def native_capture(core, path, count=240, late=4):
     lib=C.CDLL(str(Path(core).resolve()))
     fmt=[0]
     captured=[]
+    held=[set(),set()]
     selected=[]
     errors=[]
     directory=str(path.parent.resolve()).encode()
@@ -175,7 +176,7 @@ def native_capture(core, path, count=240, late=4):
                        for y in range(192))
         captured[:] = [raw]
     callbacks=(ENV(env),VIDEO(video),AUDIO(lambda *_:None),BATCH(lambda _,n:n),
-               POLL(lambda:None),INPUT(lambda *_:0))
+               POLL(lambda:None),INPUT(lambda port,device,index,button: int(port < 2 and device == 1 and index == 0 and button in held[port])))
     for name, cb in zip(("environment","video_refresh","audio_sample","audio_sample_batch","input_poll","input_state"),callbacks):
         f=getattr(lib,"retro_set_"+name)
         f.argtypes=[type(cb)];f(cb)
@@ -192,6 +193,20 @@ def native_capture(core, path, count=240, late=4):
     try:
         loaded=lib.retro_load_game(C.byref(game))
         assert loaded,"stand-in refused original cartridge"
+        if input_schedule:
+            lib.retro_set_controller_port_device.argtypes=[C.c_uint,C.c_uint]
+            for port in range(2):
+                lib.retro_set_controller_port_device(port,1)
+            for _ in range(count):
+                lib.retro_run()
+            for buttons, duration in input_schedule:
+                held[:] = [set(ids) for ids in buttons]
+                captured.clear()
+                for _ in range(duration):
+                    lib.retro_run()
+                assert captured and not errors, errors[:3]
+                selected.append(captured[-1])
+            return selected
         for frame in range(count):
             lib.retro_run()
             if frame >=count-late:
