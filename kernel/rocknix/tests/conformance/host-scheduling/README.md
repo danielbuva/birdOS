@@ -59,3 +59,42 @@ concurrent runs can increase individual costs. The full suite and other
 co-scheduled tests/providers remain unverified; no claim of a 19-minute
 suite-wide gain. Since nothing changes at one worker, a serial run remains
 available.
+
+## CC2–CC4 cumulative ordinary fixture additions
+
+Each group retained identical serial and parallel logs, exact default test
+entrypoints, zero failures and zero skips. Host wall elapsed on each
+selected group (not device speed or full suite elapsed):
+
+| Group of independent ordinary fixtures | Serial | 2 workers | 3 workers |
+|---|---:|---:|---:|
+| Battery / Files / Notes read-only | 36s | 22s | 20s |
+| Centered hints / calendar directions / clock fields / kit hints / wording (6) | 18s | 9s | 7s |
+| Browser display / media text / empty text (3) | 34s | 17s | 15s |
+
+The integrated three-worker run of all 16 selected entries at
+59160122 passed 16/16 in 43s with no failures or skips. This is an
+ordinary-fixture subset, not a full suite run. Individual elapsed seconds:
+
+```
+app-centered-hints 6
+browser-display-ordinary 2
+calendar-direction-hints 3
+clock-centered 2
+clock-fields-ordinary 0
+conformance-battery-view 4
+conformance-calculator 21
+conformance-clock-navigation 7
+conformance-files-navigation 5
+conformance-free-games-navigation 5
+conformance-licenses 4
+conformance-notes-wrap-fit 17
+kit-hint-ordinary 1
+media-text-audit 17
+ordinary-empty-text-audit 16
+z1-translations 4
+```
+
+No new broadly safe unregistered default tests remained in the selected
+ordinary read-only category. The full suite, race/fault tests, protected
+owners and tests requiring unavailable inputs have not been rescheduled.
