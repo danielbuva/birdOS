@@ -314,13 +314,7 @@ if [ "$middle_part" = 1 ]; then
     [ "$archive_in_two" = 1 ]
     recipe_patch "$recipe/middle-part.patch" -p1 --fuzz=0
 fi
-# Extra code and tables up to this total in KiB. Zero keeps the usual boundary.
-middle_room=0
-# Let the second core unpack tables first used by the middle part. Off.
-middle_tables=0
-# The native continuation makes a reader group and waits for a
-# child to exec. Keep their code in reach by the first mount.
-onward_order=0
+# The split below includes the native handover and the first input consumer.
 # SYSTEM unpacks about a third faster with zstd's two busiest functions written for
 # this processor (docs/CORTEX_A53.md#system-unpacks-faster): a first N64 game 78 ms
 # sooner on A, starts as before. An AArch64 builder also runs the comparison.
@@ -427,28 +421,12 @@ if [ "$both_kernels" = 1 ]; then
     [ "$middle_part" = 1 ]
     recipe_patch "$recipe/both-kernels.patch" -p1 --fuzz=0
 fi
-# The card's reader no longer takes the first core from the start, and an idle core unpacks the second archive's files before /init
-# asks (docs/LINUX_BEFORE_MENU.md#threads-that-stood-in-the-way): 1 to 3 ms at the menu, about 5 more at applications (estimates).
-# Off until a handheld has tried it.
-files_ahead=0
-if [ "$files_ahead" = 1 ]; then
-    [ "$middle_part$card_1v8$card_kept" = 111 ]
-    recipe_patch "$recipe/files-ahead.patch" -p1 --fuzz=0
-fi
-# Leave the first gaps in the card's reads for the mounts. Only the thread that reads code nobody has
-# asked for waits, until about 125 ms. May save 1 to 3 ms at storage or cause a miss. Off.
-start_reads_first=0
-if [ "$start_reads_first" = 1 ]; then
-    [ "$kernel_split$card_1v8$card_kept" = 111 ]
-    recipe_patch "$recipe/start-reads-first.patch" -p1 --fuzz=0
-fi
-# Wake each unpacker when its first block passes the check. Only the two
-# independent blocks use this signal. Off.
-first_blocks_ready=0
-if [ "$first_blocks_ready" = 1 ]; then
-    [ "$kernel_split" = 1 ]
-    recipe_patch "$recipe/first-blocks-ready.patch" -p1 --fuzz=0
-fi
+# Keep the card reader off the critical CPU. Unpack each independent
+# block once verified, and the second archive on spare CPU before /init
+# needs it. Never insert a fixed delay before the next card read.
+[ "$middle_part$kernel_split$card_1v8$card_kept" = 1111 ]
+recipe_patch "$recipe/files-ahead.patch" -p1 --fuzz=0
+recipe_patch "$recipe/first-blocks-ready.patch" -p1 --fuzz=0
 # Recheck an absent boot card and bound the retries while Linux still
 # needs it for code. Let PID 1 close DATA on a background failure.
 # The whole kernel remains the fallback even if the close cannot finish.
@@ -532,10 +510,9 @@ if [ "$tree_later" = 1 ]; then
     [ "$files_later" = 1 ]
     recipe_patch "$recipe/tree-later.patch" -p1 --fuzz=0
 fi
-# The same 20 ms as tree_later, without moving any folders. Off.
-# PID 1 still reads files_later before starting any service.
-files_sooner=0
-if [ "$files_sooner$tree_later" = 10 ]; then
+# Publish the runtime files 20 ms after /init starts. PID 1 still waits
+# for completion before it starts a service.
+if [ "$tree_later" = 0 ]; then
     [ "$files_later" = 1 ]
     recipe_patch "$recipe/files-sooner.patch" -p1 --fuzz=0
 fi
@@ -1068,11 +1045,9 @@ if [ "$kernel_split" = 1 ]; then
     export PATH="$checks/zstd-only:$PATH"
     tar -xzf "$inputs/boot/pyelftools.tgz" -C "$checks/pyelftools" --strip-components=1
     export PYTHONPATH="$checks/pyelftools"
-    middle_flags=()
-    if [ "$middle_part" = 1 ]; then middle_flags+=("--middle=$middle_room"); fi
-    if [ "$middle_tables" = 1 ]; then middle_flags+=(--middle-tables); fi
-    if [ "$onward_order" = 1 ]; then middle_flags+=(--onward); fi
-    python3 -B /tools/kernel-split/order.py "${middle_flags[@]}" . "$checks/ordered" timed
+    # Include the first users of the card and the handover in the ordering.
+    # This is the total budget in KiB for the middle, including tables.
+    python3 -B /tools/kernel-split/order.py --middle=416 . "$checks/ordered" timed
     python3 -B /tools/kernel-split/audit-settled.py "$checks/ordered/timed/vmlinux"
     second=()
     if [ "$archive_in_two" = 1 ]; then

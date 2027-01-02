@@ -1,12 +1,11 @@
-4f2dd87d2c84a69a  tools/system/bird-click-device.h
-515ace83b4108358  tools/system/early-onward.c:click
+cb283d1264f82b73  tools/system/early-onward.c:click
 0aac026bb530cea1  kernel/rocknix/stock-root/bird-hand-over.c:hand_over
 b70987c8c12671e6  kernel/rocknix/stock-root/bird-click.c:sound_open
 d56d5b25f4cf3084  kernel/rocknix/stock-root/bird-click.c:codec
 47341e7ee26cd36f  kernel/rocknix/stock-root/bird-click.c:claim_codec
 121e0a606b77e219  kernel/rocknix/stock-root/bird-click.c:listen
 cdb81c213ec7f736  kernel/rocknix/stock-root/bird-click.c:play
-6a3883b95b15069e  kernel/rocknix/stock-root/bird-click.c:run_clicks
+9cafc3c01c7097ad  kernel/rocknix/stock-root/bird-click.c:run_clicks
 bb702104f2551284  kernel/rocknix/stock-root/bird-click.c:click_main
 d24f235a997d6ef5  tools/system/bird-chime.c:keep_level
 c8490d6bdbb00538  tools/system/bird-chime.c:note_level

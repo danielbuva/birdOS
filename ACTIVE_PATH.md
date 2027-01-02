@@ -39,9 +39,9 @@ Nothing reads systemd unit files, nor user units in
    cannot clear the launcher-owned framebuffer or expose a console cursor before
    the replacement launcher takes ownership.
 2. **Early entry** uses a small native `/init` to start the launcher and
-   hand over the second archive. The [shell continuation](docs/NATIVE_EARLY_INIT.md)
-   is the interim default. Native continuation and kernel ordering remain
-   paired experiments. Both must honor refusal, update, repair and shutdown.
+   hand over the second archive. The [native continuation](docs/NATIVE_EARLY_INIT.md)
+   handles ordinary split boots. The recovery script owns repair, updates,
+   first setup and refusal. Only a clean hand-back can enter that script.
 3. **First usable menu:** the launcher installs a `/dev/input` creation watch,
    tries the measured event hint and makes one complete named-input recovery
    scan before inspecting framebuffer recovery. If input is not already

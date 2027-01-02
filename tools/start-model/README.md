@@ -8,7 +8,7 @@ A side check like [kernel-split/model](../kernel-split/model): no birdOS build o
 | --- | --- |
 | `gen.py` | Writes `table.blood` from `bird-init.h` and `test-bird-init.py`. `gen.py --check` fails when the table or a hand-copied piece of code changed |
 | `pid1.blood` | PID 1's schedule, the services, a chosen game or app, power off, faults |
-| `early.blood` | Before PID 1: the two-lines experiment and its refusal paths and the menu's storage hand-over |
+| `early.blood` | Before PID 1: native inventory verification, the DATA join, shell recovery and the menu's storage hand-over |
 | `restart.blood` | The supervisor ending and starting again: a crash, emergency recovery's restart, a power off, the early menu |
 | `first.blood`, `first.py` | The first game beside the supervisor, and the same with the real `supervisor.sh` and `bird-first.h`, killed at random |
 | `theme.blood` | A theme the person converted: which start, and which crash, takes it out |
@@ -38,7 +38,7 @@ search now, so it is two: every service with a power off (34 million states), an
 wait for (4.4 million; the script's game and what runs after applications left out). Safety only.
 
 Planted mistakes that are found: a game that does not wait for a contract or for RetroArch's views, PipeWire or the
-application job not waiting for `bird-dev`, the folder check not waiting for first boot, the two-lines undo not waiting
+application job not waiting for `bird-dev`, the folder check not waiting for first boot, the startup undo not waiting
 for the data line, a power off that waits without a limit, a restarted supervisor that does not adopt the early menu,
 the old `systemctl restart`, a start step without its time limit.
 
@@ -200,7 +200,7 @@ name in the JSON file leaves the comparison in `bird-second-card.py` unchanged.
 | Change | Verdict | What it needs |
 | --- | --- | --- |
 | PipeWire starts when applications are ready | Safe | Keep it after `bird-mounts` too, for the script's game |
-| Two lines | A refusal leaves nothing mounted. Menu clicks wait for the release check. The menu gets storage after the check and mounts | Join before the undo. Keep the click program out of the data worker |
+| Native startup | A refusal leaves nothing mounted. Menu clicks wait for the release check. The menu gets storage after the check and mounts | Join before the undo. Keep the click program out of the data worker |
 
 ### When one thing goes wrong
 
@@ -214,7 +214,9 @@ name in the JSON file leaves the comparison in `bird-second-card.py` unchanged.
 | `bird-readahead` hangs | Games start. The Wi-Fi, Bluetooth and crash-log drivers load after its time limit |
 | PipeWire hangs before it is ready | After 10 s it is counted as up and a game starts on it |
 
-Found beside the two lines, in today's start too: if the card is slow and the menu does not answer `root-ready` within 500 ms,
+Only the DATA mount and read requests overlap the release check. Binding SYSTEM and mounting writable storage must wait
+for both. The model also detects the removed ordering that opened the images before verification. It models the final
+timeout separately from arrival time. If the menu misses the native wait and the recovery script's 500 ms wait,
 the menu is ended and a game chosen before storage is forgotten. Found by reading, not in the model: choosing Power off
 or another row under Power before storage ends the menu first, so `root-ready` always waits its full 500 ms.
 

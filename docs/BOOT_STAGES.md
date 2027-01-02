@@ -251,9 +251,10 @@ unless it says measured.
    - **The panel's wake must fit before the jump.** On the revised panel it goes out only 15 to 25 ms before the planned jump at about 170 ms (estimate),
      and a shorter read would make `bird-boot` wait for it. Then Linux has to send the rest. Picture-on is Linux's work in any case.
    - Late code needs a checksum of its own before anything in it runs, and reads of constants inside it wait like jumps into it.
-4. **BIRD and the data partition as two lines** instead of one, 30 to 50 ms to applications
-   ([study](APPS_READY_PATH.md#what-could-change-ranked)). After build 18's marks from A, which show what is left there.
-   [BIRD's 70 files as one hashed pack](BIRD_PACK.md) gains about 30 ms alone and 10 to 15 after this, so it waits for that answer. The two lines are written, off, and pass in the emulator, which can't show their gain.
+4. **Overlapping DATA and the release check.** The
+   [native continuation](NATIVE_EARLY_INIT.md) overlaps safe reads with
+   verification of the [pack](BIRD_PACK.md). Writable storage still depends
+   on verification. See [the timing study](APPS_READY_PATH.md).
 5. **25 MHz once the card has its address**, about 4 ms. Holds up on paper. It goes with the next change to the first stage, and
    the full second attempt must stay at 400 kHz. [Keeping the ROM's card session](BOOT_ROM.md#written-splcard-session) is
    written since (2026-12-24, about 10 ms by estimate) and takes over most of this.
@@ -273,7 +274,7 @@ unless it says measured.
 **Looked at and left: Linux keeps the card session `bird-boot` already has.** [Codex's study](https://github.com/danielbuva/birdOS/blob/codex/card-handover/docs/CARD_HANDOVER.md)
 (2026-12-24, 18 starts on A): Linux takes 50 ms to find the card again, but only the last 5.0 ms (n=8) or 7.3 ms (n=10) are waited for. The rest runs
 beside the menu's start. So 5 to 8 ms for storage at best, none for the menu, for a record of the card's identity that must never outlive a swap or a restart.
-`TWO_LINES` doesn't change that, because both lines start only when the card is there. **The [kernel split](KERNEL_SPLIT.md#after-codexs-contract-alive-with-one-change)
+Parallel mount preparation could begin only once the card was present. **The [kernel split](KERNEL_SPLIT.md#after-codexs-contract-alive-with-one-change)
 could**: Linux then starts sooner and its card driver later, so most of the 50 ms would be waited for. Look again once the split runs on A. First try the cheap part,
 Linux's own pause of 10 to 20 ms when the card's first answer is "busy" (`SD_APP_OP_COND_PERIOD_US` in `mmc_send_app_op_cond`), at 1 ms. How often A's card says so is not measured.
 

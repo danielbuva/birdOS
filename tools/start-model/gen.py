@@ -74,7 +74,8 @@ COPIED = {
     "kernel/rocknix/stock-root/bird-early.sh:watchdog": "c",
     "tools/system/bird-dev.c:second_card": "f", "tools/system/bird-dev.c:watch": "f",
     "tools/system/bird-owner.h:second_ready": "f", "bird-second-card.py": "a",
-    "kernel/rocknix/provision/two_lines.py": "a",
+    "tools/system/early-onward.c": "a",
+    "kernel/rocknix/provision/onward.py": "a",
     "kernel/rocknix/stock-root/post-flash.sh": "a",
     "tools/system/early-ahead.c:ahead": "f",
     "kernel/rocknix/stock-root/bird-wait-tf1.c:wait_file": "f",
@@ -205,9 +206,7 @@ def emit():
     out += ["",
             f"pub const READY_LIMIT_MS: u32 = {constant(INIT, r'#define READY_LIMIT_MS (\d+)')}u32;",
             f"pub const ROOT_READY_MS: u32 = {constant(early, r'while \[ \"\$READY\" != yes \] && \[ \"\$COUNT\" -lt (\d+) \]')}u32;",
-            f"pub const WATCHDOG_S: u32 = {constant(early, r'^WATCHDOG_SECONDS=(\d+)')}u32;",
-            "// payload.py's switch: is the two-lines start in the build?",
-            f"pub const TWO_LINES: bool = {'true' if constant('kernel/rocknix/provision/payload.py', r'^TWO_LINES = (\d)') else 'false'};"]
+            f"pub const WATCHDOG_S: u32 = {constant(early, r'^WATCHDOG_SECONDS=(\d+)')}u32;"]
     return "\n".join(out) + "\n"
 
 

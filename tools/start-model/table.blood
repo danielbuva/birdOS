@@ -77,5 +77,3 @@ pub fn needs_kiosk() -> u64 { bit(9u8) | bit(1u8) | bit(3u8) | bit(7u8) | bit(8u
 pub const READY_LIMIT_MS: u32 = 10000u32;
 pub const ROOT_READY_MS: u32 = 500u32;
 pub const WATCHDOG_S: u32 = 30u32;
-// payload.py's switch: is the two-lines start in the build?
-pub const TWO_LINES: bool = false;

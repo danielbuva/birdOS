@@ -267,6 +267,10 @@ static int run(long argc, const char *const *argv) {
     if (from > lists) ask(fd, lists, FIRST);
     from = last - to > LAST ? last - LAST : to;
     ask(fd, from, used - from);
+    /* PID 1 lives at the front of the ordered SYSTEM. Start that read
+     * behind the lists, never in their place or past the first inode. */
+    if (lists >= 64 * 1024)
+        ask(fd, 0, 64 * 1024);
     return 0;
 }
 

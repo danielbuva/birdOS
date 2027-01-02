@@ -86,7 +86,6 @@ MODELS = {
         "launcher/bird-rescue.c": ("a", ""),
     },
     "tools/sound-model": {
-        SYSTEM + "bird-click-device.h": ("a", ""),
         SYSTEM + "early-onward.c": ("f", "click"),
         "kernel/rocknix/stock-root/bird-hand-over.c": ("f", "hand_over"),
         "kernel/rocknix/stock-root/bird-click.c": ("f", "sound_open codec claim_codec listen play run_clicks click_main"),

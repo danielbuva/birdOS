@@ -39,15 +39,18 @@ with tempfile.TemporaryDirectory() as directory:
     # Around the place where the names begin, the first inodes, and the end with the last tables.
     KB = 1024
     around, first, end = (277_860_000 - 36*KB, 100*KB), (277_750_000, 4*KB), (277_990_000 - 16*KB, 16*KB + 10_000)
-    assert ask(image()) == (0, [around, first, end])
+    prefix = 0, 64*KB
+    assert ask(image()) == (0, [around, first, end, prefix])
+    # A small synthetic image must not read across the data boundary.
+    assert prefix not in ask(image(used=65000, lists=4096, names=4500, last=61000))[1]
     # Shorter lists: nothing is asked for twice, and nothing outside them.
-    assert ask(image(lists=277_850_000)) == (0, [(277_850_000, 10_000 + 64*KB), end])
-    assert ask(image(last=277_930_000)) == (0, [around, first, (277_860_000 + 64*KB, 140_000 - 64*KB)])
-    assert ask(image(lists=277_859_999, last=277_860_001)) == (0, [(277_859_999, 2), (277_860_001, 139_999)])
+    assert ask(image(lists=277_850_000)) == (0, [(277_850_000, 10_000 + 64*KB), end, prefix])
+    assert ask(image(last=277_930_000)) == (0, [around, first, (277_860_000 + 64*KB, 140_000 - 64*KB), prefix])
+    assert ask(image(lists=277_859_999, last=277_860_001)) == (0, [(277_859_999, 2), (277_860_001, 139_999), prefix])
     # Past 4 GB, and the largest lists it still takes.
     big = 5 << 30
     assert ask(image(used=big + (1 << 20), lists=big, names=big + 200*KB, last=big + 1000*KB)) == \
-        (0, [(big + 164*KB, 100*KB), (big, 4*KB), (big + 984*KB, 40*KB)])
+        (0, [(big + 164*KB, 100*KB), (big, 4*KB), (big + 984*KB, 40*KB), prefix])
     for wrong in (dict(magic=b"sqsh"), dict(version=3), dict(cut=95), dict(cut=0), dict(lists=0), dict(lists=95),
                   dict(lists=277_860_000), dict(lists=278_000_000), dict(lists=1 << 63), dict(used=0), dict(used=(1 << 64) - 1),
                   dict(lists=278_000_000 - (1 << 20) - 1), dict(names=277_990_000), dict(names=0), dict(names=(1 << 64) - 1),
@@ -139,10 +142,10 @@ static ssize_t counted(int fd, void *out, size_t size, off_t at) {
             assert len(lines) <= len(old) and len(after) <= len(before)
             if count:
                 assert len(lines) * 2 < len(old) and len(after) * 2 < len(before)
-                print(f"storage requests {len(old)-3} to {len(lines)-3}, reads {len(before)-1} to {len(after)-1}")
-            assert lines[:3] == [around, first, end]
-            assert all(at % BLOCK == size % BLOCK == 0 < size for at, size in lines[3:])
-            return {b for at, size in lines[3:] for b in range(at // BLOCK, (at + size) // BLOCK)}
+                print(f"storage requests {len(old)-4} to {len(lines)-4}, reads {len(before)-1} to {len(after)-1}")
+            assert lines[:4] == [around, first, end, prefix]
+            assert all(at % BLOCK == size % BLOCK == 0 < size for at, size in lines[4:])
+            return {b for at, size in lines[4:] for b in range(at // BLOCK, (at + size) // BLOCK)}
 
         assert both() == set()      # no /storage
         for options in ("metadata_csum_seed", "^metadata_csum,^64bit"):

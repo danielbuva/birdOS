@@ -13,12 +13,11 @@ rest of the system starts.
   on the same handheld, two changes together advanced the stamp
   by 14.82 ms in the median against the card guard alone. They did
   not consistently advance the point when the supervisor took over the menu.
-  The combined scheduling experiments remain off. The split-card guard
-  runs independently with the reviewed shutdown path.
-- [Native startup](NATIVE_EARLY_INIT.md) is an active objective. Use the
-  shell as the interim continuation. A faster user process can reach
-  Linux services before their code has arrived from the card. Test the
-  whole dependency order through the first operation a person can use.
+  The split-card guard runs independently with the shutdown path.
+- The current [native continuation](NATIVE_EARLY_INIT.md) runs on the
+  ordinary split path. Its kernel order accounts for both the readers
+  and the first launch. The full script retains repair, refusal and update
+  handling. The historical comparisons below explain how the work moved.
 - The menu and the card start together. Which finishes first can change
   between links. The early scripts can begin checking the disk once
   they and the partition are both there.
@@ -392,12 +391,12 @@ possible savings. Do not add the estimates.
 
 ## What the switches do
 
-All the experiments below are **off**. The card format, trust rules,
-settings, timeouts for ordinary mounts and paths for repair stay
-the same. The menu does no extra setup. The numbers in this section
-are counts from the specified programs and fixtures.
+The names in this table identify the historical comparisons, including
+options since folded into the ordinary build or removed. For today's
+selection see [native startup](NATIVE_EARLY_INIT.md). The card format,
+trust rules and repair paths stay the same.
 
-| Setting in the build | Ordinary setting | What the experiment changes |
+| Historical setting | Control | What changed |
 | --- | --- | --- |
 | [`early_seal_reads=1`](../tools/system/early-fatseal.c) | 0 | Both settings now read the reserved sectors in one request and preserve the check order. This switch loads a word at a time on little-endian machines. The reader that only asks for pages can omit the calculation whose result it discards. |
 | [`early_ahead=2` or `3`](../tools/system/early-ahead.c) | 1 | Ask for the selected release directory on the data partition. At 3 also remember the location of MUOS and up to ten neighboring folders on the first walk. Ask for the neighbors after the release. |
@@ -411,10 +410,10 @@ are counts from the specified programs and fixtures.
 | [`onward_order=1`](#two-waits-in-the-native-continuation) | 0 | Move six kernel functions into reach by the first mount. |
 | [`BIRD_REST_SHELL=1`](#when-a-parsed-script-is-first-needed) | 1 | Let the reduced shell load the repair and update functions. |
 
-The `early_` settings are in [early.sh](../tools/system/early.sh).
-Set `BIRD_NAME_INDEX` when compiling the verifier, including its
-copy in the optional native program. [kernel.sh](../tools/system/kernel.sh)
-selects the file creation delay and the kernel link order.
+For the historical switches, use the source at `bf32a6b2c`.
+The [current link order](../tools/kernel-split/handheld-cases.txt)
+includes the native dependencies and the first transfer of input
+and display ownership.
 
 ### Counts independent of elapsed time
 
@@ -727,12 +726,11 @@ includes two calls to `security_task_setpgid`, one each to
 updates run even when nothing is frozen. This test measures the
 path to start the child. It cannot establish that a click is audible.
 
-`onward_order=1` passes `--onward` to
-[the linker script generator](../tools/kernel-split/order.py).
-It places these six functions, including the system call, with
-the code for the first mount. It keeps any earlier position already
-in the list. The switch is off. Relinking with it off reproduced the
-ordinary guarded image and late list byte for byte.
+The [linker script generator](../tools/kernel-split/order.py) now places
+these six functions with the code for the first mount. An earlier use
+keeps its place. The build also brings forward the first functions used
+when the launcher closes its input and display devices and the new
+application opens its own.
 
 ### When the device directory moves
 
@@ -751,9 +749,8 @@ In a second run all eight absolute opens of `/dev/ttyS0` returned
 the same device. This is evidence about path lookup. The H700
 test has no speaker.
 
-[The switch](../tools/system/bird-click-device.h) is off. With
-`BIRD_CLICK_DEVICE=1` build the native program and `bird-click`
-together. The child opens `/dev` before exec. It passes the handle
+[The click player](../kernel/rocknix/stock-root/bird-click.c) and
+the continuation use the same directory convention. The child opens `/dev` before exec. It passes the handle
 on descriptor zero in place of `/dev/null`. The player uses that
 directory for **both** opens. The script uses absolute names as
 before. There is no wait for the player to start playing. Keeping
@@ -946,7 +943,7 @@ be subtracted again.
 
 | Row | Step | In the current recipe |
 | ---: | --- | --- |
-| 1 | Open the data side beside the release check | The data mount already overlaps the check. Extending that work through the binds, SYSTEM and storage (`TWO_LINES`) stays off. The old comparison below found no earlier publication. |
+| 1 | Open the data side beside the release check | The data mount already overlaps the check. Binds and writable storage must follow verification. The old comparison below found no earlier publication. |
 | 2 | Omit ext4's orphan file | [New storage images](STORAGE.md#storage-without-orphan_file) already omit it. An existing image keeps its format. |
 | 3 | Take the six RetroArch views off the line | Done. PID 1 starts them separately. A game that uses them waits for them. |
 | 4 | Check BIRD as one pack | [On](BIRD_PACK.md). The inventory check covers names, sizes and contents in one pass. |
@@ -967,18 +964,18 @@ be subtracted again.
 | 19 | Read the handover and PID 1 paths early | The storage lookups are first in `bird-warm`. Moving PID 1's executable ahead of the settings (`early_warm=3`) is a separate experiment, off. |
 | 20 | Read storage's lists beside the release check | [On](../tools/system/early-tables.c) with `early_tables=2`. Its child works on the image before ext4 opens it. |
 | 21 | Keep an edited setting on the short path | [On](../tools/system/bird-ready.c). Order alone no longer forces a complete setup. Differences that really require the scripts still take that path. |
-| 22 | One program from the menu to PID 1 | [Written, off](../tools/system/early-onward.c). Requires both `early_onward` and `ONWARD`. A refusal hands back to the script. It must leave repair, update, validation and recovery intact. |
+| 22 | One program from the menu to PID 1 | [On for the ordinary split path](../tools/system/early-onward.c). Refusal after cleanup returns control to the complete script. |
 
 ### Evidence behind rows 1, 10 and 11
 
-[Two lines](../kernel/rocknix/provision/two_lines.py) can let the mount
-worker continue through SYSTEM, storage and the joins while verification
-runs. This changes what a failed check has to undo. In a historical
-split start, the handover already overlapped almost all the mount. The
-measured remaining wait was only 4 to 6 ms. In three trials each on C,
-applications came at 193.2 ms from Linux with either order. Leave
-`TWO_LINES` off. The [guest comparison](../tools/cloud/check-two-lines.py)
-checks the mounts and what remains after each failure.
+An older trial (`TWO_LINES` at `bf32a6b2c`) extended the mount worker
+through SYSTEM, storage and the joins during verification. This required
+additional cleanup on failure. The handover already overlapped almost
+all the mount and waited only 4 to 6 ms. In three trials each on C,
+applications came at 193.2 ms from Linux with either order. The trial
+was removed. The [guest comparison](../tools/cloud/check-two-lines.py)
+checks the native handover against the script, including mounts and
+what remains after each failure.
 
 **Reading files before their first use helped in an older build.** Keep
 the reference clock separate here. The following measurements are in
@@ -1162,8 +1159,7 @@ as an early game with sound.
 For the path before PID 1, repeat the good start and refusals with
 [check-two-lines.py](../tools/cloud/check-two-lines.py). Compare
 `pack-ahead-lists-warm` and `pack-ahead-lists-warm-onward`.
-Use `--warm-order 3` and `--warm-order 4` for the SYSTEM lookups.
-Add `--script-folder` to hold the directory. Use `--click-device`
+Use it
 with `--only clicks,damaged-with-clicks` and the two forms
 `pack-ahead-lists-warm,pack-ahead-lists-warm-onward` to check
 the device move and refusal before the player can start.

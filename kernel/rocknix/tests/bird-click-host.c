@@ -78,7 +78,7 @@ long click_call(long n, long a, long b, long c, long d, long e, long f)
         if (!strcmp(path, "click-level")) { left[LEVEL_FILE] = 1; return stored_bytes ? LEVEL_FILE : -2; }
         if (!strcmp(path, "bird/bird-first-frame-ready")) { left[MARKER_FILE] = 1; return MARKER_FILE; }
         if (!strcmp(path, "menu-sounds")) { left[BANK_FILE] = 1; return bank_bytes ? BANK_FILE : -2; }
-        int held = BIRD_CLICK_DEVICE && folder[0] != '/';
+        int held = folder[0] != '/';
         if (!strcmp(path, held ? "snd/controlC0" : "/dev/snd/controlC0")) {
             assert(a == (held ? 0 : HERE));
             return CONTROL;

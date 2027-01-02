@@ -86,3 +86,40 @@ clk_hw_is_enabled
 # With probe_later, the read that waits for the files also waits for the devices.
 after files_later_show
 probe_later_wait
+
+# With the time of the loader wake recorded, probe checks its age before
+# the first mount. Also keep the wait used by the panel command nearby.
+after panel_mipi_loader_woke
+panel_mipi_loader_age wait_ms
+
+# A contended spinlock during the first drivers and closing a new process
+# group after the storage probes can both arrive before the rest of Linux.
+after panel_mipi_prepare
+raw_spin_lock_irqsave_check_contention
+after # From here on the card is in use.
+will_become_orphaned_pgrp
+
+# The first request can retire the menu while late blocks are
+# still being read. Closing input and the scanout mapping and
+# syncing the action file must not wait for the end of Linux.
+after # From here on the card is in use.
+input_close_device input_dev_poller_stop gamepad_close
+drm_gem_vm_close fb_release drm_fbdev_dma_fb_release vfs_fsync_range
+
+# Dropping the pad grab and closing the framebuffer need these two
+# callees too. A consumer can ask for the name and grab a pad again
+# before the later code has arrived.
+after # From here on the card is in use.
+__input_release_device put_fb_info str_to_user input_grab_device
+
+# A fast handover can close the launcher's descriptors, adopt the next
+# process and query the controls while Linux is still reading its code.
+after # From here on the card is in use.
+__arm64_sys_close_range netlink_release __arm64_sys_pidfd_open mas_wr_spanning_store
+rumble_enable_show wb_update_bandwidth sync_blockdev_range
+
+# The native continuation opens a reader group before DATA. Its vfork
+# wait updates the task counts even for a group that need not freeze.
+after # From here on the card is in use.
+__arm64_sys_setpgid security_task_setpgid
+cgroup_enter_frozen cgroup_update_frozen cgroup_update_frozen_flag cgroup_leave_frozen
