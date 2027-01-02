@@ -15,6 +15,8 @@ not necessarily in the current build or installed on a handheld. See the
 
 - [Emulator diagnostic source and license inventory](reference/emulator-diagnostics.md)
 
+- [Nine-language menu terminology evidence](reference/menu-terminology.md)
+
 ## Build, delivery and startup
 
 - [Host suite scheduling](CLOUD_HOST_RUNNER.md)
