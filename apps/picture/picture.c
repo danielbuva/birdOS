@@ -411,8 +411,6 @@ static void free_games(void)
 /* Files in the system's folder that can be a game. */
 static void read_games(void)
 {
-    static const char *const other[] = {".srm", ".sav", ".state", ".auto", ".png", ".jpg", ".txt",
-                                        ".xml", ".cfg", ".bak"};
     char path[600];
     bool cue = false;
     struct dirent *e;
@@ -423,8 +421,22 @@ static void read_games(void)
         return;
     while ((e = readdir(dir))) {
         bool skip = e->d_name[0] == '.' || e->d_type == DT_DIR || strchr(e->d_name, '\n');
-        for (int i = 0; !skip && i < (int)(sizeof(other) / sizeof(*other)); i++)
-            skip = ends(e->d_name, other[i]);
+        /* All sidecar extensions are one dot followed by a word. Find the
+         * suffix once, not the end of the whole filename for every one. */
+        const char *suffix = skip ? NULL : strrchr(e->d_name, '.');
+        int initial = suffix ? tolower((unsigned char)suffix[1]) : 0;
+        switch (initial) {
+        case 's':
+            skip = !strcasecmp(suffix, ".srm") || !strcasecmp(suffix, ".sav") || !strcasecmp(suffix, ".state");
+            break;
+        case 'a': skip = !strcasecmp(suffix, ".auto"); break;
+        case 'p': skip = !strcasecmp(suffix, ".png"); break;
+        case 'j': skip = !strcasecmp(suffix, ".jpg"); break;
+        case 't': skip = !strcasecmp(suffix, ".txt"); break;
+        case 'x': skip = !strcasecmp(suffix, ".xml"); break;
+        case 'c': skip = !strcasecmp(suffix, ".cfg"); break;
+        case 'b': skip = !strcasecmp(suffix, ".bak"); break;
+        }
         if (skip)
             continue;
         if ((size_t)game_count == capacity) {
@@ -437,7 +449,7 @@ static void read_games(void)
         if (!games[game_count])
             exit(1);
         game_count++;
-        cue |= ends(e->d_name, ".cue");
+        cue |= initial == 'c' && !strcasecmp(suffix, ".cue");
     }
     closedir(dir);
     /* A disc is its .cue, not its tracks. */
