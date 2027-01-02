@@ -96,3 +96,27 @@ are separate CA2 tasks. No H700 GPU/panel latency or emulator throughput claim.
 
 These specifications are citations only; no third-party program or asset is
 copied into the project.
+
+## Additional native host stand-in, 2027-01-02
+
+Debian [Gambatte package](https://packages.debian.org/trixie/amd64/libretro-gambatte/download)
+`0.5.0+git20160522+dfsg1-3` (GPL-2 main implementation, package copyright),
+not the birdOS pinned build. The filename and SHA-256 came from the existing
+verified Debian package index. Fetch/extract only in disposable scratch:
+
+```sh
+curl --fail --location --output gambatte.deb 'https://deb.debian.org/debian/pool/main/libr/libretro-gambatte/libretro-gambatte_0.5.0+git20160522+dfsg1-3_amd64.deb'
+echo 'a9985f705fdc1ad969559ec14c124a8741f43bda058b7ff7027c2affeee789a0  gambatte.deb' | sha256sum -c
+dpkg-deb -x gambatte.deb gambatte
+python3 -B kernel/rocknix/tests/test-conformance-gb-video.py --core gambatte/usr/lib/x86_64-linux-gnu/libretro/gambatte_libretro.so --core-sha256 8ac3c44125fc1fe44ec47a5521013af2a06532ae735bb57715981870102a6d26 --option gambatte_gb_colorization=disabled --option gambatte_gbc_color_correction=disabled --palette-classes
+```
+
+This separate class-placement gate passed 1,474,560 pixel comparisons over
+four cartridges, two fresh processes per cartridge and eight stable frames
+per process. DMG uses its original canonical shade check; CGB requires a
+consistent one-to-one mapping of expected color classes to actual colors across
+frames and both runs of each cartridge. The original default strict CGB RGB
+check remains unchanged and **did not pass** on this stand-in: first CGB pixel
+(1,0) was (255,251,255) rather than (255,255,255). This is not yet an established
+core bug or hardware color measurement; packed output quantization and palette
+conversion remain separate. No emulator implementation was modified.

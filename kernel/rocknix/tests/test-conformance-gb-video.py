@@ -77,6 +77,7 @@ def main():
     ap.add_argument("--core",type=Path,help="owner-approved independently prepared native libretro core")
     ap.add_argument("--core-sha256",help="required SHA-256 of that exact pinned artifact")
     ap.add_argument("--option",action="append",default=[],metavar="KEY=VALUE",help="explicit core display settings, e.g. color correction off")
+    ap.add_argument("--palette-classes", action="store_true", help="separate CGB color-class placement check; not exact RGB")
     ap.add_argument("--frames",type=int,default=120)
     ap.add_argument("--worker",nargs=3,help=argparse.SUPPRESS)
     ns=ap.parse_args()
@@ -101,6 +102,7 @@ def main():
         ap.error("core SHA-256 mismatch")
     script=Path(__file__).resolve()
     comparisons=0
+    palettes={}
     size=WIDTH*HEIGHT*3
     with tempfile.TemporaryDirectory(prefix="bird-gb-video-") as tmp:
         for trial in range(2):
@@ -121,13 +123,21 @@ def main():
                     observed=data[j*size:(j+1)*size]
                     if case.startswith("dmg"):
                         observed=canonical_dmg(observed)
-                    if observed!=expected:
+                    if case.startswith("cgb") and ns.palette_classes:
+                        mapping=palettes.setdefault(case,{})
+                        reverse={value:key for key,value in mapping.items()}
+                        for i in range(0,size,3):
+                            a,b=expected[i:i+3],observed[i:i+3]
+                            assert mapping.setdefault(a,b)==b, (case, trial, j, i//3, "inconsistent palette class")
+                            assert reverse.setdefault(b,a)==a, (case, trial, j, i//3, "merged palette classes")
+                    elif observed!=expected:
                         at=next(i for i in range(0,size,3) if observed[i:i+3]!=expected[i:i+3])
                         y,x=divmod(at//3,WIDTH)
                         raise AssertionError(f"{case}, trial {trial}, frame {j}, pixel ({x},{y}): "
                                              f"{tuple(observed[at:at+3])} != {tuple(expected[at:at+3])}")
                     comparisons+=WIDTH*HEIGHT
-    print(f"PASS native host only: {comparisons} pixels, two fresh runs per cartridge; core {ns.core_sha256}")
+    mode="DMG shade / CGB palette-class placement (not exact RGB)" if ns.palette_classes else "DMG shade / CGB exact RGB"
+    print(f"PASS native host only: {mode}, {comparisons} pixels, two fresh runs per cartridge; core {ns.core_sha256}")
     return 0
 
 
