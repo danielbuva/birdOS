@@ -1,6 +1,8 @@
 # CA9a: WonderSwan and WonderSwan Color digital video scene
 
-**Verified host artifact only — January 2, 2027.** Original CC0-1.0 assembly,
+**Initial verified host artifact — January 2, 2027.**
+The [native host follow-up](#follow-up-actual-native-video-replay-january-2-2027)
+separately verifies the unchanged original scenes. Original CC0-1.0 assembly,
 tile data generator and coordinate-based oracle. No commercial content, BIOS,
 real saves, cartridge access or emulator build changes. The ROMs are generated
 only in disposable folders or an explicitly new output directory.
@@ -71,3 +73,65 @@ is a bounded first scene for each format, not a full-surface pass.
 - [Wonderful toolchain ROM address conventions](https://wonderful.asie.pl/wiki/doku.php?id=wswan%3Aguide%3Aelf_quirks)
 
 The code is original and contains no reuse of example programs or data.
+
+## Follow-up: actual native video replay, January 2 2027
+
+**Host, exact historical Beetle Cygne stand-in, not birdOS-selected
+core or hardware.** All four original cartridges, their assembler
+source, artifact decoder and independent analytic oracle are unchanged.
+Use the exact freely licensed official openSUSE Leap 15.2 RPM and
+core checksums in [CA9c](../ca9-input/README.md):
+
+```sh
+python3 -B kernel/rocknix/tests/test-conformance-ca9-wonderswan-video-native.py --core /path/to/mednafen_wswan_libretro.so --core-sha256 b1f50c4e4f5dc68c95a1c6add268ab9877d195dc360dbafba246177d10b705af
+```
+
+The optional entrypoint verifies the supplied binary hash, GNU Binutils
+2.44, 224×144 video geometry and the explicit negotiated RGB565
+presentation format through the existing public Libretro adapter.
+No core/tools are installed or built; the stand-in and original
+generated cartridges remain disposable. Each cartridge is assembled
+twice independently and executed with two isolated runtime directories
+containing only its original generated image. The scored checkpoints
+are frame calls 20, 26 and 32; all three settled images must match
+across both initialization cycles. Missing native core or pinned
+assembler facility exits 77 rather than claiming execution.
+
+The analytic reference remains exact RGB444-expanded RGB888 (including
+the four shades of the mono fixture). The independently specified,
+fixed RGB565 presentation conversion discards the low bits of each
+reference channel and round-expands the resulting 5, 6 and 5-bit
+integers to RGB888, matching the callback adapter's public output
+contract. For example, reference (85,170,204) becomes (82,170,206).
+No arbitrary palette assignment, coordinate fitting, tolerance or
+resampling is used. The
+[Libretro packed pixel API](https://github.com/libretro/RetroArch/blob/master/libretro-common/include/libretro.h)
+and [Beetle Cygne public pixel-format negotiation](https://github.com/libretro/beetle-wswan-libretro/blob/master/libretro.c)
+provide the presentation cross-check; the historical binary directly
+verifies it and no current upstream source build is claimed.
+
+All **774,144 exact logical-color placements** match (24 complete
+224×144 rendered frames, six per mode). In particular both original
+4bpp planar and packed cartridges produce identical native images,
+as independently specified by the oracle.
+
+| Scene | Exact presentation pixels | Native RGB888 SHA-256 |
+|---|---:|---|
+| mono2 | 193,536 / 193,536 | e25a2b3052ec2c8cb0478751eb5d2c9aed308ad3c95f25bd52a44a82e9c765b5 |
+| color2 | 193,536 / 193,536 | f6fd57a63ebc375d39870a40b0566db8f3e3d8182985370e4866b3ed2644cfb9 |
+| color4-planar | 193,536 / 193,536 | cc870e75b2e5ab47b7cbf9e0d70f43b62aeb703e10d726229f53a28a0da2f586 |
+| color4-packed | 193,536 / 193,536 | cc870e75b2e5ab47b7cbf9e0d70f43b62aeb703e10d726229f53a28a0da2f586 |
+
+A separate unconverted RGB888 comparison matched 395,934 of the
+774,144 original oracle pixels; the remaining differences are
+exactly the fixed 5/6/5 channel quantization, not geometry or color
+placement differences. This does not claim analog LCD color. The
+original artifact-only gate still independently decoded all 1,024
+tile pixels and checked the 129,024 oracle pixels, with original
+ROM and reference hashes unchanged. The pinned native core, RPM
+and generated builds were removed after verification.
+
+The actual birdOS source-built core, display panel, device latency,
+sprite overflow/ordering/windows and other untested combinations
+remain separate. No BIOS, real data, save operations, actual device
+or emulator source changes.
