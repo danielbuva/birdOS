@@ -38,7 +38,10 @@ def main(check):
     new = {}
     for key, now in (("presets", [p["id"] for p in catalog["presets"]]), ("roots", [r["id"] for r in catalog["menu"]["roots"]]),
                      ("items", wanted(catalog))):
-        new[key] = old[key] + [x for x in now if x not in old[key]]
+        # Presets and roots are tiny; there can be hundreds of item codes.
+        # Membership alone uses the set; the original list still owns order.
+        known = set(old[key]) if len(old[key]) > 32 else old[key]
+        new[key] = old[key] + [x for x in now if x not in known]
     assert len(new["presets"]) <= 32 and len(new["roots"]) <= 31 and len(new["items"]) < MOST, "too many choices for site/code.js"
     if check:
         if new != old:
