@@ -21,7 +21,7 @@ patch = (SYSTEM/"bird-exact.patch").read_text()
 assert "apps_patch_frontend /recipe /contract" in (SYSTEM/"apps.sh").read_text()
 assert 'recipe_git_apply "$recipe/bird-exact.patch"' in (SYSTEM/"apps.sh").read_text()
 recipe = (SYSTEM/"cores.sh").read_text()
-assert 'if grep -q "\\"$core\\"" /recipe/bird-exact.patch' in recipe and "/recipe/check-runahead.py" in recipe
+assert 'if [[ $core = mgba ]] || grep -q "\\"$core\\"" /recipe/bird-exact.patch' in recipe and "/recipe/check-runahead.py" in recipe
 hunk = patch[patch.index("+/* birdOS: the cores that"):]
 code = "\n".join(line[1:] for line in hunk.splitlines() if line[:1] in "+ ") + "\n"
 

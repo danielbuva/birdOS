@@ -9,10 +9,10 @@ depends on it, and nothing in Blood ships.** It checks a model of the code, not 
   `bird-chime` may die once and come back, `bird-click` may die too.
   In that model, losing the device before opening it can already end the click process.
   [One separate test](model_tests.blood) counts the 15 orders of moving two mounts during
-  four file operations in the native startup experiment. It assumes a working device,
+  four file operations during native startup. It assumes a working device,
   good settings and successful opens before the moves. Holding just the working directory
-  loses access to a device in 12 orders. Also keeping a handle to the device directory for
-  both the control and the PCM loses none. The [guest check](../cloud/check-two-lines.py)
+  loses access to a device in 12 orders. The native path holds the device directory open for
+  both the control and the PCM and loses none. The [guest check](../cloud/check-two-lines.py)
   uses a real mount move and the serial device. Neither test can tell whether a press was audible.
 - [route.blood](route.blood): sleep and wake while headphones, a headset or a TV come and go, the amplifier's switch
   (`standby-amp`), and the level `bird-chime` keeps for the next start.

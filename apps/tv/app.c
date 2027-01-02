@@ -781,6 +781,9 @@ static void banner(void)
     kit_text_cut(16, BANNER_Y + 8, KIT_W - 40 - kit_text_width(line, 2), 3, KIT_BAR_TEXT, name);
     if (note)
         snprintf(line, sizeof(line), "%s", note);
+    else if (player.state != RADIO_PLAYING && player.untrusted)
+        snprintf(line, sizeof(line), "%s", player.untrusted == 2 ? "Certificate out of date. Check the date."
+                                                              : "This server's certificate isn't valid");
     else if (player.state == RADIO_CONNECTING)
         snprintf(line, sizeof(line), "%s", net == NET_JOINING ? "Joining Wi-Fi..." : "Connecting...");
     else if (player.state == RADIO_RECONNECTING)
@@ -1678,9 +1681,14 @@ static void player_options(void)
         "--resume-playback=no", "--cache=yes", "--cache-pause-initial=no", "--cache-pause-wait=1",
         "--demuxer-max-bytes=8MiB", "--demuxer-max-back-bytes=0", "--network-timeout=8",
         "--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_delay_max=2",
+        "--tls-verify=yes",
     };
     for (size_t i = 0; i < sizeof(fixed) / sizeof(*fixed); i++)
         options[n++] = fixed[i];
+    static char authorities[540];
+    const char *ca = getenv("BIRD_TV_CA"); /* a test's own authority */
+    snprintf(authorities, sizeof(authorities), "--tls-ca-file=%s", ca ? ca : "/etc/ssl/certs/ca-certificates.crt");
+    options[n++] = authorities;
     options[n] = NULL;
     player.options = options;
 }

@@ -97,8 +97,9 @@ def audit_console(inputs, parent):
         subprocess.run(["bash", "-euo", "pipefail", "-c",
                         'source "$1/console.sh"; '
                         'console_script_hashes | sha256sum -c -; '
-                        'console_prepare_scripts "$1" "$2"',
-                        "console-audit", RECIPE, ROOT / "kernel/rocknix/stock-root/run-content.sh"],
+                        'console_prepare_scripts "$1" "$2" "$3"',
+                        "console-audit", RECIPE, ROOT / "kernel/rocknix/stock-root/run-content.sh",
+                        ROOT / "launcher/bird-device-contract.h"],
                        cwd=target, env=env, check=True)
     print(f"Console scripts: pass ({time.monotonic() - start:.1f}s)", flush=True)
 

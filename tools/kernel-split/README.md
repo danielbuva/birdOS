@@ -99,23 +99,21 @@ finished kernel with 34 instructions put in place of others, for a fault that ma
 **The middle part.** With `--middle`, `order.py` leaves out what a start runs between Linux's own maps and its other cores too, and `split.py` writes it to `middle`
 for the front of the archive's file ([docs/KERNEL_SPLIT.md](../../docs/KERNEL_SPLIT.md#while-linux-starts)). `middle.py FILE` says what such a file holds.
 
-Three experiments are off in the kernel recipe.
+The normal recipe passes `--middle=416` to the linker tool.
+[handheld-cases.txt](handheld-cases.txt) includes the calls that put
+the [native continuation](../system/early-onward.c)'s readers in one
+process group, the wait for the click program and the first transition
+from the launcher to an application. Earlier observed use takes precedence.
+Check starts with clicks both on and off.
 
-- `onward_order` passes `--onward` to `order.py` for the native
-  [continuation](../system/early-onward.c). Include the calls that put
-  the readers in one process group and those that wait for the menu
-  click program to start. Put them with the code for the first mount
-  unless used earlier. Check starts with clicks both on and off.
-  When off, the native program skips the second group of calls.
-- `middle_tables` passes `--middle-tables` to the linker tool. It can move a
-  read-only table with its first reader after the first 64 KiB of middle
-  code. Every other reader must already be in the middle or later. Early,
-  writable and unaccounted references keep the table in front. Run
-  `audit-settled.py` on the resulting link before using it.
-- `first_blocks_ready` gives each of the first two independently packed
-  blocks a completion. The worker can wait for it only if the block is in
-  the prefix checked before the driver starts. A core that faults on the
-  block can still unpack it immediately. See the [ordering check](model/README.md#waking-the-first-two-workers).
+Both independently packed blocks wake their workers as each passes the
+check. A worker can wait only inside the verified prefix before the driver
+starts. A faulting core can still unpack the block itself. See the
+[ordering check](model/README.md#waking-the-first-two-workers).
+
+The offline `--middle-tables` analysis lets read-only data follow a first
+reader after the first 64 KiB. Early, writable and unaccounted references
+keep tables in front. Run `audit-settled.py` on every proposed link.
 
 **The list of a new kernel.** Start it once in the emulator with a whole card and the plugin, and add what is printed until nothing is:
 

@@ -52,7 +52,7 @@ builds and the test use zlib.
 - **A battery save** goes to the card while the game runs. Every ten seconds the player checks for changes. Once it sees one, it checks again
   after 60 pictures and writes when the game has left the save alone. RetroArch checks a second later and waits for at least 45 frames of play.
   After eight seconds in the menu the player can publish a snapshot without waiting for more pictures. RetroArch does the same
-  after eight checks without a frame. Both first sync the prior cartridge file as an [earlier save](../../docs/DATA_V1.md).
+  after eight checks without a frame. Both first sync the prior cartridge file in a [pause slot](../../docs/DATA_V1.md#what-a-game-keeps-to-go-back-to), independent of the saves from loads.
   A failed copy blocks replacement and is retried. The clock and the game save are checked separately.
   A game can keep changing a counter forever. From the sixth extra check, the writer tracks which areas changed in a 128-byte table.
   From the eighth, it can write when all changes are in areas already seen. A slow save moving through new sectors gets more time.

@@ -303,13 +303,11 @@ reads them. [`files_later`](../tools/system/files-later.patch) makes them 100 ms
 - **What the wait costs:** nothing as long as a start was slow. bird-init asked about 250 ms after `/init` then. If somebody asks before the 100 ms are over, the files are
   made at once and he waits for them. With the split kernel and the card at 1.8 V that is every start: 4 to 7 ms in each of 18 on A and C (M, 2026-12-28). bird-init's log has
   a mark after it, `boot-mark files-later-done`.
-- **Earlier, with the same files.** `files_sooner=1` in
-  [kernel.sh](../tools/system/kernel.sh) changes only the timer to
-  20 ms. It is off. The work still goes to the same queue. The read
-  still makes unfinished work run immediately and waits for the
-  outstanding probes. This tests whether that work can overlap card
-  reads without postponing the menu. `tree_later` already uses that
-  timer and also changes how the folders are made.
+- **Earlier, with the same files.** The [kernel recipe](../tools/system/kernel.sh)
+  starts the same queued work 20 ms after `/init`. A read still makes
+  unfinished work run immediately and waits for outstanding probes.
+  This overlaps file preparation with card reads. The separate
+  `tree_later` trial also changes how the folders are made.
   [check-start-code.py](../tools/cloud/check-start-code.py) can ask at
   0, 50 and 150 ms with `--files-at`. Compare the same layouts and
   the same events before comparing waits.

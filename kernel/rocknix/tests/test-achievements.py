@@ -67,6 +67,13 @@ def sources():
             stamp.update((APP / patch).read_bytes())
         failed = birdapp.apply("achievements", source, folder)
         assert not failed, failed
+        if name == "rcheevos":
+            # What RetroArch's patch changes in the library itself: long lists (docs/ACHIEVEMENTS.md).
+            parts = (APP / "emulator/retroarch.patch").read_text().split("diff --git ")
+            quick = "".join("diff --git " + p for p in parts if p.startswith("a/deps/rcheevos/"))
+            assert quick, "the patch no longer changes the library"
+            stamp.update(quick.encode())
+            subprocess.run(["patch", "-s", "-p3", "--fuzz=0", "-d", str(folder)], input=quick, text=True, check=True)
         out[name] = folder
     return out, stamp.hexdigest()[:16]
 
@@ -532,6 +539,27 @@ def psp_images(card):
         subprocess.run(["chdman", "createdvd", "-i", "a.iso", "-o", "a.chd"], cwd=psp,
                        capture_output=True, check=True)
         assert card.app("hash", psp / "a.chd") == want
+
+
+def test_long_list():
+    """A list that counts a whole collection in each of many achievements.
+
+    Leaving a game waits for its list, and rcheevos as it comes looks through all
+    it has for each new part: 45 seconds here, one with the index."""
+    card = Card("long").ready()
+    file = next((card.home / "sets").iterdir())
+    full = json.loads(file.read_text())
+    cheevos = full["Sets"][0]["Achievements"]
+    for n in range(60):
+        bits = [f"0x{'MNOPQRST'[i % 8]}{0x400 + i // 8:04x}" for i in range(n * 500, n * 500 + 500)]
+        cheevos.append(dict(cheevos[0], ID=1000 + n, MemAddr="_".join(
+            [*("A:d" + b for b in bits), "0=499", *("A:" + b for b in bits), "0=500"])))
+    file.write_text(json.dumps(full))
+    start = time.monotonic()
+    out = card.play("earn", 701)
+    took = time.monotonic() - start
+    assert out == ["loaded 0 of 64", "earned 701"], out
+    assert took < 20, f"{took:.1f} s for a long list"
 
 
 def test_games():

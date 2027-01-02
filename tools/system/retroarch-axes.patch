@@ -1,0 +1,66 @@
+Upstream: https://github.com/libretro/RetroArch/commit/6e1f1858fa9ade8ca4e45c2e2f74c22707b117d4
+Author: pstef
+
+Use the sensor-aware joypad struct at this pin.
+
+--- a/input/drivers_joypad/udev_joypad.c
++++ b/input/drivers_joypad/udev_joypad.c
+@@ -100,6 +100,7 @@
+    bool has_set_ff[2];
+    /* Deal with analog triggers that report -32767 to 32767 */
+    bool neg_trigger[NUM_AXES];
++   bool axis_reported[NUM_AXES];
+ 
+    /* Sensor (IMU) support: sibling evdev node for accelerometer/gyroscope */
+    int sensor_fd;
+@@ -510,8 +511,9 @@
+                The actual work is done in udev_joypad_axis.
+                All bets are off if you're sitting on it. Reinitialise it by unpluging
+                and plugging back in. */
+-            if (udev_compute_axis(abs, abs->value) < -1300)
+-              pad->neg_trigger[i] = true;
++            if (     (i == ABS_Z || i == ABS_RZ)
++                  && udev_compute_axis(abs, abs->value) < -1300)
++              pad->neg_trigger[axes] = true;
+             pad->axes_bind[i] = axes++;
+          }
+       }
+@@ -914,6 +916,14 @@
+                            unsigned axis   = pad->axes_bind[code];
+                            pad->axes[axis] = udev_compute_axis(
+                                  &pad->absinfo[axis], value);
++                           /* A pad opened before its first report reads
++                            * every axis at minimum; a centred first
++                            * report means a stick, not a trigger. */
++                           if (     pad->neg_trigger[axis]
++                                 && !pad->axis_reported[axis]
++                                 && abs(pad->axes[axis]) < 0x2000)
++                              pad->neg_trigger[axis] = false;
++                           pad->axis_reported[axis] = true;
+                            break;
+                         }
+                   }
+@@ -1093,10 +1103,7 @@
+    {
+       int16_t val = pad->axes[AXIS_NEG_GET(joyaxis)];
+       /* Deal with analog triggers that report -32767 to 32767 */
+-      if ((
+-               (AXIS_NEG_GET(joyaxis) == ABS_Z) ||
+-               (AXIS_NEG_GET(joyaxis) == ABS_RZ))
+-            && (pad->neg_trigger[AXIS_NEG_GET(joyaxis)]))
++      if (pad->neg_trigger[AXIS_NEG_GET(joyaxis)])
+          val = (val + 0x7fff) / 2;
+       if (val < 0)
+          return val;
+@@ -1105,10 +1112,7 @@
+    {
+       int16_t val = pad->axes[AXIS_POS_GET(joyaxis)];
+       /* Deal with analog triggers that report -32767 to 32767 */
+-      if ((
+-               (AXIS_POS_GET(joyaxis) == ABS_Z) ||
+-               (AXIS_POS_GET(joyaxis) == ABS_RZ))
+-            && (pad->neg_trigger[AXIS_POS_GET(joyaxis)]))
++      if (pad->neg_trigger[AXIS_POS_GET(joyaxis)])
+          val = (val + 0x7fff) / 2;
+       if (val > 0)
+          return val;

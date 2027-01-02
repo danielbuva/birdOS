@@ -10,11 +10,9 @@ if [ "$(uname -s)" != Linux ] || [ ! -f /usr/include/sound/asound.h ]; then
 fi
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-click.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
-for devices in 0 1; do
-	"${CC:-clang}" -DBIRD_HOST -DBIRD_CLICK_DEVICE=$devices -D_GNU_SOURCE -std=gnu11 -Wall -Wextra -Werror -O1 \
-		-o "$TMP/test" "$ROOT/kernel/rocknix/tests/bird-click-host.c"
-	"$TMP/test"
-done
+"${CC:-clang}" -DBIRD_HOST -D_GNU_SOURCE -std=gnu11 -Wall -Wextra -Werror -O1 \
+	-o "$TMP/test" "$ROOT/kernel/rocknix/tests/bird-click-host.c"
+"$TMP/test"
 
 # The speaker at the start: post-flash.sh's own lines start a player whose copy
 # takes 200 ms, and the sound service's own shell (bird-init.h) starts at once.

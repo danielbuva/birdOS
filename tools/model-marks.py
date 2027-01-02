@@ -24,10 +24,11 @@ CONTROLS = "kernel/rocknix/stock-root/bird-fixed-controls.c"
 MODELS = {
     "tools/save-model": {
         SYSTEM + "bird-pair.patch": ("a", ""),
+        SYSTEM + "bird-kept.h": ("a", ""),
         SYSTEM + "bird-pair.h": ("f", """bird_ram_read bird_ram_write bird_ram_held bird_ram_retry bird_autosave_restart
             bird_record_capture bird_record_publish bird_state_slot
             bird_keep_slot bird_record_commit bird_pair_check bird_pair_loaded bird_slot_begin bird_slot_end bird_held_take
-            bird_keep_save bird_keep_replaced bird_replaces bird_keeper_copy bird_slot_restored bird_slot_was_held"""),
+            bird_place_name bird_place_write bird_pause_room bird_keep_save bird_keep_replaced bird_game_saves bird_game_save_apply bird_replaces bird_keeper_copy bird_slot_restored bird_slot_was_held"""),
         SYSTEM + "bird-close.h": ("f", "bird_save_start bird_claim_supersede bird_save_finish bird_rescue"),
         SYSTEM + "bird-handover.h": ("f", """bird_claim_find bird_state_settle bird_state_open bird_record_handover bird_state_refused
             bird_job_run bird_write_save"""),
@@ -40,9 +41,9 @@ MODELS = {
         "tools/apps/sync/sync_spare.py": ("p", "older know"),
         "tools/apps/sync/sync_engine.py": ("p", """decide earlier older agree playing replace place settle finish unfinished begun
             set_aside alike note_newer cd_memory fetch send answer"""),
-        "apps/player/play-saves.h": ("f", "battery_copy battery_write battery_start battery_step battery_menu command_event resume_begin state_load saves_close"),
+        "apps/player/play-saves.h": ("f", "battery_copy battery_write battery_join battery_start battery_step battery_menu command_event resume_begin state_load saves_close"),
         SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue requeue_failed any_refused nobody_plays drain_saves"),
-        SYSTEM + "bird-save.h": ("f", "bird_ram_repeats bird_save_room bird_save_begin bird_save_chunk"),
+        SYSTEM + "bird-save.h": ("f", "bird_ram_repeats bird_save_room bird_save_begin bird_save_chunk bird_save_finish_stream bird_save_publish"),
         SYSTEM + "bird-room.h": ("a", ""),
         SYSTEM + "exfat-deleted-name.patch": ("a", ""),
         SYSTEM + "bird-handover.patch": ("a", ""),
@@ -86,7 +87,6 @@ MODELS = {
         "launcher/bird-rescue.c": ("a", ""),
     },
     "tools/sound-model": {
-        SYSTEM + "bird-click-device.h": ("a", ""),
         SYSTEM + "early-onward.c": ("f", "click"),
         "kernel/rocknix/stock-root/bird-hand-over.c": ("f", "hand_over"),
         "kernel/rocknix/stock-root/bird-click.c": ("f", "sound_open codec claim_codec listen play run_clicks click_main"),

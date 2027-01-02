@@ -2,7 +2,7 @@
 namespace backup
 
 test "backup as it is" { explore("as it is", .{}, false) }
-test "a changed state with a close date is copied" { explore("dates within two seconds are the same", .{ exact: false }, true) }
+test "a changed state with the same date is copied" { explore("matching dates mean matching bytes", .{ content: false }, true) }
 test "what was written is read back" { explore("not read back", .{ readback: false }, true) }
 test "a state that is here stays" { explore("trust the earlier list", .{ missing: false }, true) }
 

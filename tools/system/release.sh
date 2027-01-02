@@ -207,6 +207,8 @@ fi
 if step fetch; then
     for stage in fetch fetch-boot fetch-cores fetch-providers fetch-reader fetch-dsperate fetch-armhf check; do run $stage; done
 fi
+# For commands without input, redirect from /dev/null. An empty
+# pipeline writer can lose a race with a fast reader under pipefail.
 cores_volume() {
     docker run --rm -i --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work$1" "$image" bash -ec "$2" cores "${@:3}"
 }
@@ -215,7 +217,7 @@ cores_volume() {
 kept() {
     local was
     [[ -n ${BIRD_KEEP:-} ]] || return 1
-    was=$(echo | cores_volume :ro "cat /work/built/$1 2>/dev/null || true")
+    was=$(</dev/null cores_volume :ro "cat /work/built/$1 2>/dev/null || true")
     [[ -n $was ]] || return 1
     python3 -B "$here/changed-steps.py" --check "$commit" "base=$was" "$1=$was" >/dev/null || return 1
     built "$1" "$commit"
@@ -230,7 +232,7 @@ if step boot; then aside boot; fi
 # a hash of all that goes into it (changed-steps.py --core-keys). It is kept while that stays.
 cores() {
     local base wanted plan name total kept=0 names=() gone=() prove=() ok=1
-    base=$(echo | cores_volume :ro 'cat /work/built/base 2>/dev/null || true')
+    base=$(</dev/null cores_volume :ro 'cat /work/built/base 2>/dev/null || true')
     # A volume whose base has no record: nothing says what its emulators are.
     if [[ -z $base ]]; then clear cores cores; run cores; return; fi
     wanted=$(python3 -B "$here/changed-steps.py" --core-keys "$commit" "$base")
@@ -284,7 +286,7 @@ cores() {
         for name in "${names[@]}"; do gone+=("cores/core-${name//_/-}"); done
     fi
     if [[ ${#prove[@]} -gt 0 ]]; then
-        echo | cores_volume '' 'rm -rf /work/core-proof; mkdir /work/core-proof
+        </dev/null cores_volume '' 'rm -rf /work/core-proof; mkdir /work/core-proof
             for name; do cp -a "/work/cores/core-${name//_/-}" /work/core-proof/; done' "${prove[@]}"
     fi
     if [[ ${#gone[@]} -gt 0 ]]; then clear cores "${gone[@]}"; else built cores; fi
@@ -303,7 +305,7 @@ cores() {
     rm -rf "$tree"
     [[ -n $ok ]] || return 1
     if [[ ${#prove[@]} -gt 0 ]]; then
-        echo | cores_volume '' 'bad=0
+        </dev/null cores_volume '' 'bad=0
             for name; do
                 dir=core-${name//_/-}
                 if diff -rq --no-dereference "/work/core-proof/$dir" "/work/cores/$dir"; then echo "$name: the same"; else bad=1; fi
@@ -331,11 +333,11 @@ fi
 providers() {
     local was part
     if kept providers; then return; fi
-    was=$(echo | cores_volume :ro 'cat /work/built/providers 2>/dev/null || true')
+    was=$(</dev/null cores_volume :ro 'cat /work/built/providers 2>/dev/null || true')
     local build=()
     for part in providers port-libs reader; do
         if [[ -n ${BIRD_KEEP:-} && -n $was ]] && python3 -B "$here/changed-steps.py" --part "$part" "$was" "$commit" &&
-            echo | cores_volume :ro "[[ -d /work/$part ]]"; then
+            </dev/null cores_volume :ro "[[ -d /work/$part ]]"; then
             echo "$part kept, built from ${was:0:9}" | tee -a "$out/times.txt"
         else build+=("$part"); fi
     done

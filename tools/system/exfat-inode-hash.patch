@@ -1,0 +1,15 @@
+Upstream: https://github.com/torvalds/linux/commit/75afb1f1c23186611e36a7172595df482a4ef0dc
+Author: Chi Zhiling
+
+diff --git a/fs/exfat/inode.c b/fs/exfat/inode.c
+--- a/fs/exfat/inode.c
++++ b/fs/exfat/inode.c
+@@ -312,7 +312,7 @@ static const struct address_space_operations exfat_aops = {
+ 
+ static inline unsigned long exfat_hash(loff_t i_pos)
+ {
+-	return hash_32(i_pos, EXFAT_HASH_BITS);
++	return hash_64(i_pos, EXFAT_HASH_BITS);
+ }
+ 
+ void exfat_hash_inode(struct inode *inode, loff_t i_pos)

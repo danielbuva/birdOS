@@ -16,7 +16,6 @@ cd "$dest"
 export GIT_CEILING_DIRECTORIES="$(dirname "$PWD")"
 git apply "$recipe/ppsspp.patch"
 cp "$recipe"/bird-{save,close,psp,psp-job,psp-frames,psp-write,psp-resume,pick}.h .
-git apply "$ach/emulator/ppsspp.patch"
 cp "$ach/emulator/bird-cheevos.h" .
 cp "$ach/store.h" bird-cheevos-store.h
 git apply "$recipe/psp-boot.patch"
@@ -26,6 +25,10 @@ git apply "$recipe/psp-levels.patch"
 git apply "$recipe/psp-ahead.patch"
 git apply "$recipe/psp-early.patch"
 git apply "$recipe/psp-frames.patch"
+git apply "$recipe/psp-animation.patch"
+git apply "$recipe/psp-interrupt.patch"
+git apply "$recipe/psp-video-copy.patch"
+git apply "$ach/emulator/ppsspp.patch"
 
 # Only the disposable control drops the joined changes. enable.sh can
 # then restore any subset without applying the same changes twice.

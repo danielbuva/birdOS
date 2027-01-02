@@ -1,0 +1,220 @@
+Upstream: https://github.com/libretro/RetroArch/commit/61727d57f220ab49fb2b0b61e8785fda5ae3e430
+Author: acts-1631
+
+Backport to this revision's in-memory applier. Keep its per-byte
+checksums in bps_read and ups_patch_read. This revision has no
+separate streaming applier. Assemble each checksum as an unsigned word.
+
+--- a/tasks/task_patch.c
++++ b/tasks/task_patch.c
+@@ -20,6 +20,7 @@
+ /* TODO/FIXME - turn this into actual task */
+ 
+ #include <stdint.h>
++#include <limits.h>
+ #include <string.h>
+ 
+ #include <boolean.h>
+@@ -111,21 +112,32 @@
+    return data;
+ }
+ 
+-static uint64_t bps_decode(struct bps_data *bps)
++static bool bps_decode(struct bps_data *bps, uint64_t *out)
+ {
+    uint64_t data = 0, shift = 1;
+ 
+    for (;;)
+    {
+-      uint8_t x  = bps_read(bps);
++      uint8_t x;
++
++      if (bps->modify_offset >= bps->modify_length)
++         return false;
++      x = bps_read(bps);
++      if ((uint64_t)(x & 0x7f) > (UINT64_MAX - data) / shift)
++         return false;
+       data      += (x & 0x7f) * shift;
+       if (x & 0x80)
+-         break;
++      {
++         *out = data;
++         return true;
++      }
++      if (shift > UINT64_MAX >> 7)
++         return false;
+       shift    <<= 7;
++      if (data > UINT64_MAX - shift)
++         return false;
+       data      += shift;
+    }
+-
+-   return data;
+ }
+ 
+ static enum patch_error bps_apply_patch(
+@@ -169,9 +181,14 @@
+       return PATCH_PATCH_INVALID_HEADER;
+ 
+    {
+-      uint64_t raw_source = bps_decode(&bps);
+-      uint64_t raw_target = bps_decode(&bps);
+-      uint64_t raw_markup = bps_decode(&bps);
++      uint64_t raw_source;
++      uint64_t raw_target;
++      uint64_t raw_markup;
++
++      if (   !bps_decode(&bps, &raw_source)
++          || !bps_decode(&bps, &raw_target)
++          || !bps_decode(&bps, &raw_markup))
++         return PATCH_PATCH_INVALID;
+ 
+       /* All three sizes are decoded from attacker-controlled
+        * variable-length integers in the patch file with no
+@@ -222,8 +239,14 @@
+ 
+    while (bps.modify_offset < bps.modify_length - 12)
+    {
+-      size_t _len   = bps_decode(&bps);
+-      unsigned mode = _len & 3;
++      uint64_t decoded_len;
++      size_t _len;
++      unsigned mode;
++
++      if (!bps_decode(&bps, &decoded_len))
++         return PATCH_PATCH_INVALID;
++      _len = (size_t)decoded_len;
++      mode = _len & 3;
+ 
+       _len          = (_len >> 2) + 1;
+ 
+@@ -276,8 +299,14 @@
+          case SOURCE_COPY:
+          case TARGET_COPY:
+          {
+-            int    offset = (int)bps_decode(&bps);
+-            bool negative = offset & 1;
++            uint64_t decoded_offset;
++            int      offset;
++            bool negative;
++
++            if (!bps_decode(&bps, &decoded_offset))
++               return PATCH_PATCH_INVALID;
++            offset = (int)decoded_offset;
++            negative = offset & 1;
+ 
+             offset >>= 1;
+ 
+@@ -331,13 +360,13 @@
+    }
+ 
+    for (i = 0; i < 32; i += 8)
+-      modify_source_checksum |= bps_read(&bps) << i;
++      modify_source_checksum |= (uint32_t)bps_read(&bps) << i;
+    for (i = 0; i < 32; i += 8)
+-      modify_target_checksum |= bps_read(&bps) << i;
++      modify_target_checksum |= (uint32_t)bps_read(&bps) << i;
+ 
+    checksum = ~bps.modify_checksum;
+    for (i = 0; i < 32; i += 8)
+-      modify_modify_checksum |= bps_read(&bps) << i;
++      modify_modify_checksum |= (uint32_t)bps_read(&bps) << i;
+ 
+    bps.source_checksum = encoding_crc32(0,
+          bps.source_data, bps.source_length);
+@@ -392,21 +421,33 @@
+    data->target_offset++;
+ }
+ 
+-static uint64_t ups_decode(struct ups_data *data)
++static bool ups_decode(struct ups_data *data, uint64_t *out)
+ {
+    uint64_t offset = 0, shift = 1;
+ 
+    for (;;)
+    {
+-      uint8_t x = ups_patch_read(data);
++      uint8_t x;
++
++      if (data->patch_offset >= data->patch_length)
++         return false;
++      x = ups_patch_read(data);
++      if ((uint64_t)(x & 0x7f) > (UINT64_MAX - offset) / shift)
++         return false;
+       offset   += (x & 0x7f) * shift;
+ 
+       if (x & 0x80)
+-         break;
++      {
++         *out = offset;
++         return true;
++      }
++      if (shift > UINT64_MAX >> 7)
++         return false;
+       shift <<= 7;
++      if (offset > UINT64_MAX - shift)
++         return false;
+       offset += shift;
+    }
+-   return offset;
+ }
+ 
+ static enum patch_error ups_apply_patch(
+@@ -416,6 +457,8 @@
+ {
+    size_t i;
+    struct ups_data data;
++   uint64_t decoded_source_length;
++   uint64_t decoded_target_length;
+    unsigned source_read_length;
+    unsigned target_read_length;
+    uint32_t patch_result_checksum = 0;
+@@ -447,8 +490,13 @@
+       )
+       return PATCH_PATCH_INVALID;
+ 
+-   source_read_length = (unsigned)ups_decode(&data);
+-   target_read_length = (unsigned)ups_decode(&data);
++   if (   !ups_decode(&data, &decoded_source_length)
++       || !ups_decode(&data, &decoded_target_length)
++       || decoded_source_length > UINT_MAX
++       || decoded_target_length > UINT_MAX)
++      return PATCH_PATCH_INVALID;
++   source_read_length = (unsigned)decoded_source_length;
++   target_read_length = (unsigned)decoded_target_length;
+ 
+    if (     (data.source_length != source_read_length)
+          && (data.source_length != target_read_length))
+@@ -471,7 +519,11 @@
+ 
+    while (data.patch_offset < data.patch_length - 12)
+    {
+-      unsigned __len = (unsigned)ups_decode(&data);
++      uint64_t decoded_len;
++      unsigned __len;
++      if (!ups_decode(&data, &decoded_len) || decoded_len > UINT_MAX)
++         return PATCH_PATCH_INVALID;
++      __len = (unsigned)decoded_len;
+       while (__len--)
+          ups_target_write(&data, ups_source_read(&data));
+ 
+@@ -490,16 +542,16 @@
+       ups_target_write(&data, ups_source_read(&data));
+ 
+    for (i = 0; i < 4; i++)
+-      source_read_checksum |= ups_patch_read(&data) << (i * 8);
++      source_read_checksum |= (uint32_t)ups_patch_read(&data) << (i * 8);
+    for (i = 0; i < 4; i++)
+-      target_read_checksum |= ups_patch_read(&data) << (i * 8);
++      target_read_checksum |= (uint32_t)ups_patch_read(&data) << (i * 8);
+ 
+    patch_result_checksum = ~data.patch_checksum;
+    data.source_checksum  = ~data.source_checksum;
+    data.target_checksum  = ~data.target_checksum;
+ 
+    for (i = 0; i < 4; i++)
+-      patch_read_checksum |= ups_patch_read(&data) << (i * 8);
++      patch_read_checksum |= (uint32_t)ups_patch_read(&data) << (i * 8);
+ 
+    if (patch_result_checksum != patch_read_checksum)
+       return PATCH_PATCH_INVALID;

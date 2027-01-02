@@ -104,8 +104,8 @@ target.write_text('#!/bin/bash\\necho wrapped\\n')
         assert setting_file.read_text() == settings and stat.S_IMODE(setting_file.stat().st_mode) == 0o755
         assert not (folder / "vendor/rocknix/sources/scripts/not-used").exists()
         out = subprocess.run(["bash", "-euo", "pipefail", "-c",
-                              'source "$1"; console_prepare_scripts "$2" "$3"',
-                              "fixture", HELPER, recipe, runner],
+                              'source "$1"; console_prepare_scripts "$2" "$3" "$4"',
+                              "fixture", HELPER, recipe, runner, ROOT / "launcher/bird-device-contract.h"],
                              cwd=target, text=True, capture_output=True, timeout=15)
         return out, target
 

@@ -8,8 +8,9 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-if not shutil.which("clang"):
-    print("SKIP: needs clang for the actual menu reader")
+CC = shutil.which("clang") or shutil.which("gcc") or shutil.which("cc")
+if not CC:
+    print("SKIP: needs a native GNU C11 compiler for the actual menu reader")
     sys.exit(77)
 menu = runpy.run_path(str(ROOT / "generate-launcher-menu.py"))
 home, settings, words = menu["parse"](menu["SOURCE"].read_text())
@@ -52,7 +53,7 @@ def encode(own, value):
 with tempfile.TemporaryDirectory(prefix="bird-date-") as d:
     root = pathlib.Path(d)
     runner = root / "date"
-    subprocess.run(["clang", "-O0", "-std=gnu11", "-w", "-I", ROOT / "launcher",
+    subprocess.run([CC, "-O0", "-std=gnu11", "-w", "-I", ROOT / "launcher",
                     ROOT / "kernel/rocknix/tests/launcher-date-host.c", "-o", runner],
                    check=True, timeout=60)
     subprocess.run([sys.executable, ROOT / "tools/generate-date-text.py", "--check"], check=True)

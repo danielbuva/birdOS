@@ -32,13 +32,10 @@ assert places == sorted(places)
 # What leaves the start's way (docs/LINUX_BEFORE_MENU.md#threads-that-stood-in-the-way): a switch and one place each, off until a handheld
 # has tried them. What a patch builds on stands before it.
 BESIDE = {
-    "files-ahead": "card-1v8-split", "notices-first": "",
+    "notices-first": "",
     "tree-later": "files-later", "serial-beside": "", "network-beside": "", "input-numbers": "retry-early",
     "free-range": "", "probe-later": "files-later", "idle-looks": "boot-waits",
     "devices-beside": "records-beside",
-    "start-reads-first": "files-ahead",
-    "first-blocks-ready": "start-reads-first",
-    "files-sooner": "files-later",
 }
 for name, before in BESIDE.items():
     switch = "inputs_beside" if name == "input-numbers" else name.replace("-", "_")
@@ -76,14 +73,15 @@ for bad in (rows[1:], rows[:-1], rows[:5] + rows[6:], rows + [rows[2]],
         continue
     raise AssertionError("the devices' initcall group changed")
 
-# The background reader may sleep once, with no claim on the card. The two notifiers can end that
-# wait, even if they run before the wait begins. No caller looking for code passes through it.
-patch = (ROOT / "tools/system/start-reads-first.patch").read_text()
-assert patch.count("+\tyield_card();") == 1
-assert "\tregister_reboot_notifier(&before_end);\n \ttest_rest();\n+\tyield_card();\n \twhile (i < table.blocks)" in patch
-assert "INITIAL_JIFFIES + msecs_to_jiffies(125)" in patch
-assert "+\tif (time_before(at, until))\n+\t\twait_for_completion_timeout(&read_early, until - at);" in patch
-assert "\tWRITE_ONCE(hurry, true);\n+\tcomplete(&read_early);\n \treturn !bird_late_itself()" in patch
+# The reader and unpackers make progress without a fixed card delay.
+for name, before in (("files-ahead", "card-1v8-split"),
+                     ("first-blocks-ready", "files-ahead"), ("files-sooner", "files-later")):
+    line = f'recipe_patch "$recipe/{name}.patch" -p1 --fuzz=0\n'
+    assert RECIPE.count(f"{name}.patch") == RECIPE.count(line) == 1, name
+    assert RECIPE.index(f'"$recipe/{before}.patch"') < RECIPE.index(line), name
+    assert not re.search(rf"^{name.replace('-', '_')}=", RECIPE, re.M)
+assert "--middle=416 " in RECIPE
+assert "start-reads-first.patch" not in RECIPE
 
 # The checker publishes a verified prefix before it wakes that block's
 # unpacker. A request on another core can still do the work itself.

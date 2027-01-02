@@ -1,7 +1,7 @@
 /*
  * The ordinary way from the menu to PID 1, in one program instead of a shell script and about 25 others.
  *
- *   /init execs this as PID 1, once the menu runs, where the early archive has it (early_onward in early.sh). It lies
+ *   /init execs this as PID 1, once the menu runs, on a split start. It lies
  *   with BusyBox in what is read behind the menu, so the menu loads nothing for it. The script stays (SCRIPT).
  *
  * It does what the script, bird-release-loader.sh, post-flash.sh, mount-storage.sh and bird-early.sh
@@ -25,7 +25,6 @@
  * early-fatseal.c, bird-release-verify.c and bird-hand-over.c, linked in with -DBIRD_ONWARD.
  * Freestanding AArch64 Linux.
  */
-#include "bird-click-device.h"
 #define FACTS "/bird-onward.card"
 #ifndef SCRIPT /* A trial on a build whose /init knows only the script puts this program in its place, and moves it. */
 #define SCRIPT "/bird-init-shell"
@@ -393,9 +392,9 @@ static void click(void)
     to = call(SYS_openat, HERE, (long)RUN_CLICK, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0755, 0);
     nothing = open("/dev/null", O_RDWR);
     /* Only this child needs /dev after the move. The source file closes at exec. */
-    long input = BIRD_CLICK_DEVICE ? open("/dev", O_DIRECTORY) : nothing;
+    long input = open("/dev", O_DIRECTORY);
     for (long i = 0; i < 3; i++)
-        if (call(SYS_dup3, i ? nothing : input, i, 0, 0, 0) < 0 && BIRD_CLICK_DEVICE)
+        if (call(SYS_dup3, i ? nothing : input, i, 0, 0, 0) < 0)
             call(SYS_exit, 127, 0, 0, 0, 0);
     while ((n = call(SYS_read, from, (long)part, sizeof part, 0, 0)) > 0 && call(SYS_write, to, (long)part, n, 0, 0) == n) {}
     close(to);

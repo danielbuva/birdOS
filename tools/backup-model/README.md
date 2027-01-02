@@ -10,15 +10,20 @@ back never replaces a state that is here.
 | Tried | Result |
 | --- | --- |
 | As it is | Holds, 110 states |
-| Two dates within two seconds are the same state | A changed state is skipped |
+| Matching size and date are enough to skip a copy | A changed state is skipped |
 | What was written is not read back | Damaged bytes take the name |
 | Bringing back trusts the list made before the question | A newer state is replaced |
 
-The second row was the code until 2026-12-26: states of one game are often equally long, and a state saved again
-within two seconds of the one on the card was taken for it. Now the dates have to agree as exactly as the card can
-keep them. On a FAT card that is two seconds, so there the gap stays for two states saved in the same two seconds with
-a backup in between, which nobody can do by hand. The real code is tried in
-`kernel/rocknix/tests/test-app-backup.py` (`test_states`). A lookup that fails
+Two different states can have the same length and timestamp. The clock can
+repeat, exFAT keeps hundredths of a second and FAT keeps even seconds. When
+both fields match, Backup compares both files in 64 KiB pieces before it
+skips the copy. A read error leaves the old copy in place and is reported.
+This adds reads for apparently unchanged states on both cards. After a game,
+only the selected titles take part. The host cases in
+`kernel/rocknix/tests/test-app-backup.py` cover matching metadata, rounded
+times, a difference beyond the first piece, a full card and failed reads.
+
+A lookup that fails
 cannot establish that a state is missing. The code stops before making a
 copy in that case. `test_state_lookup_failure_is_not_an_empty_slot` checks
 both cards, the folders and the last lookup after the question.

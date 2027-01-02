@@ -30,6 +30,15 @@ int64_t counted_filestream_seek(RFILE *file, int64_t at, int from)
 #include <libdeflate.h>
 #include <stdatomic.h>
 static atomic_bool decoded;
+static atomic_uint allocs;
+struct libdeflate_compressor *test_compressor(int level)
+{
+   const char *mode = getenv("BIRD_TEST_ENCODER");
+   unsigned n = atomic_fetch_add(&allocs, 1);
+   if (mode && (!strcmp(mode, "none") || (n && !strcmp(mode, "owner"))))
+      return NULL;
+   return libdeflate_alloc_compressor(level);
+}
 enum libdeflate_result counted_decode(struct libdeflate_decompressor *d,
       const void *in, size_t size, void *out, size_t room, size_t *used, size_t *put)
 {
@@ -56,8 +65,12 @@ static int pack(const char *from, const char *to, int64_t step, long limit)
    rzipstream_t *out;
    fclose(file);
    signal(SIGXFSZ, SIG_IGN);
-   if (limit >= 0)
-      setrlimit(RLIMIT_FSIZE, &most);
+   if (limit >= 0 && setrlimit(RLIMIT_FSIZE, &most))
+   {
+      free(data);
+      perror("setrlimit");
+      return 1;
+   }
    if (!(out = rzipstream_open(to, RETRO_VFS_FILE_ACCESS_WRITE)))
       return printf("not opened\n"), 0;
    while (done < size)

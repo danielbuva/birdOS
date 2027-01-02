@@ -83,7 +83,11 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-arrive.patch"
     recipe_git_apply "$recipe/bird-lean.patch"
     recipe_git_apply "$recipe/bird-order.patch"
-    recipe_git_apply "$cheevos/emulator/retroarch.patch"
+    recipe_git_apply "$recipe/retroarch-ips.patch"
+    recipe_git_apply "$recipe/retroarch-patch-numbers.patch"
+    recipe_git_apply "$recipe/retroarch-jpeg.patch"
+    recipe_git_apply "$recipe/retroarch-axes.patch"
+    recipe_git_apply "$recipe/retroarch-progress.patch"
     # A frame and a screen effect on a display plane (docs/PICTURE_FRAMES.md).
     recipe_git_apply "$recipe/bird-frame.patch"
     # The performance display on a plane of its own (docs/PERFORMANCE_DISPLAY.md).
@@ -111,6 +115,7 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-game-launch.patch"
     recipe_git_apply "$recipe/bird-gl-programs.patch"
     if (( soft_edge )); then recipe_git_apply "$recipe/sound-soft-edge.patch"; fi
+    recipe_git_apply "$cheevos/emulator/retroarch.patch"
     cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" "$recipe/bird-player.h" .
     cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
     cp "$cheevos/emulator/bird-cheevos.h" .
@@ -209,13 +214,13 @@ kiosk() (
 frontend() (
     # GCC 14.4 needs more than the Docker default stack in cunrolli.
     ulimit -s 65536
-    # Each chunk of a state is a complete zlib stream. Link only the reader.
-    # The ordinary reader handles short reads and retries. All writes still use zlib.
+    # Each chunk of a state is a complete zlib stream.
+    # Use libdeflate for complete chunks. Short operations and retries use zlib.
     unpack libdeflate libdeflate
     cmake -G Ninja -S libdeflate -B libdeflate/build -DCMAKE_TOOLCHAIN_FILE="$host/share/buildroot/toolchainfile.cmake" \
         -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
         -DCMAKE_C_FLAGS_RELEASE="-O3 -mcpu=cortex-a53 -DNDEBUG -fvisibility=hidden" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-        -DLIBDEFLATE_BUILD_SHARED_LIB=OFF -DLIBDEFLATE_COMPRESSION_SUPPORT=OFF -DLIBDEFLATE_INSTALL=OFF
+        -DLIBDEFLATE_BUILD_SHARED_LIB=OFF -DLIBDEFLATE_COMPRESSION_SUPPORT=ON -DLIBDEFLATE_INSTALL=OFF
     python3 -B /recipe/opt-check.py libdeflate/build 3 --last
     ninja -C libdeflate/build -j4
     cp libdeflate/libdeflate.h libdeflate/build/
@@ -254,9 +259,9 @@ frontend() (
         --disable-sdl --disable-neon --enable-opengles --enable-opengles3 --enable-opengles3_1 \
         --disable-opengl --disable-opengl1 --disable-vulkan
     grep -qx "HAVE_BUILTINZLIB = 0" config.mk
-    # Only the final frontend takes the archive. start.ld passes LDFLAGS
-    # to a C source probe and the media module never opens a save.
-    printf 'CFLAGS += -DBIRD_LIBDEFLATE -I%s/libdeflate/build\nretroarch: LIBS += %s/libdeflate/build/libdeflate.a\n' \
+    # Both frontend links use the same save objects. Keep the archive out
+    # of the start.ld source probe and the separate media module.
+    printf 'CFLAGS += -DBIRD_LIBDEFLATE -I%s/libdeflate/build\nretroarch check-load: LIBS += %s/libdeflate/build/libdeflate.a\n' \
         "$work" "$work" >Makefile.local
     for flag in KMS UDEV PIPEWIRE DYNAMIC OVERLAY OPENGLES3_1 FFMPEG SSA WAYLAND XKBCOMMON; do
         grep -qx "HAVE_$flag = 1" config.mk || { echo "Missing $flag"; exit 1; }
@@ -266,6 +271,7 @@ frontend() (
     make -j4 HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 HAVE_CLOUDSYNC=0 \
         HAVE_ZARCH=1 HAVE_QT=0 HAVE_LANGEXTRA=1 retroarch libretroarch-media.so
     "${prefix}nm" retroarch | grep ' libdeflate_zlib_decompress_ex$'
+    "${prefix}nm" retroarch | grep ' libdeflate_zlib_compress$'
     if grep -qa manifest.server retroarch libretroarch-media.so; then  # the sync task's own file
         echo "RetroArch has Cloud Sync in it"; exit 1
     fi

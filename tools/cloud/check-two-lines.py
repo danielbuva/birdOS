@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""The early start with the data partition opened beside the release check (two_lines.py) and with bird/ in one file (packed.py).
+"""Compare native split startup with its recovery scripts on the emulated H700.
 
-usage: check-two-lines.py [--reuse-reads] [--ahead-events] [--warm-order 2|3|4] [--script-folder] [--click-device] [--rest-shell] [--early-root DIR] [--map-later] [--only NAME,...] [--forms NAME,...] [--times N] [--keep DIR] [--late DIRECTORY] QEMU IMAGE DTB BUSYBOX DOSFSTOOLS INIT_SCRIPTS
+usage: check-two-lines.py [--reuse-reads] [--ahead-events] [--warm-order 2|3|4] [--script-folder] [--rest-shell] [--early-root DIR] [--map-later] [--only NAME,...] [--forms NAME,...] [--times N] [--keep DIR] [--late DIRECTORY] QEMU IMAGE DTB BUSYBOX DOSFSTOOLS INIT_SCRIPTS
 
 Starts Linux on the h700-qemu.patch board with the real /init, launcher, early
-programs, release loader and hooks, on the same card in these forms: one (today's), both
-(both lines), pack (bird.sqfs), pack-both, and pack-shell, where the native check is
+programs, release loader and hooks. Compare unpacked (one) and packed (pack)
+releases with the shell fallback (pack-shell), where the native check is
 missing and the shell has to check and mount the pack. -tables adds bird-tables (early-tables.c),
 which asks for SYSTEM's folder lists early, -lists the same program built to read /storage's too,
 and -warm bird-warm (early-warm.c), which asks for the files that bird-ready compares, and for the menu's shell, and -ahead bird-ahead
@@ -21,7 +21,7 @@ the one made on the build computer. Use --map-later for a kernel with map_later.
 names on SYSTEM and reads PID 1 early. 4 brings just the lookups forward.
 --script-folder opens the folder for the final scripts before /init moves /flash.
 --rest-shell loads repair and update functions without the command builtin.
---click-device gives the native click process an open device directory. Require it to reach
+The native click process receives an open device directory. Require it to reach
 the serial device again after PID 1 has moved the mounts. No audio hardware is needed.
 --early-root DIR uses the BusyBox, musl and fsck.fat from the root made by early.sh.
 The static BUSYBOX still builds the data fixture and runs the test PID 1. Try whole,
@@ -68,7 +68,6 @@ sys.path.insert(0, str(ROCK))
 import growable
 import packed
 import onward
-import two_lines
 from release_verify import RUNTIME_FILES
 sys.path.insert(0, str(ROOT/"tools/system"))
 import card as composed
@@ -151,7 +150,7 @@ int main(int argc, char **argv)
     int run, number = 0;
     char path[200];
     /* A refused release never reaches the test PID 1, so say it here too. */
-    int held = BIRD_CLICK_DEVICE && argc == 2 && argv[1][0] != '/';
+    int held = argc == 2 && argv[1][0] != '/';
     int tty = held ? openat(0, "ttyS0", O_WRONLY) : open("/dev/ttyS0", O_WRONLY);
     if (tty >= 0) {
         dprintf(tty, "TEST click started\n");
@@ -304,12 +303,12 @@ class Bench:
         inputs.write_text(composed.source_input_header())
         (self.second/"usr/sbin").mkdir(parents=True)
         run("aarch64-linux-gnu-gcc", "-mcpu=cortex-a53", "-ffunction-sections", "-fdata-sections", *flags, "-Wl,--gc-sections,-s,-z,max-page-size=4096",
-            f"-DBIRD_CLICK_DEVICE={int(self.args.click_device)}", seal, "-DBIRD_ONWARD", "-DBIRD_RELEASE_SOURCE_INPUTS", "-DONWARD_TEST", "-include", inputs,
+            seal, "-DBIRD_ONWARD", "-DBIRD_RELEASE_SOURCE_INPUTS", "-DONWARD_TEST", "-include", inputs,
             *(ROOT/f"tools/system/early-{x}.c" for x in ("onward", "blkid", "fatseal")),
             *(STOCK/f"bird-{x}.c" for x in ("release-verify", "hand-over")), "-o", self.second/"usr/sbin/bird-onward")
         # In place of bird-click, which needs a speaker. It says whether it was given the right folder and its own number.
         (self.work/"clicked.c").write_text(CLICKED)
-        run("aarch64-linux-gnu-gcc", "-O1", "-static", f"-DBIRD_CLICK_DEVICE={int(self.args.click_device)}",
+        run("aarch64-linux-gnu-gcc", "-O1", "-static",
             self.work/"clicked.c", "-o", self.work/"clicked")
         run("cc", "-O1", "-DEARLY_FATSEAL_HOST", ROOT/"tools/system/early-fatseal.c", "-o", self.work/"fatseal")
         # The programs that only ask for reads, alone and together.
@@ -368,8 +367,6 @@ class Bench:
             path.write_text((STOCK/path.name).read_text().replace("MUOS/runtime/ROCKNIX-STORAGE", STORAGE)
                             .replace("/dev/mmcblk0p6", "/dev/mmcblk0p2"))
         composed.bind_inputs(hook)
-        if "both" in form:
-            two_lines.apply(hook, mount)
 
     def seal(self, image):
         """As after a first start, whose check of BIRD found no fault."""
@@ -395,8 +392,7 @@ class Bench:
         (root/"usr/lib/kernel-overlays/base/lib/modules/7.0.11").mkdir(parents=True)
         put(root, "usr/sbin/kernel-overlays-setup", "#!/bin/sh\necho script >/run/overlays-script\n", 0o755)
         pid1 = PID1
-        if self.args.click_device:
-            pid1 = pid1.replace('# The real start', ': >/run/test-after-move\n# The real start')
+        pid1 = pid1.replace('# The real start', ': >/run/test-after-move\n# The real start')
         put(root, "usr/lib/systemd/systemd", pid1, 0o755)
         # About 250 KB of lists, as in the real one. Names don't pack.
         for i in range(LISTED):
@@ -633,9 +629,8 @@ CARD_MODE = "card-mode: entering", "card-mode: leaving: no computer connected (r
 DAMAGED = "runtime checksum mismatch: bird/supervisor.sh", "runtime checksum mismatch: bird.sqfs"
 HINTS = "ahead", "tables", "lists", "warm"
 REFUSED = 15    # Checks in early-onward.c that can be told to say no. The last is its own file of facts, which that case empties.
-FORMS = ("one", "both", "pack", "pack-both", "pack-shell", "tables", "pack-tables", "pack-both-tables",
-         "pack-warm", "pack-both-tables-warm", "ahead", "pack-ahead-warm", "pack-lists-warm", "pack-both-lists-warm", "pack-both-ahead-tables-warm",
-         "pack-both-ahead-tables-warm-onward", "pack-ahead-lists-warm", "pack-ahead-lists-warm-onward")
+FORMS = ("one", "pack", "pack-shell", "tables", "pack-tables", "pack-warm", "ahead", "pack-ahead-warm",
+         "pack-lists-warm", "pack-ahead-lists-warm", "pack-ahead-lists-warm-onward")
 CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "whole": (lambda card, data: None, None),
     **{f"refused-{n}": (lambda card, data: None, None) for n in range(1, REFUSED + 1)},
@@ -795,7 +790,6 @@ def main():
     parser.add_argument("--reuse-reads", action="store_true")
     parser.add_argument("--ahead-events", action="store_true")
     parser.add_argument("--script-folder", action="store_true")
-    parser.add_argument("--click-device", action="store_true")
     parser.add_argument("--rest-shell", action="store_true")
     parser.add_argument("--early-root", type=lambda x: Path(x).resolve())
     parser.add_argument("--warm-order", type=int, choices=(2, 3, 4), default=2)
@@ -826,9 +820,8 @@ def main():
                 image = bench.card(f"{name}-{form}", form, change)
                 if name in AFTER:
                     AFTER[name](image)
-                # The two-lines experiment opens /storage before verification. A normal script and its replacement
-                # must leave it untouched when the release is refused.
-                untouched = "both" not in form and name in BAD_RELEASE
+                # Refused releases must never open the writable ext4 image.
+                untouched = name in BAD_RELEASE
                 if untouched and not same_storage(image, work/"STORAGE"):
                     raise SystemExit(f"{image.parent.name}: could not locate the exact ext4 fixture before the start")
                 text = bench.start(image, bench.archive_for(form, name), 300 if name == "forced-repair" or reason is CARD_MODE else 120,
@@ -869,7 +862,7 @@ def main():
                 if reason is not None and "onward" in form:
                     good &= took_way(name, text)
                 good &= text.count("TEST click started") == int(name == "clicks")
-                after = args.click_device and "onward" in form and name == "clicks"
+                after = "onward" in form and name == "clicks"
                 good &= text.count("TEST click after move") == int(after)
                 if name == "open-card" and open_bird(image) or \
                         name == "old-update" and not re.search(r"Unsupported operating.*\nCleaning up.*done\n(.*\n)*Normal startup in 30s", text):

@@ -184,6 +184,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/fbneo-z80.patch" -p1 --fuzz=0
             recipe_patch "$recipe/fbneo-pan.patch" -p1 --fuzz=0
             recipe_patch "$recipe/fbneo-sh2.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/fbneo-psikyo.patch" -p1 --fuzz=0
             # Cave's later shooters: the project's faster SH-3 and drawing of December 2026.
             # With saved positions of half the size.
             recipe_patch "$recipe/fbneo-cv1k.patch" -p1 --fuzz=0
@@ -227,6 +228,7 @@ cores_prepare_source() {
                 source/core/api/NstApiCartridge.[ch]pp
             sed -i 's/\r$//' source/core/board/NstBoardNamcot163.cpp
             recipe_patch "$recipe/nestopia-n163-rate.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/nestopia-ram.patch" -p1 --fuzz=0
             recipe_patch "$recipe/nestopia-state.patch" -p1 --fuzz=0
             light nestopia-sprites
             recipe_patch "$recipe/nestopia-pixels.patch" -p1 --fuzz=0

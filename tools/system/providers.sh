@@ -100,7 +100,6 @@ ninja -C sdl3-ttf/build -j3 install
     cd ppsspp
     git apply /recipe/ppsspp.patch
     cp /recipe/bird-{save,close,psp,psp-job,psp-frames,psp-write,psp-resume,pick}.h .
-    git apply "$CHEEVOS/emulator/ppsspp.patch"
     cp "$CHEEVOS/emulator/bird-cheevos.h" .
     cp "$CHEEVOS/store.h" bird-cheevos-store.h
     git apply /recipe/psp-boot.patch
@@ -110,6 +109,10 @@ ninja -C sdl3-ttf/build -j3 install
     git apply /recipe/psp-ahead.patch
     git apply /recipe/psp-early.patch
     git apply /recipe/psp-frames.patch
+    git apply /recipe/psp-animation.patch
+    git apply /recipe/psp-interrupt.patch
+    git apply /recipe/psp-video-copy.patch
+    git apply "$CHEEVOS/emulator/ppsspp.patch"
     # StartEarly reads the desktop size before SDL has a display.
     if [[ -f /contract/panel.h ]]; then
         grep -qx '#define BIRD_DEVICE_FB_WIDTH 640U' /contract/panel.h

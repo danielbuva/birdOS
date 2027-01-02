@@ -108,7 +108,8 @@ static bool follow(struct radio_player *p, int fd)
         return false;
     p->fd = fd;
     send_line(p, "{\"command\":[\"observe_property\",1,\"core-idle\"]}\n"
-                 "{\"command\":[\"observe_property\",2,\"media-title\"]}\n");
+                 "{\"command\":[\"observe_property\",2,\"media-title\"]}\n"
+                 "{\"command\":[\"request_log_messages\",\"error\"]}\n");
     return p->fd >= 0;
 }
 
@@ -154,7 +155,8 @@ static bool start_player(struct radio_player *p)
         "--no-video", "--ao=pipewire,", "--cache=yes", "--cache-pause-initial=no", "--cache-pause-wait=1",
         "--demuxer-max-bytes=2MiB", "--demuxer-max-back-bytes=0", "--demuxer-lavf-analyzeduration=0.1",
         "--network-timeout=8", "--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_delay_max=2",
-        "--audio-display=no", "--user-agent=birdOS-radio/1", NULL,
+        "--audio-display=no", "--user-agent=birdOS-radio/1", "--tls-verify=yes",
+        "--tls-ca-file=/etc/ssl/certs/ca-certificates.crt", NULL,
     };
     const char *args[48] = { p->mpv, "--idle=yes", "--no-config", "--no-terminal", "--load-scripts=no",
                              "--ytdl=no", "--input-default-bindings=no" };
@@ -231,6 +233,7 @@ bool radio_play(struct radio_player *p, const char *url)
         strcpy(p->url, url);
     p->title[0] = 0;
     p->attempt = 0;
+    p->untrusted = 0;
     p->state = RADIO_CONNECTING;
     lease(p, true);
     if (p->fd >= 0)
@@ -370,6 +373,7 @@ static void sounding(struct radio_player *p)
     if (p->state == RADIO_CONNECTING || p->state == RADIO_RECONNECTING) {
         p->state = RADIO_PLAYING;
         p->attempt = 0;
+        p->untrusted = 0;
         p->stall_at = p->retry_at = 0;
     }
 }
@@ -378,6 +382,12 @@ static void event(struct radio_player *p, const char *line)
 {
     if (p->heard)
         p->heard(p, line);
+    /* The library's words for a server it will not talk to (ffmpeg's TLS). */
+    if (strstr(line, "\"event\":\"log-message\"")) {
+        if (strstr(line, "TLS certificate check failed"))
+            p->untrusted = strstr(line, "expired") || strstr(line, "not yet valid") ? 2 : 1;
+        return;
+    }
     /* A quick stream swap may leave core-idle looking unchanged, so the
      * end of the load counts too. */
     if (strstr(line, "\"event\":\"playback-restart\"")) {

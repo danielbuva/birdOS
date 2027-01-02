@@ -236,12 +236,11 @@ the button. A card error or an unexpected return to the installed build
 stops the series. Check the cause and the recovery path before resuming.
 
 The [split kernel](docs/KERNEL_SPLIT.md) and the whole fallback belong to
-one build. The current [native entry](docs/NATIVE_EARLY_INIT.md) starts
-the menu. The ordinary continuation still uses a shell. Replacing it with
-native startup is an active architectural objective. Preserve the tested
-script recovery path and compare user outcomes through the first useful
-action, including the supervisor taking over the menu. See the
-[scheduling evidence and switches](docs/APPS_READY_PATH.md).
+one build. The [native entry and continuation](docs/NATIVE_EARLY_INIT.md)
+start the menu, verify the ordinary release and hand it to PID 1.
+The complete script still handles exceptional starts. Compare latency
+through the first useful action, including the supervisor taking over
+the menu. See the [scheduling evidence](docs/APPS_READY_PATH.md).
 
 Evaluate kernel order, card reads, CPU and memory placement, driver deadlines,
 mounts and PID 1 together. For each operation identify the earliest real

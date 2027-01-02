@@ -1,0 +1,24 @@
+Upstream: https://github.com/libretro/nestopia/commit/371f2f1506a7155c1bc315f7182df80d26abb9a3
+Author: carmiker
+
+diff --git a/source/core/NstCartridgeInes.cpp b/source/core/NstCartridgeInes.cpp
+--- a/source/core/NstCartridgeInes.cpp
++++ b/source/core/NstCartridgeInes.cpp
+@@ -239,6 +239,17 @@ namespace Nes
+ 				if (result == RESULT_WARN_BAD_FILE_HEADER)
+ 					log << title << "warning, unknown or invalid header data!" NST_LINEBREAK;
+ 
++				/* Some NES 2.0 headers set the battery flag while declaring only volatile
++				   PRG-RAM. Honour the flag so that the RAM is saved.
++				*/
++				if (setup.version && (header[6] & 0x2U) && setup.prgRam && !setup.prgNvRam && !setup.chrNvRam)
++				{
++					setup.prgNvRam = setup.prgRam;
++					setup.prgRam = 0;
++
++					log << title << "warning, battery flag set without non-volatile RAM, PRG-RAM will be saved!" NST_LINEBREAK;
++				}
++
+ 				log << title
+ 					<< (setup.prgRom / SIZE_1K)
+ 					<< "k PRG-ROM set" NST_LINEBREAK;

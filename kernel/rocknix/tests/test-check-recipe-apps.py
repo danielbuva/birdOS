@@ -49,6 +49,7 @@ h700-pad bird-session bird-resume bird-publish bird-exit rewind bird-media
 bird-pair bird-start bird-handover bird-compress bird-load-box bird-refresh
 bird-pipewire bird-sound-gate bird-pace bird-exact bird-input bird-repeat bird-leave bird-arrive
 bird-lean bird-order
+retroarch-ips retroarch-patch-numbers retroarch-jpeg retroarch-axes retroarch-progress
 """.split()
 HEADERS = "bird-session bird-resume bird-save bird-close bird-pair bird-sha256 bird-kept bird-slots bird-handover bird-pace bird-input bird-arrive bird-udev bird-frame bird-plane-find bird-pip bird-stats bird-stats-choice bird-recap bird-song bird-picture bird-menu bird-menu-plane bird-zoom bird-player".split()
 
@@ -95,13 +96,9 @@ with tempfile.TemporaryDirectory() as tmp:
     # The achievements app keeps its patch and headers beside its own source.
     cheevos = checkout / "cheevos"
     (cheevos / "emulator").mkdir(parents=True)
-    following = previous.replace("stage=bird-order", "stage=achievements")
-    (cheevos / "emulator/retroarch.patch").write_text(diff("notes.txt", previous, following))
     (cheevos / "emulator/bird-cheevos.h").write_text("cheevos fixture\n")
     (cheevos / "store.h").write_text("store fixture\n")
-    previous = following
-    # Applied last, on top of the achievements patch.
-    following = previous.replace("stage=achievements", "stage=bird-frame")
+    following = previous.replace("stage=retroarch-progress", "stage=bird-frame")
     (recipe / "bird-frame.patch").write_text(diff("notes.txt", previous, following))
     previous = following
     following = previous.replace("stage=bird-frame", "stage=bird-stats")
@@ -144,7 +141,8 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "bird-game-launch.patch").write_text(diff("notes.txt", unpacked, previous))
     programs = previous.replace("stage=bird-unpack", "stage=bird-unpack, gl-programs")
     (recipe / "bird-gl-programs.patch").write_text(diff("notes.txt", previous, programs))
-    previous = programs
+    previous = programs.replace("gl-programs", "gl-programs, achievements")
+    (cheevos / "emulator/retroarch.patch").write_text(diff("notes.txt", programs, previous))
     (checkout / "bird-level-draw.h").write_text("level drawing fixture\n")
     os.environ["LEVEL_DRAW"] = str(checkout / "bird-level-draw.h")
     (checkout / "game-menu").mkdir()
@@ -192,16 +190,19 @@ print('generated fixture')
     assert (retro / "bird-cheevos.h").read_text() == "cheevos fixture\n"
     assert (retro / "bird-cheevos-store.h").read_text() == "store fixture\n"
 
-    # Off, the click repair isn't even looked for. On, it comes last.
+    # Even with the click repair selected, achievements must apply last.
     script = (recipe / "apps.sh").read_text()
     assert script.count("\nsoft_edge=0\n") == 1
     (recipe / "apps.sh").write_text(script.replace("\nsoft_edge=0\n", "\nsoft_edge=1\n"))
-    following = previous.replace("bird-game-launch", "bird-game-launch, sound-soft-edge")
-    (recipe / "sound-soft-edge.patch").write_text(diff("notes.txt", previous, following))
+    edge = programs.replace("bird-game-launch", "bird-game-launch, sound-soft-edge")
+    following = edge.replace("gl-programs", "gl-programs, achievements")
+    (recipe / "sound-soft-edge.patch").write_text(diff("notes.txt", programs, edge))
+    (cheevos / "emulator/retroarch.patch").write_text(diff("notes.txt", edge, following))
     work = fresh("frontend-soft-edge")
     stage_app(inputs, work, "frontend", recipe, contract, bird)
     assert (work / "retroarch/notes.txt").read_text() == following
     (recipe / "apps.sh").write_text(script)
+    (cheevos / "emulator/retroarch.patch").write_text(diff("notes.txt", programs, previous))
 
     # Bad context must fail the real shared Git patch call and stop before
     # following patches or generation. No specially crafted input beyond
