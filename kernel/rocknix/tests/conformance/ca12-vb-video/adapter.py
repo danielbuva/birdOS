@@ -17,14 +17,15 @@ POLL = C.CFUNCTYPE(None)
 INPUT = C.CFUNCTYPE(C.c_int16, C.c_uint, C.c_uint, C.c_uint, C.c_uint)
 
 
-def run(core, rom, frames=24):
+def run(core, rom, frames=24, audio_frames=0):
     with tempfile.TemporaryDirectory(prefix='bird-vb-replay-') as td:
-        return _replay(core, rom, frames, Path(td))
+        return _replay(core, rom, frames, Path(td), audio_frames)
 
 
-def _replay(core, rom, frames, work):
+def _replay(core, rom, frames, work, audio_frames=0):
     lib = C.CDLL(str(core.resolve()))
     captured = []
+    samples = []
     pixel = [0]
     options = {b'vb_color_mode': b'black & red', b'vb_anaglyph_preset': b'red & blue'}
     path = str(work).encode()
@@ -51,7 +52,7 @@ def _replay(core, rom, frames, work):
             return True
         return cmd in (11,16,18,35)
     def video(data, w, h, pitch):
-        if not data:
+        if not data or audio_frames:
             return
         size = 4 if pixel[0] == 1 else 2
         if w != 384 or h != 224 or pitch < w*size:
@@ -59,7 +60,12 @@ def _replay(core, rom, frames, work):
             return
         raw = b''.join(C.string_at(data+y*pitch, w*size) for y in range(h))
         captured[:] = [(w,h,raw,pixel[0])]
-    callbacks = (ENV(env), VIDEO(video), AUDIO(lambda x,y: None), BATCH(lambda data,n:n), POLL(lambda:None), INPUT(lambda a,b,c,d:0))
+    def audio(l, r):
+        if audio_frames: samples.extend((l,r))
+    def batch(data, n):
+        if audio_frames: samples.extend(C.cast(data, C.POINTER(C.c_int16))[:2*n])
+        return n
+    callbacks = (ENV(env), VIDEO(video), AUDIO(audio), BATCH(batch), POLL(lambda:None), INPUT(lambda a,b,c,d:0))
     for name, cb in zip(('environment','video_refresh','audio_sample','audio_sample_batch','input_poll','input_state'), callbacks):
         setter = getattr(lib,'retro_set_'+name)
         setter.argtypes = [type(cb)]
@@ -82,6 +88,20 @@ def _replay(core, rom, frames, work):
         assert loaded, 'core rejected original VB cartridge'
         for _ in range(frames):
             lib.retro_run()
+        if audio_frames:
+            samples.clear()
+            class Geometry(C.Structure):
+                _fields_ = [(k, C.c_uint) for k in ("base_width", "base_height", "max_width", "max_height")] + [("aspect_ratio", C.c_float)]
+            class Timing(C.Structure):
+                _fields_ = [("fps", C.c_double), ("sample_rate", C.c_double)]
+            class AV(C.Structure):
+                _fields_ = [("geometry", Geometry), ("timing", Timing)]
+            lib.retro_get_system_av_info.argtypes = [C.POINTER(AV)]
+            av = AV()
+            lib.retro_get_system_av_info(C.byref(av))
+            for _ in range(audio_frames):
+                lib.retro_run()
+            return av.timing.sample_rate, av.timing.fps, samples
         assert captured and captured[0][2] is not None, f'expected uncropped 384x224 anaglyph, got {captured[0][:2] if captured else "no video"}'
         return captured[0][2:]
     finally:
