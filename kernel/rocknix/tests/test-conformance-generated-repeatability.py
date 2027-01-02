@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""CF2: repeat actual clock zone and file routing table generation."""
+"""CF2: repeat actual clock zone, date text and file routing generation."""
 import argparse,hashlib,json,os,shutil,subprocess,sys,tempfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[3]
 PIN='77b5e45415fa684fcc42de3421a6b0f15cc9b2c137f258083850346e8f76eea8'
+DATE_FILES=('tools/generate-date-text.py','generate-launcher-menu.py','launcher/menu.tsv','launcher/date-text.tsv','launcher/menu-text/glyphs.txt')
 FILES=('apps/clock/zones.py','apps/file-transfer/make-page.py','bird-library-index.py','generate-launcher-catalog.py','site/catalog.json')
 
 def compare(name,a,b):
@@ -24,8 +25,26 @@ def generate(dest,zone,seed,epoch):
     assert data['systems'] and len({s['folder'] for s in data['systems']})==len(data['systems'])
     return zones,routes,len(data['systems'])
 
+def generate_date(dest,seed,epoch):
+    for name in DATE_FILES:
+        p=dest/name;p.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(ROOT/name,p);os.utime(p,(epoch,epoch))
+    env=dict(os.environ,PYTHONHASHSEED=str(seed),SOURCE_DATE_EPOCH=str(epoch),LC_ALL='C',TZ='UTC')
+    subprocess.run([sys.executable,'-B','tools/generate-date-text.py'],cwd=dest,env=env,check=True,timeout=30)
+    subprocess.run([sys.executable,'-B','tools/generate-date-text.py','--check'],cwd=dest,env=env,check=True,timeout=30)
+    p=dest/'launcher/date-text.generated.h'
+    return p.read_bytes(),p.stat().st_mode&0o777
+
+def date_repeatability():
+    with tempfile.TemporaryDirectory(prefix='bird-date-a-') as a,tempfile.TemporaryDirectory(prefix='bird-date-other-b-') as b:
+        left=generate_date(Path(a),17,946684800);right=generate_date(Path(b),393,1577836800)
+        compare('date text.generated.h',left[0],right[0]);assert left[1]==right[1]
+        compare('checked-in date text.generated.h',left[0],(ROOT/'launcher/date-text.generated.h').read_bytes())
+        print('mode',oct(left[1]),'ten date locales; no theme inputs')
+
 def main():
-    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--zone-table',type=Path,default=Path('/usr/share/zoneinfo/zone1970.tab'));ap.add_argument('--zone-sha256',default=PIN);ns=ap.parse_args()
+    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--zone-table',type=Path,default=Path('/usr/share/zoneinfo/zone1970.tab'));ap.add_argument('--zone-sha256',default=PIN);ap.add_argument('--date-only',action='store_true');ns=ap.parse_args()
+    date_repeatability()
+    if ns.date_only:return 0
     if not ns.zone_table.is_file():print('SKIP: pinned zone table unavailable');return 77
     zone=ns.zone_table.read_bytes();actual=hashlib.sha256(zone).hexdigest()
     if actual!=ns.zone_sha256:print('SKIP: input differs from explicit pin',actual);return 77
