@@ -253,3 +253,22 @@ PARALLEL.update({
 })
 LONG += ["test-conformance-notes-wrap-fit.py", "test-conformance-battery-view.py",
          "test-conformance-files-navigation.py"]
+
+# Ordinary native display-only fixtures: process-local drawing and fictional
+# calendar, numerical field, hint and language data, with private panel output.
+PARALLEL.update({
+    "test-app-centered-hints.py",
+    "test-calendar-direction-hints.py",
+    "test-clock-centered.py",
+    "test-clock-fields-ordinary.py",
+    "test-kit-hint-ordinary.py",
+    "test-z1-translations.py",
+})
+LONG += [
+    "test-app-centered-hints.py",
+    "test-z1-translations.py",
+    "test-calendar-direction-hints.py",
+    "test-clock-centered.py",
+    "test-kit-hint-ordinary.py",
+    "test-clock-fields-ordinary.py",
+]
