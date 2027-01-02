@@ -53,3 +53,42 @@ Public specifications:
   parameter configuration and query.
 - [ALSA PCM Plugins](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm_plugins.html):
   null sink, file output (raw/WAV) and raw input-file virtual microphone.
+
+## Ordinary route and volume conversions (BD2 follow-up)
+
+```sh
+python3 -B kernel/rocknix/tests/test-conformance-sound-routing.py
+```
+
+This extends the transfer identity test with four actual ALSA route
+plugin playback paths at 48 kHz, S16_LE. The adapter is unchanged. Its
+input is an original pair of tagged square waves with even integer
+samples; each frame's expected output is a separately specified
+equation, with half gain exact and no clipping or resampling:
+
+| App input | File PCM output | Expected output |
+| --- | --- | --- |
+| Mono M | Stereo | (M, M) |
+| Stereo L, R | Mono | (L + R) / 2 |
+| Stereo L, R | Stereo | (R, L) |
+| Stereo L, R | Stereo | (L / 2, 0) |
+
+Each route writes 4,093 frames in 16 calls. All 28,651 resulting signed
+samples and the four independently parsed WAV headers matched in the
+Linux host replay; the direct PCM regression still matched all 96,266
+samples. The generated source remains unchanged in each case. The route
+matrix format is documented in the ALSA PCM Plugins reference above,
+under Route & Volume.
+
+An exploratory *capture* composition through a route plugin and file
+virtual microphone did not preserve the input stream: the mono-duplicate
+case yielded the correct first mixed frame (-24,184), then +3,416 in
+place of -24,180. The underlying file plugin's own output had already
+diverged from its input at that frame. This compound virtual fixture is
+not a demonstrated capture oracle; it is held rather than redefining
+the expected result. The independent direct virtual capture test remains
+unchanged and green. No conclusion about hardware capture is drawn.
+
+This is host library channel routing and gain only, not a claim about
+birdOS's mixer, codec routing, hardware volume, capture, latency or
+energy. It is not a hardware ALSA loopback.
