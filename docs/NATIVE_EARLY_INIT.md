@@ -5,36 +5,49 @@
 The [split archive](KERNEL_SPLIT.md#the-archive-in-two) starts with
 [`bird-early-init.c`](../kernel/rocknix/stock-root/bird-early-init.c) as
 `/init`. It starts the menu and prepares the rest of the archive. Early
-failure here can precede the arrival of the shell. The ordinary second
-stage uses the shell. Rare repair and update paths retain the full script.
+failure here can precede the arrival of the shell. On an ordinary split boot the
+[native continuation](../tools/system/early-onward.c) serves the path
+from the menu to PID 1. The full script handles exceptional starts.
 
-## Active objective
+## What can run before verification
 
-Replace ordinary shell startup with the
-[native continuation](../tools/system/early-onward.c) as the surrounding
-schedule permits. The continuation is implemented and disabled.
-[Build settings and measurements](APPS_READY_PATH.md) describe the
-independent options for read-ahead, SYSTEM file order, earlier runtime
-files and late Linux code. The default early archive omits `bird-onward`.
-Keep the switches together when reproducing the experiment.
+[Provisioning](../kernel/rocknix/provision/payload.py) pairs the native
+entry with a checked second archive on image-backed layouts. The card
+description comes from the same input list as the release verifier.
+Other layouts and older archives retain their existing entry contract.
 
-- Pair `early_onward` in [early.sh](../tools/system/early.sh) with `ONWARD`
-  in [payload.py](../kernel/rocknix/provision/payload.py). Use the same
-  input header in the verifier and the native continuation.
-- In a native trial enable `BIRD_CLICK_DEVICE` in
-  [the shared header](../tools/system/bird-click-device.h) for both the
-  creator and the click player. The device directory can move before the
-  child runs. Compare `--click-device --only clicks,damaged-with-clicks`
-  in the [H700 replay](../tools/cloud/check-two-lines.py). Require the
-  child's own startup marker, its state folder and silence on refusal.
-- Keep `onward_order` independent of `files_sooner` and `early_warm`.
-  Measure the original order before combining changes. Reduced instruction
-  counts can put the next consumer ahead of an outstanding block. Track
-  the first response to a button, storage, readiness publication,
-  supervisor adoption and a useful launch on the same trace.
-- Preserve verification before use, failure cleanup, script refusal paths,
-  the whole kernel and signed rollback. No change to electrical timing or
-  calibration belongs in a scheduling experiment.
+- Allow DATA preparation and file reads to overlap the release checks.
+  A read hint does not authorize execution. Wait for the verifier before
+  binding a runtime image or mounting private storage for writing.
+- Put related readers in one process group. On refusal, reclaim the
+  children and unwind mounts before executing the original script.
+  An incomplete hand-back must stop. Keep setup, rescue, repair, update,
+  failed-card shutdown, whole-kernel fallback and signed rollback intact.
+- An enabled menu click can outlive the move of both /dev and /run.
+  Give the child a handle for the sound device directory before exec
+  and keep its working directory for settings. Both sound opens use that
+  handle. The script path can still use absolute names.
+- Linux prepares the second archive on spare CPU and wakes the first
+  independent block workers after checking their data. Keep group setup,
+  exec waits, input release, display close and the first new input user in
+  reach. Runtime files start after 20 ms. Service startup still waits for
+  the files. The launcher requests real-time scheduling after the first
+  menu frame, giving the card worker CPU time sooner.
+
+## Verification
+
+The [startup model](../tools/start-model/README.md) checks ownership and
+ordering. The [sound model](../tools/sound-model/README.md) covers moves
+around both opens. Use [the H700 comparison](../tools/cloud/check-two-lines.py)
+for the script control and native continuation, ordinary and exceptional
+cases including clicks,damaged-with-clicks. A refused release must stay
+silent. The guest can observe a child and its working directory. Audible
+output and panel response require a handheld.
+
+Measure the first usable menu, storage, readiness publication, supervisor
+adoption and a useful response from the launched application separately.
+[The timing study](APPS_READY_PATH.md) explains why getting to the next
+stage sooner can expose a new wait there.
 
 ## Historical single-archive prototype
 

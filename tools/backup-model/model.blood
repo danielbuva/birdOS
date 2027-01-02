@@ -17,7 +17,7 @@ pub struct S {
     /// The named file on the second card. 0 absent, 1 old, 2 current, 3 damaged.
     pub copy: u8,
     pub stage: u8,
-    /// Same size, and the dates are no more than two seconds apart.
+    /// Same size and date, including a date rounded to what FAT or exFAT keeps.
     pub close_date: bool,
     pub retried: bool,
     /// A live state restored by the user before answering the question is version 4.
@@ -43,8 +43,8 @@ pub enum A {
 
 @derive(Copy)
 pub struct Rules {
-    /// `stale` takes any other date for another state. Without: two seconds apart is the same one.
-    pub exact: bool = true,
+    /// `stale` compares the bytes when the two sizes and dates match.
+    pub content: bool = true,
     /// write_on_card verifies the temporary before replacing.
     pub readback: bool = true,
     /// bring_states looks again after the question.
@@ -103,7 +103,7 @@ impl verify.Model<S, A> for Rules {
         let t = s
         match (a) {
             A.Compare => {
-                if s.copy == 2u8 || (s.copy == 1u8 && s.close_date && !m.exact) {
+                if s.copy == 2u8 || (s.copy == 1u8 && s.close_date && !m.content) {
                     t.phase = DONE
                 } else { t.phase = READ }
             },

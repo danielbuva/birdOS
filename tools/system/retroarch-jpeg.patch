@@ -1,0 +1,74 @@
+Upstream: https://github.com/libretro/RetroArch/commit/620c378d2b9942540219e641e7e56fe9c45a65f3
+Author: LibretroAdmin
+
+Use RJPEG_GET16BE and rjpeg_skip on this revision.
+
+--- a/libretro-common/formats/jpeg/rjpeg.c
++++ b/libretro-common/formats/jpeg/rjpeg.c
+@@ -457,8 +457,10 @@
+                k += (~0U << magbits) + 1;
+ 
+             /* if the result is small enough, we can fit it in fast_ac table */
++            /* k is signed and routinely negative here; shifting a
++             * negative value left is undefined, so scale instead. */
+             if (k >= -128 && k <= 127)
+-               fast_ac[i] = (int16_t) ((k << 8) + (run << 4) + (len + magbits));
++               fast_ac[i] = (int16_t) ((k * 256) + (run << 4) + (len + magbits));
+          }
+       }
+    }
+@@ -802,7 +804,7 @@
+       rjpeg_grow_buffer_unsafe(j);
+    t = rjpeg_jpeg_huff_decode_nocheck(j, hdc);
+ 
+-   if (t < 0)
++   if (t < 0 || t > 15)
+       return 0;
+ 
+    if (t)
+@@ -899,12 +901,17 @@
+       /* first scan for DC coefficient, must be first */
+       memset(data,0,64*sizeof(data[0])); /* 0 all the ac values now */
+       t       = rjpeg_jpeg_huff_decode(j, hdc);
++      /* huff_decode returns -1 on a bad code, and a corrupt table can
++       * yield a category above 15; both are out-of-range indices for
++       * rjpeg_bmask[] / rjpeg_jbias[] and out-of-range shift counts. */
++      if (t < 0 || t > 15)
++         return 0;
+       if (t)
+          diff = rjpeg_extend_receive(j, t);
+ 
+       dc      = j->img_comp[b].dc_pred + diff;
+       j->img_comp[b].dc_pred = dc;
+-      data[0] = (short) (dc << j->succ_low);
++      data[0] = (short) (dc * (1 << j->succ_low));
+    }
+    else
+    {
+@@ -954,7 +961,7 @@
+             j->code_buffer <<= s;
+             j->code_bits    -= s;
+             zig              = rjpeg_jpeg_dezigzag[k++];
+-            data[zig]        = (short) ((r >> 8) << shift);
++            data[zig]        = (short) ((r >> 8) * (1 << shift));
+          }
+          else
+          {
+@@ -982,7 +989,7 @@
+             {
+                k         += r;
+                zig        = rjpeg_jpeg_dezigzag[k++];
+-               data[zig]  = (short) (rjpeg_extend_receive(j,s) << shift);
++               data[zig]  = (short) (rjpeg_extend_receive(j,s) * (1 << shift));
+             }
+          }
+       } while (k <= j->spec_end);
+@@ -2473,6 +2480,8 @@
+    if ((m >= 0xE0 && m <= 0xEF) || m == 0xFE)
+    {
+       int n = RJPEG_GET16BE(z)-2;
++      if (n < 0)
++         return 0;
+       rjpeg_skip(z, n);
+       return 1;
+    }

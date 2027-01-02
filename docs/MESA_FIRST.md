@@ -1,6 +1,6 @@
 # The first time a picture needs a new shader
 
-2026-12-26. **On for build 24, in no build yet.** `mesa_few=1` in [compose.sh](../tools/system/compose.sh) turns it on, for the
+2026-12-26. `mesa_few=1` in [compose.sh](../tools/system/compose.sh) turns it on, for the
 64-bit driver, together with the [repairs](MESA_REPAIRS.md) and the [counts](MESA_COUNTED.md). The base then needs a fresh volume.
 
 A game waits when it draws with a shader that isn't in the driver's cache (`/storage/.cache/mesa_shader_cache`, kept
@@ -60,7 +60,7 @@ beforehand do save is about 0.1 s before the first picture.
 
 ## Compiled with the build
 
-**On for build 24, in no build yet.** `mesa_ready=1` in [compose.sh](../tools/system/compose.sh) puts
+`mesa_ready=1` in [compose.sh](../tools/system/compose.sh) puts
 [mesa-ready.patch](../tools/system/mesa-ready.patch) into the 64-bit driver. The base then needs a fresh volume. Alone it
 changes nothing: the driver reads such a file only when `MESA_READY_SHADERS` names one.
 
@@ -88,7 +88,7 @@ Counted in emulation. How many milliseconds that is on the handheld is open.
 Checked in emulation: a game's 44 programs from the file are the ones compiled from source, but for the running number in
 the name that Mesa gives a shader. Truncated, empty, random or missing files change no program and end no game.
 
-In the build it is `n64_ready` in [cores.sh](../tools/system/cores.sh), **off**, one switch for all three parts:
+The N64 cache is controlled by `n64_ready` in [cores.sh](../tools/system/cores.sh), **off**, one switch for all three parts:
 
 - [parallel-ready.patch](../tools/system/parallel-ready.patch): the emulator names the files to the driver, those of the
   plugin that it takes, before the display opens. Nothing else in the system names them. No start pays for a missing file more than a failed open.
@@ -110,6 +110,9 @@ without. So these times say what such a file could bring at most, not what this 
 | Everything kept from the start before | 35 to 85 ms sooner in four games, about 0.1 s in one | up to 0.13 s less of 4.1 s in one game, no clear change in the others |
 | After an update: the game's list is there, its programs are not | 0.2 to 0.5 s later in four games | shorter by about as much |
 
-So programs made beforehand don't take the stutter out of a game. They could take 0.2 to 0.5 s from each game's first start after
-an update. Before that is worth the 2.6 MB, find out why the driver on the handheld looks for other names than the maker
-writes. The switch stays off.
+A shared index selected before opening the display can accommodate a
+renderer selected after cartridge identification. It improved some
+starts with an empty cache. The installed read cost and the benefit
+with a warm cache are unproven. The system ships no Nintendo 64 cache.
+The frontend's [stock GL programs](GAME_LAUNCH.md#built-in-opengl-programs)
+are a separate build step.

@@ -230,29 +230,42 @@ class Mirror:
     def __init__(self, files, me):
         self.files, self.identity = Path(files), f"syncthing|{me}"
 
+    def own(self, path):
+        """Syncthing copies links as links. What one points to is no save, and nobody's place to write."""
+        path = Path(path)
+        relative = path.relative_to(self.files)
+        ios.check(".." not in relative.parts, "outside the shared folder")
+        # Check parents first, before even looking at their children.
+        part = self.files
+        ios.check(not part.is_symlink(), "a link instead of the shared folder")
+        for name in relative.parts:
+            part = part/name
+            ios.check(not part.is_symlink(), "a link instead of a save")
+        return path
+
     def look(self, path):
-        info = path.stat()
+        info = self.own(path).stat()
         return digest(path.suffix, path.read_bytes()), info.st_mtime, info.st_size
 
     def there(self, path, core, rival=False):
         got, when, size = self.look(path)
         clock = path.with_suffix(".rtc")
-        return There(str(path), got, when, core=core, size=size, rival=rival, clock=clock if clock.is_file() else None)
+        return There(str(path), got, when, core=core, size=size, rival=rival, clock=clock if not clock.is_symlink() and clock.is_file() else None)
 
     def versions(self, folder, stem, suffix):
         """What Syncthing put aside when two devices changed one file, newest last."""
         top = self.files/folder
         try:
             # Syncthing puts its mark before the last dot: Game.mgba.sync-conflict-….srm.
-            names = [p for p in top.iterdir() if p.name.endswith(split_suffix(suffix)[1]) and RIVAL.sub("", p.name) == stem + suffix
-                     and p.name != stem + suffix and p.is_file()]
+            names = [p for p in self.own(top).iterdir() if p.name.endswith(split_suffix(suffix)[1]) and RIVAL.sub("", p.name) == stem + suffix
+                     and p.name != stem + suffix and not p.is_symlink() and p.is_file()]
         except FileNotFoundError:
             return []
         return sorted(names, key=lambda p: p.stat().st_mtime)
 
     def attach(self, card, items, titles):
-        for top in sorted(self.files.iterdir()) if self.files.is_dir() else ():
-            if not top.is_dir() or top.name not in card.routes:
+        for top in sorted(self.files.iterdir()) if not self.files.is_symlink() and self.files.is_dir() else ():
+            if top.is_symlink() or not top.is_dir() or top.name not in card.routes:
                 continue
             for path in ios.walk(top):
                 try:
@@ -271,8 +284,8 @@ class Mirror:
             item.remote = str(self.files/item.system/(item.name + item.suffix))
             try:
                 self.refresh(item)
-            except OSError as error:
-                if error.errno not in ONE_FILE:
+            except (OSError, ValueError) as error:
+                if isinstance(error, OSError) and error.errno not in ONE_FILE:
                     raise
                 # What is there can't be read, so it is neither taken nor written over.
                 card.trouble[item.title] = UNREAD_THERE
@@ -280,7 +293,7 @@ class Mirror:
         return [item for _, item in sorted(items.items())]
 
     def refresh(self, item):
-        path = Path(item.remote)
+        path = self.own(item.remote)
         item.there = self.there(path, item.core) if path.is_file() else None
         # The other version of a file both changed. Once the main one is settled
         # the person sees it too, unless it is what this handheld has anyway.
@@ -294,15 +307,15 @@ class Mirror:
         return "OTHER VERSION" if item.there.rival else ""
 
     def get(self, there):
-        return Path(there.key).read_bytes()
+        return self.own(there.key).read_bytes()
 
     def get_clock(self, there):
-        if there.clock and there.clock.is_file():
+        if there.clock and self.own(there.clock).is_file():
             return there.clock.read_bytes(), there.clock.stat().st_mtime
         return None
 
     def write(self, path, data, when):
-        path.parent.mkdir(parents=True, exist_ok=True)
+        self.own(path).parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(".bird-" + md5(path.name.encode())[:12])
         write_new(tmp, data, when)
         os.replace(tmp, path)
@@ -311,7 +324,7 @@ class Mirror:
     def have(self, there, digest):
         """The person took the other version: it becomes the one there."""
         if there.rival:
-            path = Path(there.key)
+            path = self.own(there.key)
             self.write(path.with_name(RIVAL.sub("", path.name)), path.read_bytes(), path.stat().st_mtime)
             path.unlink()
 
@@ -321,4 +334,4 @@ class Mirror:
             self.write(path.with_suffix(".rtc"), clock, when)
         self.write(path, data, when)
         if over and item.there and item.there.rival:
-            Path(item.there.key).unlink(missing_ok=True)    # the engine kept a copy
+            self.own(item.there.key).unlink(missing_ok=True)    # the engine kept a copy

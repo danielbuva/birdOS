@@ -1,6 +1,11 @@
 # The start's small files as one file
 
-**Written on 2026-12-24, on for build 19 (`PACK_BIRD` in [payload.py](../kernel/rocknix/provision/payload.py)). In no installed build, on no handheld yet.**
+[Provisioning](../kernel/rocknix/provision/payload.py) packs the
+release files for the ordinary path. Both the [native continuation](NATIVE_EARLY_INIT.md)
+and the recovery script require verification before use.
+
+## Original estimate and experiments
+
 Build 18's marks on A decided it: names, sizes and digests take 89 ms there, not the 45 to 50 below, so the pack gives about 60 to 70 ms
 by itself (estimate, [audit](BOOT_AUDIT.md#to-applications)). Together with the two lines about 95 to 105, because both sides then
 no longer read the card at once (estimate).

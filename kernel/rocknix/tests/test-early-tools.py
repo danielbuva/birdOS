@@ -2,6 +2,7 @@
 """The early archive's smaller BusyBox lacks nothing that a script run from that archive calls."""
 from pathlib import Path
 import re
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[3]
 STOCK = ROOT / "kernel/rocknix/stock-root"
@@ -45,3 +46,13 @@ for kept in ("ASH", "MOUNT", "UMOUNT", "SWITCH_ROOT", "LOSETUP", "INSMOD", "STAT
              "CTTYHACK", "REBOOT", "POWEROFF", "DD", "AWK", "SED", "GREP", "MOUNTPOINT", "MKNOD", "CHROOT", "BLOCKDEV", "DMESG"):
     assert kept not in listed, kept
 print(f"ok - {len(gone)} programs go, and none of {len(SCRIPTS)} early scripts calls one")
+
+# The overlay checks the binary itself. Exercise its shell case against
+# the reproducible 55-applet build and a digest that differs by one bit.
+overlay = (ROOT / "kernel/rocknix/build-stock-root-early-initramfs.sh").read_text()
+start = overlay.index('case "$busybox_sha" in')
+gate = overlay[start:overlay.index("esac", start) + 4]
+digest = "8678efdc8d6f8390da6d207182562013ba28bc8dad2263e1ebc504bafa50a2b6"
+for value, status in ((digest, 0), (f"{int(digest, 16) ^ 1:064x}", 1)):
+    result = subprocess.run(["sh", "-c", 'fail() { exit 1; }\nbusybox_sha=$1\n' + gate, "gate", value])
+    assert result.returncode == status

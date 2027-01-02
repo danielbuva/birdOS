@@ -128,7 +128,7 @@ ROCKNIX archive or the separately built cores. The MIT `.info` database's
 license is not a license for the core binaries it describes.
 
 The same review file records the additional libdeflate archive. The apps recipe builds the static
-decoder and copies its MIT notice to `licenses/libdeflate`. Include the pinned source and its
+encoder and decoder and copies the MIT notice to `licenses/libdeflate`. Include the pinned source and its
 notice with the materials for programs linked with it.
 
 Keep the SDL mapping Zlib notice and upstream joypad MIT notice in the
@@ -466,7 +466,8 @@ coverage to 149/171 locked inputs, not permission or release clearance.
 
 Add `--review tools/system/provider-next-source-review.json`. Six exact
 locked inputs were reviewed: OpenBOR, OGA controls, the compatibility
-binary archive, KOReader fonts, hiscore.dat and cheat.db. The shared
+binary archive, KOReader fonts, hiscore.dat and a PSP cheat.db that is no
+longer used (cheats now come from libretro-database, CC BY-SA 4.0). The shared
 ROCKNIX archive also matched the lock. OpenBOR's vendor patch applied
 using normal mode with fuzz 1 and the checked Makefile intermediate
 and local patch passed; OGA's libevdev patch applied. No build was run.
@@ -478,9 +479,8 @@ The 35 font files' embedded notices span Apache-2.0, GPL with font
 exception, OFL, AGPL with font exception and additional glyph terms
 whose source correspondence is still open. Keep font-level source
 and notice evidence, not a blanket aggregate label. The hiscore
-plugin's sibling notice does not establish the data file's terms,
-and cheat.db credits third-party collections without a verified
-redistribution grant. No candidate clearance follows. The assets
+plugin's sibling notice does not establish the data file's terms. No
+candidate clearance follows. The assets
 archive exceeded this audit's 35 MB download cap and remains open.
 Coverage is 155 of 171 locked inputs.
 

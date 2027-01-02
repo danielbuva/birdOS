@@ -899,7 +899,7 @@ index dffc2c8..973c0ed 100644
  };
  
  static struct autosave_st autosave_state;
-@@ -97,98 +100,158 @@ static struct autosave_st autosave_state;
+@@ -97,98 +100,162 @@ static struct autosave_st autosave_state;
   *  - The file write happens entirely outside the lock,
   *    so the core is never stalled on disk I/O.
   **/
@@ -1031,6 +1031,10 @@ index dffc2c8..973c0ed 100644
 
 -         /* Clear dirty flag regardless — we've checked */
 -         save->dirty = false;
++         /* A failed pause copy still guards retries until the game
++          * has run the full confirmation interval again. */
++         if (save->dirty >= BIRD_SAVE_FRAMES)
++            protect = false;
 +         save->dirty = 0;
        }
 +      sampled = save->dirty;
@@ -1088,7 +1092,7 @@ index dffc2c8..973c0ed 100644
     }
  }
 
-@@ -206,7 +269,7 @@ static void autosave_thread(void *data)
+@@ -206,7 +273,7 @@ static void autosave_thread(void *data)
   **/
  static autosave_t *autosave_new(const char *path,
        const void *data, size_t len,
@@ -1097,7 +1101,7 @@ index dffc2c8..973c0ed 100644
  {
     void       *buf               = NULL;
     autosave_t *handle            = (autosave_t*)malloc(sizeof(*handle));
-@@ -215,6 +278,8 @@ static autosave_t *autosave_new(const char *path,
+@@ -215,6 +282,8 @@ static autosave_t *autosave_new(const char *path,
  
     handle->dirty                 = !bird_resume_waiting();
     handle->quit                  = false;
@@ -1106,7 +1110,7 @@ index dffc2c8..973c0ed 100644
     handle->compress              = compress;
     handle->bufsize               = len;
     handle->interval              = interval;
-@@ -291,10 +356,11 @@ static autosave_t *autosave_new(const char *path,
+@@ -291,10 +360,11 @@ static autosave_t *autosave_new(const char *path,
   *
   * Frees autosave object and all associated resources.
   **/
@@ -1119,7 +1123,7 @@ index dffc2c8..973c0ed 100644
     slock_unlock(handle->cond_lock);
     scond_signal(handle->cond);
     sthread_join(handle->thread);
-@@ -341,14 +407,15 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
+@@ -341,14 +411,15 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
 
        core_get_memory(&mem_info);
 
@@ -1137,7 +1141,7 @@ index dffc2c8..973c0ed 100644
        {
           RARCH_WARN("[SRAM] %s\n", msg_hash_to_str(MSG_AUTOSAVE_FAILED));
           continue;
-@@ -360,7 +427,7 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
+@@ -360,7 +431,7 @@ bool autosave_init(bool compress_files, unsigned autosave_interval)
     return true;
  }
  
@@ -1146,7 +1150,7 @@ index dffc2c8..973c0ed 100644
  {
     unsigned i;
  
-@@ -368,7 +435,7 @@ void autosave_deinit(void)
+@@ -368,7 +439,7 @@ void autosave_deinit(void)
     {
        autosave_t *handle = autosave_state.list[i];
        if (handle)
@@ -1155,7 +1159,7 @@ index dffc2c8..973c0ed 100644
        autosave_state.list[i] = NULL;
     }
  
-@@ -378,6 +445,11 @@ void autosave_deinit(void)
+@@ -378,6 +449,11 @@ void autosave_deinit(void)
     autosave_state.num      = 0;
  }
  
@@ -1167,7 +1171,7 @@ index dffc2c8..973c0ed 100644
  /**
   * autosave_lock:
   *
-@@ -412,7 +484,7 @@ void autosave_unlock(void)
+@@ -412,7 +488,7 @@ void autosave_unlock(void)
        if (handle)
        {
           if (!bird_resume_waiting())
@@ -1176,7 +1180,7 @@ index dffc2c8..973c0ed 100644
           slock_unlock(handle->lock);
        }
     }
-@@ -436,7 +508,7 @@ void autosave_mark_dirty(void)
+@@ -436,7 +512,7 @@ void autosave_mark_dirty(void)
        if (handle)
        {
           slock_lock(handle->lock);
@@ -1185,7 +1189,7 @@ index dffc2c8..973c0ed 100644
           slock_unlock(handle->lock);
        }
     }
-@@ -458,6 +530,9 @@ static bool content_get_memory(retro_ctx_memory_info_t *mem_info,
+@@ -458,6 +534,9 @@ static bool content_get_memory(retro_ctx_memory_info_t *mem_info,
     return true;
  }
  
@@ -1195,7 +1199,7 @@ index dffc2c8..973c0ed 100644
  /**
   * content_load_ram_file:
   * @slot             : index into task_save_files
-@@ -480,7 +555,7 @@ static bool content_load_ram_file(unsigned slot)
+@@ -480,7 +559,7 @@ static bool content_load_ram_file(unsigned slot)
      * that we should check before attempting to
      * invoke the relevant read_file() function */
     if (    (!ram.path || !*ram.path)
@@ -1204,7 +1208,7 @@ index dffc2c8..973c0ed 100644
        return false;
  
  #if defined(HAVE_ZLIB)
-@@ -491,7 +566,24 @@ static bool content_load_ram_file(unsigned slot)
+@@ -491,7 +570,24 @@ static bool content_load_ram_file(unsigned slot)
  #else
     if (!filestream_read_file(ram.path, &buf, &rc))
  #endif
@@ -1229,7 +1233,7 @@ index dffc2c8..973c0ed 100644
  
     if (rc > 0)
     {
-@@ -563,94 +655,24 @@ static bool dump_to_file_desperate(const void *data,
+@@ -563,94 +659,24 @@ static bool dump_to_file_desperate(const void *data,
     return false;
  }
  
@@ -1334,7 +1338,7 @@ index dffc2c8..973c0ed 100644
  }
  
  bool event_load_save_files(bool is_sram_load_disabled)
-@@ -676,7 +698,9 @@ void path_init_savefile_rtc(const char *savefile_path)
+@@ -676,7 +702,9 @@ void path_init_savefile_rtc(const char *savefile_path)
     char savefile_name_rtc[PATH_MAX_LENGTH];
  
     attr.i = RETRO_MEMORY_SAVE_RAM;
@@ -1345,7 +1349,7 @@ index dffc2c8..973c0ed 100644
  
     /* Infer .rtc save path from save RAM path. */
     attr.i = RETRO_MEMORY_RTC;
-@@ -695,6 +719,7 @@ void path_deinit_savefile(void)
+@@ -695,6 +723,7 @@ void path_deinit_savefile(void)
  
  void path_init_savefile_new(void)
  {

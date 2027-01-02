@@ -18,7 +18,6 @@ ROOT = Path(__file__).resolve().parents[3]
 ROCK, STOCK = ROOT/"kernel/rocknix", ROOT/"kernel/rocknix/stock-root"
 sys.path[:0] = [str(ROCK/"provision"), str(ROCK)]
 import onward
-import two_lines
 
 # The scripts that the program was last compared with. If this fails, look at what changed in them, change the program
 # too if it does that thing, run check-two-lines.py with the -onward form, and write down the new digests.
@@ -26,7 +25,6 @@ COMPARED = {
     STOCK/"post-flash.sh": "b8af6d365971d94bf12869e58fe0caa891fb486069395511cce81b17a8f1ee21",
     STOCK/"mount-storage.sh": "0f058b1a67d27cb0a93f011b5584639940780150b59fabcd373e93727bca18aa",
     STOCK/"bird-release-loader.sh": "8880b710de716415f4dd07e3aaf37da9994e26189764cf25027f1368f7b4b750",
-    ROCK/"provision/two_lines.py": "7c91a6192e3b2726ed025da974e39cd8544a46995104d88770cf1c2c22c80282",
 }
 for path, digest in COMPARED.items():
     assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, f"{path.name} changed: does early-onward.c still do what it says?"
@@ -164,8 +162,8 @@ with tempfile.TemporaryDirectory() as folder:
         shutil.copy(STOCK/name, work/name)
         texts.append((work/name).read_bytes())
     first = onward.layout(*texts)
-    two_lines.apply(work/"post-flash.sh", work/"mount-storage.sh")
-    second = onward.layout(*((work/x).read_bytes() for x in ("post-flash.sh", "mount-storage.sh")))
+    # A different last newline is a different hook, even with the same layout.
+    second = onward.layout(texts[0] + b"\n", texts[1])
     assert first != second and all(x.endswith("\t/dev/mmcblk0p6\tMUOS/runtime/ROCKNIX-STORAGE") for x in (first, second))
     for wrong in (("a b", first), ("v9",), ("v9", *[first]*9)):
         try:
@@ -271,14 +269,14 @@ int main(void)
         print("skip - early-onward.c was not compiled: no aarch64-linux-gnu-gcc")
         raise SystemExit
     # As early.sh compiles it, without its paths.
-    lines = re.search(r'(?m)^if \[ "\$early_onward" = 1 \]; then\n(.*?)^fi\n', recipe, re.S)[1]
+    start = recipe.rindex("printf ", 0, recipe.index("ONWARD_INPUTS"))
+    lines = recipe[start:recipe.index('"${CROSS_COMPILE}strip" usr/lib/libc.so', start)]
     header = subprocess.run([sys.executable, "-B", ROOT/"tools/system/card.py", "--input-header"], check=True, capture_output=True, text=True)
     (work/"root/usr/sbin").mkdir(parents=True)
     flags = lines.replace("/recipe/", f"{ROOT}/tools/system/").replace("/bird/", f"{STOCK}/")
     assert flags.count("-DBIRD_ONWARD ") == 1
-    for reads, held in (("0", False), ("0", True), ("1", False), ("1", True)):
-        build = flags.replace("-DBIRD_ONWARD ", "-DBIRD_ONWARD -DBIRD_CLICK_DEVICE=1 ") if held else flags
-        subprocess.run(["bash", "-euc", build], check=True, cwd=work/"root",
+    for reads in ("0", "1"):
+        subprocess.run(["bash", "-euc", flags], check=True, cwd=work/"root",
                        env=dict(os.environ, early_seal_reads=reads, CROSS_COMPILE="aarch64-linux-gnu-", ONWARD_INPUTS=header.stdout.rstrip("\n")))
         program = (work/"root/usr/sbin/bird-onward").read_bytes()
         onward.check_second(archive_files(program, (work/"root/bird-hand-rest.sh").read_bytes()))

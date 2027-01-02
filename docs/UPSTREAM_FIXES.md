@@ -1,8 +1,27 @@
 # Fixes from other projects: what to take and what to leave
 
-2026-12-23. **Read in source only.** Nothing here is in a build, and nothing was
-run on a handheld. "Present" means that the faulty code was read in the version
-birdOS pins. Speeds are other people's, on other H700 consoles.
+## Current recipes
+
+Follow the order in each recipe when backporting a change. The patch
+headers give the upstream revisions where the backports came from.
+
+- The [core recipe](../tools/system/cores.sh) includes the FBNeo Psikyo SH-2 map
+  correction and Nestopia's handling of NES 2.0 cartridge RAM.
+- [Linux](../tools/system/kernel.sh) includes the exFAT vendor entry,
+  cluster count, inode lookup and directory and file growth changes.
+- [PPSSPP](../tools/system/providers.sh) includes the animation,
+  interrupt and video copy fixes. The [CPU test preparation](../tools/psp-cpu/prepare.sh)
+  uses the same order.
+- [RetroArch](../tools/system/apps.sh) includes the IPS, BPS and UPS
+  readers, JPEG decoding changes, controller axis mapping and sized
+  achievement progress reads. Both frontends apply the large-list
+  [achievement index](ACHIEVEMENTS.md) last.
+
+## December 23 source survey
+
+The decisions below describe the pins at the time of that survey.
+“Present” means the code was seen in the pinned source. Speeds in the
+survey came from other H700 systems.
 
 A newer version is not a reason. Each row names the fault, and each verdict asks:
 does birdOS have it, does the fix reach the cause, what does it cost in latency,

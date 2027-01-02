@@ -1,6 +1,6 @@
 e56e68abaea0e0db  tools/apps/sync/sync_spare.py:states
-a061d60d579b9ab4  tools/apps/sync/sync_spare.py:stale
-8a001fe976b56bbd  tools/apps/sync/sync_spare.py:back_up_states
+303d382baa6de538  tools/apps/sync/sync_spare.py:stale
+054cb64c9bc251c8  tools/apps/sync/sync_spare.py:back_up_states
 4d9d4b3ce01681e7  tools/apps/sync/sync_spare.py:write_on_card
 3ec7740bf670b498  tools/apps/sync/sync_spare.py:missing_states
 94324d324e89e584  tools/apps/sync/sync_spare.py:bring_states

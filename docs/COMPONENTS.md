@@ -322,6 +322,11 @@ of them has changed the recipe or a default.
 | part | Not everyone needs it: an optional part in the configurator |
 | remove | Nothing in birdOS needs it, or one named change ends the need |
 
+No verdict is closed. "keep" and "part" say what happens today and why. A part kept for a
+reason that no longer holds, or that a measured replacement beats, gets a new verdict. That
+it is upstream code with years of work behind it is not a reason by itself
+([the vision](../DEV_PLAN.md#what-this-asks-of-the-work)).
+
 **State: source and host.** The package list is resolved from the pinned Buildroot with
 our patch. Who loads what is read from the recipe, our scripts and the upstream sources.
 The files of a real start on C ([boot order](../tools/system/system-boot-order.txt)) all

@@ -222,12 +222,43 @@ def states(top, only=None):
     return out
 
 
-def stale(mine, theirs):
-    """Those the other side lacks or has another version of. States of one game are often equally long, so
-    the date decides: exFAT keeps hundredths of a second, FAT rounds down to two seconds."""
-    return [n for n, (size, when) in mine.items()
-            if n not in theirs or theirs[n][0] != size or
-            abs(theirs[n][1] - when) > .02 and theirs[n][1] != when//2*2]
+def stale(mine, theirs, here, there, bad):
+    """An unchanged state must match in full, even when the clock repeats."""
+    def reader(path, flags):
+        return os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
+
+    def same(name, size):
+        with open(here/name, "rb", opener=reader) as first, open(there/name, "rb", opener=reader) as second:
+            for f in (first, second):
+                st = os.fstat(f.fileno())
+                if not stat.S_ISREG(st.st_mode) or st.st_size != size:
+                    raise OSError("state changed during backup")
+            while size:
+                count = min(65536, size)
+                a, b = first.read(count), second.read(count)
+                if len(a) != count or len(b) != count:
+                    raise OSError("short state read")
+                if a != b:
+                    return False
+                size -= count
+            return True
+
+    todo = []
+    for name, (size, when) in mine.items():
+        # FAT keeps even seconds, exFAT hundredths. Different metadata
+        # already calls for a copy, so only compare bytes on a possible tie.
+        other = theirs.get(name)
+        if other and other[0] == size and (abs(other[1] - when) <= .02 or other[1] == when//2*2):
+            try:
+                if same(name, size):
+                    continue
+            except OSError:
+                if bad is None:
+                    raise
+                bad.append(name)
+                continue
+        todo.append(name)
+    return todo
 
 
 def state_places(top, person=None):
@@ -241,7 +272,7 @@ def back_up_states(data, top, note, only=None, person=None, bad=None):
     here, there = state_places(top, person)
     here = data/here
     mine = states(here, only)
-    todo, done = stale(mine, states(there, only)), 0
+    todo, done = stale(mine, states(there, only), here, there, bad), 0
     for n, name in enumerate(todo):
         note("Copying save states", n, len(todo))
         if shutil.disk_usage(top).free < mine[name][0] + ROOM:

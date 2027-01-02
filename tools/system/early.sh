@@ -169,21 +169,17 @@ if [ "$early_warm" != 0 ]; then
         -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \
         -DBIRD_WARM="$early_warm" -DBIRD_SCRIPT_FOLDER="$early_script_folder" /recipe/early-warm.c -o usr/sbin/bird-warm
 fi
-# The ordinary way from the menu to PID 1 in one program, where the script starts about 25: applications 30 to 50 ms
-# sooner (estimate). /init execs it when it is there, and it goes on with the script at anything that isn't ordinary.
-# Needs ONWARD in provision/payload.py. See the memory trials in docs/APPS_READY_PATH.md.
-early_onward=0
-if [ "$early_onward" = 1 ]; then
-    # The same list of a build's inputs as in the release's own check (card.py --input-header).
-    printf '%s\n' "${ONWARD_INPUTS:?}" >../onward-inputs.h
-    "${CROSS_COMPILE}gcc" -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector \
-        -fno-asynchronous-unwind-tables -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror \
-        -Wl,--gc-sections,--build-id=none,-z,max-page-size=4096,-z,noexecstack,-e,_start,-s \
-        -DBIRD_SEAL_READS="$early_seal_reads" -DBIRD_ONWARD -DBIRD_RELEASE_SOURCE_INPUTS -include ../onward-inputs.h \
-        /recipe/early-onward.c /recipe/early-blkid.c /recipe/early-fatseal.c \
-        /bird/bird-release-verify.c /bird/bird-hand-over.c -o usr/sbin/bird-onward
-    install -m755 /bird/bird-hand-rest.sh .
-fi
+# Ordinary split starts stay native through the PID 1 handover.
+# Keep the original script for setup, updates, repair and recovery.
+# The same list of a build's inputs as in the release's own check (card.py --input-header).
+printf '%s\n' "${ONWARD_INPUTS:?}" >../onward-inputs.h
+"${CROSS_COMPILE}gcc" -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector \
+    -fno-asynchronous-unwind-tables -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror \
+    -Wl,--gc-sections,--build-id=none,-z,max-page-size=4096,-z,noexecstack,-e,_start,-s \
+    -DBIRD_SEAL_READS="$early_seal_reads" -DBIRD_ONWARD -DBIRD_RELEASE_SOURCE_INPUTS -include ../onward-inputs.h \
+    /recipe/early-onward.c /recipe/early-blkid.c /recipe/early-fatseal.c \
+    /bird/bird-release-verify.c /bird/bird-hand-over.c -o usr/sbin/bird-onward
+install -m755 /bird/bird-hand-rest.sh .
 "${CROSS_COMPILE}strip" usr/lib/libc.so usr/sbin/{fsck.fat,fsck.vfat,blkid}
 for f in usr/lib/libc.so usr/bin/busybox usr/sbin/fsck.fat; do
     elf=$(readelf -W -l -d --dyn-syms "$f")

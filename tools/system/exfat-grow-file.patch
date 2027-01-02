@@ -1,0 +1,55 @@
+Upstream: https://github.com/torvalds/linux/commit/ed6c96c32286682a0a1ae2bcc3defbfc1a846540
+Author: tangyouling
+
+Backport for exfat_cont_expand in 7.0.11. This tree has no folio
+operation at out. Keep its cluster generation and i_size_write inside
+the chain update. Drop s_lock before dirtying or writing the inode.
+
+--- a/fs/exfat/file.c
++++ b/fs/exfat/file.c
+@@ -32,6 +32,7 @@
+ 	if (ret)
+ 		return ret;
+ 
++	mutex_lock(&sbi->s_lock);
+ 	num_clusters = EXFAT_B_TO_CLU(exfat_ondisk_size(inode), sbi);
+ 	new_num_clusters = EXFAT_B_TO_CLU_ROUND_UP(size, sbi);
+ 
+@@ -42,7 +43,7 @@
+ 		exfat_chain_set(&clu, ei->start_clu, num_clusters, ei->flags);
+ 		ret = exfat_find_last_cluster(sb, &clu, &last_clu);
+ 		if (ret)
+-			return ret;
++			goto unlock;
+ 
+ 		clu.dir = last_clu + 1;
+ 	} else {
+@@ -56,7 +57,7 @@
+ 	ret = exfat_alloc_cluster(inode, new_num_clusters - num_clusters,
+ 			&clu, inode_needs_sync(inode));
+ 	if (ret)
+-		return ret;
++		goto unlock;
+ 
+ 	/* Append new clusters to chain */
+ 	if (num_clusters) {
+@@ -79,6 +80,7 @@
+ 	i_size_write(inode, size);
+ 
+ 	inode->i_blocks = round_up(size, sbi->cluster_size) >> 9;
++	mutex_unlock(&sbi->s_lock);
+ 	mark_inode_dirty(inode);
+ 
+ 	if (IS_SYNC(inode))
+@@ -88,7 +90,10 @@
+ 
+ free_clu:
+ 	exfat_free_cluster(inode, &clu);
+-	return -EIO;
++	ret = -EIO;
++unlock:
++	mutex_unlock(&sbi->s_lock);
++	return ret;
+ }
+ 
+ static bool exfat_allow_set_time(struct mnt_idmap *idmap,

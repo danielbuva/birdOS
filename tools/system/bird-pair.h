@@ -215,24 +215,28 @@ static bool bird_ram_confirm(const char *path)
 
 /* ---- Earlier in-game saves (bird-kept.h) ----
  *
- * A write that replaces the file keeps what was in it. After a loaded state, a rewind or a
- * chosen save, or a pause that may interrupt a save, that copy is
- * `before`, and it is on the card first. In ordinary
- * play it is `was`: the save a session began with, then at most one in ten minutes, since
- * many games write their save memory all the time and nothing tells when the player saved.
- * A session takes two places of each kind at most: its first copy stays, its later ones
- * share the other. So the saves of several sessions are there, however much one of them loads. */
+ * Before replacing the file, sync the save displaced by a load, rewind or
+ * selection in a before place. A paused snapshot needs the same durability
+ * but uses its own places, even if an identical save is in another set.
+ * In ordinary play keep the first version and at most one in ten minutes.
+ * A session uses at most two places of each kind. Its first stays.
+ */
+enum bird_copy_kind { BIRD_PLAY_COPY, BIRD_LOAD_COPY, BIRD_PAUSE_COPY, BIRD_COPY_KINDS };
 enum { BIRD_WAS_SECONDS = 600, BIRD_ROOM_LEFT = 32 << 20 };
 static pthread_mutex_t bird_kept_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool bird_replaced;     /* the file still holds what a load took out of the game */
 static bool bird_replaced_kept; /* and a copy of it is on the card */
-static struct { int first, again; } bird_places[2];   /* this session's: was, before */
+static struct { int first, again; } bird_places[BIRD_COPY_KINDS];
 static time_t bird_was_at;     /* the last `was`, since power-on */
 static bool bird_hurry;        /* a load waits for this write */
 static bool bird_ram_wrote;    /* this session changed the file */
 
 static bool bird_place_name(char *name, size_t room, const char *path, int place)
 {
+   if (place < 1 || place >= BIRD_GAME_SAVES)
+      return false;
+   if (place > BIRD_BEFORE + BIRD_WAS)
+      return (size_t)snprintf(name, room, "%s.paused-%d", path, place - BIRD_BEFORE - BIRD_WAS) < room;
    return (size_t)(place > BIRD_BEFORE ? snprintf(name, room, "%s.was-%d", path, place - BIRD_BEFORE) :
          snprintf(name, room, "%s.before-%d", path, place)) < room;
 }
@@ -248,6 +252,31 @@ static bool bird_room_beside(const char *path, uint64_t size)
    return !statvfs(folder, &fs) && (uint64_t)fs.f_bavail * fs.f_frsize >= size + BIRD_ROOM_LEFT;
 }
 
+/* A pause can require two temporary files in succession. Avoid spending
+ * the last space on the first one. Replacing an existing pause copy
+ * gives its blocks back. The writer is still responsible for errors and
+ * for using the same card's reserve when needed. */
+static bool bird_pause_room(char *name, size_t size)
+{
+   struct statvfs fs;
+   struct stat st;
+   int dir = bird_save_parent(name);
+   if (dir < 0)
+      return false;
+   bool room = true;
+   if (!fstatvfs(dir, &fs) && fs.f_frsize && size)
+   {
+      uint64_t blocks = 1 + (size - 1) / fs.f_frsize;
+      uint64_t reused = !lstat(name, &st) && S_ISREG(st.st_mode) && st.st_nlink == 1 ?
+            (uint64_t)st.st_blocks * 512 / fs.f_frsize : 0;
+      uint64_t need = blocks + (reused < blocks ? blocks - reused : 0);
+      if (fs.f_bavail < need)
+         room = bird_save_room(dir) && !fstatvfs(dir, &fs) && fs.f_bavail >= need;
+   }
+   close(dir);
+   return room;
+}
+
 /* A routine copy may be lost with a power cut: the write it is made for waits for nothing. */
 static bool bird_place_write(const char *name, const void *data, size_t size, bool compress,
       const struct timespec *written, bool sure)
@@ -255,6 +284,10 @@ static bool bird_place_write(const char *name, const void *data, size_t size, bo
    const struct timespec times[2] = { *written, *written };
    struct bird_save *out = bird_save_begin(name, compress);
    bool ok = bird_save_chunk(out, data, size);
+   /* A renamed file may be found on retry even when its folder sync
+    * failed. Give it the game's date before it can become visible. */
+   if (ok)
+      ok = bird_save_finish_stream(out) && !futimens(out->fd, times);
    if (sure || !ok || compress)
       ok = bird_save_end(out, ok, NULL);
    else
@@ -265,20 +298,21 @@ static bool bird_place_write(const char *name, const void *data, size_t size, bo
       free(out->resolved);
       free(out);
    }
-   /* A person picks a save by the time the game wrote it. */
-   if (ok)
-      utimensat(AT_FDCWD, name, times, 0);
    return ok;
 }
 
 static bool bird_keep_save(const char *path, const void *data, size_t size, bool compress,
-      const struct timespec *written, bool before)
+      const struct timespec *written, enum bird_copy_kind kind)
 {
-   int first = before ? 1 : BIRD_BEFORE + 1, last = before ? BIRD_BEFORE : BIRD_BEFORE + BIRD_WAS;
+   const bool sure = kind != BIRD_PLAY_COPY;
+   const int first = kind == BIRD_LOAD_COPY ? 1 :
+         kind == BIRD_PLAY_COPY ? BIRD_BEFORE + 1 : BIRD_BEFORE + BIRD_WAS + 1;
+   const int last = kind == BIRD_LOAD_COPY ? BIRD_BEFORE :
+         kind == BIRD_PLAY_COPY ? BIRD_BEFORE + BIRD_WAS : BIRD_GAME_SAVES - 1;
    int place, empty = 0, oldest = 0;
    struct timespec oldest_at = {0};
    char name[PATH_MAX_LENGTH];
-   for (place = 1; place <= BIRD_BEFORE + BIRD_WAS; place++)
+   for (place = sure ? first : 1; place <= last; place++)
    {
       struct stat st;
       void *held;
@@ -291,9 +325,9 @@ static bool bird_keep_save(const char *path, const void *data, size_t size, bool
       /* The date is enough for a routine copy: a game may be leaving meanwhile, and that
        * reads nothing. One that is needed is compared, and only with its own kind, since
        * the others are pushed out sooner. */
-      if (!before)
+      if (!sure)
          same = st.st_mtim.tv_sec == written->tv_sec;
-      else if ((same = place <= BIRD_BEFORE))
+      else
       {
          same = bird_ram_read(name, &held, &length) && length == size && !memcmp(held, data, size);
          free(held);
@@ -301,9 +335,9 @@ static bool bird_keep_save(const char *path, const void *data, size_t size, bool
       /* A previous attempt may have renamed successfully and failed
        * to sync the directory. Confirm that name before relying on it. */
       if (same)
-         return !before || bird_save_sync(bird_save_parent(name));
+         return !sure || bird_save_sync(bird_save_parent(name));
    }
-   place = bird_places[before].again;
+   place = bird_places[kind].again;
    if (!place)
    {
       for (place = first; place <= last; place++)
@@ -317,7 +351,7 @@ static bool bird_keep_save(const char *path, const void *data, size_t size, bool
             if (!empty)
                empty = place;
          }
-         else if (place != bird_places[before].first && (!oldest || st.st_mtim.tv_sec < oldest_at.tv_sec ||
+         else if (place != bird_places[kind].first && (!oldest || st.st_mtim.tv_sec < oldest_at.tv_sec ||
                (st.st_mtim.tv_sec == oldest_at.tv_sec && st.st_mtim.tv_nsec < oldest_at.tv_nsec)))
          {
             oldest    = place;
@@ -326,13 +360,14 @@ static bool bird_keep_save(const char *path, const void *data, size_t size, bool
       }
       place = empty ? empty : oldest;
    }
-   if (!bird_place_name(name, sizeof(name), path, place) || (!before && !bird_room_beside(name, size)) ||
-         !bird_place_write(name, data, size, compress, written, before))
+   if (!bird_place_name(name, sizeof(name), path, place) || (!sure && !bird_room_beside(name, size)) ||
+         (kind == BIRD_PAUSE_COPY && !bird_pause_room(name, size)) ||
+         !bird_place_write(name, data, size, compress, written, sure))
       return false;
-   if (!bird_places[before].first)
-      bird_places[before].first = place;
+   if (!bird_places[kind].first)
+      bird_places[kind].first = place;
    else
-      bird_places[before].again = place;
+      bird_places[kind].again = place;
    RARCH_LOG("[Save] Kept the earlier one as \"%s\".\n", name);
    return true;
 }
@@ -350,13 +385,15 @@ static bool bird_keep_replaced(const char *path, const void *data, size_t size, 
    clock_gettime(CLOCK_BOOTTIME, &now);
    if (stat(path, &st))
       ok = !bird_replaced && !protect;
-   else if (bird_replaced || protect)
+   else if (bird_replaced)
    {
-      if ((ok = bird_keep_save(path, data, size, compress, &st.st_mtim, true)))
+      if ((ok = bird_keep_save(path, data, size, compress, &st.st_mtim, BIRD_LOAD_COPY)))
          bird_replaced = false;
    }
+   else if (protect)
+      ok = bird_keep_save(path, data, size, compress, &st.st_mtim, BIRD_PAUSE_COPY);
    else if (!bird_hurry && (!bird_was_at || now.tv_sec - bird_was_at >= BIRD_WAS_SECONDS) &&
-         bird_keep_save(path, data, size, compress, &st.st_mtim, false))
+         bird_keep_save(path, data, size, compress, &st.st_mtim, BIRD_PLAY_COPY))
       bird_was_at = now.tv_sec;
    pthread_mutex_unlock(&bird_kept_lock);
    return ok;
@@ -1632,7 +1669,7 @@ static void bird_keeper_copy(const char *path, bool compress)
    if (bird_replaced && !bird_replaced_kept && !stat(path, &st) && bird_ram_read(path, &data, &size))
    {
       bird_replaced_kept = bird_blank(data, size) ||
-            bird_keep_save(path, data, size, compress, &st.st_mtim, true);
+            bird_keep_save(path, data, size, compress, &st.st_mtim, BIRD_LOAD_COPY);
       free(data);
    }
    pthread_mutex_unlock(&bird_kept_lock);
@@ -1840,7 +1877,7 @@ int bird_game_saves(struct bird_game_save list[BIRD_GAME_SAVES])
 {
    const char *path = bird_save_path();
    int place, n = 0;
-   for (place = 0; path && place <= BIRD_BEFORE + BIRD_WAS; place++)
+   for (place = 0; path && place < BIRD_GAME_SAVES; place++)
    {
       char name[PATH_MAX_LENGTH];
       struct stat st;

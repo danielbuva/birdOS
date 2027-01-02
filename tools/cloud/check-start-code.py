@@ -7,7 +7,7 @@
 With --files-at, compare the ordinary memory layout only. Both kernels
 must provide /sys/kernel/files_later. Read it MS after mounting sysfs
 and devtmpfs, check the result, print the guest wait and compare all
-of /sys and the event replay as usual. To try files_sooner=1 against 0,
+of /sys and the event replay as usual. To compare the 20 and 100 ms timers,
 use 0, 50 and 150 ms. A guest wait is not a handheld time.
 
 QEMU and the images as for check-boot-order.py, which compares devices and their numbers.

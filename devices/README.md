@@ -7,6 +7,11 @@ uses its 640 × 480 panel, a 1 GiB handoff and the pad without sticks.
 A shared component receives its target at compile time. The default
 binary never needs to enumerate models or load another panel's artwork.
 
+The shell profile and native launcher use the same model name.
+The builder writes `QUIRK_DEVICE` from the selected contract's
+`BIRD_DEVICE_MODEL`. The [profile check](../kernel/rocknix/tests/test-console-device-model.py)
+covers all five contracts. Matching these exports alone cannot qualify a port.
+
 A folder describes differences from the base. Check its state before using it.
 The existence of a contract or a compiling menu alone does not qualify a port.
 
@@ -139,7 +144,7 @@ are the next evidence for such a decision.
 ## A card build
 
 `BIRD_DEVICE=rg35xxsp` goes to the `kernel`, `apps`, `dsperate`, `providers` (or
-`native-apps` for `system-native`), system image (such as
+`native-apps` for `system-native`), `saves`, system image (such as
 `system-full`) and `boot-test` steps of `tools/system/build.sh`
 and to the `start` step and the signing of the card files. Use it for the
 [Welcome start program](../apps/welcome/start/build.sh) too. Build the menu hosts

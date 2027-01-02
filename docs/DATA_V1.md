@@ -84,7 +84,8 @@ The rules are in [bird-pair.h](../tools/system/bird-pair.h), what others may ask
 
 | File beside the save or the states | What is in it | When it is written | How many |
 | --- | --- | --- | --- |
-| `NAME.srm.before-1` to `-6` | The in-game save before a loaded state, a rewind, a chosen save or a paused autosave | After a load in the background, always synced before replacement | 6, two a session at most |
+| `NAME.srm.before-1` to `-6` | The in-game save before a loaded state, a rewind or a chosen save | After a load in the background, always synced before replacement | 6, two a session at most |
+| `NAME.srm.paused-1` and `-2` | The cartridge file before a paused snapshot | Synced before publication, separate from load and rewind history | 2 |
 | `NAME.srm.was-1` to `-4` | The in-game save a session began with, then at most one every ten minutes of play | With the write that replaces it. Not synced by itself | 4, two a session at most |
 | `NAME.state.unload` | The game and its in-game save from before the last load: Undo load | After a load, in the background. Of several loads in a row, the last | 1 |
 | `NAME.state.left` | The resume point that a start at the title screen didn't use | When a new resume point takes its place | 1 |
@@ -97,8 +98,12 @@ The rules are in [bird-pair.h](../tools/system/bird-pair.h), what others may ask
   So a copy is an earlier version with its time.
 - **The menu can stop a game between sectors.** RetroArch normally checks changed save memory again after at least 45 game frames.
   With the default ten-second interval, it checks once a second while a change is pending. Eight consecutive checks without a frame
-  trigger a snapshot of the latest bytes, even if the menu stays open. The existing cartridge save goes to a synced `.before-N` first.
-  A failed copy leaves the original in place and the writer retries. If the game was still saving when it stopped, the snapshot
+  trigger a snapshot of the latest bytes, even if the menu stays open. The prior file goes to a synced `.paused-N` first.
+  The earlier copy keeps the time the game saved. Its writer closes the encoder and sets the time before publishing the name.
+  A pending load still requires its own `.before-N` protection. A pause alone never rotates the six load copies.
+  A failed copy leaves the original in place and the writer retries.
+  After play resumes, the ordinary confirmation interval can establish that a copy is no longer needed.
+  If the game was still saving when it stopped, the snapshot
   may be partial. Resume to let the game finish or choose the earlier save. A power cut before publication can still lose progress.
 - **Undo load goes back in both:** the game and the in-game save, which is then on the card at once. What it replaces is kept like
   any other. If the save on the card had been held back at that moment as well, it stays held back.

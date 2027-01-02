@@ -179,6 +179,24 @@ def work(rng, count, only=""):
         # Numbers that no damage of this small file would hit upon.
         big = number(1 << 60)
         head = b"\xd6\xc3\xc4\0\0"
+        # Exercise a target COPY across two preceding windows at a tiny
+        # test limit. The output window itself fits in both cases.
+        def small_limit(limit):
+            @damage.contextlib.contextmanager
+            def change():
+                previous, PATCH.WINDOW_LIMIT = PATCH.WINDOW_LIMIT, limit
+                try:
+                    yield
+                finally:
+                    PATCH.WINDOW_LIMIT = previous
+            return change
+
+        body = GAME[:4]
+        piece = window(body, b"\x05", b"", 4, body)
+        reuse = head + piece * 2 + window(b"", b"\x14", b"\0", 4, body, segment=8, flags=6)
+        for limit, expected in ((8, ("made", "unproven")), (7, ("refused",))):
+            yield from tried(f".xdelta: target copy budget {limit}", ("Quest.xdelta", reuse),
+                             around=small_limit(limit), result=expected)
         for what, data in (
                 ("a place beyond the file", head + b"\2" + number(5) + number(1 << 66) + bytes(12)),
                 ("a game beyond the file", head + b"\1" + big + big),

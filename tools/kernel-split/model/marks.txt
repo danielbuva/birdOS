@@ -8,5 +8,6 @@ beb8d75e536dd853  tools/system/split-card-close.patch
 7812718023217a2f  tools/system/card-1v8-split.patch
 ae507c246780be47  tools/system/middle-part.patch
 4254fc74781e3874  tools/system/first-blocks-ready.patch
+feb54c15a46dd578  tools/system/files-ahead.patch
 993aab400635ee39  kernel/bird-boot/middle.h
 a225060d86448b30  kernel/bird-boot/boot.c:tell_linux

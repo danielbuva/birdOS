@@ -5,6 +5,7 @@
  *
  *   NAME.srm.before-1..6   in-game saves from before a loaded state
  *   NAME.srm.was-1..4      in-game saves from ordinary play
+ *   NAME.srm.paused-1..2   in-game saves from before a paused snapshot
  *   NAME.state.unload      the machine and the in-game save from before the last load
  *   NAME.state.left        the resume point that a start at the title screen left behind */
 #ifndef BIRD_KEPT_H
@@ -19,7 +20,9 @@
 
 struct bird_record;
 
-enum { BIRD_BEFORE = 6, BIRD_WAS = 4, BIRD_GAME_SAVES = 1 + BIRD_BEFORE + BIRD_WAS };
+/* Append the pause places. Existing saved-place numbers keep their meaning. */
+enum { BIRD_BEFORE = 6, BIRD_WAS = 4, BIRD_PAUSED = 2,
+       BIRD_GAME_SAVES = 1 + BIRD_BEFORE + BIRD_WAS + BIRD_PAUSED };
 enum { BIRD_SLOT_LEFT = 1000 };  /* where bird_record_commit() keeps a state: NAME.state.left */
 
 /* ---- In-game saves ---- */

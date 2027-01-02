@@ -45,6 +45,7 @@ phase lead keeps this table true.
 | DSperate drawing | [Generated DS scenes](../dsperate/lab/README.md) | cycles.py for geometry, software 3D and both 2D engines. The lab compares pictures across worker counts | Thread overlap and press to picture on a unit |
 | Graphics drivers: a draw's cost ([MESA_COUNTED](../../docs/MESA_COUNTED.md)) | a build | [gpu_reads.py](#where-a-driver-reads-back-from-graphics-memory) for loads from uncached memory, `tools/cloud/mesa-draws.c` for processor time a picture on a unit | Time of the graphics chip |
 | Graphics drivers: is every picture right | a build | [gl-replay](gl-replay/README.md): a recorded game through both drivers and the software renderer, bit for bit. Its first day found tiles missing with the installed driver and the new one | Ports, Vulkan |
+| Graphics drivers: what a picture asks of the chip | `LD_PRELOAD`, no build | [gpu-frame](#a-pictures-jobs-for-the-graphics-chip-isolated-lab-only): jobs of geometry and of pixels a picture, time in the hand-over calls and in waits, each slot's busy time | When inside a picture a job starts and ends: that needs the kernel's trace |
 | Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
 
 ## Build and review
@@ -774,6 +775,27 @@ Checked on recorded and live loads by
 [a four-core guest](../cloud/README.md#play-trace-guest). Neither says anything
 about time on a unit.
 [SCHEDULING](../../docs/SCHEDULING.md#trial-on-b) has the trials.
+
+### A picture's jobs for the graphics chip (isolated lab only)
+
+[gpu-frame.c](gpu-frame.c) is loaded in front of a game and stands between it and the kernel. It needs no build
+and changes nothing on the card. For each picture it notes every job handed to the chip (geometry or pixels; a job
+of pixels is one pass), how long the call took, how long the program waited for the chip, and at the picture's end
+the chip's own count of how long each of its two slots was busy for this program.
+
+```sh
+aarch64-linux-gnu-gcc -O2 -shared -fPIC tools/a53/gpu-frame.c -o gpu-frame.so -ldl
+echo 1 > /sys/devices/platform/soc/1800000.gpu/profiling    # on the handheld; back to 0 afterwards
+BIRD_GPU_FRAME=/tmp/game.gf BIRD_GPU_FRAME_SECONDS=60 LD_PRELOAD=/tmp/gpu-frame.so <the game's command>
+python3 tools/a53/gpu_frame.py game.gf
+```
+
+A picture ends at `eglSwapBuffers`, also for a program that asks its library for that name as SDL does, or at a
+page flip. "Chip idle at least" is the picture's time less both busy times: the slots can work at once, so the chip
+may have stood still longer. What it costs the game: two clock reads a call and one read of a small file a picture.
+It answers `dlsym` for the whole program, so a program that looks up the *next* definition of a name through it
+gets the reader's next one: don't combine it with another preloaded library. Host test:
+`./run-host-tests.sh gpu-frame`. On a handheld it has not run yet.
 
 ### Core wake (isolated lab only)
 

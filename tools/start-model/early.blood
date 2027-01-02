@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-/// What comes before PID 1, with TWO_LINES on (two_lines.py, post-flash.sh):
-/// one line checks the release, the other opens the data partition, and they
-/// meet before anything of the release is used. Then root-ready hands the
-/// storage to the menu (bird-early.sh). Copied by hand; gen.py --check says
-/// when those files change.
+/// Native split start (early-onward.c). find_images opens DATA beside
+/// inventory verification. Only after joining it and checking the release
+/// can mount_images bind SYSTEM and open the writable storage image.
+/// The recovery script also joins DATA before binding SYSTEM.
 namespace sm
 
 /// The data line's steps: exFAT, SYSTEM's bind, /sysroot, /storage, the folders.
@@ -33,9 +32,11 @@ pub enum B { Step, Fail, Check { ok: bool }, Retry, Stop, Clicks, Game, Power, H
 pub struct N2 {
     /// Planted mistake: a refused release is undone without waiting for the data line.
     pub no_join: bool = false,
-    /// Planted mistake: the data worker runs the click program as soon as it finishes its mounts.
+    /// Planted mistake: mount an image in the worker before verification.
+    pub early_images: bool = false,
+    /// Planted mistake: run the click program directly from the worker.
     pub early_clicks: bool = false,
-    /// The card may answer the menu later than root-ready's 500 ms.
+    /// The menu can miss both the native wait and root-ready recovery.
     pub slow_card: bool = false,
 }
 
@@ -51,7 +52,7 @@ impl verify.Named<B> for N2 {
             B.Game => "press A on a game",
             B.Power => "choose Power off",
             B.HandOver => "the menu takes the storage, PID 1 follows",
-            B.TooSlow => "root-ready gives up after 500 ms and ends the menu",
+            B.TooSlow => "root-ready gives up after its final wait and ends the menu",
         }
     }
 }
@@ -67,7 +68,8 @@ impl verify.Model<E, B> for N2 {
             out.push(B.Game)
             out.push(B.Power)
         }
-        if !s.line_done {
+        let more = s.line_done && !s.line_bad && s.mounted < STEPS
+        if !s.line_done || (more && (s.check == 1u8 || m.early_images)) {
             out.push(B.Step)
             if !s.retried { out.push(B.Fail) }
         }
@@ -77,14 +79,16 @@ impl verify.Model<E, B> for N2 {
         }
         let joined = s.line_done || m.no_join
         if s.check == 2u8 && joined { out.push(B.Stop) }
-        // The ordinary retry binds SYSTEM before it starts clicks. The
-        // successful worker has already moved the partition to /run.
-        let data = if s.retried { s.mounted >= 2u8 } else { s.line_done && !s.line_bad }
-        if data && !s.clicks && (s.check == 1u8 || m.early_clicks) { out.push(B.Clicks) }
+        // The recovery script can start clicks as soon as SYSTEM is
+        // bound. The native start first finishes all the mounts.
+        let data = if s.retried { s.mounted >= 2u8 } else { s.mounted == STEPS }
+        if !s.clicks && !s.line_bad && ((data && s.check == 1u8) || (m.early_clicks && s.line_done)) {
+            out.push(B.Clicks)
+        }
         if s.check == 1u8 && s.line_done {
             if s.line_bad {
                 out.push(B.Retry)
-            } else {
+            } else if s.mounted == STEPS {
                 // Power off has already ended the menu: nobody reads the byte.
                 if s.choice != 2u8 { out.push(B.HandOver) }
                 if s.choice == 2u8 || m.slow_card { out.push(B.TooSlow) }
@@ -96,7 +100,7 @@ impl verify.Model<E, B> for N2 {
         match (a) {
             B.Step => {
                 t.mounted = t.mounted + 1u8
-                if t.mounted == STEPS { t.line_done = true }
+                t.line_done = true
             },
             B.Fail => {
                 t.line_done = true
@@ -137,6 +141,9 @@ impl verify.Model<E, B> for N2 {
         if s.end == 2u8 && (s.check != 1u8 || s.mounted != STEPS) {
             broken.push(verify.FailureId.invariant("early", verify.FailureKind.Custom("handed over before check and mounts")))
         }
+        if s.mounted >= 2u8 && s.check != 1u8 {
+            broken.push(verify.FailureId.invariant("images", verify.FailureKind.Custom("a system image mounted before verification")))
+        }
         if s.clicks && s.check != 1u8 {
             broken.push(verify.FailureId.invariant("clicks", verify.FailureKind.Custom("menu clicks before the release passed")))
         }
@@ -169,8 +176,9 @@ pub fn early_holds(m: N2, name: str) -> bool needs { std.test.Asserts } {
     }
 }
 
-test "two lines: nothing early, nothing left mounted" { assert early_holds(.{}, "two lines") }
+test "native start: nothing early, nothing left mounted" { assert early_holds(.{}, "native start") }
+test "planted: mount images before verifying" { assert !early_holds(.{ early_images: true }, "images before check") }
 test "planted: the data line is not joined before the undo" { assert !early_holds(.{ no_join: true }, "no join") }
 test "planted: the data line starts menu clicks" { assert !early_holds(.{ early_clicks: true }, "clicks before check") }
-// Found: not about two lines, today's start does the same.
+// The menu cannot survive a storage timeout during recovery.
 test "a slow card can forget a game chosen before storage" { assert !early_holds(.{ slow_card: true }, "slow card") }

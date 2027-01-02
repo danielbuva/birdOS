@@ -479,6 +479,7 @@ def secure(tmp: Path, app: Path, www: Path, env: dict) -> None:
         here = {**env, "BIRD_HOME": str(home), "BIRD_MEDIA": str(media), "BIRD_FILES": str(files), "BIRD_TV_RUN": str(run)}
         if trusted:
             here["CURL_CA_BUNDLE"] = str(cert)
+            here["BIRD_TV_CA"] = str(cert)
             (files / "measure").write_text("2\n")
         ui = App([str(app)], env=here)
         try:

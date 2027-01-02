@@ -17,8 +17,12 @@ cp -a --no-preserve=ownership "$profiles/." joypads/
 # device has no touchscreen. The icon themes left out of assets need the XMB
 # menu and a changed setting. Its default set also serves Ozone and messages.
 # Anything a user puts in /storage/overlays or /storage/assets still shows.
+# The whole-screen borders are 16:9 pictures of commercial game art, consoles and a
+# TV, with no license from their owners. Ours are drawn by bird-frame.h.
 tar -xf /inputs/overlays.tgz --no-same-owner --strip-components=1 -C overlays \
-    --exclude='*/ctr' --wildcards '*/borders/*' '*/effects/*'
+    --exclude='*/ctr' --exclude='*/borders/img' --exclude='*/borders/gb*.cfg' \
+    --exclude='*/borders/nes-smb2*.cfg' --exclude='*/borders/snes-*.cfg' --exclude='*/borders/tv-*.cfg' \
+    --wildcards '*/borders/*' '*/effects/*'
 # Five wallpapers name an author and no license (gadsby_*, c1902, jcpenny).
 tar -xf /inputs/assets.tgz --no-same-owner --strip-components=1 -C assets \
     --exclude=src --exclude=wallpapers --exclude='*/xmb/automatic' --exclude='*/xmb/dot-art' \
@@ -34,7 +38,7 @@ done
 sha256sum -c - <<'SUM'
 eedadd113300da8493d32db601c38cb5eab9a07799187c7b2bee2ea97c566b8f  joypads.list
 245dd4c903b9eef90c2819d5e110eaa7b51c751e8d24f62943cf47e7bcb1a652  assets.list
-067d4dc85805b4bb9e2cca0278fd14c6b30b4d1927c4ca80c8f340dbd4dc3c04  overlays.list
+afe3c25048f4826ddf957d11d1e7dc13159b77189b2bde3c574143d95382e274  overlays.list
 SUM
 cp -a joypads/. "$dest/libretro/autoconfig/"
 cp -a assets/. "$dest/retroarch-assets/"

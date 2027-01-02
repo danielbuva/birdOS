@@ -152,7 +152,7 @@ case $cmd in
         while read -r hash file url; do
             if [[ $cmd == *native-apps ]]; then
                 case "$file" in
-                    ppsspp-*|openbor.tgz|oga.tgz|cheat.db) ;;
+                    ppsspp-*|openbor.tgz|oga.tgz) ;;
                     *) continue ;;
                 esac
             fi
@@ -489,7 +489,7 @@ if [[ $cmd = fetch* ]]; then
     docker build --platform linux/arm64 -t "$image" "$here"
     network=bridge
 fi
-# For early_onward in early.sh, which can't run card.py.
+# Give bird-onward the signed release input list. The early stage cannot run card.py.
 if [[ $cmd = early ]]; then extra+=(-e "ONWARD_INPUTS=$(python3 -B "$here/card.py" --input-header)"); fi
 docker run --platform linux/arm64 --rm --pull never --network "$network" --init ${BIRD_PREBUILD:+--label bird.prebuild} \
     ${extra[@]+"${extra[@]}"} -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \

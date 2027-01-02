@@ -171,6 +171,14 @@ int main(void)
    GAME(.from = 500, .saves = 1, .still_from = 601, .still_to = 9999, .end = 3000,
          .refused_to = 1200, .discard = true);
    assert(tries == 2 && writes == 1 && protected == 1 && at[0] == 1680);
+   /* After a refusal the same bytes can be written normally only once
+    * enough game frames have confirmed them. A short resume is not enough. */
+   GAME(.from = 500, .saves = 1, .still_from = 601, .still_to = 1650, .end = 1800,
+         .refused_to = 1200, .discard = true);
+   assert(tries == 2 && writes == 1 && protected == 1 && whole(file) && *file == 1);
+   GAME(.from = 500, .saves = 1, .still_from = 601, .still_to = 1600, .end = 1800,
+         .refused_to = 1200, .discard = true);
+   assert(tries == 2 && writes == 1 && !protected && whole(file) && *file == 1);
    /* One frame each check is slow progress, even below the comparison threshold. */
    GAME(.from = 580, .saves = 1, .every = 60, .end = 2000, .discard = true);
    assert(!tries);

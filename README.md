@@ -8,6 +8,11 @@ its own screen, controls and memory. birdOS
 treats firmware, Linux, the menu, games, music, video and reading as one
 product and optimizes latency first, then memory, battery and storage.
 
+birdOS is not a general-purpose system. It is built for one chip, the H700,
+and it controls the whole stack, so any inherited part can be redesigned
+when that makes the handheld better. [The vision](DEV_PLAN.md#the-vision)
+says how.
+
 ## Install
 
 Public source and an installable release have separate readiness checks.
@@ -53,7 +58,9 @@ does not fetch inputs or build SYSTEM.
 Read the
 [development workflow](DEV_WORKFLOW.md) before touching a device. A failed
 release verification stops and the card goes back to the host for repair.
-There is no fallback kernel or interface on the card.
+A split kernel has a whole fallback in the same build, and an update that is
+not yet accepted can return to the previous one
+([failure and rollback](docs/ONE_BUILD_UPDATE.md)).
 
 ## Documentation
 

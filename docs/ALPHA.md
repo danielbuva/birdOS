@@ -18,7 +18,7 @@ They also hold for the development builds that a few people are trying before th
   brand and size.
 - **Bluetooth controllers can connect late or not at all** right after pairing,
   most often newer Low Energy ones such as the 8BitDo Ultimate 2. Pairing is in
-  Settings > Network > Bluetooth, where nobody has paired a controller on a console yet.
+  Settings > Network > Bluetooth.
 - **Joining Wi-Fi is barely tested**, on very few networks. PortMaster needs it to
   download games.
 - **The console may restart by itself.** We saw it once and do not know why.

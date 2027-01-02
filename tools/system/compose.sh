@@ -49,6 +49,8 @@ pulse_thread=1
 if [[ $pulse_thread = 1 ]]; then
     fingerprint+=$(sha256sum /recipe/pulse-thread.patch)
 fi
+# FFmpeg checks who it talks to, for streams over HTTPS. The base needs a fresh volume.
+fingerprint+=$(sha256sum /recipe/ffmpeg-tls-verify.patch)
 # FFmpeg's way to the video decoder (docs/VIDEO_DECODE.md), for the 64-bit side only.
 # kernel.sh's video_decoder. On, the base needs a fresh volume. Off, nothing here changes.
 video_decoder=0
@@ -143,6 +145,7 @@ if [[ ! -f prepared ]]; then
     if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
         cp /recipe/glibc-copy.patch fresh/package/glibc/0002-bird-copy-ahead.patch
     fi
+    cp /recipe/ffmpeg-tls-verify.patch fresh/package/ffmpeg/0098-bird-tls-verify.patch
     if [[ $video_decoder = 1 && $1 != *armhf ]]; then
         cp /recipe/ffmpeg-v4l2-request.patch fresh/package/ffmpeg/0099-bird-v4l2-request.patch
         sed -i '/^$(eval $(autotools-package))$/i FFMPEG_CONF_OPTS += --enable-v4l2-request' fresh/package/ffmpeg/ffmpeg.mk

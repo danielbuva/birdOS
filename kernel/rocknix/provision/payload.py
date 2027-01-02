@@ -16,12 +16,7 @@ RUNEMU_SHA = "9d654a46b310045788808700597e9c00d99ca5730ed0ca95e426e02c33fc30f5"
 sys.path.insert(0, str(ROCK))
 from storage_seed import digest, ENV, TREE
 
-# 1 opens the data partition beside the whole release check (two_lines.py). Has run on no handheld.
-TWO_LINES = 0
-# 1 lets one program do the ordinary way from the menu to PID 1 (early-onward.c).
-# Needs early_onward in early.sh and the ordinary script for the way back.
-ONWARD = 0
-# 1 lets a signed build have bird/ as one file (packed.py, docs/BIRD_PACK.md). Has run on no handheld.
+# A signed build can carry bird/ in a single file (packed.py, docs/BIRD_PACK.md).
 PACK_BIRD = 1
 
 
@@ -304,19 +299,16 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
         change(contract, "/dev/mmcblk0p5", "/birddata/" + STORAGE)
         change(hook, "MUOS/runtime/ROCKNIX-STORAGE", STORAGE, 2)
         change(mount, "MUOS/runtime/ROCKNIX-STORAGE", STORAGE)
-    if TWO_LINES and "SYSTEM" not in parts and "ROOTFS" not in parts:
-        import two_lines
-        two_lines.apply(hook, mount)
     if second is not None:
         import runpy
         tool = runpy.run_path(str(ROOT/"tools/kernel-split/second.py"))
         plain = tool["plain"](second)
-    if ONWARD and "SYSTEM" not in parts and "ROOTFS" not in parts:
+    # The split kernel supplies the continuation behind the menu. Older
+    # single archives and raw-partition layouts keep their own scripts.
+    if second is not None and "SYSTEM" not in parts and "ROOTFS" not in parts:
         import onward
-        if TWO_LINES:
-            raise ValueError("keep the ordinary storage mount order for the fallback script")
-        if second is None or init_script.name != "bird-init-shell":
-            raise ValueError("bird-onward needs the native /init, its shell and a second archive")
+        if init_script.name != "bird-init-shell":
+            raise ValueError("bird-onward needs the native /init and its recovery shell")
         onward.check_second(tool["names"](plain))
         run("sh", ROCK/"build-bird-local-binary.sh", "--build", "bird-early-init-onward",
             "--object", work/"onward-init.o", "--output", overlay/"init", env=ENV)

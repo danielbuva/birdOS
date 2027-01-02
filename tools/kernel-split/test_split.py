@@ -223,21 +223,21 @@ class Order(unittest.TestCase):
         order = self.order()
         unit = (HERE / 'handheld-ran.txt').read_text().splitlines()
         cases = (HERE / 'handheld-cases.txt').read_text()
-        usual = order['with_cases'](unit, cases)
-        trial = order['with_cases'](unit, cases, onward=True)
+        trial = order['with_cases'](unit, cases)
         names = ('__arm64_sys_setpgid security_task_setpgid cgroup_enter_frozen '
-                 'cgroup_update_frozen cgroup_update_frozen_flag cgroup_leave_frozen').split()
-        # No duplicate of a name already used. Do not displace the earlier
-        # calls or change the order of unrelated functions.
+                 'cgroup_update_frozen cgroup_update_frozen_flag cgroup_leave_frozen '
+                 'input_close_device input_dev_poller_stop gamepad_close drm_gem_vm_close '
+                 'fb_release drm_fbdev_dma_fb_release vfs_fsync_range __input_release_device '
+                 'put_fb_info str_to_user input_grab_device __arm64_sys_close_range '
+                 'netlink_release __arm64_sys_pidfd_open mas_wr_spanning_store '
+                 'rumble_enable_show wb_update_bandwidth sync_blockdev_range').split()
         for name in names:
-            self.assertEqual(trial.count(name), 1)
-            self.assertLess(trial.index(name), trial.index(order['ITSELF']))
-        self.assertEqual([n for n in usual if n not in names], [n for n in trial if n not in names])
-        self.assertEqual(usual[:usual.index(order['STORAGE'])], trial[:trial.index(order['STORAGE'])])
-        self.assertEqual(usual, order['with_cases'](unit, cases, onward=False))
-        # Model a recording which already includes the first function.
+            self.assertEqual(trial.count(name), 1, name)
+            self.assertLess(trial.index(name), trial.index(order['ITSELF']), name)
+        # A trace that used the function earlier must keep its place.
         before = [names[0], order['STORAGE'], order['ITSELF']]
-        self.assertEqual(order['with_cases'](before, '', onward=True), before[:2] + names[1:] + before[2:])
+        example = 'after ' + order['STORAGE'] + '\n' + ' '.join(names)
+        self.assertEqual(order['with_cases'](before, example), before[:2] + names[1:] + before[2:])
 
     def test_middle_tables(self):
         move = self.order()['middle_tables']

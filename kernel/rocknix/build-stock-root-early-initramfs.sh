@@ -240,8 +240,9 @@ fi
 [ -f "$INIT_BUSYBOX" ] || fail 'exact initramfs BusyBox missing'
 busybox_sha=$(sha256 "$INIT_BUSYBOX")
 if [ "$SOURCE_OVERLAY" = 1 ]; then
-	# The new musl build and the glibc build in existing source volumes.
+	# The 55-applet musl build, then the older musl and glibc source volumes.
 	case "$busybox_sha" in
+		8678efdc8d6f8390da6d207182562013ba28bc8dad2263e1ebc504bafa50a2b6) ;;
 		8b4d00666726a12c6b72e644adb7b27010f5984f2df139b45757d3d89ea8fb41) ;;
 		5f5dec23d22243f02efc85aafd57836687b3d89af97d7b5c109fd111d35ed9c3) ;;
 		*) fail 'exact source initramfs BusyBox changed' ;;

@@ -17,7 +17,6 @@
  * asks ('r'), 3 seconds after asking at the latest; and after 8 seconds in any
  * case. It holds nothing on the card. No libc. */
 #include <stdint.h>
-#include "../../../tools/system/bird-click-device.h"
 #include "../../../tools/system/bird-look-sounds.h"
 
 #ifdef BIRD_HOST
@@ -265,7 +264,10 @@ static void run_clicks(const char *state, long run)
     if (length > 1 && look_sounds_good(&look, read_file(folder, "menu-sounds", &look, sizeof(look)), marker, length))
         chosen = &look;
     call(SYS_close, folder, 0, 0, 0); /* nothing on the card stays open */
-    long device_dir = BIRD_CLICK_DEVICE && state[0] != '/' ? 0 : HERE;
+    /* Native startup passes a relative state path with /run as cwd
+     * and an open /dev on fd 0. Both mounts may already have moved.
+     * The recovery script passes an absolute path and uses /dev. */
+    long device_dir = state[0] != '/' ? 0 : HERE;
     card = codec(device_dir);
     if (card < 0)
         return;

@@ -605,8 +605,20 @@ int main(void)
                 file.write_bytes(before)
                 self.assertEqual(self.play(script + "\ncut\n").returncode, 9)
                 self.assertEqual(self.battery(), count)
-                self.assertEqual([f.read_bytes() for f in file.parent.glob("Game.srm.before-*")],
+                self.assertEqual(list(file.parent.glob("Game.srm.before-*")), [])
+                self.assertEqual([f.read_bytes() for f in file.parent.glob("Game.srm.paused-*")],
                                  [before] if count != 20 else [])
+
+    def test_menu_retry_after_play(self):
+        saves = pathlib.Path(self.args[1])
+        self.assertEqual(self.play("run 20\n").returncode, 0)
+        # No place can take a copy. Leave the primary untouched until play confirms the save.
+        for i in (1, 2):
+            (saves / f"Game.srm.paused-{i}").mkdir()
+        self.assertEqual(self.play("run 10\npause 19\nrun 1\ntick\ncut\n").returncode, 9)
+        self.assertEqual(self.battery(), 20)
+        self.assertEqual(self.play("run 10\npause 19\nrun 70\nbattery\ncut\n").returncode, 9)
+        self.assertEqual(self.battery(), 100)
 
     def test_a_slow_save_with_a_running_clock(self):
         """The clock changes on every picture. Its writes cannot rush a different file."""
