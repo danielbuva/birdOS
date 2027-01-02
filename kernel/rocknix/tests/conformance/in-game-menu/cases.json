@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "fictional_game": "GB/Current Garden.gb",
+  "fictional_recents": [
+    "Cloud Island",
+    "Paper Meadow",
+    "Moon Garden"
+  ],
+  "cases": [
+    {
+      "id": "continue-a",
+      "starting_view": "in-game menu opened",
+      "presses": [
+        "A"
+      ],
+      "expected": "Returns to the current game without requesting an action"
+    },
+    {
+      "id": "continue-b",
+      "starting_view": "in-game menu opened",
+      "presses": [
+        "B"
+      ],
+      "expected": "Returns to the current game without requesting an action"
+    },
+    {
+      "id": "continue-menu",
+      "starting_view": "in-game menu opened, second-tap window elapsed",
+      "presses": [
+        "Menu"
+      ],
+      "expected": "Closes the menu without requesting an action"
+    },
+    {
+      "id": "all-settings",
+      "starting_view": "in-game menu opened, Resume Game selected, All Settings next",
+      "presses": [
+        "Down",
+        "A"
+      ],
+      "expected": "All Settings selected visibly, then request for the emulator's settings"
+    },
+    {
+      "id": "all-settings-return",
+      "starting_view": "host reopens the in-game menu after All Settings",
+      "presses": [
+        "A"
+      ],
+      "expected": "The same All Settings row remains selected; A requests it again"
+    },
+    {
+      "id": "switcher-cancel",
+      "starting_view": "in-game menu opened, fictional earlier games supplied",
+      "presses": [
+        "Menu (quick second tap)",
+        "Right",
+        "B"
+      ],
+      "expected": "Switcher becomes visible, selection picture changes, then returns to the current game without a switch request"
+    },
+    {
+      "id": "switcher-current",
+      "starting_view": "in-game menu opened, fictional earlier games supplied",
+      "presses": [
+        "Menu (quick second tap)",
+        "Left",
+        "A"
+      ],
+      "expected": "Switcher becomes visible, selects the running game on the left, then returns to it without a switch request"
+    },
+    {
+      "id": "switcher-no-recents",
+      "starting_view": "in-game menu opened, no earlier games",
+      "presses": [
+        "Menu (quick second tap)"
+      ],
+      "expected": "Closes the menu without a new switcher"
+    }
+  ],
+  "integration_held": [
+    {
+      "id": "switcher-other-game",
+      "presses": [
+        "Menu",
+        "Menu",
+        "Right",
+        "A"
+      ],
+      "expected": "The selected earlier game's name is shown, the chosen card opens, the current game ends through its normal owner and only then the other game opens; later ordinary return highlights that game"
+    },
+    {
+      "id": "switch-chord",
+      "presses": [
+        "Hold Menu",
+        "Tap Select",
+        "Tap Select",
+        "Release Menu"
+      ],
+      "expected": "The names of earlier eligible games advance; releasing Menu asks for the selected normal launch; B cancels"
+    },
+    {
+      "id": "switch-locked",
+      "presses": [
+        "Menu",
+        "Menu"
+      ],
+      "expected": "Without music or other permitted cards, a kids' lock has no game-switcher and the second tap closes the menu (requires the actual scope's eligibility decision)"
+    },
+    {
+      "id": "all-settings-roundtrip",
+      "presses": [
+        "Menu",
+        "Choose All Settings",
+        "B"
+      ],
+      "expected": "The host's own settings opens, B from its first page returns to the in-game menu on the same All Settings row"
+    }
+  ]
+}
