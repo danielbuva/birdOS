@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""CF2: repeat actual clock zone, locale, date text and file routing generation."""
+"""CF2: repeat actual clock zone, locale, date text, routes and catalog generation."""
 import argparse,hashlib,json,os,shutil,subprocess,sys,tempfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[3]
@@ -60,12 +60,46 @@ def language_repeatability():
             compare(name,left[name][0],right[name][0]);assert left[name][1]==right[name][1]
         print('language files',len(left),'total bytes',sum(len(data) for data,_ in left.values()),'no theme inputs')
 
+def generate_catalog(dest,seed,epoch):
+    # Fictional inventory metadata only: there are no underlying content files.
+    rows=(
+        ('PLAY','GAME BOY','Fictional Alpha','ROMS/GB/Fictional Alpha.gb','RETROARCH','gambatte_libretro.so'),
+        ('PLAY','GAME BOY','Fictional Beta','ROMS/GB/nested/Fictional Beta.gb','RETROARCH','gambatte_libretro.so'),
+        ('PLAY','GAME BOY ADVANCE','Fictional Alpha','ROMS/GBA/Fictional Alpha.gba','RETROARCH','mgba_libretro.so'),
+        ('PLAY','GAME BOY ADVANCE','Fictional Écho','ROMS/GBA/Fictional Écho.gba','RETROARCH','mgba_libretro.so'),
+        ('LISTEN','Fictional Audio','Fictional Tone','MEDIA/LISTEN/Fictional Audio/Fictional Tone.wav','MPV','ext-mpv-general'),
+        ('READ','Fictional Library','Fictional Notes','MEDIA/READ/Fictional Library/Fictional Notes.epub','KOREADER','ext-koreader'),
+        ('WATCH','Fictional Video','Fictional Scene','MEDIA/WATCH/Fictional Video/Fictional Scene.mp4','MPV','ext-mpv-general'),
+    )
+    source=dest/'generate-launcher-catalog.py';shutil.copyfile(ROOT/source.name,source)
+    inventory=dest/'input.tsv'
+    inventory.write_text('section\tcategory\tdisplay_name\trelative_path\tlauncher\tcore\n'+'\n'.join('\t'.join(row) for row in rows)+'\n',encoding='utf-8')
+    for p in (source,inventory):os.utime(p,(epoch,epoch))
+    env=dict(os.environ,PYTHONHASHSEED=str(seed),SOURCE_DATE_EPOCH=str(epoch),LC_ALL='C',TZ='UTC')
+    subprocess.run([sys.executable,'-B',source.name,'--from-inventory',inventory.name,'--output','header.h',
+                    '--inventory-output','inventory.tsv','--binary-output','catalog.bin'],cwd=dest,env=env,check=True,timeout=30)
+    assert inventory.read_bytes()==(dest/'inventory.tsv').read_bytes()
+    files={p.name:(p.read_bytes(),p.stat().st_mode&0o777) for p in
+           (dest/'header.h',dest/'inventory.tsv',dest/'catalog.bin')}
+    assert not (dest/'ROMS').exists() and not (dest/'MEDIA').exists()
+    return files
+
+def catalog_repeatability():
+    with tempfile.TemporaryDirectory(prefix='bird-catalog-a-') as a,tempfile.TemporaryDirectory(prefix='bird-catalog-other-b-') as b:
+        left=generate_catalog(Path(a),17,946684800);right=generate_catalog(Path(b),393,1577836800)
+        assert left.keys()==right.keys()=={'header.h','inventory.tsv','catalog.bin'}
+        for name in sorted(left):
+            compare(name,left[name][0],right[name][0]);assert left[name][1]==right[name][1]
+        print('four fictional game records, two systems; three fictional media records; metadata only')
+
 def main():
-    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--zone-table',type=Path,default=Path('/usr/share/zoneinfo/zone1970.tab'));ap.add_argument('--zone-sha256',default=PIN);only=ap.add_mutually_exclusive_group();only.add_argument('--date-only',action='store_true');only.add_argument('--languages-only',action='store_true');ns=ap.parse_args()
+    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--zone-table',type=Path,default=Path('/usr/share/zoneinfo/zone1970.tab'));ap.add_argument('--zone-sha256',default=PIN);only=ap.add_mutually_exclusive_group();only.add_argument('--date-only',action='store_true');only.add_argument('--languages-only',action='store_true');only.add_argument('--catalog-only',action='store_true');ns=ap.parse_args()
+    if ns.catalog_only:catalog_repeatability();return 0
     if not ns.languages_only:date_repeatability()
     if ns.date_only:return 0
     language_repeatability()
     if ns.languages_only:return 0
+    catalog_repeatability()
     if not ns.zone_table.is_file():print('SKIP: pinned zone table unavailable');return 77
     zone=ns.zone_table.read_bytes();actual=hashlib.sha256(zone).hexdigest()
     if actual!=ns.zone_sha256:print('SKIP: input differs from explicit pin',actual);return 77
