@@ -41,6 +41,14 @@ go, and both builds read the same in every frame. A pad's place as player one fo
 **Left in, with a reason:** Mesa's own search for the display device (ten walks through `/sys/dev/char`, about 30 ms of the
 trace, in libdrm), 27 shared libraries (about 24 ms), PipeWire's ten client modules.
 
+**Written, off, no handheld yet.** `later_libs=1` in [apps.sh](../tools/system/apps.sh) takes five of those libraries out of
+the start: xz, Fontconfig, xkbcommon and two of Wayland's. Most games never call them. [later-libs.py](../tools/system/later-libs.py)
+writes stand-ins that load a library at the first call. Built from the same files, RetroArch then opens 23 libraries instead
+of 28 and the loader resolves 9% fewer names (counted on a computer). Xdelta patches, letter keyboards and fonts work as
+before. With the switch on, take the five out of [first-game.txt](../tools/system/first-game.txt) too.
+[libdrm-once.patch](../tools/system/libdrm-once.patch) is for the search: it reads each device's entry once for each
+program. No recipe uses it yet.
+
 ## mGBA version
 
 The version is 0756cfb (libretro/mgba, 8 Dec 2026) since build 14. The numbers here are from a computer.

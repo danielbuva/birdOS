@@ -51,6 +51,9 @@ apps_prepare_frontend_inputs() {
 soft_edge=0
 # Isolated timing trials only (tools/a53/press). No observers in a normal game.
 press_trial=0
+# RetroArch opens five libraries when it first needs them (later-libs.py, docs/EMULATORS.md): xz patches, a
+# search for fonts, programs beside a compositor, keyboards with letters. Off until it was timed on a handheld.
+later_libs=0
 # kernel.sh's video_decoder (docs/VIDEO_DECODE.md).
 video_decoder=0
 # The caller has changed into the extracted RetroArch directory.
@@ -258,6 +261,22 @@ frontend() (
     # to a C source probe and the media module never opens a save.
     printf 'CFLAGS += -DBIRD_LIBDEFLATE -I%s/libdeflate/build\nretroarch: LIBS += %s/libdeflate/build/libdeflate.a\n' \
         "$work" "$work" >Makefile.local
+    if (( later_libs )); then
+        python3 -B /recipe/later-libs.py \
+            liblzma.so.5=lzma_code,lzma_end,lzma_lzma_preset,lzma_stream_decoder,lzma_stream_encoder \
+            libfontconfig.so.1=FcConfigDestroy,FcConfigSubstitute,FcDefaultSubstitute,FcFontMatch,FcInitLoadConfigAndFonts,FcLangNormalize,FcNameParse,FcPatternAdd,FcPatternDestroy,FcPatternGetInteger,FcPatternGetString,FcStrFree \
+            libwayland-egl.so.1=wl_egl_window_create,wl_egl_window_destroy,wl_egl_window_resize \
+            libwayland-cursor.so.0=wl_cursor_image_get_buffer,wl_cursor_theme_destroy,wl_cursor_theme_get_cursor,wl_cursor_theme_load \
+            libxkbcommon.so.0=xkb_context_new,xkb_context_unref,xkb_keymap_mod_get_index,xkb_keymap_new_from_names,xkb_keymap_new_from_string,xkb_keymap_unref,xkb_keysym_to_utf32,xkb_state_key_get_syms,xkb_state_mod_index_is_active,xkb_state_new,xkb_state_unref,xkb_state_update_key,xkb_state_update_mask \
+            >bird-later.S
+        $CC $CFLAGS -fPIE -c bird-later.S -o bird-later-at.o
+        $CC $CFLAGS -fPIE -Wall -Wextra -Werror -c /recipe/bird-later.c -o bird-later.o
+        # Only the program's own link, the media module keeps its libraries. A function missing above ends that link.
+        printf 'BIRD_LATER = bird-later-at.o bird-later.o $(filter-out -llzma -lfontconfig -lwayland-egl -lwayland-cursor -lxkbcommon,$(LIBS))\n' \
+            >>Makefile.local
+        sed -i '/^\t$(Q)$(LINK) -o $@ $(RARCH_OBJ)/s/ $(LIBS) / $(BIRD_LATER) /' Makefile
+        [[ $(grep -c ' $(BIRD_LATER) ' Makefile) = 1 ]]
+    fi
     for flag in KMS UDEV PIPEWIRE DYNAMIC OVERLAY OPENGLES3_1 FFMPEG SSA WAYLAND XKBCOMMON; do
         grep -qx "HAVE_$flag = 1" config.mk || { echo "Missing $flag"; exit 1; }
     done
@@ -295,6 +314,7 @@ check_frontend() (
     cd "$work/media-check"
     run() { HOME=$PWD timeout 60 "$loader" --library-path "$path" "$dest/usr/bin/$name" "$@"; }
     "$loader" --library-path "$path" --list "$dest/usr/bin/$name" >libraries
+    if (( later_libs )); then ! grep -E 'lib(lzma|fontconfig|wayland-egl|wayland-cursor|xkbcommon)\.so' libraries || exit 1; fi
     ! grep -E 'not found|lib(av|sw)[a-z]+\.so|libgnutls|libxml2|libass|libSDL|libpulse|libasound' libraries || exit 1
     "${prefix}readelf" -dW "$dest/usr/bin/$name" "$dest/usr/lib/libretroarch-media.so" >dynamic
     [[ $(grep -c 'FLAGS_1.*NOW' dynamic) = 2 ]]

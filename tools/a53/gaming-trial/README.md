@@ -176,6 +176,7 @@ cards as `vmu0/`; keep a copy on the host.
 | `save4.py GAME LABEL save\|load` | Leaves as the menu does, starts again from that state |
 | `clk.py` | The game's own clock, a second way to get speed |
 | `kiosk2.py`, `kiosksum.py`, `kgame.py`, `kgsum.py` | The kiosk with a test program, and DS or PSP through it |
+| `file-arms.sh` | `starts.py` with one file of the system against another, such as a library or RetroArch |
 | `scanout.py` | Whether the kiosk shows a program's own picture, and the graphics time, pictures and memory with and without it. `sum` says what fails |
 | `heat2.py GAME SECONDS` | Clock, heat and pictures over 30 minutes |
 | `press-sound.py LATENCY` | Press to speaker, RetroArch and SDL |
