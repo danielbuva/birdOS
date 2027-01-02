@@ -1,0 +1,2 @@
+/storage/roms/SNES/Example Two.sfc
+/storage/roms/SNES/桜.sfc

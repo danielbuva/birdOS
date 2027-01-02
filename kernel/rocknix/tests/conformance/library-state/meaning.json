@@ -1,0 +1,62 @@
+{
+  "clock": {
+    "epoch": 1798761700,
+    "uptime": 0,
+    "boot": "ffffffff",
+    "timezone": "UTC"
+  },
+  "playtime": {
+    "playtime-empty": {
+      "1": {"days": {}, "games": {}}
+    },
+    "playtime-ordinary": {
+      "1": {
+        "days": {"20270101": [100, 70]},
+        "games": {"/storage/roms/SNES/Example One.sfc": [30, 30, 30, 1, 1798761610, "SNES"]}
+      },
+      "2": {
+        "days": {"20270101": [100, 70]},
+        "games": {"/storage/roms/SNES/桜.sfc": [40, 40, 40, 1, 1798761650, "SNES"]}
+      }
+    },
+    "playtime-folded": {
+      "1": {
+        "days": {"20270101": [100, 70]},
+        "games": {"/storage/roms/SNES/Example One.sfc": [30, 30, 30, 1, 1798761610, "SNES"]}
+      },
+      "2": {
+        "days": {"20270101": [100, 70]},
+        "games": {"/storage/roms/SNES/桜.sfc": [40, 40, 40, 1, 1798761650, "SNES"]}
+      }
+    },
+    "playtime-boundary": {
+      "1": {
+        "days": {},
+        "games": {"/storage/roms/SNES/Long History.sfc": [3162240000, 0, 0, 1, 0, "SNES"]}
+      }
+    }
+  },
+  "library": {
+    "fictional_files": ["Example One.sfc", "Example Two.sfc", "桜.sfc", "Other Player.sfc"],
+    "numbered_files": 512,
+    "expected_marks": 516,
+    "missing": "/storage/roms/SNES/Not here.sfc",
+    "favorites_visible_order": [
+      "app:clock/timer",
+      "system:SNES",
+      "/storage/roms/SNES/Example One.sfc",
+      "/storage/roms/SNES/桜.sfc"
+    ],
+    "recent_visible_order": [
+      "/storage/roms/SNES/Example Two.sfc",
+      "/storage/roms/SNES/Example One.sfc"
+    ],
+    "profile_2_favorites": ["/storage/roms/SNES/Other Player.sfc"],
+    "profile_2_recent": [],
+    "expected_profile_names": [
+      ["1", "PLAYER 1", "player"],
+      ["2", "桜 Example", "kid"],
+      ["3", "Example Removed", "removed", "kid"]
+    ]
+  }
+}

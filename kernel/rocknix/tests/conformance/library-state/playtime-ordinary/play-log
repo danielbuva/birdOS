@@ -1,0 +1,6 @@
+g 0123abcd 10 1798761610 /storage/roms/SNES/Example One.sfc
+e 0123abcd 40 1798761640 0
+u 0123abcd 50 1798761650 2
+g 0123abcd 50 1798761650 /storage/roms/SNES/桜.sfc
+e 0123abcd 90 1798761690 0
+q 0123abcd 100 1798761700

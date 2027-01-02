@@ -1,0 +1,5 @@
+app:clock/timer
+system:SNES
+/storage/roms/SNES/Example One.sfc
+/storage/roms/SNES/桜.sfc
+/storage/roms/SNES/Not here.sfc

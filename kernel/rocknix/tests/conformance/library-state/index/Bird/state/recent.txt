@@ -1,0 +1,6 @@
+
+/storage/roms/SNES/Example Two.sfc
+
+/storage/roms/SNES/Example One.sfc
+
+/storage/roms/SNES/Example Two.sfc

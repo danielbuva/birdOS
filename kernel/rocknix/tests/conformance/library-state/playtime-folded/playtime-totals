@@ -1,0 +1,9 @@
+bird-playtime 1
+b 0123abcd
+d 20270101 100 70
+t 30 1 1798761610 /storage/roms/SNES/Example One.sfc
+f 1798761610 /storage/roms/SNES/Example One.sfc
+t 40 1 1798761650 @2 /storage/roms/SNES/桜.sfc
+f 1798761650 @2 /storage/roms/SNES/桜.sfc
+p 20270101 30 /storage/roms/SNES/Example One.sfc
+p 20270101 40 @2 /storage/roms/SNES/桜.sfc
