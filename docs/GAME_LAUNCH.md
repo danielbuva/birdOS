@@ -5,17 +5,17 @@ faster.
 
 ## Starting over the menu's picture
 
-The build uses `game_launch=1` and `n64_first=1`. Preparing stock GL
-programs on the builder and preparing N64 map pages in a worker remain
-off. All four choices keep a fresh process for each launch.
-They leave power-on and browsing unchanged. A process kept
+Each launch gets a fresh process. The build prepares the stock GL
+programs on the builder, overlaps independent setup with loading and
+avoids clearing the N64 core's empty tables twice. None of this adds
+work at power-on or while browsing. A process kept
 ready at the menu would either repeat most of its work or have to give
 the next game its threads, devices and settings. Instead, Linux can keep
 showing the page the menu left on the display.
 
 ### RetroArch
 
-`game_launch` in [apps.sh](../tools/system/apps.sh) applies
+[The build](../tools/system/apps.sh) applies
 [the frontend patch](../tools/system/bird-game-launch.patch).
 The ordinary session still selects the emulator, files, controller
 layout and settings. The changes are in the work after that choice.
@@ -61,10 +61,8 @@ It should ask for the same blocks. Also check the line in
 
 ### Built-in OpenGL programs
 
-`game_programs` in [apps.sh](../tools/system/apps.sh) can be tried
-independently of the display change. On each launch the same shaders
-for text, blending and the game picture usually pass through a C++
-translator before the graphics driver sees them. The [generator](../tools/system/game-programs.py)
+The shaders for text, blending and the game picture used to pass
+through a C++ translator on every launch. The [generator](../tools/system/game-programs.py)
 runs the translator from this copy of RetroArch on the build computer.
 It saves the GLSL source, vertex attributes and texture bindings for
 OpenGL ES 3.1 and 3.2 in the executable.
@@ -76,7 +74,7 @@ translator, as does a pair the driver refuses to compile or link.
 The graphics driver still builds the actual program on the handheld.
 Reflection, user shaders and graphics settings stay available.
 
-With this option on, the [builder check](../tools/system/check-game-programs.cpp)
+The [builder check](../tools/system/check-game-programs.cpp)
 compares the calls to GL for all eight combinations. It changes each
 input word in turn and simulates failed shader compilation, program
 creation and linking. The startup list leaves the GLSL translator code
@@ -554,13 +552,24 @@ On C, positions of real games in memory, unpacked by a test program with the sam
 thread, 150 with two, 105 with three, 83 with four. Saturn, 9 MB: 79, 42, 30 and 24. With nothing in memory the Dreamcast one takes 331 and 185,
 because then the card sets the pace. With libdeflate the three threads took 63 and 19 in that test.
 
-**Writing** goes the same way for a position of more than 1 MB. On B a Dreamcast position was on the card 2.8 s after leaving, 2.5 of
-them behind the menu, almost all of it zlib on one core. Until then a power off waits and the next start reads the copy in RAM.
-Two helper threads now pack blocks too, at a low priority (nice 10), so they give way to a game or the menu. The thread that
-writes today still writes every byte, in order, and never waits for a helper: if the block that is due is missing, it packs that one
-itself. The file is the same, byte for byte. Host: 27 MB packed in 152 ms before, 57 after, and 160 while four other programs
-keep all four cores busy. `check-unpack.py` also fills the card at 11 places, and both ways say that the save failed.
-`check-handover.py` with a 26 MB position stops the writer and kills the game at every file change. No handheld has run the whole of it, only the unpacking.
+**Writing.** Large positions use the same independent zlib streams as
+the reader. The thread that writes to the card owns the order. Two
+helpers at nice 10 can pack chunks in advance. If a chunk is late, the
+writer can pack it too and discard the duplicate. It never blocks on a
+helper to get the next chunk. Each encoder is private to its thread.
+
+The build uses libdeflate at level 1 for complete chunks on the parallel
+path. The last partial chunk and small writes keep the serial writer.
+If the main encoder cannot be allocated the whole operation goes through
+the serial path. Missing helpers reduce parallelism. A write failure
+still fails the save. Compressed bytes and sizes can differ. Old and new
+readers must agree on the complete position, chunk boundaries and checksums.
+
+[check-unpack.py](../tools/system/check-unpack.py) crosses the readers and
+writers and simulates allocation failure. It sets the file limit separately
+for each encoding, from zero through one byte short of the actual length
+and then the exact length. The [handover tests](../tools/system/check-handover.py)
+cover interruptions between publication steps.
 
 ### Which waits count
 
