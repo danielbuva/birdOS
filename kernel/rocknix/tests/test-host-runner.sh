@@ -147,7 +147,7 @@ if BIRD_TEST_JOBS=0 bash run-host-tests.sh >/dev/null 2>&1; then
     exit 1
 fi
 
-# The two halves together are every test, each once.
+# The parts together are every test, each once.
 rm kernel/rocknix/tests/test-*
 for name in one two three four five; do echo 'exit 0' >"kernel/rocknix/tests/test-$name.sh"; done
 for part in 1/2 2/2; do
@@ -156,7 +156,16 @@ for part in 1/2 2/2; do
 done
 cat half-1 half-2 | sort >halves
 (cd kernel/rocknix/tests && ls test-*) | sort | cmp - halves
-if BIRD_TEST_PART=3/2 bash run-host-tests.sh >/dev/null 2>&1; then exit 1; fi
+for part in 3/2 0/2 1/21 1/0 2 a/b 1/2/3; do
+    if BIRD_TEST_PART=$part bash run-host-tests.sh >/dev/null 2>&1; then exit 1; fi
+done
+# As on GitHub, with as many tests that a part holds two or three.
+for number in $(seq 30); do echo 'exit 0' >"kernel/rocknix/tests/test-many-$number.sh"; done
+for part in $(seq 14); do
+    BIRD_TEST_PART=$part/14 bash run-host-tests.sh many- | grep '^ok' | grep -o 'test-.*'
+done | sort >parts
+(cd kernel/rocknix/tests && ls test-many-*) | sort | cmp - parts
+rm kernel/rocknix/tests/test-many-*
 
 # A skip can't be read as a pass: alone it exits 77, and cases that a Python
 # test leaves out are counted. A name that no test has is an error.
