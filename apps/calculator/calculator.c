@@ -153,19 +153,23 @@ static void erase(void)
     *above = 0;
 }
 
-static void type(const char *what)
+/* Fixed keys are one character, except the uniquely initialled DEL label. */
+static void type(char what)
 {
-    if (!strcmp(what, "="))
+    if (what == '=')
         equals();
-    else if (!strcmp(what, "DEL"))
+    else if (what == 'D')
         erase();
     else {
-        bool goes_on = strchr("+-X/%", *what);
+        bool goes_on = strchr("+-X/%", what);
         if (fresh && (!goes_on || strchr(line, 'e')))
             *line = 0;
         fresh = false;
-        if (strlen(line) + 1 < sizeof(line))
-            strcat(line, what);
+        size_t length = strlen(line);
+        if (length + 1 < sizeof(line)) {
+            line[length] = what;
+            line[length + 1] = 0;
+        }
     }
 }
 
@@ -203,7 +207,7 @@ int main(void)
         else if (e.code == KIT_B || e.code == KIT_MENU)
             break;
         else if (e.code == KIT_A)
-            type(keys[row][column]);
+            type(*keys[row][column]);
         else if (e.code == KIT_Y || e.code == KIT_START)
             equals();
         else if (e.code == KIT_SELECT) {
