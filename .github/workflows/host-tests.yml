@@ -74,7 +74,8 @@ jobs:
           platforms: arm64
       - name: Run host tests
         run: |
-          BIRD_TEST_PART=${{ matrix.part }}/4 BIRD_TEST_LOGS="$RUNNER_TEMP/test-logs" ./run-host-tests.sh
+          # GitHub's machine has four processors. host_schedule.py says which tests may overlap.
+          BIRD_TEST_JOBS=4 BIRD_TEST_PART=${{ matrix.part }}/4 BIRD_TEST_LOGS="$RUNNER_TEMP/test-logs" ./run-host-tests.sh
           # These suites have no device or externally supplied fixtures.
           # Missing dependencies must not turn distribution CI green.
           for suite in test_chooser.py test-data-preservation.py test-delivery.py test-retention.py; do
