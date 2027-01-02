@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-APPS = ('calculator', 'picture', 'battery', 'shortcuts', 'clock', 'playtime', 'files', 'radio', 'tv', 'screen', 'games', 'terminal')
+APPS = ('calculator', 'picture', 'battery', 'shortcuts', 'clock', 'playtime', 'files', 'radio', 'tv', 'screen', 'games', 'file-transfer', 'terminal')
 TERMINAL_PIN = '28a3d6e7752fb99b1c91f73aa46a6ef67ae7ab531e45df9e8f983b3be19c5e9a'
 
 
@@ -42,7 +42,7 @@ def build(repo, parent, app, compiler, stamp, terminal_inputs=None):
     if app == 'playtime':
         (source / 'apps' / 'scraper').mkdir()
         shutil.copy2(repo / 'apps' / 'scraper' / 'bird-art.h', source / 'apps' / 'scraper' / 'bird-art.h')
-    if app in ('files','radio','tv','games'):
+    if app in ('files','radio','tv','games','file-transfer'):
         (source / 'tools/phone').mkdir(parents=True)
         for name in ('bird-files.h','bird-online.h','bird-wifi-ask.h'):
             shutil.copy2(repo/'tools/phone'/name,source/'tools/phone'/name)
@@ -51,10 +51,13 @@ def build(repo, parent, app, compiler, stamp, terminal_inputs=None):
         shutil.copy2(repo/'tools/system/bird-music.h',source/'tools/system/bird-music.h')
     if app == 'tv':
         shutil.copytree(repo/'apps/radio',source/'apps/radio')
-    if app == 'files':
-        (source/'apps/file-transfer').mkdir();(source/'site').mkdir()
+    if app in ('files','file-transfer'):
+        (source/'apps/file-transfer').mkdir(exist_ok=True);(source/'site').mkdir()
         for path in ('apps/file-transfer/make-page.py','site/catalog.json','bird-library-index.py','generate-launcher-catalog.py'):
             shutil.copy2(repo/path,source/path)
+    if app == 'file-transfer':
+        for name in ('bird-http.h','bird-seal.h','page-seal.js'):
+            shutil.copy2(repo/'tools/phone'/name,source/'tools/phone'/name)
     (source / 'launcher').mkdir()
     for header in ('bird-device-contract', 'bird-dpad-mode', 'bird-hint', 'bird-label', 'bird-menu-dim', 'bird-page-out', 'bird-words', 'bird-layout', 'bird-page-radio'):
         shutil.copy2(repo / 'launcher' / (header + '.h'), source / 'launcher' / (header + '.h'))
@@ -77,6 +80,10 @@ def build(repo, parent, app, compiler, stamp, terminal_inputs=None):
     if app=='games':
         header=subprocess.check_output([sys.executable,'-B',str(source/'apps/games/pack.py'),str(source/'apps/games/catalog.tsv')],env=env,timeout=30)
         result['@generated/games-catalog.h']=(0o644,header)
+    if app=='file-transfer':
+        header=parent/'page.generated.h'
+        subprocess.run([sys.executable,'-B',str(source/'apps/file-transfer/make-page.py'),str(header)],env=env,check=True,timeout=30)
+        result['@generated/page.generated.h']=(stat.S_IMODE(header.stat().st_mode),header.read_bytes())
     return result
 
 

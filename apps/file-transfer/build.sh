@@ -10,6 +10,7 @@ trap 'rm -rf "$work"' EXIT
 python3 -B "$repo/apps/file-transfer/make-page.py" "$work/page.generated.h"
 # shellcheck disable=SC2086
 ${CC:-aarch64-linux-musl-gcc} ${CPU:--mcpu=cortex-a53} -Os -std=gnu17 -static -s \
+	-ffile-prefix-map="$repo"=. \
 	-ffunction-sections -fdata-sections -Wl,--gc-sections -I"$work" -I"$repo/tools/phone" -I"$repo/apps/kit" \
 	-o "$out/bin/transfer" "$repo/apps/file-transfer/transfer.c" \
 	"$repo/apps/kit/bird-kit.c" "$repo/apps/kit/qrcodegen.c"
