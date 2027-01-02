@@ -130,7 +130,7 @@ def decode_picture(memory, fgbg):
     return bytes(image)
 
 
-def native_capture(core, path, count=240, late=4, input_schedule=()):
+def native_capture(core, path, count=240, late=4, input_schedule=(), timing_frames=0):
     """Native libretro stand-in, public API only; no core internals/firmware."""
     import ctypes as C
     from pathlib import Path
@@ -147,6 +147,7 @@ def native_capture(core, path, count=240, late=4, input_schedule=()):
     INPUT=C.CFUNCTYPE(C.c_int16,C.c_uint,C.c_uint,C.c_uint,C.c_uint)
     lib=C.CDLL(str(Path(core).resolve()))
     fmt=[0]
+    audio_count=[0]
     captured=[]
     held=[set(),set()]
     selected=[]
@@ -175,7 +176,12 @@ def native_capture(core, path, count=240, late=4, input_schedule=()):
         raw = b''.join(C.string_at(data+(16+y)*pitch+16*4,318*4)
                        for y in range(192))
         captured[:] = [raw]
-    callbacks=(ENV(env),VIDEO(video),AUDIO(lambda *_:None),BATCH(lambda _,n:n),
+    def audio(*_):
+        if timing_frames: audio_count[0]+=1
+    def batch(_,n):
+        if timing_frames: audio_count[0]+=n
+        return n
+    callbacks=(ENV(env),VIDEO(video),AUDIO(audio),BATCH(batch),
                POLL(lambda:None),INPUT(lambda port,device,index,button: int(port < 2 and device == 1 and index == 0 and button in held[port])))
     for name, cb in zip(("environment","video_refresh","audio_sample","audio_sample_batch","input_poll","input_state"),callbacks):
         f=getattr(lib,"retro_set_"+name)
@@ -193,6 +199,26 @@ def native_capture(core, path, count=240, late=4, input_schedule=()):
     try:
         loaded=lib.retro_load_game(C.byref(game))
         assert loaded,"stand-in refused original cartridge"
+        if timing_frames:
+            assert not input_schedule
+            class Geometry(C.Structure):
+                _fields_=[(k,C.c_uint) for k in ('base_width','base_height','max_width','max_height')]+[('aspect_ratio',C.c_float)]
+            class Timing(C.Structure):
+                _fields_=[('fps',C.c_double),('sample_rate',C.c_double)]
+            class AV(C.Structure):
+                _fields_=[('geometry',Geometry),('timing',Timing)]
+            lib.retro_get_system_av_info.argtypes=[C.POINTER(AV)]
+            av=AV()
+            lib.retro_get_system_av_info(C.byref(av))
+            for _ in range(count):
+                lib.retro_run()
+            audio_count[0]=0
+            for _ in range(timing_frames):
+                captured.clear()
+                lib.retro_run()
+                assert captured and not errors,errors[:3]
+                selected.append((captured[-1],audio_count[0]))
+            return av.timing.fps,av.timing.sample_rate,selected
         if input_schedule:
             lib.retro_set_controller_port_device.argtypes=[C.c_uint,C.c_uint]
             for port in range(2):
