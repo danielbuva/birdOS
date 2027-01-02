@@ -7,7 +7,7 @@ usage: check-unpack.py TREE [--libdeflate DIR] [--sanitize thread|address] [--ti
 TREE is RetroArch with our patches. Its reader is built twice, with threads and without, and both
 read whole, damaged, cut and unusual files in steps of several sizes. Every answer has to be the
 same: how much was read, what it was, and that a bad file is refused. Then both write positions,
-also onto a card that is full at any point: the same file, byte for byte, or both say that it failed.
+cross-read the results and check each encoder against a full card at its own byte boundaries.
 """
 import argparse
 import os
@@ -97,7 +97,8 @@ def build(tree, out, *flags, libdeflate=None):
     libs = []
     if libdeflate:
         cc.extend(["-DBIRD_LIBDEFLATE", f"-I{libdeflate}"])
-        count.append("-Dlibdeflate_zlib_decompress_ex=counted_decode")
+        count.extend(["-Dlibdeflate_zlib_decompress_ex=counted_decode",
+                      "-Dlibdeflate_alloc_compressor=test_compressor"])
         libs.append(libdeflate / "libdeflate.a")
     stream = out.with_suffix(".o")
     subprocess.run([*cc, *count, "-c", common / SOURCES[0], "-o", stream], check=True)
@@ -122,48 +123,77 @@ def unpacked(data):
     out, at = [], 20
     while at < len(data):
         size = struct.unpack_from("<I", data, at)[0]
-        out.append(zlib.decompress(data[at + 4 : at + 4 + size]))
+        assert 0 < size <= len(data) - at - 4
+        inflater = zlib.decompressobj()
+        out.append(inflater.decompress(data[at + 4:at + 4 + size]) + inflater.flush())
+        assert inflater.eof and not inflater.unused_data and not inflater.unconsumed_tail
+        assert len(out[-1]) == min(CHUNK, struct.unpack_from("<Q", data, 12)[0] - (len(out) - 1) * CHUNK)
         at += 4 + size
     return b"".join(out)
 
 
-def check_writing(one, many, work, rng):
-    """How many files were written and how many failed in both, or None."""
+def check_writing(one, many, work, rng, fast=False):
+    """Cross-read full files. Check each encoder's exact card-full boundary."""
     done = failed = 0
     for size in (1, 7 * CHUNK, 8 * CHUNK, 8 * CHUNK + 1, 9 * CHUNK, 9 * CHUNK + 1, 21 * CHUNK, 5_000_000, 27_263_053):
         body = content(rng, size)
         (work / "body").write_bytes(body)
-        full = [-1]
-        if size == 5_000_000:
-            length = len(packed(body))
-            full += [0, 1, 19, 20, 21, 24, 30_000, length // 3, length // 2, length - 20_000, length - 1, length]
-        for limit in full:
-            for step in (0, 100 * 1024, CHUNK * 9 + 1) if limit < 0 else (0,):
-                said, wrote = [], []
-                for program in one, many:
-                    out = work / f"out-{program.name}"
+        for step in (0, 100 * 1024, CHUNK * 9 + 1):
+            streams = []
+            for program in one, many:
+                out = work / f"out-{program.name}"
+
+                def pack(limit, encoder="all"):
                     out.unlink(missing_ok=True)
-                    run = subprocess.run([program, "pack", work / "body", out, str(step), str(limit)], capture_output=True, text=True, timeout=120)
-                    if run.returncode:
-                        print(f"{run.stderr[-3000:]}\nFAIL: {program.name} ended with {run.returncode}")
-                        return None
-                    said.append(run.stdout.split(" | "))
-                    wrote.append(out.read_bytes() if out.exists() else b"")
-                good = said[0][0] == "written"
-                wide = size > 8 * CHUNK and (not step or step > 8 * CHUNK)
-                if (said[0][0] != said[1][0] or good and wrote[0] != wrote[1] or good and unpacked(wrote[1]) != body
-                        or wide and good and said[1][1][0] == "0"):
-                    print(f"FAIL: writing {size} bytes, step {step}, card full at {limit}: {said}")
-                    return None
-                done += good
-                failed += not good
+                    run = subprocess.run([program, "pack", work / "body", out, str(step), str(limit)],
+                                         capture_output=True, text=True, timeout=120, check=True,
+                                         env=dict(os.environ, BIRD_TEST_ENCODER=encoder))
+                    return run.stdout.split(" | ")
+
+                said = pack(-1)
+                assert said[0] == "written", (program, size, step, said)
+                data = out.read_bytes()
+                assert data[:20] == b"#RZIPv\x01#" + struct.pack("<IQ", CHUNK, size)
+                assert unpacked(data) == body
+                streams.append(data)
+                # Each result has to work in the other reader, including the
+                # serial zlib implementation that predates the fast path.
+                reader = many if program == one else one
+                read = subprocess.check_output([reader, "0", out], text=True, timeout=120)
+                assert " whole " in read and f" sum {zlib.crc32(body):08x} " in read, read
+                done += 1
+                if step == 0 and size == 5_000_000:
+                    length = len(data)
+                    for limit in (0, 1, 19, 20, 21, 24, 30_000, length // 3, length // 2, length - 20_000, length - 1, length):
+                        status = pack(limit)[0]
+                        assert status == ("failed" if limit < length else "written"), (program, limit, status)
+                        if limit == length:
+                            assert out.read_bytes() == data
+                            done += 1
+                        else:
+                            assert not out.exists() or out.stat().st_size <= limit
+                            failed += 1
+                    if fast and program == many:
+                        # Failing all encoder allocations uses the serial writer.
+                        # With only one, the owner completes each chunk alone.
+                        assert streams[0] != streams[1]
+                        for mode, expected in zip(("none", "owner"), streams):
+                            assert pack(-1, mode)[0] == "written" and out.read_bytes() == expected
+                            done += 1
+            wide = size > 8 * CHUNK and (not step or step > 8 * CHUNK)
+            if wide:
+                assert int(said[1].split()[0]) > 0, (size, step, said)
+            if not (fast and wide):
+                assert streams[0] == streams[1]
     return done, failed
 
 
 def main():
+    if not __debug__:
+        raise SystemExit("Run with Python assertions enabled")
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument("tree", type=Path)
-    ask.add_argument("--libdeflate", type=Path, help="directory with the host's libdeflate.h and libdeflate.a for parallel reads")
+    ask.add_argument("--libdeflate", type=Path, help="directory with the host's libdeflate.h and libdeflate.a for parallel reads and writes")
     ask.add_argument("--sanitize", choices=("thread", "address"))
     ask.add_argument("--time", type=Path, help="a packed position, to time both ways on this computer")
     ask.add_argument("--seed", type=int, default=1)
@@ -208,10 +238,10 @@ def main():
                 if a != b:
                     wrong += 1
                     print(f"FAIL: {name}, step {step}\n  one:  {a}\n  many: {b}")
-        written = check_writing(one, many, work, random.Random(say.seed))
+        written = check_writing(one, many, work, random.Random(say.seed), bool(say.libdeflate))
         bad = wrong or not written
         print(f"{'FAIL' if bad else 'PASS'}: {len(names)} files in 4 steps, {refused} readings refused by both, {wrong} differ"
-              + (f"; {written[0]} files written alike, {written[1]} failed in both" if written else ""))
+              + (f"; {written[0]} successful writes checked, {written[1]} full-card failures detected" if written else ""))
         return bool(bad)
 
 

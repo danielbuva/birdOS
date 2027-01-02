@@ -162,7 +162,7 @@
     /* Process input data */
     while (_len > 0)
     {
-@@ -805,6 +946,143 @@
+@@ -805,6 +946,173 @@
     return true;
  }
  
@@ -170,7 +170,7 @@
 +/* birdOS: the same for writing. Two helpers give way to a game and to the menu, so
 + * this thread never waits for one: it writes what is ready, in order, and packs the
 + * next chunk itself. Where a helper still has the one that is due, it packs that one
-+ * too and the later copy is dropped. The file is the same, byte for byte. */
++ * too and the later copy is dropped. Each chunk stays a full zlib stream. */
 +#define RZIP_WIDE_SLOTS 12
 +
 +struct rzip_wide_out
@@ -190,16 +190,26 @@
 +static void rzipstream_pack_chunk(struct rzip_wide_out *wide, void *deflate, uint8_t **mine, int64_t i)
 +{
 +   rzipstream_t *stream = wide->stream;
++#ifndef BIRD_LIBDEFLATE
 +   const struct trans_stream_backend *backend = stream->deflate_backend;
-+   uint32_t got = 0, put = 0;
++   uint32_t got = 0;
++#endif
++   uint32_t put = 0;
 +   int slot     = i % RZIP_WIDE_SLOTS;
 +   uint8_t *to  = *mine;
 +   bool ok;
 +
 +   slock_unlock(wide->lock);
++#ifdef BIRD_LIBDEFLATE
++   put = libdeflate_zlib_compress((struct libdeflate_compressor*)deflate,
++         wide->data + i * stream->chunk_size, stream->chunk_size,
++         to + RZIP_CHUNK_HEADER_SIZE, stream->out_buf_size);
++   ok = put != 0;
++#else
 +   backend->set_in(deflate, wide->data + i * stream->chunk_size, stream->chunk_size);
 +   backend->set_out(deflate, to + RZIP_CHUNK_HEADER_SIZE, stream->out_buf_size);
 +   ok    = backend->trans(deflate, true, &got, &put, NULL) && got == stream->chunk_size && put;
++#endif
 +   to[0] = put; to[1] = put >> 8; to[2] = put >> 16; to[3] = put >> 24;
 +   slock_lock(wide->lock);
 +
@@ -216,12 +226,20 @@
 +static void rzipstream_pack_helper(void *arg)
 +{
 +   struct rzip_wide_out *wide = (struct rzip_wide_out*)arg;
++#ifdef BIRD_LIBDEFLATE
++   struct libdeflate_compressor *deflate = libdeflate_alloc_compressor(1);
++#else
 +   const struct trans_stream_backend *backend = wide->stream->deflate_backend;
 +   void *deflate              = backend->stream_new();
++#endif
 +   uint8_t *mine              = (uint8_t*)malloc(RZIP_CHUNK_HEADER_SIZE + wide->stream->out_buf_size);
 +
 +   setpriority(PRIO_PROCESS, 0, 10); /* Of this thread alone, on Linux */
++#ifdef BIRD_LIBDEFLATE
++   if (mine && deflate)
++#else
 +   if (mine && deflate && backend->define(deflate, "level", RZIP_COMPRESSION_LEVEL))
++#endif
 +   {
 +      slock_lock(wide->lock);
 +      while (!wide->failed && wide->taken < wide->chunks)
@@ -233,8 +251,12 @@
 +      }
 +      slock_unlock(wide->lock);
 +   }
++#ifdef BIRD_LIBDEFLATE
++   libdeflate_free_compressor(deflate);
++#else
 +   if (deflate)
 +      backend->stream_free(deflate);
++#endif
 +   free(mine);
 +}
 +
@@ -247,13 +269,18 @@
 +   uint8_t *mine             = (uint8_t*)malloc(RZIP_CHUNK_HEADER_SIZE + stream->out_buf_size);
 +   unsigned i;
 +   bool begun;
++#ifdef BIRD_LIBDEFLATE
++   struct libdeflate_compressor *encoder = libdeflate_alloc_compressor(1);
++#else
++   void *encoder = stream->deflate_stream;
++#endif
 +
 +   wide.stream = stream;
 +   wide.data   = data;
 +   wide.chunks = chunks;
 +   wide.lock   = slock_new();
 +   wide.room   = scond_new();
-+   begun       = mine && wide.lock && wide.room;
++   begun       = mine && wide.lock && wide.room && encoder;
 +   for (i = 0; i < RZIP_WIDE_SLOTS; i++)
 +      begun   &= (wide.packed[i] = (uint8_t*)malloc(RZIP_CHUNK_HEADER_SIZE + stream->out_buf_size)) != NULL;
 +   if (begun)
@@ -277,9 +304,9 @@
 +            scond_signal(wide.room);
 +         }
 +         else if (wide.taken < chunks && wide.taken - wide.written < RZIP_WIDE_SLOTS)
-+            rzipstream_pack_chunk(&wide, stream->deflate_stream, &mine, wide.taken++);
++            rzipstream_pack_chunk(&wide, encoder, &mine, wide.taken++);
 +         else
-+            rzipstream_pack_chunk(&wide, stream->deflate_stream, &mine, wide.written);
++            rzipstream_pack_chunk(&wide, encoder, &mine, wide.written);
 +      }
 +      scond_broadcast(wide.room);
 +      slock_unlock(wide.lock);
@@ -294,6 +321,9 @@
 +
 +   for (i = 0; i < RZIP_WIDE_SLOTS; i++)
 +      free(wide.packed[i]);
++#ifdef BIRD_LIBDEFLATE
++   libdeflate_free_compressor(encoder);
++#endif
 +   free(mine);
 +   if (wide.room)
 +      scond_free(wide.room);
@@ -306,7 +336,7 @@
  /* Writes 'len' bytes to an RZIP file.
   * Returns actual number of bytes written, or -1
   * in the event of an error */
-@@ -816,6 +1094,21 @@
+@@ -816,6 +1124,21 @@
     if (!stream || !stream->is_writing || !data)
        return -1;
  

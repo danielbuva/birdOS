@@ -128,7 +128,7 @@ ROCKNIX archive or the separately built cores. The MIT `.info` database's
 license is not a license for the core binaries it describes.
 
 The same review file records the additional libdeflate archive. The apps recipe builds the static
-decoder and copies its MIT notice to `licenses/libdeflate`. Include the pinned source and its
+encoder and decoder and copies the MIT notice to `licenses/libdeflate`. Include the pinned source and its
 notice with the materials for programs linked with it.
 
 Keep the SDL mapping Zlib notice and upstream joypad MIT notice in the

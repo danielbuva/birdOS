@@ -209,13 +209,13 @@ kiosk() (
 frontend() (
     # GCC 14.4 needs more than the Docker default stack in cunrolli.
     ulimit -s 65536
-    # Each chunk of a state is a complete zlib stream. Link only the reader.
-    # The ordinary reader handles short reads and retries. All writes still use zlib.
+    # Each chunk of a state is a complete zlib stream.
+    # Use libdeflate for complete chunks. Short operations and retries use zlib.
     unpack libdeflate libdeflate
     cmake -G Ninja -S libdeflate -B libdeflate/build -DCMAKE_TOOLCHAIN_FILE="$host/share/buildroot/toolchainfile.cmake" \
         -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
         -DCMAKE_C_FLAGS_RELEASE="-O3 -mcpu=cortex-a53 -DNDEBUG -fvisibility=hidden" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-        -DLIBDEFLATE_BUILD_SHARED_LIB=OFF -DLIBDEFLATE_COMPRESSION_SUPPORT=OFF -DLIBDEFLATE_INSTALL=OFF
+        -DLIBDEFLATE_BUILD_SHARED_LIB=OFF -DLIBDEFLATE_COMPRESSION_SUPPORT=ON -DLIBDEFLATE_INSTALL=OFF
     python3 -B /recipe/opt-check.py libdeflate/build 3 --last
     ninja -C libdeflate/build -j4
     cp libdeflate/libdeflate.h libdeflate/build/
@@ -266,6 +266,7 @@ frontend() (
     make -j4 HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 HAVE_CLOUDSYNC=0 \
         HAVE_ZARCH=1 HAVE_QT=0 HAVE_LANGEXTRA=1 retroarch libretroarch-media.so
     "${prefix}nm" retroarch | grep ' libdeflate_zlib_decompress_ex$'
+    "${prefix}nm" retroarch | grep ' libdeflate_zlib_compress$'
     if grep -qa manifest.server retroarch libretroarch-media.so; then  # the sync task's own file
         echo "RetroArch has Cloud Sync in it"; exit 1
     fi
