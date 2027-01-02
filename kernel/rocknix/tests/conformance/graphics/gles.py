@@ -22,8 +22,9 @@ def bind(lib, name, result, *args):
 
 
 def main():
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: gles.py OUT.rgba")
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--second-pass"):
+        raise SystemExit("usage: gles.py OUT.rgba [--second-pass]")
+    second_pass = len(sys.argv) == 3
     # Default to the ordinary Mesa headless EGL route, but allow a caller to
     # provide another EGL platform/renderer (for example, a matched guest).
     os.environ.setdefault("EGL_PLATFORM", "surfaceless")
@@ -124,6 +125,8 @@ def main():
         uniform sampler2D tile;
         void main() {
             if (sample_mode == 1) gl_FragColor = texture2D(tile, uv);
+            else if (sample_mode == 2)
+                gl_FragColor = texture2D(tile, vec2(1.0) - gl_FragCoord.xy / 8.0);
             else gl_FragColor = ink;
         }
     """)
@@ -188,6 +191,39 @@ def main():
     param(0x0DE1, 0x2801, 0x2601)
     param(0x0DE1, 0x2800, 0x2601)
     paint((6, 4, 2, 4), (0, 0, 0, 0), uv=(.5, .5))
+
+    if second_pass:
+        # A distinct RGBA8 offscreen destination. Do not read back the first
+        # target, transform it on the CPU, or attach the sampled texture to
+        # the active framebuffer. The draws themselves order the two passes.
+        target, final_fb = U(), U()
+        gen_tex(1, C.byref(target))
+        bind_tex(0x0DE1, target)
+        teximage(0x0DE1, 0, 0x1908, 8, 8, 0, 0x1908, 0x1401, None)
+        param(0x0DE1, 0x2801, 0x2600)
+        param(0x0DE1, 0x2800, 0x2600)
+        f("GenFramebuffers", None, I, P)(1, C.byref(final_fb))
+        f("BindFramebuffer", None, U, U)(0x8D40, final_fb)
+        f("FramebufferTexture2D", None, U, U, U, U, I)(0x8D40, 0x8CE0, 0x0DE1, target, 0)
+        assert f("CheckFramebufferStatus", U, U)(0x8D40) == 0x8CD5
+        for channel in (0x0D52, 0x0D53, 0x0D54, 0x0D55):
+            f("GetIntegerv", None, U, P)(channel, C.byref(bits))
+            assert bits.value == 8, "second pass requires RGBA8"
+
+        bind_tex(0x0DE1, color)
+        param(0x0DE1, 0x2801, 0x2600)
+        param(0x0DE1, 0x2800, 0x2600)
+        disable(0x0C11)
+        u1f(loc["z"], 0)
+        u1i(loc["sample_mode"], 2)
+        draw(4, 0, 3)
+
+        # On the first render target, column 0 is black and column 1 is
+        # red in rows 1 and 2. Their shared edge gives a half-red sample.
+        param(0x0DE1, 0x2801, 0x2601)
+        param(0x0DE1, 0x2800, 0x2601)
+        enable(0x0C11)
+        paint((0, 0, 1, 1), (0, 0, 0, 0), uv=(1/8, 2/8))
 
     out = (B * 256)()
     f("ReadPixels", None, I, I, I, I, U, U, P)(0, 0, 8, 8, 0x1908, 0x1401, out)

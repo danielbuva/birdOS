@@ -70,7 +70,31 @@ compiled shader is in Git.
 
 This is a narrow cloud software diagnostic, not Vulkan CTS, PanVK or Mali-G31
 conformance, a physical panel/readout check, or a latency/energy measurement.
-It checks ordinary draws, not second-pass sampling of the render target,
-all formats, advanced filtering, presentation, driver performance, or a
+The initial scene alone checks ordinary draws, not second-pass sampling of
+the render target, all formats, advanced filtering, presentation, driver performance, or a
 hardware renderer's correctness. Run the same oracle against a matching
 handheld backend later; keep its observed results separate.
+
+## GLES second-pass render-target sampling — host
+
+`LIBGL_ALWAYS_SOFTWARE=1 python3 -B kernel/rocknix/tests/test-conformance-graphics-gles-second-pass.py`
+uses the same original scene as pass one. Without a readback or intermediate
+CPU copy, a full-frame pass samples the first colour attachment through
+nearest filtering into a distinct RGBA8 attachment. For each destination
+pixel centre (x + 1/2, y + 1/2), the shader's texture coordinate is
+(1 - (x + 1/2)/8, 1 - (y + 1/2)/8), so the selected source texel is
+(7 - x, 7 - y). A final one-pixel draw uses linear filtering to average the
+two black and two red source texels around (1/8, 2/8), giving
+(127.5, 0, 0, 255); no other pixel changes. The literal second raster in
+`check.py` specifies this 180-degree rotation and the one replacement,
+without deriving it from backend output. The expected channel values
+retain the existing half-integer rounding rule.
+
+Two cold Mesa llvmpipe runs (Mesa 25.0.7-2+deb13u1, LLVM 19.1.7;
+ES 3.2 implementing the ES2 API) passed all 128 output-pixel checks
+with SHA-256
+`1c6038c4cafc172481dcd659efd9964543a4bad2faf822228b7cc685b715a6ba`.
+The original GLES diagnostic still passed with its unchanged digest.
+This adds an ordinary multi-pass dependency and render-target filtering
+check, not a driver timing or physical graphics result. Vulkan second-pass
+sampling and the physical Mali backend remain unverified.

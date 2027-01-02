@@ -22,6 +22,18 @@ ROWS = (
     "GGGGBWLL",
     "GGGGBWLL",
 )
+# Second-pass nearest samples rotate the original render target by 180
+# degrees. Its lower-left pixel is then replaced by a half-red sample.
+SECOND_PASS_ROWS = (
+    "HLWBGGGG",
+    "LLWBGGGG",
+    "LLGRGGGG",
+    "LLGRGGGG",
+    "PPPP....",
+    "PPPP.RR.",
+    "PPPP.RR.",
+    "PPPP....",
+)
 PALETTE = {
     ".": (0, 0, 0, 255),
     "R": (255, 0, 0, 255),
@@ -32,13 +44,14 @@ PALETTE = {
     # Centre sample of four texels: each RGB component has two 255 values.
     "P": (127.5, 0, 127.5, 255),
     "L": (127.5, 127.5, 127.5, 255),
+    "H": (127.5, 0, 0, 255),
 }
 
 
-def check_raster(raw):
+def check_raster(raw, rows=ROWS):
     if len(raw) != 8 * 8 * 4:
         raise RuntimeError(f"Expected 256 bytes, received {len(raw)}")
-    for y, row in enumerate(ROWS):
+    for y, row in enumerate(rows):
         for x, symbol in enumerate(row):
             i = 4 * (y * 8 + x)
             actual = tuple(raw[i:i+4])
@@ -92,7 +105,7 @@ def run(backend):
     env.setdefault("MESA_SHADER_CACHE_DISABLE", "true")
     with tempfile.TemporaryDirectory(prefix="bird-graphics-") as t:
         tmp = Path(t)
-        if backend == "gles":
+        if backend in ("gles", "gles-second-pass"):
             cmd = [sys.executable, "-B", str(HERE / "gles.py")]
         elif backend == "vulkan":
             cmd = compile_vulkan(tmp, env)
@@ -103,12 +116,13 @@ def run(backend):
         digests = []
         for i in range(2):
             output = tmp / f"cold-{i}.rgba"
-            got = subprocess.run([*cmd, str(output)], timeout=90, env=env)
+            args = ["--second-pass"] if backend == "gles-second-pass" else []
+            got = subprocess.run([*cmd, str(output), *args], timeout=90, env=env)
             if got.returncode == 77 and i == 0:
                 return 77
             got.check_returncode()
             raw = output.read_bytes()
-            check_raster(raw)
+            check_raster(raw, SECOND_PASS_ROWS if backend == "gles-second-pass" else ROWS)
             digests.append(sha256(raw).hexdigest())
         # The independently calculated per-pixel result is the oracle, not
         # matching two potentially wrong backends. Both cold starts passed it.
