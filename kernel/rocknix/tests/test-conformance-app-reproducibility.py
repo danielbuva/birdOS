@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-APPS = ('calculator', 'picture', 'battery', 'shortcuts', 'clock', 'playtime', 'files', 'radio', 'tv', 'screen', 'games', 'file-transfer', 'terminal', 'achievements')
+APPS = ('calculator', 'picture', 'battery', 'shortcuts', 'clock', 'playtime', 'files', 'radio', 'tv', 'screen', 'games', 'file-transfer', 'warbler-deck', 'terminal', 'achievements')
 ACHIEVEMENTS_LOCKS = {'upstream.tsv':'616e989fea125432d1398afc5da2e6233e49760620cccd2fbfc0a04ff215900f',
                       'patches/0001-trailing-offset.patch':'7aa81070f3cceddc607e3ee5d2d5fea7ee1e90403abc76182bf194fe3bd2a7cf'}
 ACHIEVEMENTS_PINS = {'rcheevos':'accbe7ccacaa7ba5c9adbc1840b468034afaad07593685c7f05dda24c3cb4f3d',
@@ -68,6 +68,9 @@ def build(repo, parent, app, compiler, stamp, terminal_inputs=None, achievements
         shutil.copy2(repo/'tools/system/bird-music.h',source/'tools/system/bird-music.h')
     if app == 'tv':
         shutil.copytree(repo/'apps/radio',source/'apps/radio')
+    if app == 'warbler-deck':
+        (source/'apps/radio').mkdir()
+        shutil.copy2(repo/'apps/radio/player-start.h',source/'apps/radio/player-start.h')
     if app in ('files','file-transfer'):
         (source/'apps/file-transfer').mkdir(exist_ok=True);(source/'site').mkdir()
         for path in ('apps/file-transfer/make-page.py','site/catalog.json','bird-library-index.py','generate-launcher-catalog.py'):

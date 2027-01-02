@@ -7,6 +7,7 @@ root=$here/../..
 out=$1
 mkdir -p "$out/bin" "$out/LICENSES"
 "${CC:-aarch64-birdos-linux-gnu-gcc}" -mcpu=cortex-a53 -Os -std=gnu11 -s -Wall -Wextra -Werror \
+	-ffile-prefix-map="$(cd "$root" && pwd)"=. \
 	-I"$here" -I"$root/apps/kit" -I"$root/launcher" -o "$out/bin/warbler-deck" \
 	"$here/deck.c" "$root/apps/kit/bird-kit.c" "$root/apps/kit/qrcodegen.c" -lm
 cp "$here/app.tsv" "$here/skin.h" "$here/skin.py" "$here/own_skin.py" "$out/"
