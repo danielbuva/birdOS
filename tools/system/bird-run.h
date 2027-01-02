@@ -851,21 +851,11 @@ static bool package_sound(const struct package *p);
 #define SOUND_GATE BIRD_RUN "/sound-gate"
 static bool small_player(const struct game *g)
 {
-    if (!native || g->app || *g->song)
-        return false;
-    const char *core = g->tuple->core;
-    bool light;
-    switch (*core) {
-    case 'g':
-        light = !strcmp(core, "gambatte") || !strcmp(core, "genesis_plus_gx") ||
-                !strcmp(core, "gearsystem");
-        break;
-    case 'm': light = !strcmp(core, "mgba"); break;
-    case 'n': light = !strcmp(core, "nestopia"); break;
-    case 's': light = !strcmp(core, "snes9x"); break;
-    default: light = false; break;
-    }
-    return light && !all_extras && !access(DATA "/Bird/dev/small-player", F_OK) &&
+    static const char *const cores[] = { "gambatte", "mgba", "nestopia", "snes9x", "genesis_plus_gx", "gearsystem" };
+    bool light = false;
+    for (size_t i = 0; i < sizeof(cores) / sizeof(*cores); i++)
+        light |= !strcmp(g->tuple->core, cores[i]);
+    return native && !g->app && !*g->song && light && !all_extras && !access(DATA "/Bird/dev/small-player", F_OK) &&
            !access(SMALL_PLAYER, X_OK);
 }
 
